@@ -1,0 +1,41 @@
+.env
+storage/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Python virtual environment
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Local database
+*.db
+*.sqlite
+*.sqlite3
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+
+# Node.js
+node_modules/
+
+# Logs
+*.log
+
+# Operating system
+.DS_Store
+Thumbs.db

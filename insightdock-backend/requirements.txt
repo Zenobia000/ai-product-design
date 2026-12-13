@@ -1,0 +1,12 @@
+# 核心套件：不裝 AI 模型也能跑（預設用假模型）
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9   # 上傳錄影檔需要
+httpx>=0.27               # 呼叫雲端 LLM API
+httpx2>=2.18              # FastAPI/Starlette TestClient 測試用
+pyjwt>=2.8                # 驗證 Supabase 登入的 JWT
+python-dotenv>=1.0
+pytest>=8.0
+pydantic>=2.0             # 資料模型（StringConstraints 需要 v2）
+langgraph>=1.0,<2         # #0 調度流程的暫停與續跑
+langchain-core>=1.0       # #0 用到 RunnableConfig 型別

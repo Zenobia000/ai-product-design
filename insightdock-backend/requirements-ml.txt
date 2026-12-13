@@ -1,0 +1,7 @@
+# 真正的 AI 模型（要換掉假模型時再裝，需要較多記憶體，建議有 GPU）
+-r requirements.txt
+faster-whisper>=1.0        # 精準轉錄
+pyannote.audio>=3.1        # 說話者分離（需要 Hugging Face token）
+presidio-analyzer>=2.2     # 個資偵測框架
+ckip-transformers>=0.3     # 繁中實體辨識（人名、地名、機構）
+supabase>=2.4              # 正式版資料改存 Supabase
