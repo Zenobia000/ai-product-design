@@ -1,0 +1,48 @@
+# Feature 05：v1/v2 對照與採用判定
+# 對應 PRD：US-005｜BR-02｜NFR-02
+# 索引與標籤約定：../../03_behavior_driven_development_guide.md
+
+@US-005 @BR-02
+Feature: v1/v2 對照與採用判定
+  研究員與 PM 依事前標準判定是否採用改版。
+
+  Background:
+    Given 事前已定義有效樣本、成功條件與門檻
+
+  @happy-path
+  Scenario: 兩輪結果對照並判定達標
+    Given v1 與 v2 兩輪都有足夠的有效樣本
+    When 研究員開啟對照
+    Then 畫面顯示兩輪有效樣本、完成數與有效嘗試數、差值與觀察
+    And 結果依事前門檻判定為「達標」
+    And PM 可記錄採用決策
+
+  @sad-path @edge-case
+  Scenario Outline: 樣本不足或條件不可比時顯示無法判定
+    Given 對照中 "<情況>"
+    When 研究員開啟對照
+    Then 結果顯示「無法判定」
+    And 顯示原因 "<原因>"
+
+    Examples:
+      | 情況               | 原因           |
+      | v2 有效樣本不足    | 樣本不足       |
+      | 兩輪測試條件不一致 | 測試條件不可比 |
+
+  @happy-path
+  Scenario: 無法判定時記錄補測
+    Given 結果為「無法判定」
+    When 研究員登錄一輪補測
+    Then 補測被納入對照並重新判定
+
+  @happy-path
+  Scenario: 未改善時決策報告保留結果與限制
+    Given v2 未達事前門檻
+    When PM 記錄不採用
+    Then 決策報告保留兩輪結果與限制
+
+  @edge-case
+  Scenario: v2 出現新問題時決策報告一併記錄
+    Given v2 改善了原問題但出現新問題
+    When PM 記錄決策
+    Then 決策報告保留兩輪結果、新問題與限制

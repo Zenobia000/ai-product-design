@@ -1,0 +1,130 @@
+# ADR-002: 以 LangGraph 做工作流與人工審核狀態
+
+> **狀態:** 提議中（Proposed） | **日期:** 2026-12-17 | **決策者:** 待確認（專案技術負責人／PM）
+
+> **為何是「提議中」：** 來源已明確把 LangGraph 列為「保留」與「推薦」，但**沒有**與「自寫狀態機」「純 Celery chain」做過正式比較，也沒有 PoC 實測紀錄。選項 B、C 的缺點屬本文依來源描述所做的推論，已標「假設」，待團隊確認後才改為「已接受」。
+
+相關決策（僅連結，不在本檔展開）：[ADR-001 模組化單體 + 獨立 Worker](./ADR-001-modular-monolith-vs-microservices.md)、[ADR-004 Pydantic 資料契約與證據血緣](./ADR-004-data-contract-and-evidence-lineage.md)、[ADR-006 非同步任務佇列：Redis + Celery](./ADR-006-async-task-queue.md)。
+
+
+---
+
+## 閘門檢查（三條件）
+
+1. **難以逆轉**：流程狀態、暫停點與恢復語意會滲進每個節點與資料表，後換成本高。
+2. **沒有背景會困惑**：未來讀者會問「為什麼不自寫狀態機，或只用 Celery？」
+3. **真實取捨**：來源列出 Sequential Pipeline、LangGraph、Fully Autonomous 三種編排（[remand.md §4.2](../remand.md)），本文再補上實作層的兩個替代方案。
+
+---
+
+## 1. 背景與問題
+
+- **上下文**:
+  - 產品要支援兩條流程：0→1（從構想或問題啟動研究，US-008、US-009）與 1→100（把核可方向接到後續迭代，US-011）。0→1 Phase A 規劃為 34 個節點與 G1–G4 四道閘門（[remand.md §4.4](../remand.md)）。
+  - 閘門依判定結果走不同分支（例如 G2「需補充研究」回 `A2_ENTRY`、G3「核心假設被推翻」回 `N18` 或 Stop），整體是「允許有限次數循環的有向圖」，不是 DAG（[remand.md §4.4](../remand.md)）。
+  - 真人訪談、專家問卷等任務耗時長，來源主張以持久化 Checkpoint 搭配 `interrupt()` 暫停，而不是讓 Worker 一直等（[remand.md §4.5](../remand.md)）。
+  - API 層已規劃 `POST /api/v1/runs/{id}/approve` 作為「人工審核及恢復執行」，執行狀態含 Created／Queued／Running／WaitingApproval／Rejected／Completed／Failed／Cancelled（[prodcut_thinking.md §5.6](../prodcut_thinking.md)）。
+- **問題**: 兩條流程的分支、人工審核暫停與恢復，**由誰持有流程狀態**？（FastAPI 請求處理、Celery Worker、還是專門的編排層？）
+- **驅動因素/約束**:
+  - 業務：核可推進與判定假設成立須分開記錄（US-009）；決策、匯出須可查到操作者、時間、版本與結果（NFR-02，BR-03）。
+  - 業務：重複送出只建立一份結果（US-002）；服務重啟後已確認的研究紀錄可查回，舊版核可須被阻擋（NFR-02）。
+  - 工程：恢復執行時節點可能重跑，故寫資料庫、建立原型、呼叫外部 API 必須冪等（[prodcut_thinking.md §5.6](../prodcut_thinking.md)）。
+  - 工程：大型原始資料、錄音、Embedding 不放進 Graph State，只存 ID、版本、狀態（[remand.md §4.3](../remand.md)）。
+  - 範圍：雛形期走 happy path，不窮舉邊界案。
+  - 來源明確指出：Sprint 1 要「建立 LangGraph 與 Worker 執行環境」（[prodcut_thinking.md §6.3](../prodcut_thinking.md)）。
+
+## 2. 考量的選項
+
+### 選項 A: LangGraph + Checkpointer／`interrupt()`
+- **描述**: 用 LangGraph 的 State／Node／Edge 表達節點與閘門的條件路由；Checkpointer 持久化狀態；人工審核點以 `interrupt()` 暫停，`/approve` 呼叫後恢復。Celery Worker 負責執行長任務，LangGraph 負責狀態與流程轉移（[prodcut_thinking.md §5.6](../prodcut_thinking.md)）。
+- **優點**:
+  - 原生支援共享狀態、平行、條件分支、迴圈與人工介入（[remand.md §4.2](../remand.md)）。
+  - 與已規劃的 34 節點、G1–G4 條件路由、`Send` 動態分派（N06 可動態分派搜尋任務）直接對應。
+  - 暫停／恢復由持久化 Checkpoint 承擔，不佔用 Worker。
+- **缺點**:
+  - 需設計資料契約與狀態管理（[remand.md §4.2](../remand.md)）。
+  - 恢復時節點可能重跑，所有有副作用的節點必須自行做到冪等。
+  - 平行節點寫同一欄位需設 Reducer，否則發生 State Update Conflict（[remand.md §4.3](../remand.md)）。
+  - 來源的編排骨架「尚未實作 Handler、Gate 規則、子圖及持久化配置，也未實際執行測試」（[remand.md §4.5](../remand.md)）。
+  - 多一個框架依賴與版本升級成本（假設，來源未量化）。
+- **成本/複雜度**: 中
+
+### 選項 B: 自寫狀態機 + 資料表
+- **描述**: 在 PostgreSQL 建 run／node／gate 狀態表，自己寫轉移規則、暫停旗標與恢復邏輯。
+- **優點**（假設，來源未評估）:
+  - 無外部編排框架依賴，轉移規則完全自控。
+  - 狀態表可直接對應 NFR-02 的稽核需求。
+- **缺點**（假設）:
+  - 要自行實作條件分支、有限循環、平行聚合、Checkpoint 與恢復——正是 LangGraph 已提供的部分。
+  - 34 節點加 4 閘門的拓撲變更都要改程式與資料表，雛形期迭代慢。
+- **成本/複雜度**: 高
+
+### 選項 C: 純 Celery chain
+- **描述**: 用 Celery 的 chain／group／chord 串接節點，人工審核以「任務結束、等回呼再啟新任務」模擬。
+- **優點**（假設）:
+  - 已因 ADR-006 採用 Redis + Celery，不新增元件。
+  - 線性流程最簡單。
+- **缺點**（假設）:
+  - 閘門回跳（如 G3→N23、G4 Pivot→N18）與有限次數循環不是 chain 的自然形狀。
+  - 沒有內建的暫停點與狀態持久化；長時間等待真人回覆時，狀態只能另存，變相退化成選項 B。
+  - 來源把 Sequential Pipeline 定位為「適合早期 POC」、無法靈活回查與補充研究（[remand.md §4.2](../remand.md)），與本產品需要的補證迴圈不符。
+- **成本/複雜度**: 低（起步）／高（補齊暫停恢復後）
+
+## 3. 決策
+
+**選擇**: 選項 A —— 以 LangGraph 持有工作流與人工審核狀態；Celery 只負責執行耗時任務，不持有流程狀態。（狀態：**提議中**，待確認）
+
+**理由**:
+- 來源兩處一致判定：LangGraph「保留」（[prodcut_thinking.md §6.1](../prodcut_thinking.md)）、「推薦」且不建議以 Fully Autonomous 為第一版核心（[remand.md §4.2](../remand.md)）。
+- 需求端有大量「暫停等人」與「補證回圈」：US-009（PM 記錄推進／轉向／補證／停止）、US-006（逐項人工審核）、US-011（開啟下一輪），以選項 A 實作成本最低。
+- 與 B、C 的取捨：A 的代價是框架學習與冪等紀律；B、C 的代價是自行補齊暫停、恢復、分支與循環。此比較為本文推論，來源無實測。
+
+**狀態歸屬規則**（決策的一部分）:
+- 流程位置、閘門結果、輪次、預算餘額等「流程狀態」放 Graph State；大型資料只放 ID／版本／狀態（[remand.md §4.3](../remand.md)）。
+- 對外可見的 run 狀態（Created…Cancelled）由 API 層依 Graph 狀態對應呈現（對應細節待確認）。
+
+**節點冪等要求**（回答「恢復時節點會重跑」）:
+1. 凡有副作用的節點（寫資料庫、建立原型、呼叫外部 API、觸發計費模型呼叫）必須以穩定的冪等鍵（流程節點層：`run_id` + 節點 ID + 輪次，**暫定**；三層冪等鍵的分工見 [ADR-004](./ADR-004-data-contract-and-evidence-lineage.md) 規則 6，待確認）去重；重跑只產生一份結果，對應 US-002、NFR-02。
+2. `interrupt()` 之前的程式碼視為可能重跑；副作用放在 `interrupt()` 之後，或放在已有冪等保護的獨立步驟。
+3. 平行節點共寫欄位須設 Reducer；衝突寫入直接拒絕（沿用 `artifact_refs` 的作法，[remand.md §4.3](../remand.md)）。
+4. 補充研究只重跑受影響的任務，未重跑的分支回傳可追蹤的「跳過」狀態以維持聚合條件（[remand.md §4.5](../remand.md)）。
+5. 計費型呼叫須在冪等去重之後才計入預算，避免重跑重複扣款（假設，對應 NFR-03）。
+
+## 4. 後果
+
+- **正面**:
+  - 兩條流程共用同一套分支與暫停機制；`/approve` 即恢復點。
+  - 補證迴圈與閘門回跳以條件邊表達，拓撲調整不需改資料表結構。
+  - 服務重啟後可由 Checkpoint 恢復，支撐 NFR-02 的「服務重啟」情境（是否達標須測試證實）。
+- **負面**:
+  - 每個有副作用的節點都要處理冪等，漏一個就可能重複寫入或重複計費。
+  - Checkpoint 儲存位置、保留期限與清理策略尚未決定（待確認，與 ADR-005 相關）。
+  - 暫停中的 run 遇到「舊版核可」時的阻擋規則（NFR-02）需另外設計，LangGraph 本身不提供。
+  - 來源編排骨架未經執行驗證，實際可行性尚屬假設。
+- **影響範圍**: Worker 執行環境（ADR-006）、資料契約與證據血緣（ADR-004）、`/runs` 與 `/approve` API、前端 run 進度顯示（WebSocket events）、預算控制（NFR-03）。
+- **重新評估觸發**:
+  - Sprint 1 的 LangGraph + Worker 環境 PoC 無法穩定完成「暫停→服務重啟→恢復」。
+  - 冪等測試中，重跑造成重複寫入或重複計費且難以以統一規則消除。
+  - Checkpoint 資料量或寫入延遲使 NFR-03 的 P95 2 秒目標無法達成。
+  - 節點拓撲穩定後發現實際只是線性流程，不再需要分支與循環（可退回選項 C）。
+  - LangGraph 主要版本變更導致 State／Checkpointer 介面不相容。
+
+## 5. 執行計畫（選填）
+
+1. Sprint 1：建立 LangGraph 與 Worker 執行環境（[prodcut_thinking.md §6.3](../prodcut_thinking.md)）。
+2. 用 G1 與一個人工審核點做最小 PoC：`interrupt()` → 服務重啟 → `/approve` → 恢復，並驗證節點重跑不重複寫入。
+3. 與 ADR-004 對齊冪等鍵與 Graph State 欄位；與 ADR-005 對齊 Checkpoint 儲存位置。
+4. PoC 通過後，將本 ADR 狀態改為「已接受」。
+
+## 待確認事項
+
+- 決策者與審核人是誰。
+- Checkpointer 的儲存後端（假設為 PostgreSQL，來源未明講）。
+- 冪等鍵的最終格式。
+- run 對外狀態與 Graph 內部狀態的對應表。
+
+---
+
+| 日期 | 審核人 | 備註 |
+| :--- | :--- | :--- |
+| 2026-12-17 | 待確認 | 初稿，狀態提議中 |
