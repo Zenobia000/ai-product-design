@@ -11,7 +11,7 @@
 ## 先例
 
 - 舊 TaskMaster prompt 攔截、snapshot、timelog、agent-monitor hooks 已於 commits `ab6c93b`、`1bc6776` 刪除。
-- `.claude/settings.json` 維持無 `hooks` 鍵；驗證：`jq 'has("hooks")' .claude/settings.json` → `false`。
+- `.claude/settings.json` 的 `hooks` 只登記兩支 git guard（`guard-git.sh`、`guard-secrets.sh`），沒有任何寫入專案狀態的 hook；新增須過 `hooks/README.md` 五項准入。
 
 ## 替代出口
 

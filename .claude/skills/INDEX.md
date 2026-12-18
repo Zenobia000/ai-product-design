@@ -21,6 +21,11 @@
 | 想法太大、一個 session 裝不下，**連要問什麼都還不確定** | `sunnydata-wayfind` | 不是 `sunnydata-design`——後者探索一個你握得住的問題；wayfind 給你握不住的那種，而且產決策不產方案 |
 | 答案在**人**身上，不在任何文件裡 | `sunnydata-questionnaire` | 不是自己猜——猜出來的被當成事實記下去，比沒答案更貴 |
 | 要求可能有兩種讀法，或一個想法要先被戳破再投入 | `sunnydata-provoke` | 不是 `sunnydata-design`——後者探索並產出方案；provoke 只在**投入前**施壓，產決策空間不產方案 |
+| 設計問題在紙上定不下來，要跑起來才知道 | `sunnydata-prototype` | 不是 `sunnydata-design`——prototype 只答**一個**問題，程式碼用完即丟、不寫測試 |
+| 行為對、結構錯，要重整 | `sunnydata-refactor`（使用者觸發） | 不是 `sunnydata-architecture-review`——後者**找**哪裡該動、跨模組；refactor 是凍結護網下一次一個轉換 |
+| 一段程序只有人能做（金鑰、Supabase 開通、第三方後台） | `sunnydata-wizard` | agent 自己能做的步驟不要放進精靈 |
+| 工作要移動到新 session／新 repo／同事手上 | `sunnydata-handoff`（使用者觸發） | 不是 `/compact`——後者原地繼續；handoff 寫在 repo **外**，不是影子文件 |
+| 把計畫、WBS、規格拆成 GitHub issue（開票） | `sunnydata-to-tickets`（使用者觸發） | 不是 `sunnydata-wayfind`——wayfind 的 ticket 是 repo 內的**決策**票；to-tickets 開的是要動手的**工作**票，核准前一律唯讀 |
 | 開分支 / 收尾開 PR | `sunnydata-branch-lifecycle` | |
 | 容器化、CI/CD、部署 | `sunnydata-infrastructure` | |
 | 前端 UI | `sunnydata-shadcn-ui`、`community-*` | |
@@ -68,6 +73,10 @@
 | 分支生命週期 | `sunnydata-branch-lifecycle` | worktree、commit、PR／merge 收尾 |
 | 深度研究 | `sunnydata-deep-research` | 需要多個權威來源的調查 |
 | 平行協作 | `sunnydata-parallel-agents` | 2 個以上真正獨立且可安全合併的子任務 |
+| 原型 | `sunnydata-prototype` | 用完即丟的程式回答一個設計問題 |
+| 重構 | `sunnydata-refactor` | 特徵測試護網、一次一個轉換、綠燈即 commit（使用者觸發） |
+| 精靈 | `sunnydata-wizard` | 產生互動 bash 腳本，帶人走完只有人能做的步驟 |
+| 交接 | `sunnydata-handoff` | 對話壓縮成 repo 外的交接檔，給新 session 接手（使用者觸發） |
 | Skill 作者工具 | `sunnydata-skill-authoring` | 新增、裁剪與驗證 Skill |
 | 白話解釋 | `sunnydata-plain-explain` | 把已查證的結論翻譯到讀者的決策層 |
 
@@ -94,6 +103,7 @@
 | `community-ux-bencium-controlled` | 保守、受控的 UX 規格 |
 | `community-ux-bencium-innovative` | 創新型 UX 規格 |
 | `community-web-guidelines` | Web interface guidelines |
+| `community-caveman` | 精簡回答語氣（`ultra`／`wenyan` 兩檔在 `references/`）；以 `/community-caveman` 叫用。只改呈現，不改判準——與 `rules/plain-language-answers.md`「何時不可以白話」衝突時以該規則為準 |
 
 這些是資料庫，不代表每個專案都要啟用。
 
@@ -117,6 +127,7 @@
 - [Trail of Bits skills](https://github.com/trailofbits/skills)
 - [shadcn/ui skills](https://github.com/shadcn-ui/ui/tree/main/skills/shadcn)
 - [mattpocock/skills](https://github.com/mattpocock/skills)
+- [Zenobia000/lumen-mark](https://github.com/Zenobia000/lumen-mark)（同一 harness 的下游實戰分支；只取通用部分）
 
 ### 已引入的外部來源
 
@@ -129,5 +140,9 @@
 | `sunnydata-design` 垂直切片段 | 同上，`to-tickets` | MIT | 切片判準與 expand-contract 序列為概念引用 |
 | `sunnydata-testing` 接縫與反模式段 | 同上，`tdd` | MIT | 概念引用，措辭重寫 |
 | `.claude/WORKFLOW.md` Context 衛生段 | 同上，`ask-matt` 的 context hygiene / smart zone | MIT | 概念引用，改綁 `sunnydata-design` 兩階段 |
+| `sunnydata-to-tickets` | 同上，`skills/engineering/to-tickets`（`255351f`） | MIT | 正文改繁中、通用化（不綁本專案）；加「核准前唯讀」硬閘、先讀專案開票慣例、分層來源的母票／子票預設、`gh --parent`／`--blocked-by` 發布；未引入本機檔案模式、上游的 tracker 設定步驟與 `agents/openai.yaml`。更新：手動 diff 上游 |
+| `sunnydata-prototype`、`sunnydata-wizard`（含 `template.sh`）、`sunnydata-refactor`、`sunnydata-handoff` | [Zenobia000/agent-skills-starter](https://github.com/Zenobia000/agent-skills-starter) `11dce48` 的 `prototype`／`wizard`／`refactor`／`handoff`，其上游為 [luca-skills](https://github.com/Luca0x5755/luca-skills) `1434be8` ← mattpocock/skills | MIT（聲明見根目錄 `THIRD-PARTY-NOTICES.md`） | 手動 diff 上游；已改名 `sunnydata-*`、正文改繁中、交叉引用改接本專案 skill 與 `rules/git-workflow.md`、加入本專案設計約束 |
+| `community-caveman`（含 `references/ultracave.md`、`megacave.md`） | [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) `c5fea1e` 的 `skills/caveman`、`ultracave`、`megacave` | Apache-2.0（`LICENSE` 隨資料夾保留） | 改名 `community-caveman`、兩個模式併入 `references/`；不含 plugin 的 SessionStart／UserPromptSubmit hooks（違反 `hooks/README.md` 准入）。更新：重 clone 上游後覆蓋並重套這三處修改 |
+| `.claude/hooks/guard-*.sh`＋`test-*.sh` | 同上 | MIT | guard 改為 jq→Python 退路、放行 `reset --hard backup/*`、matcher 加 PowerShell |
 
 全域共用：把 skill 目錄 symlink 到 `~/.claude/skills/`，檔案實體留在專案內（版控追得到），全域只放捷徑。

@@ -78,5 +78,6 @@ main（通用）是 harness 真相源；Pilot（`refactor/document-driven-ecosys
 
 | 日期 | 動作 | 結果 |
 |---|---|---|
+| 2026-12-18 | 從 lumen-mark 引入通用部分：5 個 skill（prototype／refactor／wizard／handoff／to-tickets）、兩支 PreToolUse git guard、模板 18。community-caveman（使用者決定加入，僅按需叫用、不常駐）；拒絕 3 個產品專屬 agent（見 `.out-of-scope/lumen-mark-selective-import.md`） | 未新增常駐規則；`.claude/CLAUDE.md` hooks 一行改寫（零註冊 → 兩支 guard）；guard 由 settings.json 註冊，攔截確定性的 git 違規，不靠 prose |
 | 2026-08-05 | 從 Pilot 移植**通用工程紀律**（接縫詞彙、垂直切片、兩軸 review、TDD 反模式、context 衛生、wayfind、問卷、ADR 三條件閘）。不搬 Excel 看板、追溯 ID、簽核閘、證據閉環 | 未新增常駐規則，只加路由指標；211 行不變 |
 | 2026-08-04 | 從 Pilot 移植消融後的 harness：刪 16 commands、18 output-styles、6 hooks、`context/`／`coordination/`／`taskmaster-data/`、7 份舊 rules | 常駐面 443 → 211（−52%）；`.claude/` 82,955 → 70,348 行、345 → 306 檔 |
