@@ -16,7 +16,7 @@
 | 有 bug、測試失敗、行為異常 | `sunnydata-debugging` | 不是先猜著改——先要可重現的失敗 |
 | 安全敏感（auth、輸入、秘密、供應鏈） | `sunnydata-security` | |
 | 變更完成，要審查 | `sunnydata-code-review` | 行級審查；架構級用 `sunnydata-architecture-review` |
-| 架構有 smell，要評估重構 | `sunnydata-architecture-review` | 既有系統用它；全新設計用 `architect` agent |
+| 架構有 smell，要評估重構 | `sunnydata-architecture-review` | 既有系統用它；全新設計用 `architect` agent（職能分工見〈職能 Agent〉） |
 | 要決定測試接縫放哪、某個抽象值不值得存在 | `sunnydata-codebase-design` | 不是 `sunnydata-architecture-review`——後者**找**哪裡痛，前者給描述解法的**詞彙**與接縫規則 |
 | 想法太大、一個 session 裝不下，**連要問什麼都還不確定** | `sunnydata-wayfind` | 不是 `sunnydata-design`——後者探索一個你握得住的問題；wayfind 給你握不住的那種，而且產決策不產方案 |
 | 答案在**人**身上，不在任何文件裡 | `sunnydata-questionnaire` | 不是自己猜——猜出來的被當成事實記下去，比沒答案更貴 |
@@ -89,6 +89,19 @@
 | Commit message 細則、PR 前置與 body、tangled history 恢復 | `sunnydata-branch-lifecycle/references/git-conventions.md` | `rules/git-workflow.md` 的鐵律與兩條 commit 約束 |
 | 兩軸 review 的派工與 Fowler smell baseline | `sunnydata-code-review/references/two-axis-review.md` | SKILL.md 只留「兩軸為何分開、不得跨軸 rerank」 |
 | 地圖格式、ticket 表欄位、前緣定義 | `sunnydata-wayfind/references/map-contract.md` | SKILL.md 只留兩種模式、四種 ticket 型別、霧與出界的判準 |
+
+## 職能 Agent
+
+依大廠分工把一個切片從設計接力到交付。需要獨立 context、權限邊界或平行時才委派；一般流程仍靠上面的 skill。
+
+| Agent | 擁有 | 輸入 | 交給 | 權限 |
+|---|---|---|---|---|
+| `architect` | 系統邊界、ADR 建議、NFR 對照 | PRD、SRS、BDD、ADR | `uiux-designer`、`ai-algorithm-engineer`、`fullstack-developer` | 唯讀＋plan |
+| `uiux-designer` | 流程、畫面狀態、繁中文案、可存取性 | US、BDD、SRS §2.2 | `fullstack-developer`、`end-to-end-validation-specialist` | 可寫文件，無 Bash |
+| `ai-algorithm-engineer` | `AI-*` 指標、評估設計、模型路由、資料邊界 | SRS §4、ADR-003、PRD §4.2 | `fullstack-developer`、`security-infrastructure-auditor` | 可寫，含 Bash |
+| `fullstack-developer` | 單一切片的 API、資料、實作與測試 | SRS §1.5 切片、BDD、介面契約 | `code-quality-specialist`、`test-automation-engineer` | 可寫，含 Bash |
+
+接力順序：`architect` →（`uiux-designer` ∥ `ai-algorithm-engineer`）→ `fullstack-developer` → `code-quality-specialist` → `test-automation-engineer` → `end-to-end-validation-specialist` → `security-infrastructure-auditor`／`deployment-expert`。四個職能 agent 與技術棧無關；repo 目前無程式碼，輸出是規格，有程式碼後再補技術棧細節。
 
 ## Community 能力庫
 
