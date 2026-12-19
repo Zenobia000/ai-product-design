@@ -18,6 +18,8 @@
 | 設計約束 | 與 [ADR-001](./04_adr/ADR-001-modular-monolith-vs-microservices.md) 至 [ADR-008](./04_adr/ADR-008-privacy-pipeline-and-media-processing.md) 一致；ADR 若改決定，本文同步改 |
 
 > **假設（全文共通）：** 團隊規模、地端 GPU、客戶核准的地端環境（PRD Q-004）、Supabase 資料所在地皆未確認；下文凡依賴這些處皆標「假設」。
+>
+> **本輪 demo 範圍（2026-12-19，PRD D-003）：** 下文標「MVP」的範圍在本輪只做約 14 個切片（見 [SRS 總覽](./18_srs/README.md) §3.1）。**CLIP 與影音處理管線（Whisper、pyannote、Presidio＋CKIP、FFmpeg、遮蔽審核、`infra/media/`）本輪延後**，首版只匯入文字逐字稿；「地端」以開發者本機小模型示範。架構與圖維持完整設計不重畫，仍為「提議中」。來源：[srs-open-decisions](./archive/srs-open-decisions.md)。
 
 ---
 
@@ -43,7 +45,7 @@
 | 資料源 | 客戶提供的原型 URL、已授權錄音／錄影／逐字稿（人工匯入） | MVP |
 | 資料源 | 市場、社群、競品搜尋 API（M01） | 後續（第二階段） |
 | 模型 | 外部 LLM／VLM 供應商（僅限「可外送」資料） | MVP，受 ADR-003 邊界約束 |
-| 模型 | 地端模型（LLM、Whisper、pyannote） | MVP，**假設**客戶核准環境可用 |
+| 模型 | 地端模型（LLM、Whisper、pyannote） | MVP，**假設**客戶核准環境可用（本輪 demo：以本機小模型視為地端，Whisper、pyannote 隨影音管線延後） |
 | 推送 | 無（首版不做通知推送） | 待確認 |
 | 備份 | 資料庫與物件儲存備份 | 待確認（見 §5.1） |
 | 雲端 IaaS／託管 | Supabase（Auth、PostgreSQL）；受控物件儲存 | 有條件（ADR-005） |
@@ -56,7 +58,7 @@
 | API 應用（模組化單體） | 程序 | FastAPI、Pydantic、LangGraph | MVP | 有（§1.1 Component） |
 | 任務佇列 | 服務 | Redis | MVP | 略（第三方元件，依其規範） |
 | 通用 Worker | 程序 | Celery | MVP | 表代圖（執行 M05、M07、M08、M09 的長任務；編排在 API 應用，長任務經 Task Dispatcher 派送） |
-| 地端 AI Worker | 程序（受控環境） | Celery、Whisper、pyannote、Presidio＋CKIP、FFmpeg | MVP | 表代圖（M06 處理管線，見 §4.4） |
+| 地端 AI Worker | 程序（受控環境） | Celery、Whisper、pyannote、Presidio＋CKIP、FFmpeg | MVP（影音管線本輪 demo 延後） | 表代圖（M06 處理管線，見 §4.4） |
 | 原型沙箱 | 容器（任務結束即銷毀） | Playwright、Chromium | MVP | 略（依 ADR-007 規則） |
 | 模型閘道 | 程序 | LiteLLM（含 Privacy Gateway 前置檢查） | MVP | 略 |
 | 資料庫 | DB | PostgreSQL（Supabase，含 RLS） | MVP | 表代圖（§4.1 ER） |
@@ -428,10 +430,10 @@ Clean Architecture 是邏輯分層；C4 Container 是物理 runtime，兩者不�
 | M03 角色與競品 | 痛點、客群、競品 | LiteLLM、選配 MiroFish | Persona[]、Hypothesis[] | 後續 | 研究 Worker |
 | **M04 研究規劃** | 假設、專家回答、原型 | LLM、人工確認 | ResearchPlan、TestPlan | MVP | API 應用 |
 | **M05 AI 內測** | 原型 URL、Persona、測試計畫 | Playwright + VLM + LLM | SyntheticObservation[] | MVP | 通用 Worker + 沙箱 |
-| **M06 真人測試** | 測試任務、影音、操作事件 | WebSocket、Whisper、pyannote、Privacy Service | SanitizedEvidence[] | MVP | API + 地端 AI Worker |
+| **M06 真人測試** | 測試任務、影音、操作事件 | WebSocket、Whisper、pyannote、Privacy Service | SanitizedEvidence[] | MVP（影音轉錄與遮蔽本輪 demo 延後，首版匯入文字逐字稿） | API + 地端 AI Worker |
 | **M07 證據分析** | AI 與真人觀察 | LLM、規則、統計 | Finding[]、Issue[] | MVP | API 應用編排；長任務派給通用 Worker |
 | **M08 改版設計** | Issue[]、原型版本、設計限制 | LLM 草擬建議；登錄改版方案與版本（程式碼生成、Design Adapter 為後續） | RedesignProposal（登錄版本與 AI 草擬建議）；PrototypeCandidate[] 為後續 | MVP 為登錄與草擬；生成原型後續 | API 應用編排；AI 草擬走通用 Worker |
-| **M09 結案交付** | 核准方案、複測結果 | LLM、報告與圖表 | PRD、Report、Clips | MVP | API 應用編排；長任務派給通用 Worker + FFmpeg |
+| **M09 結案交付** | 核准方案、複測結果 | LLM、報告與圖表 | PRD、Report、Clips | MVP（Clips 影音片段本輪 demo 延後） | API 應用編排；長任務派給通用 Worker + FFmpeg |
 
 > **與 PRD 的關係（待確認）：** PRD §4.4 將「自動生成可操作原型」排為後續，首版由設計師以既有工具製作原型。M08 在 MVP 的實際範圍因此是「登錄改版方案與版本、AI 草擬建議」，程式碼生成屬後續或選配。此處以 PRD 為準（上表 M08 列已按 MVP 範圍填寫）。
 
@@ -774,7 +776,7 @@ flowchart TB
 
 | Phase | 範圍與目標 |
 | :--- | :--- |
-| Phase 1（MVP） | M04–M09 主體 + 0→1 精簡入口。來源建議 Sprint：S1 核心資料與專案管理；S2 AI 原型內測；S3 真人測試（錄影、轉錄、去識別化、AI 與真人比較）；S4 改版與交付閉環 |
+| Phase 1（MVP） | M04–M09 主體 + 0→1 精簡入口（本輪 demo 只取約 14 個切片，影音與 CLIP 延後）。來源建議 Sprint：S1 核心資料與專案管理；S2 AI 原型內測；S3 真人測試（錄影、轉錄、去識別化、AI 與真人比較）；S4 改版與交付閉環 |
 | Phase 2 | M01–M03 市場蒐集、痛點分析、角色與競品；0→1 Graph V0、V1；pgvector |
 | Phase 3 | 0→1 Graph V2、V3（驗證閘門完整規則、自動產出產品決策包）；平台串接外部工具；自動生成可操作原型 |
 

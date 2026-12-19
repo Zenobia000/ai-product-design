@@ -89,6 +89,22 @@
 3. 建立 Private Raw／Sanitized 兩區與審核狀態；審核通過才寫入 Sanitized。
 4. 寫測試：未審核衍生物不得被 M07／M09 讀取；機敏流程外部呼叫為 0。
 
+## Demo 範圍決定（2026-12-19）
+
+> 來源：[srs-open-decisions](../archive/srs-open-decisions.md)。**本 ADR 狀態仍為 Proposed**；本輪是「延後」，不是否決，上方選項 A 的決策內容不變。
+
+**採用**
+
+- 影音處理管線（Whisper 轉錄、pyannote、Presidio＋CKIP、FFmpeg、遮蔽審核、Private Raw／Sanitized 雙儲存區）**本輪 demo 延後**，連同 CLIP（US-010）一起；`infra/media/` 與地端 AI Worker 的影音部分本輪不實作。
+- B6：**首版只匯入文字逐字稿**，不跑 Whisper／影音剪輯；時間標記有則帶入。
+- B7、B8（demo 預設，整批接受）：影音遮蔽審核流程本輪不存在；影音管線由 CORE 或 ONPR 實作，待重啟 CLIP 時再定。
+
+**仍待確認**
+
+- 上方「為何仍是 Proposed」四項（地端 GPU 與預算、CKIP 效果、受控環境定義、哪些專案可跳過遮蔽）全部維持待確認。
+- 首版匯入的文字逐字稿是否需去識別化、如何標分級（與 ADR-003、ADR-005 交會）：來源未決定。
+- 重啟 CLIP 前須先重審 Q-003、Q-004 與管線歸屬。
+
 ---
 
 | 日期 | 審核人 | 備註 |

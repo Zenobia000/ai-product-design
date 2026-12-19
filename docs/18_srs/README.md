@@ -7,6 +7,8 @@
 > **規劃假設**：本檔所有 Sprint、週次（W*）與里程碑（M1／M2）都是依相依關係排序用的**規劃假設**。PRD 沒有週次與發布日期（Q-006 待確認），M1／M2 只是內部批次，不是 PRD 的分期（PRD §4.1：兩條路徑與共用交付都在首版）。
 >
 > **ADR 狀態**：ADR-001~008 目前全部是「提議中（Proposed）」，各 SRS 中「採…（提議）」都不是既定決策。
+>
+> **本輪 demo 範圍（2026-12-19，PRD D-003）**：交付目標是期末展示 demo，種子資料，4 人以上、約 4 週，兩條路徑各做第 1 個切片（約 14 個，見 §3.1）。**CLIP（US-010 影音片段）本輪延後**，內容保留；首版只匯入文字逐字稿，不跑影音轉錄、遮蔽與剪輯。這是範圍決定，不是需求變更。逐項決定見 [srs-open-decisions](../archive/srs-open-decisions.md)；標「demo 預設（整批接受）」者不是各決策者逐項確認，進入真案前須重審。
 
 ---
 
@@ -39,16 +41,18 @@
 | 3／W6–W7 | REDS | 改版方案與核可 | US-004 | CORE、TRIA | 3（1） | 9 | 2 | [03-REDS](./03-REDS-redesign-proposal-approval.md) |
 | 3／W6–W7 | ONPR | 地端機敏資料分析 | US-007 | CORE、TRIA | 4（1） | 11 | 5 | [03-ONPR](./03-ONPR-onprem-sensitive-analysis.md) |
 | 4／W8–W9 | CMPR | v1／v2 比較與採用決策 | US-005 | CORE、REDS、TRIA（間接 PLAN） | 4（1） | 12 | 0 | [04-CMPR](./04-CMPR-v1-v2-comparison-decision.md) |
-| 4／W8–W9 | CLIP | 證言片段交付 | US-010 | CORE、TRIA | 3（1） | 9 | 5 | [04-CLIP](./04-CLIP-highlight-clip-delivery.md) |
+| 4／W8–W9 | CLIP | 證言片段交付（**本輪 demo 延後**） | US-010 | CORE、TRIA | 3（1） | 9 | 5 | [04-CLIP](./04-CLIP-highlight-clip-delivery.md) |
 | 5／W10–W11 | DLVR | 交付物與匯出 | US-006 | CORE、CMPR、DIRC、CLIP | 5（1） | 18 | 3 | [05-DLVR](./05-DLVR-deliverables-export.md) |
 | 5／W10–W11 | HNDF | 0→1 到 1→100 交接與迭代 | US-011 | CORE、DIRC、PLAN、DLVR | 4（1） | 12 | 0 | [05-HNDF](./05-HNDF-zero-to-hundred-handoff.md) |
 | | | **合計** | | | **44（11）** | **142** | **24** | |
 
 另有模組內的 NFR 量測項（`NFR-<代號>-NN`）共 15 條：CORE 7、CLIP 2，PREC、TRIA、DIRC、ONPR、CMPR、DLVR 各 1；KICK、PLAN、REDS、HNDF 無。
 
-**切片進度：全部 0／N，未開始。** 沒有任何切片、FR、Gate 被宣稱完成。
+**切片進度：全部 0／N，未開始。** 沒有任何切片、FR、Gate 被宣稱完成。上表數字是完整規劃的盤點，本輪 demo 實際範圍見 §3.1。
 
 ## 3. Sprint 路線
+
+> 下方 Sprint 0~5、W1~W11 是**完整規劃**的排序假設。本輪 demo 只取其中一部分並壓縮到約 4 週，範圍見 §3.1；各週分配待 PM 與團隊排定（Q-006），本檔不編造。
 
 依相依排序，只表示順序，**不是承諾日期**（Q-006）。每個 Sprint 的「可示範」取自各 SRS 第一個切片的 DoD。
 
@@ -67,6 +71,24 @@
 | --- | --- | --- |
 | 0→1（KICK → TRIA → DIRC → DLVR → HNDF） | **Sprint 3**（DIRC-1，W6）：KICK-1 登錄的 0→1 專案，經 TRIA 判定後，PM 記錄方向決策 | **Sprint 5**（DLVR-1、HNDF-1，W10）：交付並接到 1→100 新輪次 |
 | 1→100（PLAN → TRIA → REDS → CMPR → DLVR） | **Sprint 4**（CMPR-1，W8）：計畫 → 判定 → 核可複測版本 → 對照 → 採用決策（上游未就緒時需用種子資料） | **Sprint 5**（DLVR-1，W10；上線成效閉環為 HNDF-3，W11） |
+
+### 3.1 本輪 demo 範圍（2026-12-19，約 14 切片）
+
+依本檔 §2 各模組第 1 個切片推算（CORE 取 CORE-1~4，其餘各取第 1 個切片，CLIP 不含）：
+
+| 原 Sprint（假設） | 本輪納入的切片 |
+| --- | --- |
+| 0 | CORE-1、CORE-2、CORE-3、CORE-4 |
+| 1 | PLAN-1、KICK-1 |
+| 2 | TRIA-1、PREC-1 |
+| 3 | DIRC-1、REDS-1、ONPR-1 |
+| 4 | CMPR-1（CLIP-1 本輪延後） |
+| 5 | DLVR-1、HNDF-1 |
+
+* 合計 4 + 10 = 14。此組成是依本檔推算；A1 當初試算「每模組第 1 個切片＝14」是否含 CLIP-1，來源未註明，**待 PM 確認**。
+* CLIP 延後後，DLVR 的主管摘要沒有可引用的核可片段：FR-DLVR-01 已寫「若引用片段，僅限已核可片段」，本輪以無片段處理；此為依 FR 文字的解讀，待 DLVR 切片開工時確認。
+* 其餘切片（各模組第 2 個起）與延後切片不在本輪。
+* 「地端」以開發者本機小模型示範（ONPR、PREC）；資料庫沿用 Supabase（ADR-005 維持 Proposed）。
 
 排序風險：CORE 四個切片全排在 W1，是最擠的一週（假設，需 Q-006 與團隊容量確認）；DLVR 與 HNDF 同在 Sprint 5，HNDF-3 須待 DLVR 的決策與交付紀錄可連結（HNDF §6.2 #13）。
 
@@ -109,8 +131,8 @@
 | --- | --- | --- | --- |
 | Q-001 | 0→1 首案的研究問題、目標族群、研究材料、商業實驗與方向核可條件 | KICK(1)、DIRC(1,7)、HNDF(1) | 「材料足夠」與方向核可的判準、支持／反對／未知分類規則、商業訊號門檻 |
 | Q-002 | 1→100 首案的授權原型或上線版本、受測族群、複測門檻與上線指標 | PLAN(1)、CMPR(1,2,9)、REDS(6)、HNDF(2)、DLVR(4)、PREC(2) | 複測門檻、最小有效樣本、條件可比欄位、「已改善」規則；CMPR 正式驗收 |
-| Q-003 | 訪談媒體與逐字稿格式、時間戳來源、片段審核與匯出範圍 | CLIP(1,11)、TRIA(7)、KICK(8)、DLVR(1) | CLIP-1 匯出細節、CSV 欄位、跳轉容許誤差 |
-| Q-004 | 客戶核准的地端環境、模型能力及可處理資料範圍 | CORE(1)、ONPR(1,8)、PREC(1)、CLIP(3)、DLVR(8)、PLAN(8)、KICK(8)、DIRC(6) | 地端路徑無法真實示範；機敏原型預檢、遮蔽審核角色、Sanitized Storage 位置 |
+| Q-003 | 訪談媒體與逐字稿格式、時間戳來源、片段審核與匯出範圍 | CLIP(1,11)、TRIA(7)、KICK(8)、DLVR(1) | CLIP-1 匯出細節、CSV 欄位、跳轉容許誤差。**demo 範圍已答**：首版只匯入文字逐字稿，CLIP 延後；真案仍待確認 |
+| Q-004 | 客戶核准的地端環境、模型能力及可處理資料範圍 | CORE(1)、ONPR(1,8)、PREC(1)、CLIP(3)、DLVR(8)、PLAN(8)、KICK(8)、DIRC(6) | 地端路徑無法真實示範；機敏原型預檢、遮蔽審核角色、Sanitized Storage 位置。**demo 範圍已答**：以本機小模型視為地端，機敏預檢可跑；客戶核准的真實環境仍待確認 |
 | Q-005 | 證據保存、撤回、匯出政策及專案執行預算 | CORE(2,8)、ONPR(2)、TRIA(6)、DIRC(8)、REDS(4)、CLIP(2,5)、DLVR(3)、HNDF(4) | 撤回行為（CORE-4、DLVR-5）、預算數值（FR-CORE-13、ONPR-4） |
 | Q-006 | 具名需求負責人、業務驗收人與首版發布時程 | 全部 12 份 | 週次、Sprint、負責人具名皆為假設 |
 
@@ -132,7 +154,7 @@
 | ADR-002 LangGraph 與 ADR-006 Celery 狀態以誰為準；run 對外狀態名稱 | CORE(5)、DIRC(5)、REDS(8) |
 | ADR-005 託管資料庫是否可存機敏原型內容；截圖、DOM 存放位置 | CORE(7)、PLAN(8)、KICK(4)、PREC(7) |
 | 架構 §4.4 API 清單缺端點：0→1、計畫、方向核可、對照與決策、匯出與逐項審核、片段、交接 | KICK(4)、PLAN(6)、DIRC(5)、CMPR(6)、DLVR(5)、CLIP(7)、HNDF(8) |
-| 影音轉錄、遮蔽與審核管線由哪個模組實作：CORE §1.3 寫屬 CLIP／ONPR，CLIP §6.2 #6 寫「CORE 或 ONPR」，ONPR(7) 寫須先經遮蔽審核 | CORE、CLIP(6)、ONPR(7)（見 §6 未解決） |
+| 影音轉錄、遮蔽與審核管線由哪個模組實作：CORE §1.3 寫屬 CLIP／ONPR，CLIP §6.2 #6 寫「CORE 或 ONPR」，ONPR(7) 寫須先經遮蔽審核 | CORE、CLIP(6)、ONPR(7)（見 §6 未解決）。**本輪 demo：隨 CLIP 延後，歸屬待重啟 CLIP 時再定；首版只匯入逐字稿** |
 | `PARTIAL` 與 run 狀態名稱為 SRS 假設，BDD 未出現 | CORE(5)、TRIA(4)、PREC(4)、ONPR(5)、CLIP(4)、DLVR(2)、HNDF |
 
 ### 5.4 BDD 缺口（SA 需補 .feature，本批文件未改 .feature）
@@ -175,7 +197,7 @@
 | 項目 | 狀態 |
 | --- | --- |
 | 12 份模組 SRS | 草稿 |
-| 44 個首版切片 | 全部未開始（0／44）；11 個延後切片不計入 |
+| 44 個首版切片 | 全部未開始（0／44）；11 個延後切片不計入。本輪 demo 約 14 個，CLIP 延後（見 §3.1） |
 | 142 條 FR | 全部未開始 |
 | ADR-001~008 | 全部 Proposed，SRS 引用時未視為既定 |
 | 週次、Sprint、M1／M2、負責人具名 | 規劃假設，待 Q-006 |

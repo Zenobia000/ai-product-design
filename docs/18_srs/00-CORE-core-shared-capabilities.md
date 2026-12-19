@@ -45,7 +45,7 @@ PRD 的 11 個使用者故事各自要求「可回查」「按職責存取」「
 
 * **各模組的業務流程**（計畫欄位、預檢內容、判定、改版、比較、匯出、片段等）：屬各自模組，CORE 只提供它們共用的底層行為。
 * **模型輸出品質評估**（預檢確認率、判定覆蓋率等）：屬 [PREC](./02-PREC-ai-precheck.md) 等有 AI 行為的模組；CORE 只守路徑邊界。
-* **影音轉錄與去識別化管線**（ADR-008，提議中）：屬 [CLIP](./04-CLIP-highlight-clip-delivery.md)／[ONPR](./03-ONPR-onprem-sensitive-analysis.md) 的實作範圍，CORE 只提供它們依賴的邊界。
+* **影音轉錄與去識別化管線**（ADR-008，提議中）：屬 [CLIP](./04-CLIP-highlight-clip-delivery.md)／[ONPR](./03-ONPR-onprem-sensitive-analysis.md) 的實作範圍，CORE 只提供它們依賴的邊界。本輪 demo（PRD D-003）影音管線隨 CLIP 延後，首版只匯入文字逐字稿。
 * **原型操作沙箱**（ADR-007）：不在 ADR-001~006 範圍，PRD §4.4 也把自動生成原型排為後續；不納入本模組。
 * **pgvector／向量檢索**：ADR-005 附帶決定延後。
 * **外部平台串接、多案件規模、非桌面環境**：PRD §4.4，延後，見切片 CORE-5。

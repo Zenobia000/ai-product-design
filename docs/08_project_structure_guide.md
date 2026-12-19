@@ -4,6 +4,8 @@
 >
 > 依據：[05 架構與設計文件](./05_architecture_and_design_document.md) §1.2–1.4（限界上下文、分層、技術選型）、[ADR 索引](./04_adr/README.md)、[PRD](./02_project_brief_and_prd.md)。
 > 語域：L3 工程語言。技術選型全為「提議中」，ADR 轉「已接受」後本文同步；來源沒有結論的項目標「待確認」。
+>
+> **本輪 demo 範圍（2026-12-19，PRD D-003）：** 本文標「MVP」的目錄在本輪只建 demo 需要的部分。**`infra/media/` 與 CLIP（影音片段）本輪延後**，首版只匯入文字逐字稿；「地端」以開發者本機小模型示範。目錄結構不重畫，仍為規劃草稿。來源：[srs-open-decisions](./archive/srs-open-decisions.md)。
 
 ---
 
@@ -95,7 +97,7 @@ src/insightdock/
     ├── model_client/                # LiteLLM client、資料標籤→路由（ADR-003）
     ├── sandbox/                     # Playwright 驅動與沙箱生命週期（ADR-007）
     ├── storage/                     # 受控儲存 adapter：raw／sanitized 兩條路徑（ADR-005、008）
-    ├── media/                       # Whisper、pyannote、Presidio＋CKIP、FFmpeg（僅地端 Worker 載入）
+    ├── media/                       # Whisper、pyannote、Presidio＋CKIP、FFmpeg（僅地端 Worker 載入；本輪 demo 延後）
     └── design_adapter/              # 設計工具 adapter（後續；MVP 不建立，見 05 §3.3 M08）
 ```
 
@@ -107,7 +109,7 @@ src/insightdock/
 | `app/workflows/` | 流程狀態與人工閘門 | ADR-002 | MVP |
 | `*/research_planning/` | M04、0→1 入口 | ADR-004 | MVP |
 | `*/prototype_precheck/` + `infra/sandbox/` | M05 | ADR-007 | MVP（預檢為選用步驟） |
-| `*/human_evidence/` + `infra/media/` + `infra/storage/` | M06 | ADR-005、ADR-008 | MVP |
+| `*/human_evidence/` + `infra/media/` + `infra/storage/` | M06 | ADR-005、ADR-008 | MVP（`infra/media/` 本輪 demo 延後） |
 | `*/analysis_decision/` | M07、M08（登錄與草擬） | ADR-004 | MVP |
 | `*/delivery/` | M09 | ADR-004 | MVP |
 | `infra/model_client/` | 隱私與模型邊界 | ADR-003 | MVP |
