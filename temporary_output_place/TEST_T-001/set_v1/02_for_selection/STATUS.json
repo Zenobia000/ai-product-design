@@ -1,0 +1,10 @@
+{
+  "stage": "for_selection",
+  "status_label": "可供選擇",
+  "set_version": 1,
+  "is_test": true,
+  "files": [
+    "Product_Design_Proposals.md",
+    "Product_Design_Proposals.pdf"
+  ]
+}

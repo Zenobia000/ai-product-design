@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "project_id": "PANACEA",
+  "task_id": "PANACEA-001",
+  "research_version": "R1",
+  "produced_by": "research_master",
+  "is_test": true,
+  "data_notice": "虛構測試資料：HONG 要求於 2026-12-20 製作，用來測試設計大師；不是真實研究。",
+  "sources": [
+    {"source_id": "SRC-001", "file": "01_研究摘要與產品需求.md", "title": "研究摘要與產品需求", "kind": "PRD"},
+    {"source_id": "SRC-002", "file": "02_使用者訪談摘要.md", "title": "使用者訪談摘要", "kind": "interview"},
+    {"source_id": "SRC-003", "file": "03_競品分析.md", "title": "競品分析", "kind": "competitor"}
+  ],
+  "structured_file": "research_package.json"
+}

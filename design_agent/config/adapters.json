@@ -1,0 +1,22 @@
+{
+  "_說明": "各 Port 的模式 → 實作類別。換成正式 Agent 時，只需把 formal 指向新類別，核心程式不改。刪除 temporary 模組後，只要不選 temporary 模式即可正常運作。",
+  "research_input": {
+    "temporary": "design_master.adapters.temporary.folder_input:FolderInputAdapter",
+    "formal": "design_master.adapters.formal.not_ready:FormalResearchInputNotReady",
+    "disabled": "design_master.adapters.disabled:DisabledResearchInput"
+  },
+  "review": {
+    "human_proxy": "design_master.adapters.review.human_proxy:HumanProxyReviewAdapter",
+    "formal": "design_master.adapters.formal.not_ready:FormalReviewNotReady",
+    "disabled": "design_master.adapters.disabled:DisabledReview"
+  },
+  "design_output": {
+    "temporary": "design_master.adapters.temporary.folder_output:FolderOutputAdapter",
+    "formal": "design_master.adapters.formal.not_ready:FormalOutputNotReady",
+    "disabled": "design_master.adapters.disabled:DisabledOutput"
+  },
+  "llm": {
+    "ollama": "design_master.adapters.llm.providers:OllamaProvider",
+    "openai_compatible": "design_master.adapters.llm.providers:OpenAICompatibleProvider"
+  }
+}

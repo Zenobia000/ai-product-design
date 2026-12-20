@@ -1,0 +1,64 @@
+{
+  "product_goals": [
+    {"text": "單鍋人工看顧時間從 6～8 小時降到 30 分鐘以內", "status": "CONFIRMED", "source_ids": ["SRC-001"]},
+    {"text": "報廢率從約 18% 降到 5% 以下", "status": "CONFIRMED", "source_ids": ["SRC-001"]},
+    {"text": "每一批的原料、溫度曲線與檢測結果都可追溯", "status": "CONFIRMED", "source_ids": ["SRC-001"]},
+    {"text": "經驗淺的學徒也能穩定釀出合格品", "status": "CONFIRMED", "source_ids": ["SRC-001", "SRC-002"]}
+  ],
+  "target_users": [
+    {"text": "工坊煉金師：主要操作者，懂配方，想減少顧火時間", "status": "CONFIRMED", "source_ids": ["SRC-001", "SRC-002"]},
+    {"text": "煉金學徒：經驗淺，需要步驟提示與具體的錯誤說明", "status": "CONFIRMED", "source_ids": ["SRC-001", "SRC-002"]},
+    {"text": "工坊老闆：關心產量、報廢率與原料成本", "status": "CONFIRMED", "source_ids": ["SRC-001", "SRC-002"]},
+    {"text": "公會品管員：抽查批次紀錄，只需要可靠的匯出", "status": "CONFIRMED", "source_ids": ["SRC-001", "SRC-002"]}
+  ],
+  "business_requirements": [
+    {"text": "使用者選擇配方後，機器自動完成加熱、投料、攪拌、熟成", "priority": "must", "status": "CONFIRMED", "source_ids": ["SRC-001"]},
+    {"text": "辨識原料包種類與效期，不符或過期時拒絕啟動", "priority": "must", "status": "CONFIRMED", "source_ids": ["SRC-001"]},
+    {"text": "即時監測溫度、魔力濃度與液面，異常時自動降溫停機並警示", "priority": "must", "status": "CONFIRMED", "source_ids": ["SRC-001", "SRC-002"]},
+    {"text": "每批完成後自動品質檢測，合格才裝瓶，不合格隔離並記錄原因", "priority": "must", "status": "CONFIRMED", "source_ids": ["SRC-001"]},
+    {"text": "每批產生不可竄改的完整批次紀錄，可一鍵匯出給公會品管員", "priority": "must", "status": "CONFIRMED", "source_ids": ["SRC-001", "SRC-002"]},
+    {"text": "顯示目前步驟、剩餘時間與即時數值，並可暫停、手動介入與緊急停止", "priority": "must", "status": "CONFIRMED", "source_ids": ["SRC-002"]},
+    {"text": "煉金師可建立與調整自訂配方，並先小量試釀", "priority": "should", "status": "CONFIRMED", "source_ids": ["SRC-001"]},
+    {"text": "工坊老闆可查看產量、報廢率與原料用量統計", "priority": "should", "status": "CONFIRMED", "source_ids": ["SRC-001", "SRC-002"]},
+    {"text": "原料包庫存不足時提醒補貨", "priority": "should", "status": "CONFIRMED", "source_ids": ["SRC-001"]},
+    {"text": "可用手機遠端查看釀造狀態", "priority": "should", "status": "CONFLICT", "source_ids": ["SRC-002"]}
+  ],
+  "features": {
+    "required": [],
+    "optional": [
+      {"text": "多台機器集中管理", "status": "CONFIRMED", "source_ids": ["SRC-001"]}
+    ],
+    "forbidden": [
+      {"text": "自動診斷疾病或推薦用藥", "keywords": ["診斷", "推薦用藥", "疾病"], "status": "CONFIRMED", "source_ids": ["SRC-001"]},
+      {"text": "成品對外販售或線上商店", "keywords": ["販售", "商店", "購物"], "status": "CONFIRMED", "source_ids": ["SRC-001"]},
+      {"text": "原料種植或採集管理", "keywords": ["種植", "採集"], "status": "CONFIRMED", "source_ids": ["SRC-001"]}
+    ]
+  },
+  "constraints": [
+    {"text": "研發總預算 1,200 萬艾爾瓦幣，含硬體打樣", "category": "budget", "hard": true, "status": "CONFIRMED", "source_ids": ["SRC-001"]},
+    {"text": "14 個月內完成可量產機型", "category": "deadline", "hard": true, "status": "CONFIRMED", "source_ids": ["SRC-001"]},
+    {"text": "MVP 操作介面為機台 10 吋觸控面板，不開發手機 App", "category": "platform", "hard": true, "status": "CONFIRMED", "source_ids": ["SRC-001"]},
+    {"text": "符合《艾爾瓦煉金器具安全規範》：過熱自動斷電、魔力外洩偵測、緊急停止鍵", "category": "legal", "hard": true, "status": "CONFIRMED", "source_ids": ["SRC-001"]},
+    {"text": "必須可完全離線運作，資料可之後再同步", "category": "technical", "hard": true, "status": "CONFIRMED", "source_ids": ["SRC-001"]},
+    {"text": "批次紀錄至少保存 3 年", "category": "legal", "hard": true, "status": "CONFIRMED", "source_ids": ["SRC-001"]}
+  ],
+  "research_findings": [
+    {"text": "9 位受訪者中 8 位認為顧火是最大痛點，平均每批在爐邊 6.5 小時", "status": "CONFIRMED", "source_ids": ["SRC-002"]},
+    {"text": "報廢多發生在熟成階段，溫差 3 度內就可能失敗", "status": "CONFIRMED", "source_ids": ["SRC-002"]},
+    {"text": "資深煉金師不信任全黑箱，希望看得到步驟並能手動介入", "status": "CONFIRMED", "source_ids": ["SRC-002"]},
+    {"text": "現有競品沒有同時做到價格可負擔、單機全自動、紀錄可追溯", "status": "CONFIRMED", "source_ids": ["SRC-003"]}
+  ],
+  "open_issues": [
+    {"text": "手機遠端監控：訪談需求與 MVP 平台限制衝突，需決策", "status": "CONFLICT", "source_ids": ["SRC-001", "SRC-002"]},
+    {"text": "保固 1 年或 2 年", "status": "UNKNOWN", "source_ids": ["SRC-001"]},
+    {"text": "原料包是否開放第三方供應商", "status": "UNKNOWN", "source_ids": ["SRC-001"]},
+    {"text": "不合格成品要銷毀還是降級為次級藥水", "status": "UNKNOWN", "source_ids": ["SRC-001"]}
+  ],
+  "glossary": [
+    {"term": "萬靈藥", "english": "Panacea", "definition": "虛構的通用恢復藥水", "source_ids": ["SRC-001"]},
+    {"term": "原料包", "english": "Ingredient Pack", "definition": "預先配好、帶批號與效期的原料包裝", "source_ids": ["SRC-001"]},
+    {"term": "熟成", "english": "Maturation", "definition": "釀造最後的恆溫靜置階段，對溫度最敏感", "source_ids": ["SRC-001", "SRC-002"]},
+    {"term": "魔力濃度", "english": "Mana Concentration", "definition": "藥液中魔力的含量指標", "source_ids": ["SRC-001"]},
+    {"term": "批次紀錄", "english": "Batch Record", "definition": "每一鍋的配方、原料、溫度曲線、檢測結果與操作者紀錄", "source_ids": ["SRC-001"]}
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "internal_draft",
+  "status_label": "內部草案",
+  "set_version": 1,
+  "is_test": true,
+  "files": [
+    "Product_Design_Proposals.md",
+    "Product_Design_Proposals.pdf",
+    "test1_(離線智慧儀表板).md",
+    "test1_(離線智慧儀表板).pdf",
+    "test2_(模組化物理引導系統).md",
+    "test2_(模組化物理引導系統).pdf",
+    "test3_(預測性維護與精簡流程).md",
+    "test3_(預測性維護與精簡流程).pdf"
+  ]
+}
