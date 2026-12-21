@@ -20,6 +20,7 @@ from insightdock.core.contracts import (
     ProjectMember,
     PrototypeVersion,
     Ref,
+    RetractionRecord,
     Round,
     Route,
     Run,
@@ -256,6 +257,42 @@ def test_add_export_once_is_scoped_hashed_and_lists_in_time_order(repo):
     assert repo.list_exports("p2") == []
 
 
+# ---- 撤回紀錄 ----
+def _retraction(actor="alice", at=0, affected=()):
+    return RetractionRecord(
+        project_id="p1", evidence_ref=Ref(id="ev1", version=1), affected_refs=list(affected),
+        actor_id=actor, at=T0 + timedelta(seconds=at),
+    )
+
+
+def test_retraction_is_one_per_evidence_and_listed_in_time_order(repo):
+    a, r1 = repo.add_retraction_once("p1", "ev1", lambda: _retraction("alice", 1, [Ref(id="i", version=2)]))
+    b, r2 = repo.add_retraction_once("p1", "ev1", lambda: _retraction("bob", 9))
+    repo.add_retraction_once("p1", "ev2", lambda: _retraction("carol", 2))
+    assert (r1, r2) == (False, True) and b == a and b.actor_id == "alice"
+    assert [r.actor_id for r in repo.list_retractions("p1")] == ["alice", "carol"]
+    assert repo.list_retractions("p2") == []
+    assert repo.add_retraction_once("p2", "ev1", lambda: _retraction("dave"))[1] is False  # 他案同 id 不衝突
+
+
+def test_concurrent_retractions_of_the_same_evidence_store_one(repo):
+    out, errors = concurrently(8, lambda: repo.add_retraction_once("p1", "ev1", lambda: _retraction()))
+    assert not errors and sum(1 for _, reused in out if not reused) == 1
+    assert len(repo.list_retractions("p1")) == 1
+
+
+def test_a_round_keeps_its_number_across_state_versions(repo):
+    """輪次的狀態版本（同號 v2）不是重號；不同輪次同號才是。"""
+    repo.append_version(rnd("r1", 1))
+    v2 = Round(
+        id="r1", version=2, prev_version=1, project_id="p1", created_by="module:core", created_at=T0,
+        round_no=1, review_flag="pending_review",
+    )
+    repo.append_version(v2)
+    with pytest.raises(ValidationFailed):
+        repo.append_version(rnd("r2", 1))
+
+
 # ---- 模型呼叫紀錄 ----
 def _call(call_id, run_id="r1", project="p1", at=0):
     return ModelCallRecord(
@@ -298,3 +335,23 @@ def test_pending_run_ids_tracks_the_queue(queue):
     assert queue.pending_run_ids() == {"r1", "r2"}
     queue.dequeue()
     assert queue.pending_run_ids() == {"r2"}
+
+
+# ---- 被拒絕請求的紀錄 ----
+def test_audit_records_keep_insertion_order_and_isolate_projects(repo):
+    from insightdock.core.contracts import AuditRecord
+
+    def rec(project, actor, code, at):
+        return AuditRecord(
+            project_id=project, at=T0 + timedelta(seconds=at), actor_id=actor, operation="POST /x",
+            code=code, params=["a"],
+        )
+
+    repo.add_audit(rec("p1", "alice", "validation_failed", 2))
+    repo.add_audit(rec("p1", "carol", "not_found", 1))  # 時間較早但後寫入：順序依寫入
+    repo.add_audit(rec("p2", "dave", "not_found", 3))
+    assert [(r.actor_id, r.code) for r in repo.list_audit("p1")] == [
+        ("alice", "validation_failed"), ("carol", "not_found"),
+    ]
+    assert [r.actor_id for r in repo.list_audit("p2")] == ["dave"]
+    assert repo.list_audit("p3") == []

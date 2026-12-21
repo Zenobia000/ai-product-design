@@ -89,7 +89,7 @@ def create_app() -> FastAPI:
     core = build_services()
     seed_demo(core)
     app = FastAPI(title="InsightDock demo API")
-    install_error_handlers(app)
+    install_error_handlers(app, core.audit)
     app.include_router(build_router(core))
     app.include_router(build_demo_router(settings.load_demo_accounts()))
     app.include_router(build_plan_router(PlanService(core.objects, core.access)))

@@ -94,3 +94,55 @@ class ModelCallRecord(BaseModel):
     latency_ms: int = Field(ge=0)
     cost: float = Field(ge=0)
     outcome: CallOutcome
+
+
+class RetractionRecord(BaseModel):
+    """撤回操作紀錄（A.7）：非版本化，只新增。保存期限與撤回政策 demo 不做（B5），行為本身要做。"""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    project_id: str
+    evidence_ref: Ref  # 被撤回的證據版本（使用者撤回時看到的那一版）
+    affected_refs: list[Ref] = Field(default_factory=list)  # 因此被標「待複核」的結論（新版本）
+    actor_id: str
+    at: datetime
+    reason: str | None = None
+
+
+class AuditRecord(BaseModel):
+    """被拒絕（或格式錯誤）的請求紀錄：非版本化，只新增。
+
+    只存「誰、何時、對哪個操作、為什麼被拒（錯誤碼與欄位名）」，**不存請求內容與錯誤訊息**，
+    所以不會把受限制的內容帶進紀錄（NFR-CORE-03）。成功的操作另有各自的紀錄
+    （決策、匯出、撤回），`list_audit_records` 把它們合併成一份時間序。
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    project_id: str
+    at: datetime
+    actor_id: str
+    operation: str  # 例：「POST /api/v1/projects/{project_id}/objects」
+    code: str  # 錯誤碼，例 not_found、validation_failed、stale_version
+    params: list[str] = Field(default_factory=list)  # 出錯的欄位名（不含值）
+
+
+class AuditKind(StrEnum):
+    rejected_request = "rejected_request"
+    decision = "decision"
+    export = "export"
+    retraction = "retraction"
+
+
+class AuditEntry(BaseModel):
+    """`list_audit_records` 的一列：操作者、時間、對象與版本、結果（NFR-CORE-05）。"""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    at: datetime
+    actor_id: str
+    kind: AuditKind
+    outcome: str  # 例：rejected、approved、success、denied、retracted
+    target_ref: Ref | None = None
+    code: str | None = None  # 被拒時的錯誤碼
+    detail: list[str] = Field(default_factory=list)  # 欄位名或受影響的引用 key（不含內容）

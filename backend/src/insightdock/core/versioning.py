@@ -235,13 +235,14 @@ class ObjectService:
 
         **只給 core 自己的服務（例如 CORE-4 的撤回）使用，modules 不得呼叫**
         （tests/unit/test_system_fields.py 會掃 modules 擋下）。不經成員檢查；
-        仍然只新增版本、要帶預期前版、引用完整性照查。
+        仍然只新增版本、要帶預期前版、引用完整性照查；只能改該模型的系統欄位與 `review_flag`，
+        所以內容固定的種類（Decision、Round）也能寫狀態版本，內容本身不會變。
         """
         latest = self._repo.get(project_id, obj_id)
         if latest is None:
             raise NotFound("找不到物件")
-        if not latest.allow_new_version:
-            raise InvalidState(f"{latest.object_kind} 寫入後固定，不可產生新版本")
+        # 內容固定的種類（Decision、Round）仍可寫「狀態版本」：只動系統欄位與 review_flag，
+        # 內容不變（ADR-004 D2：撤回採新增狀態版本，原紀錄不動）。
         if latest.version != expected_prev_version:
             raise StaleVersion(
                 f"預期前版 {expected_prev_version} 不是最新版（目前為 {latest.version}）"

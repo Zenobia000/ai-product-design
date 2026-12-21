@@ -21,10 +21,12 @@ from psycopg_pool import ConnectionPool
 
 from insightdock.core.contracts import (
     OBJECT_KINDS,
+    AuditRecord,
     Envelope,
     ExportRecord,
     ModelCallRecord,
     ProjectMember,
+    RetractionRecord,
     Run,
     TaskType,
 )
@@ -226,6 +228,48 @@ class PostgresRepository:
             ).fetchall()
         return [ExportRecord.model_validate(r[0]) for r in rows]
 
+    # ---- 被拒絕請求的紀錄 ----
+    def add_audit(self, record: AuditRecord) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO audit_log (project_id, at, data) VALUES (%s,%s,%s)",
+                (record.project_id, record.at, Jsonb(record.model_dump(mode="json"))),
+            )
+
+    def list_audit(self, project_id: str) -> list[AuditRecord]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT data FROM audit_log WHERE project_id=%s ORDER BY seq", (project_id,)
+            ).fetchall()
+        return [AuditRecord.model_validate(r[0]) for r in rows]
+
+    # ---- 撤回紀錄 ----
+    def add_retraction_once(
+        self, project_id: str, evidence_id: str, build: Callable[[], RetractionRecord]
+    ) -> tuple[RetractionRecord, bool]:
+        rec = build()
+        with self._conn() as conn:
+            inserted = conn.execute(
+                "INSERT INTO retractions (project_id, evidence_id, at, data) VALUES (%s,%s,%s,%s) "
+                "ON CONFLICT (project_id, evidence_id) DO NOTHING RETURNING evidence_id",
+                (project_id, evidence_id, rec.at, Jsonb(rec.model_dump(mode="json"))),
+            ).fetchone()
+            if inserted:
+                return rec, False
+            row = conn.execute(
+                "SELECT data FROM retractions WHERE project_id=%s AND evidence_id=%s",
+                (project_id, evidence_id),
+            ).fetchone()
+        return RetractionRecord.model_validate(row[0]), True
+
+    def list_retractions(self, project_id: str) -> list[RetractionRecord]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT data FROM retractions WHERE project_id=%s ORDER BY at, evidence_id",
+                (project_id,),
+            ).fetchall()
+        return [RetractionRecord.model_validate(r[0]) for r in rows]
+
     # ---- 模型呼叫紀錄（內容不入紀錄）----
     def add_model_call(self, record: ModelCallRecord) -> None:
         with self._conn() as conn:
@@ -256,7 +300,7 @@ class PostgresRepository:
         """清空全部資料表（只給測試用；正式環境不會呼叫）。"""
         with self._conn() as conn:
             conn.execute(
-                "TRUNCATE members, objects, creations, runs, model_calls, exports, jobs "
+                "TRUNCATE members, objects, creations, runs, model_calls, exports, retractions, audit_log, jobs "
                 "RESTART IDENTITY"
             )
 

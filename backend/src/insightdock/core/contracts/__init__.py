@@ -25,7 +25,19 @@ from .evidence import (
     Verdict,
 )
 from .kickoff import KICKOFF_SETUP_FIELDS, KickoffSetup, missing_kickoff_fields
-from .ops import CallOutcome, Fallback, ModelCallRecord, Route, Run, RunStatus, TaskType
+from .ops import (
+    AuditEntry,
+    AuditKind,
+    AuditRecord,
+    CallOutcome,
+    Fallback,
+    ModelCallRecord,
+    RetractionRecord,
+    Route,
+    Run,
+    RunStatus,
+    TaskType,
+)
 from .plan import ApprovalStatus, Completeness, PrototypeVersion, TestPlan
 from .precheck import (
     CandidateCheck,
@@ -68,6 +80,9 @@ __all__ = [
     "RequirementItem",
     "ReviewStatus",
     "AnalysisMode",
+    "AuditEntry",
+    "AuditKind",
+    "AuditRecord",
     "ApprovalStatus",
     "CallOutcome",
     "Comparison",
@@ -91,6 +106,7 @@ __all__ = [
     "PrototypeVersion",
     "RedesignProposal",
     "Ref",
+    "RetractionRecord",
     "ReviewFlag",
     "Round",
     "RoundResult",

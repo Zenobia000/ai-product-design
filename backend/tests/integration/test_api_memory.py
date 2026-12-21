@@ -330,3 +330,51 @@ def test_create_responses_keep_their_status_codes_and_shape(client):
     assert set(first.json()) == {"project", "reused"}
     assert first.json()["reused"] is False and again.json()["reused"] is True
     assert first.json()["project"]["id"] == again.json()["project"]["id"]
+
+
+# ---- CORE-4：撤回 ----
+def test_retraction_endpoints_flag_block_and_list(client, env, two_projects):
+    from insightdock.core.contracts import Issue, IssueOrigin
+
+    from ..support import make_human_evidence, make_issue, make_prototype, make_round
+
+    pid = two_projects["甲"]
+    rnd = make_round(env, "alice", pid)
+    anchor = make_issue(env, "alice", pid, key="anchor", round_ref=rnd)
+    pv = make_prototype(env, "alice", pid)
+    ev = make_human_evidence(env, "alice", pid, key="ev", round_ref=rnd, question_ref=anchor)
+    issue, _ = env.core.objects.create_v1(
+        "alice", Issue, pid, "issue", title="問題", origin=IssueOrigin.human, round_ref=rnd,
+        prototype_version_ref=pv.ref, evidence_ids=[ev.ref],
+    )
+    ex = f"/api/v1/projects/{pid}/exports"
+    export_body = {"target_ref": {"id": issue.id, "version": 1}, "format": "csv"}
+    assert client.post(ex, headers=h("alice", **{"Idempotency-Key": "e0"}), json=export_body).status_code == 201
+
+    url = f"/api/v1/projects/{pid}/retractions"
+    body = {"evidence_ref": {"id": ev.id, "version": 1}, "reason": "受測者撤回同意"}
+    assert client.post(url, headers=h("carol"), json=body).status_code == 404  # 他案
+    first = client.post(url, headers=h("bob"), json=body)
+    assert first.status_code == 201 and first.json()["reused"] is False
+    rec = first.json()["retraction"]
+    assert rec["actor_id"] == "bob" and rec["at"] and rec["reason"] == "受測者撤回同意"
+    assert [r["id"] for r in rec["affected_refs"]] == [issue.id]
+    again = client.post(url, headers=h("alice"), json=body)
+    assert again.status_code == 200 and again.json()["reused"] is True
+
+    shown = client.get(f"/api/v1/projects/{pid}/objects/{issue.id}", headers=h("alice")).json()
+    assert shown["review_flag"] == "pending_review" and shown["version"] == 2  # 引用它的結論待複核
+    blocked = client.post(ex, headers=h("alice", **{"Idempotency-Key": "e1"}), json=export_body)
+    assert blocked.status_code == 409 and blocked.json()["error"]["code"] == "export_blocked_pending_review"
+    assert blocked.json()["error"]["param"]  # 列出受影響的引用
+    other = make_prototype(env, "alice", pid, key="other-proto")
+    ok = client.post(
+        ex, headers=h("alice", **{"Idempotency-Key": "e2"}),
+        json={"target_ref": {"id": other.id, "version": 1}, "format": "csv"},
+    )
+    assert ok.status_code == 201  # 沒牽涉到的匯出不被誤擋
+    listed = client.get(url, headers=h("alice")).json()["items"]
+    assert [r["actor_id"] for r in listed] == ["bob"]
+    assert client.get(url, headers=h("carol")).status_code == 404
+    stale = client.post(url, headers=h("alice"), json={"evidence_ref": {"id": issue.id, "version": 1}})
+    assert stale.status_code == 422 and stale.json()["error"]["code"] == "reference_not_found"

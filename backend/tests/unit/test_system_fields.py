@@ -116,8 +116,16 @@ def test_system_version_only_touches_system_fields_and_checks_the_previous_versi
     with pytest.raises(StaleVersion):
         env.core.objects.system_version(pid, ev.id, 1, retracted=False)
     rnd = make_round(env, "alice", pid, key="another")
-    with pytest.raises(InvalidState):  # 輪次寫入後固定
-        env.core.objects.system_version(pid, rnd.id, 1, review_flag=ReviewFlag.pending_review)
+    # 輪次內容固定，使用者不能改；但系統可以寫「狀態版本」（review_flag），內容不變
+    state = env.core.objects.system_version(pid, rnd.id, 1, review_flag=ReviewFlag.pending_review)
+    assert state.version == 2 and state.review_flag == ReviewFlag.pending_review
+    assert state.model_dump(exclude={"version", "prev_version", "review_flag", "created_at", "created_by", "idempotency_key"}) == (
+        env.core.objects.get("alice", pid, rnd.id, 1).model_dump(exclude={"version", "prev_version", "review_flag", "created_at", "created_by", "idempotency_key"})
+    )
+    with pytest.raises(InvalidState):  # 使用者仍然不能對輪次寫新版本
+        env.core.objects.new_version("alice", pid, rnd.id, 2, round_no=9)
+    with pytest.raises(ValidationFailed):  # 系統路徑也不能改內容
+        env.core.objects.system_version(pid, rnd.id, 2, round_no=9)
 
 
 def test_ordinary_new_version_still_cannot_set_review_flag(env, two_projects):

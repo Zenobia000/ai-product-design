@@ -73,16 +73,14 @@ def _test_dsn() -> str | None:
 
 
 @pytest.fixture(scope="session")
-def pg_pool():
-    """建好 insightdock_test、跑 migrations，回傳連線池。沒設定或連不上就整組跳過（並說明原因）。"""
+def pg_url():
+    """建好 insightdock_test、跑 migrations，回傳連線字串。沒設定或連不上就整組跳過（並說明原因）。"""
     dsn = _test_dsn()
     if not dsn:
         pytest.skip("未設定 TEST_DATABASE_URL：PostgreSQL 契約測試略過（docker compose up -d db 後設定）")
     import psycopg
     from alembic import command
     from alembic.config import Config
-
-    from insightdock.platform.db.pool import make_pool
 
     base = dsn.rsplit("/", 1)[0]
     try:
@@ -104,6 +102,13 @@ def pg_pool():
             os.environ.pop("DATABASE_URL", None)
         else:
             os.environ["DATABASE_URL"] = old
-    pool = make_pool(test_url, max_size=12)
+    return test_url
+
+
+@pytest.fixture(scope="session")
+def pg_pool(pg_url):
+    from insightdock.platform.db.pool import make_pool
+
+    pool = make_pool(pg_url, max_size=12)
     yield pool
     pool.close()

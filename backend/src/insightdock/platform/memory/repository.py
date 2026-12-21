@@ -6,10 +6,12 @@ import threading
 from collections.abc import Callable
 
 from insightdock.core.contracts import (
+    AuditRecord,
     Envelope,
     ExportRecord,
     ModelCallRecord,
     ProjectMember,
+    RetractionRecord,
     Run,
     TaskType,
 )
@@ -26,6 +28,8 @@ class InMemoryRepository:
         self._run_keys: dict[tuple[str, str], str] = {}  # (project_id, key) -> run_id
         self._calls: list[ModelCallRecord] = []
         self._exports: dict[str, tuple[str, ExportRecord]] = {}  # scope -> (hash, record)
+        self._retractions: dict[tuple[str, str], RetractionRecord] = {}
+        self._audit: list[AuditRecord] = []
 
     # 成員
     def add_member(self, member: ProjectMember) -> None:
@@ -46,7 +50,7 @@ class InMemoryRepository:
             if obj.object_kind == "round":  # 對應 PostgreSQL 的 uq_round_no
                 no = obj.model_dump()["round_no"]
                 if any(
-                    o.object_kind == "round" and o.project_id == obj.project_id
+                    o.object_kind == "round" and o.project_id == obj.project_id and o.id != obj.id
                     and o.model_dump()["round_no"] == no
                     for o in self._objects.values()
                 ):
@@ -147,6 +151,32 @@ class InMemoryRepository:
 
     def list_exports(self, project_id: str) -> list[ExportRecord]:
         return [r for _, r in self._exports.values() if r.project_id == project_id]
+
+    # 被拒絕請求的紀錄
+    def add_audit(self, record: AuditRecord) -> None:
+        with self._lock:
+            self._audit.append(record)
+
+    def list_audit(self, project_id: str) -> list[AuditRecord]:
+        return [r for r in self._audit if r.project_id == project_id]
+
+    # 撤回紀錄
+    def add_retraction_once(
+        self, project_id: str, evidence_id: str, build: Callable[[], RetractionRecord]
+    ) -> tuple[RetractionRecord, bool]:
+        with self._lock:
+            existing = self._retractions.get((project_id, evidence_id))
+            if existing is not None:
+                return existing, True
+            rec = build()
+            self._retractions[(project_id, evidence_id)] = rec
+            return rec, False
+
+    def list_retractions(self, project_id: str) -> list[RetractionRecord]:
+        return sorted(
+            (r for (pid, _), r in self._retractions.items() if pid == project_id),
+            key=lambda r: r.at,
+        )
 
     # 模型呼叫
     def add_model_call(self, record: ModelCallRecord) -> None:
