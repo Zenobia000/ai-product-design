@@ -240,7 +240,7 @@
 | `label` | 版本名稱（如 v1、v2） | text | 是 | FR-PLAN-01、FR-CMPR-01 |
 | `url` | 原型連結（同時是預檢授權範圍） | text | 是 | FR-PREC-06、FR-HNDF-02 |
 | `allowed_domains` | AI 可操作的網域 | list<text> | 條件：要跑預檢時必填 | FR-PREC-06；ADR-007 |
-| `approval_status` | 待核可／已核可 | enum{pending_approval, approved} | 是 | FR-REDS-03、04、FR-CORE-07 |
+| `approval_status` | 待核可／已核可／已退回 | enum{pending_approval, approved, rejected} | 是 | FR-REDS-03、04、FR-CORE-07；rejected 為 PM 暫定 |
 
 ### A.4 證據與問題
 
@@ -311,7 +311,7 @@
 | `change_summary` | 改動內容 | text | 是 | FR-REDS-02 |
 | `expected_improvement` | 預期改善 | text | 是 | FR-REDS-02 |
 | `new_prototype_version_ref` | 新版原型 | ref<PrototypeVersion> | 是 | FR-REDS-02 |
-| `status` | 待 PM 核可／已核可 | enum{pending_approval, approved} | 是 | FR-REDS-03、04 |
+| `status` | 待 PM 核可／已核可／已退回（PM 不核可時；以新版本寫入，對應 Decision.outcome=rejected） | enum{pending_approval, approved, rejected} | 是 | FR-REDS-03、04；rejected 為 PM 暫定（2026-12-21） |
 
 **Comparison（v1／v2 比較，CMPR-1）**
 
@@ -426,13 +426,13 @@
 | `actor_id`、`at` | 操作者與時間 | id、ts | 是 | FR-CORE-15 (c) |
 | `reason` | 撤回原因 | text | 否 | 待確認（Q-005） |
 
-**DataRoutingAssignment（資料負責人指定走地端，ONPR-1）**
+**DataRoutingAssignment（指定資料走地端，ONPR-1）**——demo：本專案任何成員都可指定、可發起地端分析，他案成員不行（由 FR-CORE-01 專案隔離擋）；分級 unknown 的資料不需指定，固定走地端（PM 暫定，2026-12-21）
 
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
 | `data_ref` | 被指定的資料 | ref | 是 | FR-ONPR-01 |
 | `route` | 指定路徑（demo 只有地端） | enum{onprem} | 是 | FR-ONPR-01 |
-| `assigned_by`、`assigned_at` | 指定人（須為資料負責人）與時間 | id、ts | 是 | FR-ONPR-01（角色限制待確認） |
+| `assigned_by`、`assigned_at` | 指定人與時間（demo 不檢查角色；真案限資料負責人） | id、ts | 是 | FR-ONPR-01；角色限制 demo 不強制（A.9 第 4 項） |
 
 ### A.8 血緣走查路徑（驗 FR-CORE-04）
 
