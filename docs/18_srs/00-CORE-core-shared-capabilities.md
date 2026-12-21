@@ -21,7 +21,7 @@
 | 負責人 | 技術負責人、資料負責人、SA（具名待確認，Q-006）／模型：本模組不產出模型判斷，只提供路由與邊界（見 §4） |
 | 關聯 | 上游：無。下游：全部模組——[PLAN](./01-PLAN-project-and-test-plan.md)、[KICK](./01-KICK-zero-to-one-kickoff.md)、[TRIA](./02-TRIA-human-evidence-triage.md)、[PREC](./02-PREC-ai-precheck.md)、[DIRC](./03-DIRC-direction-approval-first-prototype.md)、[REDS](./03-REDS-redesign-proposal-approval.md)、[ONPR](./03-ONPR-onprem-sensitive-analysis.md)、[CLIP](./04-CLIP-highlight-clip-delivery.md)、[CMPR](./04-CMPR-v1-v2-comparison-decision.md)、[DLVR](./05-DLVR-deliverables-export.md)、[HNDF](./05-HNDF-zero-to-hundred-handoff.md)。共用：本檔即共用能力。完整規格：[05 架構與設計文件](../05_architecture_and_design_document.md) §3.3、§4 |
 | 來源 | PRD：[§4.2 資料處理與證據規則](../02_project_brief_and_prd.md#42-資料處理與證據規則)、[§4.3 NFR-01~03](../02_project_brief_and_prd.md#43-首版營運要求nfr)、§4.4、§4.5、§5（Q-004、Q-005、Q-006、D-002）。BDD：[02](../03_bdd/features/02-ai-precheck.feature)、[03](../03_bdd/features/03-human-evidence-triage.feature)、[04](../03_bdd/features/04-redesign-proposal-approval.feature)、[06](../03_bdd/features/06-deliverables-export.feature)、[07](../03_bdd/features/07-onprem-sensitive-analysis.feature)、[01](../03_bdd/features/01-project-and-test-plan.feature)、[05](../03_bdd/features/05-v1-v2-comparison-decision.feature)。ADR（皆提議中）：[ADR-001](../04_adr/ADR-001-modular-monolith-vs-microservices.md)、[ADR-002](../04_adr/ADR-002-langgraph-workflow-orchestration.md)、[ADR-003](../04_adr/ADR-003-model-routing-and-data-boundary.md)、[ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)、[ADR-005](../04_adr/ADR-005-database-and-storage.md)、[ADR-006](../04_adr/ADR-006-async-task-queue.md) |
-| **切片進度** | 0／4（CORE-1：未開始；另有 1 個延後切片 CORE-5 不計入） |
+| **切片進度** | 1／4（CORE-2：已完成（記憶體版，PostgreSQL 未驗）；CORE-1：進行中；2026-12-21；另有 1 個延後切片 CORE-5 不計入） |
 
 ---
 
@@ -60,7 +60,7 @@ PRD 的 11 個使用者故事各自要求「可回查」「按職責存取」「
 * **敏感標籤（data label）**：資料負責人設定的資料分級；機敏與未知只走地端，可外送才可走外部（ADR-003，提議中；三級為 demo 決定，archive B4）。契約欄位 `sensitivity`＝{`exportable`（可外送）、`sensitive`（機敏）、`unknown`（未知）}，預設 `unknown`（ADR-004 附錄 A.1）。
 * **模型閘道（model gateway）**：所有模型呼叫唯一入口，先檢查標籤再路由；應用程式不得直連模型供應商（ADR-003，提議中）。
 * **分析方式（analysis mode）**：結果上的標示，值為「地端」「外部」「人工」之一（BDD 07）。
-* **冪等鍵（idempotency key）**：讓重複送出只產生一份結果的鍵；四層分工暫定：節點層 `run_id`＋節點 ID＋輪次；任務層 `project_id`＋`task_type`＋排序後 `input_refs`（`id@version`）取雜湊（受理前即可算出，不含 `run_id`）；建立層 用戶端每次送出產生的 `Idempotency-Key`（UUID），以 `project_id`＋物件種類＋該鍵唯一；寫入層 物件 ID＋版本（唯一約束，帶預期前版）。各層互不取代（ADR-004 規則 6，提議中）。
+* **冪等鍵（idempotency key）**：讓重複送出只產生一份結果的鍵；四層分工暫定：節點層 `run_id`＋節點 ID＋輪次；任務層 `project_id`＋`task_type`＋排序後 `input_refs`（`id@version`）取雜湊（受理前即可算出，不含 `run_id`）；建立層 用戶端每次送出產生的 `Idempotency-Key`（UUID），以 `project_id`＋物件種類＋該鍵唯一，建立 v1 時一律必帶 `Idempotency-Key` 標頭，未帶回 `validation_failed`（PM 決定 2026-12-21；ADR-004 附錄 A.1）；寫入層 物件 ID＋版本（唯一約束，帶預期前版）。各層互不取代（ADR-004 規則 6，提議中）。
 * **run**：一次非同步研究任務，有對外狀態（§2.2）。
 * **PARTIAL**：流程結束但目標未全達（例如樣本不足、條件不可比、部分子任務失敗）；與「DONE」分開（見 §2.2）。
 * **人工把關點**：流程暫停等人核可才能繼續的節點（例如 PM 核可複測版本、負責人逐項審核需求）。
@@ -73,8 +73,8 @@ PRD 的 11 個使用者故事各自要求「可回查」「按職責存取」「
 
 | 切片 | 內容 | 需求 | 週 | DoD（可示範的行為） | BDD 情境 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- |
-| **CORE-1** | 最薄端到端：兩個專案、各有成員帳號（demo 不分角色）；成員建立 run → 取得受理與狀態 → 結果落地帶血緣欄位 → 同條件重複送出只有一份；run 內一次模型呼叫經閘道依標籤路由；未授權帳號被擋 | FR-CORE-01、02、03、08、09、11 | W1（規劃假設） | 示範：帳號 A（專案甲）送出 run，輪詢到 DONE，run 的 result_refs 指向結果物件；結果物件含 project_id、version 與血緣欄位（question_or_task_ref、round_ref、consent_scope、reviewer_id、analysis_mode），可由 Ref 回查；AI 結果沒有審核人時，reviewer_id 標為『無此項』（FR-CORE-03 允許）。再送一次回傳同一 run；帳號 B（專案乙）讀取與匯出甲的資料被拒；標「機敏」的輸入只出現地端路由紀錄，外部呼叫數為 0 | 02-ai-precheck「啟動預檢並取得候選問題」、02「重複送出只建立一份結果」、03-human-evidence-triage「登錄可回查的真人證據」、06-deliverables-export「未授權者不可匯出證據索引」、07-onprem-sensitive-analysis「機敏內容不送外部模型」、07「在核准環境分析機敏資料」 | 未開始 |
-| **CORE-2** | 版本、審核與人工把關：不可變版本、決策紀錄、舊版核可阻擋、需求回查鏈、流程暫停等人 | FR-CORE-04、05、06、07、14 | W1（規劃假設） | 示範：修改已核可物件產生新版本且前版不變；對舊版的核可被拒；決策紀錄可查操作者、時間、版本、結果；缺 `evidence_ids` 或決策 ID 的需求無法標為正式；run 在把關點暫停，核可後才恢復 | 01-project-and-test-plan「開始測試時保留當輪版本」、01「變更測試條件須另存新版」、04-redesign-proposal-approval「PM 核可複測版本」、04「修改已核可版本須重審」、06「正式改版 PRD 的需求可逐項回查」 | 未開始 |
+| **CORE-1** | 最薄端到端：兩個專案、各有成員帳號（demo 不分角色）；成員建立 run → 取得受理與狀態 → 結果落地帶血緣欄位 → 同條件重複送出只有一份；run 內一次模型呼叫經閘道依標籤路由；未授權帳號被擋 | FR-CORE-01、02、03、08、09、11 | W1（規劃假設） | 示範：帳號 A（專案甲）送出 run，輪詢到 DONE，run 的 result_refs 指向結果物件；結果物件含 project_id、version 與血緣欄位（question_or_task_ref、round_ref、consent_scope、reviewer_id、analysis_mode），可由 Ref 回查；AI 結果沒有審核人時，reviewer_id 標為『無此項』（FR-CORE-03 允許）。再送一次回傳同一 run；帳號 B（專案乙）讀取與匯出甲的資料被拒；標「機敏」的輸入只出現地端路由紀錄，外部呼叫數為 0 | 02-ai-precheck「啟動預檢並取得候選問題」（後端尚未綁定：由單元測試 `tests/unit/test_runs.py` 覆蓋受理、狀態與進度；PREC 模組實作時再綁）、02「重複送出只建立一份結果」、03-human-evidence-triage「登錄可回查的真人證據」、06-deliverables-export「未授權者不可匯出證據索引」、07-onprem-sensitive-analysis「機敏內容不送外部模型」、07「在核准環境分析機敏資料」 | 進行中（FR-CORE-03、09、11 已完成（記憶體版，PostgreSQL 未驗）；FR-CORE-01、02、08 受跨專案匯出冪等鍵問題影響，見各 FR） |
+| **CORE-2** | 版本、審核與人工把關：不可變版本、決策紀錄、舊版核可阻擋、需求回查鏈、流程暫停等人 | FR-CORE-04、05、06、07、14 | W1（規劃假設） | 示範：修改已核可物件產生新版本且前版不變；對舊版的核可被拒；決策紀錄可查操作者、時間、版本、結果；缺 `evidence_ids` 或決策 ID 的需求無法標為正式；run 在把關點暫停，核可後才恢復 | 01-project-and-test-plan「開始測試時保留當輪版本」、01「變更測試條件須另存新版」、04-redesign-proposal-approval「PM 核可複測版本」、04「修改已核可版本須重審」、06「正式改版 PRD 的需求可逐項回查」 | 已完成（記憶體版，PostgreSQL 未驗）；06「正式改版 PRD 的需求可逐項回查」尚無 BDD 綁定，由 `tests/unit/test_requirements.py` 覆蓋（archive D5：契約／單元測試加替身消費者可視為 CORE 完成；DLVR 實作時再綁） |
 | **CORE-3** | 失敗與邊界處理：失敗原因、重試、改走人工、地端不可用不外送、預算閘、PARTIAL 狀態 | FR-CORE-10、12、13、16 | W1（規劃假設） | 示範：任務逾時顯示原因並可重試；選擇改走人工後專案不依賴該結果；地端停機時請求不改走外部且標示可重試或人工；人工結果標「人工」；模型用量達預算時新增計費請求被擋、人工流程照常；流程結束但目標未全達時顯示 `PARTIAL` | 02-ai-precheck「預檢失敗後重試」、02「預檢失敗後改走人工測試」、07「地端不可用時改用人工研判」、07「達案預算時停止新增計費工作，人工流程可繼續」、05-v1-v2-comparison-decision「樣本不足或條件不可比時顯示無法判定」 | 未開始 |
 | **CORE-4** | 撤回與 NFR 量測：撤回證據標記待複核並阻擋受影響匯出；NFR-01~03 量測；服務重啟後紀錄可查 | FR-CORE-15；NFR-CORE-01~07 | W1（規劃假設） | 示範：撤回一筆證據後，引用它的結論顯示「待複核」，受影響的正式匯出被擋且保留操作紀錄；NFR 量測紀錄已填（見 §6.1 G4）；重啟服務後已確認儲存的紀錄可查回 | 06-deliverables-export「未達標時只能匯出決策報告」（匯出阻擋機制的最近似情境；撤回專屬情境尚無，見 §6.2 #3） | 未開始 |
 | **CORE-5** | 多案件規模、非桌面環境、外部平台串接、向量檢索 | —（首版無 FR） | 延後（M2 之後，規劃假設） | 不驗收；見 PRD §4.4 | — | 延後 |
@@ -141,7 +141,7 @@ PRD 的 11 個使用者故事各自要求「可回查」「按職責存取」「
 | 資料分級 | 暫定三級：機敏、可外送、未知（未知視同機敏）；契約值 `sensitive`／`exportable`／`unknown` | archive B4（demo 已決）；ADR-003 提議中；真案分級表待確認（Q-004） |
 | 分級設定者與時機 | 暫定：專案建立時由資料負責人設定，可逐資料覆寫 | ADR-003（提議，假設）；待確認（Q-004） |
 | 「可外送」資料在地端不可用時可否改走外部 | 確認前一律不自動改走外部 | ADR-003、ADR-006（提議）；待確認（Q-004） |
-| 冪等鍵 | 暫定四層：節點層 `run_id`＋節點 ID＋輪次；任務層 `project_id`＋`task_type`＋排序後 `input_refs`（`id@version`）取雜湊（受理前即可算出，不含 `run_id`）；建立層 用戶端 `Idempotency-Key`（UUID）＋`project_id`＋物件種類；寫入層 物件 ID＋版本（唯一約束） | ADR-004 規則 6（提議；任務層與建立層 PM 2026-12-21 核定選項 A）；雜湊演算法與鍵保存期限待確認 |
+| 冪等鍵 | 暫定四層：節點層 `run_id`＋節點 ID＋輪次；任務層 `project_id`＋`task_type`＋排序後 `input_refs`（`id@version`）取雜湊（受理前即可算出，不含 `run_id`）；建立層 用戶端 `Idempotency-Key`（UUID）＋`project_id`＋物件種類，建立 v1 時一律必帶 `Idempotency-Key` 標頭，未帶回 `validation_failed`（PM 決定 2026-12-21；ADR-004 附錄 A.1）；寫入層 物件 ID＋版本（唯一約束） | ADR-004 規則 6（提議；任務層與建立層 PM 2026-12-21 核定選項 A）；雜湊演算法與鍵保存期限待確認 |
 | 一般查詢與啟動預檢回應 P95 | 暫定 2 秒 | PRD NFR-03，PRD §4.5 標「待確認」 |
 | 同時操作人數／單案證據筆數（試測） | 2 人／20 筆 | PRD NFR-03，PRD §4.5 標「待確認」 |
 | 案預算數值 | 待確認（Q-005） | PRD §5；無來源數字不編造 |
@@ -161,6 +161,7 @@ PRD 的 11 個使用者故事各自要求「可回查」「按職責存取」「
 | 相同條件重複送出 | 不新建；回傳既有 run 與其結果 | 沿用既有 run 的狀態 |
 | 任務逾時或模型錯誤 | 顯示失敗原因；提供重試與改走人工；重試重新回報進度 | `ERROR` |
 | 地端模型不可用（機敏或未知標籤） | 不改走外部；提供重試或人工研判；人工結果標「人工」 | `ERROR` |
+| 建立新物件（v1）未帶 `Idempotency-Key` | 拒絕建立，回 `validation_failed`（`param` 指出 `Idempotency-Key`） | 已決（PM 決定 2026-12-21；ADR-004 附錄 A.1）；無 run 狀態 |
 | 案預算已達 | 停止新增計費任務並顯示原因；人工流程可繼續 | `BLOCKED_BUDGET` |
 | 對已被新版取代的版本核可 | 阻擋；新版需重新核可，舊核可不適用新版 | 核可請求被拒（物件層，非 run 狀態） |
 | 正式需求缺 `evidence_ids` 或決策 ID | 不得標為正式；逐項標缺項 | 物件維持草稿（物件層，非 run 狀態；run 若因此未達目標則為 `PARTIAL`） |
@@ -174,20 +175,20 @@ PRD 的 11 個使用者故事各自要求「可回查」「按職責存取」「
 
 | ID | 需求 | 通過條件 | 驗收方式／BDD | 切片 | 狀態 |
 | --- | --- | --- | --- | --- | --- |
-| **FR-CORE-01** | 專案隔離：所有請求與物件綁 `project_id`，跨專案存取被拒（NFR-01） | (a) 以不同權限測試帳號對他案發出讀取、修改、匯出，成功次數為 0；(b) 被拒請求不產生任何資料變更 | 06-deliverables-export.feature「未授權者不可匯出證據索引」（匯出面）；讀取與修改面尚無專屬 Scenario（§6.2 #3），以契約測試補 | CORE-1 | 未開始 |
-| **FR-CORE-02** | 匯出授權閘：每次匯出前檢查匯出者是否為本專案成員；專案成員可匯出；非本專案成員不可（使用者 2026-12-21，取代 archive D6） | 非本專案成員（他案成員）要求 CSV：回應為拒絕，且沒有檔案產生；本專案成員可匯出 | 06-deliverables-export.feature「未授權者不可匯出證據索引」（demo 由他案成員扮演「未授權者」，`.feature` 未改） | CORE-1 | 未開始 |
-| **FR-CORE-03** | 證據血緣：每筆可用證據可回查研究問題或任務、輪次、同意／授權範圍、審核人；有產品版本時含版本（PRD US-003） | 抽查每筆證據，上述欄位皆有值或明確標為「無此項」；缺必要欄位的證據不能被標為「可用」 | 03-human-evidence-triage.feature「登錄可回查的真人證據」 | CORE-1 | 未開始 |
-| **FR-CORE-04** | 需求回查鏈：正式需求必附 `evidence_ids` 與決策紀錄 ID，並可回查問題、版本、測試證據、核可決策 | (a) 缺任一者的需求無法標為正式；(b) 對每項正式需求，四類回查（問題、版本、測試證據、核可決策）皆可取得 | 06-deliverables-export.feature「正式改版 PRD 的需求可逐項回查」 | CORE-2 | 未開始 |
-| **FR-CORE-05** | 寫入即不可變；修改產生新版本，已開始使用的版本內容固定保存 | (a) 修改既有物件後，前版內容與前版指標不變；(b) 新版 `version` 大於前版；(c) 測試開始後再改條件，被存為新版 | 01-project-and-test-plan.feature「開始測試時保留當輪版本」、「變更測試條件須另存新版」 | CORE-2 | 未開始 |
-| **FR-CORE-06** | 審核／決策紀錄：人工核可與決策獨立成紀錄 | 每筆核可或決策紀錄含操作者、時間、對象版本、結果，四欄皆非空，且可由 ID 查回 | 04-redesign-proposal-approval.feature「PM 核可複測版本」 | CORE-2 | 未開始 |
-| **FR-CORE-07** | 舊版核可阻擋：核可只對被核可的那個版本有效 | 方案被核可後，修改原型產生新版：(a) 新版狀態為待核可；(b) 以舊版為對象的核可請求被拒；(c) 舊版核可紀錄仍可查 | 04-redesign-proposal-approval.feature「修改已核可版本須重審」 | CORE-2 | 未開始 |
-| **FR-CORE-08** | 冪等：相同條件重複送出只建立一份結果 | 以相同冪等鍵送出 N 次（N≥2，含 Worker 重投情境）：專案內該任務結果數為 1，第二次起回傳既有 run | 02-ai-precheck.feature「重複送出只建立一份結果」 | CORE-1 | 未開始 |
-| **FR-CORE-09** | 非同步任務狀態：run 可查狀態與進度，失敗時有原因 | (a) 送出後立即回應受理；(b) 狀態在 §2.2 列舉值內；(c) 進度可查；(d) `ERROR` 時失敗原因非空 | 02-ai-precheck.feature「啟動預檢並取得候選問題」 | CORE-1 | 未開始 |
+| **FR-CORE-01** | 專案隔離：所有請求與物件綁 `project_id`，跨專案存取被拒（NFR-01） | (a) 以不同權限測試帳號對他案發出讀取、修改、匯出，成功次數為 0；(b) 被拒請求不產生任何資料變更 | 06-deliverables-export.feature「未授權者不可匯出證據索引」（匯出面）；讀取與修改面尚無專屬 Scenario（§6.2 #3），以契約測試補 | CORE-1 | 進行中（記憶體版已實作；2026-12-21 T42 複查重現：他案成員重用本案成員的 `Idempotency-Key` 呼叫匯出得到 200 與對方的匯出紀錄、未留 denied 紀錄。修正並補回歸測試前不標完成） |
+| **FR-CORE-02** | 匯出授權閘：每次匯出前檢查匯出者是否為本專案成員；專案成員可匯出；非本專案成員不可（使用者 2026-12-21，取代 archive D6） | 非本專案成員（他案成員）要求 CSV：回應為拒絕，且沒有檔案產生；本專案成員可匯出 | 06-deliverables-export.feature「未授權者不可匯出證據索引」（demo 由他案成員扮演「未授權者」，`.feature` 未改） | CORE-1 | 進行中（記憶體版已實作；2026-12-21 T42 複查重現：他案成員重用本案成員的 `Idempotency-Key` 呼叫匯出得到 200 與對方的匯出紀錄、未留 denied 紀錄。修正並補回歸測試前不標完成） |
+| **FR-CORE-03** | 證據血緣：每筆可用證據可回查研究問題或任務、輪次、同意／授權範圍、審核人；有產品版本時含版本（PRD US-003） | 抽查每筆證據，上述欄位皆有值或明確標為「無此項」；缺必要欄位的證據不能被標為「可用」 | 03-human-evidence-triage.feature「登錄可回查的真人證據」 | CORE-1 | 已完成（記憶體版，PostgreSQL 未驗） |
+| **FR-CORE-04** | 需求回查鏈：正式需求必附 `evidence_ids` 與決策紀錄 ID，並可回查問題、版本、測試證據、核可決策 | (a) 缺任一者的需求無法標為正式；(b) 對每項正式需求，四類回查（問題、版本、測試證據、核可決策）皆可取得 | 06-deliverables-export.feature「正式改版 PRD 的需求可逐項回查」 | CORE-2 | 已完成（記憶體版，PostgreSQL 未驗） |
+| **FR-CORE-05** | 寫入即不可變；修改產生新版本，已開始使用的版本內容固定保存 | (a) 修改既有物件後，前版內容與前版指標不變；(b) 新版 `version` 大於前版；(c) 測試開始後再改條件，被存為新版 | 01-project-and-test-plan.feature「開始測試時保留當輪版本」、「變更測試條件須另存新版」 | CORE-2 | 已完成（記憶體版，PostgreSQL 未驗） |
+| **FR-CORE-06** | 審核／決策紀錄：人工核可與決策獨立成紀錄 | 每筆核可或決策紀錄含操作者、時間、對象版本、結果，四欄皆非空，且可由 ID 查回 | 04-redesign-proposal-approval.feature「PM 核可複測版本」 | CORE-2 | 已完成（記憶體版，PostgreSQL 未驗） |
+| **FR-CORE-07** | 舊版核可阻擋：核可只對被核可的那個版本有效 | 方案被核可後，修改原型產生新版：(a) 新版狀態為待核可；(b) 以舊版為對象的核可請求被拒；(c) 舊版核可紀錄仍可查 | 04-redesign-proposal-approval.feature「修改已核可版本須重審」 | CORE-2 | 已完成（記憶體版，PostgreSQL 未驗） |
+| **FR-CORE-08** | 冪等：相同條件重複送出只建立一份結果 | 以相同冪等鍵送出 N 次（N≥2，含 Worker 重投情境）：專案內該任務結果數為 1，第二次起回傳既有 run | 02-ai-precheck.feature「重複送出只建立一份結果」 | CORE-1 | 進行中（記憶體版已實作；2026-12-21 T42 複查重現：他案成員重用本案成員的 `Idempotency-Key` 呼叫匯出得到 200 與對方的匯出紀錄、未留 denied 紀錄。修正並補回歸測試前不標完成） |
+| **FR-CORE-09** | 非同步任務狀態：run 可查狀態與進度，失敗時有原因 | (a) 送出後立即回應受理；(b) 狀態在 §2.2 列舉值內；(c) 進度可查；(d) `ERROR` 時失敗原因非空 | 02-ai-precheck.feature「啟動預檢並取得候選問題」 | CORE-1 | 已完成（記憶體版，PostgreSQL 未驗） |
 | **FR-CORE-10** | 失敗後可重試或改走人工，專案不依賴失敗的模型結果 | (a) 失敗後選重試：任務重新執行並回報進度；(b) 選人工：真人流程可照常進行，且沒有任何流程以該失敗結果為前置條件 | 02-ai-precheck.feature「預檢失敗後重試」、「預檢失敗後改走人工測試」 | CORE-3 | 未開始 |
-| **FR-CORE-11** | 模型路由與地端邊界：所有模型呼叫經閘道依標籤路由；機敏與未知只走地端；結果標分析方式與來源 | (a) 以機敏與未知標籤各執行重複分析：外部呼叫數為 0；(b) 檢查處理紀錄：不含受限制內容；(c) 結果標「地端」與來源；(d) 程式內無繞過閘道直連供應商的呼叫路徑（靜態檢查或測試證明） | 07-onprem-sensitive-analysis.feature「機敏內容不送外部模型」、「在核准環境分析機敏資料」 | CORE-1 | 未開始 |
+| **FR-CORE-11** | 模型路由與地端邊界：所有模型呼叫經閘道依標籤路由；機敏與未知只走地端；結果標分析方式與來源 | (a) 以機敏與未知標籤各執行重複分析：外部呼叫數為 0；(b) 檢查處理紀錄：不含受限制內容；(c) 結果標「地端」與來源；(d) 程式內無繞過閘道直連供應商的呼叫路徑（靜態檢查或測試證明） | 07-onprem-sensitive-analysis.feature「機敏內容不送外部模型」、「在核准環境分析機敏資料」 | CORE-1 | 已完成（記憶體版，PostgreSQL 未驗） |
 | **FR-CORE-12** | 地端不可用降級：不改走外部，提供重試或人工研判，人工結果標「人工」 | 模擬地端停機後對機敏請求：(a) 外部呼叫數為 0；(b) 回應列出重試與人工兩個選項；(c) 人工研判結果標「人工」。「可外送」資料改走外部之規則待確認（Q-004），確認前同樣不自動改走 | 07-onprem-sensitive-analysis.feature「地端不可用時改用人工研判」 | CORE-3 | 未開始 |
 | **FR-CORE-13** | 用量記錄與預算閘：記錄地端與外部路徑的用量、耗時與成本；達案預算停止新增計費工作 | (a) 每次模型呼叫有一筆含路徑、用量、耗時、成本的紀錄；(b) 預算達標後新增計費請求被拒並顯示原因；(c) 人工流程不受影響。預算數值待確認（Q-005），測試以測試用門檻驗證機制 | 07-onprem-sensitive-analysis.feature「達案預算時停止新增計費工作，人工流程可繼續」 | CORE-3 | 未開始 |
-| **FR-CORE-14** | 人工把關點：流程在指定節點暫停，核可後才恢復；核可必須針對當前版本並留紀錄 | (a) 到達把關點時 run 為 `AWAITING_HUMAN`；(b) 未核可前後續步驟不執行；(c) 核可後恢復且核可者與時間被記錄；(d) 恢復時有副作用的節點不重複產生結果（見 FR-CORE-08） | 04-redesign-proposal-approval.feature「PM 核可複測版本」、06-deliverables-export.feature「正式改版 PRD 的需求可逐項回查」 | CORE-2 | 未開始 |
+| **FR-CORE-14** | 人工把關點：流程在指定節點暫停，核可後才恢復；核可必須針對當前版本並留紀錄 | (a) 到達把關點時 run 為 `AWAITING_HUMAN`；(b) 未核可前後續步驟不執行；(c) 核可後恢復且核可者與時間被記錄；(d) 恢復時有副作用的節點不重複產生結果（見 FR-CORE-08） | 04-redesign-proposal-approval.feature「PM 核可複測版本」、06-deliverables-export.feature「正式改版 PRD 的需求可逐項回查」 | CORE-2 | 已完成（記憶體版，PostgreSQL 未驗） |
 | **FR-CORE-15** | 證據撤回：撤回時標記相關結論待複核，阻擋受影響的正式匯出，保留操作紀錄（PRD §4.2） | (a) 撤回後引用該證據的結論帶「待複核」；(b) 受影響的正式匯出被拒；(c) 撤回操作紀錄含操作者與時間；(d) 未受影響的匯出不被誤擋。保存與刪除細節待確認（Q-005） | 06-deliverables-export.feature「未達標時只能匯出決策報告」（匯出阻擋的最近似情境，撤回專屬情境尚無，§6.2 #3） | CORE-4 | 未開始 |
 | **FR-CORE-16** | 「流程跑完」與「目標達成」分開：共用狀態含 `PARTIAL`，逐項標原因 | 流程結束但存在未達目標項時：(a) 狀態為 `PARTIAL` 而非 `DONE`；(b) 每個未達項有原因；(c) `PARTIAL` 不會觸發只在 `DONE` 才允許的下游動作 | 05-v1-v2-comparison-decision.feature「樣本不足或條件不可比時顯示無法判定」（Scenario Outline；BDD 只驗「無法判定」與原因，`PARTIAL` 狀態值與 (c) 屬本 SRS 假設，以契約測試補） | CORE-3 | 未開始 |
 
