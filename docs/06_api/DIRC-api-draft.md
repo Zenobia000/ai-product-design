@@ -26,6 +26,7 @@
 | A5 | 建立決策必須帶 `Idempotency-Key`，沒帶回 422（core 統一檢查） | 已決（PM） |
 | A6 | 分類（AI）失敗**不擋決策**：PM 可只看證據清單直接記錄（UIUX §4 D1 錯誤狀態、SRS §3.3） | 已決（SRS） |
 | A7 | 決策的 `target_ref` 指**研究設定（KickoffSetup）的版本**（要不要往下做的是這個構想）；PM 看到的證據以 `evidence_ids` 一併送回，由 DIRC 比對（見 §3.3 檢查順序） | **暫定**（本檔提議，見 D3） |
+| A9 | **核可條件由 PM 依證據自行判斷，不設硬性門檻**（沒有筆數、比例或支持／反對的下限）；AI 分類只是參考，不影響能否記錄。**唯一的硬性要求**：`proceed`、`pivot` 至少附 **1 筆真人證據**（`Evidence.kind=human_observation`，且在 `evidence_ids` 內）並填理由 | 已決（使用者，2026-12-21；解決 SRS §6.2 #1「方向核可條件」與 Q-001 的核可條件部分） |
 | A8 | **核可「推進」不改任何假設狀態**：DIRC 沒有、也不得有呼叫 `Judgment`、`KickoffSetup` 新版、`Project.status` 或 `system_version` 的路徑 | 已決（FR-DIRC-07、08） |
 
 路徑前綴：`/api/v1/projects/{project_id}`。DIRC 端點在架構 §4.4 目前不存在，屬缺口。
@@ -175,7 +176,7 @@ def build_handlers(core: CoreServices) -> dict[TaskType, Handler]:
   3. `kickoff_ref` 是本專案的 KickoffSetup 且存在 → 否則 422 `reference_not_found`。
   4. **舊版阻擋**：`kickoff_ref` 不是研究設定最新版 → 409 `stale_version`（core，FR-CORE-07）。
   5. **證據比對**：`outcome` 為 `proceed`、`pivot`，或請求有帶 `evidence_ids` 時，`evidence_ids` 必須**等於**目前 `evidence_basis`（集合相同、每筆版本都是最新）。證據有新版、新增或被撤回 → 409 `stale_version`，message 指出差異（不洩漏內容）；FR-DIRC-06（D3 說明暫定範圍）。`need_evidence`、`stop` 且沒帶 `evidence_ids`：略過比對（沒有看過證據就沒有「看過的版本」可過期）。
-  6. **證據要求**：`proceed`、`pivot` 的 `evidence_ids` 不得為空：缺→422 `validation_failed`（`param=["evidence_ids"]`）。專案**沒有任何可用證據**時 `proceed` 回 409 `invalid_state`（「沒有可比較的證據，不能推進」，SRS §3.3 假設行為）；`pivot`、`need_evidence`、`stop` 不受此限（A.11 第 2 點）。
+  6. **證據要求（A9）**：`proceed`、`pivot` 的 `evidence_ids` 必須包含**至少 1 筆真人證據**（`kind=human_observation`；只有市場、競品、AI 觀察不算）：缺或全不是真人證據→422 `validation_failed`（`param=["evidence_ids"]`，message 說明需要至少一筆真人證據）。**不檢查筆數上限、不檢查支持與反對的比例、不看 AI 分類結果**。專案**沒有任何可用證據**時 `proceed` 回 409 `invalid_state`（「沒有可比較的證據，不能推進」，SRS §3.3 假設行為）；`pivot`、`need_evidence`、`stop` 不受此限（A.11 第 2 點）。
   7. 寫入 Decision（建立層判重）。
 * **成功回應**：`201 Created`，body 為 `DirectionDecisionOut`：決策本體（`id`、`version`、`outcome`、`reason`、`decided_by`、`decided_at`、`target_ref`、`evidence_ids`）加推算的 `state`（`DECIDED`／`AWAITING_EVIDENCE`／`CLOSED_OUT`）。同鍵同內容重複送出回 `200` 與既有決策。
 * **只新增一筆決策**：這個端點不寫任何其他物件。測試以「寫入前後 `Judgment`、`KickoffSetup`、`Issue`、`Evidence`、`Project` 的版本與數量全同」驗證（FR-DIRC-07、08；A8）。「補證」不自動建立任何東西，缺口清單由前端依 `latest_decision.state` 顯示；「轉向」後新方向由 KICK 的新版端點登錄（D6）。
@@ -191,7 +192,7 @@ def build_handlers(core: CoreServices) -> dict[TaskType, Handler]:
 | `kickoff_ref` 不存在或不是研究設定 | 422 | `reference_not_found` | |
 | `kickoff_ref` 或任一證據已被新版取代、證據集有增減 | 409 | `stale_version` | 決策不寫入、決策數不增加（FR-DIRC-06） |
 | 沒有可用證據卻選推進 | 409 | `invalid_state` | `need_evidence`、`stop` 不擋（A.11） |
-| `proceed`／`pivot` 沒附證據 | 422 | `validation_failed` | `param=["evidence_ids"]` |
+| `proceed`／`pivot` 沒附任何真人證據 | 422 | `validation_failed` | `param=["evidence_ids"]`（A9）；契約只擋「完全沒附」，「至少 1 筆真人證據」由 DIRC service 檢查（D10） |
 | 同鍵同內容重複送出 | 200 | — | 只有一份決策（FR-DIRC-05） |
 | 同鍵不同內容 | 409 | `version_conflict` | |
 | `module:*` 身分 | 403 | `permission_denied` | A3 |
@@ -249,4 +250,5 @@ DIRC-1 DoD 對應：PM 開啟方向決策頁（§3.1）→ 看到三欄各自的
 | D6 | 待決 | 「轉向」後新方向如何重新進入 KICK（SRS §6.2 #9 已決：回到 KICK 建立新假設）。KICK 草案有 `POST …/kickoff-setup/versions`，但 DIRC 決策與新研究設定版本之間沒有連結欄位（新版不知道自己是「轉向」造成）。是否要在 KickoffSetup 新版記 `source_decision_ref`，目前沒有 FR 要求，先不做 | SA、KICK |
 | D7 | 延後 | 一份研究設定有多條需求假設時，分類要不要逐條（ADR-004 A.9 第 7 項已延後）。本檔 EvidenceStance 只有 `kickoff_ref`，一筆證據一個立場；demo 種子只有一條需求假設 | 架構師 |
 | D8 | **已決**（v0.2） | 證據撤回後的決策：Decision 固定，撤回流程不為它寫狀態版本；回應以推算的 `basis_retracted` 標示（A.11 第 4 點，§3.4）。`RetractionService.withdraw` 掃 `references_to` 時要**排除 Decision**（現行會對引用者寫 `pending_review`，Decision `allow_new_version=False`，程式期要驗證並排除） | 架構師（已決）；CORE，程式期 |
+| D10 | 待實作 | A9 的「至少 1 筆真人證據」：`Decision` 契約（A.11 第 2 點）只要求 `evidence_ids` 非空，不看證據種類；DIRC service 要讀證據確認有 `human_observation`。是否把它收進契約 validator（契約看不到證據內容，做不到）或 ADR-004 A.5 加一句，交架構師 | 架構師、DIRC |
 | D9 | 待決 | 理由長度上限（SRS §3.2 待確認）、AI-DIRC-01、02 的正式門檻（Q-001）。本檔不設上限，沿用 core 通用的文字上限 | PM→使用者 |

@@ -22,7 +22,7 @@
 | # | 規則 | 狀態 |
 | --- | --- | --- |
 | A1 | **demo 不分角色**：來源專案的成員都能預覽與開啟；他案帳號一律 404。「PM 按下開啟」在 demo 是「成員按下」，不檢查角色 | 已決（使用者，2026-12-21；SRS §3.1 人工把關點） |
-| A2 | **新輪次＝新的 1→100 專案**，以 `Project.source_project_ref` 指回 0→1 專案；不建在同一專案下 | 已決（UIUX §9 #4；ADR-004 附錄 A） |
+| A2 | **新輪次＝新的 1→100 專案**，以 `Project.source_project_ref` 指回 0→1 專案；不建在同一專案下。帶入項放 HandoffRecord（B 案）定案 | **已決（使用者，2026-12-21）**；UIUX §9 #4；ADR-004 A.11 第 1 點 |
 | A3 | **帶入＝引用**：`HandoffRecord.carried_items[].source_ref` 指 0→1 的物件版本，**永不改**；在新輪次修改只寫 `override`；0→1 物件一律不被寫入 | 已決（ADR-004 A.11 第 1 點；UIUX §9 #5） |
 | A4 | 只有「已核可推進」的方向能開：該 0→1 專案最新一筆 direction 決策的結果為 `proceed`，且其 `target_ref` 是研究設定**目前最新版**；其他情況 409 並說明原因，**系統不自動開** | 暫定（PM 暫定 2026-12-21，使用者可推翻；SRS §6.2 #3） |
 | A5 | 六類帶入項：客群、問題、假設、原型連結、成功條件、證據。缺漏的類別**不擋建立**：記入 `gaps`，新專案標 `PARTIAL` | 已決（SRS §3.3；UIUX H5）；P4 推薦同此，待使用者決定 |
@@ -212,10 +212,11 @@ HNDF-1 DoD 對應：PM 對已核可方向預覽（§3.1）→ 開啟新輪次（
 
 | # | 狀態 | 差異或問題 | 出處或處理者 |
 | --- | --- | --- | --- |
-| D1 | **已決**（v0.2） | 原「Round 在交接當下無法建立」：架構師採 B 案，帶入項改放 HandoffRecord，Round 不動，`Round.carried_items`／`Round.gaps` 自 A.2 移除；§2.1、§3.2、§3.4 已照改 | ADR-004 A.11 第 1 點（T81，提議中） |
+| D1 | **已決**（使用者 2026-12-21 定案 B 案；v0.2） | 原「Round 在交接當下無法建立」：架構師採 B 案、使用者確認「交接時另開 1→100 新專案」，帶入項改放 HandoffRecord，Round 不動，`Round.carried_items`／`Round.gaps` 自 A.2 移除；§2.1、§3.2、§3.4 已照改 | ADR-004 A.11 第 1 點（T81，提議中） |
 | D2 | 待實作 | `Project.system_fields` 加 `source_project_ref`；`create_project` 經 `computed` 接收；`HandoffRecord` 契約新增並註冊 `OBJECT_KINDS`；`RoundService` 與 `Round` 契約要刪掉 `carried_items`、`gaps`（A.2 移除） | CORE（工程開發1），程式期 |
 | D3 | 待使用者決定（P2；讀取方式已決） | 新專案成員是誰（A8）待決。**讀取已決**：`resolve_as` 不放寬，用 core 專用唯讀方法檢查呼叫者是否為來源專案成員（§2.3），不是就顯示「無來源權限」，所以即使 A8 不複製成員也不會洩漏來源內容。HandoffRecord 的 `check_refs_in_project=false` 是**整個物件**免檢，不只 `source_ref`：`decision_ref` 與其他欄位的引用也不再被檢查，實作時要自行確認它們都指向預期專案（`decision_ref` 屬來源專案） | PM、架構師 |
 | D4 | 備註 | A.11 的 `CarriedItem` 一種 `kind` 一項（`evidence` 除外）。UIUX 畫面把「假設」分成需求假設與商業假設兩塊，資料層是同一項，override 要蓋整個假設區塊。若要分開 override，要拆成兩個 `kind`（需改 A.11 與 SRS 名詞） | UIUX、架構師 |
+| D12 | 備註 | 使用者 2026-12-21 決定 KICK 材料齊備＝七項都要填並確認判定條件、不設最少筆數。因此 0→1 專案要到 `ready` 才有完整的客群、問題、假設、成功條件，§2.1 這四類的 `gaps` 在正常流程下不會出現（只有跳過 KICK 流程的資料才會缺）；`prototype` 缺口（DIRC-4）與 `evidence` 為 0 筆仍會出現 | KICK |
 | D5 | 已知缺口 | `kind=prototype` 的來源是 DIRC-4 的首個方案，**DIRC-4 尚未實作**，連資料契約都沒有，所以真實流程下恆為 `PARTIAL`（缺原型連結）。UIUX 種子假設 `meal-proto` v1 已登錄；種子要預先寫一個 PrototypeVersion 才能示範 `DONE` | DIRC-4、種子 |
 | D6 | 備註 | `Project.status`（`draft`／`awaiting_confirmation`／`ready`）語意是 0→1 設定狀態；1→100 專案沒有對應意義，一律預設 `draft`，前端不讀（A.11） | KICK、UIUX |
 | D7 | 待補 | 錯誤碼 `direction_not_approved`：CORE §4.2 沒有，放 `modules/hndf/errors.py`（409，`state_error`）。CORE 想收進去再搬 | CORE |
