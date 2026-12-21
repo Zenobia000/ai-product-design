@@ -3,197 +3,292 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WBS 相依圖 - InsightDock（本輪 demo 剩餘工作）</title>
+<title>InsightDock 任務相依圖</title>
+<meta name="claude:search" content="InsightDock 開發任務的相依圖：每張卡是一個未來的 GitHub issue，依波次排成直欄，連線表示依賴。可依層級、波次、負責方式、模型、審查等級篩選，點卡看功能需求、驗收條件、會動到的路徑、上下游與對應的 GitHub issue。深色背景的看板，類似專案管理的 DAG 或甘特前置圖。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{--text:#18171C;--muted:#55545C;--line:#85848E;--bg:#FAF9F7;--card:#fff;--focus:#18171C;--short:#A05C24;--short-bg:#FFF4E8;--block:#B42318;--block-bg:#FEF3F2;--hi:#1F4E79;--hi-bg:#EAF2FB}
-*{box-sizing:border-box}
-body{margin:0;font:14px/1.6 "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;color:var(--text);background:var(--bg)}
-header,main{max-width:1400px;margin:0 auto;padding:16px 24px}
-h1{font-size:22px;margin:0 0 4px}
-h2{font-size:18px;margin:24px 0 8px}
-.muted{color:var(--muted)}
-.controls{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:12px 0}
-.controls fieldset{border:1px solid var(--line);border-radius:12px;padding:6px 12px;margin:0;display:flex;gap:12px;flex-wrap:wrap}
-.controls legend{font-weight:700;padding:0 4px}
-button{font:inherit;cursor:pointer}
-.pill{border:1px solid var(--text);background:#fff;color:var(--text);border-radius:999px;padding:4px 14px}
-.legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0;padding:0;list-style:none}
-.legend li{display:flex;align-items:center;gap:6px}
-.sw{display:inline-block;width:18px;height:14px;border-radius:4px;border:2px solid var(--line);background:#fff}
-.sw.short{border-color:var(--short);background:var(--short-bg)}
-.sw.block{border:2px dashed var(--block);background:var(--block-bg)}
-.sw.hi{border-color:var(--hi);background:var(--hi-bg)}
-.wrap{display:grid;grid-template-columns:1fr 320px;gap:16px;align-items:start}
-@media (max-width:1100px){.wrap{grid-template-columns:1fr}}
-.graph-scroll{overflow:auto;border:1px solid var(--line);border-radius:16px;background:var(--card)}
-.graph{position:relative}
-.graph svg{position:absolute;inset:0}
-.node{position:absolute;width:170px;min-height:64px;padding:6px 8px;border:2px solid var(--line);border-radius:12px;background:#fff;color:var(--text);text-align:left;font-size:12px;line-height:1.35}
-.node .id{font-weight:700;font-size:13px}
-.node .who{display:block;color:var(--muted)}
-.node .tags{display:block;margin-top:2px;font-weight:700}
-.node.short{border-color:var(--short);background:var(--short-bg)}
-.node.block{outline:2px dashed var(--block);outline-offset:2px}
-.node.dim{opacity:.35}
-.node.sel{border-color:var(--hi);background:var(--hi-bg);box-shadow:0 0 0 2px var(--hi)}
-.node.anc,.node.desc{border-color:var(--hi)}
-.node:focus-visible,.pill:focus-visible,summary:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
-.colhead{position:absolute;top:8px;font-weight:700;color:var(--muted);font-size:12px}
-aside{position:sticky;top:12px;border:1px solid var(--line);border-radius:16px;background:var(--card);padding:12px 16px}
-aside h2{margin-top:0}
-aside dl{margin:0}
-aside dt{font-weight:700;margin-top:8px}
-aside dd{margin:0}
-table{border-collapse:collapse;width:100%;background:#fff}
-th,td{border:1px solid #D3D2D8;padding:6px 8px;text-align:left;vertical-align:top}
-th{background:#F1F0EE}
-.badge{display:inline-block;border-radius:999px;padding:0 8px;font-size:12px;font-weight:700;border:1px solid}
-.badge.short{color:var(--short);border-color:var(--short);background:var(--short-bg)}
-.badge.block{color:var(--block);border-color:var(--block);background:var(--block-bg)}
-ol.path li{margin:2px 0}
-.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:root{color-scheme:dark;--bg:#1a0f1f;--panel:#24162b;--card:#2d1d35;--line:#4a3756;--ink:#f6f0f8;--mute:#b9a8c6;--rose:#ff8fa3;--dusk:#8f7aa8;--ok:#8fd6b5;--warn:#ffc58f}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:15px/1.5 Inter,"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,"Noto Sans TC",sans-serif;font-weight:300;line-height:1.08;margin:0}
+h1{font-size:clamp(30px,4.4vw,50px)}
+h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:14px}
+.band{padding:clamp(22px,3vw,44px) max(4vw,16px)}
+.top{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:28px;align-items:end}
+.sub{color:var(--mute);max-width:64ch;margin:12px 0 0}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 18px}
+.fig b{display:block;font:300 clamp(30px,4vw,46px)/1 "Inter Tight",sans-serif}
+.fig span{color:var(--mute);font-size:13px}
+.fig.hot b{color:var(--rose)}
+.crit{margin-top:18px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px;color:var(--mute)}
+.crit button{background:none;border:1px solid var(--rose);color:var(--rose);border-radius:999px;padding:2px 10px;font:600 13px Inter,sans-serif;cursor:pointer;min-height:30px}
+.bar{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-block:1px solid var(--line);padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.grp{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.grp>span{color:var(--mute);font-size:13px;margin-inline-end:2px}
+.chip{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:6px 12px;font:500 14px Inter,"Noto Sans TC",sans-serif;cursor:pointer;min-height:36px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip:focus-visible,.card:focus-visible,.crit button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+input[type=search],select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:16px Inter,sans-serif;min-height:38px}
+input[type=search]{width:min(240px,100%)}
+.main{display:grid;grid-template-columns:minmax(0,1fr) min(420px,34vw);gap:0;align-items:start}
+.wrap{overflow-x:auto;padding:18px max(4vw,16px) 28px;position:relative}
+.board{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(208px,1fr);gap:26px;min-width:max-content}
+.col h2{font-size:15px;line-height:1.3;font-weight:600;color:var(--mute);margin:0 0 10px;font-family:Inter,sans-serif}
+.col h2 b{color:var(--ink);font-weight:600}
+.col{display:flex;flex-direction:column;gap:10px;width:208px}
+svg.links{position:absolute;inset:0;pointer-events:none;overflow:visible}
+svg.links path{fill:none;stroke:var(--line);stroke-width:1.2;opacity:.55}
+svg.links path.up{stroke:var(--warn);opacity:1;stroke-width:2}
+svg.links path.dn{stroke:var(--ok);opacity:1;stroke-width:2}
+svg.links path.cp{stroke:var(--rose);opacity:.9;stroke-width:2}
+.card{position:relative;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 10px 8px;text-align:start;color:var(--ink);font:inherit;cursor:pointer;width:100%}
+.card .id{font:600 13px "Inter Tight",sans-serif;color:var(--mute);display:flex;gap:6px;align-items:center}
+.card .t{font-size:14px;line-height:1.35;margin:3px 0 7px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.tags{display:flex;flex-wrap:wrap;gap:4px}
+.tag{font-size:12px;line-height:1;padding:4px 6px;border-radius:5px;background:var(--panel);color:var(--mute);white-space:nowrap}
+.tag.R2{background:var(--rose);color:#2a0d16;font-weight:600}
+.tag.R1{background:#3c2b47;color:var(--ink)}
+.tag.R0{background:#1f3a30;color:var(--ok)}
+.tag.m-Opus{color:var(--rose)}.tag.m-Sonnet{color:#cdb8ff}.tag.m-Haiku{color:var(--ok)}
+.card.post{background:#22172a;border-style:dashed}
+.card.dim{opacity:.18}
+.card.sel{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink)}
+.card.up{border-color:var(--warn)}.card.dn{border-color:var(--ok)}
+.card.oncp .id::after{content:"關鍵";color:var(--rose);font-size:12px;margin-inline-start:auto}
+.a4{width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block}
+.side{position:sticky;top:60px;max-height:calc(100vh - 70px);overflow:auto;border-inline-start:1px solid var(--line);padding:18px 20px 28px;background:var(--panel)}
+.side h3{font-size:22px;margin:4px 0 10px}
+.side .k{color:var(--mute);font-size:13px;margin:14px 0 4px}
+.side ul{margin:0;padding-inline-start:18px}.side li{margin:3px 0;font-size:14px}
+.side code{font-size:12.5px;color:#e9dcf2;overflow-wrap:anywhere}
+.side .acc li{margin:6px 0}
+.side .rel{display:flex;flex-wrap:wrap;gap:6px}
+.side .rel button{background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:4px 8px;font:13px Inter,"Noto Sans TC",sans-serif;cursor:pointer;min-height:32px}
+.side .note{background:#3a2530;border-radius:8px;padding:8px 10px;font-size:14px;margin-top:10px}
+.side .empty{color:var(--mute)}
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.rule{border-top:3px solid var(--line);padding-top:12px}
+.rule.r2{border-color:var(--rose)}.rule.r1{border-color:#cdb8ff}.rule.r0{border-color:var(--ok)}
+.rule h3{font-size:24px;margin-bottom:6px}
+.rule p{margin:6px 0;color:var(--mute);font-size:15px}
+.rule p b{color:var(--ink);font-weight:500}
+.mix{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3em;gap:10px;align-items:center;margin:7px 0;font-size:14px}
+.row i{display:block;height:14px;border-radius:3px;background:var(--dusk)}
+.row i.Opus{background:var(--rose)}.row i.Sonnet{background:#cdb8ff}.row i.Haiku{background:var(--ok)}
+.row em{font-style:normal;color:var(--mute);text-align:end}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:start;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:500}
+.def{display:flex;flex-wrap:wrap;gap:6px}
+.def span{border:1px dashed var(--line);border-radius:6px;padding:4px 8px;color:var(--mute);font-size:13px}
+.foot{color:var(--mute);font-size:13px}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}.side{position:static;max-height:none;border-inline-start:0;border-top:1px solid var(--line)}.top{grid-template-columns:minmax(0,1fr)}.rules,.mix{grid-template-columns:minmax(0,1fr)}.bar{position:static}}
+@media(max-width:600px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute)}}
+@media(prefers-reduced-motion:no-preference){.card{transition:opacity .15s,border-color .15s}}
 </style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<header>
-<h1>WBS 相依圖：本輪 demo 剩餘工作（28 項）</h1>
-<p class="muted">資料來源：<code>docs/16_wbs_development_plan.md</code>（疑難排解）§3、§4.2。本頁只把該文件的依賴與 A4 列畫成圖，不新增或改動任何任務。版本 v0.1｜2026-12-21｜T89（UIUX設計）。離線可開，不需網路。</p>
+<header class="band top">
+ <div>
+  <h1 id="headline">任務相依圖</h1>
+  <p class="sub">由 SRS 的功能需求與驗收條件、依 WBS 排成。一張卡＝一個分支＝一個未來的 GitHub issue。直欄是波次：同一欄的卡彼此不依賴，可以同時開工。點卡看驗收條件與上下游；黃線是它在等的卡，綠線是在等它的卡。</p>
+  <div class="crit" id="crit"><span>demo 關鍵路徑：</span></div>
+ </div>
+ <div class="figs" id="figs"></div>
 </header>
+
+<nav class="bar" aria-label="篩選">
+ <div class="grp" id="f-layer"><span>層</span></div>
+ <div class="grp" id="f-review"><span>審查</span></div>
+ <div class="grp" id="f-model"><span>模型</span></div>
+ <div class="grp" id="f-owner"><span>執行</span></div>
+ <label class="grp"><span>只看等使用者回答</span><input type="checkbox" id="f-a4"></label>
+ <input type="search" id="f-q" placeholder="搜尋卡號、標題、FR" aria-label="搜尋">
+</nav>
+
 <main>
-<div class="controls">
-  <fieldset>
-    <legend>標示</legend>
-    <button type="button" class="pill" id="btn-short" aria-pressed="false">只看最短可展示路徑</button>
-    <button type="button" class="pill" id="btn-block" aria-pressed="false">只看被 A4 擋住的</button>
-    <button type="button" class="pill" id="btn-clear">清除選取</button>
-  </fieldset>
-</div>
-<ul class="legend" aria-label="圖例">
-  <li><span class="sw short" aria-hidden="true"></span>★ 最短可展示路徑（§4.2）</li>
-  <li><span class="sw block" aria-hidden="true"></span>⛔ 仍被 A4 待決列擋住（已解除的列不算）</li>
-  <li><span class="sw hi" aria-hidden="true"></span>選取的工作及其上下游</li>
-  <li>箭頭：前置 → 後續；虛線＝部分依賴</li>
-</ul>
-<p id="status" class="sr-only" aria-live="polite"></p>
-
-<div class="wrap">
-  <div class="graph-scroll" tabindex="0" role="region" aria-label="相依圖（可捲動）。每個工作是一個按鈕，按下後在右側顯示依賴與 A4 列；同樣資訊也在下方表格">
-    <div class="graph" id="graph"></div>
-  </div>
-  <aside aria-labelledby="detail-title">
-    <h2 id="detail-title">工作詳情</h2>
-    <div id="detail"><p class="muted">選一個工作，這裡會列出它的前置、後續與擋住它的 A4 列，圖上會標出上下游。</p></div>
-  </aside>
+<div class="main">
+ <div class="wrap" id="wrap"><div class="board" id="board"><svg class="links" id="links" aria-hidden="true"></svg></div></div>
+ <aside class="side" id="side" aria-live="polite"><p class="empty">點一張卡看細節。</p></aside>
 </div>
 
-<h2 id="short-title">最短可展示路徑（§4.2）</h2>
-<ol class="path" id="short-list"></ol>
-<p class="muted">以 1→100 路線為主，加上不需模型的階段軌。只受 A4 #7（已決）、#9、#17、#18 影響；0→1 路線與地端分析留在階段三。</p>
+<section class="band">
+ <h2>審查分三級，碰到敏感路徑自動升到最高級</h2>
+ <div class="rules">
+  <div class="rule r0"><h3>R0 規則式</h3><p><b>何時：</b>只動文件、測試、錄製檔，或驗收既有功能；對錯可由程式判定。</p><p><b>流程：</b>閘門全綠（pytest 非 PG＋PG、lint-imports、ruff、evals、build、Vitest、Playwright＋axe、文件連結）就合併。</p><p><b>誰按合併：</b>小金直接合併，不找人。</p></div>
+  <div class="rule r1"><h3>R1 一般功能</h3><p><b>何時：</b>單一模組的功能卡、畫面卡。</p><p><b>流程：</b>閘門全綠＋Codex 審查。P0／P1 必修，P2 修或另開卡，P3 記錄。</p><p><b>誰按合併：</b>小金判斷後合併。</p></div>
+  <div class="rule r2"><h3>R2 資安／架構</h3><p><b>何時：</b>動到權限、匯出、冪等、模型路由、共用契約、資料庫遷移、ADR、新依賴，或處理機敏資料（ONPR）。</p><p><b>流程：</b>閘門＋Codex＋架構師唯讀審查，整理成一頁給你看。</p><p><b>誰按合併：</b>你核准後才合併。</p></div>
+ </div>
+ <p class="foot" id="r2paths"></p>
+</section>
 
-<h2 id="block-title">會擋住進度的 A4 列（仍待決）</h2>
-<table aria-labelledby="block-title"><thead><tr><th scope="col">A4 列</th><th scope="col">擋住的工作</th><th scope="col">其中在最短路徑上</th></tr></thead><tbody id="block-body"></tbody></table>
+<section class="band mix">
+ <div>
+  <h2 id="mixh">模型分派</h2>
+  <div id="mix"></div>
+  <p class="foot">跨模組、資安、架構的卡交給已有 context 的成員 session（Opus）；單一模組與機械性的卡由小金開子代理，逐卡指定模型與 effort。</p>
+ </div>
+ <div>
+  <h2>各波次張數</h2>
+  <div id="waves"></div>
+ </div>
+</section>
 
-<h2 id="all-title">全部工作（文字版）</h2>
-<table aria-labelledby="all-title"><thead><tr><th scope="col">編號</th><th scope="col">任務</th><th scope="col">負責人</th><th scope="col">份量</th><th scope="col">依賴</th><th scope="col">待決 A4 列</th><th scope="col">標示</th></tr></thead><tbody id="all-body"></tbody></table>
+<section class="band">
+ <h2>延後、不開卡的切片</h2>
+ <div class="def" id="def"></div>
+ <p class="foot" id="done"></p>
+ <p class="foot" id="gen"></p>
+</section>
 </main>
 
+<script type="application/json" id="data">{"generated":"2026-12-21","base":"royee/adr-work 633ce9b","tickets":[{"id":"D01","title":"Hub 檔解耦：router／handler／物件種類自動註冊","layer":"demo","kind":"infra","slices":[],"frs":[],"ui_frs":[],"acceptance":["新增模組不必再改 main.py、worker.py、contracts/__init__.py","全套 pytest（非 PG＋PG）、lint-imports、ruff 綠燈","import-linter 新規則或既有規則不放寬"],"bdd":[],"paths":["backend/src/insightdock/main.py","backend/src/insightdock/worker.py","backend/src/insightdock/core/contracts/__init__.py"],"depends_on":[],"owner":"member:工程開發1","model":"Opus 5.5","effort":"high","review":"R2","review_declared":"R2","size":"S","blocked_by_a4":[],"why":"之後各模組卡只動自己的目錄，平行開發不撞檔","note":"","wave":0,"issue":40},{"id":"D02","title":"GUIDE-1 整合：階段軌與下一步（規則推算）＋撤回相關修正","layer":"demo","kind":"backend","slices":["GUIDE-1"],"frs":["FR-GUIDE-01","FR-GUIDE-02","FR-GUIDE-03","FR-GUIDE-04"],"ui_frs":[],"acceptance":["FR-GUIDE-01：0→1 專案只顯示四個 0→1 階段、1→100 專案只顯示六個 1→100 階段；恰有一個階段標為目前（是／否）","FR-GUIDE-02：以種子資料逐一補齊各階段的完成判準，目前階段依序前進；關閉模型時結果相同；資料庫沒有儲存階段欄位（是／否；邊界值由 G1 單元測試驗）","FR-GUIDE-03：停在「等 PM 核可」的專案：側欄顯示目前階段、等待對象與動作，入口連到核可頁；清單中沒有任何可直接寫入判定、核可、決策的按鈕（是／否）","FR-GUIDE-04：停掉地端模型後重新開啟專案，階段軌與下一步清單內容和停掉前相同（是／否）"],"bdd":["「依專案狀態提示下一步」","「依專案狀態提示下一步」（不可用情境無專屬 Scenario，§6.2 #6）","「階段軌依路徑標出目前階段」","「階段軌依路徑標出目前階段」（兩列 Examples）"],"paths":["backend/src/insightdock/modules/guide","backend/src/insightdock/core/versioning","backend/src/insightdock/core/retraction"],"depends_on":["D01"],"owner":"member:工程開發1","model":"Opus 5.5","effort":"medium","review":"R2","review_declared":"R2","size":"S","blocked_by_a4":[],"why":"","note":"程式已在 feat/guide-backend 1a199c7；含 retracted 只能走撤回流程、Judgment 引用撤回修正，需補 PG 驗證","wave":1,"issue":47,"parent_issue":34},{"id":"D03","title":"前端：拆出非 AI 管家修正先合（isNoAccess、錨點、hash 聚焦、AI 修改標籤）","layer":"demo","kind":"frontend","slices":[],"frs":[],"ui_frs":[],"acceptance":["他案網址只出現一個無權限訊息","錨點與 hash 聚焦可用","Vitest×3、Playwright＋axe 綠燈"],"bdd":[],"paths":["frontend/src/app","frontend/src/shared"],"depends_on":[],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"S","blocked_by_a4":[],"why":"demo 要切 carol 示範他案看不到（demo-script 2-4a）","note":"","wave":0,"issue":41},{"id":"D04","title":"DLVR-1 收尾：負向驗證、PG、人工撰寫草稿端點、對齊 API 草案","layer":"demo","kind":"backend","slices":["DLVR-1"],"frs":["FR-DLVR-01","FR-DLVR-02","FR-DLVR-03","FR-DLVR-04","FR-DLVR-05","FR-DLVR-06"],"ui_frs":[],"acceptance":["FR-DLVR-01：要求產生後，交付包含一份主管摘要，內含關鍵發現；若引用片段，僅限已核可片段（是／否）","FR-DLVR-02：交付包含一份決策報告，含決策結果與其證據引用（是／否）","FR-DLVR-03：交付包含一份需求草稿，內含至少一個需求項目，每項帶有對應的問題 ID（是／否）","FR-DLVR-04：編輯後存檔可再開啟看到修改內容；原產出版本仍可查；草稿顯示「未審核」直到逐項審核完成（是／否）","FR-DLVR-05：匯出後取得 `.md` 檔，內容與該版本決策報告一致（是／否）","FR-DLVR-06：匯出後可查到操作者、時間、版本與結果四欄；重複送出只有一份紀錄（是／否）"],"bdd":["「匯出 Markdown 與 CSV」（「取得 Markdown 檔」步驟，報告部分）","「匯出 Markdown 與 CSV」（間接覆蓋，BDD 未直接斷言紀錄，見 §6.2 #2）","「產生可編輯的交付草稿」","「產生可編輯的交付草稿」（「PM 可編輯這些草稿」步驟）"],"paths":["backend/src/insightdock/modules/dlvr"],"depends_on":["D01"],"owner":"member:工程開發2","model":"Opus 5.5","effort":"medium","review":"R2","review_declared":"R2","size":"M","blocked_by_a4":[],"why":"","note":"WIP 在 feat/dlvr-1 b7d3222；匯出與撤回阻擋屬資安，R2","wave":1,"issue":48,"parent_issue":36},{"id":"D05","title":"ADR-004 A.11 定案（HandoffRecord、derived_from、DataRoutingAssignment…）","layer":"demo","kind":"docs","slices":[],"frs":[],"ui_frs":[],"acceptance":["A.11 由提議中改為定案","P1～P4 依使用者答案寫入"],"bdd":[],"paths":["docs/04_adr"],"depends_on":[],"owner":"member:架構師","model":"Opus 5.5","effort":"high","review":"R2","review_declared":"R2","size":"S","blocked_by_a4":["#30","#31","#32","#33"],"why":"","note":"","wave":0,"issue":42},{"id":"D06","title":"node:20 容器建置驗證","layer":"demo","kind":"test","slices":[],"frs":[],"ui_frs":[],"acceptance":["node:20 映像內 npm ci && npm run build 成功","不覆蓋本機 node_modules（唯讀掛載）"],"bdd":[],"paths":["frontend/Dockerfile"],"depends_on":[],"owner":"subagent","model":"Haiku 5.5","effort":"low","review":"R0","review_declared":"R0","size":"S","blocked_by_a4":["#29"],"why":"","note":"","wave":0,"issue":43},{"id":"D07","title":"文件不同步 9 項＋NFR 量測紀錄過時兩句","layer":"demo","kind":"docs","slices":[],"frs":[],"ui_frs":[],"acceptance":["A4 §3 列的 9 項全數修正","文件連結 0 斷、表格欄數正確"],"bdd":[],"paths":["docs/18_srs","docs/06_api/CORE-nfr-measurements.md"],"depends_on":[],"owner":"subagent","model":"Haiku 5.5","effort":"low","review":"R0","review_declared":"R0","size":"S","blocked_by_a4":[],"why":"","note":"","wave":0,"issue":44},{"id":"D08","title":"審查工具鏈：Codex 審查腳本與整合閘門腳本","layer":"demo","kind":"infra","slices":[],"frs":[],"ui_frs":[],"acceptance":["一個指令跑完 G1～G12 並依結束碼擋下","Codex 審查輸出 P0～P3 固定格式","diff 碰到 R2 路徑自動升級"],"bdd":[],"paths":["scripts/review","scripts/gates"],"depends_on":[],"owner":"member:疑難排解","model":"Opus 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"S","blocked_by_a4":[],"why":"","note":"","wave":0,"issue":45},{"id":"D09","title":"共用契約改動（T81）：Run 列舉與 error_code、Evidence 系統欄位、通用 POST /decisions 只讀、逾時兩鍵","layer":"demo","kind":"backend","slices":[],"frs":[],"ui_frs":[],"acceptance":["依 ADR-004 A.11 定案落地","通用 POST /decisions 不收任何 decision_type","既有模組全部測試綠燈"],"bdd":[],"paths":["backend/src/insightdock/core/contracts","backend/src/insightdock/core/api","backend/src/insightdock/core/decisions","backend/src/insightdock/core/runs","backend/src/insightdock/core/model_gateway","backend/migrations"],"depends_on":["D01","D05"],"owner":"member:工程開發1","model":"Opus 5.5","effort":"high","review":"R2","review_declared":"R2","size":"M","blocked_by_a4":[],"why":"","note":"","wave":1,"issue":49},{"id":"D10","title":"PREC 畫面：啟動預檢、進度、候選清單（降級、預設不勾選）","layer":"demo","kind":"frontend","slices":["PREC-1"],"frs":[],"ui_frs":["FR-PREC-01","FR-PREC-02","FR-PREC-03","FR-PREC-04","FR-PREC-05","FR-PREC-06"],"acceptance":["FR-PREC-01：前置條件齊全時啟動成功並建立一筆預檢；前置不齊時不建立（是／否）","FR-PREC-02：預檢進行中，畫面可看到目前進度（是／否）","FR-PREC-03：完成後清單存在且可開啟；無候選時明示「未發現」而非錯誤或無說明的空白（是／否；archive C15，demo 預設，見 §6.2 #5）","FR-PREC-04：清單中每一筆三欄皆非空（逐筆是／否）；對應版本等於啟動時所選原型版本","FR-PREC-05：清單中每一筆皆有「AI 觀察」標示（逐筆是／否）；畫面不得出現「已證實」類標示","FR-PREC-06：沙箱對授權範圍外目標的連線成功次數為 0，且被擋的嘗試有紀錄（是／否）"],"bdd":["S1「啟動預檢並取得候選問題」（And 完成後看到候選問題清單）","S1「啟動預檢並取得候選問題」（And 每個候選問題列出…）；量測見 AI-PREC-03","S1「啟動預檢並取得候選問題」（And 每個候選問題被標示為「AI 觀察」）","S1「啟動預檢並取得候選問題」（Background＋When）；前置不齊的反例無 Scenario，見 §6.2 #3","S1「啟動預檢並取得候選問題」（Background：已授權任務範圍，僅正向覆蓋）；範圍外的反例無 Scenario，見 §6.2 #3","S1「啟動預檢並取得候選問題」（Then 可查看預檢進度）"],"paths":["frontend/src/features/prec"],"depends_on":["D03"],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":["#17","#18"],"why":"","note":"","wave":1,"issue":50},{"id":"D11","title":"CMPR 畫面：兩輪對照、判定、記錄決策","layer":"demo","kind":"frontend","slices":["CMPR-1"],"frs":[],"ui_frs":["FR-CMPR-01","FR-CMPR-02","FR-CMPR-03","FR-CMPR-04","FR-CMPR-05","FR-CMPR-11"],"acceptance":["FR-CMPR-01：兩輪各顯示一個有效樣本數，且與各輪來源證據的有效數一致（是／否）","FR-CMPR-02：每輪同時顯示完成數與有效嘗試數兩個值，且完成數不大於有效嘗試數（是／否）","FR-CMPR-03：畫面含差值欄位與觀察欄位，且差值＝v2 完成率 − v1 完成率，可由兩輪資料重算得到（是／否；差值只當參考，Q-002 使用者 2026-12-21）","FR-CMPR-04：兩輪足量且可比、且 v2 完成率嚴格大於 70% 時結果為「達標」，剛好 70% 判「未達標」（Q-002，使用者 2026-12-21）；判定所用門檻與事前標準一致，未被事後修改（是／否）","FR-CMPR-05：判定後 PM 可送出決策；紀錄含操作者、時間、版本、結果，且可查回（是／否）；重複送出只有一份（NFR-02）","FR-CMPR-11：判定為達標但無 PM 決策紀錄時，狀態為「判定完成，決策未記錄」，非「已採用」（是／否）"],"bdd":["「兩輪結果對照並判定達標」","「兩輪結果對照並判定達標」（「PM 可記錄採用決策」步驟）","「兩輪結果對照並判定達標」（「PM 可記錄採用決策」）"],"paths":["frontend/src/features/cmpr"],"depends_on":["D03"],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":[],"why":"","note":"","wave":1,"issue":51},{"id":"D12","title":"KICK 畫面：0→1 研究設定、缺口、確認判定條件","layer":"demo","kind":"frontend","slices":["KICK-1"],"frs":[],"ui_frs":["FR-KICK-01","FR-KICK-02","FR-KICK-03","FR-KICK-04","FR-KICK-05"],"acceptance":["FR-KICK-01：專案無原型版本時，送出登錄後系統產生一個 0→1 專案，可由專案清單查到","FR-KICK-02：儲存後重開專案，客群欄與問題欄內容與輸入一致；兩欄各為可獨立儲存的欄位","FR-KICK-03：儲存後重開專案，替代方案內容可查回；未填時被標為資料缺口（見 FR-KICK-09）","FR-KICK-04：兩類假設各自為獨立欄位／物件；儲存後可各自查回，不合併為單一欄位","FR-KICK-05：儲存後兩項可查回；系統不自動產生判定條件；判定條件欄位未經研究員確認前，專案不得標為 `READY`（使用者 2026-12-21 確認成立，§6.2 #6）"],"bdd":["08 feature／登錄構想與研究設定（Then「0→1 專案被建立」）","同上（When 含客群、問題）","同上（When 含現有替代方案）","同上（When 含研究方法與判定條件）；「未確認不得 READY」無對應 Scenario（§6.2 #6、#7）","同上（When 含需求與商業假設）"],"paths":["frontend/src/features/kick"],"depends_on":["D03"],"owner":"subagent","model":"Sonnet 5.5","effort":"low","review":"R1","review_declared":"R1","size":"S","blocked_by_a4":["#23"],"why":"","note":"","wave":1,"issue":52},{"id":"D13","title":"AI 管家外框收尾：修好失敗的 e2e、接 GUIDE-1 真端點","layer":"demo","kind":"frontend","slices":["GUIDE-1"],"frs":[],"ui_frs":["FR-GUIDE-01","FR-GUIDE-02","FR-GUIDE-03","FR-GUIDE-04"],"acceptance":["FR-GUIDE-01：0→1 專案只顯示四個 0→1 階段、1→100 專案只顯示六個 1→100 階段；恰有一個階段標為目前（是／否）","FR-GUIDE-02：以種子資料逐一補齊各階段的完成判準，目前階段依序前進；關閉模型時結果相同；資料庫沒有儲存階段欄位（是／否；邊界值由 G1 單元測試驗）","FR-GUIDE-03：停在「等 PM 核可」的專案：側欄顯示目前階段、等待對象與動作，入口連到核可頁；清單中沒有任何可直接寫入判定、核可、決策的按鈕（是／否）","FR-GUIDE-04：停掉地端模型後重新開啟專案，階段軌與下一步清單內容和停掉前相同（是／否）"],"bdd":["「依專案狀態提示下一步」","「依專案狀態提示下一步」（不可用情境無專屬 Scenario，§6.2 #6）","「階段軌依路徑標出目前階段」","「階段軌依路徑標出目前階段」（兩列 Examples）"],"paths":["frontend/src/features/guide"],"depends_on":["D02","D03"],"owner":"member:UIUX設計","model":"Opus 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":["#26","#28"],"why":"","note":"","wave":2,"issue":54,"parent_issue":34},{"id":"D14","title":"GUIDE-2：對話、引用子集驗證、GuideMessage、地端路由","layer":"demo","kind":"backend","slices":["GUIDE-2"],"frs":["FR-GUIDE-05","FR-GUIDE-06","FR-GUIDE-07","FR-GUIDE-08","FR-GUIDE-09","FR-GUIDE-10"],"ui_frs":[],"acceptance":["FR-GUIDE-05：回覆中每個 `next_actions[].action_id` 都存在於同一時刻規則算出的清單；自創的動作被剔除並標示（是／否）","FR-GUIDE-06：`context_refs` 全部屬於本專案且發問者可讀；數量與字數不超過上限（上限待確認，測試以測試用上限驗）（是／否）","FR-GUIDE-07：回覆中每筆引用都在 `context_refs`；點引用可回到原物件與版本；不在上下文的引用被剔除並標示；沒有引用的句子標「（無引用，僅供參考）」（是／否）","FR-GUIDE-08：重新整理後對話仍在；沒有修改或刪除既有訊息的路徑；他案成員讀不到（是／否；保存期限待 Q-005）","FR-GUIDE-09：GuideMessage 與 EditProposal 不會出現在任何問題的真人證據清單中；引用 AI 觀察時標「AI 觀察・不是證據」（是／否）","FR-GUIDE-10：對含機敏資料的提問，路由紀錄目的地＝地端、外部呼叫數＝0；每則 AI 回覆都有對應的 `call_id`（是／否）"],"bdd":["「AI 產出的內容不當作真人證據」","「依專案狀態提示下一步」","「回答專案內容時附可回查的引用」","「回答專案內容時附可回查的引用」（可回查面）；隔離借 CORE FR-CORE-01","「機敏資料不送外部模型」（@NFR-01）"],"paths":["backend/src/insightdock/modules/guide","backend/src/insightdock/core/contracts/guide.py"],"depends_on":["D02"],"owner":"member:工程開發1","model":"Opus 5.5","effort":"high","review":"R2","review_declared":"R2","size":"M","blocked_by_a4":["#9"],"why":"","note":"","wave":2,"issue":55,"parent_issue":35},{"id":"D15","title":"PostgreSQL 上的 API 端到端測試夾具","layer":"demo","kind":"test","slices":[],"frs":[],"ui_frs":[],"acceptance":["設 TEST_DATABASE_URL 時，demo 路線關鍵端點在 PG 上跑通","未設時自動略過"],"bdd":[],"paths":["backend/tests/e2e_pg"],"depends_on":["D01"],"owner":"subagent","model":"Sonnet 5.5","effort":"high","review":"R1","review_declared":"R1","size":"L","blocked_by_a4":[],"why":"","note":"","wave":1,"issue":53},{"id":"D16","title":"CORE-3 驗收：失敗、重試、改人工、預算閘、地端不外送","layer":"demo","kind":"test","slices":["CORE-3"],"frs":["FR-CORE-10","FR-CORE-12","FR-CORE-13","FR-CORE-16"],"ui_frs":[],"acceptance":["FR-CORE-10：(a) 失敗後選重試：任務重新執行並回報進度；(b) 選人工：真人流程可照常進行，且沒有任何流程以該失敗結果為前置條件","FR-CORE-12：模擬地端停機後對機敏請求：(a) 外部呼叫數為 0；(b) 回應列出重試與人工兩個選項；(c) 人工研判結果標「人工」。「可外送」資料改走外部之規則待確認（Q-004），確認前同樣不自動改走","FR-CORE-13：(a) 每次模型呼叫有一筆含路徑、用量、耗時、成本的紀錄；(b) 預算達標後新增計費請求被拒並顯示原因；(c) 人工流程不受影響。預算數值待確認（Q-005），測試以測試用門檻驗證機制","FR-CORE-16：流程結束但存在未達目標項時：(a) 狀態為 `PARTIAL` 而非 `DONE`；(b) 每個未達項有原因；(c) `PARTIAL` 不會觸發只在 `DONE` 才允許的下游動作"],"bdd":["02-ai-precheck.feature「預檢失敗後重試」、「預檢失敗後改走人工測試」","05-v1-v2-comparison-decision.feature「樣本不足或條件不可比時顯示無法判定」（Scenario Outline；BDD 只驗「無法判定」與原因，`PARTIAL` 狀態值與 (c) 屬本 SRS 假設，以契約測試補）","07-onprem-sensitive-analysis.feature「地端不可用時改用人工研判」","07-onprem-sensitive-analysis.feature「達案預算時停止新增計費工作，人工流程可繼續」"],"paths":["backend/tests"],"depends_on":[],"owner":"subagent","model":"Haiku 5.5","effort":"low","review":"R1","review_declared":"R1","size":"S","blocked_by_a4":[],"why":"","note":"","wave":0,"issue":46},{"id":"D17","title":"1→100 側契約（T81）：TRIA 模組呼叫入口、derived_from 判重、is_usable 搬 core","layer":"demo","kind":"backend","slices":[],"frs":[],"ui_frs":[],"acceptance":["ONPR 可用研究員名義登錄人工研判，API 不收系統欄位","以（來源證據版本、段落、研究員）判重"],"bdd":[],"paths":["backend/src/insightdock/modules/tria","backend/src/insightdock/core/contracts/evidence.py"],"depends_on":["D09"],"owner":"member:工程開發2","model":"Opus 5.5","effort":"high","review":"R2","review_declared":"R2","size":"M","blocked_by_a4":[],"why":"","note":"","wave":2,"issue":56},{"id":"D18","title":"DLVR 畫面：三份草稿、編輯、匯出 Markdown、人工撰寫草稿","layer":"demo","kind":"frontend","slices":["DLVR-1"],"frs":[],"ui_frs":["FR-DLVR-01","FR-DLVR-02","FR-DLVR-03","FR-DLVR-04","FR-DLVR-05","FR-DLVR-06"],"acceptance":["FR-DLVR-01：要求產生後，交付包含一份主管摘要，內含關鍵發現；若引用片段，僅限已核可片段（是／否）","FR-DLVR-02：交付包含一份決策報告，含決策結果與其證據引用（是／否）","FR-DLVR-03：交付包含一份需求草稿，內含至少一個需求項目，每項帶有對應的問題 ID（是／否）","FR-DLVR-04：編輯後存檔可再開啟看到修改內容；原產出版本仍可查；草稿顯示「未審核」直到逐項審核完成（是／否）","FR-DLVR-05：匯出後取得 `.md` 檔，內容與該版本決策報告一致（是／否）","FR-DLVR-06：匯出後可查到操作者、時間、版本與結果四欄；重複送出只有一份紀錄（是／否）"],"bdd":["「匯出 Markdown 與 CSV」（「取得 Markdown 檔」步驟，報告部分）","「匯出 Markdown 與 CSV」（間接覆蓋，BDD 未直接斷言紀錄，見 §6.2 #2）","「產生可編輯的交付草稿」","「產生可編輯的交付草稿」（「PM 可編輯這些草稿」步驟）"],"paths":["frontend/src/features/dlvr"],"depends_on":["D03","D04"],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":[],"why":"","note":"","wave":2,"issue":57,"parent_issue":36},{"id":"D19","title":"回放模式：model.client=replay 讀人工核對過的錄製檔","layer":"demo","kind":"backend","slices":[],"frs":[],"ui_frs":[],"acceptance":["切到 replay 時不呼叫模型","ModelCallRecord 標示為回放","PREC、DLVR 至少可回放"],"bdd":[],"paths":["backend/src/insightdock/platform/llm","backend/src/insightdock/core/model_gateway"],"depends_on":["D14"],"owner":"subagent","model":"Sonnet 5.5","effort":"high","review":"R2","review_declared":"R2","size":"M","blocked_by_a4":["#9"],"why":"","note":"","wave":3,"issue":59},{"id":"D20","title":"DIRC-1：方向決策四種結果、proceed／pivot 必附證據、AI 分類只供參考","layer":"demo","kind":"backend","slices":["DIRC-1"],"frs":["FR-DIRC-01","FR-DIRC-02","FR-DIRC-03"],"ui_frs":[],"acceptance":["FR-DIRC-01：PM 開啟後三類區塊皆顯示；每個項目帶證據 ID 與來源連結；任一項目都落在且僅落在一類（互斥為本檔對「呈現支持、反對與未知」的二元化解讀，假設，待確認 Q-001）","FR-DIRC-02：選「推進」且理由非空時可送出；未填理由時無法送出（理由必填為假設，見 §3.2）","FR-DIRC-03：送出後重新載入頁面，可查到該決策的結果、理由、操作者、時間、對象證據版本（欄位為 NFR-02 的要求，細節見 CORE）"],"bdd":["09「檢視證據並記錄方向決策」（Then 方向決策與理由被記錄）","09「檢視證據並記錄方向決策」（Then 畫面呈現支持、反對與未知）","09「檢視證據並記錄方向決策」（When PM 選擇「推進」並填寫理由）"],"paths":["backend/src/insightdock/modules/dirc"],"depends_on":["D09"],"owner":"subagent","model":"Opus 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"L","blocked_by_a4":["#13"],"why":"","note":"","wave":2,"issue":58,"parent_issue":37},{"id":"D21","title":"ONPR-1：指定走地端、每份資料一次呼叫、審核佇列沿用 TRIA、6 字比對","layer":"demo","kind":"backend","slices":["ONPR-1"],"frs":["FR-ONPR-01","FR-ONPR-02","FR-ONPR-03","FR-ONPR-04"],"ui_frs":[],"acceptance":["FR-ONPR-01：指定後，該資料的分析請求只路由到地端（路由紀錄目的地＝地端）：是／否；本專案成員可指定、他案成員指定被拒（demo 不檢查角色；真案限資料負責人，ADR-004 附錄 A.7）：是／否","FR-ONPR-02：授權研究員對四類資料各能發起並取得一筆地端分析結果（ONPR-1 先以機敏文字驗證；其餘三類的範圍與驗證以 Q-004 結論為準，BDD 未逐類拆情境）：是／否；他案成員成功發起次數為 0（demo 的「未授權」，FR-CORE-01、NFR-01）","FR-ONPR-03：每筆結果帶至少一個來源證據 ID：是／否；結果出現在與一般案件相同的審核佇列，而非另一條流程：是／否","FR-ONPR-04：100% 地端結果的分析方式欄＝「地端」，且來源欄非空（分母：該次驗收產出的地端結果數）"],"bdd":["Background「專案資料負責人已要求指定資料走地端」（demo 由本專案成員扮演）；Scenario「在核准環境分析機敏資料」","Background「研究員獲得授權」（demo 由本專案成員扮演）；Scenario「在核准環境分析機敏資料」","Scenario「在核准環境分析機敏資料」"],"paths":["backend/src/insightdock/modules/onpr"],"depends_on":["D09","D17"],"owner":"member:工程開發2","model":"Opus 5.5","effort":"high","review":"R2","review_declared":"R2","size":"L","blocked_by_a4":["#12","#25","#32"],"why":"","note":"","wave":3,"issue":60,"parent_issue":38},{"id":"D22","title":"HNDF-1：HandoffRecord、帶入項引用、跨專案唯讀解析","layer":"demo","kind":"backend","slices":["HNDF-1"],"frs":["FR-HNDF-01","FR-HNDF-02","FR-HNDF-03"],"ui_frs":[],"acceptance":["FR-HNDF-01：方向已核可時，PM 執行「開啟新輪次」後，系統產生一個新輪次，可由專案清單查到；若 PM 未執行，系統不自動建立任何新輪次","FR-HNDF-02：新輪次內六類帶入項各自可查到內容，且與 0→1 來源版本內容一致；證據可回查到原證據（授權範圍、審核人）；來源缺漏的項目逐項標示，不靜默略過","FR-HNDF-03：任一帶入項可指出來源專案與版本；在新輪次修改任一帶入項會產生新版本，0→1 來源版本內容不變；介面可區分「來自 0→1」與「新輪次新增」"],"bdd":["11 feature／帶入 0→1 成果開啟新輪次（And「帶入項目保留來源版本」）；「區分源資料與新輪次」為 PRD §2.1 的驗收說法，BDD 無對應字句（§6.2 #7）","11 feature／帶入 0→1 成果開啟新輪次（Then「客群、問題、假設、原型連結、成功條件與可查的證據被帶入」）；缺漏標示無對應 Scenario（§6.2 #7）","11 feature／帶入 0→1 成果開啟新輪次（When「PM 開啟 1→100 的新輪次」）；「不自動建立」無對應 Scenario（§6.2 #7）"],"paths":["backend/src/insightdock/modules/hndf","backend/src/insightdock/core/access"],"depends_on":["D20","D21"],"owner":"member:工程開發2","model":"Opus 5.5","effort":"high","review":"R2","review_declared":"R2","size":"L","blocked_by_a4":["#30","#31","#33"],"why":"","note":"依 D21 是因為同一位負責人","wave":4,"issue":63,"parent_issue":39},{"id":"D23","title":"GUIDE-3／4：修改建議提出套用放棄、拒絕代為決策、不可用與預算","layer":"demo","kind":"backend","slices":["GUIDE-3","GUIDE-4"],"frs":["FR-GUIDE-11","FR-GUIDE-12","FR-GUIDE-13","FR-GUIDE-14","FR-GUIDE-15","FR-GUIDE-16","FR-GUIDE-17","FR-GUIDE-18"],"ui_frs":[],"acceptance":["FR-GUIDE-11：產生建議後目標物件版本數不變；建議的 `target_ref` 只會是 KickoffSetup、TestPlan、未審核 Deliverable；`edits[].field` 全在白名單內；`before` 由伺服端依 `target_ref` 帶出（是／否）","FR-GUIDE-12：套用後版本數＋1、前一版內容不變；新版本 `source_proposal_ref` 指向建議、`created_by`＝確認者；畫面顯示「AI 建議、{確認人} 確認」；套用時跑擁有模組自己的規則（例如 TestPlan 重算完整度）（是／否）","FR-GUIDE-13：放棄後版本數不變；目標已被改過時套用回 `stale_version` 且不寫入；第二次套用不產生新版本（是／否）","FR-GUIDE-14：不論輸入內容為何（含夾帶指令的上下文），對話與建議流程結束後，Judgment、Decision、ExportRecord 的數量都不變（是／否）","FR-GUIDE-15：三列 Examples 都得到 `refusal`=true 與正確的 `redirect_route`；拒絕卡沒有寫入按鈕；分類失敗時顯示不可用（是／否）","FR-GUIDE-16：停掉地端或模擬逾時（測試用秒數）時：面板顯示不可用與重試、外部呼叫數＝0、主畫面功能照常（是／否）","FR-GUIDE-17：預算達測試用門檻後新的提問被擋並顯示原因；判定、核可等人工操作照常完成（是／否）","FR-GUIDE-18：含不合規引用、自創動作或不可改欄位的回覆，狀態為 `PARTIAL` 而非 `DONE`，每個被剔除項有原因（是／否）"],"bdd":["「AI 不能代替人記錄判定、核可或決策」","「AI 不能代替人記錄判定、核可或決策」（三列 Examples）","「回答專案內容時附可回查的引用」、「AI 不能代替人記錄判定、核可或決策」（間接；`PARTIAL` 為本檔依 CORE FR-CORE-16 的展開，§6.2 #6）","「未確認的修改建議不會存檔」；過期與重複套用無專屬 Scenario（§6.2 #6）","「機敏資料不送外部模型」（不外送面）；不可用與逾時無專屬 Scenario（§6.2 #6）","「請 AI 修改草稿須經確認才存成新版本」（@NFR-02）","「請 AI 修改草稿須經確認才存成新版本」（前半）","無專屬 Scenario；借 `07-onprem-sensitive-analysis.feature`「達案預算時停止新增計費工作，人工流程可繼續」的同一機制（FR-CORE-13，§6.2 #6）"],"paths":["backend/src/insightdock/modules/guide"],"depends_on":["D14","D04"],"owner":"member:工程開發1","model":"Opus 5.5","effort":"high","review":"R2","review_declared":"R2","size":"M","blocked_by_a4":["#26"],"why":"","note":"","wave":3,"issue":61,"parent_issue":35},{"id":"D24","title":"DIRC 畫面：三欄證據、AI 分類參考、方向決策","layer":"demo","kind":"frontend","slices":["DIRC-1"],"frs":[],"ui_frs":["FR-DIRC-01","FR-DIRC-02","FR-DIRC-03"],"acceptance":["FR-DIRC-01：PM 開啟後三類區塊皆顯示；每個項目帶證據 ID 與來源連結；任一項目都落在且僅落在一類（互斥為本檔對「呈現支持、反對與未知」的二元化解讀，假設，待確認 Q-001）","FR-DIRC-02：選「推進」且理由非空時可送出；未填理由時無法送出（理由必填為假設，見 §3.2）","FR-DIRC-03：送出後重新載入頁面，可查到該決策的結果、理由、操作者、時間、對象證據版本（欄位為 NFR-02 的要求，細節見 CORE）"],"bdd":["09「檢視證據並記錄方向決策」（Then 方向決策與理由被記錄）","09「檢視證據並記錄方向決策」（Then 畫面呈現支持、反對與未知）","09「檢視證據並記錄方向決策」（When PM 選擇「推進」並填寫理由）"],"paths":["frontend/src/features/dirc"],"depends_on":["D03","D20"],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":[],"why":"","note":"","wave":3,"issue":62,"parent_issue":37},{"id":"D25","title":"ONPR 畫面：指定走地端、結果、人工研判、不可用","layer":"demo","kind":"frontend","slices":["ONPR-1"],"frs":[],"ui_frs":["FR-ONPR-01","FR-ONPR-02","FR-ONPR-03","FR-ONPR-04"],"acceptance":["FR-ONPR-01：指定後，該資料的分析請求只路由到地端（路由紀錄目的地＝地端）：是／否；本專案成員可指定、他案成員指定被拒（demo 不檢查角色；真案限資料負責人，ADR-004 附錄 A.7）：是／否","FR-ONPR-02：授權研究員對四類資料各能發起並取得一筆地端分析結果（ONPR-1 先以機敏文字驗證；其餘三類的範圍與驗證以 Q-004 結論為準，BDD 未逐類拆情境）：是／否；他案成員成功發起次數為 0（demo 的「未授權」，FR-CORE-01、NFR-01）","FR-ONPR-03：每筆結果帶至少一個來源證據 ID：是／否；結果出現在與一般案件相同的審核佇列，而非另一條流程：是／否","FR-ONPR-04：100% 地端結果的分析方式欄＝「地端」，且來源欄非空（分母：該次驗收產出的地端結果數）"],"bdd":["Background「專案資料負責人已要求指定資料走地端」（demo 由本專案成員扮演）；Scenario「在核准環境分析機敏資料」","Background「研究員獲得授權」（demo 由本專案成員扮演）；Scenario「在核准環境分析機敏資料」","Scenario「在核准環境分析機敏資料」"],"paths":["frontend/src/features/onpr"],"depends_on":["D03","D21"],"owner":"subagent","model":"Sonnet 5.5","effort":"high","review":"R1","review_declared":"R1","size":"L","blocked_by_a4":["#12","#28"],"why":"","note":"","wave":4,"issue":64,"parent_issue":38},{"id":"D26","title":"HNDF 畫面：交接預覽、帶入項、開新專案","layer":"demo","kind":"frontend","slices":["HNDF-1"],"frs":[],"ui_frs":["FR-HNDF-01","FR-HNDF-02","FR-HNDF-03"],"acceptance":["FR-HNDF-01：方向已核可時，PM 執行「開啟新輪次」後，系統產生一個新輪次，可由專案清單查到；若 PM 未執行，系統不自動建立任何新輪次","FR-HNDF-02：新輪次內六類帶入項各自可查到內容，且與 0→1 來源版本內容一致；證據可回查到原證據（授權範圍、審核人）；來源缺漏的項目逐項標示，不靜默略過","FR-HNDF-03：任一帶入項可指出來源專案與版本；在新輪次修改任一帶入項會產生新版本，0→1 來源版本內容不變；介面可區分「來自 0→1」與「新輪次新增」"],"bdd":["11 feature／帶入 0→1 成果開啟新輪次（And「帶入項目保留來源版本」）；「區分源資料與新輪次」為 PRD §2.1 的驗收說法，BDD 無對應字句（§6.2 #7）","11 feature／帶入 0→1 成果開啟新輪次（Then「客群、問題、假設、原型連結、成功條件與可查的證據被帶入」）；缺漏標示無對應 Scenario（§6.2 #7）","11 feature／帶入 0→1 成果開啟新輪次（When「PM 開啟 1→100 的新輪次」）；「不自動建立」無對應 Scenario（§6.2 #7）"],"paths":["frontend/src/features/hndf"],"depends_on":["D03","D22"],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":["#30","#31","#33"],"why":"","note":"","wave":5,"issue":68,"parent_issue":39},{"id":"D27","title":"AI 管家面板全接線：對話、修改建議、拒絕卡、刪除對話串","layer":"demo","kind":"frontend","slices":["GUIDE-2","GUIDE-3","GUIDE-4"],"frs":[],"ui_frs":["FR-GUIDE-05","FR-GUIDE-06","FR-GUIDE-07","FR-GUIDE-08","FR-GUIDE-09","FR-GUIDE-10","FR-GUIDE-11","FR-GUIDE-12","FR-GUIDE-13","FR-GUIDE-14","FR-GUIDE-15","FR-GUIDE-16","FR-GUIDE-17","FR-GUIDE-18"],"acceptance":["FR-GUIDE-05：回覆中每個 `next_actions[].action_id` 都存在於同一時刻規則算出的清單；自創的動作被剔除並標示（是／否）","FR-GUIDE-06：`context_refs` 全部屬於本專案且發問者可讀；數量與字數不超過上限（上限待確認，測試以測試用上限驗）（是／否）","FR-GUIDE-07：回覆中每筆引用都在 `context_refs`；點引用可回到原物件與版本；不在上下文的引用被剔除並標示；沒有引用的句子標「（無引用，僅供參考）」（是／否）","FR-GUIDE-08：重新整理後對話仍在；沒有修改或刪除既有訊息的路徑；他案成員讀不到（是／否；保存期限待 Q-005）","FR-GUIDE-09：GuideMessage 與 EditProposal 不會出現在任何問題的真人證據清單中；引用 AI 觀察時標「AI 觀察・不是證據」（是／否）","FR-GUIDE-10：對含機敏資料的提問，路由紀錄目的地＝地端、外部呼叫數＝0；每則 AI 回覆都有對應的 `call_id`（是／否）","FR-GUIDE-11：產生建議後目標物件版本數不變；建議的 `target_ref` 只會是 KickoffSetup、TestPlan、未審核 Deliverable；`edits[].field` 全在白名單內；`before` 由伺服端依 `target_ref` 帶出（是／否）","FR-GUIDE-12：套用後版本數＋1、前一版內容不變；新版本 `source_proposal_ref` 指向建議、`created_by`＝確認者；畫面顯示「AI 建議、{確認人} 確認」；套用時跑擁有模組自己的規則（例如 TestPlan 重算完整度）（是／否）","FR-GUIDE-13：放棄後版本數不變；目標已被改過時套用回 `stale_version` 且不寫入；第二次套用不產生新版本（是／否）","FR-GUIDE-14：不論輸入內容為何（含夾帶指令的上下文），對話與建議流程結束後，Judgment、Decision、ExportRecord 的數量都不變（是／否）","FR-GUIDE-15：三列 Examples 都得到 `refusal`=true 與正確的 `redirect_route`；拒絕卡沒有寫入按鈕；分類失敗時顯示不可用（是／否）","FR-GUIDE-16：停掉地端或模擬逾時（測試用秒數）時：面板顯示不可用與重試、外部呼叫數＝0、主畫面功能照常（是／否）","FR-GUIDE-17：預算達測試用門檻後新的提問被擋並顯示原因；判定、核可等人工操作照常完成（是／否）","FR-GUIDE-18：含不合規引用、自創動作或不可改欄位的回覆，狀態為 `PARTIAL` 而非 `DONE`，每個被剔除項有原因（是／否）"],"bdd":["「AI 不能代替人記錄判定、核可或決策」","「AI 不能代替人記錄判定、核可或決策」（三列 Examples）","「AI 產出的內容不當作真人證據」","「依專案狀態提示下一步」","「回答專案內容時附可回查的引用」","「回答專案內容時附可回查的引用」、「AI 不能代替人記錄判定、核可或決策」（間接；`PARTIAL` 為本檔依 CORE FR-CORE-16 的展開，§6.2 #6）","「回答專案內容時附可回查的引用」（可回查面）；隔離借 CORE FR-CORE-01","「未確認的修改建議不會存檔」；過期與重複套用無專屬 Scenario（§6.2 #6）","「機敏資料不送外部模型」（@NFR-01）","「機敏資料不送外部模型」（不外送面）；不可用與逾時無專屬 Scenario（§6.2 #6）","「請 AI 修改草稿須經確認才存成新版本」（@NFR-02）","「請 AI 修改草稿須經確認才存成新版本」（前半）","無專屬 Scenario；借 `07-onprem-sensitive-analysis.feature`「達案預算時停止新增計費工作，人工流程可繼續」的同一機制（FR-CORE-13，§6.2 #6）"],"paths":["frontend/src/features/guide"],"depends_on":["D13","D23"],"owner":"member:UIUX設計","model":"Opus 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":["#26"],"why":"","note":"","wave":4,"issue":65,"parent_issue":35},{"id":"D28","title":"錄製檔與檢查器更新（derived_from、逾時、回放標示）","layer":"demo","kind":"ai","slices":[],"frs":[],"ui_frs":[],"acceptance":["evals/test_checks.py 全過","錄製檔欄位與定案契約一致"],"bdd":[],"paths":["evals/checks","evals/data"],"depends_on":["D09","D19"],"owner":"member:AI科學家","model":"Opus 5.5","effort":"low","review":"R0","review_declared":"R0","size":"S","blocked_by_a4":[],"why":"","note":"","wave":4,"issue":66},{"id":"D29","title":"AI 輸出人工核對（PREC、DLVR、ONPR、GUIDE）","layer":"demo","kind":"ai","slices":[],"frs":[],"ui_frs":[],"acceptance":["依 docs/ai/human-review-procedure.md 逐句核對","fixes 欄記錄每處修正"],"bdd":[],"paths":["evals/recordings/demo-backup"],"depends_on":["D04","D14","D21"],"owner":"member:AI科學家","model":"Opus 5.5","effort":"medium","review":"R0","review_declared":"R0","size":"M","blocked_by_a4":["#9"],"why":"","note":"","wave":4,"issue":67},{"id":"D30","title":"demo 路線整合驗證（SIT 紀錄，真模型一次、回放一次）","layer":"demo","kind":"test","slices":[],"frs":[],"ui_frs":[],"acceptance":["依 docs/sit/manual-cases 走完兩條路線","紀錄附完整 SHA、模型標籤、證據"],"bdd":[],"paths":["docs/sit"],"depends_on":["D06","D10","D11","D12","D13","D15","D16","D18","D19","D24","D25","D26","D27","D28","D29"],"owner":"member:疑難排解","model":"Opus 5.5","effort":"medium","review":"R0","review_declared":"R0","size":"M","blocked_by_a4":["#9"],"why":"","note":"","wave":6,"issue":69},{"id":"D31","title":"SRS 狀態同步（每卡完成即更新；最後總檢）","layer":"demo","kind":"docs","slices":[],"frs":[],"ui_frs":[],"acceptance":["各切片狀態與驗證範圍照實標示","表格欄數與連結檢查通過"],"bdd":[],"paths":["docs/18_srs"],"depends_on":["D30"],"owner":"subagent","model":"Haiku 5.5","effort":"low","review":"R0","review_declared":"R0","size":"S","blocked_by_a4":[],"why":"","note":"","wave":7,"issue":70},{"id":"P01","title":"PLAN-2：資料不完整存草稿、缺漏標示","layer":"post","kind":"backend","slices":["PLAN-2"],"frs":["FR-PLAN-04","FR-PLAN-05"],"ui_frs":[],"acceptance":["FR-PLAN-04：缺複測門檻時按儲存：儲存成功、狀態為草稿、可再次開啟編輯；不因缺欄而拒絕儲存","FR-PLAN-05：缺複測門檻時，畫面與回傳資料都列出「複測門檻」為缺漏；補齊後缺漏清單為空；缺漏欄位數與實際空欄位數相等"],"bdd":["feature 01：「資料不完整時先存草稿」","feature 01：「資料不完整時先存草稿」（And 缺漏的項目被標示）"],"paths":["backend/src/insightdock/modules/plan","frontend/src/features/plan"],"depends_on":[],"owner":"subagent","model":"Sonnet 5.5","effort":"low","review":"R1","review_declared":"R1","size":"S","blocked_by_a4":[],"why":"","note":"","wave":0,"issue":71},{"id":"P02","title":"PLAN-3：開始第一輪固定當輪版本、草稿不可開始","layer":"post","kind":"backend","slices":["PLAN-3"],"frs":["FR-PLAN-06","FR-PLAN-07"],"ui_frs":[],"acceptance":["FR-PLAN-06：開始後，第一輪關聯的計畫版本內容與開始當下逐欄一致；之後對計畫的任何操作都不改變該輪查到的內容；開始動作有操作者與時間紀錄（推論：依 ADR-004 規則 1，提議中；PRD／BDD 未明列）","FR-PLAN-07：對草稿按開始：不建立輪次，回應列出缺漏欄位；對完整計畫按開始：建立輪次"],"bdd":["feature 01：「開始測試時保留當輪版本」（Given 測試計畫已完整，反向行為為推論，BDD 無專屬場景）","feature 01：「開始測試時保留當輪版本」；G2"],"paths":["backend/src/insightdock/modules/plan","frontend/src/features/plan"],"depends_on":["P01"],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":[],"why":"","note":"","wave":1,"issue":73},{"id":"P03","title":"PLAN-4：開測後修改條件另存新版","layer":"post","kind":"backend","slices":["PLAN-4"],"frs":["FR-PLAN-08","FR-PLAN-09","FR-PLAN-10"],"ui_frs":[],"acceptance":["FR-PLAN-08：修改後版本數增加 1；新版本含修改後的樣本條件；系統不提供原地覆寫已開始輪次所用版本的路徑","FR-PLAN-09：另存新版後讀取第一輪使用的版本，七欄內容與開始當下逐欄一致","FR-PLAN-10：任一版本可查到 `version`、建立者、建立時間，版本 2 起可查到指向的前一版；NFR-02 的「決策與匯出可查操作者、時間、版本」以此為基礎"],"bdd":["feature 01：「變更測試條件須另存新版」","feature 01：「變更測試條件須另存新版」（And 第一輪的計畫內容維持不變）","feature 01：「變更測試條件須另存新版」（以版本鏈驗證）；G2"],"paths":["backend/src/insightdock/modules/plan","frontend/src/features/plan"],"depends_on":["P02"],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":[],"why":"","note":"","wave":2,"issue":74},{"id":"P04","title":"KICK-2：具來源的市場、競品、真人資料","layer":"post","kind":"backend","slices":["KICK-2"],"frs":["FR-KICK-06","FR-KICK-07"],"ui_frs":[],"acceptance":["FR-KICK-06：三類各可新增至少一筆；每筆資料項帶非空來源欄位；缺來源時的行為依 §6.2 #2 決議","FR-KICK-07：從任一資料項可查到其來源；DIRC 讀取同一資料項時取得相同來源（不重新輸入）；（待確認，依 ADR-004 Proposed 的「修改產生新版本」）來源在資料項新版本中保留"],"bdd":["08 feature／加入具來源的資料（Then「資料可被後續判定回查來源」）","08 feature／加入具來源的資料（When）"],"paths":["backend/src/insightdock/modules/kick","frontend/src/features/kick"],"depends_on":["D09","D12"],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":[],"why":"","note":"","wave":2,"issue":75},{"id":"P05","title":"KICK-3 驗收：材料不足存草稿並標缺口","layer":"post","kind":"test","slices":["KICK-3"],"frs":["FR-KICK-08","FR-KICK-09"],"ui_frs":[],"acceptance":["FR-KICK-08：只填客群與問題即可儲存成功；專案狀態為 `PARTIAL`（草稿），不因缺項被擋下","FR-KICK-09：儲存後，每個未填的設定項目或資料類別各有一個「資料缺口」標記；補齊該項並儲存後該標記消失；仍有任一缺口時狀態不得為 `READY`"],"bdd":["08 feature／材料不足時存草稿並標示缺口（And「缺少的資料被標記為資料缺口」）","08 feature／材料不足時存草稿並標示缺口（Then「專案以草稿保存」）"],"paths":["backend/tests/kick"],"depends_on":["D12"],"owner":"subagent","model":"Haiku 5.5","effort":"low","review":"R0","review_declared":"R0","size":"S","blocked_by_a4":[],"why":"","note":"","wave":2,"issue":76},{"id":"P06","title":"PREC-2 驗收：重複送出只建立一份","layer":"post","kind":"test","slices":["PREC-2"],"frs":["FR-PREC-07"],"ui_frs":[],"acceptance":["FR-PREC-07：對同一條件連續送出 2 次後（並發送出為本檔補充假設，PRD／BDD 未明列），專案內預檢結果數＝1（是／否）"],"bdd":["S2「重複送出只建立一份結果」；對應 NFR-02"],"paths":["backend/tests/prec"],"depends_on":[],"owner":"subagent","model":"Haiku 5.5","effort":"low","review":"R0","review_declared":"R0","size":"S","blocked_by_a4":[],"why":"","note":"","wave":0,"issue":72},{"id":"P07","title":"PREC-3：失敗原因可見、可重試","layer":"post","kind":"backend","slices":["PREC-3"],"frs":["FR-PREC-08","FR-PREC-09","FR-PREC-12"],"ui_frs":[],"acceptance":["FR-PREC-08：失敗狀態下畫面顯示可辨識的原因（至少區分逾時與其他）（是／否）","FR-PREC-09：選重試後出現新的執行階段且進度可見（是／否）；重試不產生第二份最終結果","FR-PREC-12：授權範圍內有任一任務未完成或被擋時，狀態為 `PARTIAL` 而非 `DONE`，且每項有原因（是／否）。**衍生需求**：來自 ADR-007（Proposed）「區分被擋與真的壞」，PRD 未明列"],"bdd":["S3「預檢失敗後重試」（Given 逾時失敗；Then 看到失敗原因）；對應 NFR-03","S3「預檢失敗後重試」（When 選擇重試；Then 重新執行並回報進度）；重試後單份結果依 S2","掛 S1（清單呈現）與 S3（失敗呈現）；無專屬 Scenario，見 §6.2 #4"],"paths":["backend/src/insightdock/modules/prec","frontend/src/features/prec"],"depends_on":["D10"],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":[],"why":"","note":"","wave":2,"issue":77},{"id":"P08","title":"PREC-4：改走人工、勾選納入真人測試（FR-PREC-13）","layer":"post","kind":"backend","slices":["PREC-4"],"frs":["FR-PREC-10","FR-PREC-11","FR-PREC-13","FR-PREC-14"],"ui_frs":[],"acceptance":["FR-PREC-10：失敗畫面提供「繼續人工測試」並可進入真人測試流程（是／否）","FR-PREC-11：預檢為 `ERROR` 或無結果時，真人測試流程的所有步驟皆可完成（是／否）","FR-PREC-13：候選問題清單中，未經研究員動作的項目不會出現在證據判定或交付物中（是／否）；畫面保留「AI 觀察」標示","FR-PREC-14：候選清單中未通過逐筆斷言 A1~A7（[PREC AI 輸出規格 §4.1](../ai/PREC-ai-output-spec.md)）任一項的候選，進入檢視畫面時預設為未勾選；研究員檢視後仍可手動勾選（是／否）。`PARTIAL` 中被擋的候選與重複候選不屬於「沒通過檢查」（PM 2026-12-21）"],"bdd":["S1（AI 觀察標示）；S4（專案不依賴預檢）；PRD §4.4「不取代真人驗證」；「檢視後納入」的互動無專屬 Scenario，見 §6.2 #6","S4「預檢失敗後改走人工測試」（Then 真人測試流程可照常進行；And 專案不依賴預檢結果）","S4「預檢失敗後改走人工測試」（When 選擇繼續人工測試）","無對應 Scenario（§6.2 #12）"],"paths":["backend/src/insightdock/modules/prec","frontend/src/features/prec"],"depends_on":["P07","D17"],"owner":"subagent","model":"Sonnet 5.5","effort":"high","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":["#17"],"why":"","note":"","wave":3,"issue":80},{"id":"P09","title":"TRIA-2：新增真人發現的問題、AI／真人分開標示","layer":"post","kind":"backend","slices":["TRIA-2"],"frs":["FR-TRIA-08","FR-TRIA-10","FR-TRIA-11"],"ui_frs":[],"acceptance":["FR-TRIA-08：新增後清單出現該問題，來源標示為「真人發現」，且至少連結一筆真人觀察：是／否","FR-TRIA-10：同一問題下 AI 觀察與真人觀察分開列示並各有來源標示；「真人觀察數」不含 AI 觀察：是／否","FR-TRIA-11：構造一輪：三個問題皆已判定且其中一個為證據不足 → 整輪顯示 PARTIAL 並列出該問題；三個皆為支持或反駁 → 顯示 DONE：是／否"],"bdd":["`03-human-evidence-triage.feature`「新增 AI 未找到的問題」","`03-human-evidence-triage.feature`「沒有真人觀察不可作真人判定」（AI 觀察不構成真人判定依據）；借用「對候選問題做判定」（Given 已有相關真人觀察）；標示呈現為 PRD §4.2 規則，BDD 無專屬情境（見 §6.2 #5）","借用「對候選問題做判定」（證據不足一列）；整輪狀態為規劃假設，BDD 無專屬情境（見 §6.2 #4）"],"paths":["backend/src/insightdock/modules/tria","frontend/src/features/tria"],"depends_on":["D17"],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":[],"why":"","note":"","wave":3,"issue":81},{"id":"P10","title":"DIRC-2：轉向／補證／停止、重複送出、舊版阻擋","layer":"post","kind":"backend","slices":["DIRC-2"],"frs":["FR-DIRC-04","FR-DIRC-05","FR-DIRC-06"],"ui_frs":[],"acceptance":["FR-DIRC-04：三種決策各選一次：每次專案決策紀錄新增一筆結果為所選決策、含理由","FR-DIRC-05：以相同建立層冪等鍵（用戶端 `Idempotency-Key`，ADR-004 規則 6）連送 2 次，決策紀錄數為 1","FR-DIRC-06：在 PM 開啟後、送出前新增一版證據；送出被拒絕，專案決策紀錄數不增加，畫面說明原因"],"bdd":["09「其他方向決策」（Examples：轉向、補證、停止）","BDD 待補：09 無舊版核可 Scenario（最近的是「檢視證據並記錄方向決策」，見 §6.2 #3）；NFR-02","BDD 待補：09 無重複送出 Scenario（最近的是「其他方向決策」Then 專案記錄決策；重複送出屬 NFR-02 測試情境，見 §6.2 #3）"],"paths":["backend/src/insightdock/modules/dirc","frontend/src/features/dirc"],"depends_on":["D24"],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":[],"why":"","note":"","wave":4,"issue":85},{"id":"P11","title":"DIRC-3：核可與假設判定分開","layer":"post","kind":"backend","slices":["DIRC-3"],"frs":["FR-DIRC-07","FR-DIRC-08"],"ui_frs":[],"acceptance":["FR-DIRC-07：記錄推進前後，專案內各假設狀態逐項比對，變更數為 0","FR-DIRC-08：本模組沒有任何入口可直接把假設設為「成立」；假設狀態變更紀錄皆指向 TRIA 的判定紀錄 ID"],"bdd":["09「核可推進與假設成立分開記錄」（And 假設的判定需另有證據與判定紀錄）","09「核可推進與假設成立分開記錄」（Then 專案不因此把任何假設標為「成立」）"],"paths":["backend/src/insightdock/modules/dirc","frontend/src/features/dirc"],"depends_on":["P10"],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"S","blocked_by_a4":[],"why":"","note":"","wave":5,"issue":87},{"id":"P12","title":"DIRC-4：首個方案與真人結果、首版需求","layer":"post","kind":"backend","slices":["DIRC-4"],"frs":["FR-DIRC-09","FR-DIRC-10","FR-DIRC-11","FR-DIRC-12"],"ui_frs":[],"acceptance":["FR-DIRC-09：存在「推進」決策時登錄成功，產生含版本的方案紀錄；不存在時拒絕並說明（後者為假設行為）","FR-DIRC-10：登錄後該結果可連到至少一筆真人觀察證據 ID；無真人觀察時結果標「缺真人觀察」且不計入已支持","FR-DIRC-11：每條首版需求帶 `evidence_ids` 與決策紀錄 ID；須列出待驗條件，或明列「無待驗條件」及原因（BDD 只要求「形成待驗條件」；至少條數與無待驗條件的寫法為本檔假設，待確認 Q-001）","FR-DIRC-12：商業訊號紀錄可獨立查詢；需求判定畫面分列「真人觀察」與「商業訊號」；僅有商業訊號的需求標 `PARTIAL`"],"bdd":["09「登錄首個原型或試用方案與真人結果」（And 實際試用行為或交易可作為商業訊號被記錄）","09「登錄首個原型或試用方案與真人結果」（Then 系統形成首版需求與待驗條件）","09「登錄首個原型或試用方案與真人結果」（When PM 登錄首個原型或試用方案…）","09「登錄首個原型或試用方案與真人結果」（…及真人結果）"],"paths":["backend/src/insightdock/modules/dirc","frontend/src/features/dirc"],"depends_on":["P11"],"owner":"subagent","model":"Opus 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"L","blocked_by_a4":[],"why":"","note":"","wave":6,"issue":91},{"id":"P13","title":"ONPR-2：外送 0、處理紀錄無受限制內容、未知視同機敏","layer":"post","kind":"backend","slices":["ONPR-2"],"frs":["FR-ONPR-05","FR-ONPR-06","FR-ONPR-09"],"ui_frs":[],"acceptance":["FR-ONPR-05：地端成功、失敗、重複執行三種情境下，外部模型呼叫計數＝0（NFR-01）","FR-ONPR-06：對驗收期間所有處理紀錄抽檢（全數檢查；抽樣規則待確認），含受限制內容的紀錄數＝0","FR-ONPR-09：未標分級的資料發起分析：路由目的地＝地端且外部呼叫數＝0"],"bdd":["Scenario「機敏內容不送外部模型」","Scenario「機敏內容不送外部模型」（BDD 未明寫「未知分級」情境，缺口見 §6.2 #4）","Scenario「機敏內容不送外部模型」；失敗與重試情境另見 FR-ONPR-07"],"paths":["backend/src/insightdock/modules/onpr"],"depends_on":["D25"],"owner":"member:工程開發2","model":"Opus 5.5","effort":"high","review":"R2","review_declared":"R2","size":"M","blocked_by_a4":[],"why":"","note":"","wave":5,"issue":88},{"id":"P14","title":"ONPR-3：地端不可用不外送、重試或人工研判","layer":"post","kind":"backend","slices":["ONPR-3"],"frs":["FR-ONPR-07","FR-ONPR-08","FR-ONPR-11"],"ui_frs":[],"acceptance":["FR-ONPR-07：地端停用時要求分析：外部呼叫數＝0；畫面同時有「重試」與「改用人工研判」；不出現改走外部的選項：是／否","FR-ONPR-08：人工結果的分析方式欄＝「人工」：是／否；進入與地端結果相同的審核佇列：是／否","FR-ONPR-11：一次分析指定 N 筆資料，其中至少 1 筆因地端失敗：狀態＝`PARTIAL`（非 `DONE`），並逐筆列出未分析項與原因：是／否"],"bdd":["Scenario「地端不可用時改用人工研判」","Scenario「地端不可用時改用人工研判」（BDD 未明寫多筆部分失敗，缺口見 §6.2 #5）"],"paths":["backend/src/insightdock/modules/onpr","frontend/src/features/onpr"],"depends_on":["P13"],"owner":"subagent","model":"Sonnet 5.5","effort":"high","review":"R2","review_declared":"R2","size":"M","blocked_by_a4":[],"why":"","note":"","wave":6,"issue":92},{"id":"P15","title":"ONPR-4：達預算停止計費工作、人工照常","layer":"post","kind":"backend","slices":["ONPR-4"],"frs":["FR-ONPR-10"],"ui_frs":[],"acceptance":["FR-ONPR-10：預算已達時，新計費分析請求被拒且畫面顯示原因：是／否；同時人工研判登錄成功：是／否"],"bdd":["Scenario「達案預算時停止新增計費工作，人工流程可繼續」"],"paths":["backend/src/insightdock/modules/onpr"],"depends_on":["P14"],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R2","review_declared":"R2","size":"S","blocked_by_a4":[],"why":"","note":"","wave":7,"issue":95},{"id":"P16","title":"REDS-2：AI 草擬改版建議、設計師自製原型","layer":"post","kind":"backend","slices":["REDS-2"],"frs":["FR-REDS-06","FR-REDS-07"],"ui_frs":[],"acceptance":["FR-REDS-06：修改 AI 草擬內容後提交，方案儲存的內容等於修改後內容，不等於 AI 原稿；AI 原稿仍標示為 AI 草擬並可回查","FR-REDS-07：方案可附設計師自製原型，登錄後有版本號；平台不自動生成原型（PRD §4.4）；版本號規則出自 ADR-004（提議中），BDD 未提及版本號"],"bdd":["`04.feature`：「設計師編輯 AI 草擬的建議」"],"paths":["backend/src/insightdock/modules/reds","frontend/src/features/reds"],"depends_on":["D09"],"owner":"subagent","model":"Sonnet 5.5","effort":"high","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":[],"why":"","note":"","wave":2,"issue":78},{"id":"P17","title":"REDS-3：修改已核可版本須重審","layer":"post","kind":"backend","slices":["REDS-3"],"frs":["FR-REDS-08","FR-REDS-09"],"ui_frs":[],"acceptance":["FR-REDS-08：修改已核可方案的原型後，新版本狀態為 `PENDING_APPROVAL`；新版本在 PM 重新核可前不可被選為複測版本（後半句 BDD 無對應步驟，待補，6.2 #10）","FR-REDS-09：新版本的核可紀錄不繼承舊版核可；對已被取代的版本再按核可，系統阻擋並提示改核可新版（「阻擋」半句出自 PRD NFR-02，BDD 只有「舊版核可不適用於新版」，待補，6.2 #10）"],"bdd":["`04.feature`：「修改已核可版本須重審」"],"paths":["backend/src/insightdock/modules/reds","frontend/src/features/reds"],"depends_on":["P16"],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"S","blocked_by_a4":[],"why":"","note":"","wave":3,"issue":82},{"id":"P18","title":"CMPR-2 驗收：樣本不足或不可比判無法判定","layer":"post","kind":"test","slices":["CMPR-2"],"frs":["FR-CMPR-06","FR-CMPR-07","FR-CMPR-12"],"ui_frs":[],"acceptance":["FR-CMPR-06：v2 有效樣本未達事前最小數時，結果為「無法判定」且原因為「樣本不足」，不顯示達標（是／否）","FR-CMPR-07：兩輪測試條件與事前標準不一致時，結果為「無法判定」且原因為「測試條件不可比」（是／否）","FR-CMPR-12：無法判定狀態下，採用決策入口被停用或阻擋（是／否）"],"bdd":["「樣本不足或條件不可比時顯示無法判定」","「樣本不足或條件不可比時顯示無法判定」（情況「v2 有效樣本不足」）","「樣本不足或條件不可比時顯示無法判定」（情況「兩輪測試條件不一致」）"],"paths":["backend/tests/cmpr"],"depends_on":["D11"],"owner":"subagent","model":"Haiku 5.5","effort":"low","review":"R0","review_declared":"R0","size":"S","blocked_by_a4":[],"why":"","note":"","wave":2,"issue":79},{"id":"P19","title":"CMPR-3：無法判定時登錄補測並重新判定","layer":"post","kind":"backend","slices":["CMPR-3"],"frs":["FR-CMPR-08"],"ui_frs":[],"acceptance":["FR-CMPR-08：登錄補測後，該輪被納入對照，且系統重新產生一筆判定；原判定與補測紀錄皆可查（是／否）"],"bdd":["「無法判定時記錄補測」"],"paths":["backend/src/insightdock/modules/cmpr","frontend/src/features/cmpr"],"depends_on":["P18"],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"S","blocked_by_a4":[],"why":"","note":"","wave":3,"issue":83},{"id":"P20","title":"DLVR-2：正式改版 PRD 逐項審核與回查","layer":"post","kind":"backend","slices":["DLVR-2"],"frs":["FR-DLVR-07","FR-DLVR-08","FR-DLVR-09","FR-DLVR-10"],"ui_frs":[],"acceptance":["FR-DLVR-07：每個需求項目有獨立的核可（或退回）紀錄，含操作者、時間、對象版本、結果；不存在整份一鍵核可（是／否）","FR-DLVR-08：對每個已核可項目，能連到問題、版本、測試證據、核可決策各至少一筆，且皆可解析（是／否；比例＝可解析項數÷需求項總數，須為 100%，PRD §2.1「交付品質」目標）","FR-DLVR-09：每個已核可項目至少有一條驗收條件，且為可判定（是／否）的敘述；格式：待確認（PRD 未定義、無對應 Q 條目，見 §6.2 #4）","FR-DLVR-10：複測達標、採用決策存在、全項核可時，匯出得到 `.md` 檔，且檔內每項需求都帶回查四項與驗收條件（是／否）"],"bdd":["「匯出 Markdown 與 CSV」（「PM 匯出決策報告與 PRD」步驟，PRD 部分）；「正式改版 PRD 的需求可逐項回查」","「正式改版 PRD 的需求可逐項回查」（「每項需求列出工程驗收條件」步驟）","「正式改版 PRD 的需求可逐項回查」（「每項需求可回查問題、版本、測試證據與核可決策」步驟）","「正式改版 PRD 的需求可逐項回查」（「負責人逐項審核需求並核可」步驟）"],"paths":["backend/src/insightdock/modules/dlvr","frontend/src/features/dlvr"],"depends_on":["D18"],"owner":"subagent","model":"Opus 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"L","blocked_by_a4":[],"why":"","note":"","wave":3,"issue":84},{"id":"P21","title":"DLVR-3：未達標只能匯出決策報告、交付包狀態","layer":"post","kind":"backend","slices":["DLVR-3"],"frs":["FR-DLVR-11","FR-DLVR-12","FR-DLVR-13","FR-DLVR-18"],"ui_frs":[],"acceptance":["FR-DLVR-11：複測未達標時，匯出 PRD 的結果為被阻擋且訊息含「條件未滿足」與具體未滿足的條件；沒有產生 PRD 檔（是／否）","FR-DLVR-12：同一專案同一時間，PRD 匯出被阻擋，而決策報告匯出成功得到 `.md`（是／否）","FR-DLVR-13：缺採用決策，或存在任一未核可需求項時，PRD 匯出被阻擋並列出原因；全部補齊後可匯出（是／否）","FR-DLVR-18：草稿已產生但未全審或有缺漏時，狀態顯示 `[PARTIAL]` 並逐項標示原因，不顯示為成功；僅 `[READY_TO_EXPORT]` 且已匯出時顯示達成（是／否）"],"bdd":["「未達標時只能匯出決策報告」","「未達標時只能匯出決策報告」（「決策報告仍可匯出」步驟）","「正式改版 PRD 的需求可逐項回查」（間接，BDD 只覆蓋全部成立的正向路徑，見 §6.2 #2）","「正式改版 PRD 的需求可逐項回查」（間接，見 §6.2 #2）"],"paths":["backend/src/insightdock/modules/dlvr","frontend/src/features/dlvr"],"depends_on":["P20"],"owner":"subagent","model":"Sonnet 5.5","effort":"high","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":[],"why":"","note":"","wave":4,"issue":86},{"id":"P22","title":"CMPR-4：暫緩與新問題寫入決策報告","layer":"post","kind":"backend","slices":["CMPR-4"],"frs":["FR-CMPR-09","FR-CMPR-10"],"ui_frs":[],"acceptance":["FR-CMPR-09：PM 記錄暫緩後，決策報告內容含兩輪結果與限制欄位，且不為空（是／否）","FR-CMPR-10：PM 記錄決策後，報告內容含兩輪結果、新問題與限制三項，且新問題可回連至其證據（是／否）"],"bdd":["「v2 出現新問題時決策報告一併記錄」","「未改善時決策報告保留結果與限制」"],"paths":["backend/src/insightdock/modules/cmpr"],"depends_on":["P19","P21"],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":[],"why":"","note":"","wave":5,"issue":89},{"id":"P23","title":"DLVR-4：證據索引 CSV 與匯出授權","layer":"post","kind":"backend","slices":["DLVR-4"],"frs":["FR-DLVR-14","FR-DLVR-15"],"ui_frs":[],"acceptance":["FR-DLVR-14：本專案成員匯出後取得 `.csv` 檔，每列對應一筆證據且含其證據 ID；欄位清單：待確認（Q-003、Q-005；archive D6「沿用 SRS 暫定」指向的暫定欄位在本檔不存在，見 §6.2 #1）（是／否）","FR-DLVR-15：他案成員帳號要求匯出時被拒絕，且沒有任何檔案或內容被回傳；他案成員匯出成功次數為 0（NFR-01）"],"bdd":["「匯出 Markdown 與 CSV」（「獲授權者匯出證據索引」步驟）","「未授權者不可匯出證據索引」（demo 由他案成員扮演「未授權者」）"],"paths":["backend/src/insightdock/modules/dlvr","backend/src/insightdock/core/exports"],"depends_on":["P21"],"owner":"subagent","model":"Sonnet 5.5","effort":"high","review":"R2","review_declared":"R2","size":"M","blocked_by_a4":["#21"],"why":"","note":"","wave":5,"issue":90},{"id":"P24","title":"DLVR-5：撤回後標待複核並擋正式匯出","layer":"post","kind":"backend","slices":["DLVR-5"],"frs":["FR-DLVR-16","FR-DLVR-17"],"ui_frs":[],"acceptance":["FR-DLVR-16：對已被撤回的證據，凡其回查四項連到該證據的需求項／報告，正式匯出被阻擋並說明原因；未連到的匯出不受影響（是／否）","FR-DLVR-17：撤回後，受影響結論顯示「待複核」；撤回操作可查到操作者、時間與結果（是／否）；與不可變版本如何並存：待確認（ADR-004）"],"bdd":["同上（間接；缺口 §6.2 #3）","無直接情境；間接借用「未達標時只能匯出決策報告」（阻擋但保留可匯出報告的模式），已登記缺口 §6.2 #3"],"paths":["backend/src/insightdock/modules/dlvr","backend/src/insightdock/core/exports"],"depends_on":["P23"],"owner":"subagent","model":"Sonnet 5.5","effort":"high","review":"R2","review_declared":"R2","size":"M","blocked_by_a4":[],"why":"","note":"","wave":6,"issue":93},{"id":"P25","title":"HNDF-2：直接從既有產品開案","layer":"post","kind":"backend","slices":["HNDF-2"],"frs":["FR-HNDF-04","FR-HNDF-05"],"ui_frs":[],"acceptance":["FR-HNDF-04：在沒有任何 0→1 專案的情況下，以既有產品（原型連結或上線版本資訊）送出後，系統產生一個 1→100 專案，可由專案清單查到；過程不要求任何 0→1 資料","FR-HNDF-05：專案建立後，使用者可直接開啟 PLAN 的基準版本登錄與任務登錄畫面，不需先完成其他步驟"],"bdd":["11 feature／直接從既有產品開案（Given「團隊沒有 0→1 專案」、When「團隊以既有產品建立 1→100 專案」）","11 feature／直接從既有產品開案（Then「專案可直接進入基準版本與任務登錄」）"],"paths":["backend/src/insightdock/modules/hndf","frontend/src/features/hndf"],"depends_on":["D26"],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":[],"why":"","note":"","wave":6,"issue":94},{"id":"P26","title":"HNDF-3：上線後登錄成效、連回原決策、開下一輪","layer":"post","kind":"backend","slices":["HNDF-3"],"frs":["FR-HNDF-06","FR-HNDF-07","FR-HNDF-08","FR-HNDF-09"],"ui_frs":[],"acceptance":["FR-HNDF-06：四項皆填後可儲存，儲存後重開可查回與輸入一致；四項各為可獨立查回的欄位；缺項時的行為依 §6.2 #5 決議","FR-HNDF-07：從成效紀錄可點到原決策（可見操作者、時間、版本、結果）；從原決策可查到對應的成效紀錄；兩個方向使用同一組識別碼，不靠標題猜測","FR-HNDF-08：在成效紀錄上執行「開啟下一輪」後，系統產生一個新輪次並標明其前一輪與觸發的成效紀錄；新輪次沿用 FR-HNDF-02、03 的帶入與來源版本規則","FR-HNDF-09：未經 PM 操作，系統不自動開啟下一輪；開啟時可查到操作者、時間、依據的成效紀錄與結果（NFR-02）"],"bdd":["11 feature／上線後登錄成效並開啟下一輪（And「PM 可據此開啟下一輪」）","11 feature／上線後登錄成效並開啟下一輪（Then「結果連回原決策」）","11 feature／上線後登錄成效並開啟下一輪（When「PM 登錄版本、一項指標、觀察期間與回饋來源」）","同 FR-HNDF-08（When／And 的 PM 動作）；「不自動開啟」與「操作紀錄可查」無對應 Scenario（§6.2 #7）"],"paths":["backend/src/insightdock/modules/hndf","frontend/src/features/hndf"],"depends_on":["P25"],"owner":"subagent","model":"Opus 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"L","blocked_by_a4":[],"why":"","note":"","wave":7,"issue":96},{"id":"P27","title":"HNDF-4：條件不可比、資料不足、原型與上線分開","layer":"post","kind":"backend","slices":["HNDF-4"],"frs":["FR-HNDF-10","FR-HNDF-11","FR-HNDF-12"],"ui_frs":[],"acceptance":["FR-HNDF-10：當上線前後指標定義不同，或觀察期間不同，成效頁顯示「條件不可比」與差異原因；兩者皆相同時不顯示此標示","FR-HNDF-11：狀態為 `NOT_COMPARABLE` 或 `PENDING_OBSERVATION` 時，成效頁不出現「已改善」字樣、圖示或摘要；沒有足夠資料時顯示「待觀察」","FR-HNDF-12：成效頁分為「原型測試結果」與「上線後表現」兩區，兩區資料不混在同一數列或同一結論中"],"bdd":["11 feature／條件不可比時標示限制（And「不顯示為已改善」）；「待觀察」情境為 PRD §2.1 說法，BDD 無對應 Scenario，僅以不可比情境間接覆蓋（§6.2 #7）","11 feature／條件不可比時標示限制（Given「上線前後的指標定義或觀察期間不同」、Then「系統標示『條件不可比』的限制」）","11 feature／條件不可比時標示限制（When「PM 檢視上線成效」，僅為最近的情境；分區呈現為 PRD §2.1 說法，BDD 無對應字句，§6.2 #7）"],"paths":["backend/src/insightdock/modules/hndf","frontend/src/features/hndf"],"depends_on":["P26"],"owner":"subagent","model":"Sonnet 5.5","effort":"medium","review":"R1","review_declared":"R1","size":"M","blocked_by_a4":[],"why":"","note":"","wave":8,"issue":97}],"deferred":["CLIP-1","CLIP-2","CLIP-3","CORE-5","KICK-4","PREC-5","TRIA-3","DIRC-5","ONPR-5","REDS-4","CLIP-4","CMPR-5","DLVR-6","HNDF-5"],"done_slices":["CMPR-1","CORE-1","CORE-2","CORE-4","KICK-1","PLAN-1","PREC-1","REDS-1","TRIA-1"],"critical_path":["D01","D09","D17","D21","D22","D26","D30","D31"],"r2_paths":["backend/src/insightdock/core/access","backend/src/insightdock/core/exports","backend/src/insightdock/core/idempotency","backend/src/insightdock/core/model_gateway","backend/src/insightdock/core/contracts","backend/src/insightdock/platform/llm","backend/migrations","backend/pyproject.toml","docs/04_adr","backend/src/insightdock/modules/onpr","backend/src/insightdock/core/retraction","backend/src/insightdock/core/versioning"],"milestones":{"demo":"https://github.com/Zenobia000/ai-product-design/milestone/1"}}</script>
 <script>
-// 依 docs/16_wbs_development_plan.md §3（2026-12-21）。a4：只列仍待決的列（刪除線＝已解除者不列）。soft：部分依賴。
-const T=[
- {id:"1.1",name:"使用者回答 A4 剩餘題（P1～P4 等）",who:"使用者（PM 整理）",size:"M",dep:[],a4:["全部"]},
- {id:"1.2",name:"規劃期文件整合與推送",who:"PM",size:"M",dep:["1.1"],a4:[],note:"依賴 1.1 的推送同意"},
- {id:"1.3",name:"ADR-004 A.11 定案",who:"架構師",size:"S",dep:["1.1","1.2"],a4:["#30","#31","#32","#33"]},
- {id:"2.1.1",name:"DLVR-1 收尾",who:"工程開發2",size:"M",dep:["1.2"],a4:[],note:"#21 已有暫定做法"},
- {id:"2.1.2",name:"GUIDE-1 整合",who:"工程開發1",size:"S",dep:["1.2"],a4:["#28"]},
- {id:"2.2.1",name:"T81 契約改動（共用）",who:"工程開發1",size:"M",dep:["1.3"],a4:[]},
- {id:"2.2.2",name:"T81 契約改動（1→100 側）",who:"工程開發2",size:"M",dep:["1.3"],a4:[]},
- {id:"2.3.1",name:"DIRC-1 方向決策",who:"工程開發1",size:"L",dep:["2.2.1"],a4:["#13"]},
- {id:"2.3.2",name:"ONPR-1 地端分析",who:"工程開發1",size:"L",dep:["2.2.1"],a4:["#12","#25","#32"]},
- {id:"2.3.3",name:"HNDF-1 交接",who:"工程開發1",size:"L",dep:["2.3.1"],a4:["#30","#31","#33"]},
- {id:"2.4.1",name:"GUIDE-2 對話與引用",who:"工程開發1",size:"M",dep:["2.1.2"],a4:["#9"]},
- {id:"2.4.2",name:"回放模式",who:"工程開發1（素材 AI科學家）",size:"M",dep:["2.4.1"],a4:["#9"]},
- {id:"2.4.3",name:"GUIDE-3／4 修改建議與拒絕",who:"工程開發1",size:"M",dep:["2.4.1","2.1.1"],a4:["#26"]},
- {id:"3.1",name:"AI 管家外框收尾（T66）",who:"UIUX設計",size:"M",dep:["2.1.2"],soft:["2.4.1"],a4:["#26","#28"],note:"對話部分等 2.4.1；先拆出 isNoAccess、錨點、hash 聚焦、AI 修改標籤先合（PM 2026-12-21，demo 要示範他案帳號）"},
- {id:"3.2.1",name:"PREC 畫面",who:"UIUX設計",size:"M",dep:["1.2"],a4:["#17","#18"]},
- {id:"3.2.2",name:"CMPR 畫面",who:"UIUX設計",size:"M",dep:["1.2"],a4:[],note:"#16 已有暫定的五項"},
- {id:"3.2.3",name:"DLVR 畫面",who:"UIUX設計",size:"M",dep:["2.1.1"],a4:[]},
- {id:"3.3.1",name:"KICK 畫面",who:"UIUX設計",size:"S",dep:["1.2"],a4:["#23"]},
- {id:"3.3.2",name:"DIRC 畫面",who:"UIUX設計",size:"M",dep:["2.3.1"],a4:[]},
- {id:"3.3.3",name:"HNDF 畫面",who:"UIUX設計",size:"M",dep:["2.3.3"],a4:["#30","#31","#33"]},
- {id:"3.3.4",name:"ONPR 畫面",who:"UIUX設計",size:"L",dep:["2.3.2"],a4:["#12","#28"]},
- {id:"4.1.1",name:"AI 輸出人工核對",who:"AI科學家",size:"M",dep:["2.1.1","2.3.2","2.4.1"],a4:["#9"]},
- {id:"4.1.2",name:"更新錄製檔與檢查器",who:"AI科學家",size:"S",dep:["2.2.1","2.4.2"],a4:[]},
- {id:"5.1",name:"PostgreSQL 上的 API 端到端",who:"疑難排解",size:"L",dep:["1.2"],a4:[]},
- {id:"5.2",name:"node:20 容器建置驗證",who:"疑難排解",size:"S",dep:["1.2"],a4:["#29"]},
- {id:"5.3",name:"demo 路線整合驗證",who:"疑難排解",size:"M",dep:["2.1.2","3.1","3.2.1","3.2.2","3.2.3","2.4.2","5.2"],a4:["#9"],note:"依賴＝§4.2 最短路徑的所有項目"},
- {id:"6.1",name:"SRS 狀態與待決表",who:"疑難排解",size:"M",dep:["1.1"],a4:[],note:"另隨各切片完成時更新"},
- {id:"6.2",name:"已知文件不同步（A4 §3）",who:"疑難排解",size:"S",dep:["1.2"],a4:[]},
-];
-const SHORT=["2.1.2","3.1","3.2.1","3.2.2","2.1.1","3.2.3","2.4.2","5.2","5.3"];
-const SHORT_NOTE={"2.4.2":"需要 2.4.1 的閘道接點，可先只做 PREC、DLVR 的回放"};
-const by=Object.fromEntries(T.map(t=>[t.id,t]));
-const isBlock=t=>t.a4.length>0;
-// 分層：最長前置路徑
-const depth={};const d=id=>depth[id]??(depth[id]=Math.max(-1,...by[id].dep.map(d))+1);T.forEach(t=>d(t.id));
-const cols=[];T.forEach(t=>(cols[depth[t.id]]??=[]).push(t));
-const W=170,H=72,GX=60,GY=18,PX=20,PY=36;
-const g=document.getElementById("graph");
-const pos={};let maxRows=0;
-cols.forEach((c,ci)=>{c.forEach((t,ri)=>pos[t.id]={x:PX+ci*(W+GX),y:PY+ri*(H+GY)});maxRows=Math.max(maxRows,c.length)});
-const GW=PX*2+cols.length*(W+GX)-GX,GH=PY+maxRows*(H+GY)+10;
-g.style.width=GW+"px";g.style.height=GH+"px";
-const NS="http://www.w3.org/2000/svg";
-const svg=document.createElementNS(NS,"svg");svg.setAttribute("width",GW);svg.setAttribute("height",GH);svg.setAttribute("aria-hidden","true");
-svg.innerHTML='<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#85848E"/></marker><marker id="arh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1F4E79"/></marker><marker id="ars" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#A05C24"/></marker></defs>';
-g.appendChild(svg);
-cols.forEach((c,ci)=>{const h=document.createElement("div");h.className="colhead";h.setAttribute("aria-hidden","true");h.style.left=(PX+ci*(W+GX))+"px";h.textContent=`第 ${ci+1} 層`;g.appendChild(h)});
-const edges=[];
-T.forEach(t=>{[...t.dep.map(f=>[f,false]),...(t.soft||[]).map(f=>[f,true])].forEach(([f,soft])=>{
-  const a=pos[f],b=pos[t.id];const p=document.createElementNS(NS,"path");
-  const x1=a.x+W,y1=a.y+H/2,x2=b.x-2,y2=b.y+H/2,mx=(x1+x2)/2;
-  p.setAttribute("d",`M${x1} ${y1}C${mx} ${y1},${mx} ${y2},${x2} ${y2}`);p.setAttribute("fill","none");
-  if(soft)p.setAttribute("stroke-dasharray","5 4");svg.appendChild(p);edges.push({f,t:t.id,p,soft})})});
-const btn={};
-T.forEach(t=>{const b=document.createElement("button");b.type="button";b.className="node"+(SHORT.includes(t.id)?" short":"")+(isBlock(t)?" block":"");
- b.style.left=pos[t.id].x+"px";b.style.top=pos[t.id].y+"px";b.dataset.id=t.id;b.setAttribute("aria-pressed","false");
- const tags=[SHORT.includes(t.id)?"★ 最短路徑":"",isBlock(t)?"⛔ A4 "+t.a4.join("、"):""].filter(Boolean).join("　");
- b.innerHTML=`<span class="id">${t.id}</span> ${t.name}<span class="who">${t.who}・${t.size}</span>${tags?`<span class="tags">${tags}</span>`:""}`;
- b.addEventListener("click",()=>select(t.id));g.appendChild(b);btn[t.id]=b});
-const ups=id=>{const s=new Set();const w=i=>by[i].dep.concat(by[i].soft||[]).forEach(x=>{if(!s.has(x)){s.add(x);w(x)}});w(id);return s};
-const downs=id=>{const s=new Set();const w=i=>T.filter(t=>t.dep.concat(t.soft||[]).includes(i)).forEach(t=>{if(!s.has(t.id)){s.add(t.id);w(t.id)}});w(id);return s};
-let mode=null,sel=null;
-function paint(){
- const A=sel?ups(sel):new Set(),D=sel?downs(sel):new Set();
- T.forEach(t=>{const b=btn[t.id];b.classList.toggle("sel",t.id===sel);b.classList.toggle("anc",A.has(t.id));b.classList.toggle("desc",D.has(t.id));b.setAttribute("aria-pressed",String(t.id===sel));
-  let dim=false;if(sel)dim=!(t.id===sel||A.has(t.id)||D.has(t.id));else if(mode==="short")dim=!SHORT.includes(t.id);else if(mode==="block")dim=!isBlock(t);b.classList.toggle("dim",dim)});
- edges.forEach(e=>{const onSel=sel&&((e.t===sel||A.has(e.t))&&(A.has(e.f)||e.f===sel)||(e.f===sel||D.has(e.f))&&(D.has(e.t)||e.t===sel));
-  const onShort=!sel&&mode==="short"&&SHORT.includes(e.f)&&SHORT.includes(e.t);
-  e.p.setAttribute("stroke",onSel?"#1F4E79":onShort?"#A05C24":"#85848E");e.p.setAttribute("stroke-width",onSel||onShort?"2.5":"1.2");
-  e.p.setAttribute("marker-end",`url(#${onSel?"arh":onShort?"ars":"ar"})`);
-  e.p.setAttribute("opacity",(sel&&!onSel)||(mode&&!sel&&!onShort&&mode==="short")?".25":"1")});
- document.getElementById("btn-short").setAttribute("aria-pressed",String(mode==="short"));
- document.getElementById("btn-block").setAttribute("aria-pressed",String(mode==="block"));
+{
+const D = JSON.parse(document.getElementById('data').textContent);
+const T = D.tickets, by = Object.fromEntries(T.map(t => [t.id, t]));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const kids = {}; T.forEach(t => t.depends_on.forEach(d => (kids[d] ||= []).push(t.id)));
+const walk = (id, f, acc = new Set()) => { (f(id) || []).forEach(x => { if (!acc.has(x)) { acc.add(x); walk(x, f, acc); } }); return acc; };
+const ups = id => walk(id, i => by[i].depends_on), dns = id => walk(id, i => kids[i]);
+const cp = new Set(D.critical_path);
+const mshort = m => m.split(' ')[0];
+const ownerName = o => o.startsWith('member:') ? o.slice(7) : '子代理';
+const st = { layer: 'demo', review: '全部', model: '全部', owner: '全部', a4: false, q: '', sel: null };
+try { Object.assign(st, JSON.parse(localStorage.getItem('dagf') || '{}'), { sel: null }); } catch (e) {}
+
+const groups = {
+  layer: [['demo', 'demo 層'], ['post', 'demo 後'], ['all', '全部']],
+  review: ['全部', 'R0', 'R1', 'R2'].map(x => [x, x]),
+  model: ['全部', 'Opus', 'Sonnet', 'Haiku'].map(x => [x, x]),
+  owner: [['全部', '全部'], ['member', '成員 session'], ['subagent', '子代理']],
+};
+for (const [g, opts] of Object.entries(groups)) {
+  const el = document.getElementById('f-' + g);
+  el.insertAdjacentHTML('beforeend', opts.map(([v, l]) => `<button class="chip" data-g="${g}" data-v="${v}" aria-pressed="false">${l}</button>`).join(''));
 }
-const list=ids=>ids.length?ids.map(i=>`${i} ${by[i].name}`).join("；"):"無";
-function select(id){
- sel=sel===id?null:id;paint();const det=document.getElementById("detail");
- if(!sel){det.innerHTML='<p class="muted">選一個工作，這裡會列出它的前置、後續與擋住它的 A4 列，圖上會標出上下游。</p>';say("已清除選取");return}
- const t=by[sel];const next=T.filter(x=>x.dep.concat(x.soft||[]).includes(sel)).map(x=>x.id);
- det.innerHTML=`<p><strong>${t.id} ${t.name}</strong></p><dl><dt>負責人・份量</dt><dd>${t.who}・${t.size}</dd><dt>直接前置</dt><dd>${list(t.dep)}${t.soft?`；部分依賴：${list(t.soft)}`:""}</dd><dt>直接後續</dt><dd>${list(next)}</dd><dt>仍待決的 A4 列</dt><dd>${t.a4.length?t.a4.join("、"):"無"}</dd>${t.note?`<dt>備註</dt><dd>${t.note}</dd>`:""}<dt>最短可展示路徑</dt><dd>${SHORT.includes(t.id)?"是（第 "+(SHORT.indexOf(t.id)+1)+" 項）":"否"}</dd><dt>上游共</dt><dd>${ups(sel).size} 項；下游共 ${downs(sel).size} 項</dd></dl>`;
- say(`已選取 ${t.id} ${t.name}，詳情在右側`);
+document.getElementById('f-a4').checked = !!st.a4;
+document.getElementById('f-q').value = st.q || '';
+
+const match = t => (st.review === '全部' || t.review === st.review) && (st.model === '全部' || mshort(t.model) === st.model)
+  && (st.owner === '全部' || (st.owner === 'member' ? t.owner.startsWith('member:') : t.owner === 'subagent'))
+  && (!st.a4 || t.blocked_by_a4.length)
+  && (!st.q || (t.id + t.title + t.frs.join(' ') + t.ui_frs.join(' ') + t.slices.join(' ')).toLowerCase().includes(st.q.toLowerCase()));
+const inLayer = t => st.layer === 'all' || t.layer === st.layer;
+
+const board = document.getElementById('board'), svg = document.getElementById('links');
+function render() {
+  try { localStorage.setItem('dagf', JSON.stringify({ ...st, sel: null })); } catch (e) {}
+  document.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', String(st[b.dataset.g] === b.dataset.v)));
+  const vis = T.filter(inLayer);
+  // column key: demo waves D0..; post waves continue after demo columns in "all"
+  const maxDemo = Math.max(...T.filter(t => t.layer === 'demo').map(t => t.wave));
+  const colOf = t => st.layer === 'all' && t.layer === 'post' ? `P${t.wave}` : `W${t.wave}`;
+  const cols = {}; vis.forEach(t => (cols[colOf(t)] ||= []).push(t));
+  const order = Object.keys(cols).sort((a, b) => (a[0] === b[0] ? +a.slice(1) - +b.slice(1) : a[0] === 'W' ? -1 : 1));
+  const kindOrder = ['infra', 'docs', 'backend', 'ai', 'frontend', 'test'];
+  board.querySelectorAll('.col').forEach(c => c.remove());
+  board.insertAdjacentHTML('beforeend', order.map(k => {
+    const ts = cols[k].sort((a, b) => kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind) || a.id.localeCompare(b.id));
+    const label = (k[0] === 'P' ? 'demo 後 第 ' : (st.layer === 'post' ? 'demo 後 第 ' : '第 ')) + (+k.slice(1) + 1) + ' 波';
+    return `<div class="col"><h2><b>${label}</b>　${ts.length} 張</h2>${ts.map(card).join('')}</div>`;
+  }).join(''));
+  board.querySelectorAll('.card').forEach(c => { c.classList.toggle('dim', !match(by[c.dataset.id])); });
+  highlight(); requestAnimationFrame(draw);
+  const shown = vis.filter(match).length;
+  document.getElementById('headline').textContent = `${shown} 張卡、${order.length} 個波次，同一波最多 ${Math.max(...order.map(k => cols[k].length))} 張可同時開工`;
 }
-function say(m){const s=document.getElementById("status");s.textContent="";setTimeout(()=>s.textContent=m,30)}
-document.getElementById("btn-short").onclick=()=>{mode=mode==="short"?null:"short";sel=null;paint();say(mode?"只標示最短可展示路徑":"取消標示")};
-document.getElementById("btn-block").onclick=()=>{mode=mode==="block"?null:"block";sel=null;paint();say(mode?"只標示被 A4 擋住的工作":"取消標示")};
-document.getElementById("btn-clear").onclick=()=>{mode=null;sel=null;select(null);paint()};
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&(sel||mode)){mode=null;sel=null;select(null);paint()}});
-// 文字版
-document.getElementById("short-list").innerHTML=SHORT.map(i=>`<li>${i} ${by[i].name}（${by[i].who}）${SHORT_NOTE[i]?"——"+SHORT_NOTE[i]:""}</li>`).join("");
-const a4={};T.forEach(t=>t.a4.forEach(r=>(a4[r]??=[]).push(t.id)));
-const order=k=>k==="全部"?-1:+k.slice(1);
-document.getElementById("block-body").innerHTML=Object.keys(a4).sort((a,b)=>order(a)-order(b)).map(r=>`<tr><th scope="row">${r==="全部"?"全部（1.1 本身）":r}</th><td>${a4[r].map(i=>`${i} ${by[i].name}`).join("<br>")}</td><td>${a4[r].filter(i=>SHORT.includes(i)).join("、")||"—"}</td></tr>`).join("");
-document.getElementById("all-body").innerHTML=T.map(t=>`<tr><th scope="row">${t.id}</th><td>${t.name}${t.note?`<br><span class="muted">${t.note}</span>`:""}</td><td>${t.who}</td><td>${t.size}</td><td>${t.dep.join("、")||"—"}${t.soft?`（部分：${t.soft.join("、")}）`:""}</td><td>${t.a4.join("、")||"—"}</td><td>${SHORT.includes(t.id)?'<span class="badge short">★ 最短路徑</span> ':""}${isBlock(t)?'<span class="badge block">⛔ A4</span>':""}</td></tr>`).join("");
-paint();
+function card(t) {
+  return `<button class="card ${t.layer}${cp.has(t.id) ? ' oncp' : ''}" data-id="${esc(t.id)}">`
+    + `<span class="id">${esc(t.id)}${t.blocked_by_a4.length ? '<span class="a4" title="等使用者回答"></span>' : ''}</span>`
+    + `<span class="t">${esc(t.title)}</span><span class="tags"><span class="tag ${t.review}">${t.review}</span>`
+    + `<span class="tag m-${mshort(t.model)}">${esc(mshort(t.model))}·${esc(t.effort)}</span><span class="tag">${esc(ownerName(t.owner))}</span><span class="tag">${esc(t.size)}</span></span></button>`;
+}
+function draw() {
+  const W = board.scrollWidth, H = board.scrollHeight; svg.setAttribute('width', W); svg.setAttribute('height', H);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const br = board.getBoundingClientRect(), pos = {};
+  board.querySelectorAll('.card').forEach(c => { const r = c.getBoundingClientRect(); pos[c.dataset.id] = { l: r.left - br.left, r: r.right - br.left, y: r.top - br.top + r.height / 2 }; });
+  const u = st.sel ? ups(st.sel) : new Set(), d = st.sel ? dns(st.sel) : new Set();
+  let out = '';
+  T.forEach(t => t.depends_on.forEach(p => {
+    const a = pos[p], b = pos[t.id]; if (!a || !b) return;
+    let cls = '';
+    if (st.sel) { if ((t.id === st.sel || u.has(t.id)) && (u.has(p))) cls = 'up'; else if ((p === st.sel || d.has(p)) && d.has(t.id)) cls = 'dn'; else if (st.sel) cls = 'faint'; }
+    else if (cp.has(p) && cp.has(t.id) && D.critical_path.indexOf(t.id) === D.critical_path.indexOf(p) + 1) cls = 'cp';
+    const x1 = a.r, x2 = b.l, mx = (x1 + x2) / 2;
+    const dPath = x2 > x1 ? `M${x1},${a.y} C${mx},${a.y} ${mx},${b.y} ${x2},${b.y}` : `M${a.l},${a.y} C${a.l - 40},${a.y} ${b.l - 40},${b.y} ${b.l},${b.y}`;
+    out += `<path class="${cls}" d="${dPath}"${cls === 'faint' ? ' style="opacity:.12"' : ''}/>`;
+  }));
+  svg.innerHTML = out;
+}
+function highlight() {
+  const u = st.sel ? ups(st.sel) : new Set(), d = st.sel ? dns(st.sel) : new Set();
+  board.querySelectorAll('.card').forEach(c => { const id = c.dataset.id; c.classList.toggle('sel', id === st.sel); c.classList.toggle('up', u.has(id)); c.classList.toggle('dn', d.has(id)); });
+  const side = document.getElementById('side');
+  if (!st.sel) { side.innerHTML = '<p class="empty">點一張卡看細節。</p>'; return; }
+  const t = by[st.sel], li = a => a.length ? '<ul>' + a.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : '<p class="empty">無</p>';
+  const rel = a => a.length ? '<div class="rel">' + a.map(x => `<button data-go="${esc(x)}">${esc(x)} ${esc(by[x].title.slice(0, 14))}…</button>`).join('') + '</div>' : '<p class="empty">無</p>';
+  const allUp = [...u].filter(x => !t.depends_on.includes(x));
+  side.innerHTML = `<div class="tags"><span class="tag ${t.review}">${t.review}</span><span class="tag m-${mshort(t.model)}">${esc(t.model)}·effort ${esc(t.effort)}</span><span class="tag">${esc(ownerName(t.owner))}</span><span class="tag">${t.layer === 'demo' ? 'demo 層' : 'demo 後'}·第 ${t.wave + 1} 波·${esc(t.size)}</span></div>`
+    + `<h3>${esc(t.id)}　${esc(t.title)}</h3>`
+    + (t.issue ? `<p><a href="https://github.com/Zenobia000/ai-product-design/issues/${+t.issue}" style="color:var(--rose)">GitHub issue #${+t.issue}</a></p>` : '<p class="empty">尚未開 issue</p>')
+    + (t.parent_issue ? `<p>母票：<a href="https://github.com/Zenobia000/ai-product-design/issues/${+t.parent_issue}" style="color:var(--rose)">#${+t.parent_issue}</a></p>` : '')
+    + (t.why ? `<p class="note">為什麼：${esc(t.why)}</p>` : '') + (t.note ? `<p class="note">${esc(t.note)}</p>` : '')
+    + (t.blocked_by_a4.length ? `<p class="note">等使用者回答：pending-decisions ${esc(t.blocked_by_a4.join('、'))}</p>` : '')
+    + `<p class="k">直接依賴（先做完）</p>${rel(t.depends_on)}` + (allUp.length ? `<p class="k">間接上游</p>${rel(allUp)}` : '')
+    + `<p class="k">等它的卡</p>${rel(kids[t.id] || [])}`
+    + `<p class="k">功能需求</p>${t.frs.length ? '<p>' + esc(t.frs.join('、')) + '</p>' : (t.ui_frs.length ? '<p>畫面對應 ' + esc(t.ui_frs.join('、')) + '</p>' : '<p class="empty">非 FR 卡（整合、契約或工具）</p>')}`
+    + `<p class="k">驗收條件</p><div class="acc">${li(t.acceptance)}</div>`
+    + `<p class="k">BDD 情境</p>${li(t.bdd)}`
+    + `<p class="k">會動到的路徑</p><ul>${t.paths.map(p => `<li><code>${esc(p)}</code></li>`).join('')}</ul>`;
+}
+document.addEventListener('click', e => {
+  const c = e.target.closest('.card'), g = e.target.closest('[data-go]'), ch = e.target.closest('.chip'), cpb = e.target.closest('[data-cp]');
+  if (ch) { st[ch.dataset.g] = ch.dataset.v; render(); return; }
+  const id = c?.dataset.id || g?.dataset.go || cpb?.dataset.cp;
+  if (id) {
+    if (!inLayer(by[id])) { st.layer = 'all'; render(); }
+    st.sel = st.sel === id && c ? null : id; highlight(); draw();
+    if (g || cpb) board.querySelector(`.card[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
+});
+document.getElementById('f-a4').addEventListener('change', e => { st.a4 = e.target.checked; render(); });
+document.getElementById('f-q').addEventListener('input', e => { st.q = e.target.value; render(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && st.sel) { st.sel = null; highlight(); draw(); } });
+const ro = new ResizeObserver(() => draw()); ro.observe(board);
+
+// static sections
+const demo = T.filter(t => t.layer === 'demo'), cnt = (a, f) => a.reduce((m, t) => (m[f(t)] = (m[f(t)] || 0) + 1, m), {});
+const demoWaves = Math.max(...demo.map(t => t.wave)) + 1;
+document.getElementById('figs').innerHTML = [
+  [T.length, `張卡（demo ${demo.length}／後 ${T.length - demo.length}）`],
+  [demoWaves, 'demo 層波次'],
+  [T.filter(t => t.review === 'R2').length, '張要你核准（R2）', 'hot'],
+  [T.filter(t => t.blocked_by_a4.length).length, '張在等你回答'],
+].map(([n, l, c]) => `<div class="fig ${c || ''}"><b>${n}</b><span>${l}</span></div>`).join('');
+document.getElementById('crit').insertAdjacentHTML('beforeend', D.critical_path.map(id => `<button data-cp="${esc(id)}">${esc(id)}</button>`).join('<span aria-hidden="true">›</span>'));
+const mix = cnt(T, t => mshort(t.model) + '|' + t.effort), max = Math.max(...Object.values(mix));
+const mOrder = ['Opus', 'Sonnet', 'Haiku'], eOrder = ['high', 'medium', 'low'];
+document.getElementById('mix').innerHTML = mOrder.flatMap(m => eOrder.map(e => [m, e])).filter(([m, e]) => mix[m + '|' + e])
+  .map(([m, e]) => `<div class="row"><span>${m} · ${e}</span><i class="${m}" style="width:${mix[m + '|' + e] / max * 100}%"></i><em>${mix[m + '|' + e]}</em></div>`).join('');
+const own = cnt(T, t => t.owner.startsWith('member:') ? 'm' : 's');
+document.getElementById('mixh').textContent = `模型分派：${own.m} 張給成員，${own.s} 張給子代理`;
+const wv = {}; T.forEach(t => { const k = (t.layer === 'demo' ? 'demo 第 ' : 'demo 後 第 ') + (t.wave + 1) + ' 波'; wv[k] = (wv[k] || 0) + 1; });
+const wmax = Math.max(...Object.values(wv));
+document.getElementById('waves').innerHTML = Object.entries(wv).map(([k, n]) => `<div class="row"><span>${k}</span><i style="width:${n / wmax * 100}%"></i><em>${n}</em></div>`).join('');
+document.getElementById('def').innerHTML = D.deferred.map(s => `<span>${esc(s)}</span>`).join('');
+document.getElementById('done').textContent = '已完成、不再開卡：' + D.done_slices.join('、') + '。';
+document.getElementById('r2paths').textContent = '自動升 R2 的路徑：' + D.r2_paths.map(p => p.replace('backend/src/insightdock/', '')).join('、') + '。';
+document.getElementById('gen').textContent = `產生於 ${D.generated}，基準 ${D.base}。FR 覆蓋檢查：所有未完成、未延後的 FR 恰好各歸一張卡。`;
+addEventListener('claude:export', e => e.detail.setRows('#board', T.map(t => ({ 卡號: t.id, 標題: t.title, 層: t.layer, 波次: t.wave + 1, 依賴: t.depends_on.join(' '), 模型: t.model, effort: t.effort, 執行: ownerName(t.owner), 審查: t.review, 大小: t.size, FR: t.frs.join(' '), 驗收: t.acceptance.join('；'), 路徑: t.paths.join(' ') }))));
+render();
+}
 </script>
 </body>
 </html>
