@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>地端機敏分析｜InsightDock 原型</title>
+<!-- 低保真原型（T26）。規格：docs/design/onpr-hndf-screens-spec.md。虛構種子：ONPR 為訂閱流程專案的去識別化逐字稿；HNDF 接 T21 的 DIRC「推進」。地端＝demo 假設。無後端。 -->
+<style>
+:root{
+  --bg:#f6f6f5; --surface:#fff; --text:#1d1d1b; --muted:#5c5c58; --line:#c9c9c4;
+  --accent:#1f4e79; --accent-text:#fff; --warn-bg:#fff4d6; --warn-text:#6b4a00;
+  --ok-bg:#e3f1e6; --ok-text:#1e5a2c; --err-bg:#fde7e7; --err-text:#8a1c1c;
+  --ai-bg:#f1f0fa; --ai-line:#6a63a8; --ai-text:#3f3a78; --human-line:#1d1d1b;
+  --radius:6px; --font:system-ui,"Microsoft JhengHei","PingFang TC",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 var(--font);background:var(--bg);color:var(--text)}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 24px;background:var(--surface);border-bottom:1px solid var(--line)}
+header .brand{font-weight:700}
+nav a{margin-left:16px;color:var(--accent)} nav a[aria-current=page]{font-weight:700;color:var(--text);text-decoration:none}
+main{max-width:1180px;margin:0 auto;padding:24px}
+h1{font-size:1.5rem;margin:0 0 8px} h1:focus{outline:none}
+h2{font-size:1.15rem;margin:20px 0 8px}
+button,select,textarea,input{font:inherit}
+button{border:1px solid var(--line);background:var(--surface);color:var(--text);padding:8px 16px;border-radius:var(--radius);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
+button:disabled{opacity:.55;cursor:not-allowed}
+:focus-visible{outline:3px solid #f0a500;outline-offset:2px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.85rem;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.tag.ok{background:var(--ok-bg);color:var(--ok-text);border-color:transparent}
+.tag.warn{background:var(--warn-bg);color:var(--warn-text);border-color:transparent}
+.tag.src0{background:#fff;border:1px solid var(--accent);color:var(--accent)}
+.tag.new{background:var(--text);color:#fff;border-color:var(--text)}
+.muted{color:var(--muted)} .hint{color:var(--muted);font-size:.9rem}
+.banner{padding:12px 16px;border-radius:var(--radius);margin-bottom:16px}
+.banner.err{background:var(--err-bg);color:var(--err-text)} .banner.ok{background:var(--ok-bg);color:var(--ok-text)} .banner.warn{background:var(--warn-bg);color:var(--warn-text)}
+.ai{background:var(--ai-bg);border:2px dashed var(--ai-line)} .ai .src{color:var(--ai-text);border:1px dashed var(--ai-line);background:#fff}
+.human{border:2px solid var(--human-line)} .human .src{color:var(--text);border:1px solid var(--human-line);font-weight:600}
+.missing{background:repeating-linear-gradient(135deg,var(--warn-bg) 0 10px,#fffaf0 10px 20px);border:1px solid var(--warn-text)}
+.layout{display:grid;grid-template-columns:1fr 280px;gap:24px;align-items:start} @media (max-width:900px){.layout{grid-template-columns:1fr}}
+table{border-collapse:collapse;width:100%;background:var(--surface)} th,td{text-align:left;padding:8px;border:1px solid var(--line);vertical-align:top} thead th{background:#eeede9}
+dl.meta{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;margin:8px 0 0} dl.meta dt{color:var(--muted)} dl.meta dd{margin:0}
+.field{margin-bottom:12px} .field label{display:block;font-weight:600}
+textarea,input[type=text]{width:100%;padding:8px;border:1px solid #8a8a85;border-radius:var(--radius)} textarea{min-height:64px} [aria-invalid=true]{border-color:var(--err-text)}
+.demo-bar{font-size:.85rem;background:#eceae4;padding:6px 24px;color:var(--muted)} .demo-bar label{margin-right:12px} .demo-bar select{width:auto;padding:2px 4px}
+.actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.counter{font-size:1.5rem;font-weight:700}
+.sr{position:absolute;left:-9999px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="demo-bar" role="note">原型示範控制：
+  <label>目前身分 <select id="who"><option>資料負責人 小王</option><option>研究員 A</option><option>PM 小林</option></select></label>
+  <label>ONPR 地端狀況 <select id="optLocal"><option value="ok">正常</option><option value="down">地端不可用</option><option value="partial">一筆逾時</option></select></label>
+  <label><input type="checkbox" id="optNoProto"> HNDF：0→1 缺原型連結</label>
+  <button id="resetBtn" type="button">重設</button>
+</div>
+<header><span class="brand">InsightDock</span>
+  <nav aria-label="主要"><a href="#" data-nav="onpr">地端機敏分析（1→100）</a><a href="#" data-nav="hndf">0→1 交接</a></nav></header>
+<main id="app" tabindex="-1"></main>
+<div id="sr" class="sr" role="status" aria-live="polite"></div>
+
+<script>
+const LOCAL='地端（demo 假設）';
+// ===== ONPR 種子（虛構、去識別化）=====
+const DATA0=()=>[
+ {id:'T-07',name:'受訪逐字稿 P10',type:'文字',grade:'機敏',local:true,by:'資料負責人 小王',findings:[{text:'受訪者在付款前反覆確認年繳是否可退費',src:'T-07 第 3 段'},{text:'受訪者提到公司裝置無法安裝 App',src:'T-07 第 6 段'}]},
+ {id:'T-08',name:'受訪逐字稿 P11',type:'文字',grade:'未知',local:true,by:'（分級未知，系統預設）',findings:[{text:'受訪者以為年繳會自動續約且無法取消',src:'T-08 第 2 段'}]},
+];
+const QUEUE0=[{item:'找不到入口',src:'AI 預檢 cand-001＋真人證據 ev-1',mode:'AI 預檢'},{item:'文案誤解',src:'AI 預檢 cand-002',mode:'AI 預檢'}];
+// ===== HNDF 種子：接 T21 DIRC =====
+const SRC={project:'社區長者共餐預約（proj-z2o-001）',kick:'kick-001',decision:{id:'dir-dec-01',ver:1,dec:'推進',reason:'6 位受訪者中 2 位支持，反對來自既有管道，值得做第一個方案驗證',by:'PM 小林',at:'2026-12-21 11:50',evSet:1}};
+function carry(noProto){return [
+ {k:'客群',items:[{t:'替長者預約社區共餐的家屬',from:'kick-001 v1・客群'}]},
+ {k:'問題',items:[{t:'電話預約常佔線，家屬難以替長者訂位',from:'kick-001 v1・問題'}]},
+ {k:'假設',items:[{t:'需求假設：家屬願意用線上方式替長者預約共餐',from:'kick-001 v1・需求假設'},{t:'商業假設：據點願意為減少電話量付月費（待驗證）',from:'kick-001 v1・商業假設'}]},
+ {k:'原型連結',items:noProto?[]:[{t:'meal-proto v1：線上代訂共餐原型（https://prototype.example.test/meal/）',from:'meal-proto v1（DIRC-4 種子假設）'}],missing:noProto?'0→1 尚未登錄首個原型（DIRC-4）':null},
+ {k:'成功條件',items:[{t:'6 位家屬中至少 4 位能在 2 分鐘內完成代訂',from:'kick-001 v1・判定條件'}]},
+ {k:'證據',items:[
+   {t:'I1：每週替母親打電話預約，常佔線，希望能線上訂',from:'ev-01 v1',ev:{scope:'限內部研究使用（假資料）',rev:'研究員 A'}},
+   {t:'I2：家裡長輩不用手機，但我會幫他訂',from:'ev-02 v1',ev:{scope:'限內部研究使用（假資料）',rev:'研究員 A'}},
+   {t:'I3：寧可直接到現場排隊，覺得線上很麻煩',from:'ev-03 v1',ev:{scope:'限內部研究使用（假資料）',rev:'研究員 A'}}]},
+]}
+
+let S,screen;
+function seed(){S={data:DATA0(),sel:{'T-07':true},run:null,results:[],queue:QUEUE0.map(q=>({...q})),ext:0,log:[],round:null};screen={name:'onpr'};}
+seed();
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const who=()=>$('#who').value;
+const now=()=>'2026-12-21 '+new Date().toTimeString().slice(0,5);
+const say=t=>{$('#sr').textContent='';setTimeout(()=>$('#sr').textContent=t,50)};
+function go(name,o={}){screen={name,...o};render();const f=o.focus&&$(o.focus)||$('#app h1');if(f){if(!/BUTTON|TEXTAREA|INPUT/.test(f.tagName)&&!f.hasAttribute('tabindex'))f.setAttribute('tabindex','-1');f.focus();}document.title=$('#app h1').textContent+'｜InsightDock 原型';}
+function render(){
+  document.querySelectorAll('[data-nav]').forEach(a=>a.dataset.nav===(screen.name.startsWith('h')?'hndf':'onpr')?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  $('#app').innerHTML=screen.name==='onpr'?onprView():hndfView();bind();}
+
+// ===== ONPR =====
+const isOwner=()=>who().startsWith('資料負責人');
+const canAnalyze=()=>!who().startsWith('PM');
+function onprView(){
+  const r=S.run;
+  let h=`<h1>地端機敏分析：訂閱流程改版</h1>
+   <div class="banner warn">地端環境為 demo 假設（本機小模型），正式核准環境待確認（Q-004）。機敏資料不會送到外部模型。</div>`;
+  if(screen.flash)h+=`<div class="banner ok">${esc(screen.flash)}</div>`;
+  h+=`<div class="layout"><div>
+   <h2>機敏資料與分析路徑</h2>
+   <table><thead><tr><th scope="col">選取</th><th scope="col">資料</th><th scope="col">分級</th><th scope="col">分析路徑</th><th scope="col">指定人</th></tr></thead><tbody>
+   ${S.data.map(d=>`<tr><td><input type="checkbox" data-sel="${d.id}" ${S.sel[d.id]?'checked':''} aria-label="選取 ${esc(d.name)}"></td>
+     <td>${d.id} ${esc(d.name)}<br><span class="hint">${d.type}</span></td>
+     <td>${d.grade==='未知'?'<span class="tag warn">分級未知</span><br><span class="hint">視同機敏，只走地端</span>':`<span class="tag">${d.grade}</span>`}</td>
+     <td><label><input type="checkbox" role="switch" data-local="${d.id}" ${d.local?'checked':''} ${isOwner()&&d.grade!=='未知'?'':'disabled'} aria-describedby="why-${d.id}"> 走${LOCAL}</label>
+       <br><span class="hint" id="why-${d.id}">${d.grade==='未知'?'分級未知時固定走地端':isOwner()?'你是資料負責人，可以變更':'只有資料負責人能變更（SRS FR-ONPR-01）'}</span></td>
+     <td>${esc(d.by)}</td></tr>`).join('')}</tbody></table>
+   <p class="muted">${canAnalyze()?`${esc(who())}：已授權分析本專案機敏資料。`:`${esc(who())}：未獲授權分析機敏資料（SRS FR-ONPR-02；與 demo 不分角色的衝突待確認）。`}</p>
+   <button class="primary" id="runBtn" ${canAnalyze()&&!(r&&r.status==='RUNNING')?'':'disabled'}>發起地端分析（${Object.values(S.sel).filter(Boolean).length} 筆）</button>`;
+  if(r)h+=runView(r);
+  h+=`<h2>審核佇列（與一般案件相同）</h2><table><thead><tr><th scope="col">項目</th><th scope="col">來源</th><th scope="col">分析方式</th><th scope="col">狀態</th></tr></thead><tbody>
+   ${S.queue.map(q=>`<tr><td>${esc(q.item)}</td><td>${esc(q.src)}</td><td>${esc(q.mode)}</td><td><span class="tag">待審核</span></td></tr>`).join('')}</tbody></table>
+  </div><aside class="card"><h2 style="margin-top:0;font-size:1rem">資料邊界</h2>
+   <p style="margin:0">外部模型呼叫</p><p class="counter" aria-live="polite" id="extCount" style="margin:0">${S.ext}</p>
+   <h3 style="font-size:.95rem">處理紀錄</h3><ul class="hint" style="padding-left:18px">${S.log.map(l=>`<li>${l}</li>`).join('')||'<li>尚無</li>'}</ul>
+   <p class="hint">紀錄不含資料內容。</p></aside></div>`;
+  return h;
+}
+function runView(r){
+  if(r.status==='RUNNING')return `<div class="card" aria-busy="true"><p role="status">分析中・${LOCAL}：${r.done}／${r.items.length} 筆</p></div>`;
+  let h='';
+  const failed=r.items.filter(i=>i.state!=='ok'&&i.state!=='manual');
+  if(r.status==='UNAVAILABLE')h+=`<div class="banner err" role="alert" id="unavail">地端目前不可用。機敏資料不會改送外部模型。你可以重試，或改用人工研判。</div>`;
+  else if(r.status==='PARTIAL')h+=`<div class="banner warn" id="partial">部分資料沒有分析結果：${failed.map(i=>`${i.id}（地端逾時）`).join('、')}。</div>`;
+  else h+=`<div class="banner ok">分析完成・${LOCAL}。結果待研究員判讀。</div>`;
+  for(const it of r.items){
+    const d=S.data.find(x=>x.id===it.id);
+    if(it.state==='ok')h+=d.findings.map(f=>`<div class="card ai"><div class="row"><strong>${esc(f.text)}</strong><span class="tag src">◇ 地端分析結果・待研究員判讀</span></div>
+      <dl class="meta"><dt>來源</dt><dd>${esc(f.src)}</dd><dt>分析方式</dt><dd>${LOCAL}</dd><dt>run</dt><dd>${r.id}</dd></dl></div>`).join('');
+    else if(it.state==='manual')h+=`<div class="card human"><div class="row"><strong>${esc(it.manual.text)}</strong><span class="tag src">● 人工研判</span></div>
+      <dl class="meta"><dt>來源</dt><dd>${esc(it.manual.src)}</dd><dt>分析方式</dt><dd>人工</dd><dt>研判人</dt><dd>${esc(it.manual.by)}・${it.manual.at}</dd></dl></div>`;
+    else if(screen.manualFor===it.id)h+=`<div class="card" id="manualForm"><h3 style="margin-top:0">人工研判：${it.id} ${esc(d.name)}</h3><div id="mErr"></div>
+      <div class="field"><label for="m_text">研判內容</label><textarea id="m_text"></textarea></div>
+      <div class="field"><label for="m_src">來源段落</label><input type="text" id="m_src" placeholder="例：${it.id} 第 3 段"></div>
+      <p class="hint">研判人：${esc(who())}（自動帶入）。不使用任何模型。</p>
+      <div class="actions"><button class="primary" data-act="saveManual" data-id="${it.id}">儲存人工研判</button><button data-act="cancelManual">取消</button></div></div>`;
+    else h+=`<div class="card missing"><strong>${it.id} ${esc(d.name)}：沒有分析結果</strong><p style="margin:4px 0">原因：${it.state==='down'?'地端不可用':'地端逾時'}</p>
+      <div class="actions"><button data-act="retry" data-id="${it.id}">重試${LOCAL}<span class="sr">：${it.id}</span></button><button data-act="manual" data-id="${it.id}">改用人工研判<span class="sr">：${it.id}</span></button></div></div>`;
+  }
+  const pending=r.items.some(i=>(i.state==='ok'||i.state==='manual')&&!i.queued);
+  if(pending)h+=`<button class="primary" data-act="toQueue" id="toQueue">送入審核佇列</button>`;
+  return h;
+}
+function startRun(ids){
+  const mode=$('#optLocal').value;
+  const r=S.run&&ids?S.run:{id:'run-onpr-'+String(Date.now()).slice(-3),items:Object.keys(S.sel).filter(k=>S.sel[k]).map(id=>({id,state:'pending'}))};
+  r.status='RUNNING';r.done=0;S.run=r;go('onpr');
+  const todo=ids?r.items.filter(i=>ids.includes(i.id)):r.items;
+  let i=0;const tick=()=>{
+    if(i<todo.length){const it=todo[i];
+      it.state=mode==='down'?'down':(mode==='partial'&&i===todo.length-1&&todo.length>1)?'timeout':'ok';
+      S.log.push(`${r.id}・${it.id}・目的地：${LOCAL}・${it.state==='ok'?'成功':it.state==='down'?'不可用':'逾時'}`);
+      r.done=i+1;i++;render();setTimeout(tick,300);return}
+    const st=r.items.map(x=>x.state);
+    r.status=st.every(s=>s==='ok'||s==='manual')?'DONE':st.every(s=>s==='down')?'UNAVAILABLE':'PARTIAL';
+    go('onpr',{focus:r.status==='UNAVAILABLE'?'#unavail':r.status==='PARTIAL'?'#partial':'#toQueue'});
+    say(r.status==='DONE'?'分析完成，結果待研究員判讀。':r.status==='UNAVAILABLE'?'地端目前不可用。機敏資料不會改送外部模型。':'部分資料沒有分析結果。');
+  };setTimeout(tick,300);
+}
+
+// ===== HNDF =====
+function hndfView(){
+  const d=SRC.decision;
+  let h=`<h1>${S.round?'1→100 新輪次：'+S.round.id:'0→1 交接：社區長者共餐預約'}</h1>`;
+  if(screen.flash)h+=`<div class="banner ${S.round?.partial?'warn':'ok'}" role="status">${esc(screen.flash)}</div>`;
+  if(!S.round){
+    const prev=carry($('#optNoProto').checked);
+    h+=`<div class="card human"><strong>已核可的 0→1 方向</strong><dl class="meta"><dt>專案</dt><dd>${SRC.project}</dd><dt>研究設定</dt><dd>${SRC.kick} v1</dd>
+      <dt>方向決策</dt><dd>${d.id} v${d.ver}：${d.dec}</dd><dt>理由</dt><dd>${esc(d.reason)}</dd><dt>決策人</dt><dd>${d.by}・${d.at}</dd><dt>對象證據</dt><dd>證據集 第 ${d.evSet} 版</dd></dl></div>
+      <h2>將帶入的內容</h2><table><thead><tr><th scope="col">類別</th><th scope="col">筆數</th><th scope="col">來源版本</th></tr></thead><tbody>
+      ${prev.map(c=>`<tr><td>${c.k}</td><td>${c.items.length}</td><td>${c.missing?`<span class="tag warn">來源缺漏</span> ${esc(c.missing)}`:[...new Set(c.items.map(i=>i.from.split('・')[0]))].join('、')}</td></tr>`).join('')}</tbody></table>
+      <div class="actions"><button class="primary" id="openBtn" ${d.dec==='推進'?'':'disabled'}>開啟 1→100 新輪次</button></div>
+      <p class="hint">系統不會自動開新輪次，需由你開啟。只有決策為「推進」的方向可以開啟。</p>`;
+    return h;
+  }
+  const R=S.round;
+  h+=`<div class="row"><p class="muted" style="margin:0">建立者 ${esc(R.by)}・${R.at}｜來源：${SRC.project}，方向決策 ${d.id} v${d.ver}（推進）</p>${R.partial?'<span class="tag warn">部分帶入（PARTIAL）</span>':'<span class="tag ok">帶入完整</span>'}</div>`;
+  for(const c of R.cats){
+    h+=`<h2>${c.k}</h2>`;
+    if(c.missing){h+=`<div class="card missing">來源缺漏：${esc(c.missing)}</div>`;continue}
+    c.items.forEach((it,i)=>{const key=c.k+'|'+i;
+      const label=it.ver>1?`<span class="tag new">新輪次 v${it.ver}（改自 0→1 v1）</span>`:`<span class="tag src0">來自 0→1・${esc(it.from)}</span>`;
+      if(screen.editKey===key)h+=`<div class="card"><div class="field"><label for="hEdit">編輯：${c.k}</label><textarea id="hEdit">${esc(it.t)}</textarea></div>
+        <div class="actions"><button class="primary" data-act="saveItem" data-key="${key}">儲存為新輪次 v${it.ver+1}</button><button data-act="cancelItem">取消</button></div></div>`;
+      else h+=`<div class="card ${it.ev?'human':''}" ${it.ver>1?`id="it-${c.k}-${i}"`:''}><div class="row"><span>${esc(it.t)}</span>${label}</div>
+        ${it.ev?`<dl class="meta"><dt>授權範圍</dt><dd>${esc(it.ev.scope)}</dd><dt>審核人</dt><dd>${esc(it.ev.rev)}</dd><dt>原證據</dt><dd>${esc(it.from)}（0→1 專案）</dd></dl>`:''}
+        ${it.ver>1?`<details><summary>0→1 來源 v1 內容不變</summary><p>${esc(it.orig)}</p></details>`:''}
+        ${it.ev?'':`<div class="actions"><button data-act="editItem" data-key="${key}">編輯<span class="sr">：${c.k}</span></button></div>`}</div>`;});
+  }
+  h+=`<p class="muted">下一步：在測試計畫（PLAN）登錄基準版本與任務（不在本切片）。</p>`;
+  return h;
+}
+function openRound(){
+  const b=$('#openBtn');b.disabled=true;b.textContent='建立中…';
+  setTimeout(()=>{const cats=carry($('#optNoProto').checked).map(c=>({...c,items:c.items.map(i=>({...i,ver:1,orig:i.t}))}));
+    S.round={id:'round-1to100-01',by:who(),at:now(),cats,partial:cats.some(c=>c.missing)};
+    go('hndf',{flash:S.round.partial?'已建立新輪次，但有類別來源缺漏：'+cats.filter(c=>c.missing).map(c=>c.k).join('、')+'。':'已建立新輪次，六類內容都已帶入並保留來源版本。'});
+    say('已建立新輪次。');},400);
+}
+
+function bind(){
+  document.querySelectorAll('[data-sel]').forEach(c=>c.onchange=()=>{S.sel[c.dataset.sel]=c.checked;render();$(`[data-sel="${c.dataset.sel}"]`).focus()});
+  document.querySelectorAll('[data-local]').forEach(c=>c.onchange=()=>{const d=S.data.find(x=>x.id===c.dataset.local);d.local=c.checked;d.by=who();render();$(`[data-local="${d.id}"]`).focus()});
+  const rb=$('#runBtn');if(rb)rb.onclick=()=>{
+    const bad=Object.keys(S.sel).filter(k=>S.sel[k]&&!S.data.find(d=>d.id===k).local);
+    if(bad.length){go('onpr',{flash:null});$('#app').insertAdjacentHTML('afterbegin',`<div class="banner err" role="alert">${bad.join('、')} 未指定走地端。資料負責人指定前不能分析。</div>`);return}
+    if(!Object.values(S.sel).some(Boolean))return;startRun()};
+  const ob=$('#openBtn');if(ob)ob.onclick=openRound;
+  document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{const a=b.dataset.act;
+    if(a==='retry')startRun([b.dataset.id]);
+    if(a==='manual')go('onpr',{manualFor:b.dataset.id,focus:'#m_text'});
+    if(a==='cancelManual')go('onpr');
+    if(a==='saveManual'){const t=$('#m_text').value.trim(),s=$('#m_src').value.trim();
+      if(!t||!s){$('#mErr').innerHTML=`<div class="banner err" role="alert">請填寫${!t?'研判內容':''}${!t&&!s?'與':''}${!s?'來源段落':''}。</div>`;(!t?$('#m_text'):$('#m_src')).setAttribute('aria-invalid','true');(!t?$('#m_text'):$('#m_src')).focus();return}
+      const it=S.run.items.find(i=>i.id===b.dataset.id);it.state='manual';it.manual={text:t,src:s,by:who(),at:now()};
+      const st=S.run.items.map(x=>x.state);S.run.status=st.every(x=>x==='ok'||x==='manual')?'DONE':'PARTIAL';
+      go('onpr',{flash:'已登錄人工研判，分析方式為「人工」。',focus:'#toQueue'});say('已登錄人工研判。')}
+    if(a==='toQueue'){for(const it of S.run.items){if(it.queued)continue;const d=S.data.find(x=>x.id===it.id);
+        if(it.state==='ok'){d.findings.forEach(f=>S.queue.push({item:f.text,src:f.src,mode:LOCAL}));it.queued=true}
+        if(it.state==='manual'){S.queue.push({item:it.manual.text,src:it.manual.src,mode:'人工'});it.queued=true}}
+      go('onpr',{flash:'已送入審核佇列，與一般案件一起審核。'});say('已送入審核佇列。')}
+    if(a==='editItem')go('hndf',{editKey:b.dataset.key,focus:'#hEdit'});
+    if(a==='cancelItem')go('hndf');
+    if(a==='saveItem'){const [k,i]=b.dataset.key.split('|');const it=S.round.cats.find(c=>c.k===k).items[+i];const v=$('#hEdit').value.trim();
+      if(v&&v!==it.t){it.t=v;it.ver++;}go('hndf',{flash:`已存為新輪次 v${it.ver}。0→1 來源 v1 內容不變。`,focus:`#it-${k}-${i}`});say('已存為新輪次版本。')}
+  });
+}
+document.querySelectorAll('[data-nav]').forEach(a=>a.onclick=e=>{e.preventDefault();go(a.dataset.nav)});
+$('#resetBtn').onclick=()=>{seed();go('onpr')};
+$('#who').onchange=()=>render();
+$('#optNoProto').onchange=()=>{if(screen.name==='hndf')render()};
+render();
+</script>
+</body>
+</html>
