@@ -273,7 +273,7 @@ function judge(id){
     w.querySelector('#jSave').onclick=()=>{
       const v=w.querySelector('[name=jv]:checked')?.value, reason=w.querySelector('#j_reason').value.trim(), err=w.querySelector('#jErr');
       if(!v){err.innerHTML='<div class="banner err" role="alert">請選擇判定。</div>';return}
-      if(v!=='證據不足'&&!ev.length){err.innerHTML='<div class="banner err" role="alert">需先連結可回查的真人觀察。</div>';return}
+      if(v==='支持'&&!ev.length){err.innerHTML='<div class="banner err" role="alert">需先連結可回查的真人觀察。</div>';return}
       if(!reason){err.innerHTML='<div class="banner err" role="alert">請填寫判定理由。</div>';w.querySelector('#j_reason').setAttribute('aria-invalid','true');w.querySelector('#j_reason').focus();return}
       S.judgments[id]={v,reason,by:who(),at:'2026-12-21 '+new Date().toTimeString().slice(0,5)};
       close();go('tria',{flash:`「${i.title}」已判定為${v}。`});say(`「${i.title}」已判定為${v}。`);};
