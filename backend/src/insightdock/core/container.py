@@ -20,7 +20,7 @@ from .versioning import ObjectService
 
 @dataclass(frozen=True)
 class CoreServices:
-    """模組只拿 service，不拿 repo（docs/08 規則 4；tests/unit/test_container.py 擋）。"""
+    """模組只拿 service，不拿 repo（docs/08 規則 4；tests/unit/test_audit_fixes.py::test_core_services_do_not_expose_the_repository 擋）。"""
 
     access: AccessService
     projects: ProjectService

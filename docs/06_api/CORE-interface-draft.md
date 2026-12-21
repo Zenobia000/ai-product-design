@@ -339,11 +339,13 @@ error:
 | `parameter_invalid`／`parameter_missing` | 同 `validation_failed` 的細分，**暫保留**，待確認是否合併 | — |
 | `reference_not_found` | 引用的 ID 不存在 | ADR-004 引用完整性 |
 | `version_conflict` | 同鍵不同內容的重複寫入 | FR-CORE-05 |
-| `stale_version` | 對已被新版取代的版本核可 | FR-CORE-07 |
-| `missing_fields` | 正式需求缺 `evidence_ids`／`decision_ref` | FR-CORE-04 |
+| `stale_version` | 對已被新版取代的版本核可；新增版本時預期前版不是最新（含同時存檔撞到同版本） | FR-CORE-07、05 |
+| （`validation_failed` 的 `param`） | 正式需求缺 `evidence_ids`／`decision_ref`：回 `validation_failed`，`param` 逐項列缺項（沒有獨立的 `missing_fields` 錯誤碼） | FR-CORE-04 |
 | `invalid_state` | 對不適用狀態的 run 操作 | FR-CORE-09、10、14 |
 | `export_blocked_pending_review` | 匯出涉及待複核證據 | FR-CORE-15 |
 | `local_model_unavailable` | 地端不可用，且不改走外部 | FR-CORE-12 |
+| `authentication_failed` | 缺 `X-Demo-User` 標頭（demo 帳號切換）；HTTP 401，`type=authentication_error` | 範本 06 §3 |
+| `internal_server_error` | 未預期的伺服器錯誤；HTTP 500，`type=internal_error` | 範本 06 §3 |
 
 **規則**：被拒絕的請求不產生任何資料變更（FR-CORE-01(b)）；錯誤訊息不得含受限制內容（NFR-CORE-03）。
 
