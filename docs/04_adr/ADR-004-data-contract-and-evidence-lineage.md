@@ -142,12 +142,274 @@
 
 **仍待確認**
 
-- D1：物件清單與欄位表、版本號規則（來源仍沒有完整定義，各模組欄位皆為草案）。
+- D1：物件清單與欄位表、版本號規則（來源仍沒有完整定義）；demo 範圍草案見附錄 A，仍待核定。
 - 不可變性由資料庫約束、應用層或兩者共同保證（取決於 ADR-005）。
 - 進入真案前，D2 須由技術負責人與 SA 逐項重審。
+
+## 附錄 A：Demo 欄位清單草案（T01，2026-12-21）
+
+> **狀態：草案，隨本 ADR 維持 Proposed。** 回應上方「仍待確認」D1 的 demo 部分；涵蓋 [SRS README §3.1](../18_srs/README.md) 的 14 個切片（CORE-1~4、PLAN-1、KICK-1、TRIA-1、PREC-1、DIRC-1、REDS-1、ONPR-1、CMPR-1、DLVR-1、HNDF-1）。CLIP 本輪延後，不列。
+>
+> **讀法：** 欄位名稱是工程識別字（snake_case），中文欄是業務意義。型別為邏輯型別（`id`＝字串 ID、`ref<X>`＝引用 X 的 ID 與版本、`enum`、`text`、`int`、`ts`＝含時區時間、`list<…>`），不綁定資料庫型別（ADR-005 未定）。必填：**是**／否／條件（寫明條件）。來源欄寫 SRS FR；無 FR 直接支撐者標「待確認」或「假設」。
+>
+> **命名權威：** 本附錄是欄位名稱的權威來源，CORE 介面草案（T02）引用本表；改名須先改本表。
+
+### A.1 共同信封（所有版本化研究物件都帶）
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | 物件識別碼，跨版本不變 | id | 是 | 本檔規則 1；FR-CORE-05 |
+| `version` | 版本號，從 1 起遞增整數 | int | 是 | FR-CORE-05 (b)；遞增整數為**假設**（版本號規則待確認） |
+| `prev_version` | 前一版版本號；第 1 版為空 | int | 條件：`version`>1 時必填 | FR-CORE-05 (a) |
+| `schema_version` | 契約格式版本，供欄位演進 | text | 是 | 本檔規則 1（無 FR，架構要求） |
+| `project_id` | 所屬專案，隔離邊界 | ref<Project> | 是 | FR-CORE-01 |
+| `created_by` | 建立者：人（使用者 ID）或模組（`module:<代號>`） | text | 是 | 本檔規則 1；FR-TRIA-07（區分人與系統） |
+| `created_at` | 建立時間 | ts | 是 | 本檔規則 1 |
+| `idempotency_key` | 寫入層冪等鍵，與 (`id`,`version`) 一併唯一 | text | 否（demo 以 `id`+`version` 唯一約束為準） | FR-CORE-08；鍵格式待確認（本檔規則 6） |
+| `sensitivity` | 資料標籤：可外送／機敏／未知（未知視同機敏） | enum | 是（預設「未知」） | FR-CORE-11；三級分級見 ADR-003 demo 決定 |
+| `review_flag` | 撤回造成的「待複核」旗標；以新版本寫入，不原地改 | enum{none, pending_review} | 是（預設 none） | FR-CORE-15；D2（新增狀態版本） |
+
+**不可變規則**：同一 (`id`,`version`) 寫入後不可更新；任何修改、撤回標記、狀態變化都寫成 `version+1`。
+
+### A.2 專案與輪次
+
+**Project（專案）**
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `path` | 路徑：0→1 或 1→100 | enum{zero_to_one, one_to_hundred} | 是 | FR-KICK-01；FR-HNDF-01 |
+| `name` | 專案名稱 | text | 是 | 假設（FR 未寫，清單顯示所需） |
+| `status` | 0→1 設定狀態：草稿／就緒 | enum{draft, ready} | 是 | FR-KICK-05；`ready` 須判定條件經確認（待 PM 確認，KICK §6.2 #6） |
+| `source_project_ref` | 1→100 新輪次的來源 0→1 專案與版本 | ref<Project> | 條件：由 HNDF 開啟時必填 | FR-HNDF-03 |
+
+**ProjectMember（成員與角色）**——非版本化
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `project_id`、`user_id` | 誰屬於哪個專案 | id | 是 | FR-CORE-01、FR-PLAN-02 |
+| `role` | 角色：PM／研究員／設計師／資料負責人 | enum | 是 | FR-TRIA-07、FR-REDS-04、FR-ONPR-01；角色清單為**假設** |
+| `can_export_evidence` | 證據匯出授權 | bool | 是 | FR-CORE-02 |
+
+**Round（測試或訪談輪次）**
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `round_no` | 第幾輪 | int | 是 | FR-TRIA-01、FR-CMPR-01 |
+| `prototype_version_ref` | 本輪測的原型版本 | ref<PrototypeVersion> | 否（0→1 可無原型） | FR-TRIA-04 |
+| `test_plan_ref` | 本輪依據的測試計畫版本（開始即固定） | ref<TestPlan> | 條件：1→100 必填 | FR-CORE-05 (c) |
+| `carried_items` | HNDF 帶入項清單：類別＋來源引用 | list<{kind, source_ref}> | 條件：HNDF 新輪次必填 | FR-HNDF-02、03；kind＝客群／問題／假設／原型連結／成功條件／證據 |
+| `gaps` | 來源缺漏的帶入項 | list<text> | 否 | FR-HNDF-02 |
+
+### A.3 計畫與設定
+
+**TestPlan（1→100 測試計畫，PLAN-1）**——七欄都是必填文字
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `target_segment` | 目標族群 | text | 是 | FR-PLAN-01 |
+| `research_question` | 研究問題 | text | 是 | FR-PLAN-01 |
+| `prototype_version_ref` | 原型版本 | ref<PrototypeVersion> | 是 | FR-PLAN-01 |
+| `core_tasks` | 核心任務 | list<text> | 是 | FR-PLAN-01 |
+| `sample_criteria` | 樣本條件 | text | 是 | FR-PLAN-01 |
+| `success_criteria` | 成功條件（事前門檻，開測後不可改） | text | 是 | FR-PLAN-01、FR-CMPR-04；結構化計算式待確認（Q-002） |
+| `retest_threshold` | 複測門檻 | text | 是 | FR-PLAN-01 |
+| `completeness` | 完整／不完整 | enum{complete, incomplete} | 是 | PLAN-1 DoD；FR-PREC-01 前置 |
+
+**KickoffSetup（0→1 研究設定，KICK-1）**
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `segment` | 客群 | text | 否（缺則記缺口） | FR-KICK-02 |
+| `problem` | 問題 | text | 否（缺則記缺口） | FR-KICK-02 |
+| `alternatives` | 現有替代方案 | text | 否（缺則記缺口） | FR-KICK-03 |
+| `need_hypotheses` | 需求假設 | list<text> | 否 | FR-KICK-04（與商業假設分開） |
+| `business_hypotheses` | 商業假設 | list<text> | 否 | FR-KICK-04 |
+| `method` | 研究方法 | text | 否 | FR-KICK-05 |
+| `decision_criteria` | 判定條件（研究員撰寫，系統不產生） | text | 否 | FR-KICK-05 |
+| `criteria_confirmed_by`、`criteria_confirmed_at` | 判定條件確認人與時間 | id、ts | 條件：`Project.status`=ready 時必填 | FR-KICK-05（待 PM 確認） |
+| `gaps` | 資料缺口 | list<text> | 否 | FR-KICK-09 |
+
+**PrototypeVersion（原型版本）**
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `label` | 版本名稱（如 v1、v2） | text | 是 | FR-PLAN-01、FR-CMPR-01 |
+| `url` | 原型連結（同時是預檢授權範圍） | text | 是 | FR-PREC-06、FR-HNDF-02 |
+| `allowed_domains` | AI 可操作的網域 | list<text> | 條件：要跑預檢時必填 | FR-PREC-06；ADR-007 |
+| `approval_status` | 待核可／已核可 | enum{pending_approval, approved} | 是 | FR-REDS-03、04、FR-CORE-07 |
+
+### A.4 證據與問題
+
+**Evidence（證據）**
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `kind` | 真人觀察／AI 觀察／地端分析結果 | enum{human, ai, onprem} | 是 | FR-PREC-05、FR-ONPR-04 |
+| `content` | 觀察內容（demo 只收去識別化文字） | text | 是 | FR-TRIA-01；D-003 |
+| `question_or_task_ref` | 對應研究問題或任務 | ref | 是 | FR-TRIA-01、FR-CORE-03 |
+| `round_ref` | 測試或訪談輪次 | ref<Round> | 是 | FR-TRIA-01 |
+| `consent_scope` | 同意／授權範圍 | text | 是（無則填「無此項」） | FR-TRIA-02、FR-CORE-03 |
+| `reviewer_id` | 審核人 | id | 是（無則填「無此項」） | FR-TRIA-03、FR-CORE-03 |
+| `prototype_version_ref` | 對應產品版本 | ref<PrototypeVersion> | 條件：有版本時必填 | FR-TRIA-04 |
+| `source_uri` | 原始材料參照（受控儲存位置） | text | 否 | 本檔規則 2；ADR-005 |
+| `usable` | 是否可用（上列必要欄位齊全才可為 true） | bool | 是 | FR-CORE-03 |
+| `analysis_mode`、`analysis_source` | 分析方式（地端／外部／人工）與來源 | enum、text | 條件：`kind`=onprem 或模型產出時必填 | FR-ONPR-04、FR-CORE-11 (c)、FR-CORE-12 (c) |
+| `retracted` | 已撤回（以新版本寫入） | bool | 是（預設 false） | FR-CORE-15；D2 |
+
+**Issue（候選問題）**
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `title` | 問題描述 | text | 是 | FR-PREC-03、FR-TRIA-05 |
+| `origin` | 來源：AI 觀察／人工提出 | enum{ai_observation, human} | 是 | FR-PREC-05 |
+| `location`、`step` | 發生位置、步驟 | text | 條件：`origin`=ai_observation 時必填 | FR-PREC-04 |
+| `prototype_version_ref` | 對應版本 | ref<PrototypeVersion> | 條件：AI 觀察時必填，且等於預檢所選版本 | FR-PREC-04 |
+| `run_id` | 產生它的預檢 run | id | 條件：AI 觀察時必填 | FR-PREC-01 |
+| `evidence_ids` | 相關證據 | list<ref<Evidence>> | 否 | FR-REDS-01 |
+| `verdict` | 最新判定（衍生自 Judgment，便於顯示） | enum{supported, refuted, insufficient, none} | 是（預設 none） | FR-TRIA-05 |
+
+**Judgment（研究員判定）**——人工把關，只能由人寫入
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `issue_ref` | 判定對象問題與版本 | ref<Issue> | 是 | FR-TRIA-05 |
+| `verdict` | 支持／反駁／證據不足 | enum{supported, refuted, insufficient} | 是 | FR-TRIA-05 |
+| `reason` | 理由，不得為空 | text | 是 | FR-TRIA-06 |
+| `evidence_ids` | 判定依據的證據 | list<ref<Evidence>> | 是（至少一筆真人觀察） | FR-TRIA-05（「有真人觀察」）；至少一筆為**假設** |
+| `judged_by`、`judged_at` | 判定人與時間（必為人，不得是 `module:*`） | id、ts | 是 | FR-TRIA-07 |
+
+### A.5 決策、方案與比較
+
+**Decision（人工決策／核可紀錄）**——統一一個物件，以 `decision_type` 區分；0→1 與 1→100 決策詞分開列舉
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `decision_type` | 方向決策／方案核可／採用決策／交付審核 | enum{direction, approval, adoption, deliverable_review} | 是 | FR-DIRC-03、FR-REDS-05、FR-CMPR-05、FR-DLVR-04 |
+| `target_ref` | 對象物件與**版本**（核可只對此版本有效） | ref | 是 | FR-CORE-06、07 |
+| `outcome` | 結果。direction：推進／轉向／補證／停止；adoption：採用／調整／暫緩／結束；approval：核可／退回 | enum（依 type） | 是 | FR-DIRC-02、FR-CMPR-05、FR-REDS-04；PRD 決策詞 |
+| `reason` | 理由 | text | 條件：direction 必填；其他類型為**假設**選填 | FR-DIRC-02 |
+| `evidence_ids` | 決策時看到的證據 | list<ref<Evidence>> | 條件：direction、adoption 必填 | FR-DIRC-01、03 |
+| `decided_by`、`decided_at` | 操作者與時間 | id、ts | 是 | FR-CORE-06、NFR-02 |
+
+寫入前檢查：`target_ref` 不是最新版本 → 拒絕（FR-CORE-07）。
+
+**RedesignProposal（改版方案，REDS-1）**
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `issue_ref` | 針對的問題（須判定為支持） | ref<Issue> | 是 | FR-REDS-01 |
+| `evidence_ids` | 問題的證據 | list<ref<Evidence>> | 是 | FR-REDS-01 |
+| `change_summary` | 改動內容 | text | 是 | FR-REDS-02 |
+| `expected_improvement` | 預期改善 | text | 是 | FR-REDS-02 |
+| `new_prototype_version_ref` | 新版原型 | ref<PrototypeVersion> | 是 | FR-REDS-02 |
+| `status` | 待 PM 核可／已核可 | enum{pending_approval, approved} | 是 | FR-REDS-03、04 |
+
+**Comparison（v1／v2 比較，CMPR-1）**
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `baseline_round_ref`、`retest_round_ref` | 初測輪、複測輪 | ref<Round> | 是 | FR-CMPR-01 |
+| `rounds[].valid_samples` | 各輪有效樣本數 | int | 是 | FR-CMPR-01 |
+| `rounds[].completed`、`rounds[].valid_attempts` | 完成數、有效嘗試數（完成 ≤ 嘗試） | int | 是 | FR-CMPR-02 |
+| `delta` | 差值 | number | 是 | FR-CMPR-03；計算式待確認（Q-002） |
+| `observation` | 觀察 | text | 否 | FR-CMPR-03 |
+| `threshold_ref` | 判定用的事前門檻（指向開測時固定的計畫版本） | ref<TestPlan> | 是 | FR-CMPR-04 |
+| `result` | 達標／未達標／無法判定 | enum{met, not_met, undeterminable} | 是 | FR-CMPR-04；FR-CORE-16 |
+| `result_reasons` | 無法判定或未達的原因 | list<text> | 條件：result≠met 時必填 | FR-CORE-16 (b) |
+| `decision_ref` | PM 採用決策；空＝「判定完成，決策未記錄」 | ref<Decision> | 否 | FR-CMPR-11 |
+
+### A.6 交付與匯出
+
+**Deliverable（交付草稿，DLVR-1）**
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `doc_type` | 主管摘要／決策報告／需求草稿 | enum{exec_summary, decision_report, requirements} | 是 | FR-DLVR-01~03 |
+| `source_decision_ref` | 依據的採用決策 | ref<Decision> | 是 | FR-DLVR-01 |
+| `body` | 內容（Markdown） | text | 是 | FR-DLVR-04、05 |
+| `review_status` | 未審核／已審核 | enum{unreviewed, reviewed} | 是（預設 unreviewed） | FR-DLVR-04 |
+| `requirements[]` | 需求項目（僅 requirements 類） | list<RequirementItem> | 條件：requirements 類至少一項 | FR-DLVR-03 |
+
+**RequirementItem（需求項目，嵌於需求草稿）**
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `item_id` | 需求項目 ID | id | 是 | FR-CORE-04 |
+| `issue_ref` | 對應問題 | ref<Issue> | 是 | FR-DLVR-03 |
+| `evidence_ids` | 證據 | list<ref<Evidence>> | 條件：標為正式時必填 | FR-CORE-04 (a) |
+| `decision_ref` | 核可決策 | ref<Decision> | 條件：標為正式時必填 | FR-CORE-04 (a) |
+| `is_formal` | 是否為正式需求（缺上兩項不可為 true） | bool | 是 | FR-CORE-04 |
+
+**ExportRecord（匯出紀錄）**——非版本化，只新增
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `target_ref` | 匯出的物件與版本 | ref | 是 | FR-DLVR-06 |
+| `format` | 格式 | enum{markdown, csv} | 是 | FR-DLVR-05、FR-CORE-02 |
+| `outcome` | 成功／拒絕（含原因：未授權、待複核阻擋） | enum{success, denied} | 是 | FR-CORE-02、FR-CORE-15 (b) |
+| `actor_id`、`at` | 操作者與時間 | id、ts | 是 | FR-DLVR-06 |
+| `idempotency_key` | 重複送出只一筆 | text | 是 | FR-DLVR-06；格式待確認 |
+
+### A.7 執行與營運紀錄（非版本化，只新增）
+
+**Run（非同步任務）**
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `run_id`、`project_id` | 任務 ID、所屬專案 | id | 是 | FR-CORE-09 |
+| `task_type` | 任務種類（如預檢、地端分析） | enum | 是 | FR-CORE-08 |
+| `input_refs` | 輸入物件與版本（構成冪等鍵） | list<ref> | 是 | FR-CORE-08；本檔規則 6 任務層 |
+| `idempotency_key` | `run_id` 無關的任務層鍵 | text | 是 | FR-CORE-08；格式待確認 |
+| `status` | RUNNING／AWAITING_HUMAN／DONE／PARTIAL／ERROR／BLOCKED_BUDGET | enum | 是 | FR-CORE-09、14、16；名稱為 CORE §2.2 **假設** |
+| `progress` | 進度 | text 或 0–100 int | 是 | FR-CORE-09 (c)、FR-PREC-02；形式待 T02 對齊 |
+| `error_reason` | 失敗原因 | text | 條件：ERROR 時必填 | FR-CORE-09 (d) |
+| `fallback` | 失敗後選擇：重試／人工 | enum{retry, manual, none} | 否 | FR-CORE-10、12 |
+| `partial_reasons` | 未達項原因 | list<text> | 條件：PARTIAL 時必填 | FR-CORE-16 |
+| `awaiting_role`、`awaiting_target_ref` | 等哪個角色核可哪個版本 | enum、ref | 條件：AWAITING_HUMAN 時必填 | FR-CORE-14 |
+
+**ModelCallRecord（模型呼叫與用量）**——內容不含受限制資料
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `call_id`、`run_id`、`project_id` | 呼叫 ID 與歸屬 | id | 是 | AI-CORE-01、FR-CORE-13 |
+| `sensitivity` | 請求的資料標籤 | enum | 是 | FR-CORE-11 |
+| `route` | 路徑：地端／外部 | enum{onprem, external} | 是 | FR-CORE-11、13；demo「地端」＝本機小模型（**假設**） |
+| `tokens`、`latency_ms`、`cost` | 用量、耗時、成本 | int、int、number | 是 | FR-CORE-13 |
+| `outcome` | 成功／失敗／被預算擋 | enum{ok, error, blocked_budget} | 是 | FR-CORE-12、13 |
+
+**RetractionRecord（撤回操作紀錄）**
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `evidence_ref` | 被撤回的證據版本 | ref<Evidence> | 是 | FR-CORE-15 |
+| `affected_refs` | 因此被標「待複核」的結論 | list<ref> | 是（可為空） | FR-CORE-15 (a) |
+| `actor_id`、`at` | 操作者與時間 | id、ts | 是 | FR-CORE-15 (c) |
+| `reason` | 撤回原因 | text | 否 | 待確認（Q-005） |
+
+**DataRoutingAssignment（資料負責人指定走地端，ONPR-1）**
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `data_ref` | 被指定的資料 | ref | 是 | FR-ONPR-01 |
+| `route` | 指定路徑（demo 只有地端） | enum{onprem} | 是 | FR-ONPR-01 |
+| `assigned_by`、`assigned_at` | 指定人（須為資料負責人）與時間 | id、ts | 是 | FR-ONPR-01（角色限制待確認） |
+
+### A.8 血緣走查路徑（驗 FR-CORE-04）
+
+正式需求 `RequirementItem` → `issue_ref`（問題）→ `Issue.prototype_version_ref`（版本）→ `evidence_ids`（測試證據，回查 `round_ref`、`consent_scope`、`reviewer_id`）→ `decision_ref`（核可決策，回查 `decided_by`／`decided_at`／`target_ref` 版本）。0→1 經 HNDF 帶入者再沿 `Round.carried_items[].source_ref` 回到 0→1 來源版本。
+
+### A.9 本附錄的待確認
+
+1. 版本號採遞增整數（假設）；`idempotency_key` 各層格式（本檔規則 6）。
+2. `Decision` 統一單一物件、以 `decision_type` 區分——若 T02 偏好分表，需在此先改。
+3. `Run.status` 名稱與 05 §4.4 草案、LangGraph 內部狀態的對應（ADR-002）。
+4. 角色清單與「資料負責人才可指定」的權限細節（FR-ONPR-01）。
+5. `success_criteria`／`delta` 的結構化計算式（Q-002）；`reason` 在非方向決策是否必填。
+6. KICK `ready` 須判定條件經確認（KICK §6.2 #6，待 PM）。
 
 ---
 
 | 日期 | 審核人 | 備註 |
 | :--- | :--- | :--- |
 | 2026-12-17 | 待確認 | 初稿，狀態 Proposed，尚未審核 |
+| 2026-12-21 | 待確認 | 新增附錄 A demo 欄位清單草案（T01），狀態仍 Proposed |
