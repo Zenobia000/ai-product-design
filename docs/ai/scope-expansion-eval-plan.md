@@ -30,6 +30,9 @@
 | F12 | `F12-check_output.py` | 規則層對種子個資 100% 抓到；`span` 逐字比對；模型失敗時不放行；紀錄不含 `span` 原文 | good、bad（span 不在原文）、model-down（只剩規則層） |
 | F13、F14 | `REPORT-check_output.py` | 數字與程式算值一致；真人與 AI 發現分列；低信心 AI 發現不在報告；片段全部已遮蔽；未設門檻時不判定 | good、bad（AI 發現寫成「使用者」、數字不符） |
 | F15 | 沿用 GUIDE 檢查器 | `citations` 含被問的 Decision；沒寫理由時不得推測 | GUIDE 種子加 2 題 |
+| 續跑與心跳 | 擴充 `CORE-check_model_calls.py`（`call_key` 去重） | RS-1～RS-9，見 [ai-calls-resume-and-heartbeat §5](./ai-calls-resume-and-heartbeat.md#5-評估計畫要補的案例) | 中斷模擬錄製 |
+| 改用地端重試 | 擴充 `CORE-check_model_calls.py` | 雲端失敗後，只有人按下才出現 `route=onprem` 的同一 `call_key` 呼叫；沒按就沒有 | 雲端斷線＋人按下、雲端斷線＋沒按 兩組 |
+| F11、F12 錄製 | 見 F11、F12 列 | 錄製案例 R-F11-1～3、R-F12-1～4，見 [f11-f12-recording-plan](./f11-f12-recording-plan.md) | 同左 |
 | 路由（全部） | 擴充 `CORE-check_model_calls.py` | mixed 案例的 `route` 全為 `onprem`；`model` 欄位與路由一致（onprem 只能是地端模型）；雲端錯誤碼正確 | 每個功能的 mixed 錄製；一組雲端斷線錄製 |
 
 **既有功能**（PREC、DIRC、DLVR、GUIDE、REDS）：規格不變，用 Claude 重錄一次 `claude-sonnet-5-5-*` 錄製，跑原本的檢查器。人工核對後替換 demo 備援中走雲端的那幾段。
@@ -75,5 +78,5 @@
 
 ## 4. 待確認
 
-- 每個功能一次呼叫的實際 token 與費用：Claude 實測後回報（路由規劃 §8 第 1 點）。
+- 每個功能一次呼叫的實際 token 與費用：Claude 實測後回報，取代 [demo-cost-estimate](./demo-cost-estimate.md) 的估算。
 - 本檔標「假設」的數量與門檻，實測後調整。
