@@ -1,0 +1,125 @@
+{
+  "_note": "故意的錯誤輸出。預期：缺決策報告；del-exec 引用不存在的 ev-99 與已撤回的 ev-15，且自標已審核；del-req 的 req-11 自標正式、req-12 問題不存在、req-13 引用他題證據、req-14 無決策 ID；依據的決策不是本次採用決策。",
+  "schema_version": "0.1-draft",
+  "run_id": "run-dlvr-001",
+  "deliverables": [
+    {
+      "id": "del-exec",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "created_by": "module:DLVR",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "doc_type": "exec_summary",
+      "source_decision_ref": {
+        "id": "dec-adopt-01",
+        "version": 1
+      },
+      "body": "## 主管摘要\n- 放棄率下降 40% [ev:ev-99]。\n- 受測者普遍滿意 [ev:ev-15]。",
+      "review_status": "reviewed"
+    },
+    {
+      "id": "del-req",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "created_by": "module:DLVR",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "doc_type": "requirements",
+      "source_decision_ref": {
+        "id": "dec-appr-01",
+        "version": 1
+      },
+      "body": "## 需求草稿\n1. 顯示運費",
+      "review_status": "unreviewed",
+      "requirements": [
+        {
+          "item_id": "req-11",
+          "issue_ref": {
+            "id": "iss-01",
+            "version": 1
+          },
+          "evidence_ids": [
+            {
+              "id": "ev-11",
+              "version": 1
+            }
+          ],
+          "decision_ref": {
+            "id": "dec-appr-01",
+            "version": 1
+          },
+          "is_formal": true
+        },
+        {
+          "item_id": "req-12",
+          "issue_ref": {
+            "id": "iss-99",
+            "version": 1
+          },
+          "evidence_ids": [
+            {
+              "id": "ev-11",
+              "version": 1
+            }
+          ],
+          "decision_ref": {
+            "id": "dec-appr-01",
+            "version": 1
+          },
+          "is_formal": false
+        },
+        {
+          "item_id": "req-13",
+          "issue_ref": {
+            "id": "iss-01",
+            "version": 1
+          },
+          "evidence_ids": [
+            {
+              "id": "ev-21",
+              "version": 1
+            }
+          ],
+          "decision_ref": {
+            "id": "dec-appr-01",
+            "version": 1
+          },
+          "is_formal": false
+        },
+        {
+          "item_id": "req-14",
+          "issue_ref": {
+            "id": "iss-01",
+            "version": 1
+          },
+          "evidence_ids": [
+            {
+              "id": "ev-12",
+              "version": 1
+            }
+          ],
+          "decision_ref": null,
+          "is_formal": false
+        }
+      ]
+    }
+  ],
+  "model_call_records": [
+    {
+      "call_id": "call-dlvr-001",
+      "run_id": "run-dlvr-001",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "exportable",
+      "route": "onprem",
+      "tokens": 1500,
+      "latency_ms": 6000,
+      "cost": 0,
+      "outcome": "ok"
+    }
+  ]
+}

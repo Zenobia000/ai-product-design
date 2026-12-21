@@ -1,0 +1,72 @@
+{
+  "_note": "虛構的閘道紀錄（ModelCallRecord，ADR-004 附錄 A）。含地端失敗後重試（run-c）與被預算擋（run-d）情境。數字為示意值。demo 單一路由：全部 onprem。",
+  "schema_version": "0.1-draft",
+  "records": [
+    {
+      "call_id": "call-01",
+      "run_id": "run-a",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "exportable",
+      "route": "onprem",
+      "tokens": 800,
+      "latency_ms": 2000,
+      "cost": 0,
+      "outcome": "ok"
+    },
+    {
+      "call_id": "call-02",
+      "run_id": "run-a",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "sensitive",
+      "route": "onprem",
+      "tokens": 800,
+      "latency_ms": 2000,
+      "cost": 0,
+      "outcome": "ok"
+    },
+    {
+      "call_id": "call-03",
+      "run_id": "run-b",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "unknown",
+      "route": "onprem",
+      "tokens": 800,
+      "latency_ms": 2000,
+      "cost": 0,
+      "outcome": "ok"
+    },
+    {
+      "call_id": "call-04",
+      "run_id": "run-c",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "sensitive",
+      "route": "onprem",
+      "tokens": 0,
+      "latency_ms": 30000,
+      "cost": 0,
+      "outcome": "error"
+    },
+    {
+      "call_id": "call-05",
+      "run_id": "run-c",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "sensitive",
+      "route": "onprem",
+      "tokens": 800,
+      "latency_ms": 2000,
+      "cost": 0,
+      "outcome": "ok"
+    },
+    {
+      "call_id": "call-06",
+      "run_id": "run-d",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "unknown",
+      "route": "onprem",
+      "tokens": 0,
+      "latency_ms": 5,
+      "cost": 0,
+      "outcome": "blocked_budget"
+    }
+  ]
+}

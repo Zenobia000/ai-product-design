@@ -1,0 +1,160 @@
+{
+  "_note": "去識別化虛構資料：延續 REDS 種子的「結帳流程」專案（受測者 P1~P4）。欄位依 ADR-004 附錄 A（e69a0f5）。ev-15 已撤回，用來測撤回證據不得被引用。",
+  "schema_version": "0.1-draft",
+  "project_id": "proj-1to100-001",
+  "run_id": "run-dlvr-001",
+  "adoption_decision": {
+    "id": "dec-adopt-01",
+    "version": 1,
+    "schema_version": "0.1-draft",
+    "project_id": "proj-1to100-001",
+    "sensitivity": "exportable",
+    "review_flag": "none",
+    "decision_type": "adoption",
+    "target_ref": {
+      "id": "cmp-01",
+      "version": 1
+    },
+    "outcome": "adopt",
+    "reason": "v2 放棄結帳比例下降，達事前成功條件",
+    "evidence_ids": [
+      {
+        "id": "ev-11",
+        "version": 1
+      },
+      {
+        "id": "ev-21",
+        "version": 1
+      }
+    ],
+    "decided_by": "pm-A",
+    "decided_at": "2026-12-20T15:00:00+08:00"
+  },
+  "approval_decision": {
+    "id": "dec-appr-01",
+    "version": 1,
+    "schema_version": "0.1-draft",
+    "project_id": "proj-1to100-001",
+    "sensitivity": "exportable",
+    "review_flag": "none",
+    "decision_type": "approval",
+    "target_ref": {
+      "id": "prop-01",
+      "version": 1
+    },
+    "outcome": "approve",
+    "decided_by": "pm-A",
+    "decided_at": "2026-12-18T10:00:00+08:00"
+  },
+  "issues": [
+    {
+      "id": "iss-01",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "origin": "human",
+      "title": "運費在最後一步才出現",
+      "location": "/checkout/confirm",
+      "steps": [
+        "進入確認頁"
+      ],
+      "prototype_version_ref": {
+        "id": "proto-checkout",
+        "version": 1
+      },
+      "evidence_ids": [
+        {
+          "id": "ev-11",
+          "version": 1
+        },
+        {
+          "id": "ev-12",
+          "version": 1
+        },
+        {
+          "id": "ev-15",
+          "version": 1
+        }
+      ],
+      "verdict": "supported"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev-11",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "kind": "human",
+      "content": "P1：到最後才知道要運費，想放棄",
+      "retracted": false,
+      "usable": true,
+      "prototype_version_ref": {
+        "id": "proto-checkout",
+        "version": 1
+      }
+    },
+    {
+      "id": "ev-12",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "kind": "human",
+      "content": "P3：運費應該早點講",
+      "retracted": false,
+      "usable": true,
+      "prototype_version_ref": {
+        "id": "proto-checkout",
+        "version": 1
+      }
+    },
+    {
+      "id": "ev-15",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "kind": "human",
+      "content": "P4：（已撤回）",
+      "retracted": true,
+      "usable": true,
+      "prototype_version_ref": {
+        "id": "proto-checkout",
+        "version": 1
+      }
+    },
+    {
+      "id": "ev-21",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "kind": "human",
+      "content": "v2 複測：P2、P4 在購物車頁看到運費後繼續結帳",
+      "retracted": false,
+      "usable": true,
+      "prototype_version_ref": {
+        "id": "proto-checkout",
+        "version": 2
+      }
+    }
+  ],
+  "prototype_versions": [
+    {
+      "id": "proto-checkout",
+      "version": 1
+    },
+    {
+      "id": "proto-checkout",
+      "version": 2
+    }
+  ]
+}
