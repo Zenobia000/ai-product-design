@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from .access import AccessService
+from .audit import AuditService
 from .decisions import DecisionService
 from .exports import ExportService
 from .model_gateway import BudgetPolicy, ModelGateway, RoutingTable
@@ -33,6 +34,7 @@ class CoreServices:
     requirements: RequirementService
     exports: ExportService
     retractions: RetractionService
+    audit: AuditService
 
 
 def build_core(
@@ -58,4 +60,5 @@ def build_core(
         requirements=RequirementService(access, objects),
         exports=ExportService(repo, clock),
         retractions=RetractionService(repo, access, objects, clock),
+        audit=AuditService(repo, access, clock),
     )

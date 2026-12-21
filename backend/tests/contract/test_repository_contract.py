@@ -335,3 +335,23 @@ def test_pending_run_ids_tracks_the_queue(queue):
     assert queue.pending_run_ids() == {"r1", "r2"}
     queue.dequeue()
     assert queue.pending_run_ids() == {"r2"}
+
+
+# ---- 被拒絕請求的紀錄 ----
+def test_audit_records_keep_insertion_order_and_isolate_projects(repo):
+    from insightdock.core.contracts import AuditRecord
+
+    def rec(project, actor, code, at):
+        return AuditRecord(
+            project_id=project, at=T0 + timedelta(seconds=at), actor_id=actor, operation="POST /x",
+            code=code, params=["a"],
+        )
+
+    repo.add_audit(rec("p1", "alice", "validation_failed", 2))
+    repo.add_audit(rec("p1", "carol", "not_found", 1))  # 時間較早但後寫入：順序依寫入
+    repo.add_audit(rec("p2", "dave", "not_found", 3))
+    assert [(r.actor_id, r.code) for r in repo.list_audit("p1")] == [
+        ("alice", "validation_failed"), ("carol", "not_found"),
+    ]
+    assert [r.actor_id for r in repo.list_audit("p2")] == ["dave"]
+    assert repo.list_audit("p3") == []

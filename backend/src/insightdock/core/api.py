@@ -16,10 +16,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .audit import AuditService
 from .container import CoreServices
 from .contracts import (
     OBJECT_KINDS,
     ApprovalStatus,
+    AuditEntry,
+    AuditKind,
     DecisionType,
     ExportFormat,
     Fallback,
@@ -159,6 +162,10 @@ class RetractionOut(BaseModel):
 
 class RetractionList(BaseModel):
     items: list[RetractionRecord]
+
+
+class AuditList(BaseModel):
+    items: list[AuditEntry]
 
 
 class CreateRoundBody(BaseModel):
@@ -357,6 +364,19 @@ def build_router(core: CoreServices) -> APIRouter:
         rounds.sort(key=lambda r: r.round_no)
         return RoundList(items=rounds)
 
+    @router.get("/projects/{project_id}/audit-records", response_model=AuditList)
+    def list_audit_records(
+        project_id: str,
+        actor: str | None = None,
+        kind: AuditKind | None = None,
+        limit: int = 200,
+        user: str = Depends(current_user),
+    ) -> AuditList:
+        """專案操作紀錄（新到舊）：被拒絕的請求、決策、匯出（含被拒）、撤回，合成一份。非成員 404。"""
+        return AuditList(items=core.audit.list_audit_records(
+            user, project_id, actor_id=actor, kind=kind, limit=max(1, min(limit, 1000))
+        ))
+
     @router.post(
         "/projects/{project_id}/retractions", response_model=RetractionOut, status_code=201,
         responses=_REUSED,
@@ -425,15 +445,35 @@ def build_router(core: CoreServices) -> APIRouter:
     return router
 
 
-def install_error_handlers(app: Any) -> None:
+def _audit_rejection(audit: AuditService | None, request: Request, code: str, params: list[str]) -> None:
+    """被拒絕的請求一律留紀錄（只存操作者、操作、錯誤碼、欄位名，不存內容）。
+
+    只寫有 project_id 的路徑；匯出路徑已有 ExportRecord，不重複寫。
+    """
+    if audit is None:
+        return
+    route = request.scope.get("route")
+    template = getattr(route, "path", request.url.path)
+    if template.endswith("/exports"):
+        return
+    audit.record_rejected(
+        request.path_params.get("project_id"), request.headers.get("x-demo-user"),
+        f"{request.method} {template}", code, params,
+    )
+
+
+def install_error_handlers(app: Any, audit: AuditService | None = None) -> None:
     @app.exception_handler(DomainError)
-    async def _domain(_: Request, exc: DomainError) -> JSONResponse:
+    async def _domain(request: Request, exc: DomainError) -> JSONResponse:
+        if 400 <= exc.http_status < 500 and not isinstance(exc, AuthenticationFailed):
+            _audit_rejection(audit, request, exc.code, exc.param)
         return error_response(exc)
 
     @app.exception_handler(RequestValidationError)
-    async def _request_validation(_: Request, exc: RequestValidationError) -> JSONResponse:
+    async def _request_validation(request: Request, exc: RequestValidationError) -> JSONResponse:
         """請求格式錯（例如 body 不是 JSON 物件、缺必填欄位）也回統一錯誤格式（CORE §4.1）。"""
         params = sorted({
             ".".join(str(p) for p in e["loc"] if p != "body") or "body" for e in exc.errors()
         })
+        _audit_rejection(audit, request, "validation_failed", params)
         return error_response(ValidationFailed("請求格式不正確：" + "、".join(params), param=params))

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from .contracts import (
+    AuditRecord,
     Envelope,
     ExportRecord,
     ModelCallRecord,
@@ -96,6 +97,11 @@ class Repository(Protocol):
         ...
 
     def list_exports(self, project_id: str) -> list[ExportRecord]: ...
+
+    # 被拒絕請求的紀錄（只新增）
+    def add_audit(self, record: AuditRecord) -> None: ...
+
+    def list_audit(self, project_id: str) -> list[AuditRecord]: ...
 
     # 撤回紀錄：同一個證據物件只會有一筆（再撤回回傳既有）
     def add_retraction_once(

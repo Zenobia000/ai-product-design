@@ -26,6 +26,9 @@ from .evidence import (
 )
 from .kickoff import KICKOFF_SETUP_FIELDS, KickoffSetup, missing_kickoff_fields
 from .ops import (
+    AuditEntry,
+    AuditKind,
+    AuditRecord,
     CallOutcome,
     Fallback,
     ModelCallRecord,
@@ -63,6 +66,9 @@ __all__ = [
     "RequirementItem",
     "ReviewStatus",
     "AnalysisMode",
+    "AuditEntry",
+    "AuditKind",
+    "AuditRecord",
     "ApprovalStatus",
     "CallOutcome",
     "Comparison",

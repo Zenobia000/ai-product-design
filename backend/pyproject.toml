@@ -90,6 +90,8 @@ forbidden_modules = [
   "insightdock.core.requirements",
   "insightdock.core.projects",
   "insightdock.core.exports",
+  "insightdock.core.audit",
+  "insightdock.core.retraction",
   "insightdock.core.model_gateway",
   "insightdock.core.container",
   "insightdock.core.api",

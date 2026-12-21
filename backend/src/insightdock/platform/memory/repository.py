@@ -6,6 +6,7 @@ import threading
 from collections.abc import Callable
 
 from insightdock.core.contracts import (
+    AuditRecord,
     Envelope,
     ExportRecord,
     ModelCallRecord,
@@ -28,6 +29,7 @@ class InMemoryRepository:
         self._calls: list[ModelCallRecord] = []
         self._exports: dict[str, tuple[str, ExportRecord]] = {}  # scope -> (hash, record)
         self._retractions: dict[tuple[str, str], RetractionRecord] = {}
+        self._audit: list[AuditRecord] = []
 
     # 成員
     def add_member(self, member: ProjectMember) -> None:
@@ -149,6 +151,14 @@ class InMemoryRepository:
 
     def list_exports(self, project_id: str) -> list[ExportRecord]:
         return [r for _, r in self._exports.values() if r.project_id == project_id]
+
+    # 被拒絕請求的紀錄
+    def add_audit(self, record: AuditRecord) -> None:
+        with self._lock:
+            self._audit.append(record)
+
+    def list_audit(self, project_id: str) -> list[AuditRecord]:
+        return [r for r in self._audit if r.project_id == project_id]
 
     # 撤回紀錄
     def add_retraction_once(

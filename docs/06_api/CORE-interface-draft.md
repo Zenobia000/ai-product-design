@@ -259,23 +259,23 @@ NFR-CORE-01 的測試帳號至少：同專案兩個成員、他案成員。「�
 
 ### 3.11 `withdraw_evidence` — 撤回證據
 
-- **對應**：FR-CORE-15 ｜ CORE-4
-- **輸入**：`evidence_id`、撤回原因（欄位待確認）。
-- **輸出**：一筆新增的撤回狀態版本；受影響的結論清單（引用該證據者）。
-- **規則（依 ADR-004 Demo 範圍 D2，仍為提議）**：
-  - 原證據紀錄維持不可變，**另寫一筆**狀態版本；不新增可變狀態欄位。
-  - 引用該證據的結論以新增狀態版本標 `pending_review`（FR-CORE-15(a)）。
-  - 操作紀錄含操作者與時間（FR-CORE-15(c)）。
-- **不做（demo）**：保存期限、撤回後已核可方案的處理（Q-005，ADR-004 Demo 範圍）。
-- **權限**：專案成員（demo 不分角色）；進真案後哪些角色可撤回待確認。
+- **對應**：FR-CORE-15 ｜ CORE-4（`POST /api/v1/projects/{pid}/retractions`，body `{evidence_ref, reason?}`；`GET …/retractions` 列出）
+- **輸入**：`evidence_ref`（使用者看到的那一版）、`reason`（選填）。操作者由介面層解出。
+- **做的事（全走 core 內部的 `system_version`，不對模組開放）**：
+  1. 證據寫一個 `retracted=true` 的新版本（原版不動；`evidence_ref` 不是最新版 → `stale_version`）。
+  2. 專案內所有**引用這個證據的結論**（各物件最新版：問題、判定、決策、方案、交付等，沿 `refs()` 找）各寫一個 `review_flag=pending_review` 的新版本。內容固定的種類（Decision、Round）也能寫這種「狀態版本」，內容不變（ADR-004 D2）。
+  3. 寫一筆 `RetractionRecord`（`evidence_ref`、`affected_refs`＝被標待複核的新版本、`actor_id`、`at`、`reason`）；同一個證據物件只會有一筆（資料庫 PK），再撤回回 200（`reused=true`）。
+  - **可重入**：做到一半被中斷，再撤回一次會補完剩下的。
+- **匯出阻擋**：`request_export` 檢查匯出對象沿引用鏈（取各物件最新版，最深 6 層）走到的物件，只要有已撤回的證據或 `review_flag=pending_review` 的物件 → 寫 `denied`（`reason=export_blocked_pending_review`）並回 409 `export_blocked_pending_review`，`param` 列出受影響的引用；**沒牽涉到的匯出不被誤擋**（FR-CORE-15 (d)）。同鍵同內容重送回原紀錄，不重新檢查。
+- **權限**：專案成員（demo 不分角色）；他案 404。「誰可以撤回」「保存期限」「已交付文件怎麼更新」屬撤回政策，demo 不做（B5，Q-005）。
+- **複核完成（把 pending_review 清掉）**：demo 不做，沒有對應的操作。
 
-### 3.12 `list_audit_records` — 查操作與決策紀錄
+### 3.12 `list_audit_records` — 查操作紀錄
 
-- **對應**：FR-CORE-06、NFR-CORE-05 ｜ CORE-2、CORE-4
-- **輸入**：`project_id`、可選篩選（對象物件、操作者、時間區間）。
-- **輸出**：紀錄清單，每筆含操作者、時間、對象版本、結果。
-- **權限**：本專案成員。
-- **規則**：服務重啟後，已確認儲存的紀錄可查回（NFR-CORE-05）。未完成 run 的恢復或標示中斷：機制待確認（ADR-002 checkpoint 位置未定）。
+- **對應**：FR-CORE-06、NFR-CORE-05、M1 ｜ CORE-2、CORE-4（`GET /api/v1/projects/{pid}/audit-records?actor=&kind=&limit=`）
+- **輸出**：`{items:[AuditEntry]}`（新到舊），每列 `at`、`actor_id`、`kind`（`rejected_request`／`decision`／`export`／`retraction`）、`outcome`、`target_ref`（對象與版本）、`code`、`detail`。決策、匯出、撤回讀各自既有的紀錄；被拒絕的請求讀專用的 `audit_log`。
+- **被拒絕的請求一律寫入**（4xx 的領域錯誤與請求格式錯誤）：只存 操作者、時間、操作（路由模板）、錯誤碼、出錯的欄位名，**不存請求內容與錯誤訊息**（NFR-CORE-03）。範圍：專案存在才寫；沒有 `project_id` 的路徑（如 `/runs/{id}`）暫不寫；匯出路徑不重複寫（`ExportRecord` 已記）；401（沒身分）不寫。非成員的被拒嘗試也寫在該專案底下，成員可查，回應仍同「不存在」。
+- **權限**：專案成員；他案 404。
 
 ### 3.13 專案、原型版本、輪次（CORE 正式範圍）
 
@@ -433,6 +433,15 @@ error:
 | 預算閘 | `ModelGateway(budget=BudgetPolicy(...))`；run → `BLOCKED_BUDGET` | §3.9 |
 | 閘道注入測試 | `tests/unit/test_core3.py`；匯出紀錄餵 `evals/checks/CORE-check_model_calls.py`（不加 `--demo-single-route`） | AI-CORE-01、02 與 docs/ai/CORE-ai-output-spec.md §5 |
 
+**CORE-4 實作（T64）**：
+| 項目 | 實作 | 備註 |
+| :--- | :--- | :--- |
+| 撤回 | `core/retraction.py`；`POST/GET /api/v1/projects/{pid}/retractions` | §3.11；`retractions` 表（PK project_id＋evidence_id） |
+| 匯出阻擋 | `core/exports.py::_blocked_by` | 錯誤碼 `export_blocked_pending_review`（409） |
+| 操作紀錄 | `core/audit.py`；`GET …/audit-records`；`audit_log` 表 | §3.12；`install_error_handlers(app, core.audit)` 才會寫 |
+| 系統寫入路徑 | `system_version` 現在也能對 Decision、Round 寫狀態版本 | 仍只能改系統欄位與 `review_flag`；輪次唯一約束改為只管 v1（migration 0002） |
+| NFR 量測 | `tests/nfr/`；結果記在 [CORE-nfr-measurements.md](./CORE-nfr-measurements.md) | SRS §6.1 G4 的量測紀錄 |
+
 **T52 其他實作**：
 | 項目 | 實作 | 備註 |
 | :--- | :--- | :--- |
@@ -441,7 +450,7 @@ error:
 | 系統寫入路徑 | `ObjectService.system_version(project_id, id, expected_prev_version, **changes)` | 只能改該模型的 `system_fields` 與 `review_flag`，不經成員檢查、只新增版本、帶預期前版；`created_by=module:core`。**只給 core 內部（CORE-4 撤回）用，modules 不得呼叫**（測試掃 modules 原始碼擋下） |
 | 模型客戶端 | `platform/llm/litellm_client.py`；`model.client: fake｜litellm` | 連不上、逾時、服務不可用 → `LocalModelUnavailable`；其他錯誤 → 一般失敗，不誤報成「地端不可用」。外部路由未設定。真的打 Ollama 測過（`qwen3-vl:8b-instruct`，首次約 9 秒） |
 
-**未實作（CORE-4）**：`withdraw_evidence`、稽核紀錄的非決策部分（撤回操作紀錄等）、`system_version`（撤回用的內部寫入路徑）。
+**CORE-4 後仍未做**：撤回政策（保存期限、誰可撤回、已交付文件如何更新）與「複核完成」操作（B5，Q-005）；沒有 `project_id` 的路徑（如 `/runs/{id}`）的被拒紀錄。
 
 ## 7. 發現的來源問題（回報 PM，未修改）
 

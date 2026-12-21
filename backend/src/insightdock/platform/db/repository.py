@@ -21,6 +21,7 @@ from psycopg_pool import ConnectionPool
 
 from insightdock.core.contracts import (
     OBJECT_KINDS,
+    AuditRecord,
     Envelope,
     ExportRecord,
     ModelCallRecord,
@@ -227,6 +228,21 @@ class PostgresRepository:
             ).fetchall()
         return [ExportRecord.model_validate(r[0]) for r in rows]
 
+    # ---- 被拒絕請求的紀錄 ----
+    def add_audit(self, record: AuditRecord) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "INSERT INTO audit_log (project_id, at, data) VALUES (%s,%s,%s)",
+                (record.project_id, record.at, Jsonb(record.model_dump(mode="json"))),
+            )
+
+    def list_audit(self, project_id: str) -> list[AuditRecord]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT data FROM audit_log WHERE project_id=%s ORDER BY seq", (project_id,)
+            ).fetchall()
+        return [AuditRecord.model_validate(r[0]) for r in rows]
+
     # ---- 撤回紀錄 ----
     def add_retraction_once(
         self, project_id: str, evidence_id: str, build: Callable[[], RetractionRecord]
@@ -284,7 +300,7 @@ class PostgresRepository:
         """清空全部資料表（只給測試用；正式環境不會呼叫）。"""
         with self._conn() as conn:
             conn.execute(
-                "TRUNCATE members, objects, creations, runs, model_calls, exports, retractions, jobs "
+                "TRUNCATE members, objects, creations, runs, model_calls, exports, retractions, audit_log, jobs "
                 "RESTART IDENTITY"
             )
 
