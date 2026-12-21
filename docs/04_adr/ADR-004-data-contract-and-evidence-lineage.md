@@ -360,7 +360,8 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `doc_type` | 主管摘要／決策報告／需求草稿 | enum{exec_summary, decision_report, requirements} | 是 | FR-DLVR-01~03 |
 | `source_decision_ref` | 依據的採用決策 | ref<Decision> | 是 | FR-DLVR-01 |
-| `body` | 內容（Markdown） | text | 是 | FR-DLVR-04、05 |
+| `origin` | 來源：AI 草擬／人工撰寫。第一版決定後跨版本沿用，PM 編輯不會把它變成「人工」；畫面「AI 草稿」標示由它與 `review_status` 共同決定 | enum Origin{human, ai_draft} | 是 | FR-DLVR-04（AI科學家 T17）；不從 `created_by` 推導 |
+| `body` | 內容（Markdown）。引用標記 `[ev:<證據ID>@<版本>]` 是內容的一部分，隨版本保存 | text | 是 | FR-DLVR-04、05 |
 | `review_status` | 未審核／已審核 | enum{unreviewed, reviewed} | 是（預設 unreviewed） | FR-DLVR-04 |
 | `requirements[]` | 需求項目（僅 requirements 類） | list<RequirementItem> | 條件：requirements 類至少一項 | FR-DLVR-03 |
 
@@ -373,6 +374,8 @@
 | `evidence_ids` | 證據 | list<ref<Evidence>> | 條件：標為正式時必填 | FR-CORE-04 (a) |
 | `decision_ref` | 核可決策 | ref<Decision> | 條件：標為正式時必填 | FR-CORE-04 (a) |
 | `is_formal` | 是否為正式需求（缺上兩項不可為 true） | bool | 是 | FR-CORE-04 |
+
+**匯出規則（FR-DLVR-05）**：匯出 Markdown 是對 `body` 的確定性轉換——每個 `[ev:…]` 轉成註腳，註腳列出證據 ID、版本與來源；同一版本重匯出結果逐字相同。「匯出內容與該版本一致」即以此轉換為準驗收。不刪除引用，避免對外交付失去回查依據（BR-03）。
 
 **ExportRecord（匯出紀錄）**——非版本化，只新增
 
@@ -406,6 +409,7 @@
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
 | `call_id`、`run_id`、`project_id` | 呼叫 ID 與歸屬 | id | 是 | AI-CORE-01、FR-CORE-13 |
+| `called_at` | 呼叫開始時間；同一 run 內依此排序判斷「地端失敗後是否改走外部」，不靠紀錄排列順序 | ts | 是 | FR-CORE-12、AI-CORE-01（AI科學家 T17） |
 | `sensitivity` | 請求的資料標籤 | enum | 是 | FR-CORE-11 |
 | `route` | 路徑：地端／外部 | enum{onprem, external} | 是 | FR-CORE-11、13；demo「地端」＝本機小模型（**假設**） |
 | `tokens`、`latency_ms`、`cost` | 用量、耗時、成本 | int、int、number | 是 | FR-CORE-13 |
