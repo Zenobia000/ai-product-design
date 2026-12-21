@@ -72,6 +72,7 @@ del{background:var(--err-bg);color:var(--err-text)} ins{background:var(--ok-bg);
   <label>目前身分 <select id="who"><option value="研究員 A">研究員 A</option><option value="PM 小林">PM 小林</option></select></label>
   <label><input type="checkbox" id="cloudFail"> 下次雲端 AI 呼叫模擬失敗</label>
   <label><input type="checkbox" id="directionPushed"> 假設已有概念書（N6 v1）</label>
+  <label>N8 方向決策 <select id="n8dir"><option value="none">未推進</option><option value="pushed">已推進</option><option value="noev">證據不足（0 筆真人證據）</option><option value="fail">未推進＋送出失敗（整筆回滾）</option><option value="race">未推進＋別人剛做了決定</option></select></label>
   <button id="resetBtn" type="button">重設假資料</button>
 </section>
 <header><span class="brand">InsightDock</span><span class="muted">專案：社區長者共餐預約（0→1）・<span id="whoLabel"></span></span></header>
@@ -142,7 +143,7 @@ const PANEL={
   N7:{say:'我建議提案 B（字級較大，適合長者家屬）。選哪一個由你決定。',act:{label:'選提案 B 並產出原型',key:'proposal',
       basis:['提案 B 內文 18px，文字對比 7.1：1（符合 AA）','完成主流程 3 步'],
       unverified:['還沒有真人看過任何提案','「長者家屬偏好大字」是 AI 推測'],done:'已記錄：選提案 B，產出原型'}},
-  N8:{say:'9 個畫面裡 7 個點得動。送去測試要開新的 1→100 專案。',act:null},
+  N8:{say:'9 個畫面裡 7 個點得動。送去測試要開新的 1→100 專案；方向還沒推進時會先請你確認方向。',act:{label:'送去測試',key:'sendTest',special:true}},
 };
 function panel(){
   const p=PANEL[cur];
@@ -302,7 +303,8 @@ N8:()=>`<h1>可互動原型</h1><p>用提案 ${esc(state.proposal||'B')}・9 個
  <section class="card" style="flex:1;min-width:200px" aria-labelledby="hot"><h2 id="hot">本頁可點處</h2><ul><li>「預約」→ 預約完成</li><li>「換據點」→ 查名額</li></ul></section></div>
  <h2 id="coverage">功能覆蓋</h2><table><thead><tr><th scope="col">MVP 功能</th><th scope="col">對應畫面</th><th scope="col">狀態</th></tr></thead>
  <tbody><tr><td>查當日名額</td><td>查名額</td><td>✓ 點得動</td></tr><tr><td>家屬代為預約</td><td>預約</td><td>✓ 點得動</td></tr><tr><td>臨時取消</td><td>我的預約</td><td>△ 只有畫面</td></tr></tbody></table>
- <div class="actions"><a href="onpr-hndf.html">送去測試（開新的 1→100 專案）</a></div>`,
+ <div class="actions"><button class="primary" id="sendTest">送去測試（開新的 1→100 專案）</button></div>
+ ${state.sent?`<p role="status">${esc(state.sent)}　<a href="onpr-hndf.html">前往交接</a></p>`:''}`,
 };
 
 /* ---------- 第二層對話框 ---------- */
@@ -342,7 +344,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.pain){state.painOpen=+t.dataset.pain;render();$('#painD').setAttribute('tabindex','-1');$('#painD').focus();return}
   if(t.dataset.prop){state.proposal=t.dataset.prop;render();document.querySelector(`[data-prop="${t.dataset.prop}"]`).focus();announce('已選提案 '+t.dataset.prop);return}
   const a=t.dataset.act;
-  if(a==='panelDecide')confirmDecision(PANEL[cur].act);
+  if(a==='panelDecide'){if(PANEL[cur].act.special)sendTest();else confirmDecision(PANEL[cur].act);}
   if(a==='adoptPains'||a==='genLink'||a==='adoptResearch'){
     if(a==='adoptPains'&&!state.pains.some(p=>p.pick)){announce('請至少選 1 個痛點。');document.querySelector('[data-pick]').focus();return}
     confirmDecision(PANEL[cur].act)}
@@ -368,6 +370,32 @@ $('#resetBtn').onclick=()=>{seed();go(cur)};
 const h=location.hash.slice(1);go(SCREENS.some(s=>s[0]===h)?h:'N0');
 
 document.addEventListener('click',e=>{if(e.target.id!=='critOk')return;window.critOk=true;render();const b=document.querySelector('[data-go=N2]');b&&b.focus();announce('已記錄：判定條件由 '+who()+' 確認')});
+
+// N8 送去測試 → 未推進時跳方向決策確認框（dirc-reds D1 共用元件）
+function sendTest(){
+  const m=$('#n8dir').value;
+  if(m==='pushed'){state.sent=`已交接送測（${who()}，${now()}）；方向決策先前已推進`;render();announce(state.sent);$('#sendTest').focus();return}
+  const noev=m==='noev';
+  const w=dialog(`<h2 id="dlgTitle">送去測試前，先決定方向：推進？</h2>
+   <p>方向決策還沒做。確認後會同時記錄「推進」並交接送測。規則同方向決策頁：至少 1 筆可用真人證據＋理由。</p>
+   <h3 style="font-size:1rem">證據摘要</h3><ul>
+    <li>支持：${noev?'0 筆真人證據；○ 公開貼文 12 則（不算真人證據）':'● 專家問卷回覆・真人證據 3 份、● 真人訪談 2 筆'}</li>
+    <li>反對：${noev?'0 筆':'● 真人訪談 1 筆（家屬不想多裝 App）'}</li>
+    <li>未知：◇ AI 推測 2 則（未驗證）</li></ul>
+   ${noev?`<p id="noevMsg" class="banner warn" role="alert">不能送出：推進至少要 1 筆可用真人證據，公開貼文與 AI 推測不算。</p><p><a href="dirc-reds.html">前往方向決策頁</a></p>`
+     :`<label for="dirWhy"><strong>理由（必填）</strong></label><textarea id="dirWhy" aria-describedby="dirWhyHint" style="width:100%"></textarea><p id="dirWhyHint" class="muted">空白時不能送出。</p>`}
+   <p><strong>記錄者：你（${esc(who())}）</strong></p>`,
+   {okLabel:'確認推進並送測',onOk:()=>{state.sent=`已記錄「推進」並交接送測（${who()}，${now()}）`;render();announce(state.sent);$('#app h1').focus()}});
+  const ok=w.querySelector('#dlgOk');
+  if(noev){ok.remove();return}
+  ok.disabled=true;w.querySelector('#dirWhy').addEventListener('input',e=>ok.disabled=!e.target.value.trim());
+  ok.onclick=()=>{ok.disabled=true;ok.textContent='記錄中…';setTimeout(()=>{
+    const mode=$('#n8dir').value;w.querySelector('#dlgErr')?.remove();
+    if(mode==='fail'){ok.disabled=false;ok.textContent='重試';ok.insertAdjacentHTML('beforebegin','');w.querySelector('.actions').insertAdjacentHTML('beforebegin','<p id="dlgErr" class="banner err" role="alert">沒有送出成功：推進和送測都沒有記錄（整筆取消）。你的理由仍在，請重試。</p>');$('#n8dir').value='none';return}
+    if(mode==='race'){w.querySelector('.actions').insertAdjacentHTML('beforebegin','<p id="dlgErr" class="banner warn" role="alert">別人剛做了決定：方向已由 PM 小林記錄為「推進」。請重新整理，之後就會直接送測。</p>');ok.textContent='重新整理';ok.disabled=false;ok.onclick=()=>{$('#n8dir').value='pushed';w.remove();render();$('#sendTest').focus();announce('已重新整理：方向已推進，可以直接送測')};return}
+    w.remove();state.sent=`已記錄「推進」並交接送測（${who()}，${now()}）`;render();announce(state.sent);$('#app h1').focus()},300)};
+}
+document.addEventListener('click',e=>{if(e.target.id==='sendTest')sendTest()});
 </script>
 </body>
 </html>
