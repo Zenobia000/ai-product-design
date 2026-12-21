@@ -1,5 +1,5 @@
 {
-  "_note": "去識別化種子資料（虛構）。不含真實受測者、客戶或網域；demo 單一路由假設，見 docs/ai/PREC-ai-output-spec.md §5。 欄位名依 ADR-004 附錄 A（分支 docs/adr-004-data-contract，ce49899）。sensitivity 值的拼法待附錄 A 定 enum 值。",
+  "_note": "去識別化種子資料（虛構）。不含真實受測者、客戶或網域；demo 單一路由假設，見 docs/ai/PREC-ai-output-spec.md §5。 欄位名依 ADR-004 附錄 A（分支 docs/adr-004-data-contract，17b1dc3）。",
   "schema_version": "0.1-draft",
   "project_id": "proj-demo-001",
   "run_id": "run-demo-001",
@@ -55,5 +55,5 @@
     "id": "plan-demo",
     "version": 2
   },
-  "sensitivity": "external_ok"
+  "sensitivity": "exportable"
 }

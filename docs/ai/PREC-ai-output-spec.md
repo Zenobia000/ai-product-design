@@ -1,6 +1,6 @@
 # PREC AI 輸出規格與種子資料檢查（demo）
 
-> **版本:** v0.2 | **更新:** 2026-12-21 | **狀態:** 草稿（任務 T04；v0.2 依 ADR-004 附錄 A 改欄位名）
+> **版本:** v0.2 | **更新:** 2026-12-21 | **狀態:** 草稿（任務 T04；v0.3 依 ADR-004 附錄 A `17b1dc3` 對齊）
 >
 > **語域**：L2/L3 橋接。給工程開發2 實作、給 PM 與架構師審閱。
 >
@@ -24,7 +24,7 @@ PREC 的 AI 會產出「候選問題」。demo 最大的 AI 風險是**證據回
 
 ## 2. 輸出結構（schema）
 
-欄位名稱以 [ADR-004 附錄 A](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)（分支 `docs/adr-004-data-contract`，commit `ce49899`，草案）為權威：PREC 的候選問題就是附錄 A 的 **Issue**，用量記在 **ModelCallRecord**。架構師已於 2026-12-21 對齊。
+欄位名稱以 [ADR-004 附錄 A](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)（分支 `docs/adr-004-data-contract`，commit `17b1dc3`，草案）為權威：PREC 的候選問題就是附錄 A 的 **Issue**，用量記在 **ModelCallRecord**。架構師已於 2026-12-21 對齊。
 
 ### 2.1 預檢輸入（Worker 提供給模型與檢查器）
 
@@ -34,7 +34,7 @@ PREC 的 AI 會產出「候選問題」。demo 最大的 AI 風險是**證據回
 | `prototype_version_ref` | ref（`{id, version}`） | 預檢所選的固定原型版本 |
 | `test_plan_ref` | ref | 測試計畫版本 |
 | `authorized_scope` | list<text> | 授權範圍（單位待確認，ADR-007） |
-| `sensitivity` | enum | 資料標籤；種子寫 `external_ok`，**enum 值的拼法待附錄 A 定** |
+| `sensitivity` | enum{exportable, sensitive, unknown} | 資料標籤，預設 `unknown`；demo 種子為 `exportable` |
 | `trace[]` | object[] | 操作紀錄：`step_id`、`location`、`action`、`result`（`ok`／`blocked_out_of_scope`／`timeout`／`error`）、`note`。trace 本身的物件定義不在本檔範圍 |
 
 ### 2.2 模型輸出
@@ -50,7 +50,7 @@ PREC 的 AI 會產出「候選問題」。demo 最大的 AI 風險是**證據回
 
 | 欄位 | 型別 | 必填 | 規則 |
 | --- | --- | --- | --- |
-| `origin` | enum | 是 | 固定 `ai_observation`；畫面的「AI 觀察」由此推導，不另存 |
+| `origin` | enum Origin | 是 | 固定 `ai_observation`；畫面的「AI 觀察」由此推導，不另存 |
 | `title` | text | 是 | 一句話描述可能的問題 |
 | `location` | text | 是 | 發生位置，非空 |
 | `steps` | list<text> | 是 | 重現步驟（文字），非空 |
@@ -59,7 +59,6 @@ PREC 的 AI 會產出「候選問題」。demo 最大的 AI 風險是**證據回
 | `run_id` | id | 是 | 等於本次預檢 |
 | `evidence_ids` | list<ref<Evidence>> | — | **預檢階段必須為空**；只指真人證據，TRIA 判定時才連上 |
 | `verdict` | enum | 是 | 預檢產出時為 `none` |
-| `hypothesis` | text | 否 | 給真人測試的待驗假設。**不在附錄 A，屬本檔提案**，見 §7 |
 
 **ModelCallRecord（每次模型呼叫）**：`call_id`、`run_id`、`project_id`、`sensitivity`、`route`（`onprem`／`external`）、`tokens`、`latency_ms`、`cost`、`outcome`（`ok`／`error`／`blocked_budget`）。demo 單一路由的假設記在這裡，不寫在 Issue（§5）。
 
@@ -162,10 +161,10 @@ Windows 主控台若出現亂碼，先設 `PYTHONIOENCODING=utf-8`。
 
 | # | 事項 | 影響 | 找誰 |
 | --- | --- | --- | --- |
-| 1 | ~~欄位名稱與 ADR-004 對齊~~：**已完成**（架構師，ce49899）。附錄 A 仍是草案，改名時需同步本檔、種子與檢查器 | — | 架構師 |
+| 1 | ~~欄位名稱與 ADR-004 對齊~~：**已完成**（架構師，ce49899→17b1dc3）。附錄 A 仍是草案，改名時需同步本檔、種子與檢查器 | — | 架構師 |
 | 2 | PREC 的 AI 軌跡與真人證據已用 `trace_step_ids`／`evidence_ids` 分開；SRS 文字是否補正，PM 之後統一排 | — | PM |
 | 3 | 降級候選「不預設勾選」是本檔提案，使用者決定中 | 需要的話補進 SRS | PM→使用者 |
-| 4 | `sensitivity` 的 enum 值拼法（種子暫用 `external_ok`）待附錄 A 定義 | 只影響種子資料 | 架構師 |
-| 5 | `hypothesis`（待驗假設）不在附錄 A Issue 欄位中 | 要保留需請架構師加進附錄 A；不加就刪除 | 架構師 |
+| 4 | ~~`sensitivity` 值~~：**已定** exportable／sensitive／unknown，種子已改 | — | — |
+| 5 | ~~`hypothesis`~~：架構師不收（無 FR 依據），**已刪除** | — | — |
 | 6 | 截圖的存放位置與檢查方式待確認（ADR-005／007） | A5 目前只檢查 `step_id`，沒有檢查截圖 | 架構師 |
 | 7 | AI-PREC-01／02 的正式門檻（Q-002）、路由與成本（Q-004、Q-005） | production 門檻仍為空 | PM→使用者 |
