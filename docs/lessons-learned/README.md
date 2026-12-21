@@ -37,7 +37,7 @@
 | [test-02](./test-02-test-database-url-missing-dbname.md) | pytest 幾乎全 skipped，沒有 failed | `TEST_DATABASE_URL` 沒帶資料庫名，整批 PG 測試被跳過 | 2026-12-21 |
 | [env-01](./env-01-stage-py-written-to-main-repo.md) | 新檔出現在主 repo 根目錄，worktree 裡沒有 | `cd` 失敗後用相對路徑寫檔，工作目錄每次被重置 | 2026-12-21 |
 | [env-02](./env-02-console-cp950-encoding.md) | 印中文或讀 `alembic.ini` 報編碼錯誤 | Windows 預設 cp950；用 `PYTHONIOENCODING=utf-8`／`python -X utf8` | 2026-12-21 |
-| [integration-01](./integration-01-push-without-exit-code-check.md) | 推送後才發現 vitest 失敗 | 推送前沒有逐項依結束碼擋下（不穩定測試被當雜訊） | 2026-12-21 |
+| [integration-01](./integration-01-push-without-exit-code-check.md) | vitest 顯示 Failed Tests 2，推送仍繼續 | 指令鏈把 vitest 輸出接給 grep，結束碼被吞掉；測試本身是 T41 起的不穩定測試（第 5 次整合 8aebf22） | 2026-12-21 |
 | [ai-01](./ai-01-thinking-model-empty-output.md) | PREC／DLVR 回傳空白，token 數剛好 4096 | qwen3-vl:8b 是 Thinking 版，思考 token 吃光上下文且關不掉 | 2026-12-21 |
 | [ai-02](./ai-02-array-infinite-repeat.md) | DLVR 的 JSON 在第 457 行斷掉，`evidence_ids` 一直重複 `ev-12` | 陣列 schema 只限制值、沒限制數量（缺 `maxItems`） | 2026-12-21 |
 | [ai-03](./ai-03-retracted-evidence-leak.md) | 草稿引用了已撤回的 `ev-15` | 提示詞的問題清單沒過濾撤回的證據 ID，模型照抄 | 2026-12-21 |
