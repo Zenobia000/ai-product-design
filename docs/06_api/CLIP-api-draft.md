@@ -100,7 +100,7 @@
 
 - 回應：`202 {run_id, status:"RUNNING", queue:"local_gpu", phase:"queued"|"executing", reused}`；任務層冪等（`project_id`＋`media_transcribe`＋`media_ref@版本`）。
 - 完成：產生 `Transcript`（`raw`）v1；`DONE`。demo：展示機現場跑地端語音辨識；失敗或延遲過高時切預錄逐字稿備援（切換條件待 AI科學家 T105d，畫面標「錄製備援」）；**不宣稱品質或延遲達標**。
-- 失敗：`ERROR`＋`error_code`；畫面文字「資料還在原地，沒有外送」；`available_actions`：`retry`（從失敗節點續跑）、`manual`（手動匯入逐字稿，見 3.3）。外部呼叫為 0。
+- 失敗：`ERROR`＋`error_code`；畫面文字「資料還在原地，沒有外送」；`available_actions`：`retry`（從失敗節點續跑）、`manual`（手動匯入逐字稿，見 3.3）。外部呼叫為 0。**硬條件（使用者 2026-12-21）：斷網可轉錄、對外連線 0**；字錯率與延遲先只記錄，不設門檻。**硬條件（使用者 2026-12-21）：斷網可轉錄、對外連線 0**；字錯率與延遲先只記錄（`ModelCallRecord` 的耗時，不設門檻）。
 - 多場次一起轉：`PARTIAL`，`failures[]` 逐場列（CORE-3 §3.3）。
 
 ### 3.3 逐字稿讀取與手動匯入

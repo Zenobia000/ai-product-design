@@ -20,7 +20,7 @@
 | R2 | 報告的判定、卡住人數、排序、漏斗、熱點由程式在**讀取時**算，不存、不由人或 AI 改 | FR-RPRT-01；ADR-004 D6 |
 | R3 | **判定的事前標準＝該輪開測時固定的計畫版本**（`Round.test_plan_ref`）；開測後改計畫不影響已固定的輪次 | CMPR A3；FR-RPRT-02 |
 | R4 | 判定三態沿用 CMPR 命名：`met`／`not_met`／`undeterminable`；無法判定的原因 `result_reasons[]`：`insufficient_sample`（有效樣本不足）、`no_threshold`（未設門檻）。**用整數比較**（完成數×10 > 有效嘗試數×7），不用浮點數 | 沿用 CMPR；門檻假設見 §7 D2 |
-| R5 | 達標門檻：完成率嚴格大於 70%（剛好 70% 不算）、每輪至少 5 位有效樣本（**PM 假設**）。**Q-002 只決了複測**；初測沿用為假設 | SRS §1.2、§6.2 #3 |
+| R5 | 達標門檻（**已決，使用者 2026-12-21**）：初測門檻＝複測門檻，完成率嚴格大於 70%（剛好 70% 不算）、每輪至少 5 位有效樣本（5 位為 **PM 假設**）；**不加結構化欄位**，沿用 Q-002 的規則 | 已決 |
 | R6 | `TestSession` 只能由人建立（`created_by`＝人），模組呼叫拒絕；AI 人設與內測**不能**登錄為場次、不計入有效嘗試 | FR-RPRT-15；FR-SYNT-05 |
 | R7 | 「卡住」只計**研究員確認**者；系統可提「候選」但不計入卡住人數；候選規則不訂數字 | SRS 名詞；§6.2 #7 |
 | R8 | 發現＝TRIA 判定為「支持」的問題；其他列 `pending_issues` | 畫面規格 Q1 |
@@ -89,7 +89,7 @@
 {
   "round_ref": {id, version},
   "threshold": {"test_plan_ref": {id, version}, "defined_by": "user_id", "defined_at": "ts",
-                 "rule": "rate_gt_0.70", "min_valid_samples": 5, "defined": true},
+                 "rule": "rate_gt_0.70", "min_valid_samples": 5, "defined": true   // defined=false 只在該輪沒有固定的計畫版本時},
   "result": "met" | "not_met" | "undeterminable",
   "result_reasons": ["insufficient_sample" | "no_threshold" ...],
   "counts": {"valid_attempts": m, "completed": k},          // 附人數，不只百分比
@@ -109,7 +109,7 @@
 }
 ```
 
-- **判定規則**（R4、R5）：`valid_attempts < 5` → `undeterminable`＋`insufficient_sample`；門檻未定 → `undeterminable`＋`no_threshold`；否則 `completed×10 > valid_attempts×7` 為 `met`，其餘 `not_met`。`valid_attempts` 與 `completed` 取自該輪 `TestSession`（只含真人）。
+- **判定規則**（R4、R5）：`valid_attempts < 5` → `undeterminable`＋`insufficient_sample`；該輪沒有固定的計畫版本（事前標準缺漏）→ `undeterminable`＋`no_threshold`；否則 `completed×10 > valid_attempts×7` 為 `met`，其餘 `not_met`。`valid_attempts` 與 `completed` 取自該輪 `TestSession`（只含真人）。
 - `NOT_READY`：該輪沒有任何已判定的問題 → 回 `200` 與 `state=NOT_READY`（不是錯誤）。
 - 他案或不存在的輪次：`404 not_found`。
 - `findings[].clips[].playable=false` 時 `reason` 為 `session_unmasked`（來自 CLIP 查詢）；其餘照常（FR-RPRT-08）。
@@ -184,7 +184,7 @@
 | # | 項目 | 狀態 |
 | --- | --- | --- |
 | D1 | `TestSession`、`ReportNarrative`、新 TaskType `report_narrative`：A.12 沒有；`TestSession` 同時是 CMPR 擴充（F14）的資料來源 | 缺口，待架構師 T101 |
-| D2 | **初測門檻**：Q-002 只決複測；`TestPlan.success_criteria` 是文字欄，沒有結構化門檻可比對。本檔以 `rule="rate_gt_0.70"` 為**假設**，並以「計畫是否有 `success_criteria` 內容」判斷 `defined`；是否在測試計畫加結構化欄位屬 PLAN／T100 | 待確認／缺口 |
+| D2 | 初測門檻已決（使用者 2026-12-21）：沿用 Q-002 規則，不加結構化欄位；`no_threshold` 只表示事前標準缺漏 | 已決 |
 | D3 | 場次行為紀錄的來源（原型受測連結 `AccessLink` `prototype_session`、研究員手動登錄或種子匯入）；demo 暫以種子與手動，不宣稱自動蒐集 | 待確認 |
 | D4 | 原型畫面與可點處缺漏（人工提供原型）；熱點圖與漏斗的前置條件 | 缺口（同 SYNT D2） |
 | D5 | 「卡住」候選規則（重複點擊、停留）無來源，不訂數字 | 待確認 |

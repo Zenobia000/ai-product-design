@@ -175,9 +175,9 @@ TRIA-1 不建立 AI 觀察問題（那是 PREC），只更新 `evidence_ids`，�
 * **對應**：FR-TRIA-05（狀態顯示）、FR-TRIA-10（分開標示）；feature 03「對候選問題做判定」（Then 問題的狀態顯示…）。
 * **CORE 操作**：清單＝[§3.14 `list_by_project`](./CORE-interface-draft.md)；單筆＝[§3.4 `get_object`](./CORE-interface-draft.md)。
 * **權限**：專案成員即可（A1）。
-* **成功回應**：`200`。每個問題含：`id`、`version`（最新）、`title`、`origin`（來源標示）、`round_ref`（`origin=human` 時）、`verdict`、`human_evidence_count`（連結的 `kind=human_observation` 證據數）、`latest_judgment`（最新一筆判定，有判定時；判定人與時間是其 `created_by`、`created_at`）。
+* **成功回應**：`200`。每個問題含：`id`、`version`（最新）、`title`、`origin`（來源標示）、`round_ref`（`origin=human` 時）、`verdict`、`human_evidence_count`（連結的可用真人證據數：`kind` ∈ {`human_observation`, `survey_response`}，ADR-004 A.12 第 19.1 點）、`latest_judgment`（最新一筆判定，有判定時；判定人與時間是其 `created_by`、`created_at`）。
 * **`verdict` 是讀取時推得**：取該問題最新一筆 Judgment 的 `verdict`，沒有則為 `none`（A4 之外的 ADR-004 A.4 規則，架構師 D4）。判定不產生新的 Issue 版本。
-* **計數規則**：`human_evidence_count` 只算 `evidence_ids` 內 `kind=human_observation` 的筆數；AI 軌跡（`trace_step_ids`）不計入（FR-TRIA-10）。
+* **計數規則**：`human_evidence_count` 只算 `evidence_ids` 內通過「可用證據」共用函式者（`kind` ∈ {`human_observation`, `survey_response`}、`usable=true`、未撤回；使用者 2026-12-21 修訂）的筆數；`public_post` 與 AI 觀察不計；AI 軌跡（`trace_step_ids`）不計入（FR-TRIA-10）。
 * **狀態**：問題層的 `PENDING`／`JUDGED`／`INSUFFICIENT` 由推得的 `verdict` 對應（`none`／`supported` 或 `refuted`／`insufficient`）；`BLOCKED` 不是持久化狀態，是判定請求被拒的回應（§3.5）。
 
 ### 3.5 對候選問題下判定
@@ -244,7 +244,7 @@ ONPR 的「人工研判」與「研究員採用地端分析結果」最後都是
   * 登錄人＝**研究員本人**（`created_by`＝操作者，不是 `module:onpr`）；`kind`、`usable`（走 `computed=`）一樣由系統決定，ONPR 傳不進。
   * 其餘檢查與 §3.1 相同：四項血緣欄位缺一回 422、參照須屬本專案。
 * **防止重複採用**：建立層判重鍵＝（**來源證據版本**、段落號、研究員）。同一研究員對同一來源版本的同一段重複採用（來源有新版則是新的一筆），不論 `Idempotency-Key` 是否相同，回既有那筆（`200`，不新增）；不同研究員各自一筆。
-* **對 TRIA 其他部分的影響**：Issue、Judgment 仍只收 `human_observation` 且 `usable=true`，AI 觀察（`usable=false`）進不去；§3.2 清單的 `kind` 篩選與回應已含 `analysis_mode`、`analysis_source`，ONPR 的 AI 結果會出現在 `kind=ai_observation` 的清單，標「AI 觀察・待研究員判讀」。
+* **對 TRIA 其他部分的影響**：Issue、Judgment 只收通過「可用證據」共用函式者（`kind` ∈ {`human_observation`, `survey_response`}、`usable=true`、未撤回，A.12 第 19.1 點，1→100 也適用），AI 觀察（`usable=false`）與 `public_post` 進不去；§3.2 清單的 `kind` 篩選與回應已含 `analysis_mode`、`analysis_source`，ONPR 的 AI 結果會出現在 `kind=ai_observation` 的清單，標「AI 觀察・待研究員判讀」。
 
 ## 4. 與 SRS 的對照（驗收追溯）
 
