@@ -25,12 +25,13 @@
 | G3 | 上下文：只取本專案、發問者讀得到、與目前階段相關的物件最新版；**最多 20 個物件、每個摘要最多 60 字、修改目標的單一欄位最多 1,500 字**；超過依「與目前階段相關」排序後截斷，並在回覆的 `notices` 註記「上下文已截斷」 | 暫定（AI科學家 T62 實測建議，ADR-010 §2.1 待確認；數字放設定檔） |
 | G4 | 引用只能是**這次放進上下文的物件**（`context_refs` 的子集）；其他由伺服端剔除並標示 | 已決（ADR-010 §2.1） |
 | G5 | `next_actions` 的 `action_id` 只能來自規則清單；`label`、`route` 由規則帶出，模型改不了 | 已決（ADR-010 §2.4） |
-| G6 | **AI 唯一的寫入是產生建議**：GuideMessage（只新增）與 EditProposal（只有 v1）。套用由人按、由擁有模組寫新版本，`created_by` 是按下套用的人 | 已決（ADR-010 §2.3、U3） |
+| G6 | **AI 唯一的寫入是產生建議**：GuideMessage（只新增，使用者可整串刪除，§2.6）與 EditProposal（只有 v1）。套用由人按、由擁有模組寫新版本，`created_by` 是按下套用的人 | 已決（ADR-010 §2.3、U3） |
 | G7 | 可修改的物件只有三種草稿：KickoffSetup、TestPlan、`review_status=unreviewed` 的 Deliverable；**本輪實作 KickoffSetup 與 TestPlan**，Deliverable 等 DLVR-1 完成後接（PM 2026-12-21） | 已決（U2）；範圍依 PM |
 | G8 | 拒絕分兩層：能力層（結構上寫不進判定、核可、決策、匯出）＋意圖層（地端模型分類，**失敗一律不放行**）。任何一層錯，都不會寫入決策 | 已決（ADR-010 §2.8） |
 | G9 | 建立 GuideMessage 與（隱含的）EditProposal 屬「建立 v1」，**一律要 `Idempotency-Key`**；沒帶回 `422 validation_failed` | 已決（PM M3，CORE §3.0） |
 | G10 | 同步等完整回覆，不串流；模型逾時 60 秒 | 已決（U4）；秒數暫定 |
 | G11 | 「放棄」建議**不呼叫後端**：建議是固定的紀錄，放棄只是畫面收合（SRS §2.2「不寫入」）。代價：重新整理後，沒套用也沒過期的建議會再出現為 `pending`。要不要為「放棄」另寫紀錄，待確認（§7 #3） | 暫定 |
+| G13 | 對話串屬於專案，同專案成員都讀得到；**只有擁有者能刪除自己的串**（§2.6）。刪除不影響已套用的研究物件與其 `source_proposal_ref` | 已決（使用者 2026-12-21）；細節待 ADR-010 |
 | G12 | 重試＝再送一次同一句話（新的 `Idempotency-Key`）。失敗的 AI 回覆也存成 GuideMessage（帶 `status` 與 `error`），所以重新整理後看得到「當時失敗了」 | 暫定 |
 
 ---
@@ -189,6 +190,38 @@
 
 * **套用不需要模型**：地端不可用或預算已達時照樣可以套用（套用只是把已經產生的建議寫成版本）。SRS §3.3 寫「套用停用」，兩者擇一待確認（§7 #4）。
 
+### 2.6 對話串：列出與刪除（使用者 2026-12-21 決定：對話紀錄可由使用者刪除）
+
+> 刪除的細節以架構師正在改的 ADR-010 為準；ADR-010 還沒定案處標「**待 ADR-010**」。
+
+**`GET /guide/threads`** — 列出本專案的對話串（同專案成員都看得到，G13）。回應 200 `{"items": [{"thread_id", "owner_id", "message_count", "last_at", "deletable"}]}`；`deletable` ＝呼叫者就是該串的擁有者。`owner_id` ＝該串第一則使用者訊息的 `created_by`（預設串 `thread_default_{user_id}` 的擁有者就是那位使用者）。
+
+**`DELETE /guide/threads/{thread_id}`** — 刪除一個對話串。
+
+* **權限**：只能刪**自己的**對話串（`owner_id` 等於呼叫者）。他人的串回 `403 permission_denied`（對話串同專案成員都讀得到，所以不回 404；這是 demo 唯一用到 `permission_denied` 的地方，依擁有權而非角色）。非成員、串不存在或已被刪光回 `404 not_found`。`module:*` 不得刪除。
+* **請求**：無 body、不需 `Idempotency-Key`（刪除天然冪等：重送時串已不存在回 404，前端視為已刪除）。
+* **回應 200**：`{"thread_id", "deleted_messages": 12, "deleted_pending_proposals": 1, "kept_applied_proposals": 2, "deleted_at"}`。三個數字讓畫面能說清楚「刪了什麼、留了什麼」。
+* **刪什麼**：該串所有 GuideMessage（使用者與 assistant）的內容，**硬刪**（不留墓碑文字；是否改軟刪待 ADR-010）。刪除後 `GET /guide/messages?thread_id=…` 回空、之後的上下文不再含這些訊息。同一個 `thread_id`（例如預設串）之後再送訊息會開始一個**新的**串。
+* **不刪什麼**：`ModelCallRecord`（只有 ID、路由、用量，**不含內容**，稽核與外送次數要留）；一筆稽核紀錄（誰、何時、刪了哪個串、各項筆數；**不含內容**，沿用 `AuditRecord` 的只存名稱不存內容原則，種類待 ADR-010）；已套用而寫進研究物件的新版本。
+* **對 EditProposal 與 `source_proposal_ref` 的影響**（待 ADR-010，以下是本草案的建議）：
+  1. **尚未套用（`pending`）的建議**：隨串一起刪除。刪除後 `GET /guide/proposals/{id}` 與 `POST …/apply` 回 404；這是「未確認的建議不會存檔」（FR-GUIDE-12）的延伸，刪串等於放棄這些建議。
+  2. **已套用（`applied`）的建議**：**保留**，不隨串刪除。理由：套用寫出的 TestPlan／KickoffSetup 新版本帶 `source_proposal_ref`（系統欄位，寫入即固定），血緣要能回查「哪些欄位從什麼改成什麼」（FR-CORE-04）；刪掉它會讓一個不可變物件的引用懸空。被保留的 EditProposal 只含 `edits`（欄位、前後值、理由、引用），**不含**使用者原句與對話。
+  3. 保留的建議其 `instruction_ref`（指向使用者那句話的訊息）會指向已刪的訊息：`GET /guide/proposals/{id}` 回 `instruction_deleted: true`，`instruction_ref` 仍回 ID 但不能解析內容；`GuideMessage` 與 EditProposal 的 `proposal_ref`／`instruction_ref` 因此是**允許懸空**的引用（建議在 A.10 註明）。
+  4. `source_proposal_ref` **永遠不被清除或改寫**（做不到：研究物件版本不可變，也不該為了刪對話去動它）。
+  5. 若要連已套用的建議也刪除，代價是研究物件的 `source_proposal_ref` 懸空、血緣斷裂；本草案不採，是否採交 ADR-010。
+* **失敗**：
+
+| 情境 | 狀態碼 | `code` | 備註 |
+| --- | --- | --- | --- |
+| 缺 `X-Demo-User` | 401 | `authentication_failed` | |
+| 非專案成員，或專案不存在 | 404 | `not_found` | 與不存在不可區分 |
+| 串不存在（含已被刪光） | 404 | `not_found` | 重送刪除的結果；前端視為成功 |
+| 刪別人的串 | 403 | `permission_denied` | 不產生任何變更；被拒請求進稽核紀錄（不含內容） |
+| `module:*` 身分 | 403 | `permission_denied` | |
+
+* **刪除與進行中的回覆**：同步呼叫沒有「進行中」可刪；若刪除與同一串的新訊息同時送出，以先到者為準，後到的新訊息開新串（不處理競態，demo）。
+* **BDD／測試（預計）**：feature 12 目前**沒有**刪除對話的 Scenario（SRS 缺口，交 SA 補）。測試覆蓋：只能刪自己的串；刪後 `GET /messages` 為空；pending 建議刪除後 404；applied 建議保留且目標物件版本與 `source_proposal_ref` 不變；`ModelCallRecord` 筆數不變；稽核紀錄不含內容。
+
 ---
 
 ## 3. 物件形狀
@@ -200,7 +233,7 @@
 * `citations[]`／`context_refs[]` 回應時帶 `{id, version, kind, label}`（`kind`、`label` 由伺服端依物件補，方便前端畫 chip；**儲存的只有 `{id, version}`**）。引用 AI 觀察（Issue 的 `origin=ai_observation`）時 `label` 前綴「AI 觀察・不是證據」（FR-GUIDE-09）。
 * `next_actions[]`＝`{action_id, label, route, reason, citations, target}`；`label`、`route`、`target` 由規則帶出（`target` 見 §2.1，選填）。
 * `dropped[]`＝`{kind: citation|action|field|decision_key, detail, reason}`，**只列名稱與原因，不含被剔除的內容**。
-* GuideMessage 只新增：沒有修改、刪除的端點。
+* GuideMessage 只新增、不可修改；**使用者可刪除自己的整個對話串**（§2.6，使用者 2026-12-21 決定），沒有單則刪除與修改的端點。
 
 ### 3.2 `EditProposalOut`
 
@@ -256,6 +289,7 @@
 | `stale_version` | 409 | 目標已被改過 |
 | `version_conflict` | 409 | 同鍵不同內容 |
 | `invalid_state` | 409 | 目標已不可修改 |
+| `permission_denied` | 403 | 刪除他人的對話串（§2.6；demo 唯一用法，依擁有權） |
 | `guide_target_not_editable` | 422 | **新增**：目標不是三種可修改的草稿（§2.3，SRS 寫法待確認） |
 
 AI 回覆本身的失敗（`UNAVAILABLE` 等）不是 HTTP 錯誤，見 §4。
@@ -283,7 +317,7 @@ AI 回覆本身的失敗（`UNAVAILABLE` 等）不是 HTTP 錯誤，見 §4。
 | 3 | 「放棄」建議要不要寫一筆紀錄（G11）；現行：不寫，重新整理後建議會再出現 | PM、UIUX |
 | 4 | 地端不可用時「套用」要不要停用（SRS §3.3 寫停用；本檔因為套用不需要模型，不停用） | PM |
 | 5 | 對話串可見範圍（同專案成員共用 vs 每人一串）；預設串名 `thread_default_{user_id}` 是每人一串，但他人讀得到 | PM、資料負責人 |
-| 6 | GuideMessage 保存期限、刪除、含機敏內容的保存規則（Q-005） | PM |
+| 6 | GuideMessage **刪除已決**（§2.6，使用者 2026-12-21）；仍待：保存期限、含機敏內容的保存規則（Q-005）；硬刪或軟刪、稽核紀錄種類、被保留建議的懸空引用寫法（**待 ADR-010**） | PM、架構師 |
 | 7 | 上下文上限與逾時數字（G3、G10）補進 ADR-010 | 架構師 |
 | 8 | 1→100 階段名稱統一（SRS §6.2 #7，架構師 T67） | 架構師 |
 | 9 | **N1～N5 的判斷（UIUX T75 §7.1）**：N1、N2、N4、N5 照提議收下；調整三處。(a) N1／N2 的 `target` 由規則挑、不由模型給，對象不唯一時取最早建立者（UIUX 若要「列出全部待辦」要另開清單，不是 `target` 的事）；(b) N2 的 `redirect_target` 不是從使用者那句話推，因為意圖層分類只回 `redirect_route`，讓模型指物件會多一個可被誘導的輸出；(c) N3 的 11 個 `kind` 照收，但 `judgment` 不在其中（判定不是 AI 管家會引用的物件，引用它沒有決策區可落點），另加 `evidence_kind` 供 chip 樣式 | UIUX、PM |
