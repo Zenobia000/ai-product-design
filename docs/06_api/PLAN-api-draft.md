@@ -29,6 +29,8 @@
 | A9 | 跨專案讀取回 `not_found`，與「不存在」回應相同（CORE §4.1、§6 #8） | 暫定，與 CORE 一致 |
 | A10 | 建立層冪等：請求標頭 `Idempotency-Key`（ADR-004 規則 6、CORE §3.0）；改既有物件須帶 `expected_prev_version` | 引用 CORE（ADR-004 仍為提議中） |
 
+**型別化模型（OpenAPI）**：請求 `TestPlanInput`（七欄全部可選填、`extra=forbid`，多給 `completeness`、`id`、`version` 等系統欄位會回 422），回應 `PlanOut`（計畫本體加 `missing_fields`）、`PlanSummary`、`PlanList`。前端用 openapi-typescript 產生型別。新建回 201，重複送出命中回 200（兩個狀態碼都有宣告）。請求格式錯（型別、多餘欄位）在進 service 前就擋下，回統一錯誤格式，`param` 是欄位名；非成員看不到要查庫的檢查結果（例如原型版本存在與否），只回 404。
+
 ---
 
 ## 2. TestPlan 資料形狀

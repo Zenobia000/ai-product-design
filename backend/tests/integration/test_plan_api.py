@@ -256,9 +256,41 @@ def test_get_unknown_plan_and_unknown_version_are_404(client, two_projects, prot
     assert client.get(url(pid, f"/{created['id']}?version=1"), headers=h("alice")).status_code == 200
 
 
-def test_non_member_cannot_probe_validation(client, two_projects):
-    """非成員送壞資料，看到的是「找不到專案」，不是欄位驗證結果。"""
+def test_non_member_cannot_probe_service_level_checks(client, two_projects):
+    """非成員看不到「原型版本存在與否」這類要查庫的檢查結果，只看到「找不到專案」。"""
     r = client.post(
-        url(two_projects["甲"]), headers=h("carol", "k1"), json={"core_tasks": "壞資料", "x": 1}
+        url(two_projects["甲"]), headers=h("carol", "k1"),
+        json={"prototype_version_ref": {"id": "prototype_version_zzz", "version": 1}},
     )
     assert r.status_code == 404 and r.json()["error"]["code"] == "not_found"
+
+
+def test_request_shape_errors_are_the_same_for_everyone_and_use_the_unified_format(
+    client, two_projects
+):
+    """請求格式錯（型別、多餘欄位）在進入 service 前就擋下，不涉及專案資料，成員與否一樣。"""
+    for user in ("alice", "carol"):
+        r = client.post(
+            url(two_projects["甲"]), headers=h(user, "k1"),
+            json={"core_tasks": "壞資料", "x": 1},
+        )
+        assert r.status_code == 422
+        assert r.json()["error"]["code"] == "validation_failed"
+        assert r.json()["error"]["param"] == ["core_tasks", "x"]
+
+
+def test_openapi_declares_typed_request_and_response_models(client):
+    spec = client.get("/openapi.json").json()
+    schemas = spec["components"]["schemas"]
+    assert set(schemas["TestPlanInput"]["properties"]) == {
+        "target_segment", "research_question", "prototype_version_ref", "core_tasks",
+        "sample_criteria", "success_criteria", "retest_threshold",
+    }
+    path = spec["paths"]["/api/v1/projects/{project_id}/test-plans"]["post"]
+    assert path["requestBody"]["content"]["application/json"]["schema"]["$ref"].endswith(
+        "/TestPlanInput"
+    )
+    assert path["responses"]["201"]["content"]["application/json"]["schema"]["$ref"].endswith(
+        "/PlanOut"
+    )
+    assert "missing_fields" in schemas["PlanOut"]["properties"]

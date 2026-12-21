@@ -284,7 +284,8 @@ def test_judging_updates_status_and_keeps_reason(client, world, index, verdict):
     r = judge(client, world, issue, verdict, reason="P1、P2 皆提到", evidence=[ev])
     assert r.status_code == 201
     j = r.json()
-    assert j["judged_by"] == "alice" and j["judged_at"]  # 判定人與時間（FR-TRIA-07）
+    # 判定人與時間就是 created_by／created_at（ADR-004 A.4），回應不另列 judged_*
+    assert j["created_by"] == "alice" and j["created_at"] and "judged_by" not in j  # FR-TRIA-07
     view = issue_view(client, world, issue, user="bob")
     assert view["verdict"] == verdict
     assert view["latest_judgment"]["reason"] == "P1、P2 皆提到"
@@ -405,3 +406,25 @@ def test_issue_list_separates_human_evidence_count_from_ai_trace(client, world):
 def test_non_issue_id_is_not_found_through_issue_endpoints(client, world):
     r = client.get(f"{base(world['pid'])}/issues/{world['round'].id}", headers=h("alice"))
     assert r.status_code == 404
+
+
+def test_openapi_declares_typed_models_for_tria(client):
+    spec = client.get("/openapi.json").json()
+    schemas = spec["components"]["schemas"]
+    assert {"EvidenceInput", "EvidenceLink", "JudgmentInput", "IssueOut", "Judgment"} <= set(schemas)
+    assert "verdict" in schemas["IssueOut"]["properties"]  # 讀取時推算的欄位有型別
+    assert "verdict" not in schemas["Issue"]["properties"]  # 儲存的 Issue 沒有 verdict
+    judge_op = spec["paths"]["/api/v1/projects/{project_id}/issues/{issue_id}/judgments"]["post"]
+    assert judge_op["requestBody"]["content"]["application/json"]["schema"]["$ref"].endswith(
+        "/JudgmentInput"
+    )
+    assert "201" in judge_op["responses"] and "200" in judge_op["responses"]
+
+
+def test_missing_link_fields_use_the_unified_error_format(client, world):
+    r = client.post(
+        f"{base(world['pid'])}/issues/{world['issues'][0].id}/evidence-links",
+        headers=h("alice"), json={},
+    )
+    assert r.status_code == 422
+    assert r.json()["error"]["param"] == ["evidence_ref", "expected_prev_version"]
