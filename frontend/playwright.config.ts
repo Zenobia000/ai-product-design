@@ -21,6 +21,11 @@ export default defineConfig({
     locale: "zh-TW",
     trace: "retain-on-failure",
   },
+  // 所有 spec 共用同一個記憶體後端：AI 引導的測試會在專案丙新增證據，排在主旅程之後跑
+  projects: [
+    { name: "journeys", testIgnore: /guide\.spec\.ts/ },
+    { name: "guide", testMatch: /guide\.spec\.ts/, dependencies: ["journeys"] },
+  ],
   webServer: [
     {
       command: `${python} -m uvicorn insightdock.main:app --port ${API_PORT}`,

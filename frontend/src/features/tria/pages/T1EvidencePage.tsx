@@ -1,9 +1,9 @@
 /** T1 證據判定總覽（tria-prec-screens-spec §4 T1；FR-TRIA-05、10，整輪狀態為 TRIA-2 外觀）。 */
 import { useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { useAnnounce } from "../../../app/AppShell";
+import { useAnnounce } from "../../../shared/announce";
 import { HumanEvidenceCard } from "../../../shared/components/Evidence";
-import { LoadingRows, NoAccess, QueryError } from "../../../shared/components/Feedback";
+import { isNoAccess, LoadingRows, NoAccess, QueryError } from "../../../shared/components/Feedback";
 import { COPY } from "../../../shared/copy";
 import { formatTime } from "../../../shared/time";
 import { useProjectName } from "../../../shared/useProjectName";
@@ -20,7 +20,7 @@ export function T1EvidencePage() {
   const [flash, setFlash] = useState<string | null>((useLocation().state as { flash?: string } | null)?.flash ?? null);
   const { announce } = useAnnounce();
 
-  if (missing) {
+  if (missing || isNoAccess(issues.error, evidence.error)) {
     return (
       <>
         <h1>{C.title("")}</h1>

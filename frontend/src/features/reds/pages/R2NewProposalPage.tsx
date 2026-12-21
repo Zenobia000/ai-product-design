@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError } from "../../../api/errors";
 import { useAccount } from "../../../app/AccountProvider";
-import { useAnnounce } from "../../../app/AppShell";
+import { useAnnounce } from "../../../shared/announce";
 import { HumanEvidenceCard } from "../../../shared/components/Evidence";
 import { LoadingRows, NoAccess } from "../../../shared/components/Feedback";
 import { COPY } from "../../../shared/copy";

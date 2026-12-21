@@ -3,7 +3,8 @@
  *  每個畫面跑 axe（WCAG 2.1 A／AA），違規必須為 0。
  *  用 1→100 種子專案「專案丙・訂閱流程改版」（依名稱找，id 每次不同）。種子已有一份計畫，本測試再建一份。 */
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 async function expectNoAxeViolations(page: Page, label: string) {
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();

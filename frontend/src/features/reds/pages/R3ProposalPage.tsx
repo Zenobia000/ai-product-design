@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { ApiError } from "../../../api/errors";
 import { useAccount } from "../../../app/AccountProvider";
-import { useAnnounce } from "../../../app/AppShell";
+import { useAnnounce } from "../../../shared/announce";
 import { HumanEvidenceCard } from "../../../shared/components/Evidence";
 import { LoadingRows, NoAccess, QueryError } from "../../../shared/components/Feedback";
 import { COPY } from "../../../shared/copy";
@@ -154,7 +154,7 @@ export function R3ProposalPage() {
               {p.status === "approved" && <p style={{ marginBottom: 0 }}>{C.notImproved}</p>}
             </div>
           ) : (
-            <section className="decision" aria-labelledby="decide-label">
+            <section className="decision" id="approve-area" tabIndex={-1} aria-labelledby="decide-label">
               <h2 id="decide-label" className="decision-label">
                 {C.waiting}
               </h2>

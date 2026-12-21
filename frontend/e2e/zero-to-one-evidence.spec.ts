@@ -1,7 +1,8 @@
 /** 0→1 專案（專案甲）的證據判定：證據判定是兩條路徑共用的畫面（12 號文件 §2.1）。
  *  驗：專案導覽只出現 0→1 有的項目、登錄對話框可用鍵盤開關且焦點歸還、axe 無違規。 */
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 async function expectNoAxeViolations(page: Page, label: string) {
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();

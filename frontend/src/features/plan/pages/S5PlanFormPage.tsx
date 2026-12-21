@@ -7,7 +7,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../../../api/errors";
 import { PLAN_FIELDS, type PlanField } from "../../../api/manual";
-import { useAnnounce } from "../../../app/AppShell";
+import { useAnnounce } from "../../../shared/announce";
 import { NoAccess } from "../../../shared/components/Feedback";
 import { useIdempotencyKey } from "../../../shared/useIdempotencyKey";
 import { useProject } from "../../project/queries";

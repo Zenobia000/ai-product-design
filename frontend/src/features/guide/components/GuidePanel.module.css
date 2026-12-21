@@ -1,0 +1,50 @@
+/* .pen 競品超越版 Steward Panel：寬 380、padding 20、gap 16、左側分隔線 */
+.panel {
+  flex: 0 0 380px; align-self: stretch; background: var(--bg-surface); border-left: 1px solid var(--border-default);
+  padding: var(--space-5); display: flex; flex-direction: column; gap: 14px;
+  position: sticky; top: 0; max-height: calc(100vh - 92px);
+}
+.head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.title { margin: 0; font-size: 17px; font-weight: 800; }
+.title:focus { outline: none; box-shadow: none; }
+.sub { margin: 2px 0 0; color: var(--text-muted); font-size: var(--fs-sm); }
+.log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); padding-right: 4px; min-height: 120px; }
+.user { align-self: flex-end; max-width: 85%; background: var(--bg-muted); border-radius: 18px 18px 6px 18px; padding: 10px 14px; }
+.ai { margin: 0; }
+.sys { font-size: var(--fs-sm); font-weight: 600; color: var(--success); }
+.sysErr { font-size: var(--fs-sm); font-weight: 600; color: var(--error); }
+.linkBtn { border: 0; background: none; padding: 0; min-height: 0; color: var(--text-brand); text-decoration: underline; font-weight: 700; }
+.cites { display: inline; }
+.cite {
+  display: inline-flex; align-items: center; min-height: 0; padding: 2px 8px; margin: 0 2px; border-radius: var(--radius-pill);
+  font-size: var(--fs-xs); font-weight: 700; vertical-align: baseline;
+}
+.citeHuman { background: var(--evidence-human); color: #fff; border: 1px solid var(--evidence-human); }
+.citeAi { background: var(--bg-surface); color: var(--text-brand); border: 1px dashed var(--ai-line); }
+.citeObj { background: var(--bg-well); color: var(--text-secondary); border: 1px solid var(--bg-well); border-radius: 8px; }
+.noCite { font-size: var(--fs-sm); color: var(--text-muted); }
+.refuse { border: 1px solid var(--border-strong); border-radius: 20px; padding: 14px 16px; }
+.refuse h3, .proposal h3 { margin: 4px 0 6px; font-size: var(--fs-md); font-weight: 800; }
+.refuse p { margin: 0 0 8px; }
+.proposal { border: 2px dashed var(--ai-line); border-radius: 20px; padding: 14px 16px; }
+.diff { display: grid; gap: 6px; margin: var(--space-2) 0; }
+.old, .new { border-radius: var(--radius-sm); padding: 8px 10px; background: var(--bg-well); }
+.old b, .new b { display: inline-block; font-size: var(--fs-xs); margin-right: 6px; }
+.old b { color: var(--error); }
+.new b { color: var(--success); }
+.oldText { text-decoration: line-through; }
+.newText { text-decoration: underline; text-decoration-thickness: 2px; }
+.reason { margin: 0 0 6px; font-size: var(--fs-sm); }
+.composer { display: flex; flex-direction: column; gap: 6px; }
+.inputLabel { font-weight: 700; }
+.box { display: flex; gap: var(--space-2); align-items: flex-end; }
+.box textarea { min-height: 52px; border-radius: var(--radius-md); }
+.box button { flex: none; white-space: nowrap; }
+/* 窄螢幕：面板改為覆蓋在主內容右側（非模態） */
+@media (max-width: 1100px) {
+  .panel { position: fixed; right: 0; top: 92px; bottom: 0; width: min(380px, 100vw); max-height: none; z-index: 5; box-shadow: -8px 0 24px rgba(24, 23, 28, 0.12); }
+}
+.dropped { margin-top: 6px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--warning-bg); color: var(--warning); font-size: var(--fs-sm); }
+.dropped ul { margin: 4px 0 0; padding-left: 18px; }
+.modes { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.modes label { font-size: var(--fs-sm); }

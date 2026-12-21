@@ -86,3 +86,119 @@ export interface DemoAccount {
   user_id: string;
   projects: string[];
 }
+
+// ── AI 管家（guide）：依 docs/06_api/GUIDE-api-draft.md（工程開發1，feat/guide-backend 1b04b03）。
+// 後端尚未合入整合版；全部 TODO(gen)，合入後重產型別、刪掉這一段。
+
+/** 頁面詞（後端回的 route）。前端在 features/guide/routes.ts 對到實際網址。 */
+export type GuidePage =
+  | "plan" | "precheck" | "evidence" | "redesign" | "compare" | "adoption" | "deliverables" | "direction" | "kickoff" | "handoff";
+
+export type StageStatus = "done" | "current" | "upcoming";
+export interface GuideStage {
+  key: string;
+  label: string;
+  status: StageStatus;
+  route: GuidePage;
+  /** 這個階段的畫面本輪有沒有做；false 時前端標「尚未開放」 */
+  available: boolean;
+}
+export interface NextAction {
+  action_id: string;
+  label: string;
+  route: GuidePage;
+  detail?: string | null;
+  reason?: string | null;
+  citations?: Citation[];
+}
+export type GuideAiStatus = "available" | "unavailable" | "budget_exhausted";
+/** GET /api/v1/projects/{pid}/guide/stage（不用模型，地端掛了也照常回） */
+export interface GuideStageOut {
+  path: ProjectPath;
+  stages: GuideStage[];
+  current_stage: string | null;
+  summary: string;
+  waiting_for: { who: string; what: string } | null;
+  next_actions: NextAction[];
+  ai: { status: GuideAiStatus; reason: string | null; checked_at: string | null };
+}
+
+/** 引用：回應時帶 kind、label（儲存的只有 id、version）。AI 觀察的 label 前綴「AI 觀察・不是證據」。 */
+export interface Citation {
+  id: string;
+  version: number;
+  kind: string;
+  label: string;
+}
+
+export type AssistantStatus = "DONE" | "PARTIAL" | "REFUSED" | "UNAVAILABLE" | "BLOCKED_BUDGET" | "ERROR";
+export interface DroppedItem {
+  kind: "citation" | "action" | "field" | "decision_key";
+  detail: string;
+  reason: string;
+}
+export interface GuideMessage {
+  message_id: string;
+  project_id: string;
+  thread_id: string;
+  role: "user" | "assistant";
+  mode?: "guide" | "revise" | null;
+  status?: AssistantStatus | null;
+  content: string;
+  citations?: Citation[];
+  next_actions?: NextAction[];
+  refusal?: boolean;
+  redirect_route?: GuidePage | null;
+  proposal_ref?: Ref | null;
+  dropped?: DroppedItem[];
+  notices?: string[];
+  error?: string | null;
+  created_by: string;
+  created_at: string;
+}
+export interface GuideMessageList {
+  thread_id: string;
+  items: GuideMessage[];
+}
+/** POST /guide/messages（必帶 Idempotency-Key）。mode 由前端依畫面決定（草案 §7 #1） */
+export interface SendMessageIn {
+  thread_id?: string | null;
+  message: string;
+  mode: "guide" | "revise";
+  target_ref?: Ref | null;
+  page?: GuidePage | null;
+}
+export interface SendMessageOut {
+  user_message: GuideMessage;
+  assistant_message: GuideMessage;
+  proposal?: EditProposalOut | null;
+}
+
+export interface EditItem {
+  field: string;
+  field_label: string;
+  before: unknown;
+  after: unknown;
+  reason?: string | null;
+  citations?: Citation[];
+}
+export type EditProposalStatus = "pending" | "applied" | "stale";
+export interface EditProposalOut {
+  id: string;
+  version: number;
+  origin: "ai_draft";
+  target_ref: Ref;
+  target_label: string;
+  instruction_ref: Ref;
+  edits: EditItem[];
+  status: EditProposalStatus;
+  applied: { ref: Ref; confirmed_by: string; confirmed_at: string } | null;
+  created_by: string;
+  created_at: string;
+}
+/** POST …/guide/proposals/{id}/apply（不帶冪等鍵；靠 expected_prev_version） */
+export interface ApplyOut {
+  proposal: EditProposalOut;
+  target: { ref: Ref; created_by: string; created_at: string };
+  reused: boolean;
+}

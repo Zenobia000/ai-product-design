@@ -2,7 +2,8 @@
  *  判定值照種子與 demo 腳本：找不到入口＝支持、文案誤解＝反駁、流程過長＝證據不足。
  *  有資料的 T1、T3、R1、R2、R3 都跑 axe（WCAG 2.1 A／AA），違規必須為 0。 */
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 const PROJECT = "專案丙・訂閱流程改版";
 

@@ -92,3 +92,6 @@ details > summary { cursor: pointer; font-weight: 700; color: var(--text-seconda
 }
 .decision-label { display: block; margin: 0 0 var(--space-2); font-size: var(--fs-sm); font-weight: 800; color: var(--text-brand); }
 .decision .actions { margin-top: var(--space-3); }
+
+/* AI 建議、某人確認（ADR-010 U3）：虛線框＋◇ 文字，與 AI 草擬一致 */
+.tag.ai-edited { background: var(--bg-surface); color: var(--text-brand); border: 1px dashed var(--ai-line); }

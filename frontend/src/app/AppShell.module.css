@@ -10,3 +10,6 @@
 .demoBar { font-size: var(--fs-xs); background: var(--bg-muted); padding: 6px var(--space-6); color: var(--text-secondary); margin: 0; font-weight: 600; }
 .body { display: flex; align-items: flex-start; min-height: calc(100vh - 92px); }
 .main { flex: 1; min-width: 0; }
+.spacer { flex: 1; }
+.toggle { flex: none; white-space: nowrap; }
+.header { flex-wrap: nowrap; }

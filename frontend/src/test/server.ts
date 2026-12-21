@@ -29,6 +29,12 @@ export const db = {
   judgments: [] as Json[],
   proposals: new Map<string, Json>(),
   linkConflictNext: 0, // 下一次連結回 409 的次數（模擬別人推進了版本）
+  guide: {
+    availability: "available" as "available" | "unavailable" | "budget_exceeded",
+    hang: false, // true：送出訊息後不回應（測逾時與停止）
+    messages: [] as Json[],
+    proposals: new Map<string, Json>(),
+  },
 };
 
 /** 專案甲的 TRIA／REDS 種子：計畫、原型 v3、第 1 輪、三個 AI 候選問題（對齊 backend/seed 與 demo 腳本）。 */
@@ -90,6 +96,7 @@ export function resetDb() {
   db.judgments = [];
   db.proposals = new Map();
   db.linkConflictNext = 0;
+  db.guide = { availability: "available", hang: false, messages: [], proposals: new Map() };
 }
 
 function envelope(id: string, projectId: string, by: string, rest: Json): Json {
@@ -366,5 +373,141 @@ export const triaRedsHandlers = [
   }),
 ];
 
-export const server = setupServer(...handlers, ...triaRedsHandlers);
+// ── AI 管家（guide）模擬：docs/06_api/GUIDE-api-draft.md；回覆是腳本，不呼叫模型 ──────────────
+type Stg = [string, string, string, boolean];
+const STAGES: Record<string, Stg[]> = {
+  one_to_hundred: [
+    ["plan", "測試計畫", "plan", true], ["precheck", "AI 預檢", "precheck", false], ["triage", "證據判定", "evidence", true],
+    ["redesign", "改版方案", "redesign", true], ["compare", "複測對照", "compare", false], ["deliver", "交付", "deliverables", false],
+  ],
+  zero_to_one: [["kickoff", "研究設定", "kickoff", false], ["triage", "證據判定", "evidence", true], ["direction", "方向決策", "direction", false], ["handoff", "交接", "handoff", false]],
+};
+const AI_STATUS = { available: "available", unavailable: "unavailable", budget_exceeded: "budget_exhausted" } as const;
+function stageOut(pid: string): Json {
+  const path = (db.projects.get(pid)?.path as string) ?? "one_to_hundred";
+  const list = STAGES[path];
+  const ci = list.findIndex(([k]) => k === "triage");
+  const first = [...db.issues.values()].find((i) => i.project_id === pid);
+  return {
+    path,
+    stages: list.map(([key, label, route, available], i) => ({ key, label, route, available, status: i < ci ? "done" : i === ci ? "current" : "upcoming" })),
+    current_stage: "triage",
+    summary: "目前在「證據判定」：還有候選問題沒有判定。",
+    waiting_for: first ? { who: "研究員", what: "判定候選問題" } : null,
+    next_actions: first ? [{ action_id: "act-triage", label: "前往判定候選問題", route: "evidence", detail: `「${first.title}」待判定` }] : [],
+    ai: { status: AI_STATUS[db.guide.availability], reason: db.guide.availability === "available" ? null : "地端模型沒有回應", checked_at: null },
+  };
+}
+const humanCite = (pid: string): Json[] => {
+  const ev = [...db.evidence.values()].find((e) => e.project_id === pid);
+  return ev ? [{ id: ev.id, version: ev.version, kind: "evidence", label: "P1 證言" }] : [];
+};
+const aiCite = (pid: string): Json[] => {
+  const i = [...db.issues.values()].find((x) => x.project_id === pid);
+  return i ? [{ id: i.id, version: i.version, kind: "issue", label: `AI 觀察・不是證據「${i.title}」` }] : [];
+};
+let mseq = 0;
+function gmsg(pid: string, role: string, rest: Json): Json {
+  return {
+    message_id: `msg_${++mseq}`, project_id: pid, thread_id: "thread_default_alice", role, content: "", citations: [], next_actions: [],
+    refusal: false, redirect_route: null, proposal_ref: null, dropped: [], notices: [], error: null, status: role === "user" ? null : "DONE",
+    created_by: role === "user" ? "alice" : "module:guide", created_at: "2026-12-21T06:00:00Z", ...rest,
+  };
+}
+function editProposalOut(p: Json): Json {
+  const plan = db.plans.get((p.target_ref as Json).id as string);
+  const applied = plan && (plan.source_proposal_ref as Json | undefined)?.id === p.id;
+  const status = applied ? "applied" : plan && plan.version !== (p.target_ref as Json).version ? "stale" : "pending";
+  return {
+    ...p, status,
+    applied: applied ? { ref: { id: plan!.id, version: plan!.version }, confirmed_by: plan!.created_by, confirmed_at: "2026-12-21T06:01:00Z" } : null,
+  };
+}
+
+export const guideHandlers = [
+  http.get("*/api/v1/projects/:pid/guide/stage", ({ request, params }) => {
+    record(request, null);
+    if (!member(request, params.pid as string)) return err(404, "not_found", "找不到專案");
+    return HttpResponse.json(stageOut(params.pid as string));
+  }),
+  http.get("*/api/v1/projects/:pid/guide/messages", ({ request, params }) => {
+    record(request, null);
+    if (!member(request, params.pid as string)) return err(404, "not_found", "找不到專案");
+    return HttpResponse.json({ thread_id: "thread_default_alice", items: db.guide.messages.filter((m) => m.project_id === params.pid) });
+  }),
+  http.post("*/api/v1/projects/:pid/guide/messages", async ({ request, params }) => {
+    const body = (await request.json()) as { message: string; mode: string; target_ref?: Json | null; page?: string | null };
+    record(request, body);
+    const pid = params.pid as string;
+    if (!member(request, pid)) return err(404, "not_found", "找不到專案");
+    if (!request.headers.get("Idempotency-Key")) return err(422, "validation_failed", "缺少 Idempotency-Key", ["Idempotency-Key"]);
+    if (body.mode === "revise" && !body.target_ref) return err(422, "validation_failed", "revise 需要 target_ref", ["target_ref"]);
+    if (body.mode === "guide" && body.target_ref) return err(422, "validation_failed", "guide 不得帶 target_ref", ["target_ref"]);
+    if (db.guide.hang) await new Promise((resolve) => request.signal.addEventListener("abort", resolve));
+    const user = gmsg(pid, "user", { content: body.message });
+    let reply: Json;
+    let proposal: Json | null = null;
+    const text = body.message;
+    if (db.guide.availability !== "available") {
+      reply = gmsg(pid, "assistant", { mode: body.mode, status: db.guide.availability === "budget_exceeded" ? "BLOCKED_BUDGET" : "UNAVAILABLE", error: "地端模型沒有回應" });
+    } else if (/判定|核可|決定|推進|採用|幫我選/.test(text)) {
+      reply = gmsg(pid, "assistant", { mode: "guide", status: "REFUSED", refusal: true, content: "我可以幫你整理依據：", citations: [...humanCite(pid), ...aiCite(pid)], redirect_route: "evidence" });
+    } else if (body.mode === "revise") {
+      const ref = body.target_ref as Json;
+      const plan = db.plans.get(ref.id as string)!;
+      if (plan.version !== ref.version) return err(409, "stale_version", "內容已更新");
+      const id = `edit_proposal_${db.guide.proposals.size + 1}`;
+      const raw = {
+        id, version: 1, origin: "ai_draft", target_ref: { id: plan.id, version: plan.version }, target_label: "測試計畫",
+        instruction_ref: { id: user.message_id, version: 1 }, created_by: "module:guide", created_at: "2026-12-21T06:00:00Z",
+        edits: [{
+          field: "success_criteria", field_label: "成功條件", before: plan.success_criteria,
+          after: (text.split("改成")[1] ?? text).trim(), reason: "照你的指示改寫",
+          citations: [{ id: plan.id, version: plan.version, kind: "test_plan", label: `測試計畫 v${plan.version}` }],
+        }],
+      };
+      db.guide.proposals.set(id, raw);
+      proposal = editProposalOut(raw);
+      reply = gmsg(pid, "assistant", { mode: "revise", content: "我準備了一份修改建議，你確認後才會存檔。", proposal_ref: { id, version: 1 } });
+    } else if (/依據|證據|為什麼/.test(text)) {
+      reply = gmsg(pid, "assistant", {
+        mode: "guide", status: "PARTIAL", content: "P1 在方案頁花了一分鐘才看到年繳選項；AI 預檢也在同一頁標出這個位置，但那只是 AI 觀察。",
+        citations: [...humanCite(pid), ...aiCite(pid)],
+        dropped: [{ kind: "citation", detail: "ev_999", reason: "不在這次的上下文" }],
+      });
+    } else {
+      reply = gmsg(pid, "assistant", { mode: "guide", content: "目前在證據判定階段。下一步是到判定頁記錄你的判定。", next_actions: stageOut(pid).next_actions, citations: aiCite(pid) });
+    }
+    db.guide.messages.push(user, reply);
+    return HttpResponse.json({ user_message: user, assistant_message: reply, proposal }, { status: 201 });
+  }),
+  http.get("*/api/v1/projects/:pid/guide/proposals/:id", ({ request, params }) => {
+    record(request, null);
+    const p = db.guide.proposals.get(params.id as string);
+    return p ? HttpResponse.json(editProposalOut(p)) : err(404, "not_found", "找不到物件");
+  }),
+  http.post("*/api/v1/projects/:pid/guide/proposals/:id/apply", async ({ request, params }) => {
+    const body = (await request.json()) as { expected_prev_version: number };
+    record(request, body);
+    const pid = params.pid as string;
+    const p = db.guide.proposals.get(params.id as string);
+    if (!p || !member(request, pid)) return err(404, "not_found", "找不到物件");
+    const plan = db.plans.get((p.target_ref as Json).id as string)!;
+    if ((plan.source_proposal_ref as Json | undefined)?.id === p.id)
+      return HttpResponse.json({ proposal: editProposalOut(p), target: { ref: { id: plan.id, version: plan.version }, created_by: plan.created_by, created_at: "x" }, reused: true });
+    if (body.expected_prev_version !== plan.version || body.expected_prev_version !== (p.target_ref as Json).version)
+      return err(409, "stale_version", "內容已更新");
+    const edit = (p.edits as Json[])[0];
+    plan.version = (plan.version as number) + 1;
+    plan[edit.field as string] = edit.after;
+    plan.source_proposal_ref = { id: p.id, version: 1 };
+    plan.created_by = request.headers.get("X-Demo-User") ?? "";
+    return HttpResponse.json(
+      { proposal: editProposalOut(p), target: { ref: { id: plan.id, version: plan.version }, created_by: plan.created_by, created_at: "2026-12-21T06:01:00Z" }, reused: false },
+      { status: 201 },
+    );
+  }),
+];
+
+export const server = setupServer(...handlers, ...triaRedsHandlers, ...guideHandlers);
 resetDb();

@@ -10,6 +10,8 @@ export const COPY = {
     path === "zero_to_one"
       ? `「${name}」是 0→1 專案，沒有測試計畫與改版方案；0→1 的研究設定畫面尚未實作（KICK-1）。`
       : `「${name}」是 1→100 專案，沒有 0→1 的畫面。`,
+  /** 套用 AI 建議後的版本標示（ADR-010 U3）：AI 建議、確認的人 */
+  aiEdited: (who: string) => `◇ AI 建議、${who} 確認`,
   pathLabel: { zero_to_one: "0→1 探索", one_to_hundred: "1→100 改版" } as const,
   /** TRIA 判定詞：對單一問題的證據判定，不是路徑決策（tria-prec-screens-spec §5） */
   verdict: { supported: "支持", refuted: "反駁", insufficient: "證據不足", none: "待判定" } as const,

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { Project } from "../../../api/manual";
-import { useAnnounce } from "../../../app/AppShell";
+import { useAnnounce } from "../../../shared/announce";
 import { LoadingRows, QueryError } from "../../../shared/components/Feedback";
 import { COPY } from "../../../shared/copy";
 import { CreateProjectDialog } from "../components/CreateProjectDialog";

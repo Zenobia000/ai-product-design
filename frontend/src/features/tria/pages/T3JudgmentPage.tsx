@@ -2,11 +2,11 @@
  *  判定依據只列真人證據；AI 觀察折疊在「參考」區。判定人＝目前帳號，紀錄讀 created_by／created_at。
  *  支持需先連結真人證據（反駁、證據不足不需要；使用者 2026-12-21 決定）。 */
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../../../api/errors";
 import type { JudgedVerdict, Ref } from "../../../api/manual";
 import { useAccount } from "../../../app/AccountProvider";
-import { useAnnounce } from "../../../app/AppShell";
+import { useAnnounce } from "../../../shared/announce";
 import { AiObservationCard, HumanEvidenceCard } from "../../../shared/components/Evidence";
 import { LoadingRows, NoAccess, QueryError } from "../../../shared/components/Feedback";
 import { COPY } from "../../../shared/copy";
@@ -25,6 +25,7 @@ export function T3JudgmentPage() {
   const { account } = useAccount();
   const { announce } = useAnnounce();
   const navigate = useNavigate();
+  const location = useLocation();
   const [key] = useIdempotencyKey();
   const [verdict, setVerdict] = useState<JudgedVerdict | null>(null);
   const [reason, setReason] = useState("");
@@ -130,12 +131,12 @@ export function T3JudgmentPage() {
             </>
           )}
           {issue.data.origin === "ai_observation" && (
-            <details>
+            <details open={location.hash === `#ai-${issue.data.id}` || undefined}>
               <summary>{C.aiRef}</summary>
               <AiObservationCard issue={issue.data} />
             </details>
           )}
-          <section className="decision" aria-labelledby="judge-label">
+          <section className="decision" id="judge-area" tabIndex={-1} aria-labelledby="judge-label">
           <h2 id="judge-label" className="decision-label">
             {C.waiting}
           </h2>

@@ -39,3 +39,9 @@ export function LoadingRows({ label, rows = 3 }: { label: string; rows?: number 
     </div>
   );
 }
+
+/** 任一查詢回「無權限／不存在」（404）時，整頁只顯示一個無權限訊息。
+ *  避免多個查詢同時失敗時各自顯示一個 role="alert"（他案存取的競態）。 */
+export function isNoAccess(...errors: unknown[]): boolean {
+  return errors.some((e) => e instanceof ApiError && e.isNoAccess);
+}

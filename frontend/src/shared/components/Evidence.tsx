@@ -11,7 +11,7 @@ export function SourceBadge({ kind }: { kind: "ai" | "human" }) {
 
 export function HumanEvidenceCard({ evidence, children }: { evidence: Evidence; children?: ReactNode }) {
   return (
-    <div className={`card ${styles.human}`}>
+    <div className={`card ${styles.human}`} id={`evidence-${evidence.id}`} tabIndex={-1}>
       <div className="row">
         <span>「{evidence.content}」</span>
         <SourceBadge kind="human" />
@@ -48,7 +48,7 @@ export function HumanEvidenceCard({ evidence, children }: { evidence: Evidence; 
 /** AI 觀察（候選問題的 AI 來源資訊）。只當參考，不列為判定依據（D4）。 */
 export function AiObservationCard({ issue }: { issue: IssueOut }) {
   return (
-    <div className={`card ${styles.ai}`}>
+    <div className={`card ${styles.ai}`} id={`ai-${issue.id}`} tabIndex={-1}>
       <div className="row">
         <strong>{issue.title}</strong>
         <SourceBadge kind="ai" />

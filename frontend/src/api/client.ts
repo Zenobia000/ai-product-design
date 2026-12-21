@@ -25,8 +25,9 @@ const CREATE_PATHS = [
   /^\/api\/v1\/projects\/[^/]+\/issues\/[^/]+\/judgments$/,
   /^\/api\/v1\/projects\/[^/]+\/issues\/[^/]+\/proposals$/,
   /^\/api\/v1\/projects\/[^/]+\/proposals\/[^/]+\/approval$/,
+  /^\/api\/v1\/projects\/[^/]+\/guide\/messages$/,
 ];
-// 連結證據（evidence-links）是寫既有物件的新版本，靠 expected_prev_version 防衝突，不帶冪等鍵（ADR-004 寫入層）。
+// 連結證據（evidence-links）與套用 AI 建議（guide apply）都是寫既有物件的新版本，靠 expected_prev_version 防衝突，不帶冪等鍵（ADR-004 寫入層）。
 
 export const accountMiddleware: Middleware = {
   onRequest({ request }) {
