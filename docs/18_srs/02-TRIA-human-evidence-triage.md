@@ -4,7 +4,7 @@
 >
 > **用途**：一個功能模組一份。目的是讓模組的**切片**可以被追蹤和推進：每條需求都屬於一個切片，每個切片都有排程、完成條件與狀態。細節放在連結的完整規格或 ADR，本檔只留推進時要看的東西。
 >
-> **語域**：L2/L3 橋接。業務詞與工程詞並列；欄位名稱（如 `evidence_type`）取自架構文件草案，不是已定稿的資料表。
+> **語域**：L2/L3 橋接。業務詞與工程詞並列；欄位名稱（如證據來源類型 `kind`）以 ADR-004 附錄 A（提議中）為準，不是已定稿的資料表。
 >
 > **規劃假設**：本檔的 Sprint 2、W4–W5、M1 皆為排序用的**規劃假設**。PRD 沒有週次與發布日期（Q-006 待確認）；PRD §4.1 把兩條路徑與共用交付都列入首版，M1／M2 只是內部批次，不是 PRD 的分期。
 >
@@ -19,7 +19,7 @@
 | 模組 | TRIA 真人證據整理與判定（Human Evidence Triage） |
 | 里程碑／週次 | M1／W4–W5（Sprint 2，規劃假設，Q-006 待確認） |
 | 負責人 | UX 研究員、資料負責人／不適用（本模組無模型；具名人員待確認，Q-006） |
-| 關聯 | 上游 [CORE 共用能力](./00-CORE-core-shared-capabilities.md)、[PLAN 專案與測試計畫](./01-PLAN-project-and-test-plan.md)；下游 [DIRC 方向核可與首個方案驗證](./03-DIRC-direction-approval-first-prototype.md)、[REDS 改版方案與核可](./03-REDS-redesign-proposal-approval.md)、[ONPR 地端機敏資料分析](./03-ONPR-onprem-sensitive-analysis.md)、[CLIP 證言片段交付](./04-CLIP-highlight-clip-delivery.md)、[CMPR v1／v2 比較與採用決策](./04-CMPR-v1-v2-comparison-decision.md)；共用 [CORE](./00-CORE-core-shared-capabilities.md)（NFR-01~03）；間接下游 [DLVR 交付物與匯出](./05-DLVR-deliverables-export.md)（證據與核可結果經 CMPR／DIRC／CLIP 間接取用）；同 Sprint 並行 [PREC AI 預檢](./02-PREC-ai-precheck.md)（提供 AI 觀察，見 §6.2 #1）；完整規格：待建立（目前無獨立模組規格連結） |
+| 關聯 | 上游 [CORE 共用能力](./00-CORE-core-shared-capabilities.md)、[PLAN 專案與測試計畫](./01-PLAN-project-and-test-plan.md)；下游 [DIRC 方向核可與首個方案驗證](./03-DIRC-direction-approval-first-prototype.md)、[REDS 改版方案與核可](./03-REDS-redesign-proposal-approval.md)、[ONPR 地端機敏資料分析](./03-ONPR-onprem-sensitive-analysis.md)、[CLIP 證言片段交付](./04-CLIP-highlight-clip-delivery.md)、[CMPR v1／v2 比較與採用決策](./04-CMPR-v1-v2-comparison-decision.md)；共用 [CORE](./00-CORE-core-shared-capabilities.md)（NFR-01~03）；間接下游 [DLVR 交付物與匯出](./05-DLVR-deliverables-export.md)（證據與核可結果經 CMPR／DIRC／CLIP 間接取用）；同 Sprint 並行 [PREC AI 預檢](./02-PREC-ai-precheck.md)（提供 AI 觀察，見 §6.2 #1）；完整規格：端點草案 [06_api/TRIA-api-draft](../06_api/TRIA-api-draft.md)（草稿）、共用介面 [06_api/CORE-interface-draft](../06_api/CORE-interface-draft.md) |
 | 來源 | PRD [US-003](../02_project_brief_and_prd.md)、§4.2「真人與 AI 證據」、§4.3 NFR-01~03、Q-003／Q-005／Q-006；BDD [`03-human-evidence-triage.feature`](../03_bdd/features/03-human-evidence-triage.feature)；ADR [ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)（Proposed）、[ADR-008](../04_adr/ADR-008-privacy-pipeline-and-media-processing.md)（Proposed）；架構 [§3.3 M06／M07](../05_architecture_and_design_document.md)、§4.1 資料模型 |
 | **切片進度** | 0／2（TRIA-1：未開始；TRIA-3 為延後，不計入首版完成條件，見 §1.5） |
 
@@ -53,7 +53,7 @@
 
 ### 1.4 名詞
 
-* **真人觀察（human observation）**：研究員從真人訪談或測試中記下的事實或原話；登錄後 `evidence_type = human_observation`（草案欄位）。沒有可回查來源者不算真人觀察。
+* **真人觀察（human observation）**：研究員從真人訪談或測試中記下的事實或原話；登錄後 `kind = human_observation`（ADR-004 附錄 A.4，草案）。沒有可回查來源者不算真人觀察。
 * **AI 觀察（AI observation）**：AI 預檢或合成使用者產生的觀察，畫面標示為 AI 觀察；只提供待驗假設，不等於真人驗證（PRD §4.2、§4.4）。
 * **證據（Evidence）**：有來源、版本與同意範圍、可被引用的一筆研究材料（架構 §1.2.2）。計數單位是**原始證據識別碼（`evidence_id`）**，不是由它衍生的問題、判定或片段。
 * **可回查**：從這筆證據能走查到研究問題或任務、測試或訪談輪次、同意或授權範圍、審核人，有產品版本時再加上版本；缺任一項（版本除外）即不是「可用證據」。
@@ -111,7 +111,7 @@
 ### 2.3 輸入／輸出
 
 * **輸入**：研究員登錄的真人觀察（內容、研究問題或任務、輪次、同意範圍、審核人、選填的產品版本與媒體參照）；候選問題清單；研究員的判定與理由；研究員新增的問題。
-* **輸出**：Evidence 紀錄（`evidence_type = human_observation`）、判定紀錄、問題清單上的狀態與來源標示（AI 觀察／真人發現）。**輸出不修改任何既有資料**：改動證據或判定一律產生新版本並保留前版（ADR-004 提議方向，待確認，見 §6.2 #3）。
+* **輸出**：Evidence 紀錄（`kind = human_observation`）、判定紀錄、問題清單上的狀態與來源標示（AI 觀察／真人發現）。**輸出不修改任何既有資料**：改動證據或判定一律產生新版本並保留前版（ADR-004 提議方向，待確認，見 §6.2 #3）。
 
 ---
 
@@ -218,15 +218,15 @@
 
 | # | 項目 | 類型 | 卡住哪個切片 | 決策者／最晚 |
 | --- | --- | --- | --- | --- |
-| 1 | 候選問題清單由誰產出：PLAN（研究員預先列出）、PREC（AI 預檢），或兩者；BDD Background 只說「專案已有候選問題清單」。本模組依賴它，但上游名冊僅列 CORE、PLAN | 待決 | TRIA-1 | PM、UX／TRIA-1 開工前 |
-| 2 | 「反駁」「證據不足」是否同樣需要可回查的真人觀察？PRD 寫「真人判定須有可回查的真人觀察」，BDD 只覆蓋「支持」。本檔 FR-TRIA-09 暫只對「支持」要求 | 待決 | TRIA-2 | PM、UX／TRIA-2 開工前 |
-| 3 | ADR-004（Proposed）：完整物件清單、欄位表、版本號規則，以及撤回證據時「標記待複核」是新增版本還是狀態欄位，皆未定；本檔欄位為草案 | 待決 | TRIA-1 | SA／架構負責人與 PM（具名待確認，Q-006） |
-| 4 | 整輪 `PARTIAL`／`DONE` 的判定規則（只有證據不足算未達標）是依 PRD 文意推論的規劃假設，需 PM 與研究員確認；BDD 無整輪狀態情境 | 待決 | TRIA-2 | PM、UX |
+| 1 | 候選問題清單由誰產出：PLAN（研究員預先列出）、PREC（AI 預檢），或兩者；BDD Background 只說「專案已有候選問題清單」。本模組依賴它，但上游名冊僅列 CORE、PLAN → 決定：候選問題由 PREC（AI）與研究員手動新增兩者並存；無 AI 預檢時由研究員自行建立 | 已決（demo 預設，2026-12-19，archive C7） | TRIA-1 | PM、UX／TRIA-1 開工前 |
+| 2 | 「反駁」「證據不足」是否同樣需要可回查的真人觀察？PRD 寫「真人判定須有可回查的真人觀察」，BDD 只覆蓋「支持」。本檔 FR-TRIA-09 暫只對「支持」要求 → 決定：「反駁」「證據不足」同樣須有可回查的真人觀察 | 已決（demo 預設，2026-12-19，archive C8） | TRIA-2 | PM、UX／TRIA-2 開工前 |
+| 3 | ADR-004（Proposed）：完整物件清單、欄位表、版本號規則，以及撤回證據時「標記待複核」是新增版本還是狀態欄位，皆未定；本檔欄位為草案 → 已決：撤回採「新增狀態版本」：原紀錄不可變，另寫一筆待複核狀態（D2，demo 預設）；仍待決：ADR-004 欄位清單、版本號規則（D1） | 部分已決（archive D1、D2） | TRIA-1 | SA／架構負責人與 PM（具名待確認，Q-006） |
+| 4 | 整輪 `PARTIAL`／`DONE` 的判定規則（只有證據不足算未達標）是依 PRD 文意推論的規劃假設，需 PM 與研究員確認；BDD 無整輪狀態情境 → 決定：PARTIAL／DONE 依 SRS 假設（BDD 情境仍缺，見 #5） | 已決（demo 預設，2026-12-19，archive C8） | TRIA-2 | PM、UX |
 | 5 | BDD 缺口：缺必填欄位（同意範圍等）、理由留空、清單為空、AI／真人觀察分開標示、整輪 PARTIAL 皆無專屬 Scenario。需補 `03-human-evidence-triage.feature` 後 G2 才算數（本檔不修改 BDD） | 阻擋 | TRIA-2 | 研究員／SA、TRIA-2 開工前 |
-| 6 | 同意或授權範圍的選項清單、證據保存／撤回／匯出政策與專案預算 | 待決（Q-005） | TRIA-1（選項清單）、G4 | PM、資料負責人 |
-| 7 | 訪談媒體與逐字稿格式、時間戳來源；影響證據的媒體參照欄位與 TRIA-3 範圍 | 待決（Q-003；demo 範圍已答：首版只匯入逐字稿） | TRIA-3 | UX、技術及資料負責人 |
-| 8 | 具名需求負責人、業務驗收人與發布時程；本檔 Sprint 2／W4–W5／M1 皆為規劃假設 | 待決（Q-006） | 全部切片排程 | PM |
-| 9 | ADR-008（Proposed）：媒體需先經遮蔽審核才進 Sanitized Storage。證據引用媒體時是否限定只能引用已審核的衍生物，尚未定義 | 待決 | TRIA-3 | 技術負責人、資料負責人 |
+| 6 | 同意或授權範圍的選項清單、證據保存／撤回／匯出政策與專案預算 → 已決：保存期限與撤回政策 demo 不實作，只保留「撤回標記待複核」；預算金額不設（B5，demo 預設）；仍待決：同意或授權範圍的選項清單、匯出政策（B5 未載明） | 部分已決（archive B5；Q-005） | TRIA-1（選項清單）、G4 | PM、資料負責人 |
+| 7 | 訪談媒體與逐字稿格式、時間戳來源；影響證據的媒體參照欄位與 TRIA-3 範圍 → 決定：首版只匯入文字逐字稿，不跑 Whisper／影音剪輯；時間標記有則帶入 | demo 已決；真案待確認（archive B6；Q-003） | TRIA-3 | UX、技術及資料負責人 |
+| 8 | 具名需求負責人、業務驗收人與發布時程；本檔 Sprint 2／W4–W5／M1 皆為規劃假設 → 決定：具名負責人以組員分工取代，名字與發布日期之後補 | 已決（demo 預設，2026-12-19，archive A3；Q-006） | 全部切片排程 | PM |
+| 9 | ADR-008（Proposed）：媒體需先經遮蔽審核才進 Sanitized Storage。證據引用媒體時是否限定只能引用已審核的衍生物，尚未定義 → 決定：隨 CLIP 延後；首版無影音，無遮蔽審核流程 | 已決（demo 預設，2026-12-19，archive B7） | TRIA-3 | 技術負責人、資料負責人 |
 | 10 | 附錄自檢「參數都有值或待決 ID，並寫進量測紀錄」：本模組尚無量測紀錄文件可寫入，故該項未勾選 | 待決 | G4 | PM |
 
 ---

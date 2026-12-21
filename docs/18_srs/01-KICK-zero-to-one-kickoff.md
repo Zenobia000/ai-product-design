@@ -17,7 +17,7 @@
 | 模組 | KICK 0→1 研究啟動（Zero-to-One Kickoff） |
 | 里程碑／週次 | M1（規劃假設）／W2–W3（規劃假設，Sprint 1；Q-006 待確認） |
 | 負責人 | 功能：UX 研究員、PM（角色；具名負責人待確認，Q-006）／模型：不適用（本模組無 AI 行為，見 §4） |
-| 關聯 | 上游 [CORE 共用能力](./00-CORE-core-shared-capabilities.md)；下游 [DIRC 方向核可與首個方案驗證](./03-DIRC-direction-approval-first-prototype.md)；共用 CORE（專案隔離、證據血緣、版本；NFR-01~03）；同 Sprint 並行 [PLAN 專案與測試計畫](./01-PLAN-project-and-test-plan.md)（1→100 入口，與本模組無依賴）；完整規格：待補（`06_api_design_specification` 尚無 0→1 端點，見 §6.2 #4） |
+| 關聯 | 上游 [CORE 共用能力](./00-CORE-core-shared-capabilities.md)；下游 [DIRC 方向核可與首個方案驗證](./03-DIRC-direction-approval-first-prototype.md)；共用 CORE（專案隔離、證據血緣、版本；NFR-01~03）；同 Sprint 並行 [PLAN 專案與測試計畫](./01-PLAN-project-and-test-plan.md)（1→100 入口，與本模組無依賴）；完整規格：端點草案 [06_api/KICK-api-draft](../06_api/KICK-api-draft.md)（草稿，見 §6.2 #4）、共用介面 [06_api/CORE-interface-draft](../06_api/CORE-interface-draft.md) |
 | 來源 | PRD [§3.2 US-008](../02_project_brief_and_prd.md)、PRD §4.1／§4.2／§4.4／§5（Q-001、Q-006）、BDD `08-zero-to-one-kickoff.feature`、[ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)（Proposed）、[ADR-005](../04_adr/ADR-005-database-and-storage.md)（Proposed）、架構 [§3.3、§3.5、§4.1、§4.4](../05_architecture_and_design_document.md) |
 | **切片進度** | 0／3（首版範圍 KICK-1～3；目前切片 KICK-1：未開始；KICK-4 為延後項，不計入） |
 
@@ -90,10 +90,13 @@
 ### 2.2 狀態
 
 > 「流程跑完」與「目標達成」分開：儲存成功只代表流程跑完；研究設定是否齊備是另一件事。
+>
+> 與資料契約 `Project.status`（ADR-004 附錄 A.2，提議中）的對照：`[PARTIAL]`＝`draft`、`[AWAITING_CONFIRMATION]`＝`awaiting_confirmation`、`[READY]`＝`ready`；`[SAVING]`、`[ERROR]` 是請求處理狀態，不存進契約。
 
 | 狀態 | 條件 | 讀者看到 |
 | --- | --- | --- |
 | `[SAVING]` | 儲存請求處理中 | 處理中提示；不顯示完成 |
+| `[AWAITING_CONFIRMATION]` | 七項研究設定皆已登錄且無資料缺口，但判定條件尚未經研究員確認（FR-KICK-05） | 「待確認判定條件」，提示研究員確認；不可交 DIRC |
 | `[READY]` | 七項研究設定皆已登錄、判定條件已經研究員確認（FR-KICK-05），且沒有任何資料缺口標記（齊備判準待確認，Q-001） | 「研究設定齊備」，可交 DIRC 進入方向核可 |
 | `[PARTIAL]` | 儲存成功（流程跑完），但仍有資料缺口（目標未全達）；BDD「以草稿保存」對應此狀態 | 草稿標示，並逐項列出缺的資料與原因 |
 | `[ERROR]` | 儲存失敗（例如服務中斷、驗證不通過） | 說明原因與重試；使用者已輸入內容不得被靜默丟失（具體保留機制待確認） |
@@ -197,14 +200,14 @@
 
 | # | 項目 | 類型 | 卡住哪個切片 | 決策者／最晚 |
 | --- | --- | --- | --- | --- |
-| 1 | 「材料足夠」的必填集合與各項筆數下限（Q-001：0→1 首案的研究問題、目標族群、研究材料等尚未定義） | 待決 | KICK-3（缺口判準）、KICK-1（READY 條件） | PM、UX、SA／KICK-1 開工前 |
-| 2 | 加入資料但未註明來源時的行為（擋下或存為缺口）；BDD 與 PRD 皆未規定，也沒有對應 Scenario | 待決 | KICK-2 | PM、SA／KICK-2 開工前 |
-| 3 | Sprint／週次／M1 為規劃假設；具名負責人與發布日期未定（Q-006） | 待決 | 全部（僅影響排程，不影響 FR） | PM／排程前 |
-| 4 | 0→1 專用端點尚無（架構 §4.4 缺口）；0→1 物件（ResearchQuestion、Hypothesis）欄位待補（ADR-004 Proposed）；ADR-004、ADR-005 皆未核定 | 阻擋 | KICK-1 | SA／架構負責人、技術負責人／KICK-1 開工前 |
+| 1 | 「材料足夠」的必填集合與各項筆數下限（Q-001：0→1 首案的研究問題、目標族群、研究材料等尚未定義） → 已決：0→1 首案＝團隊自訂構想（名稱與研究問題待補）；仍待決：必填集合與筆數下限 | 部分已決（archive C1） | KICK-3（缺口判準）、KICK-1（READY 條件） | PM、UX、SA／KICK-1 開工前 |
+| 2 | 加入資料但未註明來源時的行為（擋下或存為缺口）；BDD 與 PRD 皆未規定，也沒有對應 Scenario → 決定：未註明來源的資料存為缺口（BDD Scenario 仍缺） | 已決（demo 預設，2026-12-19，archive C13） | KICK-2 | PM、SA／KICK-2 開工前 |
+| 3 | Sprint／週次／M1 為規劃假設；具名負責人與發布日期未定（Q-006） → 決定：具名負責人以組員分工取代，名字與發布日期之後補 | 已決（demo 預設，2026-12-19，archive A3） | 全部（僅影響排程，不影響 FR） | PM／排程前 |
+| 4 | 0→1 專用端點尚無（架構 §4.4 缺口）；0→1 物件（ResearchQuestion、Hypothesis）欄位待補（ADR-004 Proposed）；ADR-004、ADR-005 皆未核定 （端點草案：docs/06_api/KICK-api-draft.md，草稿）→ 已決：資料庫沿用 Supabase（ADR-005 維持）；仍待決：ADR-004 欄位清單、版本號規則，機敏原型內容入庫範圍 | 部分已決（archive D1）；其餘仍阻擋 | KICK-1 | SA／架構負責人、技術負責人／KICK-1 開工前 |
 | 5 | NFR-02「重複送出只建立一份」在本模組沒有對應 BDD 情境；是否補 Scenario 待確認（本檔不改 `.feature`） | 待決 | KICK-1、KICK-3 | SA／G2 前 |
 | 6 | FR-KICK-05「判定條件未確認不得標為 READY」：成立，已寫入 §2.2 `[READY]` 條件與 §3.1 步驟 4；BDD 仍無對應 Scenario（併 #7 處理） | 已決（使用者 2026-12-21） | KICK-1 | PM、UX |
 | 7 | 現有 BDD 對 FR-KICK-02、03、04、05 皆共用同一 Scenario（登錄構想與研究設定）；FR 粒度細於 Scenario 粒度，是否拆 Scenario 待確認 | 待決 | KICK-1 | SA／G2 前 |
-| 8 | 真人資料的媒體與逐字稿格式、時間戳來源（Q-003）、證據保存／撤回政策（Q-005）、地端環境（Q-004）影響來源欄位與資料分級路徑 | 待決 | KICK-2 | 技術與資料負責人／KICK-2 開工前 |
+| 8 | 真人資料的媒體與逐字稿格式、時間戳來源（Q-003）、證據保存／撤回政策（Q-005）、地端環境（Q-004）影響來源欄位與資料分級路徑 → 決定：首版只匯入文字逐字稿，時間標記有則帶入（B6）；保存期限與撤回政策 demo 不實作，只保留「撤回標記待複核」（B5）；demo 以開發者本機小模型（如 Ollama）視為地端（B1） | demo 已決；真案待確認（archive B1、B5、B6） | KICK-2 | 技術與資料負責人／KICK-2 開工前 |
 | 9 | 附錄自檢「評估時沒有拿另一個模型輸出當真值」：本模組無模型評估，不適用，故未勾選 | 記錄 | — | — |
 
 ---

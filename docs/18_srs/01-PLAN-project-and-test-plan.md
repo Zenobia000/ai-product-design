@@ -19,7 +19,7 @@
 | 模組 | PLAN 專案與測試計畫（Project and Test Plan） |
 | 里程碑／週次 | M1／W2–W3（規劃假設，Q-006 待確認；Sprint 1） |
 | 負責人 | UX 研究員、PM、SA／模型：不適用（本模組無模型行為，見 §4） |
-| 關聯 | 上游 [CORE 共用能力](./00-CORE-core-shared-capabilities.md)；下游 [TRIA 真人證據整理與判定](./02-TRIA-human-evidence-triage.md)、[PREC AI 預檢](./02-PREC-ai-precheck.md)、[HNDF 0→1 到 1→100 交接與迭代](./05-HNDF-zero-to-hundred-handoff.md)；共用 CORE（專案隔離、版本、證據血緣）；間接下游 [CMPR v1／v2 比較與採用決策](./04-CMPR-v1-v2-comparison-decision.md)（依 US-001 事前標準，取用本模組登錄的複測門檻）；同 Sprint 並行 [KICK 0→1 研究啟動](./01-KICK-zero-to-one-kickoff.md)；完整規格：待補（架構文件 §8 指向的 `07_module_specification_and_tests.md` 尚未建立） |
+| 關聯 | 上游 [CORE 共用能力](./00-CORE-core-shared-capabilities.md)；下游 [TRIA 真人證據整理與判定](./02-TRIA-human-evidence-triage.md)、[PREC AI 預檢](./02-PREC-ai-precheck.md)、[HNDF 0→1 到 1→100 交接與迭代](./05-HNDF-zero-to-hundred-handoff.md)；共用 CORE（專案隔離、版本、證據血緣）；間接下游 [CMPR v1／v2 比較與採用決策](./04-CMPR-v1-v2-comparison-decision.md)（依 US-001 事前標準，取用本模組登錄的複測門檻）；同 Sprint 並行 [KICK 0→1 研究啟動](./01-KICK-zero-to-one-kickoff.md)；完整規格：端點草案 [06_api/PLAN-api-draft](../06_api/PLAN-api-draft.md)（草稿）、共用介面 [06_api/CORE-interface-draft](../06_api/CORE-interface-draft.md)；模組規格 `07_module_specification_and_tests.md` 尚未建立 |
 | 來源 | PRD US-001（§3.2）、BR-01、BR-02、§4.2、NFR-01~03（§4.3）、Q-002、Q-006；BDD `01-project-and-test-plan.feature`；[ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)（提議中）、[ADR-005](../04_adr/ADR-005-database-and-storage.md)（提議中）；架構 §3.3（對應 M04 研究規劃）、§4.1 |
 | **切片進度** | 0／4（PLAN-1：未開始） |
 
@@ -216,14 +216,14 @@
 
 | # | 項目 | 類型 | 卡住哪個切片 | 決策者／最晚 |
 | --- | --- | --- | --- | --- |
-| 1 | 複測門檻的具體值、表達形式，及 1→100 首案的授權原型或上線版本與受測族群（Q-002） | 待決 | PLAN-1（欄位格式）；影響 CMPR | UX、SA、PM／PLAN-1 開工前（週次為規劃假設） |
-| 2 | 週次、Sprint 與發布日期（Q-006）；負責人具名 | 待決 | 全部（只影響排程，不影響 FR 內容） | PM／待確認 |
-| 3 | 哪些欄位算「測試條件」（改了須另存新版）；BDD 只示範樣本條件 | 待決 | PLAN-4 | PM、SA／PLAN-4 開工前 |
+| 1 | 複測門檻的具體值、表達形式，及 1→100 首案的授權原型或上線版本與受測族群（Q-002） → 已決：首案＝購物網站原型（C2）；複測指標＝任務完成率，v2 ≥ 90% 且高於 v1（C3）；仍待決：受測族群（C2 註「另見 C3」，C3 未載明） | 部分已決（archive C2、C3） | PLAN-1（欄位格式）；影響 CMPR | UX、SA、PM／PLAN-1 開工前（週次為規劃假設） |
+| 2 | 週次、Sprint 與發布日期（Q-006）；負責人具名 → 決定：具名負責人以組員分工取代，名字與發布日期之後補 | 已決（demo 預設，2026-12-19，archive A3） | 全部（只影響排程，不影響 FR 內容） | PM／待確認 |
+| 3 | 哪些欄位算「測試條件」（改了須另存新版）；BDD 只示範樣本條件 → 決定：測試條件＝族群、問題、原型版本、核心任務、樣本條件、成功條件、複測門檻；C12 的版本規則已被使用者 2026-12-21 決定取代（見 #4） | 已決（demo 預設，2026-12-19，archive C12） | PLAN-4 | PM、SA／PLAN-4 開工前 |
 | 4 | 輪次開始前編輯計畫是否產生新版本：每次儲存都產生新版本（含草稿、輪次開始前），與 ADR-004「寫入即不可變」（提議中）一致 | 已決（使用者 2026-12-21） | PLAN-2、PLAN-4 | SA |
 | 5 | 「草稿不可開始輪次」BDD 無專屬場景，建議於 feature 01 補一個 Scenario（本檔不改 feature） | 待決 | PLAN-3 | SA、UX／PLAN-3 開工前 |
 | 6 | 原型版本的登錄入口歸屬：原型版本、輪次、建立專案都歸 CORE（已決，使用者 2026-12-21）。仍開放：`POST /api/v1/prototypes` 與計畫端點的關係，計畫相關端點為缺口（架構 §4.4） | 已決（歸屬）；端點仍阻擋 | PLAN-1 | SA／PLAN-1 開工前 |
 | 7 | 架構 M04 列有 LLM 輔助規劃，PRD US-001 無 AI 行為；是否納入首版（納入則新增 AI-PLAN 指標） | 待決 | 無（目前不卡切片） | PM／待確認 |
-| 8 | ADR-004（資料契約、版本號規則、不可變實作）與 ADR-005（資料庫與儲存，含機敏原型內容是否可入託管資料庫，Q-004）皆為提議中，未核定前 FR-PLAN-10 與儲存方式為暫定 | 阻擋 | PLAN-4（FR-PLAN-10）；PLAN-1 儲存實作 | 技術負責人、資料負責人／PLAN-1 開工前 |
+| 8 | ADR-004（資料契約、版本號規則、不可變實作）與 ADR-005（資料庫與儲存，含機敏原型內容是否可入託管資料庫，Q-004）皆為提議中，未核定前 FR-PLAN-10 與儲存方式為暫定 → 已決：資料庫沿用 Supabase（ADR-005 維持）；仍待決：ADR-004 欄位清單、版本號規則，機敏原型內容入庫範圍 | 部分已決（archive D1）；其餘仍阻擋 | PLAN-4（FR-PLAN-10）；PLAN-1 儲存實作 | 技術負責人、資料負責人／PLAN-1 開工前 |
 | 9 | 「完整」判定的「非空」細部定義（空白字元、佔位文字） | 待決 | PLAN-1 | SA／PLAN-1 開工前 |
 
 ---
