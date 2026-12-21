@@ -182,7 +182,7 @@ function propForm(){
   <h2>證據</h2>${evBlock(i)}
   <div class="field"><label for="p_change">改動內容</label><textarea id="p_change"></textarea></div>
   <div class="field"><label for="p_expect">預期改善</label><textarea id="p_expect"></textarea></div>
-  <div class="field"><label for="p_proto">新版原型說明</label><span class="hint" id="p_proto_h">設計師自製的原型；提交後由平台登錄為 proto-subscribe v${S.protoNext}</span><input type="text" id="p_proto" aria-describedby="p_proto_h"></div>
+  <div class="field"><label for="p_proto">新版原型說明</label><span class="hint" id="p_proto_h">設計師自製的原型；提交後走 CORE 原型版本登錄，登錄為 proto-subscribe v${S.protoNext}</span><input type="text" id="p_proto" aria-describedby="p_proto_h"></div>
   <p class="muted">提交人：${esc(who())}（自動帶入）</p>
   <button class="primary" id="pSave">提交</button>`;
 }
@@ -213,7 +213,7 @@ function propView(){
    <h2>證據</h2>${evBlock(i)}`;
   if(shown.approval)h+=`<div class="card human" id="apRec" tabindex="-1"><strong>核可紀錄</strong><dl class="meta"><dt>核可者</dt><dd>${esc(shown.approval.by)}</dd><dt>時間</dt><dd>${shown.approval.at}</dd><dt>對象版本</dt><dd>方案 v${shown.v}（${esc(shown.proto)}）</dd><dt>結果</dt><dd>核可</dd></dl>
      <p style="margin:8px 0 0">已核可，待複測；尚不代表問題已改善。</p></div>`;
-  else h+=`<div class="actions"><button class="primary" id="approveBtn" data-v="${shown.v}">核可這個版本（v${shown.v}）</button></div><p class="muted">核可人：${esc(who())}（自動帶入）。不核可的處理待確認，原型未提供。</p>`;
+  else h+=`<div class="actions"><button class="primary" id="approveBtn" data-v="${shown.v}">核可這個版本（v${shown.v}）</button></div><p class="muted">核可人：${esc(who())}（自動帶入）。「不核可」列為後續切片。</p>`;
   return h;
 }
 function approve(vn){
