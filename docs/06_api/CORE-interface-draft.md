@@ -453,6 +453,7 @@ error:
 | :--- | :--- | :--- |
 | 回應模型 | `core/api.py`：`ProjectCreated`、`ObjectCreated`、`ProjectList`、`PrototypeVersionList`、`PrototypeVersionOut`、`RoundList`、`ObjectOut`（GET objects 的各契約聯集） | OpenAPI 帶出型別，新建回 201、冪等重放回 200（`responses` 宣告）；JSON 形狀與先前相同，前端可刪手寫型別 |
 | 系統計算欄位（T43-A） | `create_v1`／`new_version`／`create_v1_by_module` 的 `computed={…}` | 模型的 `system_fields`（`Evidence.usable`／`retracted`、`Project.status`）一般欄位一律拒絕（`validation_failed`，param 列欄位名）；`computed` 只收該模型的 `system_fields`，多的鍵一律拒絕；`computed` 的值算在建立層內容雜湊裡。模組算出來的值（TRIA 的 `usable`、CMPR 的 `delta`／`result`／`result_reasons`、KICK 的 `gaps`／`status`）走這個入口 |
+| 系統事件欄位 | `Model.system_only_fields`（`Evidence.retracted`） | 連 `computed=` 也不能寫（一律 `validation_failed`），只有 core 內部的 `system_version`／撤回流程能改；否則模組可以繞過撤回流程（不留 `RetractionRecord`、不標待複核）。`system_fields`（例 `Evidence.usable`）才是模組算出結果走 `computed=` 的欄位 |
 | 系統寫入路徑 | `ObjectService.system_version(project_id, id, expected_prev_version, **changes)` | 只能改該模型的 `system_fields` 與 `review_flag`，不經成員檢查、只新增版本、帶預期前版；`created_by=module:core`。**只給 core 內部（CORE-4 撤回）用，modules 不得呼叫**（測試掃 modules 原始碼擋下） |
 | 模型客戶端 | `platform/llm/litellm_client.py`；`model.client: fake｜litellm` | 連不上、逾時、服務不可用 → `LocalModelUnavailable`；其他錯誤 → 一般失敗，不誤報成「地端不可用」。外部路由未設定。真的打 Ollama 測過（`qwen3-vl:8b-instruct`，首次約 9 秒） |
 

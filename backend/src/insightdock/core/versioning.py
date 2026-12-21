@@ -213,6 +213,13 @@ class ObjectService:
         model: type[Envelope], fields: Mapping[str, Any], computed: Mapping[str, Any] | None
     ) -> dict[str, Any]:
         """一般欄位與「計算結果」分開收：system_fields 只能走 computed，computed 只收 system_fields。"""
+        only = set(model.system_only_fields)
+        touched = sorted((set(fields) | set(computed or {})) & only)
+        if touched:
+            raise ValidationFailed(
+                "這些欄位只能由系統事件寫入（例如撤回走撤回流程），任何呼叫者都不能填：" + "、".join(touched),
+                param=touched,
+            )
         system = set(model.system_fields)
         direct = sorted(set(fields) & system)
         if direct:
@@ -247,7 +254,7 @@ class ObjectService:
             raise StaleVersion(
                 f"預期前版 {expected_prev_version} 不是最新版（目前為 {latest.version}）"
             )
-        allowed = set(latest.system_fields) | {"review_flag"}
+        allowed = set(latest.system_fields) | set(latest.system_only_fields) | {"review_flag"}
         bad = sorted(set(changes) - allowed)
         if bad:
             raise ValidationFailed("系統寫入只能改系統欄位：" + "、".join(bad), param=bad)

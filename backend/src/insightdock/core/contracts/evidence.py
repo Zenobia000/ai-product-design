@@ -34,7 +34,8 @@ NO_ITEM = "無此項"
 
 class Evidence(Envelope):
     object_kind: ClassVar[str] = "evidence"
-    system_fields: ClassVar[frozenset[str]] = frozenset({"usable", "retracted"})
+    system_fields: ClassVar[frozenset[str]] = frozenset({"usable"})  # 模組算出的結果，走 computed=
+    system_only_fields: ClassVar[frozenset[str]] = frozenset({"retracted"})  # 只有撤回流程能寫
 
     kind: EvidenceKind
     privacy_status: PrivacyStatus = PrivacyStatus.sanitized  # demo 只收去識別化文字（待確認）

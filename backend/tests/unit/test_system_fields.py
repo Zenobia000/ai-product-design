@@ -142,3 +142,38 @@ def test_modules_never_call_system_version():
         str(p.relative_to(root)) for p in root.rglob("*.py") if "system_version" in p.read_text(encoding="utf-8")
     ]
     assert offenders == [], f"modules 不得呼叫 system_version：{offenders}"
+
+
+# ---- retracted 只能走撤回流程（T67 架構師、T68）----
+def test_retracted_cannot_be_written_through_computed_or_fields(env, two_projects):
+    from insightdock.core.contracts import Evidence
+
+    pid = two_projects["甲"]
+    base = _evidence_fields(env, pid)
+    for value in (True, False):
+        with pytest.raises(ValidationFailed) as exc:
+            env.core.objects.create_v1("alice", Evidence, pid, f"k-{value}", computed={"retracted": value}, **base)
+        assert exc.value.param == ["retracted"]
+    ev, _ = env.core.objects.create_v1("alice", Evidence, pid, "ok", computed={"usable": True}, **base)
+    for kwargs in ({"computed": {"retracted": True}}, {"retracted": True}):
+        with pytest.raises(ValidationFailed) as exc:
+            env.core.objects.new_version("alice", pid, ev.id, 1, **kwargs)
+        assert exc.value.param == ["retracted"]
+    with pytest.raises(ValidationFailed):
+        env.core.objects.create_v1_by_module(
+            "tria", Evidence, pid, via_run="r", node_id="n", computed={"retracted": True}, **base
+        )
+    assert env.core.objects.get("alice", pid, ev.id).retracted is False  # 一個版本都沒多
+    assert env.repo.list_retractions(pid) == []
+
+
+def test_retraction_flow_is_the_only_way_to_set_retracted(env, two_projects):
+    from insightdock.core.contracts import Evidence
+
+    pid = two_projects["甲"]
+    ev, _ = env.core.objects.create_v1(
+        "alice", Evidence, pid, "ok", computed={"usable": True}, **_evidence_fields(env, pid)
+    )
+    record, _ = env.core.retractions.withdraw("bob", pid, ev.ref)
+    assert env.core.objects.get("alice", pid, ev.id).retracted is True
+    assert record.actor_id == "bob" and env.repo.list_retractions(pid) == [record]  # 有紀錄

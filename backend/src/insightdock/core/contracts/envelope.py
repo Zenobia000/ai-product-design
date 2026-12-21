@@ -63,6 +63,9 @@ class Envelope(BaseModel):
     idempotency_exclude: ClassVar[frozenset[str]] = frozenset()
     # 只能由服務計算、不得由 API 呼叫者直接填的欄位（例：Evidence.usable、retracted）
     system_fields: ClassVar[frozenset[str]] = frozenset()
+    # 「系統事件」欄位：連 computed 也不能寫，只有 core 內部的 system_version 能改（例：Evidence.retracted，
+    # 撤回一定要走撤回流程，才會留 RetractionRecord、把引用它的結論標待複核）
+    system_only_fields: ClassVar[frozenset[str]] = frozenset()
 
     schema_version: str = "1"
     id: str = Field(min_length=1)
