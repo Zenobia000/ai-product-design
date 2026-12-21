@@ -181,6 +181,6 @@
     "need_hypotheses": [
       "長者家屬願意用線上方式替長者預約社區共餐"
     ],
-    "_note": "KickoffSetup 節錄，供模型判斷立場；kickoff_ref 作為分類對象為附錄 A 標的「待確認」"
+    "_note": "KickoffSetup 節錄，供模型判斷立場"
   }
 }

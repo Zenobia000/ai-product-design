@@ -4,7 +4,7 @@
 >
 > **語域**：L2/L3 橋接。給實作者與 PM、架構師審閱。
 >
-> **上游**：[SRS DIRC](../18_srs/03-DIRC-direction-approval-first-prototype.md) §1.4、§3（FR-DIRC-01~03）、§4（AI-DIRC-01、02）；[ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 附錄 A（分支 `docs/adr-004-data-contract`，`17b1dc3`，草案）。本檔不修改上述文件；缺口列在 §7。
+> **上游**：[SRS DIRC](../18_srs/03-DIRC-direction-approval-first-prototype.md) §1.4、§3（FR-DIRC-01~03）、§4（AI-DIRC-01、02）；[ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 附錄 A（分支 `docs/adr-004-data-contract`，`e69a0f5`，草案）。本檔不修改上述文件；缺口列在 §7。
 >
 > **形式**沿用 [PREC-ai-output-spec.md](./PREC-ai-output-spec.md)（T04，分支 `docs/prec-ai-output-spec`）。
 
@@ -24,7 +24,7 @@ DIRC-1 的 AI 風險有兩個：(1) 分類引用了不存在或已撤回的證�
 
 ### 2.1 輸入
 
-`project_id`、`run_id`、`kickoff_ref`（ref<KickoffSetup>，分類所針對的 0→1 設定版本；附錄 A 標**待確認**）、`kickoff_context`（KickoffSetup 的需求假設節錄，給模型判斷立場用）、`evidence[]`（ADR-004 附錄 A **Evidence**，只送 `usable=true` 且 `retracted=false` 的給模型；demo 只收去識別化文字）。
+`project_id`、`run_id`、`kickoff_ref`（ref<KickoffSetup>，分類所針對的 0→1 設定版本）、`kickoff_context`（KickoffSetup 的需求假設節錄，給模型判斷立場用）、`evidence[]`（ADR-004 附錄 A **Evidence**，只送 `usable=true` 且 `retracted=false` 的給模型；demo 只收去識別化文字）。
 
 Evidence 的 `source_id`（來源層級，例如同一受訪者，供評估切分）已收進附錄 A：選填、只能放假名鍵、不得含可識別資訊，屬**假設**（無 FR 依據）。
 
@@ -117,7 +117,7 @@ Windows 主控台若出現亂碼，先設 `PYTHONIOENCODING=utf-8`。**未驗證
 
 | # | 事項 | 找誰 |
 | --- | --- | --- |
-| 1 | ~~EvidenceStance 收進附錄 A~~：**已完成**（17b1dc3）。分類對象 `kickoff_ref` 是否正確，附錄 A 標待確認：本檔的意思是「對 0→1 設定裡的需求假設分類」，與架構師的理解一致 | 架構師 |
+| 1 | ~~EvidenceStance 收進附錄 A~~：**已完成**（17b1dc3）。分類對象 `kickoff_ref` 已確認（e69a0f5）。一份設定有多條假設時的逐條分類，記為附錄 A.9 第 7 項，延後 | — |
 | 2 | ~~`source_id`~~：**已收**，選填、假名鍵、標假設 | — |
 | 3 | 「分類由 AI 做」與三類互斥都是 SRS 的假設（Q-001） | PM→使用者 |
 | 4 | AI-DIRC-01、02 的正式門檻（Q-001） | PM→使用者 |
