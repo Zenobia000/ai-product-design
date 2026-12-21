@@ -166,7 +166,7 @@
 | `created_by` | 建立者：人（使用者 ID）或模組（`module:<代號>`） | text | 是 | 本檔規則 1；FR-TRIA-07（區分人與系統） |
 | `created_at` | 建立時間 | ts | 是 | 本檔規則 1 |
 | `idempotency_key` | 寫入層冪等鍵，與 (`id`,`version`) 一併唯一 | text | 否（demo 以 `id`+`version` 唯一約束為準） | FR-CORE-08；鍵格式待確認（本檔規則 6） |
-| `sensitivity` | 資料標籤：可外送／機敏／未知（未知視同機敏） | enum | 是（預設「未知」） | FR-CORE-11；三級分級見 ADR-003 demo 決定 |
+| `sensitivity` | 資料標籤：可外送／機敏／未知（未知視同機敏） | enum{exportable, sensitive, unknown} | 是（預設 unknown） | FR-CORE-11；三級分級見 ADR-003 demo 決定 |
 | `review_flag` | 撤回造成的「待複核」旗標；以新版本寫入，不原地改 | enum{none, pending_review} | 是（預設 none） | FR-CORE-15；D2（新增狀態版本） |
 
 **不可變規則**：同一 (`id`,`version`) 寫入後不可更新；任何修改、撤回標記、狀態變化都寫成 `version+1`。
@@ -255,13 +255,14 @@
 | `usable` | 是否可用（上列必要欄位齊全才可為 true） | bool | 是 | FR-CORE-03 |
 | `analysis_mode`、`analysis_source` | 分析方式（地端／外部／人工）與來源 | enum、text | 條件：`kind`=onprem 或模型產出時必填 | FR-ONPR-04、FR-CORE-11 (c)、FR-CORE-12 (c) |
 | `retracted` | 已撤回（以新版本寫入） | bool | 是（預設 false） | FR-CORE-15；D2 |
+| `source_id` | 來源層級假名鍵（如同一受訪者），供評估切分；不得含可識別資訊 | text | 否 | 無 FR，AI 評估需要（AI科學家 T11）；**假設** |
 
 **Issue（候選問題）**
 
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
 | `title` | 問題描述 | text | 是 | FR-PREC-03、FR-TRIA-05 |
-| `origin` | 來源：AI 觀察／人工提出 | enum{ai_observation, human} | 是 | FR-PREC-05 |
+| `origin` | 來源：AI 觀察／人工提出（共用列舉 Origin＝{human, ai_observation, ai_draft}，Issue 只用前兩值） | enum | 是 | FR-PREC-05 |
 | `location` | 發生位置 | text | 條件：`origin`=ai_observation 時必填 | FR-PREC-04 |
 | `steps` | 重現步驟 | list<text> | 條件：`origin`=ai_observation 時必填 | FR-PREC-04 |
 | `trace_step_ids` | 預檢操作紀錄的步驟 ID（AI 操作軌跡，**不是** Evidence） | list<id> | 條件：AI 觀察時至少一筆 | FR-PREC-04；與 `evidence_ids` 刻意分開，避免 AI 軌跡被當成真人證據 |
@@ -319,6 +320,31 @@
 | `result` | 達標／未達標／無法判定 | enum{met, not_met, undeterminable} | 是 | FR-CMPR-04；FR-CORE-16 |
 | `result_reasons` | 無法判定或未達的原因 | list<text> | 條件：result≠met 時必填 | FR-CORE-16 (b) |
 | `decision_ref` | PM 採用決策；空＝「判定完成，決策未記錄」 | ref<Decision> | 否 | FR-CMPR-11 |
+
+**EvidenceStance（AI 對證據的立場分類，DIRC）**——AI 產出，只供 PM 參考；不含任何決策欄位（`outcome` 等）
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| 共同信封 | 見 A.1 | — | 是 | — |
+| `origin` | 固定 ai_observation | enum Origin | 是 | FR-PREC-05 同原則 |
+| `run_id` | 產生它的 run | id | 是 | FR-CORE-09 |
+| `kickoff_ref` | 分類所針對的 0→1 設定版本（T11 稿的 `direction_ref`） | ref<KickoffSetup> | 是 | FR-DIRC-01；對象物件**待確認** |
+| `evidence_ref` | 被分類的證據 | ref<Evidence> | 是 | FR-DIRC-01 |
+| `stance` | 支持／反對／未知 | enum{support, oppose, unknown} | 是 | FR-DIRC-01 |
+| `rationale` | 分類理由 | text | 是 | AI-DIRC 指標（T11） |
+
+**RedesignDraft（AI 草擬的改版方案，REDS）**——與 RedesignProposal 分開；設計師採用後另建 Proposal
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| 共同信封 | 見 A.1 | — | 是 | — |
+| `origin` | 固定 ai_draft | enum Origin | 是 | T11 |
+| `run_id` | 產生它的 run | id | 是 | FR-CORE-09 |
+| `issue_ref` | 針對的問題 | ref<Issue> | 是 | FR-REDS-01 |
+| `cited_evidence_ids` | 引用證據，只能是該 Issue 自己的 `evidence_ids` 子集 | list<ref<Evidence>> | 是 | FR-REDS-01；子集限制為寫入檢查 |
+| `change_summary`、`expected_improvement` | 改動內容、預期改善 | text | 是 | FR-REDS-02 |
+
+不得含 `new_prototype_version_ref`、`status`（核可流程只屬 RedesignProposal，FR-REDS-03、04）。
 
 ### A.6 交付與匯出
 
