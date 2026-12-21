@@ -114,7 +114,7 @@
 
 **推薦**：單一 `docker compose up` 起 PostgreSQL、API、Worker、前端；Ollama 裝在展示機本機（假設）。不做雲端部署。（服務清單已由 §7 更新。）
 
-**Demo 展示機（使用者 2026-12-21 確認）**：NVIDIA RTX 5060 Ti **16GB**（CUDA），兼作錄影機。執行地端模型與**地端 ASR（選型中，AI科學家 T105d）**，F11、F12 現場跑，錄製回放作備援（使用者 2026-12-21 選 C）。`local_gpu` 同時 1 件的假設先不改，等 AI科學家實測（ADR-006 §6.1）。
+**Demo 展示機（使用者 2026-12-21 確認）**：NVIDIA RTX 5060 Ti **16GB**（CUDA），兼作錄影機。執行地端模型與地端 ASR（**推薦**：主選 Breeze-ASR-25＋faster-whisper（CUDA），備案 Whisper large-v3-turbo；依 `docs/ai/local-asr-selection.md`，**待展示機 S0～S8 驗證後確認**），F11、F12 現場跑，錄製回放作備援（使用者 2026-12-21 選 C）。`local_gpu` 同時 1 件的假設先不改，等 AI科學家實測（ADR-006 §6.1）。
 
 ## 3. 決策
 
@@ -158,12 +158,14 @@
 | 金鑰 | Anthropic API 金鑰只放本機 `.env`（變數名稱由 docs/14 下一輪定），不進 repo、不進記錄檔、不進 ModelCallRecord |
 | 預算 | 每案與 demo 總額上限：**待使用者決定**；超過即 `blocked_budget`，不改走地端 |
 | 紀錄 | ModelCallRecord 記 `route` 與完整模型 ID `model`（ADR-004 A.12 第 10 點），成本依模型核算 |
-| 不適用 | 即時訪談副手（ADR-013）、影音轉錄與遮蔽（ADR-008）全程地端，不看標籤；AI 管家的使用者輸入一律 `unknown`（ADR-010 §2.2），所以管家實際上仍走地端 |
-| 模型 | Claude 型號依 `docs/ai/model-routing-plan.md`（AI科學家 T95；等級是否全用 Sonnet **待使用者決定**）；地端仍是 Qwen3-VL 8B instruct（假設） |
+| 不適用 | 即時訪談副手（ADR-013）、影音轉錄與遮蔽（ADR-008）全程地端，不看標籤；AI 管家的使用者輸入取專案的面板輸入分級（預設 sensitive，ADR-010 §6.4），所以預設走地端 |
+| 模型 | 型號已決（使用者 2026-12-21，照建議混用）：F07 概念書、F08 HTML 原型用 `claude-opus-5-5`，其餘用 `claude-sonnet-5-5`，GUIDE 拒絕分類用 `claude-haiku-5-5`（`docs/ai/model-routing-plan.md`）；地端是 Qwen3-VL 8B instruct |
 
 **示範重點**：同一個畫面，可外送資料走雲端、機敏資料走地端，ModelCallRecord 能證明機敏與未知資料外送 0 次。
 
-**仍待確認**：雲端費用上限；Claude 型號；雲端失敗是否可改走地端；正式版改回能力足夠的地端模型（Q-004）。
+**已決**：Claude 型號（混用，見上表）；雲端失敗雙向不自動改走，由人按「改用地端重試」（§7）。
+
+**仍待確認**：雲端**費用上限**（使用者：「成本之後決定」）；正式版改回能力足夠的地端模型（Q-004）。
 
 ## 7. 修訂：編排與佇列在 demo 不再簡化（2026-12-21，使用者 D1、D2）
 
@@ -175,7 +177,7 @@
 | 非同步任務 | 資料庫任務表＋單一 Worker；RUNNING 超過 300 秒重排 | Celery＋Redis；`local_gpu`／`cloud` 兩個佇列依資源分開限量；心跳判斷卡住；失敗主動通知 | [ADR-006 §6](./ADR-006-async-task-queue.md)（已接受） |
 
 - **300 秒規則取消**：`INSIGHTDOCK_STALL_SECONDS` 與 ADR-006 檔頭的「demo 恢復規則」由心跳取代。
-- **docker compose（只寫文件，本輪不改檔）**：服務改為 `db`、`redis`（AOF、掛 volume）、`migrate`、`api`、`worker-gpu`、`worker-cloud`、`beat`（心跳掃描與 checkpoint 清理排程）、`asr`（地端語音辨識，選型中）、`web`，加上 ADR-012 的原型靜態服務（暫名 `prototype`）。細節由 docs/14 下一輪落。
+- **docker compose（只寫文件，本輪不改檔）**：服務改為 `db`、`redis`（AOF、掛 volume）、`migrate`、`api`、`worker-gpu`、`worker-cloud`、`beat`（心跳掃描與 checkpoint 清理排程）、`asr`（地端 ASR（**推薦**：主選 Breeze-ASR-25＋faster-whisper（CUDA），備案 Whisper large-v3-turbo；依 `docs/ai/local-asr-selection.md`，**待展示機 S0～S8 驗證後確認**））、`web`，加上 ADR-012 的原型靜態服務（暫名 `prototype`）。細節由 docs/14 下一輪落。
 - **外部服務**：§3「外部服務只剩 PostgreSQL 與本機模型」改為 PostgreSQL、Redis、本機模型，以及 D-006 的 Claude（§6）。
 - **§4 後果的修正**：「LangGraph 恢復、Celery 重投都未驗證」不再成立，這兩項改由 demo 實際示範；Supabase RLS 與容器隔離仍未驗證。
 - **影音**：F11／F12 demo 現場跑（使用者 2026-12-21 選 C），錄製回放為備援；人臉模糊維持示範圖。

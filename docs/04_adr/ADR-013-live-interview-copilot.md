@@ -41,7 +41,7 @@
 
 **與 ADR-008 的關係**：本檔是 ADR-008 管線的「即時前段」，**不取代**其人工審核閘門；ADR-008「即時路徑不得早於遮蔽閘門外送原文」由本檔第 1、3 點落實。
 
-**Demo 範圍（2026-12-21，使用者選 C：現場跑＋錄製備援）**：展示機（RTX 5060 Ti 16GB）安裝**地端 ASR（選型中，AI科學家 T105d）**，即時逐字稿、離題提醒與接話建議都現場跑（`transcript_source`=asr、`replay_source`=live）。錄製回放降為**備援**：現場出問題時切回事先錄好的結果（`transcript_source`=authored 或錄製的 asr 結果、`replay_source`=recorded，畫面標「示範逐字稿」「錄製回放」）。兩份逐字稿、旁聽只看遮蔽版、結束後走人工審核等規則照常。欄位見 ADR-004 A.12 第 10 點。
+**Demo 範圍（2026-12-21，使用者選 C：現場跑＋錄製備援）**：展示機（RTX 5060 Ti 16GB）安裝地端 ASR（**推薦**：主選 Breeze-ASR-25＋faster-whisper（CUDA），備案 Whisper large-v3-turbo；依 `docs/ai/local-asr-selection.md`，**待展示機 S0～S8 驗證後確認**），即時逐字稿、離題提醒與接話建議都現場跑（`transcript_source`=asr、`replay_source`=live）。錄製回放降為**備援**：現場出問題時切回事先錄好的結果（`transcript_source`=authored 或錄製的 asr 結果、`replay_source`=recorded，畫面標「示範逐字稿」「錄製回放」）。兩份逐字稿、旁聽只看遮蔽版、結束後走人工審核等規則照常。欄位見 ADR-004 A.12 第 10 點。
 
 **ASR 在架構裡的位置**：
 - 獨立的地端服務（compose 服務 `asr`，見 ADR-009 §7），只在內部網路提供介面，**不對外連線**：容器網路設為內部、不給對外路由；模型檔事先下載放 volume，執行時不下載；關閉一切遙測與更新檢查。**全程地端，不能有任何雲端呼叫或遙測**；驗收時以「該容器對外連線 0 次」檢查。

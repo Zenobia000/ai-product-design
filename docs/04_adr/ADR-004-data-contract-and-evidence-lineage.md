@@ -953,6 +953,7 @@ A.7 `TaskType` 完整列舉（既有＋新增，去重後）：
 | `ReportNarrative`（報告說明） | 版本化；歸屬 RPRT | 模組（AI 草稿），人可改 | 否 | **取代第 16 點 `ReportSection`**：一輪一份，`round_ref`、`narratives{finding_id, subject∈{human, ai_tester}, text, cited_ids, key_moments[]}`、`input_refs`（判斷是否過期）、`origin`=ai_draft。數字照舊由程式讀取時算、不存 |
 
 - **遮蔽確認**：`RedactionReview` 全部處理完（`complete` 推算為真）後，人按「確認並送出」（決策級，二次確認）＝寫 `Decision(decision_type=approval, target_ref=Transcript raw 版本)`；據此由模組寫出 sanitized 新版本，才可分析與引用。
+- **人數不足（使用者 2026-12-21）**：有效樣本不足 5 位時，CMPR 與 RPRT 的判定結果顯示「**無法判定（人數不足）**」，`result_reasons` 帶碼 `insufficient_sample`。
 - **初測達標（使用者 2026-12-21）**：初測門檻＝複測門檻——`completions×10 > valid_attempts×7`（完成比例嚴格大於 70%），**且有效嘗試至少 5 位**；兩者都以 `TestSession`（`valid`=true）計。CMPR 既有規則同樣補上「至少 5 位」。
 
 **20.2 Decision（T103、T99d）**

@@ -301,7 +301,7 @@ docker-compose.yml（○ 為規劃；細節見 14 §1）
   beat ○        celery beat（心跳掃描、checkpoint 清理）
   web           frontend，vite dev
   prototype ○   原型靜態服務（獨立來源，ADR-012）
-  asr ○         地端 ASR（選型中），只接內部網路，對外連線 0（ADR-013）
+  asr ○         地端 ASR（推薦 Breeze-ASR-25＋faster-whisper，待展示機驗證），只接內部網路，對外連線 0（ADR-013）
   # Ollama 跑在展示機本機，容器以 host.docker.internal 連線（ADR-009 §2.9）
 ```
 

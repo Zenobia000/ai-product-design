@@ -19,7 +19,7 @@ InsightDock（AI 產品決策驗證平台）的規劃文件與 demo 程式碼：
 | `01_business_requirements.md` | BRD。`BR-01~08` 的權威來源 |
 | `02_project_brief_and_prd.md` | PRD。`US-001~029`、`NFR-01~03`、待辦 `Q-*`／決策 `D-*` |
 | `03_behavior_driven_development_guide.md` + `03_bdd/features/` | 指南是索引與標籤約定；29 個 `.feature` 各對應一則 US |
-| `04_adr/` | 每個架構決策一個檔（ADR-001~015），`README.md` 是索引與狀態 |
+| `04_adr/` | 每個架構決策一個檔（ADR-001~016），`README.md` 是索引與狀態 |
 | `05_architecture_and_design_document.md` | 架構設計，引用 ADR；圖用 mermaid |
 | `06_api/` | 各模組 API 草案與 CORE 介面、NFR 量測紀錄 |
 | `08_project_structure_guide.md` | 目錄結構與相依規則 |
@@ -38,7 +38,7 @@ InsightDock（AI 產品決策驗證平台）的規劃文件與 demo 程式碼：
 ## 跨文件的陷阱
 
 - **BR 編號只認 BRD/PRD。** `prodcut_thinking.md` 內有另一套 BR-01~08，語意不同（例如它的 BR-08 是去識別化，BRD 的 BR-08 是上線成效追蹤）。引用時以 `docs/01` 為準，不要從評估稿抄編號。
-- **ADR 狀態以 `04_adr/README.md` 為準：** ADR-004（demo 版）、ADR-009、ADR-010 已接受，其餘仍是「Proposed」。來源沒有結論的項目（真實地端環境、正式資料所在地等）標「待確認」，不要寫成既成事實。`Q-004` 是這批待確認的主要出口。
+- **ADR 狀態以 `04_adr/README.md` 為準：** ADR-002、ADR-004（demo 版）、ADR-006、ADR-009、ADR-010、ADR-016 已接受，其餘仍是「Proposed」。來源沒有結論的項目（真實地端環境、正式資料所在地等）標「待確認」，不要寫成既成事實。`Q-004` 是這批待確認的主要出口。
 - **MVP 邊界以 PRD §4 為準。** 評估稿的 M01–M09、34 節點 Agent Graph、「七個 POC 節點」是不同切法；D-005（2026-12-21）起，M01–M03 與自動生成原型已納入首版；程式碼生成不在 PRD 範圍內。
 - 改動 US／NFR／BR 時，PRD、03、05 與相關 ADR 要一起改（同一個變更）。
 - 0→1 與 1→100 的決策詞不同（推進／轉向／補證／停止 vs 採用／調整／暫緩／結束），不要混成單一列舉而不加對照。
