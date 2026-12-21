@@ -260,9 +260,12 @@ class ObjectService:
             raise ValidationFailed("系統寫入只能改系統欄位：" + "、".join(bad), param=bad)
         data = latest.model_dump()
         data.update(changes)
+        # 狀態版本不重新署名：內容的作者與時間沿用原版（判定的 judged_by／judged_at、決策的
+        # created_by 都不能變成 module:core——那會被「只能由人寫」的契約擋下，也會讓畫面顯示錯的判定人）。
+        # 誰在什麼時候標了待複核／撤回，看 RetractionRecord（操作者、時間、受影響的新版本）。
         data.update(
-            version=latest.version + 1, prev_version=latest.version, created_by="module:core",
-            created_at=self._clock(), idempotency_key=None,
+            version=latest.version + 1, prev_version=latest.version,
+            created_by=latest.created_by, created_at=latest.created_at, idempotency_key=None,
         )
         new = self._build(type(latest), **data)
         self._check_refs(new)

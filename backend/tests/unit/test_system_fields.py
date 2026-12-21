@@ -101,7 +101,7 @@ def test_system_version_can_flag_pending_review_and_retract(env, two_projects):
     )
     flagged = env.core.objects.system_version(pid, ev.id, 1, retracted=True, review_flag=ReviewFlag.pending_review)
     assert (flagged.version, flagged.retracted, flagged.review_flag) == (2, True, ReviewFlag.pending_review)
-    assert flagged.created_by == "module:core"
+    assert (flagged.created_by, flagged.created_at) == (ev.created_by, ev.created_at)  # 狀態版本不重新署名
     assert env.core.objects.get("alice", pid, ev.id, 1).retracted is False  # 前版不變
 
 

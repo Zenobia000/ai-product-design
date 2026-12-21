@@ -147,3 +147,29 @@ def test_resolved_references_still_point_at_the_original_versions(env, world):
     env.core.retractions.withdraw("alice", pid, a["ev"].ref)
     trace = env.core.requirements.trace("bob", pid, a["deliverable"].ref, "R1")
     assert trace.broken == [] and [e.id for e in trace.evidence] == [a["ev"].id]
+
+
+def test_withdrawing_evidence_cited_by_a_judgment_works_and_keeps_the_judge(env, two_projects):
+    """工程開發2 回報：被 Judgment 引用的證據撤回會失敗（system_version 署名成 module:core 被契約擋下）。"""
+    from insightdock.core.contracts import JudgedVerdict, Judgment
+
+    pid = two_projects["甲"]
+    rnd = make_round(env, "alice", pid)
+    anchor = make_issue(env, "alice", pid, key="anchor", round_ref=rnd)
+    ev = make_human_evidence(env, "alice", pid, key="ev", round_ref=rnd, question_ref=anchor)
+    issue, _ = env.core.objects.create_v1(
+        "alice", Issue, pid, "i", title="問題", origin=IssueOrigin.human, round_ref=rnd,
+        evidence_ids=[ev.ref],
+    )
+    judgment, _ = env.core.objects.create_v1(
+        "bob", Judgment, pid, "j", issue_ref=issue.ref, verdict=JudgedVerdict.supported,
+        reason="多位受測者找不到入口", evidence_ids=[ev.ref],
+    )
+    record, _ = env.core.retractions.withdraw("alice", pid, ev.ref, "撤回同意")
+    assert judgment.id in {r.id for r in record.affected_refs}
+    flagged = env.core.objects.get("alice", pid, judgment.id)
+    assert flagged.review_flag == ReviewFlag.pending_review and flagged.version == 2
+    assert (flagged.created_by, flagged.created_at) == ("bob", judgment.created_at)  # 判定人沒被改掉
+    assert flagged.judged_by == "bob"
+    assert (flagged.verdict, flagged.reason) == (judgment.verdict, judgment.reason)  # 內容不變
+    assert record.actor_id == "alice"  # 誰撤回的，看撤回紀錄

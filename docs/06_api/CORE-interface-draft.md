@@ -263,7 +263,7 @@ NFR-CORE-01 的測試帳號至少：同專案兩個成員、他案成員。「�
 - **輸入**：`evidence_ref`（使用者看到的那一版）、`reason`（選填）。操作者由介面層解出。
 - **做的事（全走 core 內部的 `system_version`，不對模組開放）**：
   1. 證據寫一個 `retracted=true` 的新版本（原版不動；`evidence_ref` 不是最新版 → `stale_version`）。
-  2. 專案內所有**引用這個證據的結論**（各物件最新版：問題、判定、決策、方案、交付等，沿 `refs()` 找）各寫一個 `review_flag=pending_review` 的新版本。內容固定的種類（Decision、Round）也能寫這種「狀態版本」，內容不變（ADR-004 D2）。
+  2. 專案內所有**引用這個證據的結論**（各物件最新版：問題、判定、決策、方案、交付等，沿 `refs()` 找）各寫一個 `review_flag=pending_review` 的新版本。內容固定的種類（Decision、Round）也能寫這種「狀態版本」，內容不變（ADR-004 D2）。**狀態版本不重新署名**：`created_by`、`created_at` 沿用原版（判定的 `judged_by`／`judged_at` 不會變成 `module:core`——否則被「判定只能由人寫」的契約擋下，撤回被判定引用的證據會失敗，T68 修）；誰在什麼時候標的，看撤回紀錄。
   3. 寫一筆 `RetractionRecord`（`evidence_ref`、`affected_refs`＝被標待複核的新版本、`actor_id`、`at`、`reason`）；同一個證據物件只會有一筆（資料庫 PK），再撤回回 200（`reused=true`）。
   - **可重入**：做到一半被中斷，再撤回一次會補完剩下的。
 - **匯出阻擋**：`request_export` 檢查匯出對象沿引用鏈（取各物件最新版，最深 6 層）走到的物件，只要有已撤回的證據或 `review_flag=pending_review` 的物件 → 寫 `denied`（`reason=export_blocked_pending_review`）並回 409 `export_blocked_pending_review`，`param` 列出受影響的引用；**沒牽涉到的匯出不被誤擋**（FR-CORE-15 (d)）。同鍵同內容重送回原紀錄，不重新檢查。
