@@ -335,6 +335,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/issues/{issue_id}/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Proposal */
+        post: operations["submit_proposal_api_v1_projects__project_id__issues__issue_id__proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Proposals */
+        get: operations["list_proposals_api_v1_projects__project_id__proposals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/proposals/{proposal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Proposal */
+        get: operations["get_proposal_api_v1_projects__project_id__proposals__proposal_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/proposals/{proposal_id}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide */
+        post: operations["decide_api_v1_projects__project_id__proposals__proposal_id__approval_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -344,6 +412,41 @@ export interface components {
          * @enum {string}
          */
         AnalysisMode: "onprem" | "external" | "manual";
+        /**
+         * ApprovalInfo
+         * @description 該版本最新一筆核可決策：核可者、時間、對象版本、結果（FR-REDS-05）。
+         */
+        ApprovalInfo: {
+            decision_ref: components["schemas"]["Ref"];
+            /** Outcome */
+            outcome: string;
+            /** Decided By */
+            decided_by: string;
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            target_ref: components["schemas"]["Ref"];
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * ApprovalInput
+         * @description PM 核可或不核可。`proposal_ref` 是 PM 看到的版本，不是最新版會被擋（stale_version）。
+         */
+        ApprovalInput: {
+            outcome: components["schemas"]["DecisionOutcome"];
+            proposal_ref?: components["schemas"]["Ref"] | null;
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * ApprovalStatus
+         * @description 核可狀態是**推算值**，不存進物件（ADR-004 T38）：由 DecisionService.approval_state 算出。
+         * @enum {string}
+         */
+        ApprovalStatus: "pending_approval" | "approved" | "rejected";
         /**
          * Completeness
          * @enum {string}
@@ -379,6 +482,11 @@ export interface components {
             /** @default unknown */
             sensitivity: components["schemas"]["Sensitivity"];
         };
+        /**
+         * DecisionOutcome
+         * @enum {string}
+         */
+        DecisionOutcome: "approved" | "rejected";
         /**
          * DecisionType
          * @enum {string}
@@ -743,6 +851,18 @@ export interface components {
             evidence_ids?: components["schemas"]["Ref"][];
             decision_ref?: components["schemas"]["Ref"] | null;
         };
+        /**
+         * NewPrototypeInput
+         * @description 新版原型：設計師自製，平台只登錄（走 CORE 原型版本登錄）。
+         */
+        NewPrototypeInput: {
+            /** Label */
+            label?: string | null;
+            /** Url */
+            url?: string | null;
+            /** Allowed Domains */
+            allowed_domains?: string[] | null;
+        };
         /** PlanList */
         PlanList: {
             /** Items */
@@ -839,6 +959,66 @@ export interface components {
          * @enum {string}
          */
         ProjectPath: "zero_to_one" | "one_to_hundred";
+        /**
+         * ProposalInput
+         * @description 提交改版方案。問題在路徑上，證據由系統從問題帶入；缺漏由 service 一次列出全部。
+         */
+        ProposalInput: {
+            /** Change Summary */
+            change_summary?: string | null;
+            /** Expected Improvement */
+            expected_improvement?: string | null;
+            new_prototype?: components["schemas"]["NewPrototypeInput"] | null;
+        };
+        /** ProposalList */
+        ProposalList: {
+            /** Items */
+            items: components["schemas"]["ProposalOut"][];
+        };
+        /**
+         * ProposalOut
+         * @description 方案本體加讀取時推算的欄位（status 不儲存）。
+         */
+        ProposalOut: {
+            /**
+             * Schema Version
+             * @default 1
+             */
+            schema_version: string;
+            /** Id */
+            id: string;
+            /** Version */
+            version: number;
+            /** Prev Version */
+            prev_version?: number | null;
+            /** Project Id */
+            project_id: string;
+            /** Created By */
+            created_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
+            /** @default unknown */
+            sensitivity: components["schemas"]["Sensitivity"];
+            /** @default none */
+            review_flag: components["schemas"]["ReviewFlag"];
+            issue_ref: components["schemas"]["Ref"];
+            /** Evidence Ids */
+            evidence_ids: components["schemas"]["Ref"][];
+            /** Change Summary */
+            change_summary: string;
+            /** Expected Improvement */
+            expected_improvement: string;
+            new_prototype_version_ref: components["schemas"]["Ref"];
+            status: components["schemas"]["ApprovalStatus"];
+            /** Retest Ready */
+            retest_ready: boolean;
+            approval?: components["schemas"]["ApprovalInfo"] | null;
+        };
         /** RecordDecisionBody */
         RecordDecisionBody: {
             decision_type: components["schemas"]["DecisionType"];
@@ -1818,6 +1998,164 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Judgment"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_proposal_api_v1_projects__project_id__issues__issue_id__proposals_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "idempotency-key"?: string | null;
+                "x-demo-user"?: string | null;
+            };
+            path: {
+                project_id: string;
+                issue_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalInput"];
+            };
+        };
+        responses: {
+            /** @description 同一個 Idempotency-Key 與內容重複送出：回傳既有物件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_proposals_api_v1_projects__project_id__proposals_get: {
+        parameters: {
+            query?: {
+                issue_id?: string | null;
+            };
+            header?: {
+                "x-demo-user"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_proposal_api_v1_projects__project_id__proposals__proposal_id__get: {
+        parameters: {
+            query?: {
+                version?: number | null;
+            };
+            header?: {
+                "x-demo-user"?: string | null;
+            };
+            path: {
+                project_id: string;
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_api_v1_projects__project_id__proposals__proposal_id__approval_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "idempotency-key"?: string | null;
+                "x-demo-user"?: string | null;
+            };
+            path: {
+                project_id: string;
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalOut"];
                 };
             };
             /** @description Validation Error */

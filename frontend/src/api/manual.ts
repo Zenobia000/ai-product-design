@@ -60,6 +60,27 @@ export const PLAN_FIELDS = [
 ] as const;
 export type PlanField = (typeof PLAN_FIELDS)[number];
 
+// TRIA、REDS：由產生器提供（T40、REDS-1，已併入 5fb575f）
+export type Evidence = Schemas["Evidence"];
+export type EvidenceInput = Schemas["EvidenceInput"];
+export type IssueOut = Schemas["IssueOut"];
+export type Judgment = Schemas["Judgment"];
+export type JudgedVerdict = Schemas["JudgedVerdict"];
+export type Verdict = Schemas["Verdict"];
+export type ProposalOut = Schemas["ProposalOut"];
+export type ProposalInput = Schemas["ProposalInput"];
+export type ApprovalStatus = Schemas["ApprovalStatus"];
+
+// TODO(gen): 輪次列表端點 GET /api/v1/projects/{pid}/rounds 在 feat/postgres-and-seed（683ff5e），
+// 尚未整合。形狀依工程開發1 說明（2026-12-21）；第五次整合後以產生的型別取代。
+export interface Round extends Envelope {
+  round_no: number;
+  prototype_version_ref: Ref | null;
+  test_plan_ref: Ref | null;
+  carried_items?: unknown[];
+  gaps?: unknown[];
+}
+
 // TODO(gen)
 export interface DemoAccount {
   user_id: string;

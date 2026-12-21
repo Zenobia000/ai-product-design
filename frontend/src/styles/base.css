@@ -42,3 +42,6 @@ dl.meta dd { margin: 0; white-space: pre-wrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .skeleton { height: 56px; background: var(--demo-bar); border-radius: var(--radius); margin-bottom: 12px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+table.data { border-collapse: collapse; width: 100%; background: var(--surface); margin-bottom: 16px; }
+table.data th, table.data td { text-align: left; padding: 8px; border: 1px solid var(--line); vertical-align: top; }
+table.data thead th { background: var(--demo-bar); }

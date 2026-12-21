@@ -34,7 +34,7 @@ describe("S5 測試計畫表單 → S6 查閱（PLAN-1）", () => {
     expect(within(aside).queryAllByText("缺漏")).toHaveLength(0);
 
     await user.click(screen.getByRole("button", { name: "儲存" }));
-    await screen.findByText("已儲存。測試計畫完整，團隊成員可以查閱。");
+    await screen.findByText("已儲存。測試計畫完整，團隊成員可以查閱。", { selector: ".banner" });
     expect(screen.getByText("完整", { selector: ".tag" })).toBeInTheDocument();
     expect(screen.getByText(FULL.目標族群)).toBeInTheDocument();
     expect(await screen.findByText(/proto-subscribe v3 v1/)).toBeInTheDocument();
@@ -54,7 +54,7 @@ describe("S5 測試計畫表單 → S6 查閱（PLAN-1）", () => {
     await screen.findByRole("heading", { level: 1, name: /專案甲/ });
     await user.type(screen.getByLabelText("目標族群"), "訂閱用戶");
     await user.click(screen.getByRole("button", { name: "儲存" }));
-    await screen.findByText("已存為草稿。還有 6 個欄位缺漏。");
+    await screen.findByText("已存為草稿。還有 6 個欄位缺漏。", { selector: ".banner" });
     expect(screen.getByText("草稿", { selector: ".tag" })).toBeInTheDocument();
     expect(screen.getAllByText("缺漏")).toHaveLength(6);
   });
@@ -66,7 +66,7 @@ describe("S5 測試計畫表單 → S6 查閱（PLAN-1）", () => {
     await user.type(screen.getByLabelText("目標族群"), "x");
     const btn = screen.getByRole("button", { name: "儲存" });
     await user.dblClick(btn);
-    await screen.findByText(/已存為草稿/);
+    await screen.findByText(/已存為草稿/, { selector: ".banner" });
     expect(planPosts()).toHaveLength(1);
   });
 
@@ -82,7 +82,7 @@ describe("S5 測試計畫表單 → S6 查閱（PLAN-1）", () => {
     expect(screen.getByLabelText("目標族群")).toHaveValue(FULL.目標族群);
 
     await user.click(screen.getByRole("button", { name: "儲存" }));
-    await screen.findByText("已儲存。測試計畫完整，團隊成員可以查閱。");
+    await screen.findByText("已儲存。測試計畫完整，團隊成員可以查閱。", { selector: ".banner" });
     const keys = planPosts().map((c) => c.key);
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBe(keys[1]);

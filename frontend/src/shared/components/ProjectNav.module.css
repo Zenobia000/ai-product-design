@@ -1,0 +1,4 @@
+.nav { margin-bottom: 16px; }
+.nav ol { list-style: none; display: flex; gap: 4px; padding: 0; margin: 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.nav a { display: inline-block; padding: 6px 12px; color: var(--accent); text-decoration: none; border-radius: var(--radius) var(--radius) 0 0; }
+.nav a[aria-current="page"] { color: var(--accent-text); background: var(--accent); font-weight: 700; }
