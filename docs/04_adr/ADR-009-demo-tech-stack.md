@@ -145,14 +145,17 @@
 
 | 項目 | 規則 |
 | :--- | :--- |
-| 路由 | 資料標籤 `shareable`（可外送）→ Claude（Anthropic）；`sensitive`、`unknown` → 地端（本機 Ollama）。標籤取請求中**所有輸入物件與使用者輸入的最高一級**（ADR-003）；未知照機敏處理 |
+| 路由 | 資料標籤 `exportable`（可外送）→ Claude（Anthropic）；`sensitive`、`unknown` → 地端（本機 Ollama）。未知照機敏處理 |
+| 取最嚴（R2） | 一次呼叫只要含一筆機敏或未知內容，整次走地端。由閘道在**組好 prompt 之後**依所有輸入物件與使用者輸入判斷，不由呼叫端宣告 |
+| 產出繼承（R3） | AI 產出的 `sensitivity` 取其來源中最嚴的一級，並隨引用往下游傳遞；人不可把 AI 產出調得比來源寬（改標只能針對來源資料，由資料負責人做） |
 | 唯一出口 | 仍只經 `core/model_gateway.py`＋LiteLLM SDK；**不直連 Anthropic SDK**，閘道外的程式碼不得出現供應商名稱或金鑰（FR-CORE-11 (d)） |
 | 外送前檢查 | 閘道在送出前再驗一次標籤；任何輸入缺標籤即視為 `unknown` 改走地端。每次呼叫照常寫 ModelCallRecord，記實際路由（地端／外部） |
-| 失敗 | 地端失敗不改走雲端（ADR-003 B2 不變）；雲端失敗也**不自動改走地端**，顯示失敗讓人重試（理由：結果要可重現，路由要可預期；是否允許改走地端**待確認**） |
+| 失敗（雙向不自動改走） | 地端失敗不改走雲端；雲端失敗也不改走地端。Run 以 `error_code`=local_model_unavailable 或 cloud_model_unavailable 結束，由人重試。理由：邊界之外還要路由可預期、結果可重現。是否提供「改用地端重試」按鈕（由人按、記錄者是人）：**待使用者決定** |
 | 金鑰 | Anthropic API 金鑰只放本機 `.env`（變數名稱由 docs/14 下一輪定），不進 repo、不進記錄檔、不進 ModelCallRecord |
-| 預算 | 雲端呼叫數與費用上限：**待確認**（demo 前定一個上限，超過即停用雲端路由，顯示不可用） |
+| 預算 | 每案與 demo 總額上限：**待使用者決定**；超過即 `blocked_budget`，不改走地端 |
+| 紀錄 | ModelCallRecord 記 `route` 與完整模型 ID `model`（ADR-004 A.12 第 10 點），成本依模型核算 |
 | 不適用 | 即時訪談副手（ADR-013）、影音轉錄與遮蔽（ADR-008）全程地端，不看標籤；AI 管家的使用者輸入一律 `unknown`（ADR-010 §2.2），所以管家實際上仍走地端 |
-| 模型 | Claude 的具體型號：**待確認**（AI科學家 T95）；地端仍是 Qwen3-VL 8B instruct（假設） |
+| 模型 | Claude 型號依 `docs/ai/model-routing-plan.md`（AI科學家 T95；等級是否全用 Sonnet **待使用者決定**）；地端仍是 Qwen3-VL 8B instruct（假設） |
 
 **示範重點**：同一個畫面，可外送資料走雲端、機敏資料走地端，ModelCallRecord 能證明機敏與未知資料外送 0 次。
 
