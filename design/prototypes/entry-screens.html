@@ -78,7 +78,7 @@ const KICK_FIELDS=[
 const PLAN_FIELDS=[
   ['audience','目標族群','這一輪要找誰來測？'],
   ['problem','問題','這一輪想回答什麼問題？'],
-  ['prototype','原型版本','選擇要測的原型版本（登錄入口待確認）'],
+  ['prototype','原型版本','選擇要測的原型版本（來源：CORE 原型版本登錄）'],
   ['task','核心任務','受測者要完成的任務'],
   ['sample','樣本條件','人數、篩選條件'],
   ['success','成功條件','怎樣算任務成功'],
@@ -95,6 +95,7 @@ seed();
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const who=()=>$('#who').value;
+const whoName=()=>who()==='A'?'研究員 A':'成員 B';
 function announce(t){$('#sr').textContent='';setTimeout(()=>$('#sr').textContent=t,50)}
 
 function status(p){
@@ -124,7 +125,7 @@ function render(){
 function listView(){
   if(state.loading) return `<h1>專案</h1><div aria-busy="true" aria-label="載入中">${'<div class="skeleton"></div>'.repeat(3)}</div>`;
   if(state.listError) return `<h1>專案</h1><div class="banner err" role="alert">專案清單載入失敗，請稍後重試。</div><button data-act="retryList">重試</button>`;
-  const head=`<div class="row"><h1>專案</h1>${who()==='A'?'<button class="primary" data-act="openCreate" id="createBtn">建立專案</button>':''}</div>`;
+  const head=`<div class="row"><h1>專案</h1><button class="primary" data-act="openCreate" id="createBtn">建立專案</button></div>`;
   if(!state.projects.length) return head+`<div class="card"><p>還沒有專案。從一個構想或一個原型開始。</p></div>`;
   return head+state.projects.map(p=>{const st=status(p);return `<div class="card row">
     <div><strong>${esc(p.name)}</strong> <span class="tag">${p.path==='kick'?'0→1 探索':'1→100 改版'}</span></div>
@@ -157,7 +158,7 @@ function openCreate(){
   });
   ok.onclick=()=>{ok.disabled=true;ok.textContent='建立中…';
     setTimeout(()=>{const path=wrap.querySelector('input[name=path]:checked').value;
-      const p={id:'p'+Date.now(),name:wrap.querySelector('#pname').value.trim(),path,data:{},confirmed:false,version:0,by:'研究員 A',at:''};
+      const p={id:'p'+Date.now(),name:wrap.querySelector('#pname').value.trim(),path,data:{},confirmed:false,version:0,by:whoName(),at:''};
       state.projects.push(p);wrap.remove();go(path==='kick'?'kickForm':'planForm',{id:p.id});},400)};
   wrap.querySelector('#pname').focus();
 }
@@ -173,7 +174,7 @@ function formView(kind){
       ?`<select id="f_${k}" aria-describedby="h_${k}"><option value="">請選擇</option>${['v1','v2'].map(v=>`<option ${d[k]===v?'selected':''}>${v}</option>`).join('')}</select>`
       :`<textarea id="f_${k}" aria-describedby="h_${k}">${esc(d[k])}</textarea>`;
     return `<div class="field"><label for="f_${k}">${l}</label><span class="hint" id="h_${k}">${h}</span>${ctl}</div>`}).join('');
-  const confirm=kind==='kick'?`<div class="field"><label><input type="checkbox" id="f_confirm" ${conf?'checked':''}> 我已確認以上內容與判定條件</label><span class="hint">判定條件由研究員撰寫，系統不代擬（人工把關點，待 PM 確認是否為齊備必要條件）</span></div>`:'';
+  const confirm=kind==='kick'?`<div class="field"><label><input type="checkbox" id="f_confirm" ${conf?'checked':''}> 我已確認以上內容與判定條件</label><span class="hint">判定條件由研究員撰寫，系統不代擬（人工把關點：未確認前不會標為齊備）</span></div>`:'';
   const items=F.map(([k,l])=>`<li><span>${l}</span><span class="tag ${filled(d[k])?'ok':'warn'}">${filled(d[k])?'已填':gapWord}</span></li>`).join('')
     +(kind==='kick'?`<li><span>研究員確認</span><span class="tag ${conf?'ok':'warn'}">${conf?'已確認':'未確認'}</span></li>`:'');
   return `<p><button data-act="back">← 返回專案清單</button></p>
@@ -192,7 +193,7 @@ function save(kind){
   screen={...screen,draft:d,conf,saving:true,error:false};render();
   setTimeout(()=>{
     if($('#failNext').checked){$('#failNext').checked=false;screen={...screen,saving:false,error:true};render();$('#saveBtn').focus();return;}
-    const p=cur();p.data=d;p.confirmed=conf;p.version=(p.version||0)+1;p.by='研究員 A';p.at='2026-12-21 '+new Date().toTimeString().slice(0,5);
+    const p=cur();p.data=d;p.confirmed=conf;p.version=(p.version||0)+1;p.by=whoName();p.at='2026-12-21 '+new Date().toTimeString().slice(0,5);
     const st=status(p);
     const msg=kind==='kick'
       ?(st.gaps?`已存為草稿。還有 ${st.gaps} 項資料缺口。`:'已儲存。研究設定齊備。')
@@ -210,21 +211,20 @@ function kickView(){
    ${screen.flash?`<div class="banner ${st.gaps?'warn':'ok'}">${screen.flash}</div>`:''}
    <p>${st.gaps?'已存為草稿，以下項目仍是資料缺口。':'研究設定齊備，可交由 PM 進行方向核可。'}</p>
    <div class="card"><dl>${rows}<dt>研究員確認</dt><dd>${p.confirmed?'已確認':'<span class="tag warn">未確認</span>'}</dd></dl></div>
-   ${who()==='A'?'<button data-act="edit">編輯</button>':''}
+   <button data-act="edit">編輯</button>
    <p class="muted">下一步（不在本切片）：PM 以「推進／轉向／補證／停止」做方向核可。</p>`;
 }
 
 // S6 1→100 查閱
 function planView(){
-  const p=cur(),st=status(p),ro=who()!=='A';
+  const p=cur(),st=status(p);
   const rows=PLAN_FIELDS.map(([k,l])=>`<dt>${l}</dt><dd>${filled(p.data[k])?esc(p.data[k]):'<span class="tag warn">缺漏</span>'}</dd>`).join('');
   return `<p><button data-act="back">← 返回專案清單</button></p>
    <div class="row"><h1>1→100 測試計畫：${esc(p.name)}</h1><span class="tag ${st.cls}">${st.label}</span></div>
-   ${screen.flash&&!ro?`<div class="banner ${st.gaps?'warn':'ok'}">${screen.flash}</div>`:''}
-   ${ro?'<div class="banner warn" role="note">你可以查閱這份計畫；修改請洽研究員。</div>':''}
-   <p class="muted">版本 ${p.version}｜建立者 ${esc(p.by)}｜${esc(p.at)}</p>
+   ${screen.flash?`<div class="banner ${st.gaps?'warn':'ok'}">${screen.flash}</div>`:''}
+   <p class="muted">版本 ${p.version}｜最後儲存  ${esc(p.by)}｜${esc(p.at)}</p>
    <div class="card"><dl>${rows}</dl></div>
-   <div class="actions">${ro?'':'<button data-act="edit">編輯</button>'}
+   <div class="actions"><button data-act="edit">編輯</button>
     <button disabled aria-describedby="r1hint">開始第一輪</button></div>
    <p class="muted" id="r1hint">開始第一輪屬下一個切片（PLAN-3），本原型未開放。之後比較 v1／v2 時，PM 以「採用／調整／暫緩／結束」做決定。</p>`;
 }
@@ -248,7 +248,7 @@ function bind(){
        +(kind==='kick'?`<li><span>研究員確認</span><span class="tag ${conf?'ok':'warn'}">${conf?'已確認':'未確認'}</span></li>`:'');};
   }
 }
-$('#who').onchange=()=>{ if(['kickForm','planForm'].includes(screen.name)&&who()==='B') go(screen.name==='kickForm'?'kickView':'planView',{id:screen.id}); else render(); };
+$('#who').onchange=()=>render();
 $('#resetBtn').onclick=()=>{seed();go('list')};
 render();
 </script>
