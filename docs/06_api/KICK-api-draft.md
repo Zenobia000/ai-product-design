@@ -179,7 +179,7 @@
 | --- | --- | --- | --- |
 | D1 | 暫定 | CORE §4.2 沒有「專案已有原型」的錯誤碼。目前放 `modules/kick/errors.py::KickProjectHasPrototype`（`kick_project_has_prototype`，409） | CORE（工程開發1） |
 | D2 | 已決 | v0.1 設想「確認判定條件」是獨立端點 `confirm-criteria`。改成請求旗標 `criteria_confirmed`：UIUX S3 是勾選後一起儲存，兩條路徑指向同一個狀態只會多出一份要維護的規則。確認只對被儲存的那個版本有效，與編輯用 `expected_prev_version` 同一個原則 | T53 |
-| D3 | 待決 | `Project.status` 要列入 `Project.system_fields`（工程開發1 在 T52 做 `computed=` 入口，2026-12-21 同意）；`KickoffSetup` 的 `gaps`、確認人與時間已宣告為系統欄位。T52 強制後，KICK 的寫入要改成 `computed={…}` | 工程開發1、T53 |
+| D3 | 已決 | 系統欄位只能經 `computed=` 寫入（core 強制，ADR-004 A.1）：KickoffSetup 的 `gaps`、確認人與時間，以及 `Project.status`（`new_version(…, computed={"status": …})`）都已改成 computed；一般欄位含這些鍵會回 422，測試有驗 | 已實作（T57） |
 | D4 | 待決 | Q-001：「材料足夠」的必填集合與筆數下限。demo 以七項皆非空為準 | PM、UX、SA |
 | D5 | 待決 | Q5：判定條件確認後被修改，確認失效（K8）是 PM 暫定 | PM |
 | D6 | 暫定 | K9：已有原型的專案要登錄 0→1 設定：拒絕（PM 指示）。UIUX S2 用分流處理，不讓使用者走到這裡 | PM |

@@ -52,6 +52,8 @@
 | `result` | 達標／未達標／無法判定 | enum{`met`, `not_met`, `undeterminable`} | **系統算** | FR-CMPR-04 |
 | `result_reasons` | 未達標或無法判定的原因（人讀的中文，含數字） | list&lt;text&gt;；`result≠met` 時至少一項 | **系統算** | FR-CORE-16 |
 
+`delta`、`retest_rate`、`result`、`result_reasons` 是系統欄位，只能經 `computed=` 寫入（core 強制，ADR-004 A.1；一般欄位含這些鍵回 422）。
+
 契約另擋：已判定（達標或未達標）必須有 `threshold_ref`；初測輪與複測輪不得是同一輪；同一輪不得重複列入 `rounds`。
 
 **與 ADR-004 A.5 的差異**：
