@@ -1,9 +1,9 @@
 # Feature 12：AI 管家與階段軌
-# 對應 PRD：US-012｜BR-01、BR-03、BR-06｜NFR-01、NFR-02
+# 對應 PRD：US-012｜BR-01、BR-03、BR-04、BR-06｜NFR-01、NFR-02
 # 索引與標籤約定：../../03_behavior_driven_development_guide.md
 # 範圍變更（使用者 2026-12-21，PRD D-004）：AI 管家與階段軌納入首版。
 
-@US-012 @BR-01 @BR-03 @BR-06
+@US-012 @BR-01 @BR-03 @BR-04 @BR-06
 Feature: AI 管家與階段軌
   團隊成員在專案側欄與 AI 管家對話，了解目前進度與下一步，
   也可用文字請 AI 修改草稿；最後的判定、核可與決策仍由人負責。
@@ -19,6 +19,7 @@ Feature: AI 管家與階段軌
     And 說明正在等誰做什麼
     And 提供前往下一步的入口
 
+  # 階段只列本輪已實作的切片；上線成效／下一輪（HNDF-3）、首個方案驗證（DIRC-4）完成後再加入（PM 決定 2026-12-21）
   @happy-path
   Scenario Outline: 階段軌依路徑標出目前階段
     Given 專案的路徑是 "<路徑>"

@@ -53,7 +53,7 @@
 | 09 | [方向核可與首個原型](./03_bdd/features/09-direction-approval-first-prototype.feature) | US-009 | BR-03、BR-06 | NFR-02 |
 | 10 | [證言與影片精華片段](./03_bdd/features/10-highlight-clip-delivery.feature)（**本輪 demo 延後**） | US-010 | BR-01、BR-04、BR-07 | NFR-01 |
 | 11 | [0→1 接 1→100 與上線後迭代](./03_bdd/features/11-zero-to-hundred-handoff.feature) | US-011 | BR-02、BR-03、BR-06、BR-08 | NFR-02 |
-| 12 | [AI 管家與階段軌](./03_bdd/features/12-ai-guide.feature)（範圍變更，PRD D-004） | US-012 | BR-01、BR-03、BR-06 | NFR-01、NFR-02 |
+| 12 | [AI 管家與階段軌](./03_bdd/features/12-ai-guide.feature)（範圍變更，PRD D-004） | US-012 | BR-01、BR-03、BR-04、BR-06 | NFR-01、NFR-02 |
 
 > 本文暫不涵蓋 BR-05（採購意願，屬商業驗證，非產品行為）。
 > 各 Feature 的 `.feature` 檔位於 [`03_bdd/features/<slug>.feature`](./03_bdd/features/)，每個 Feature 一個檔。
