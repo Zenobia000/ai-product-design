@@ -407,6 +407,7 @@ error:
 | `mark_requirement_official` | `core/requirements.py`；`POST …/deliverables/{id}/requirements/{item_id}/mark-official` | 缺 `evidence_ids` 或 `decision_ref` 任一 → `validation_failed`，`param` 逐項列缺項，需求維持草稿；成功寫入交付草稿新版本（須帶 `expected_prev_version`） |
 | 需求回查（`get_object` 的 `include_lineage` 之需求面） | `RequirementService.trace`（尚無 HTTP） | 回傳問題、版本、測試證據、核可決策四類；取不到的列在 `broken`，不假裝完整 |
 | `resume_run` | `core/runs.py`；`POST /api/v1/runs/{run_id}/resume` | 處理器在把關點拋 `AwaitHuman(target_ref)` → run 轉 `AWAITING_HUMAN`（`awaiting_target_ref`）；`resume_run` 驗：run 在等待中、決策針對的正是等待中的版本、結果為放行類（approved／proceed／adopt／adjust／reviewed）。恢復後重新排入佇列，處理器從 `run.resume_decision_ref` 判斷已過把關點。把關點前的有副作用節點恢復時會重跑，靠節點層鍵（`idempotency.node_key`）不重複產生結果 |
+| demo 帳號清單 | `insightdock/demo.py`；`GET /demo/accounts`（不需身分） | 資料來自 `configs/demo-accounts.yaml`，回 `{accounts:[{user_id, projects:[專案名]}]}`；供前端頁首帳號選單用。身分只從 `X-Demo-User` 標頭讀（`core/api.py::current_user`），沒有其他來源（`Authorization` 無效） |
 | 錯誤格式 | `core/api.py::install_error_handlers` | 請求本身格式錯（body 不是 JSON 物件、缺必填欄位）也回統一錯誤格式（`validation_failed`，`param` 列欄位名；整個 body 錯時為 `["body"]`），不回 FastAPI 預設的 `detail` 格式 |
 
 **身分**：`X-Demo-User` 標頭切換帳號（demo 不做登入畫面）。缺標頭回 401 `authentication_failed`。

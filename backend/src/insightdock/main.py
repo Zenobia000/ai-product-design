@@ -16,6 +16,7 @@ from insightdock.core.api import build_router, install_error_handlers
 from insightdock.core.container import CoreServices, build_core
 from insightdock.core.contracts import ProjectMember
 from insightdock.core.model_gateway import RoutingTable
+from insightdock.demo import build_demo_router
 from insightdock.platform.memory.jobs import InMemoryJobQueue
 from insightdock.platform.memory.model import FakeModelClient
 from insightdock.platform.memory.repository import InMemoryRepository
@@ -64,6 +65,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="InsightDock demo API")
     install_error_handlers(app)
     app.include_router(build_router(core))
+    app.include_router(build_demo_router(settings.load_demo_accounts()))
     return app
 
 
