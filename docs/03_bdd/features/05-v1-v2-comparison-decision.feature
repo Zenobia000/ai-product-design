@@ -1,6 +1,10 @@
 # Feature 05：v1/v2 對照與採用判定
 # 對應 PRD：US-005｜BR-02｜NFR-02
 # 索引與標籤約定：../../03_behavior_driven_development_guide.md
+# T106 補自 SRS §6.2 的 BDD 缺口；本檔已綁自動測試的情境未改動，新增情境尚未綁定。
+# 有效樣本不足的畫面詞為「無法判定（人數不足）」（使用者 2026-12-21，PRD US-005、US-025）。已綁定的「樣本不足或條件不可比時顯示無法判定」
+# 仍寫原因「樣本不足」：步驟文字由自動測試比對程式的原因字串，程式在文件規劃期不改，開始寫程式時一併改詞（T106b 已驗證改詞會讓測試失敗）。
+# 「尚未記錄採用決策時不能匯出正式改版 PRD」屬 US-006（FR-DLVR-13），放在本檔是因為 Feature 06 的 Background 已假設有採用決策（T106b）。
 
 @US-005 @BR-02
 Feature: v1/v2 對照與採用判定
@@ -46,3 +50,31 @@ Feature: v1/v2 對照與採用判定
     Given v2 改善了原問題但出現新問題
     When PM 記錄決策
     Then 決策報告保留兩輪結果、新問題與限制
+
+  @sad-path
+  Scenario: AI 預檢結果不計入有效樣本
+    Given v2 有 4 位真人有效樣本，另有 AI 預檢結果
+    When 系統計算 v2 的有效樣本數
+    Then 有效樣本數為 4
+    And AI 預檢結果不列入計算
+
+  @sad-path
+  Scenario: 無法判定時不能直接記錄採用
+    Given 結果為「無法判定」
+    When PM 嘗試記錄「採用」
+    Then 系統不接受，並提示先補測或記錄其他決策
+
+  @sad-path
+  Scenario: 有效樣本不足 5 位時顯示無法判定（人數不足）
+    Given v2 只有 4 位有效樣本
+    When 研究員開啟對照
+    Then 結果顯示「無法判定（人數不足）」
+    And PM 不能記錄採用
+
+  @sad-path @NFR-02
+  Scenario: 尚未記錄採用決策時不能匯出正式改版 PRD
+    Given v2 已依事前門檻判定為「達標」
+    But PM 尚未記錄採用決策
+    When PM 嘗試匯出正式改版 PRD
+    Then 系統不接受，並提示先記錄採用決策
+    And 仍可匯出決策報告

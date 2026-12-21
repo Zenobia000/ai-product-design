@@ -3,6 +3,7 @@
 # 索引與標籤約定：../../03_behavior_driven_development_guide.md
 # 範圍擴大（使用者 2026-12-21，PRD D-005）；PRD §3.3 F02。
 # 補自 SRS BDD 缺口（T100b，使用者 2026-12-21 決定 D1-1 中斷後接續、d 改用地端重試、NFR-03 失敗主動通知）。
+# AI 可預擬判定條件，經人確認才算數、研究才能開始（使用者 2026-12-21，PRD D-008）。
 
 @US-014 @BR-01 @BR-06
 Feature: AI 一次一題反問補齊需求草稿
@@ -50,3 +51,11 @@ Feature: AI 一次一題反問補齊需求草稿
     Given 草稿已寫明目標客群
     When AI 反問補齊缺口
     Then AI 不會再問目標客群
+
+  @happy-path
+  Scenario: AI 預擬判定條件，經確認才算數
+    When AI 依草稿預擬一條判定條件
+    Then 該判定條件標示為「AI 推測」
+    And 成員確認前，研究不能開始
+    When 成員確認這條判定條件
+    Then 判定條件生效，研究可以開始

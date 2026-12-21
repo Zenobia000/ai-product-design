@@ -1,14 +1,14 @@
 # InsightDock 功能模組 SRS 總覽
 
-> **版本:** v0.2 | **更新:** 2026-12-21 | **狀態:** 草稿；各模組進度見各 SRS 檔頭「切片進度」
+> **版本:** v0.3 | **更新:** 2026-12-21 | **狀態:** 草稿；各模組進度見各 SRS 檔頭「切片進度」
 >
 > **語域**：L2/L3 橋接，業務詞與工程詞並列。
 >
 > **規劃假設**：本檔所有 Sprint、週次（W*）與里程碑（M1／M2）都是依相依關係排序用的**規劃假設**。PRD 沒有週次與發布日期（Q-006 待確認），M1／M2 只是內部批次，不是 PRD 的分期（PRD §4.1：兩條路徑與共用交付都在首版）。
 >
-> **ADR 狀態**：ADR-001~008 目前全部是「提議中（Proposed）」，各 SRS 中「採…（提議）」都不是既定決策。
+> **ADR 狀態**（以 [ADR 索引](../04_adr/README.md) 為準，2026-12-21）：ADR-002、ADR-006、ADR-009、ADR-010 已接受，ADR-004 已接受為 demo 版；其餘（ADR-001、003、005、007、008、011～015）仍是「提議中」，各 SRS 中「採…（提議）」都不是既定決策。
 >
-> **本輪 demo 範圍（2026-12-19，PRD D-003）**：交付目標是期末展示 demo，種子資料，4 人以上、約 4 週，兩條路徑各做第 1 個切片（約 14 個，見 §3.1）。**CLIP（US-010 影音片段）本輪延後**，內容保留；首版只匯入文字逐字稿，不跑影音轉錄、遮蔽與剪輯。這是範圍決定，不是需求變更。逐項決定見 [srs-open-decisions](../archive/srs-open-decisions.md)；標「demo 預設（整批接受）」者不是各決策者逐項確認，進入真案前須重審。
+> **本輪 demo 範圍（2026-12-19，PRD D-003）**：交付目標是期末展示 demo，種子資料，4 人以上、約 4 週，兩條路徑各做第 1 個切片（約 14 個，見 §3.1）。原本 CLIP（US-010 影音片段）本輪延後；**2026-12-21 起影音改排進本輪（PRD D-005）**，CLIP 另含 F12 轉錄與去識別化（US-024）。同日範圍擴大新增 9 個模組（INTK、PAIN、PERS、SURV、CNPT、PROT、SYNT、INTV、RPRT，見 §2），模組邊界仍是提議，待架構師收斂。逐項決定見 [srs-open-decisions](../archive/srs-open-decisions.md)；標「demo 預設（整批接受）」者不是各決策者逐項確認，進入真案前須重審。
 
 ---
 
@@ -22,7 +22,7 @@
 * **完成的定義**：切片的 DoD 示範通過，**且**列出的 BDD Scenario 都跑過。計畫、SRS 或程式骨架都不等於完成。
 * **「流程跑完」與「目標達成」是不同狀態**（`PARTIAL`）。人工把關點各自有 FR 與驗收。
 * 無來源的數字、日期、人名一律寫「待確認（Q-00x）」。
-* 每條 FR 對應 PRD 允收條件的可二元判定拆解，至少連到一個 BDD Scenario（用 .feature 檔名加 Scenario 標題）。BDD 沒有對應 Scenario 的 FR 已在該 SRS §6.2 登記缺口，本批文件**沒有修改 .feature**。
+* 每條 FR 對應 PRD 允收條件的可二元判定拆解，至少連到一個 BDD Scenario（用 .feature 檔名加 Scenario 標題）。BDD 沒有對應 Scenario 的 FR 已在該 SRS §6.2 登記缺口；SRS 本身不改 .feature，缺口由 PRD／BDD 維護任務補（T100b、T106 已補一部分，見 §5.4）。
 * 跨模組共用的 NFR-01~03 只引用 ID，細節在 [CORE](./00-CORE-core-shared-capabilities.md) §5。
 * 讀單一模組的順序：§0（上下游、來源）→ §1.5（切片）→ §3.4（FR 與驗收）→ §6.2（卡住的事）。
 
@@ -32,22 +32,33 @@
 
 | Sprint（假設） | 代號 | 模組 | 主要 US | 上游 | 首版切片（延後） | FR 數 | AI 指標 | 連結 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0／W1 | CORE | 共用能力 | NFR-01~03（共用） | 無 | 4（1） | 16 | 2 | [00-CORE](./00-CORE-core-shared-capabilities.md) |
+| 0／W1 | CORE | 共用能力 | NFR-01~03（共用）、US-027 | 無 | 7（1） | 26 | 2 | [00-CORE](./00-CORE-core-shared-capabilities.md) |
 | 1／W2–W3 | PLAN | 專案與測試計畫 | US-001 | CORE | 4（0） | 10 | 0 | [01-PLAN](./01-PLAN-project-and-test-plan.md) |
 | 1／W2–W3 | KICK | 0→1 研究啟動 | US-008 | CORE | 3（1） | 9 | 0 | [01-KICK](./01-KICK-zero-to-one-kickoff.md) |
 | 2／W4–W5 | TRIA | 真人證據整理與判定 | US-003 | CORE、PLAN | 2（1） | 11 | 0 | [02-TRIA](./02-TRIA-human-evidence-triage.md) |
-| 2／W4–W5 | PREC | AI 預檢 | US-002 | CORE、PLAN | 4（1） | 13 | 5 | [02-PREC](./02-PREC-ai-precheck.md) |
+| 2／W4–W5 | PREC | AI 預檢 | US-002 | CORE、PLAN | 4（1） | 14 | 5 | [02-PREC](./02-PREC-ai-precheck.md) |
 | 3／W6–W7 | DIRC | 方向核可與首個方案驗證 | US-009 | CORE、KICK、TRIA | 4（1） | 12 | 2 | [03-DIRC](./03-DIRC-direction-approval-first-prototype.md) |
 | 3／W6–W7 | REDS | 改版方案與核可 | US-004 | CORE、TRIA | 3（1） | 9 | 2 | [03-REDS](./03-REDS-redesign-proposal-approval.md) |
 | 3／W6–W7 | ONPR | 地端機敏資料分析 | US-007 | CORE、TRIA | 4（1） | 11 | 5 | [03-ONPR](./03-ONPR-onprem-sensitive-analysis.md) |
-| 4／W8–W9 | CMPR | v1／v2 比較與採用決策 | US-005 | CORE、REDS、TRIA（間接 PLAN） | 4（1） | 12 | 0 | [04-CMPR](./04-CMPR-v1-v2-comparison-decision.md) |
-| 4／W8–W9 | CLIP | 證言片段交付（**本輪 demo 延後**） | US-010 | CORE、TRIA | 3（1） | 9 | 5 | [04-CLIP](./04-CLIP-highlight-clip-delivery.md) |
-| 5／W10–W11 | DLVR | 交付物與匯出 | US-006 | CORE、CMPR、DIRC、CLIP | 5（1） | 18 | 3 | [05-DLVR](./05-DLVR-deliverables-export.md) |
+| 4／W8–W9 | CMPR | v1／v2 比較與採用決策 | US-005、US-026 | CORE、REDS、TRIA（間接 PLAN） | 7（1） | 20 | 0 | [04-CMPR](./04-CMPR-v1-v2-comparison-decision.md) |
+| 4／W8–W9 | CLIP | 證言片段交付；轉錄與去識別化（F12） | US-010、US-024 | CORE、TRIA | 6（1） | 18 | 8 | [04-CLIP](./04-CLIP-highlight-clip-delivery.md) |
+| 5／W10–W11 | DLVR | 交付物與匯出 | US-006、US-028 | CORE、CMPR、DIRC、CLIP | 8（1） | 27 | 3 | [05-DLVR](./05-DLVR-deliverables-export.md) |
 | 5／W10–W11 | HNDF | 0→1 到 1→100 交接與迭代 | US-011 | CORE、DIRC、PLAN、DLVR | 4（1） | 12 | 0 | [05-HNDF](./05-HNDF-zero-to-hundred-handoff.md) |
-| 6（範圍變更 D-004） | GUIDE | AI 管家與階段軌 | US-012 | CORE；讀各模組狀態；套用寫入 KICK、PLAN、DLVR | 4（0） | 18 | 6 | [06-GUIDE](./06-GUIDE-ai-guide-stage-rail.md) |
-| | | **合計** | | | **48（11）** | **160** | **30** | |
+| 6（範圍變更 D-004） | GUIDE | AI 管家與階段軌 | US-012、US-029 | CORE；讀各模組狀態；套用寫入 KICK、PLAN、DLVR | 9（0） | 30 | 7 | [06-GUIDE](./06-GUIDE-ai-guide-stage-rail.md) |
+| 擴大（D-005） | INTK | 對話式建立專案與反問補齊 | US-013、US-014 | CORE、KICK、PLAN；讀 GUIDE 階段推算 | 5（0） | 18 | 5 | [07-INTK](./07-INTK-conversational-intake.md) |
+| 擴大（D-005） | PAIN | 社群痛點收集與分群 | US-015 | CORE、KICK、INTK | 4（0） | 15 | 5 | [07-PAIN](./07-PAIN-community-pain-points.md) |
+| 擴大（D-005） | PERS | AI 人設與正反辯論 | US-016 | CORE、PAIN | 5（0） | 15 | 6 | [07-PERS](./07-PERS-persona-debate.md) |
+| 擴大（D-005） | SURV | 競品缺口、專家問卷與結果統計 | US-017、US-018 | CORE、KICK、PAIN、PERS | 8（0） | 25 | 7 | [07-SURV](./07-SURV-gap-survey-results.md) |
+| 擴大（D-005） | CNPT | 產品概念書 | US-019 | CORE；KICK、PAIN、PERS、SURV、TRIA（皆可略過） | 6（0） | 16 | 6 | [07-CNPT](./07-CNPT-concept-brief.md) |
+| 擴大（D-005） | PROT | 自動產生可互動原型 | US-020 | CORE、CNPT | 7（0） | 18 | 6 | [07-PROT](./07-PROT-auto-prototype.md) |
+| 擴大（D-005） | SYNT | AI 受測人設與內測視覺化 | US-021、US-022 | CORE、PLAN、TRIA、PREC | 4（0） | 14 | 5 | [02-SYNT](./02-SYNT-ai-test-personas-and-pretest-visualization.md) |
+| 擴大（D-005） | INTV | 真人主訪的 AI 副手 | US-023 | CORE、PLAN、SYNT、ONPR | 3（0） | 13 | 5 | [02-INTV](./02-INTV-interview-ai-copilot.md) |
+| 擴大（D-005） | RPRT | 初測報告 | US-025 | CORE、PLAN、TRIA、CLIP、INTV、SYNT | 5（0） | 17 | 5 | [03-RPRT](./03-RPRT-first-test-report.md) |
+| | | **合計** | | | **112（11）** | **360** | **84** | |
 
-另有模組內的 NFR 量測項（`NFR-<代號>-NN`）共 16 條：CORE 7、CLIP 2，PREC、TRIA、DIRC、ONPR、CMPR、DLVR、GUIDE 各 1；KICK、PLAN、REDS、HNDF 無。
+另有模組內的 NFR 量測項（`NFR-<代號>-NN`）共 37 條：CORE 8、INTV 1、PREC 1、SYNT 1、TRIA 1、DIRC 1、ONPR 1、RPRT 2、CLIP 3、CMPR 1、DLVR 2、GUIDE 2、CNPT 1、INTK 1、PAIN 2、PERS 3、PROT 2、SURV 4；KICK、PLAN、REDS、HNDF 無。
+
+**計數方式（T106 重算，2026-12-21）**：疑難排解以腳本讀各 SRS：切片＝§1.5 表中 `**代號-N**` 開頭的列，狀態欄含「延後」者計入括號；FR＝`| **FR-代號-NN**` 開頭的列（各模組編號連續、無缺號）；AI＝檔內出現的 `AI-代號-NN` 不重複 ID 數。新 9 個模組的「擴大（D-005）」不是 Sprint 編號：INTK、PAIN、PERS、SURV、CNPT、PROT 的檔頭寫「本輪 demo，週次待排」，SYNT、INTV、RPRT 寫「範圍擴大批次（規劃假設）」，週次都待 Q-006。
 
 **切片進度以各 SRS 檔頭「切片進度」與 §1.5 狀態為準**（2026-12-21 起已有切片標為已完成，例如 CORE-1、CORE-2、CORE-4、PLAN-1、TRIA-1、PREC-1、REDS-1、CMPR-1，均註明驗證範圍）。上表數字是完整規劃的盤點，本輪 demo 實際範圍見 §3.1。
 
@@ -66,6 +77,8 @@
 | 4／W8–W9 | CMPR 與 CLIP，並行 | CMPR-1：兩輪足量且可比，對照後判定「達標」，PM 記錄採用決策。CLIP-1：從引文跳到原始影片時間點，AI 建議起訖，研究員調整核可並匯出片段 |
 | 5／W10–W11 | DLVR 與 HNDF | DLVR-1：由採用決策與證據產生三份草稿，PM 編輯後匯出決策報告 Markdown 並留匯出紀錄。HNDF-1：把已核可的 0→1 成果帶入 1→100 新輪次並保留來源版本 |
 
+> 範圍擴大（D-005）新增的 9 個模組沒有排進上表的 Sprint 0～5；依賴順序見 §2「上游」欄與各 SRS §1.5，週次待 PM（Q-006）。
+
 **兩條路徑最早可端到端示範**（依上表的規劃假設推得；正式驗收仍受 §5 待決項影響）
 
 | 路徑 | 最早可示範「決策閉環」 | 最早可示範「含交付」 |
@@ -83,12 +96,13 @@
 | 1 | PLAN-1、KICK-1 |
 | 2 | TRIA-1、PREC-1 |
 | 3 | DIRC-1、REDS-1、ONPR-1 |
-| 4 | CMPR-1（CLIP-1 本輪延後） |
+| 4 | CMPR-1；CLIP-1（2026-12-21 起改排進本輪，D-005） |
 | 5 | DLVR-1、HNDF-1 |
 | 6（D-004，2026-12-21 追加） | GUIDE-1、GUIDE-2、GUIDE-3、GUIDE-4（依賴順序 1 → 2 → 3／4 並行；週次與容量待 PM，GUIDE §6.2 #9） |
 
 * 合計 4 + 10 = 14（2026-12-19）；2026-12-21 依範圍變更 D-004 追加 GUIDE 4 個切片，合計 18。此組成是依本檔推算；A1 當初試算「每模組第 1 個切片＝14」是否含 CLIP-1，來源未註明，**待 PM 確認**。
-* CLIP 延後後，DLVR 的主管摘要沒有可引用的核可片段：FR-DLVR-01 已寫「若引用片段，僅限已核可片段」，本輪以無片段處理；此為依 FR 文字的解讀，待 DLVR 切片開工時確認。
+* ~~CLIP 延後後，DLVR 的主管摘要沒有可引用的核可片段，本輪以無片段處理~~：影音已改排進本輪，此前提不成立（待決總表 #21 已關閉，PM 2026-12-21）。
+* 2026-12-21 範圍擴大（D-005）後，本輪納入的切片另含 CLIP 與 9 個新模組；本輪實際切片組成與週次待 PM 排定（Q-006），本表只保留 2026-12-19 的原始組成，不另推算新總數。
 * 其餘切片（各模組第 2 個起）與延後切片不在本輪。
 * 「地端」以開發者本機小模型示範（ONPR、PREC）；資料庫沿用 Supabase（ADR-005 維持 Proposed）。
 
@@ -112,17 +126,34 @@
 | US-010 | CLIP | FR-CLIP-01~09 | [10-highlight-clip-delivery](../03_bdd/features/10-highlight-clip-delivery.feature) | ONPR（地端路徑，僅引用） |
 | US-011 | HNDF | FR-HNDF-01~12 | [11-zero-to-hundred-handoff](../03_bdd/features/11-zero-to-hundred-handoff.feature) | DIRC、PLAN、DLVR（上游） |
 | US-012 | GUIDE | FR-GUIDE-01~18 | [12-ai-guide](../03_bdd/features/12-ai-guide.feature) | CORE（模型閘道、預算、隔離）；KICK、PLAN、DLVR（套用寫入） |
+| US-013 | INTK | FR-INTK-01~18（與 US-014 共用；逐句對照見 INTK SRS 的 US 對照表） | [13-conversational-project-setup](../03_bdd/features/13-conversational-project-setup.feature) | KICK、PLAN（寫入）、GUIDE（階段推算） |
+| US-014 | INTK | FR-INTK-01~18（同上） | [14-ai-guided-requirement-draft](../03_bdd/features/14-ai-guided-requirement-draft.feature) | KICK（研究設定） |
+| US-015 | PAIN | FR-PAIN-01~15 | [15-community-pain-points](../03_bdd/features/15-community-pain-points.feature) | CORE（Evidence 血緣） |
+| US-016 | PERS | FR-PERS-01~15 | [16-persona-debate](../03_bdd/features/16-persona-debate.feature) | PAIN（上游）、SURV、CNPT（下游） |
+| US-017 | SURV | FR-SURV-01~25（與 US-018 共用；對照見 SURV §3.4） | [17-competitor-gap-expert-survey](../03_bdd/features/17-competitor-gap-expert-survey.feature) | CORE（AccessLink）、PERS |
+| US-018 | SURV | FR-SURV-01~25（同上） | [18-expert-survey-results](../03_bdd/features/18-expert-survey-results.feature) | CNPT（下游） |
+| US-019 | CNPT | FR-CNPT-01~16 | [19-product-concept-brief](../03_bdd/features/19-product-concept-brief.feature) | PAIN、PERS、SURV（可略過的上游） |
+| US-020 | PROT | FR-PROT-01~18 | [20-auto-prototype](../03_bdd/features/20-auto-prototype.feature) | CNPT（上游）、PLAN（下游） |
+| US-021 | SYNT | FR-SYNT-01~14（與 US-022 共用） | [21-ai-test-personas](../03_bdd/features/21-ai-test-personas.feature) | PLAN、TRIA |
+| US-022 | SYNT | FR-SYNT-01~14（同上） | [22-ai-pretest-visualization](../03_bdd/features/22-ai-pretest-visualization.feature) | PREC（規則延伸）、RPRT（下游） |
+| US-023 | INTV | FR-INTV-01~13 | [23-interview-ai-copilot](../03_bdd/features/23-interview-ai-copilot.feature) | ONPR（地端規則）、CLIP（下游） |
+| US-024 | CLIP | FR-CLIP-10~18（F12） | [24-transcription-deidentification](../03_bdd/features/24-transcription-deidentification.feature) | INTV（場次來源）、ONPR |
+| US-025 | RPRT | FR-RPRT-01~17 | [25-first-test-report](../03_bdd/features/25-first-test-report.feature) | TRIA、CLIP、INTV、SYNT（上游） |
+| US-026 | CMPR | FR-CMPR-13~20（F14） | [26-retest-comparison-extended](../03_bdd/features/26-retest-comparison-extended.feature) | RPRT（共用場次紀錄） |
+| US-027 | CORE | FR-CORE-23~26（F15） | [27-decision-record-review](../03_bdd/features/27-decision-record-review.feature) | GUIDE（AI 回答用唯讀上下文） |
+| US-028 | DLVR | FR-DLVR-19~27（F16） | [28-closeout-share-link](../03_bdd/features/28-closeout-share-link.feature) | CLIP（遮蔽狀態）、HNDF |
+| US-029 | GUIDE | FR-GUIDE-19~30（F17） | [29-app-shell-save-and-versions](../03_bdd/features/29-app-shell-save-and-versions.feature) | 各模組（決策按鈕呼叫擁有模組端點） |
 | NFR-01 專案隔離與地端資料邊界 | CORE | NFR-CORE-01~03（相關 FR：FR-CORE-01、02、11、12） | 借用 06、07 feature（無專屬 feature） | 各模組引用 ID |
 | NFR-02 研究紀錄與決策一致性 | CORE | NFR-CORE-04、05（相關 FR：FR-CORE-04~08、14、15） | 借用 01、02、04、06 feature | 各模組引用 ID |
-| NFR-03 可用性與成本 | CORE | NFR-CORE-06、07（相關 FR：FR-CORE-10、13、16） | 借用 05、07 feature | 各模組引用 ID |
+| NFR-03 可用性與成本 | CORE | NFR-CORE-06、07（相關 FR：FR-CORE-10、13、16；v0.2 新增 FR-CORE-17～21：續跑、心跳、失敗通知、分佇列、改用地端重試） | 借用 05、07 feature；19、20、24 有標 @NFR-03 的情境 | 各模組引用 ID |
 
-結論：US-001~012 各有且僅有一個主責模組，NFR-01~03 歸 CORE，**沒有孤兒**。CORE 沒有專屬 BDD feature；其 FR 借用其他 feature 的 Scenario，其中 FR-CORE-01（讀取與修改面）與 FR-CORE-15（撤回）沒有專屬 Scenario（CORE §6.2 #3）。
+結論：US-001~029 各有且僅有一個主責模組，NFR-01~03 歸 CORE，**沒有孤兒**（T106 依各 SRS 檔頭與關聯欄核對）。CORE 只有 US-027 有專屬 feature（27）；共用能力部分其 FR 借用其他 feature 的 Scenario，其中 FR-CORE-01（讀取與修改面）與 FR-CORE-15（撤回）沒有專屬 Scenario（CORE §6.2 #3）。
 
 ### 4.2 檢查結果
 
-* 13 份 SRS 內所有相對連結（含 PRD、BDD、ADR、架構）目標檔案皆存在。
-* 各 SRS 引用的 BDD Scenario 標題已逐條對照 12 份 .feature，全部真實存在；BDD 沒有對應 Scenario 的 FR 一律明標「間接」或「BDD 待補」。
-* 160 條 FR、30 條 AI 指標、16 條模組內 NFR 的 ID 全域無重複，FR 編號各模組連續無缺號。
+* 22 份 SRS 內所有相對連結（含 PRD、BDD、ADR、架構）目標檔案皆存在（T106 以 docs 全域連結檢查重跑，0 斷）。
+* 原 13 份 SRS 引用的 BDD Scenario 標題，當時已逐條對照 12 份 .feature。新 9 份與 v0.2 擴充部分 T106 **未逐條重對**：引用格式不一，只抽查 SURV 的「`17`／標題」格式，發現 3 處仍引用 T100 改名前的「由人確認後寄出免註冊連結並回收答案」（現為「由人確認後產生免註冊連結並回收答案」），待 SURV 負責人更新。
+* 360 條 FR、84 條 AI 指標、37 條模組內 NFR（T106 重算）；FR 編號各模組連續無缺號，ID 以模組代號為前綴，全域不重複。
 
 ## 5. 跨模組阻擋項與待決彙整
 
@@ -134,7 +165,7 @@
 | --- | --- | --- | --- |
 | Q-001 | 0→1 首案的研究問題、目標族群、研究材料、商業實驗與方向核可條件 | KICK(1)、DIRC(1,7)、HNDF(1) | 「材料足夠」與方向核可的判準、支持／反對／未知分類規則、商業訊號門檻 |
 | Q-002 | 1→100 首案的授權原型或上線版本、受測族群、複測門檻與上線指標 | PLAN(1)、CMPR(1,2,9)、REDS(6)、HNDF(2)、DLVR(4)、PREC(2) | 複測門檻、最小有效樣本、條件可比欄位、「已改善」規則；CMPR 正式驗收 |
-| Q-003 | 訪談媒體與逐字稿格式、時間戳來源、片段審核與匯出範圍 | CLIP(1,11)、TRIA(7)、KICK(8)、DLVR(1) | CLIP-1 匯出細節、CSV 欄位、跳轉容許誤差。**demo 範圍已答**：首版只匯入文字逐字稿，CLIP 延後；真案仍待確認 |
+| Q-003 | 訪談媒體與逐字稿格式、時間戳來源、片段審核與匯出範圍 | CLIP(1,11)、TRIA(7)、KICK(8)、DLVR(1) | CLIP-1 匯出細節、CSV 欄位、跳轉容許誤差。原 demo 範圍答案「只匯入文字逐字稿，CLIP 延後」已由 D-005 取代（影音改排進本輪，demo 轉錄在展示機現場跑）；格式與審核範圍須重審 |
 | Q-004 | 客戶核准的地端環境、模型能力及可處理資料範圍 | CORE(1)、ONPR(1,8)、PREC(1)、CLIP(3)、DLVR(8)、PLAN(8)、KICK(8)、DIRC(6) | 地端路徑無法真實示範；機敏原型預檢、遮蔽審核角色、Sanitized Storage 位置。**demo 範圍已答**：以本機小模型視為地端，機敏預檢可跑；客戶核准的真實環境仍待確認 |
 | Q-005 | 證據保存、撤回、匯出政策及專案執行預算 | CORE(2,8)、ONPR(2)、TRIA(6)、DIRC(8)、REDS(4)、CLIP(2,5)、DLVR(3)、HNDF(4) | 撤回行為（CORE-4、DLVR-5）、預算數值（FR-CORE-13、ONPR-4） |
 | Q-006 | 具名需求負責人、業務驗收人與首版發布時程 | 全部 12 份 | 週次、Sprint、負責人具名皆為假設。**demo 預設（2026-12-19，archive A3）**：具名負責人以組員分工取代，名字與發布日期之後補 |
@@ -157,10 +188,12 @@
 | ADR-002 LangGraph 與 ADR-006 Celery 狀態以誰為準；run 對外狀態名稱 | CORE(5)、DIRC(5)、REDS(8) |
 | ADR-005 託管資料庫是否可存機敏原型內容；截圖、DOM 存放位置 | CORE(7)、PLAN(8)、KICK(4)、PREC(7) |
 | 架構 §4.4 API 清單缺端點：0→1、計畫、方向核可、對照與決策、匯出與逐項審核、片段、交接 | KICK(4)、PLAN(6)、DIRC(5)、CMPR(6)、DLVR(5)、CLIP(7)、HNDF(8) |
-| 影音轉錄、遮蔽與審核管線由哪個模組實作：CORE §1.3 寫屬 CLIP／ONPR，CLIP §6.2 #6 寫「CORE 或 ONPR」，ONPR(7) 寫須先經遮蔽審核 | CORE、CLIP(6)、ONPR(7)（見 §6 未解決）。**本輪 demo：隨 CLIP 延後，歸屬待重啟 CLIP 時再定；首版只匯入逐字稿** |
+| 影音轉錄、遮蔽與審核管線由哪個模組實作：CORE §1.3 寫屬 CLIP／ONPR，CLIP §6.2 #6 寫「CORE 或 ONPR」，ONPR(7) 寫須先經遮蔽審核 | CORE、CLIP(6)、ONPR(7)（見 §6 未解決）。2026-12-21 起 CLIP v0.2 承接 F12（FR-CLIP-10～18），歸屬仍待架構師收斂 |
 | `PARTIAL` 與 run 狀態名稱為 SRS 假設，BDD 未出現 | CORE(5)、TRIA(4)、PREC(4)、ONPR(5)、CLIP(4)、DLVR(2)、HNDF |
 
 ### 5.4 BDD 缺口（SA 需補 .feature，本批文件未改 .feature）
+
+> **2026-12-21 更新**：T100b 依 INTK、PAIN、PERS、SURV、CNPT、PROT、GUIDE 的 §6.2 補了 13～20、29 的情境；T106 依 CORE、CLIP、CMPR、DLVR、SYNT、INTV、RPRT 的 §6.2 補了 05、06、10、22～26、28 的情境（05、06 已綁自動測試的情境未改，新增者尚未綁定）。下表是 v0.2 時的原始缺口清單，未逐列刪除；新 9 個模組的 §6.2 尚未併入本節 §5.1～§5.5。
 
 | Feature | 缺的 Scenario | 受影響 FR |
 | --- | --- | --- |
@@ -199,8 +232,8 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 13 份模組 SRS | 草稿（GUIDE 2026-12-21 新增） |
-| 48 個首版切片 | 各模組進度見各 SRS 檔頭；11 個延後切片不計入。本輪 demo 18 個（14 個＋GUIDE 4 個），CLIP 延後（見 §3.1） |
-| 160 條 FR | 狀態見各 SRS §3.4 |
-| ADR-001~008 | 全部 Proposed，SRS 引用時未視為既定 |
+| 22 份模組 SRS | 草稿（GUIDE 2026-12-21 新增；INTK、PAIN、PERS、SURV、CNPT、PROT、SYNT、INTV、RPRT 同日範圍擴大新增，模組邊界為提議） |
+| 112 個首版切片 | 各模組進度見各 SRS 檔頭；11 個延後切片不計入。2026-12-19 的本輪組成為 18 個（14 個＋GUIDE 4 個）；範圍擴大後 CLIP 與新模組納入本輪，組成待 PM（見 §3.1） |
+| 360 條 FR | 狀態見各 SRS §3.4 |
+| ADR-001~015 | ADR-002、006、009、010 已接受，ADR-004 為 demo 版已接受，其餘提議中（以 ADR 索引為準） |
 | 週次、Sprint、M1／M2、負責人具名 | 規劃假設，待 Q-006 |
