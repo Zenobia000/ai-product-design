@@ -11,7 +11,7 @@
       "sensitivity": "exportable",
       "review_flag": "none",
       "id": "ev-01",
-      "kind": "human",
+      "kind": "human_observation",
       "content": "I1：每週替母親打電話預約，常佔線，希望能線上訂",
       "question_or_task_ref": {
         "id": "q-001",
@@ -26,7 +26,8 @@
       "source_uri": "seed://I1",
       "source_id": "I1",
       "usable": true,
-      "retracted": false
+      "retracted": false,
+      "privacy_status": "sanitized"
     },
     {
       "version": 1,
@@ -35,7 +36,7 @@
       "sensitivity": "exportable",
       "review_flag": "none",
       "id": "ev-02",
-      "kind": "human",
+      "kind": "human_observation",
       "content": "I2：家裡長輩不用手機，但我會幫他訂",
       "question_or_task_ref": {
         "id": "q-001",
@@ -50,7 +51,8 @@
       "source_uri": "seed://I2",
       "source_id": "I2",
       "usable": true,
-      "retracted": false
+      "retracted": false,
+      "privacy_status": "sanitized"
     },
     {
       "version": 1,
@@ -59,7 +61,7 @@
       "sensitivity": "exportable",
       "review_flag": "none",
       "id": "ev-03",
-      "kind": "human",
+      "kind": "human_observation",
       "content": "I3：寧可直接到現場排隊，覺得線上很麻煩",
       "question_or_task_ref": {
         "id": "q-001",
@@ -74,7 +76,8 @@
       "source_uri": "seed://I3",
       "source_id": "I3",
       "usable": true,
-      "retracted": false
+      "retracted": false,
+      "privacy_status": "sanitized"
     },
     {
       "version": 1,
@@ -83,7 +86,7 @@
       "sensitivity": "exportable",
       "review_flag": "none",
       "id": "ev-04",
-      "kind": "human",
+      "kind": "human_observation",
       "content": "I4：不確定共餐據點是否接受代訂",
       "question_or_task_ref": {
         "id": "q-001",
@@ -98,7 +101,8 @@
       "source_uri": "seed://I4",
       "source_id": "I4",
       "usable": true,
-      "retracted": false
+      "retracted": false,
+      "privacy_status": "sanitized"
     },
     {
       "version": 1,
@@ -107,7 +111,7 @@
       "sensitivity": "exportable",
       "review_flag": "none",
       "id": "ev-05",
-      "kind": "human",
+      "kind": "human_observation",
       "content": "I5：已經用 LINE 群組跟據點聯絡，覺得夠用",
       "question_or_task_ref": {
         "id": "q-001",
@@ -122,7 +126,8 @@
       "source_uri": "seed://I5",
       "source_id": "I5",
       "usable": true,
-      "retracted": false
+      "retracted": false,
+      "privacy_status": "sanitized"
     },
     {
       "version": 1,
@@ -131,7 +136,7 @@
       "sensitivity": "exportable",
       "review_flag": "none",
       "id": "ev-06",
-      "kind": "human",
+      "kind": "human_observation",
       "content": "I6：希望看到菜單再決定，目前看不到",
       "question_or_task_ref": {
         "id": "q-001",
@@ -146,7 +151,8 @@
       "source_uri": "seed://I6",
       "source_id": "I6",
       "usable": true,
-      "retracted": false
+      "retracted": false,
+      "privacy_status": "sanitized"
     },
     {
       "version": 1,
@@ -155,7 +161,7 @@
       "sensitivity": "exportable",
       "review_flag": "none",
       "id": "ev-07",
-      "kind": "human",
+      "kind": "human_observation",
       "content": "I2：（已撤回）重複紀錄",
       "question_or_task_ref": {
         "id": "q-001",
@@ -170,7 +176,8 @@
       "source_uri": "seed://I2",
       "source_id": "I2",
       "usable": true,
-      "retracted": true
+      "retracted": true,
+      "privacy_status": "sanitized"
     }
   ],
   "kickoff_ref": {

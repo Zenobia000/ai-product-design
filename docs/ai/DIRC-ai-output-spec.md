@@ -4,7 +4,7 @@
 >
 > **語域**：L2/L3 橋接。給實作者與 PM、架構師審閱。
 >
-> **上游**：[SRS DIRC](../18_srs/03-DIRC-direction-approval-first-prototype.md) §1.4、§3（FR-DIRC-01~03）、§4（AI-DIRC-01、02）；[ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 附錄 A（分支 `docs/adr-004-data-contract`，`e69a0f5`，草案）。本檔不修改上述文件；缺口列在 §7。
+> **上游**：[SRS DIRC](../18_srs/03-DIRC-direction-approval-first-prototype.md) §1.4、§3（FR-DIRC-01~03）、§4（AI-DIRC-01、02）；[ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 附錄 A（分支 `docs/adr-contract-and-privacy-fixes`，`284de76`，草案）。本檔不修改上述文件；缺口列在 §7。
 >
 > **形式**沿用 [PREC-ai-output-spec.md](./PREC-ai-output-spec.md)（T04，分支 `docs/prec-ai-output-spec`）。
 

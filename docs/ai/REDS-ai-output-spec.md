@@ -4,7 +4,7 @@
 >
 > **語域**：L2/L3 橋接。給實作者與 PM、架構師審閱。
 >
-> **上游**：[SRS REDS](../18_srs/03-REDS-redesign-proposal-approval.md) §1.4、§3（FR-REDS-01、02、06）、§4（AI-REDS-01、02）；[ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 附錄 A（分支 `docs/adr-004-data-contract`，`17b1dc3`，草案）。本檔不修改上述文件；缺口列在 §7。
+> **上游**：[SRS REDS](../18_srs/03-REDS-redesign-proposal-approval.md) §1.4、§3（FR-REDS-01、02、06）、§4（AI-REDS-01、02）；[ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 附錄 A（分支 `docs/adr-contract-and-privacy-fixes`，`284de76`，草案）。本檔不修改上述文件；缺口列在 §7。
 >
 > **形式**沿用 [PREC-ai-output-spec.md](./PREC-ai-output-spec.md)（T04）。
 
@@ -23,7 +23,7 @@
 
 ### 2.1 輸入
 
-`project_id`、`run_id`、`issues[]`（ADR-004 附錄 A **Issue**，含 `verdict`、`evidence_ids`）、`evidence[]`（附錄 A **Evidence**）。只對 `verdict=supported` 的問題草擬。
+`project_id`、`run_id`、`issues[]`（ADR-004 附錄 A **Issue**，含 `verdict`、`evidence_ids`）、`evidence[]`（附錄 A **Evidence**，`kind=human_observation`、`privacy_status=sanitized`）。只對 `verdict=supported` 的問題草擬。
 
 ### 2.2 輸出：RedesignDraft（ADR-004 附錄 A，獨立物件）
 
