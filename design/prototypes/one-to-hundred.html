@@ -75,6 +75,7 @@ aside.panel{position:sticky;top:12px}
   <label>示範狀態 <select id="demoState"><option value="normal">正常</option><option value="empty">空</option><option value="loading">載入</option><option value="error">錯誤</option><option value="partial">部分</option></select></label>
   <label>I1／M1 執行方式 <select id="runMode"><option value="live">現場跑（地端）</option><option value="backup">備援：錄製回放</option></select></label>
   <button id="addLine" type="button">模擬：新字幕一句</button>
+  <button id="autoResume" type="button">模擬：遮蔽全部確認完成</button>
   <button id="resetBtn" type="button">重設假資料</button>
 </aside>
 <header><span class="brand">InsightDock・訂閱流程改版（1→100）</span><span class="muted" id="whoLabel"></span></header>
@@ -224,7 +225,7 @@ function Q1(){
   return `<h1>測試報告</h1><p class="muted">5 位真人・任務「選擇年繳方案並完成訂閱」・原型 v3</p>
   <div class="card"><p><strong>✕ 未達標</strong>　<span class="chip human">● 真人 5 位</span></p>
   <p>多數人找不到年繳切換，任務完成率沒有超過門檻。</p>
-  <p>完成 2／5（40%）・門檻：完成率大於 70%・門檻由 PM 小林在 2026-12-10 測試前定的　<a href="#">看計畫</a></p></div>
+  <p>完成 2／5（40%）・門檻：完成比例大於 70%（至少 5 位）・門檻由 PM 小林在 2026-12-10 測試前定的　<a href="#">看計畫</a></p></div>
   ${ds()==='partial'?'<div class="banner warn" role="note">第 4 場還在遮蔽，片段先不顯示。</div>':''}
   <div role="tablist" aria-label="報告">${tabs.map(t=>`<button role="tab" id="qtab-${t}" aria-controls="qtp" aria-selected="${q1tab===t}" tabindex="${q1tab===t?0:-1}" data-qtab="${t}">${t}</button>`).join('')}</div>
   <div role="tabpanel" id="qtp" aria-labelledby="qtab-${q1tab}" tabindex="0">${q1tab==='洞察'?`
@@ -244,10 +245,14 @@ function Q1(){
 function C1(){
   const s=stateView('v1／v2 對照','還沒有複測結果。','對照沒有載入，請重試。');if(s)return s;
   return `<h1>v1／v2 對照（複測）</h1><p class="muted">初測 原型 v3 → 複測 原型 v4・真人各 5 位</p>
-  <div class="card"><p><strong>✓ 達標</strong>：複測完成 4／5（80%），門檻是完成率大於 70%。</p><p>達標不等於採用；採用由 PM 在下方決定。</p></div>
+  <div class="card"><p><strong>✓ 達標</strong>：複測完成 4／5（80%），門檻是完成比例大於 70%（至少 5 位）。</p><p>達標不等於採用；採用由 PM 在下方決定。</p></div>
   <table><caption>指標對照（判定只依完成率門檻；其他差值只作參考）</caption><thead><tr><th scope="col">指標</th><th scope="col">初測 v3</th><th scope="col">複測 v4</th><th scope="col">差多少</th></tr></thead>
   <tbody><tr><td>完成／嘗試</td><td>2／5 位</td><td>4／5 位</td><td>+2 位</td></tr><tr><td>完成率</td><td>40%</td><td>80%</td><td>+40 百分點</td></tr>
   <tr><td>平均花多久（參考）</td><td>03:40</td><td>02:10</td><td>−01:30</td></tr><tr><td>求助次數（參考）</td><td>6</td><td>2</td><td>−4</td></tr><tr><td>感受 1～5（參考・複測新增指標）</td><td>—</td><td>3.8</td><td>只作參考</td></tr></tbody></table>
+  <details class="card" style="margin-top:8px"><summary>新指標的定義（定義為假設）</summary><dl>
+   <dt>平均花多久</dt><dd>完成任務的受測者，從開始到完成的耗時平均（沒完成的不算）</dd>
+   <dt>求助次數</dt><dd>研究員在測試中記錄的求助次數</dd>
+   <dt>感受 1～5</dt><dd>任務結束後受測者 1～5 分自評</dd></dl></details>
   <h2>問題的變化</h2><ul><li>解決：找不到年繳切換（卡住的人數 3 → 0）</li><li>還在：「自動續訂」說明讓人猶豫（2 → 1）</li><li>新的：年繳價格與月繳換算看不懂（0 → 1）<a href="#">看證言</a></li></ul>
   <div class="card" id="decide-area"><h2 style="margin-top:0">PM 決定</h2><p class="banner warn" role="note">複測出現 1 個新問題。</p>
   <fieldset style="border:0;padding:0"><legend>結果</legend>${['採用','調整','暫緩','結束'].map((w,i)=>`<label style="margin-right:12px"><input type="radio" name="c1r" value="${w}" ${i===0?'checked':''}> ${w}</label>`).join('')}</fieldset>
@@ -264,7 +269,9 @@ function I1(){
    <li>✓ 問完了：A 平常怎麼訂閱</li><li>✓ 問完了：B 月繳的經驗</li><li aria-current="step">▶ 正在問：C 找年繳切換（這題還剩 3 分鐘）</li><li>○ 還沒問：D 自動續訂的感受（她先講到了：「我怕忘記取消」・09:12）</li></ol></section>
   <section aria-labelledby="aT" class="card ai"><h2 id="aT">AI 副手</h2><p class="tag">◇ AI 建議・要不要用由你決定</p>
    <p><strong>AI 判斷：可能已離題</strong>（受訪者在談退費規則）</p><ul><li>順著問 D 題：「你剛提到怕忘記取消，可以多說一點嗎？」</li><li>拉回 C 題：「我們回到剛才找年繳的地方，你下一步會點哪裡？」</li></ul></section>
-  <section aria-labelledby="tT" class="card"><h2 id="tT">逐字稿</h2>${trans()}</section>
+  <section aria-labelledby="tT" class="card"><h2 id="tT">逐字稿（遮蔽版）</h2>
+   <p><button id="rawBtn" aria-expanded="${!!state.rawOpen}" aria-controls="rawArea" ${state.rawOpen?'disabled':''}>看原文</button> <span class="muted" style="font-size:.9rem">按下會留下查看紀錄</span></p>${trans()}
+   ${state.rawOpen?`<div id="rawArea" class="card" style="border-style:solid"><h3 id="rawT" tabindex="-1" style="margin-top:0;font-size:1rem">原文（機敏・地端）</h3><p>12:01 受訪：我叫王小明，平常都用手機。</p><p>12:20 受訪：應該在上面搜尋吧…</p><button id="rawClose">收回原文</button></div>`:''}</section>
   <button data-act="endInterview">結束訪談</button>`;
 }
 function capCtl(){return state.observer?'':`<p><button id="capMute" aria-pressed="${capMute}">${capMute?'恢復播報新字幕':'暫停播報新字幕'}</button> <span class="muted" style="font-size:.9rem">新字幕只播報摘要（每 3 句一次），焦點不會移動</span></p>`}
@@ -311,7 +318,7 @@ function X4(){
   <section aria-labelledby="shT" class="card"><h2 id="shT" style="margin-top:0">唯讀分享連結</h2>
   <button class="primary" data-act="newLink">建立唯讀分享連結</button>
   <table style="margin-top:8px"><caption>連結清單</caption><thead><tr><th scope="col">建立者</th><th scope="col">建立</th><th scope="col">期限</th><th scope="col">狀態</th><th scope="col">操作</th></tr></thead>
-  <tbody>${state.links.map(l=>`<tr><td>${esc(l.by)}</td><td>${l.at}</td><td>${l.exp}</td><td>${l.st}</td><td>${l.st==='有效'?`<button>複製連結</button> <button data-act="stopLink" data-id="${l.id}" ${isPM?'':'disabled aria-describedby="pmOnly"'}>停用</button>`:'—'}</td></tr>`).join('')}</tbody></table>
+  <tbody>${(state.paused!==false?[{by:'PM 小林',at:'12-20',exp:'12-27',st:'暫停'}]:[{by:'PM 小林',at:'12-20',exp:'12-27',st:'有效（已自動恢復）'}]).map(l=>`<tr><td>${l.by}</td><td>${l.at}</td><td>${l.exp}</td><td>${l.st==='暫停'?'⏸ 暫停：1 則片段待遮蔽　<a href="#M1" data-nav="M1">前往遮蔽</a>':'✓ '+l.st}</td><td>${l.st==='暫停'?'遮蔽確認完成後會自動恢復，不需再按':'<button>複製連結</button>'}</td></tr>`).join('')}${state.links.map(l=>`<tr><td>${esc(l.by)}</td><td>${l.at}</td><td>${l.exp}</td><td>${l.st}</td><td>${l.st==='有效'?`<button>複製連結</button> <button data-act="stopLink" data-id="${l.id}" ${isPM?'':'disabled aria-describedby="pmOnly"'}>停用</button>`:'—'}</td></tr>`).join('')}</tbody></table>
   ${isPM?'':'<p id="pmOnly" class="muted">只有 PM 可以停用分享連結。</p>'}</section>
   <section aria-labelledby="ocT" class="card"><h2 id="ocT" style="margin-top:0">上線成效</h2>
   <p>原型測試的 4／5 是真人複測結果，不當成上線數字。</p>
@@ -425,6 +432,12 @@ $('#addLine').onclick=()=>{const l=LINES[li++%LINES.length];capLines.push(l);con
   if(log){const p=document.createElement('p');p.textContent=l;log.appendChild(p);log.scrollTop=log.scrollHeight}
   capPending++;if(!capMute&&capPending>=3){announce(`新增 ${capPending} 句逐字稿`);capPending=0}};
 document.addEventListener('click',e=>{if(e.target.id!=='capMute')return;capMute=!capMute;e.target.setAttribute('aria-pressed',capMute);e.target.textContent=capMute?'恢復播報新字幕':'暫停播報新字幕';announce(capMute?'已暫停播報新字幕':'已恢復播報新字幕')});
+
+document.addEventListener('click',e=>{
+ if(e.target.id==='rawBtn'){state.rawOpen=true;render();announce('已記錄你查看原文（'+who()+'，12:41）');$('#rawT').focus()}
+ if(e.target.id==='rawClose'){state.rawOpen=false;render();$('#rawBtn').focus()}
+ if(e.target.id==='autoResume'){state.paused=false;if(screen.name==='X4'){const f=document.activeElement;render();f&&document.contains(f)&&f.focus()}announce('遮蔽已確認完成，分享連結已自動恢復；已通知分享人 PM 小林')}
+});
 </script>
 </body>
 </html>

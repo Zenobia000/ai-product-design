@@ -71,7 +71,7 @@ del{background:var(--err-bg);color:var(--err-text)} ins{background:var(--ok-bg);
 <section class="demo-bar" aria-label="原型示範控制"><span>原型示範控制：</span>
   <label>目前身分 <select id="who"><option value="研究員 A">研究員 A</option><option value="PM 小林">PM 小林</option></select></label>
   <label><input type="checkbox" id="cloudFail"> 下次雲端 AI 呼叫模擬失敗</label>
-  <label><input type="checkbox" id="directionPushed"> 假設 D1 已「推進」</label>
+  <label><input type="checkbox" id="directionPushed"> 假設已有概念書（N6 v1）</label>
   <button id="resetBtn" type="button">重設假資料</button>
 </section>
 <header><span class="brand">InsightDock</span><span class="muted">專案：社區長者共餐預約（0→1）・<span id="whoLabel"></span></span></header>
@@ -127,7 +127,7 @@ function render(){
 /* ---------- AI 面板（Q-007：可放決策按鈕，按下後二次確認；Q-008：角色名） ---------- */
 const PANEL={
   N0:{say:'說說你的想法，我會先整理成需求草稿。',act:null},
-  N1:{say:'需求草稿還缺「判定條件」。判定條件要由研究員寫，我不代擬。',act:null},
+  N1:{say:'我先預擬了判定條件（AI 推測），要由你確認後才算數。',act:null},
   N2:{say:'我把 112 則公開貼文分成 4 群。建議先做第 1、2 群。',act:{label:'採納 2 個痛點',key:'pains',
       basis:['痛點 1「不知道哪個據點今天還有名額」：公開貼文 42 則','痛點 2「家屬不在身邊，無法替長者報名」：公開貼文 31 則'],
       unverified:['分群是 AI 推測，還沒有真人證據','公開貼文不算真人證據，只能支持補證'],done:'已記錄：採納 2 個痛點'}},
@@ -221,14 +221,14 @@ N1:()=>`<h1>反問補齊</h1><div class="row" style="align-items:start">
   <dt>需求假設</dt><dd>家屬願意每週查一次名額 ${AI}</dd>
   <dt>商業假設</dt><dd class="muted">還沒說</dd>
   <dt>研究方法</dt><dd>專家問卷＋家屬訪談</dd>
-  <dt>判定條件</dt><dd class="muted">還沒說（要由研究員寫，AI 不代擬）</dd></dl>
+  <dt>判定條件</dt><dd>14 位受訪家屬中，超過一半說會每週用來查名額 ${window.critOk?'<span class="tag">● '+esc(who())+' 已確認</span>':AI+' <button id="critOk">確認判定條件</button>'}</dd></dl>
   <p class="muted">已分析檔案：據點名單.xlsx・只在地端處理</p></section>
  <section class="card" style="flex:1;min-width:260px" aria-labelledby="qT"><p role="status">第 2 題，共 3 題</p><h2 id="qT">家屬多久會替長者預約一次？</h2>
   <fieldset><legend class="sr">選一個答案</legend>
   <label class="radio"><input type="radio" name="freq"> 每天</label><label class="radio"><input type="radio" name="freq"> 每週 1～2 次</label><label class="radio"><input type="radio" name="freq"> 不固定</label></fieldset>
   <p class="muted">跳過的話，AI 會先假設並標成 AI 推測，之後可以改。</p>
   <div class="actions"><button>略過</button><button class="primary">下一題</button></div></section></div>
- <div class="actions"><button class="primary" data-go="N2">就照這樣開始</button></div>`,
+ <div class="actions"><button class="primary" data-go="N2" ${window.critOk?'':'disabled aria-describedby="critWhy"'}>開始研究</button>${window.critOk?'':'<span id="critWhy" class="muted">判定條件還沒確認：AI 推測的判定條件要由你確認後才算數。</span>'}</div>`,
 
 N2:()=>{const sel=state.pains.filter(p=>p.pick).length,done=state.recorded.pains,o=state.pains.find(p=>p.id===state.painOpen);
  return `<h1>目標使用者痛點</h1>
@@ -284,8 +284,8 @@ N6:()=>`<h1>概念書</h1>
  <div class="card"><p>方向由你在「方向決策」頁決定（推進／轉向／補證／停止）。推進或轉向至少要 1 筆真人證據；公開貼文不算。</p>
  <a href="dirc-reds.html">前往方向決策</a></div>`,
 
-N7:()=>!$('#directionPushed').checked?`<h1>視覺提案</h1><div class="banner warn" role="note">方向決策是「推進」之後才產原型。</div><a href="dirc-reds.html">前往方向決策</a>
- <p class="muted">（原型示範：勾選上方「假設 D1 已推進」可看提案。）</p>`:
+N7:()=>!$('#directionPushed').checked?`<h1>視覺提案</h1><div class="banner warn" role="note">先產生概念書，才能做視覺提案與原型（不需要先做方向決策）。</div><a href="#N6" data-nav="N6">前往概念書</a>
+ <p class="muted">（原型示範：勾選上方「假設已有概念書」可看提案。）</p>`:
  `<h1>視覺提案</h1><p>每個提案都畫這 3 張：查名額、預約、預約完成（出自概念書 MVP 範圍）</p>
  <div class="cols3">${['A','B','C'].map((k,i)=>`<section class="card ${k==='B'?'ai':''}" aria-labelledby="pp${k}"><h2 id="pp${k}">提案 ${k}${k==='B'?' <span class="tag">◇ AI 建議</span>':''}</h2>
   <p class="muted">${['清爽列表','大字卡片','地圖優先'][i]}</p>
@@ -366,6 +366,8 @@ document.addEventListener('change',e=>{
 });
 $('#resetBtn').onclick=()=>{seed();go(cur)};
 const h=location.hash.slice(1);go(SCREENS.some(s=>s[0]===h)?h:'N0');
+
+document.addEventListener('click',e=>{if(e.target.id!=='critOk')return;window.critOk=true;render();const b=document.querySelector('[data-go=N2]');b&&b.focus();announce('已記錄：判定條件由 '+who()+' 確認')});
 </script>
 </body>
 </html>
