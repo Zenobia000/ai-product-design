@@ -51,6 +51,7 @@
 | `language-register.md` | 意圖 | — | 保留 |
 | `plain-language-answers.md` | 意圖 | — | 保留 |
 | `thinking-boundary.md` | 意圖 | — | 保留（擋過度前置治理）|
+| 根目錄 `CLAUDE.md`「文件規劃期」一句 | 補丁 | 2026-12-21 使用者先喊「先停止開發」，PM 仍在整合時推送，被使用者中斷；並行的成員 session 重開後不知道暫停中 | 使用者說「開始開發程式碼」時**刪除** |
 
 **⚠ 未登記 = 下次消融的第一批刪除候選。**
 
@@ -78,6 +79,7 @@ main（通用）是 harness 真相源；Pilot（`refactor/document-driven-ecosys
 
 | 日期 | 動作 | 結果 |
 |---|---|---|
+| 2026-12-21 | 根目錄 `CLAUDE.md` 更新現況與文件地圖（已有 backend／frontend／evals、ADR 狀態、新文件）；加一句「文件規劃期」（使用者同意，見分類表） | 新增 1 條暫時性常駐內容，附失敗證據與刪除條件；其餘為事實修正 |
 | 2026-12-19 | 新增 3 個職能 agent（fullstack-developer／ai-algorithm-engineer／uiux-designer）、擴充 `architect` 交接契約；INDEX 加「職能 Agent」表；`.out-of-scope/lumen-mark-selective-import.md` 移除對應拒絕項 | 未新增常駐規則（agents 按需委派，不在常駐面） |
 | 2026-12-18 | 從 lumen-mark 引入通用部分：5 個 skill（prototype／refactor／wizard／handoff／to-tickets）、兩支 PreToolUse git guard、模板 18。community-caveman（使用者決定加入，僅按需叫用、不常駐）；拒絕 3 個產品專屬 agent（見 `.out-of-scope/lumen-mark-selective-import.md`） | 未新增常駐規則；`.claude/CLAUDE.md` hooks 一行改寫（零註冊 → 兩支 guard）；guard 由 settings.json 註冊，攔截確定性的 git 違規，不靠 prose |
 | 2026-08-05 | 從 Pilot 移植**通用工程紀律**（接縫詞彙、垂直切片、兩軸 review、TDD 反模式、context 衛生、wayfind、問卷、ADR 三條件閘）。不搬 Excel 看板、追溯 ID、簽核閘、證據閉環 | 未新增常駐規則，只加路由指標；211 行不變 |
