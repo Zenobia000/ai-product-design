@@ -156,10 +156,8 @@
 > 依據：使用者決定（2026-12-21，經 PM）：地端模型不能用時，給 PM 一份帶章節標題的空白草稿讓他自己寫；**不改送外部**。實作屬程式期；DLVR-1 WIP 尚未有此端點。
 
 * **對應**：FR-DLVR-04 的人工路徑；CORE 的 run 失敗出口 `manual`（CORE §3.8，`POST /runs/{id}/fallback`）。
-* **前提（與 `Run.error_code` 的關係）**：該 run 是 `generate_deliverables`，狀態為 `ERROR`，且 `Run.error_code=UNAVAILABLE`（地端模型連不上或逾時；`error_code` 為架構師 T81 新增）。
-  * 其他 `ERROR`（例如 `model_output_invalid`）與 `BLOCKED_BUDGET` 是否也開放人工撰寫：**待 PM 確認**；暫定同樣開放，因為兩者都是「這次產不出來、人要能繼續」，且人工撰寫不呼叫模型。
-  * `RUNNING`／`DONE`／`PARTIAL`（已有三份）時回 `409 invalid_state`。
-  * 畫面在 `UNAVAILABLE` 時固定顯示：**「地端模型暫時無法使用，不會改送外部」**，並提供「改為人工撰寫」與「重試」兩個出口（`available_actions=["retry","manual"]`）；文字由前端依 `error_code` 決定，不由伺服器回傳。
+* **前提（與 `Run.error_code` 的關係）**（PM 決定 2026-12-21）：該 run 是 `generate_deliverables`，狀態為 `ERROR` 或 `BLOCKED_BUDGET`；**不限 `error_code`**，與 CORE-3「失敗或預算用完時可改走人工」一致。`RUNNING`／`DONE`／`PARTIAL`（已有三份）時回 `409 invalid_state`。
+  * 畫面提示文字**依 `error_code`／狀態區分**，由前端決定，不由伺服器回傳：`UNAVAILABLE` 顯示**「地端模型暫時無法使用，不會改送外部」**；`BLOCKED_BUDGET` 顯示預算已達的說明；其他 `ERROR`（例如 `model_output_invalid`）顯示一般失敗原因（`run.error_reason`）。三種都提供「改為人工撰寫」；`BLOCKED_BUDGET` 不提供「重試」（只會再被擋），其餘提供（`available_actions` 依 CORE）。
 * **權限**：專案成員（人）。**冪等層級**：建立層，`Idempotency-Key` 必填（建立 v1）；同 run 同 `doc_type` 已建立過，回 `200` 與既有草稿，不新增。
 * **請求** `ManualDraftInput`（`extra=forbid`）：`{"doc_types": ["exec_summary","decision_report","requirements"]}`；省略＝三份全建。可只建其中幾份（例如 AI 已失敗前就沒有任何一份，所以通常三份）。
 * **做的事（不呼叫模型）**：依該 run 的 `input_refs` 還原輸入，為每個 `doc_type` 建一份 v1：
@@ -239,5 +237,5 @@ GUIDE 把「未審核（`review_status=unreviewed`）的 Deliverable」列為可
 | 7 | 暫定 | `model_output_invalid` 不在 CORE §4.2；PREC 也有同名同碼的一份（模組之間不互相 import）。是否升到 core | 工程開發1、架構師 |
 | 8 | 暫定 | 真模型實測：偶爾把兩筆引用寫成 `[ev:a, ev:b]`，已加確定性正規化（拆成各自帶版本的引用）。L10 是啟發式，抓不到整句沒標引用與語意誇大，需研究員審 | AI科學家 |
 | 9 | 待確認 | 同一版本再匯出的「沿用」是依 `target_ref`＋markdown＋成功去找，不是 CORE 的鍵判重；若 CORE 之後改成版本層判重，這段可移除 | 工程開發1 |
-| 11 | 待確認 | 人工撰寫的路徑（§3.6）：`BLOCKED_BUDGET` 與非 `UNAVAILABLE` 的 `ERROR` 是否同樣開放；`origin=human` 的語意（待架構師） | PM、架構師 |
+| 11 | 已決／待架構師 | 人工撰寫（§3.6）開放給 `BLOCKED_BUDGET` 與所有 `ERROR`（PM 2026-12-21）。`origin=human` 的語意仍待架構師確認 | 架構師 |
 | 10 | 待決 | 非採用決策的交付（DLVR-3）、PRD（DLVR-2）、CSV（DLVR-4）、撤回後的複核流程（DLVR-5）尚未設計 | PM |
