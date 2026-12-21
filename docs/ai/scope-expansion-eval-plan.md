@@ -32,6 +32,7 @@
 | F15 | 沿用 GUIDE 檢查器 | `citations` 含被問的 Decision；沒寫理由時不得推測 | GUIDE 種子加 2 題 |
 | 續跑與心跳 | 擴充 `CORE-check_model_calls.py`（`call_key` 去重） | RS-1～RS-9，見 [ai-calls-resume-and-heartbeat §5](./ai-calls-resume-and-heartbeat.md#5-評估計畫要補的案例) | 中斷模擬錄製 |
 | 改用地端重試 | 擴充 `CORE-check_model_calls.py` | 雲端失敗後，只有人按下才出現 `route=onprem` 的同一 `call_key` 呼叫；沒按就沒有 | 雲端斷線＋人按下、雲端斷線＋沒按 兩組 |
+| 即時轉錄（F11、F12 現場跑） | `ASR-check_transcript.py`（建議） | T1 輸出全為繁體（簡體字數＝0，轉換後）；T2 規則層遮蔽後畫面文字不含 Email、手機、身分證號；T3 字錯率依參考腳本計算（只記錄，不設門檻）；T4 每段處理時間與 rtf（只記錄）；T5 原始音訊與未遮蔽文字不進任何紀錄（ADR-008 偵測）；T6 執行時無對外連線（[setup S4](./demo-machine-asr-setup.md#s4-機敏資料不外送15-分鐘必做)，展示前人工驗證，程式期改成自動測試） | 展示機上用 S5 三段虛構腳本錄音；與錄製備援共用 |
 | F11、F12 錄製 | 見 F11、F12 列 | 錄製案例 R-F11-1～3、R-F12-1～4，見 [f11-f12-recording-plan](./f11-f12-recording-plan.md) | 同左 |
 | 路由（全部） | 擴充 `CORE-check_model_calls.py` | mixed 案例的 `route` 全為 `onprem`；`model` 欄位與路由一致（onprem 只能是地端模型）；雲端錯誤碼正確 | 每個功能的 mixed 錄製；一組雲端斷線錄製 |
 
