@@ -120,3 +120,39 @@ def test_prototype_versions_of_another_project_is_not_found(client):
     assert missing.status_code == 404
     assert missing.json()["error"]["message"] == r.json()["error"]["message"]  # 不洩漏存在與否
     assert client.get(f"/api/v1/projects/{pid}/prototype-versions").status_code == 401
+
+
+def test_prototype_object_versions_endpoint_lists_every_version_with_derived_status(client):
+    pid = _pid(client, "alice", "專案丙・訂閱流程改版")
+    latest = client.get(f"/api/v1/projects/{pid}/prototype-versions", headers=h("alice")).json()["items"][0]
+    url = f"/api/v1/projects/{pid}/prototype-versions/{latest['id']}/versions"
+    r = client.get(url, headers=h("bob"))
+    assert r.status_code == 200
+    items = r.json()["items"]
+    assert [i["version"] for i in items] == [4, 3, 2, 1]  # 新到舊
+    assert items[1]["label"] == "訂閱流程原型 v3（初測）"
+    assert {i["approval_status"] for i in items} == {"pending_approval"}
+    # 核可 v3 只影響 v3
+    client.post(
+        f"/api/v1/projects/{pid}/decisions", headers={**h("bob"), "Idempotency-Key": "ok-v3"},
+        json={"decision_type": "approval", "target_ref": {"id": latest["id"], "version": 4}, "outcome": "approved"},
+    )
+    after = {i["version"]: i["approval_status"] for i in client.get(url, headers=h("alice")).json()["items"]}
+    assert after == {4: "approved", 3: "pending_approval", 2: "pending_approval", 1: "pending_approval"}
+
+
+def test_prototype_object_versions_endpoint_rejects_other_projects_and_non_prototypes(client):
+    pid = _pid(client, "alice", "專案丙・訂閱流程改版")
+    latest = client.get(f"/api/v1/projects/{pid}/prototype-versions", headers=h("alice")).json()["items"][0]
+    url = f"/api/v1/projects/{pid}/prototype-versions/{latest['id']}/versions"
+    assert client.get(url, headers=h("carol")).status_code == 404  # 他案
+    assert client.get(url).status_code == 401
+    bogus = client.get(f"/api/v1/projects/{pid}/prototype-versions/nope/versions", headers=h("alice"))
+    assert bogus.status_code == 404 and bogus.json()["error"]["code"] == "not_found"
+    # 不是原型物件的 id（這裡用輪次）也不能從這個端點讀
+    jia = _pid(client, "alice", "專案甲")
+    rnd = client.post(
+        f"/api/v1/projects/{jia}/rounds", headers={**h("alice"), "Idempotency-Key": "r2"}, json={"round_no": 2}
+    ).json()["round"]
+    wrong = client.get(f"/api/v1/projects/{jia}/prototype-versions/{rnd['id']}/versions", headers=h("alice"))
+    assert wrong.status_code == 404

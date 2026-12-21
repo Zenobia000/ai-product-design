@@ -24,7 +24,7 @@ from .contracts import (
     Sensitivity,
     TaskType,
 )
-from .errors import AuthenticationFailed, DomainError, ValidationFailed
+from .errors import AuthenticationFailed, DomainError, NotFound, ValidationFailed
 
 
 class CreateProjectBody(BaseModel):
@@ -180,6 +180,25 @@ def build_router(core: CoreServices) -> APIRouter:
             out["approval_status"] = core.decisions.approval_state(user, project_id, obj.ref).status.value
             items.append(out)
         items.sort(key=lambda o: (o["created_at"], o["id"]))
+        return {"items": items}
+
+    @router.get("/projects/{project_id}/prototype-versions/{obj_id}/versions")
+    def list_prototype_object_versions(
+        project_id: str, obj_id: str, user: str = Depends(current_user)
+    ) -> dict:
+        """單一原型物件的**所有版本**（新到舊），每版附推算核可狀態（PLAN 表單要選 v3 時用）。
+
+        obj_id 不是原型物件、不存在、或他案，一律 not_found。
+        """
+        items = []
+        for obj in core.objects.list_versions(user, project_id, obj_id):
+            if not isinstance(obj, PrototypeVersion):
+                break
+            out = obj.model_dump(mode="json")
+            out["approval_status"] = core.decisions.approval_state(user, project_id, obj.ref).status.value
+            items.append(out)
+        if not items:
+            raise NotFound("找不到原型版本")
         return {"items": items}
 
     @router.post("/projects/{project_id}/runs")
