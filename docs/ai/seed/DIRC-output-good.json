@@ -12,7 +12,8 @@
       "tokens": 900,
       "latency_ms": 2100,
       "cost": 0,
-      "outcome": "ok"
+      "outcome": "ok",
+      "called_at": "2026-12-21T10:00:00+08:00"
     }
   ],
   "evidence_stances": [

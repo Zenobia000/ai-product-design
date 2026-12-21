@@ -19,7 +19,7 @@ DEGRADED_LABEL = "AI 觀察（證據未通過檢查）"
 REQUIRED = ["id", "version", "project_id", "origin", "title", "location", "steps",
             "trace_step_ids", "prototype_version_ref", "run_id", "evidence_ids"]
 ROUTES = {"onprem", "external"}
-MCR_REQUIRED = ["call_id", "run_id", "project_id", "sensitivity", "route", "tokens", "latency_ms", "cost", "outcome"]
+MCR_REQUIRED = ["call_id", "run_id", "project_id", "sensitivity", "route", "tokens", "latency_ms", "cost", "outcome", "called_at"]
 
 
 def ratio(num, den):

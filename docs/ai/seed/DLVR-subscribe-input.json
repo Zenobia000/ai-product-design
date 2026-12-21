@@ -36,7 +36,9 @@
       }
     ],
     "decided_by": "pm-A",
-    "decided_at": "2026-12-21T14:00:00+08:00"
+    "decided_at": "2026-12-21T14:00:00+08:00",
+    "created_by": "pm-A",
+    "created_at": "2026-12-21T14:00:00+08:00"
   },
   "approval_decision": {
     "id": "dec-appr-01",
@@ -50,9 +52,11 @@
       "id": "prop-01",
       "version": 1
     },
-    "outcome": "approve",
+    "outcome": "approved",
     "decided_by": "pm-A",
-    "decided_at": "2026-12-19T10:00:00+08:00"
+    "decided_at": "2026-12-19T10:00:00+08:00",
+    "created_by": "pm-A",
+    "created_at": "2026-12-19T10:00:00+08:00"
   },
   "issues": [
     {
@@ -87,7 +91,9 @@
           "version": 1
         }
       ],
-      "verdict": "supported"
+      "verdict": "supported",
+      "created_by": "module:DLVR",
+      "created_at": "2026-12-21T10:00:00+08:00"
     }
   ],
   "evidence": [
@@ -117,7 +123,9 @@
       },
       "source_uri": "seed://subscribe/round-1/ev-1",
       "usable": true,
-      "retracted": false
+      "retracted": false,
+      "created_by": "rev-A",
+      "created_at": "2026-12-21T10:00:00+08:00"
     },
     {
       "id": "ev-4",
@@ -145,7 +153,9 @@
       },
       "source_uri": "seed://subscribe/round-1/ev-4",
       "usable": true,
-      "retracted": false
+      "retracted": false,
+      "created_by": "rev-A",
+      "created_at": "2026-12-21T10:00:00+08:00"
     },
     {
       "id": "ev-5",
@@ -173,7 +183,9 @@
       },
       "source_uri": "seed://subscribe/round-1/ev-5",
       "usable": true,
-      "retracted": false
+      "retracted": false,
+      "created_by": "rev-A",
+      "created_at": "2026-12-21T10:00:00+08:00"
     },
     {
       "id": "ev-21",
@@ -201,7 +213,9 @@
       },
       "source_uri": "seed://subscribe/round-2/ev-21",
       "usable": true,
-      "retracted": false
+      "retracted": false,
+      "created_by": "rev-A",
+      "created_at": "2026-12-21T10:00:00+08:00"
     },
     {
       "id": "ev-22",
@@ -229,7 +243,9 @@
       },
       "source_uri": "seed://subscribe/round-2/ev-22",
       "usable": true,
-      "retracted": false
+      "retracted": false,
+      "created_by": "rev-A",
+      "created_at": "2026-12-21T10:00:00+08:00"
     },
     {
       "id": "ev-23",
@@ -257,7 +273,9 @@
       },
       "source_uri": "seed://subscribe/round-2/ev-23",
       "usable": true,
-      "retracted": false
+      "retracted": false,
+      "created_by": "rev-A",
+      "created_at": "2026-12-21T10:00:00+08:00"
     },
     {
       "id": "ev-15",
@@ -285,7 +303,9 @@
       },
       "source_uri": "seed://subscribe/round-2/ev-15",
       "usable": true,
-      "retracted": true
+      "retracted": true,
+      "created_by": "rev-A",
+      "created_at": "2026-12-21T10:00:00+08:00"
     }
   ],
   "prototype_versions": [
