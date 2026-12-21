@@ -285,7 +285,7 @@
 | `issue_ref` | 判定對象問題與版本 | ref<Issue> | 是 | FR-TRIA-05 |
 | `verdict` | 支持／反駁／證據不足 | enum{supported, refuted, insufficient} | 是 | FR-TRIA-05 |
 | `reason` | 理由，不得為空 | text | 是 | FR-TRIA-06 |
-| `evidence_ids` | 判定依據的證據，**每筆都必須是 `kind`=human_observation**；至少一筆 | list<ref<Evidence>> | 是 | FR-TRIA-05、FR-TRIA-07（判定只依真人證據；TRIA D1）；寫入檢查 |
+| `evidence_ids` | 判定依據的證據；有填時**每筆都必須是 `kind`=human_observation** | list<ref<Evidence>> | 條件：`verdict`=supported 時至少一筆；refuted、insufficient 可為空 | FR-TRIA-05；使用者 2026-12-21 決定「只有判支持須有真人證據」；寫入檢查 |
 | `judged_by`、`judged_at` | 判定人與時間（必為人，不得是 `module:*`） | id、ts | 是 | FR-TRIA-07 |
 
 ### A.5 決策、方案與比較
