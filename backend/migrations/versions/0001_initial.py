@@ -5,6 +5,7 @@
 - creations PRIMARY KEY (scope) ＋ payload_hash    建立層（scope = 專案＋物件種類＋鍵；同鍵不同內容比對 hash）
 - uq_round_no  (project_id, round_no)             同專案輪次不重號
 - uq_runs_task_key (project_id, idempotency_key)  任務層
+- exports PRIMARY KEY (scope = 專案＋操作者＋鍵) ＋ payload_hash  匯出紀錄：他人不能借用別人的鍵
 
 Revision ID: 0001
 Revises:
@@ -79,12 +80,13 @@ def upgrade() -> None:
 
     op.execute("""
         CREATE TABLE exports (
-            project_id      text        NOT NULL,
-            idempotency_key text        NOT NULL,
-            at              timestamptz NOT NULL,
-            data            jsonb       NOT NULL,
-            PRIMARY KEY (project_id, idempotency_key)
+            scope        text        PRIMARY KEY,   -- 專案＋操作者＋Idempotency-Key
+            project_id   text        NOT NULL,
+            payload_hash text        NOT NULL,      -- 同鍵不同內容要擋（VersionConflict）
+            at           timestamptz NOT NULL,
+            data         jsonb       NOT NULL
         )""")
+    op.execute("CREATE INDEX ix_exports_project ON exports (project_id, at)")
 
     op.execute("""
         CREATE TABLE jobs (

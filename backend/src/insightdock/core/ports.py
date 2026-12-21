@@ -81,8 +81,10 @@ class Repository(Protocol):
 
     # 匯出紀錄（含被拒的嘗試）
     def add_export_once(
-        self, project_id: str, key: str, build: Callable[[], ExportRecord]
-    ) -> tuple[ExportRecord, bool]: ...
+        self, project_id: str, scope: str, payload_hash: str, build: Callable[[], ExportRecord]
+    ) -> tuple[ExportRecord, bool]:
+        """scope 含專案＋操作者＋鍵：同 scope 同內容回既有紀錄；同 scope 不同內容丟 VersionConflict。"""
+        ...
 
     def list_exports(self, project_id: str) -> list[ExportRecord]: ...
 

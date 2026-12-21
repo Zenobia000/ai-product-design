@@ -25,7 +25,7 @@ class InMemoryRepository:
         self._runs: dict[str, Run] = {}
         self._run_keys: dict[tuple[str, str], str] = {}  # (project_id, key) -> run_id
         self._calls: list[ModelCallRecord] = []
-        self._exports: dict[tuple[str, str], ExportRecord] = {}
+        self._exports: dict[str, tuple[str, ExportRecord]] = {}  # scope -> (hash, record)
 
     # 成員
     def add_member(self, member: ProjectMember) -> None:
@@ -130,18 +130,20 @@ class InMemoryRepository:
 
     # 匯出紀錄
     def add_export_once(
-        self, project_id: str, key: str, build: Callable[[], ExportRecord]
+        self, project_id: str, scope: str, payload_hash: str, build: Callable[[], ExportRecord]
     ) -> tuple[ExportRecord, bool]:
         with self._lock:
-            existing = self._exports.get((project_id, key))
+            existing = self._exports.get(scope)
             if existing is not None:
-                return existing, True
+                if existing[0] != payload_hash:
+                    raise VersionConflict("相同的 Idempotency-Key 但內容不同")
+                return existing[1], True
             rec = build()
-            self._exports[(project_id, key)] = rec
+            self._exports[scope] = (payload_hash, rec)
             return rec, False
 
     def list_exports(self, project_id: str) -> list[ExportRecord]:
-        return [r for (pid, _), r in self._exports.items() if pid == project_id]
+        return [r for _, r in self._exports.values() if r.project_id == project_id]
 
     # 模型呼叫
     def add_model_call(self, record: ModelCallRecord) -> None:

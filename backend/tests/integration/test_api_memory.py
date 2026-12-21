@@ -214,3 +214,20 @@ def test_validation_error_params_name_the_missing_fields(client):
     assert r.json()["error"]["param"] == ["path"]
     arr = client.post("/api/v1/projects", headers=h("alice"), json=[1])
     assert arr.json()["error"]["param"] == ["body"]
+
+
+def test_shared_export_key_across_users_over_http(client, env, two_projects):
+    pid = two_projects["甲"]
+    pv = _make_prototype(client, pid)
+    url = f"/api/v1/projects/{pid}/exports"
+    body = {"target_ref": {"id": pv["id"], "version": 1}, "format": "csv"}
+    key = {"Idempotency-Key": "shared"}
+    assert client.post(url, headers=h("alice", **key), json=body).status_code == 201
+    stolen = client.post(url, headers=h("carol", **key), json=body)
+    assert stolen.status_code == 404 and stolen.json()["error"]["code"] == "not_found"
+    assert "actor_id" not in stolen.text and "alice" not in stolen.text  # 沒有任何 alice 的紀錄內容
+    assert any(r.actor_id == "carol" and r.outcome.value == "denied" for r in env.repo.list_exports(pid))
+    changed = client.post(url, headers=h("alice", **key), json={**body, "format": "markdown"})
+    assert changed.status_code == 409 and changed.json()["error"]["code"] == "version_conflict"
+    same = client.post(url, headers=h("alice", **key), json=body)
+    assert same.status_code == 200 and same.json()["reused"] is True

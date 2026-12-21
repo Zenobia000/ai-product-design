@@ -77,10 +77,9 @@ def pg_pool():
     base = dsn.rsplit("/", 1)[0]
     try:
         with psycopg.connect(f"{base}/postgres", autocommit=True, connect_timeout=5) as conn:
-            if not conn.execute(
-                "SELECT 1 FROM pg_database WHERE datname='insightdock_test'"
-            ).fetchone():
-                conn.execute("CREATE DATABASE insightdock_test")
+            # 每次測試 session 都重建，確保 migrations 從頭跑一遍（也驗 migrations 本身）
+            conn.execute("DROP DATABASE IF EXISTS insightdock_test WITH (FORCE)")
+            conn.execute("CREATE DATABASE insightdock_test")
     except psycopg.OperationalError as exc:
         pytest.skip(f"連不上 PostgreSQL：{exc}")
     test_url = f"{base}/insightdock_test"

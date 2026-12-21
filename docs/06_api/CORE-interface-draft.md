@@ -415,7 +415,7 @@ error:
 
 **身分**：`X-Demo-User` 標頭切換帳號（demo 不做登入畫面）。缺標頭回 401 `authentication_failed`。
 **Run**：照 ADR-004 附錄 A.7（可更新的流程狀態；`created_at`、`updated_at`（每次狀態轉移都更新）、`result_refs`（`DONE`／`PARTIAL` 時至少一筆；處理器回傳空結果＝`ERROR`，不會停在 RUNNING 或讓 worker 崩潰）；沒有 `created_by`）。`resume_decision_ref`（人工把關由哪一筆決策放行）已由 T38 納入。
-**匯出紀錄**：`core/exports.py`；`POST /api/v1/projects/{pid}/exports`（body：`target_ref`、`format`；標頭 `Idempotency-Key` 必帶）。成員成功寫一筆 `ExportRecord(success)`；**非成員的嘗試也寫一筆 `denied`（`reason=not_member`）**後回 404（同「不存在」）；專案不存在則不寫紀錄（沒有可歸屬的專案）。BDD 06「使用者沒有證據匯出授權」以他案成員實作。
+**匯出紀錄**：`core/exports.py`；`POST /api/v1/projects/{pid}/exports`（body：`target_ref`、`format`；標頭 `Idempotency-Key` 必帶）。**順序：先驗成員，再查冪等**；冪等鍵的作用域是「專案＋操作者＋鍵」並比對內容雜湊（`target_ref`＋`format`）——同一位成員同鍵同內容回原紀錄（200）、同鍵不同內容回 `version_conflict`（409）、不同操作者用同一把鍵互不相干，**非成員永遠拿不到別人的紀錄**。成員成功寫 `ExportRecord(success)`；非成員的嘗試寫一筆自己的 `denied`（`reason=not_member`）後回 404（同「不存在」）；成員對不存在的對象匯出寫 `denied`（`reason=reference_not_found`）後回 `reference_not_found`；專案不存在則不寫紀錄（沒有可歸屬的專案）。BDD 06「使用者沒有證據匯出授權」以他案成員實作。
 **Run 欄位**：實作依附錄 A.7 含 `status`、`progress`、`error_reason`、`fallback`、`partial_reasons`、`awaiting_role`、`awaiting_target_ref`，另有 `result_refs`、`updated_at`（已在附錄 A.7）。`AWAITING_HUMAN` 必須有 `awaiting_target_ref`；`awaiting_role` demo 不分角色，可空。
 **CORE-2 實作時發現（需他人處理）**：
 1. （已解，T38）核可狀態改為推算值，不存進 `PrototypeVersion`／`RedesignProposal`。

@@ -193,27 +193,28 @@ class PostgresRepository:
 
     # ---- 匯出紀錄 ----
     def add_export_once(
-        self, project_id: str, key: str, build: Callable[[], ExportRecord]
+        self, project_id: str, scope: str, payload_hash: str, build: Callable[[], ExportRecord]
     ) -> tuple[ExportRecord, bool]:
         rec = build()
         with self._conn() as conn:
             inserted = conn.execute(
-                "INSERT INTO exports (project_id, idempotency_key, at, data) VALUES (%s,%s,%s,%s) "
-                "ON CONFLICT (project_id, idempotency_key) DO NOTHING RETURNING idempotency_key",
-                (project_id, key, rec.at, Jsonb(rec.model_dump(mode="json"))),
+                "INSERT INTO exports (scope, project_id, payload_hash, at, data) "
+                "VALUES (%s,%s,%s,%s,%s) ON CONFLICT (scope) DO NOTHING RETURNING scope",
+                (scope, project_id, payload_hash, rec.at, Jsonb(rec.model_dump(mode="json"))),
             ).fetchone()
             if inserted:
                 return rec, False
             row = conn.execute(
-                "SELECT data FROM exports WHERE project_id=%s AND idempotency_key=%s",
-                (project_id, key),
+                "SELECT payload_hash, data FROM exports WHERE scope=%s", (scope,)
             ).fetchone()
-        return ExportRecord.model_validate(row[0]), True
+        if row[0] != payload_hash:
+            raise VersionConflict("相同的 Idempotency-Key 但內容不同")
+        return ExportRecord.model_validate(row[1]), True
 
     def list_exports(self, project_id: str) -> list[ExportRecord]:
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT data FROM exports WHERE project_id=%s ORDER BY at, idempotency_key",
+                "SELECT data FROM exports WHERE project_id=%s ORDER BY at, scope",
                 (project_id,),
             ).fetchall()
         return [ExportRecord.model_validate(r[0]) for r in rows]

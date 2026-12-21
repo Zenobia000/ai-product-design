@@ -229,11 +229,17 @@ def _export(actor, key, outcome=ExportOutcome.success, at=0):
     )
 
 
-def test_add_export_once_is_idempotent_and_lists_in_time_order(repo):
-    a, r1 = repo.add_export_once("p1", "e1", lambda: _export("alice", "e1", at=1))
-    b, r2 = repo.add_export_once("p1", "e1", lambda: _export("bob", "e1", at=9))
-    repo.add_export_once("p1", "e2", lambda: _export("carol", "e2", ExportOutcome.denied, at=2))
-    assert (r1, r2, b.actor_id) == (False, True, "alice")
+def test_add_export_once_is_scoped_hashed_and_lists_in_time_order(repo):
+    a, r1 = repo.add_export_once("p1", "p1|alice|e1", "h", lambda: _export("alice", "e1", at=1))
+    b, r2 = repo.add_export_once("p1", "p1|alice|e1", "h", lambda: _export("alice", "e1", at=9))
+    # 不同操作者用同一把鍵＝不同 scope，互不影響（H1：不會拿到別人的紀錄）
+    c, r3 = repo.add_export_once(
+        "p1", "p1|carol|e1", "h", lambda: _export("carol", "e1", ExportOutcome.denied, at=2)
+    )
+    assert (r1, r2, r3) == (False, True, False)
+    assert b.at == a.at and c.actor_id == "carol"
+    with pytest.raises(VersionConflict):  # 同 scope 不同內容
+        repo.add_export_once("p1", "p1|alice|e1", "other-hash", lambda: _export("alice", "e1"))
     assert [(r.actor_id, r.outcome.value) for r in repo.list_exports("p1")] == [
         ("alice", "success"), ("carol", "denied"),
     ]
