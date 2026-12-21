@@ -11,7 +11,7 @@
 | [ADR-001](./ADR-001-modular-monolith-vs-microservices.md) | 模組化單體 + 獨立 Worker，而非微服務 | 提議中 | 九個模組先當邏輯模組，以 FastAPI 單體加獨立 Celery Worker 部署，不拆微服務。 |
 | [ADR-002](./ADR-002-langgraph-workflow-orchestration.md) | LangGraph 工作流與人工審核狀態 | 提議中 | LangGraph 持有流程與人工審核狀態，Celery 只執行耗時任務；有副作用節點須冪等。 |
 | [ADR-003](./ADR-003-model-routing-and-data-boundary.md) | LiteLLM 模型路由與地端／外部資料邊界 | 提議中 | 經 LiteLLM 閘道依資料標籤路由，機敏與未知資料只走地端，應用程式不得直連模型供應商。Demo 範圍（2026-12-19）：三級分級、未知視同機敏，失敗一律不自動改走外部，本機小模型視為地端。 |
-| [ADR-004](./ADR-004-data-contract-and-evidence-lineage.md) | Pydantic 資料契約與證據血緣 | 提議中 | 模組間以 Pydantic schema + ID 引用傳遞，寫入即不可變、改動產生新版本，正式需求必附證據與決策紀錄。Demo 範圍：撤回採新增狀態版本（原紀錄不動），冪等鍵不動，欄位清單仍待核定。 |
+| [ADR-004](./ADR-004-data-contract-and-evidence-lineage.md) | Pydantic 資料契約與證據血緣 | **已接受（demo 版**，使用者 2026-12-21；真案前再審） | 模組間以 Pydantic schema + ID 引用傳遞，寫入即不可變、改動產生新版本，正式需求必附證據與決策紀錄。Demo 範圍：撤回採新增狀態版本（原紀錄不動），冪等鍵不動，欄位清單仍待核定。 |
 | [ADR-005](./ADR-005-database-and-storage.md) | 資料庫與物件儲存（Supabase 有條件採用） | 提議中 | 以 Supabase 提供 Auth、PostgreSQL、RLS，原始影音放受控儲存，pgvector 延後。Demo 範圍：沿用 Supabase；機敏截圖與 DOM 存受控儲存、資料庫只存參照。 |
 | [ADR-006](./ADR-006-async-task-queue.md) | 非同步任務佇列 | 提議中 | 採 Redis + Celery，重複送出靠冪等鍵而非佇列本身保證，地端任務失敗不自動改走外部（「可外送」資料可否改走外部待確認，確認前一律不自動；demo 範圍已答：一律不自動）。 |
 | [ADR-007](./ADR-007-prototype-sandbox-and-ai-operation.md) | 原型操作沙箱與 Playwright 執行隔離 | 提議中 | Playwright 在容器沙箱執行，僅允許專案核可的網域，任務結束即銷毀。 |

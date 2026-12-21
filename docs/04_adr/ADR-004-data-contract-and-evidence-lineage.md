@@ -1,6 +1,8 @@
 # ADR-004: Pydantic 資料契約與證據血緣
 
-> **狀態:** 提議中（Proposed） | **日期:** 2026-12-17 | **決策者:** 待確認（建議由 SA／架構負責人與 PM 共同核定）
+> **狀態:** 已接受（Accepted，demo 版，使用者 2026-12-21；真案前再審） | **日期:** 2026-12-17（demo 版核定 2026-12-21） | **決策者:** 使用者（demo 版）；真案前由 SA／架構負責人與 PM 重審
+>
+> **範圍說明:** 核定的是本檔與附錄 A（含 A.11）作為 demo 版契約；文中仍標「提議中」「待確認」「待使用者決定」的個別項目（如 A.11 的 P1～P4）不因此視為已決。
 
 > **語域:** L2 橋接。每個工程名詞旁附對應業務詞。
 
@@ -508,14 +510,24 @@
 
 ### A.10 AI 管家（ADR-010 已接受；欄位清單隨本附錄為草案，T60）
 
-**GuideMessage（對話訊息）**——非版本化，只新增；受專案隔離（與其他專案資料相同）。保存期限隨 Q-005，**待確認**（ADR-010 U1）
+**GuideMessage（對話訊息）**——非版本化；受專案隔離。**對話串屬於發起它的使用者，只有本人看得到、刪得掉**（使用者 2026-12-21 改為可刪除，ADR-010 U1）。保存期限隨 Q-005，**待確認**
+
+**刪除規則（T81）**：
+- **誰能刪**：只能刪自己的對話串（`thread_id` 的第一則訊息 `created_by`＝本人）；以整串為單位，不逐則刪。
+- **方式：軟刪＋清除內容**。該串每則訊息的 `content`、`context_refs`、`citations`、`next_actions` 實際清空，加上 `deleted_at`、`deleted_by`；只留下 `message_id`、`thread_id`、`role`、`mode`、`proposal_ref`、`call_id`、時間等中繼資料。**內容真的不再存在於資料庫**（不是只隱藏）。選軟刪不選硬刪，是因為 EditProposal 與已套用版本要能回指（見下）。
+- **EditProposal**：未套用的建議（status 為 pending 或 stale）一併清除 `edits` 內容並標 withdrawn，不能再套用；**已套用的建議保留原樣**，因為它是已套用版本的來源依據。
+- **已套用的版本不受影響**：`source_proposal_ref` 照舊指向該 EditProposal，畫面仍顯示「AI 建議、某人確認」；回指到的對話訊息只剩中繼資料。
+- **操作紀錄**：寫一筆稽核（AuditEntry `kind`=guide_thread_deleted），只記操作者、時間、`thread_id`、訊息數，不記內容。
+- ModelCallRecord 本來就不含內容，不受影響。
+
 
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
 | `message_id`、`project_id`、`thread_id` | 訊息、專案、對話串 | id | 是 | US-012 |
 | `role` | 誰說的：使用者／AI | enum{user, assistant} | 是 | US-012 |
 | `mode` | AI 回覆的類型：下一步引導／修改建議 | enum{guide, revise} | 條件：`role`=assistant 時必填 | ADR-010 §2.3、2.4 |
-| `content` | 訊息文字（使用者輸入，或 AI 給人看的說明） | text | 是 | US-012 |
+| `content` | 訊息文字（使用者輸入，或 AI 給人看的說明）；對話串刪除後清空 | text | 是（刪除後為空） | US-012 |
+| `deleted_at`、`deleted_by` | 對話串刪除的時間與操作者（只能是本人） | ts、id | 否 | 使用者 2026-12-21 |
 | `context_refs` | 組上下文時實際送給模型的物件 | list<ref> | 條件：assistant 必填 | ADR-010 §2.1 |
 | `citations` | 回答引用的物件；**只能是 `context_refs` 的子集**，其他由伺服端剔除 | list<ref> | 條件：assistant 且回答含事實陳述時至少一筆 | ADR-010 §2.1 |
 | `next_actions` | 下一步建議：每項 `{action_id, label, route, reason, citations}`；**`action_id` 必須來自規則推算的清單**（ADR-010 §2.4），`route` 隨之決定，模型不能自創 | list<object> | 條件：`mode`=guide | ADR-010 §2.4 |
@@ -548,6 +560,98 @@
 - 套用前檢查：EditProposal 的 `target_ref` 必須等於目標目前最新版，否則 StaleVersion（建議已過期）。
 
 **禁止由模型產出的鍵**：`outcome`、`decision`、`verdict`、`approved`、`review_status`，以及所有系統欄位、計算結果；出現即剔除。
+
+### A.11 DIRC、ONPR、HNDF、DLVR 草案提出的契約決定（T81，2026-12-21；demo 版已核定，P1～P4 仍提議中）
+
+> 來源：工程開發1 T73（DIRC、ONPR、HNDF API 草案）、工程開發2 T74（DLVR）。本節是架構師的決定與提議；標「待使用者決定」者另列 PM。**文件規劃期：程式尚未改動**，下列契約變更等使用者說「開始開發程式碼」後實作。本節若與上文衝突，以本節為準，下次整理時併回各節。
+
+**1. HNDF 帶入項的位置（HNDF D1，阻擋 HNDF-1）——決定採 B：新物件 HandoffRecord，Round 不動**（使用者 2026-12-21 確認：交接時另開 1→100 新專案；**取代 archive C6**）
+
+理由：Round 的意義是「第 N 輪使用計畫版本 V，開始即固定」，CMPR 的事前標準依賴這個不變量（FR-CORE-05 (c)）。交接發生在測試計畫之前，帶入的是新專案的起點，不是一輪測試；把它塞進 Round 會同時破壞「1→100 輪次必有計畫」與「輪次固定」兩條。A 案（放寬 Round）因此不採用。A.2 的 `Round.carried_items`、`Round.gaps` **移除**，改放這裡；`Project.source_project_ref` 保留。
+
+**HandoffRecord（0→1 交接紀錄）**——版本化物件，每個由交接建立的 1→100 專案一份，存在**新專案**內；`check_refs_in_project`=false（來源引用跨專案）
+
+| 欄位 | 業務意義 | 型別 | 必填 | 寫入 |
+| :--- | :--- | :--- | :--- | :--- |
+| 共同信封 | `project_id`＝新專案 | — | 是 | — |
+| `source_project_ref` | 來源 0→1 專案 | ref<Project> | 是 | 計算結果（HNDF，`computed`） |
+| `decision_ref` | 開啟所依據的方向決策（proceed） | ref<Decision> | 是 | 計算結果 |
+| `carried_items` | 每項 `{kind, source_ref, override, override_reason}`：`kind`∈{segment, problem, hypothesis, prototype, success_criteria, evidence}；`source_ref` 指 0→1 物件版本，**永不改**；`override` 為在新輪次修改後的文字（null＝沿用來源） | list<CarriedItem> | 是 | `kind`、`source_ref` 為計算結果；`override`、`override_reason` 為使用者可填 |
+| `gaps` | 缺漏的帶入類別與原因 | list<{kind, reason}> | 是（可空） | 計算結果 |
+
+- **修改帶入項（FR-HNDF-03）**：寫 HandoffRecord 的新版本、只改該項 `override`（`expected_prev_version`）；`source_ref` 不變，所以「改自 0→1 v1」可由 `source_ref` 加 `override` 是否為 null 推得，不需要另建物件或 `derived_from`。`evidence` 類不可 override（證據是事實）。0→1 來源物件一律不被寫入。
+- `Project.source_project_ref`：列入 Project 的系統欄位，只有 HNDF 經 `computed` 寫入。`Project.status` 對 1→100 專案無意義，前端不讀（HNDF D4）。
+- Round：交接**不建立** Round；1→100 的第 1 輪照常由 PLAN 在有測試計畫後建立。
+- 新專案成員（HNDF A8／D3）：**待使用者決定**（見下方清單 P2）。
+- **跨專案讀取的範圍（HNDF D3，定案）**：`resolve_as` 與專案隔離**不放寬**。唯一例外是 HandoffRecord 本身可以存跨專案的 Ref（`check_refs_in_project`=false，只影響寫入時的引用檢查）。解析帶入項內容（`resolved`）時，core 提供專用的唯讀方法，**以呼叫者身分**檢查他是否為來源專案成員：是才回內容，否則回 `access`=source_project_no_access 與空內容。因此不存在「透過新專案讀到來源專案」的路徑（FR-CORE-01）。
+- **已知落差（HNDF D11）**：撤回不跨專案。來源 0→1 專案的證據被撤回時，新專案的 HandoffRecord 不會被標待複核；`resolved` 讀取時會顯示該證據已撤回，但新專案的匯出閘不會因此擋下。demo 接受，真案需設計跨專案撤回通知。
+
+**2. Decision（direction）的證據要求（DIRC D1）——使用者 2026-12-21 確認**
+
+- `proceed`、`pivot`：`evidence_ids` **至少 1 筆可用真人證據**（依第 7 點「可用證據」共用定義），且理由必填。
+- `need_evidence`、`stop` 可為空（「沒有證據」正是需要補證或停止的情境）。
+- 方向決策頁的 AI 分類（EvidenceStance）**只供參考**；核可條件由 PM 依證據自行判斷，**不設硬性門檻**（例如不以支持比例自動判斷）。
+
+`adoption` 照舊必填（CMPR 由系統帶入兩輪證據）。A.5 Decision 的 `evidence_ids` 必填條件改為：`decision_type`=direction 且 `outcome`∈{proceed, pivot}，或 `decision_type`=adoption。
+
+**2b. 交付物在地端不可用時（使用者 2026-12-21）**
+
+產生交付物的 run 失敗、PM 選「改走人工」時，DLVR 建立三份**空白草稿**：`origin`=human（Origin 列舉已有 human，不需新增）、`review_status`=unreviewed、`source_decision_ref` 同採用決策、`body` 只含各類文件的章節標題樣板；畫面標「人工撰寫」。PM 之後的編輯照一般編輯（新版本）。不呼叫模型，所以地端與預算狀態都不影響。
+
+**3. 通用決策端點（DIRC D2）——決定：通用 `POST /decisions` 不收任何 `decision_type`**
+
+direction（DIRC）、approval（REDS）、adoption（CMPR）、deliverable_review（DLVR）都有各自模組的檢查（證據集比對、核可版本、判定結果、逐項審核），通用端點會繞過它們。通用端點只保留讀取（`GET /decisions`）；寫入一律經各模組端點，由模組呼叫 core 的 `record_decision`。
+
+**4. Decision 與撤回（DIRC D8）**：Decision 寫入後固定（`allow_new_version`=false），撤回流程**不為 Decision 寫狀態版本**。「依據證據已撤回」在讀取時推算（`evidence_ids` 中任一筆已撤回），回應加 `basis_retracted: bool`。
+
+**5. ONPR 的審核佇列與來源（ONPR D3、D2）**
+
+- **佇列**（D3）：採工程開發1 提議。審核佇列＝TRIA 證據清單（EvidenceOut 已有 `analysis_mode`、`analysis_source`，`?kind=ai_observation` 已可篩選，只需補文件說明）。研究員「判讀可採用」＝以自己名義登錄一筆人工研判（`kind=human_observation`、`analysis_mode=manual`），**AI 結果本身維持 `usable=false`，不被改寫**。
+- **防止重複採用**：同一來源證據版本、同一段落、同一研究員只能有一筆人工研判；重複送出回既有那一筆（伺服器以這三者組建立層鍵，不靠用戶端鍵）。
+- **不需要 onpr→tria.service 依賴**（工程開發2 建議）：可用性規則（四項血緣欄位齊全）搬到 `core/contracts`；ONPR 直接用 core 的 `create_v1`（人工研判，`created_by`＝研究員）／`create_v1_by_module`（地端結果），可用性經 `computed={"usable": …}` 寫入。
+- **來源與血緣**（D2；工程開發2 指出的「血緣斷裂」）：Evidence 新增欄位 `derived_from`（工程開發2 的命名，取代草案的 `source_refs`）：
+
+| 欄位 | 業務意義 | 型別 | 必填 | 寫入 |
+| :--- | :--- | :--- | :--- | :--- |
+| `derived_from` | 這筆證據從哪些證據版本得出：地端結果指向被分析的逐字稿；人工研判採用 AI 結果時同時指向原逐字稿與該 AI 結果 | list<ref<Evidence>> | 條件：由 ONPR 產生（`analysis_mode` 為 onprem 或 manual）時至少一筆 | **系統欄位**（計算結果），只經 `computed` 由 ONPR 寫入 |
+
+  因為是 Ref，撤回流程沿 `references_to` 追得到：原逐字稿被撤回時，AI 結果與依它登錄的人工研判都會被標待複核，受影響的匯出被擋（FR-CORE-15）。
+- **來源標記不開放給 API**（工程開發2 洞 2）：`analysis_mode`、`analysis_source`、`derived_from` 一併列入 `Evidence.system_fields`，只能由 ONPR 經 `computed` 寫入；TRIA 的公開登錄端點繼續拒收，避免真人證據自填來源標記。
+
+  `analysis_source` 保留為人看得懂的定位文字（`資料ID#段落號`）。段落：demo 不另存段落結構，約定 `content` 以換行切分、第 1 行＝第 1 段；資料名稱取首行前 20 字（顯示用，不存）。
+- **DataRoutingAssignment**（ONPR §2.1）：採工程開發1 提議，做成帶共同信封的版本化物件、`allow_new_version`=false（只有指定、沒有取消）。A.7「非版本化」的分類改為此說明。
+- **呼叫粒度**（ONPR D6）：**每份資料一次模型呼叫**，讓「部分資料失敗＝PARTIAL」（FR-ONPR-11）可驗；耗時隨資料數增加，demo 可接受。
+- **受限制內容比對**：ONPR 草案寫「連續 8 字」，依 ADR-008（T78）改為 6 字。
+
+**6. 逾時（ONPR D11 與 GUIDE）——決定：兩個值，依互動性分開**
+
+- AI 管家（同步、使用者在等）：60 秒（ADR-010）。
+- Worker 長任務（預檢、地端分析、方向分類、產生交付）：`model.timeout` 120 秒。冷啟動（實測 57 秒）兩者都容得下。設定檔分開兩個鍵，不共用。
+
+**7. Run 與列舉的補充（待實作清單）**
+
+| 項目 | 內容 | 來源 |
+| :--- | :--- | :--- |
+| `Run.error_code` | 機器可讀的失敗原因，enum{local_model_unavailable, budget_exceeded, model_output_invalid, timeout, internal}；`ERROR` 時必填，`error_reason` 保留給人看。ONPR 的 `UNAVAILABLE` 由 `error_code`=local_model_unavailable 推得，不再靠掃模型呼叫紀錄；PREC 同樣使用 | ONPR D4、工程開發2 |
+| `model_output_invalid` | 升為 core 共用錯誤碼（PREC、DLVR 目前各一份） | DLVR #7 |
+| `TaskType` | 補 `direction_classify`（DIRC）；`generate_deliverables` 已列（T78） | DIRC D4 |
+| EvidenceStance | 契約（A.5 已定欄位）尚未進程式，需加檔並註冊 `OBJECT_KINDS` | DIRC D4 |
+| DataRoutingAssignment | 同上（見第 5 點） | ONPR D2 |
+| HandoffRecord | 新物件（見第 1 點） | HNDF D1 |
+| `Project.source_project_ref` | 列入系統欄位，`create_project` 經 `computed` 接收 | HNDF D2 |
+| `Evidence.derived_from` | 新欄位，系統欄位（見第 5 點）；`analysis_mode`、`analysis_source` 也列入 `system_fields` | ONPR D2、工程開發2 |
+| 「可用證據」共用函式 | core 提供單一定義：`kind`=human_observation、`usable`=true、`retracted`=false；DIRC 的證據集、TRIA 的判定依據、HNDF 的帶入證據都呼叫它（ONPR 佇列加入後清單會混有 ai_observation，各模組不得自己判斷） | DIRC、工程開發2 |
+| 可用性規則 | 從 TRIA 搬到 `core/contracts`，ONPR 共用 | 工程開發2 |
+| `Decision.basis_retracted` | 讀取時推算，不存（見第 4 點） | DIRC D8 |
+
+**8. 待使用者決定（交 PM）**
+
+| 編號 | 問題 | 選項 | 架構師推薦 |
+| :--- | :--- | :--- | :--- |
+| P1 | 同一個方向決策能不能開多個 1→100 專案（HNDF D8） | 允許／一個決策只能開一個 | 允許；預覽畫面列出已由此決策開過的專案，避免誤開 |
+| P2 | 交接建立的新專案成員是誰（HNDF A8、D3） | 開啟者＋來源專案當下所有成員／只有開啟者，其他人另外邀請 | 前者（demo）：帶入內容是引用，成員讀不到來源就看不到帶入項 |
+| P3 | 可外送（exportable）資料能不能用地端分析（ONPR D7） | 可，指定後視同機敏／不可 | 可，指定後視同機敏 |
+| P4 | 缺項時能不能開新輪次（HNDF D10） | 允許並標 PARTIAL／擋下 | 允許並標 PARTIAL（缺項逐項列出） |
 
 ---
 
