@@ -1,6 +1,8 @@
 # ADR-009: Demo 技術棧（期末展示範圍）
 
-> **狀態:** 提議中（Proposed） | **日期:** 2026-12-21 | **決策者:** 待確認（使用者拍板；架構師提案）
+> **狀態:** 已接受（Accepted） | **日期:** 2026-12-21 | **決策者:** 使用者（2026-12-21 核准，全部照推薦）；架構師提案
+>
+> **核准附註:** demo 不做登入畫面，改以切換種子帳號示範（回答 §5 第 3 項）。本機模型暫定 Qwen3-VL 8B（**假設**，展示機未定）。
 
 > **語域:** L2 橋接。每項先寫業務影響，工程名詞附在選項內。
 
@@ -84,7 +86,7 @@
 | B. LiteLLM Proxy（獨立服務） | 正式版形態；demo 單一路由用不到多路由能力，多一個服務 |
 | C. 直接呼叫模型 SDK | 最快；但違反 ADR-003，FR-CORE-11 (d) 驗不過 |
 
-**推薦 A。** 與既有 ADR：一致（ADR-003 demo 範圍）。模型型號與硬體由 AI科學家定，**待確認**。
+**推薦 A。** 與既有 ADR：一致（ADR-003 demo 範圍）。模型暫定 Qwen3-VL 8B（**假設**，展示機未定；見 `docs/ai/local-model-recommendation.md`）。
 
 ### 2.7 原型操作（AI 預檢）
 
@@ -110,7 +112,7 @@
 
 ## 3. 決策
 
-**選擇（提議，待使用者拍板）**：React+TS（Vite）／FastAPI+Pydantic 模組化單體／應用層狀態機／本機 PostgreSQL＋Repository／資料庫任務表＋單一 Worker／應用內閘道＋LiteLLM SDK＋本機小模型／Playwright 在 Worker 內＋白名單／pytest-bdd＋Playwright＋Vitest／docker compose。
+**選擇（使用者 2026-12-21 核准）**：React+TS（Vite）／FastAPI+Pydantic 模組化單體／應用層狀態機／本機 PostgreSQL＋Repository／資料庫任務表＋單一 Worker／應用內閘道＋LiteLLM SDK＋本機小模型／Playwright 在 Worker 內＋白名單／pytest-bdd＋Playwright＋Vitest／docker compose。
 
 **理由**：ADR-001、003、004 照做；ADR-002、005、006、007 的基礎設施在 demo 延後，換成同介面的輕量替代，外部服務只剩 PostgreSQL 與本機模型。資料契約、不可變版本、冪等鍵、地端邊界等**行為規則不簡化**——正式版只換基礎設施，不改業務規則。
 
@@ -131,10 +133,11 @@
 
 1. 團隊對 Python／React 的熟悉度（假設）。
 2. 本機小模型型號與展示機硬體（AI科學家；Q-004 demo 部分）。
-3. demo 要真的登入畫面，還是種子帳號切換即可（UIUX、PM）。
+3. ~~demo 要真的登入畫面~~：使用者決定不做，以切換種子帳號示範。
 
 ---
 
 | 日期 | 審核人 | 備註 |
 | :--- | :--- | :--- |
 | 2026-12-21 | 待確認 | 初稿（T03），狀態 Proposed |
+| 2026-12-21 | 使用者 | 核准，轉 Accepted（T19） |

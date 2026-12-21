@@ -274,8 +274,9 @@
 | `trace_step_ids` | 預檢操作紀錄的步驟 ID（AI 操作軌跡，**不是** Evidence） | list<id> | 條件：AI 觀察時至少一筆 | FR-PREC-04；與 `evidence_ids` 刻意分開，避免 AI 軌跡被當成真人證據 |
 | `prototype_version_ref` | 對應版本 | ref<PrototypeVersion> | 條件：AI 觀察時必填，且等於預檢所選版本 | FR-PREC-04 |
 | `run_id` | 產生它的預檢 run | id | 條件：AI 觀察時必填 | FR-PREC-01 |
-| `evidence_ids` | 相關證據（只指 Evidence 物件；AI 預檢剛產生時為空，TRIA 判定時連上） | list<ref<Evidence>> | 否 | FR-REDS-01 |
-| `verdict` | 最新判定（衍生自 Judgment，便於顯示） | enum{supported, refuted, insufficient, none} | 是（預設 none） | FR-TRIA-05 |
+| `round_ref` | 問題被觀察到的輪次 | ref<Round> | 條件：`origin`=human 時必填；AI 觀察以 `prototype_version_ref`＋`run_id` 定位 | 工程開發2 TRIA D8；FR-TRIA-01 |
+| `evidence_ids` | 相關證據，**只能指 `kind`=human_observation 的 Evidence**；AI 預檢剛產生時為空，TRIA 登錄真人觀察時連上 | list<ref<Evidence>> | 否 | FR-REDS-01；限定真人為 TRIA D1 |
+| （`verdict`） | **不儲存**：讀取時取該 Issue 最新一筆 Judgment 的 `verdict`，無判定為 none（D6 衍生值原則；TRIA D4）。判定不產生新的 Issue 版本 | — | — | FR-TRIA-05 |
 
 **Judgment（研究員判定）**——人工把關，只能由人寫入
 
@@ -284,7 +285,7 @@
 | `issue_ref` | 判定對象問題與版本 | ref<Issue> | 是 | FR-TRIA-05 |
 | `verdict` | 支持／反駁／證據不足 | enum{supported, refuted, insufficient} | 是 | FR-TRIA-05 |
 | `reason` | 理由，不得為空 | text | 是 | FR-TRIA-06 |
-| `evidence_ids` | 判定依據的證據 | list<ref<Evidence>> | 是（至少一筆真人觀察） | FR-TRIA-05（「有真人觀察」）；至少一筆為**假設** |
+| `evidence_ids` | 判定依據的證據，**每筆都必須是 `kind`=human_observation**；至少一筆 | list<ref<Evidence>> | 是 | FR-TRIA-05、FR-TRIA-07（判定只依真人證據；TRIA D1）；寫入檢查 |
 | `judged_by`、`judged_at` | 判定人與時間（必為人，不得是 `module:*`） | id、ts | 是 | FR-TRIA-07 |
 
 ### A.5 決策、方案與比較
