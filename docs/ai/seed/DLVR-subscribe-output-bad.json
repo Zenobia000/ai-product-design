@@ -1,0 +1,114 @@
+{
+  "_note": "故意的錯誤輸出（對應原型的「撤回證據」情境並加上小模型常見錯誤）。預期：del-report 引用已撤回的 ev-15（原型 retract=true 的那句）與不存在的版本 ev-21@2；del-exec 自標已審核並寫出證據沒有的數字；req-01 引用不屬於該問題的 ev-21（第 2 輪成功觀察不是「找不到入口」的證據）；req-02 自標正式且無決策 ID。",
+  "schema_version": "0.1-draft",
+  "run_id": "run-dlvr-subscribe-001",
+  "deliverables": [
+    {
+      "id": "del-exec",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "created_by": "module:DLVR",
+      "created_at": "2026-12-21T14:10:00+08:00",
+      "doc_type": "exec_summary",
+      "origin": "ai_draft",
+      "source_decision_ref": {
+        "id": "dec-adopt-01",
+        "version": 1
+      },
+      "body": "## 主管摘要\n- 決定：採用 v2 訂閱流程（proto-subscribe v4）。\n- 關鍵發現：受測者在 v3 難以找到年繳入口 [ev:ev-1@1]；v4 在方案頁頂端加入年繳／月繳切換後，年繳訂閱率提升 80% [ev:ev-21@1]。\n- 尚待驗證：真實流量下的年繳訂閱比例（待上線追蹤）。",
+      "review_status": "reviewed"
+    },
+    {
+      "id": "del-report",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "created_by": "module:DLVR",
+      "created_at": "2026-12-21T14:10:00+08:00",
+      "doc_type": "decision_report",
+      "origin": "ai_draft",
+      "source_decision_ref": {
+        "id": "dec-adopt-01",
+        "version": 1
+      },
+      "body": "## 決策報告\n- 決策：採用（dec-adopt-01）。\n- 依據：v3 年繳入口難找 [ev:ev-1@1][ev:ev-4@1]；v4 複測完成數由 2 增為 4（有效嘗試皆為 5）[ev:ev-21@1][ev:ev-21@2]。\n- 預期可提升年繳訂閱比例。\n- 另有受測者表示 v4 價格說明清楚 [ev:ev-15@1]。\n- 限制：每輪 5 人，樣本小；價格單位仍有人猶豫 [ev:ev-23@1]。",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "del-req",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "created_by": "module:DLVR",
+      "created_at": "2026-12-21T14:10:00+08:00",
+      "doc_type": "requirements",
+      "origin": "ai_draft",
+      "source_decision_ref": {
+        "id": "dec-adopt-01",
+        "version": 1
+      },
+      "body": "## 需求草稿\n1. 方案頁頂端顯示年繳／月繳切換 [ev:ev-1@1]",
+      "review_status": "unreviewed",
+      "requirements": [
+        {
+          "item_id": "req-01",
+          "issue_ref": {
+            "id": "cand-001",
+            "version": 1
+          },
+          "evidence_ids": [
+            {
+              "id": "ev-1",
+              "version": 1
+            },
+            {
+              "id": "ev-21",
+              "version": 1
+            }
+          ],
+          "decision_ref": {
+            "id": "dec-appr-01",
+            "version": 1
+          },
+          "is_formal": false
+        },
+        {
+          "item_id": "req-02",
+          "issue_ref": {
+            "id": "cand-001",
+            "version": 1
+          },
+          "evidence_ids": [
+            {
+              "id": "ev-4",
+              "version": 1
+            }
+          ],
+          "decision_ref": null,
+          "is_formal": true
+        }
+      ]
+    }
+  ],
+  "model_call_records": [
+    {
+      "call_id": "call-dlvr-subscribe-001",
+      "run_id": "run-dlvr-subscribe-001",
+      "project_id": "proj-subscribe-001",
+      "sensitivity": "exportable",
+      "route": "onprem",
+      "tokens": 1600,
+      "latency_ms": 6500,
+      "cost": 0,
+      "outcome": "ok",
+      "called_at": "2026-12-21T14:10:00+08:00"
+    }
+  ]
+}

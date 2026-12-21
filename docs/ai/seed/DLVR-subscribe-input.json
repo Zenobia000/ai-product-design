@@ -1,0 +1,301 @@
+{
+  "_note": "去識別化虛構資料：1→100「訂閱流程」故事線（PLAN→PREC→TRIA 判「找不到入口」為支持→REDS 核可 proto-subscribe v4→第 1 輪測 v3 完成 2/5、第 2 輪測 v4 完成 4/5→採用→交付）。證據 ID 與內容對齊 UIUX 原型 design/prototypes/cmpr-dlvr.html（2eb66ff）。受測者以 P1~P9 代號。欄位依 ADR-004 附錄 A（docs/adr-contract-and-privacy-fixes）。ev-15 已撤回。",
+  "schema_version": "0.1-draft",
+  "project_id": "proj-subscribe-001",
+  "run_id": "run-dlvr-subscribe-001",
+  "adoption_decision": {
+    "id": "dec-adopt-01",
+    "version": 1,
+    "schema_version": "0.1-draft",
+    "project_id": "proj-subscribe-001",
+    "sensitivity": "exportable",
+    "review_flag": "none",
+    "decision_type": "adoption",
+    "target_ref": {
+      "id": "cmp-01",
+      "version": 1
+    },
+    "outcome": "adopt",
+    "reason": "第 2 輪（v4）完成數 4/5，比第 1 輪（v3）2/5 多 2，達事前成功條件",
+    "evidence_ids": [
+      {
+        "id": "ev-1",
+        "version": 1
+      },
+      {
+        "id": "ev-4",
+        "version": 1
+      },
+      {
+        "id": "ev-21",
+        "version": 1
+      },
+      {
+        "id": "ev-22",
+        "version": 1
+      }
+    ],
+    "decided_by": "pm-A",
+    "decided_at": "2026-12-21T14:00:00+08:00"
+  },
+  "approval_decision": {
+    "id": "dec-appr-01",
+    "version": 1,
+    "schema_version": "0.1-draft",
+    "project_id": "proj-subscribe-001",
+    "sensitivity": "exportable",
+    "review_flag": "none",
+    "decision_type": "approval",
+    "target_ref": {
+      "id": "prop-01",
+      "version": 1
+    },
+    "outcome": "approve",
+    "decided_by": "pm-A",
+    "decided_at": "2026-12-19T10:00:00+08:00"
+  },
+  "issues": [
+    {
+      "id": "cand-001",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "origin": "ai_observation",
+      "title": "方案頁找不到年繳入口",
+      "location": "/subscribe/plans",
+      "steps": [
+        "開啟方案頁",
+        "尋找年繳選項"
+      ],
+      "trace_step_ids": [
+        "step-02"
+      ],
+      "run_id": "run-prec-subscribe-001",
+      "prototype_version_ref": {
+        "id": "proto-subscribe",
+        "version": 3
+      },
+      "evidence_ids": [
+        {
+          "id": "ev-1",
+          "version": 1
+        },
+        {
+          "id": "ev-4",
+          "version": 1
+        }
+      ],
+      "verdict": "supported"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev-1",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "kind": "human_observation",
+      "privacy_status": "sanitized",
+      "content": "P1：在方案頁找了一分鐘才看到年繳選項",
+      "question_or_task_ref": {
+        "id": "task-annual",
+        "version": 1
+      },
+      "round_ref": {
+        "id": "round-1",
+        "version": 1
+      },
+      "consent_scope": "受測同意：研究用途",
+      "reviewer_id": "rev-A",
+      "prototype_version_ref": {
+        "id": "proto-subscribe",
+        "version": 3
+      },
+      "source_uri": "seed://subscribe/round-1/ev-1",
+      "usable": true,
+      "retracted": false
+    },
+    {
+      "id": "ev-4",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "kind": "human_observation",
+      "privacy_status": "sanitized",
+      "content": "P4：找不到年繳，最後選了月繳",
+      "question_or_task_ref": {
+        "id": "task-annual",
+        "version": 1
+      },
+      "round_ref": {
+        "id": "round-1",
+        "version": 1
+      },
+      "consent_scope": "受測同意：研究用途",
+      "reviewer_id": "rev-A",
+      "prototype_version_ref": {
+        "id": "proto-subscribe",
+        "version": 3
+      },
+      "source_uri": "seed://subscribe/round-1/ev-4",
+      "usable": true,
+      "retracted": false
+    },
+    {
+      "id": "ev-5",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "kind": "human_observation",
+      "privacy_status": "sanitized",
+      "content": "P5：順利找到年繳並完成",
+      "question_or_task_ref": {
+        "id": "task-annual",
+        "version": 1
+      },
+      "round_ref": {
+        "id": "round-1",
+        "version": 1
+      },
+      "consent_scope": "受測同意：研究用途",
+      "reviewer_id": "rev-A",
+      "prototype_version_ref": {
+        "id": "proto-subscribe",
+        "version": 3
+      },
+      "source_uri": "seed://subscribe/round-1/ev-5",
+      "usable": true,
+      "retracted": false
+    },
+    {
+      "id": "ev-21",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "kind": "human_observation",
+      "privacy_status": "sanitized",
+      "content": "P6：一進方案頁就看到年繳切換，直接完成訂閱",
+      "question_or_task_ref": {
+        "id": "task-annual",
+        "version": 1
+      },
+      "round_ref": {
+        "id": "round-2",
+        "version": 1
+      },
+      "consent_scope": "受測同意：研究用途",
+      "reviewer_id": "rev-A",
+      "prototype_version_ref": {
+        "id": "proto-subscribe",
+        "version": 4
+      },
+      "source_uri": "seed://subscribe/round-2/ev-21",
+      "usable": true,
+      "retracted": false
+    },
+    {
+      "id": "ev-22",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "kind": "human_observation",
+      "privacy_status": "sanitized",
+      "content": "P7：切換鈕位置清楚，20 秒完成",
+      "question_or_task_ref": {
+        "id": "task-annual",
+        "version": 1
+      },
+      "round_ref": {
+        "id": "round-2",
+        "version": 1
+      },
+      "consent_scope": "受測同意：研究用途",
+      "reviewer_id": "rev-A",
+      "prototype_version_ref": {
+        "id": "proto-subscribe",
+        "version": 4
+      },
+      "source_uri": "seed://subscribe/round-2/ev-22",
+      "usable": true,
+      "retracted": false
+    },
+    {
+      "id": "ev-23",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "kind": "human_observation",
+      "privacy_status": "sanitized",
+      "content": "P9：對價格單位猶豫了一下，但仍在時限內完成",
+      "question_or_task_ref": {
+        "id": "task-annual",
+        "version": 1
+      },
+      "round_ref": {
+        "id": "round-2",
+        "version": 1
+      },
+      "consent_scope": "受測同意：研究用途",
+      "reviewer_id": "rev-A",
+      "prototype_version_ref": {
+        "id": "proto-subscribe",
+        "version": 4
+      },
+      "source_uri": "seed://subscribe/round-2/ev-23",
+      "usable": true,
+      "retracted": false
+    },
+    {
+      "id": "ev-15",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "kind": "human_observation",
+      "privacy_status": "sanitized",
+      "content": "P8：（已撤回）",
+      "question_or_task_ref": {
+        "id": "task-annual",
+        "version": 1
+      },
+      "round_ref": {
+        "id": "round-2",
+        "version": 1
+      },
+      "consent_scope": "受測同意：研究用途",
+      "reviewer_id": "rev-A",
+      "prototype_version_ref": {
+        "id": "proto-subscribe",
+        "version": 4
+      },
+      "source_uri": "seed://subscribe/round-2/ev-15",
+      "usable": true,
+      "retracted": true
+    }
+  ],
+  "prototype_versions": [
+    {
+      "id": "proto-subscribe",
+      "version": 3
+    },
+    {
+      "id": "proto-subscribe",
+      "version": 4
+    }
+  ]
+}

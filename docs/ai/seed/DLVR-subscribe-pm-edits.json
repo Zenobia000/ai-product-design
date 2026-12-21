@@ -1,0 +1,13 @@
+{
+  "_note": "虛構的 PM 編輯紀錄（AI-DLVR-02）。原產出取自 DLVR-subscribe-output-good.json。對應原型中 PM 編輯需求草稿後存檔的情境。",
+  "edited_requirements": [
+    {
+      "item_id": "req-01",
+      "after_text": "1. 方案頁頂端顯示年繳／月繳切換，預設選年繳 [ev:ev-1@1][ev:ev-4@1]"
+    }
+  ],
+  "edited_docs": {
+    "del-exec": false,
+    "del-report": false
+  }
+}
