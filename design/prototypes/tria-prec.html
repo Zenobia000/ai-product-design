@@ -63,13 +63,13 @@ table{border-collapse:collapse;width:100%} th,td{text-align:left;padding:8px;bor
 </style>
 </head>
 <body>
-<div class="demo-bar" role="note">原型示範控制：
+<section class="demo-bar" aria-label="原型示範控制">原型示範控制：
   <label>目前身分 <select id="who"><option>研究員 A</option><option>成員 B</option></select></label>
   <label><input type="checkbox" id="optPartial" checked> 部分步驟被擋／逾時</label>
   <label><input type="checkbox" id="optBad"> 含未通過檢查的 AI 輸出</label>
   <label><input type="checkbox" id="optFail"> 下次預檢失敗</label>
   <button id="resetBtn" type="button">重設</button>
-</div>
+</section>
 <header><span class="brand">InsightDock｜訂閱流程改版（1→100）</span>
   <nav aria-label="主要"><a href="#" data-nav="prec">AI 預檢</a><a href="#" data-nav="tria">證據判定</a></nav></header>
 <main id="app" tabindex="-1"></main>
@@ -219,7 +219,7 @@ function triaView(){
   h+=S.evidence.length?S.evidence.map(evCard).join(''):`<p class="muted">尚未登錄真人觀察。</p>`;
   return h;
 }
-function evCard(e){return `<div class="card human"><div class="row"><span>「${esc(e.text)}」</span><span class="tag src">● 真人證據</span></div>
+function evCard(e){return `<div class="card human"><div class="row"><span>「${esc(e.text)}」</span><span class="tag src">${e.src==='survey'?'● 專家問卷回覆・真人證據':'● 真人測試觀察・真人證據'}</span></div>
   <dl class="meta"><dt>研究問題或任務</dt><dd>${esc(e.task)}</dd><dt>輪次</dt><dd>${esc(e.round)}</dd><dt>同意範圍</dt><dd>${esc(e.consent)}</dd>
   <dt>審核人</dt><dd>${esc(e.reviewer)}</dd><dt>版本</dt><dd>${esc(e.version)}</dd><dt>連結問題</dt><dd>${e.links.map(id=>esc(S.issues.find(i=>i.id===id)?.title)).join('、')||'無'}</dd></dl></div>`}
 
@@ -235,6 +235,10 @@ const opts=(a,v)=>a.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).
 function addEvidence(){
   modal(`<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="evT"><h2 id="evT" style="margin-top:0">登錄真人觀察</h2>
    <div id="evErr"></div>
+   <fieldset class="field"><legend>證據來源</legend>
+    <label><input type="radio" name="e_src" value="test" checked> 真人測試觀察</label>
+    <label><input type="radio" name="e_src" value="survey"> 專家問卷回覆</label>
+    <p class="muted" style="margin:4px 0 0">公開社群貼文不算真人證據，不能在這裡登錄；它只能支持補證與假設驗證。</p></fieldset>
    <div class="field"><label for="e_text">觀察內容（事實或原話）</label><textarea id="e_text"></textarea></div>
    <div class="field"><label for="e_task">研究問題或任務</label><select id="e_task"><option value="">請選擇</option>${opts(TASKS)}</select></div>
    <div class="field"><label for="e_round">測試輪次</label><select id="e_round"><option value="">請選擇</option>${opts(['第 1 輪'])}</select></div>
@@ -253,7 +257,7 @@ function addEvidence(){
         w.querySelector('#evErr').innerHTML=`<div class="banner err" role="alert">還有 ${bad.length} 個必填欄位：${bad.map(b=>b[1]).join('、')}。</div>`;
         w.querySelector('#'+bad[0][0]).focus();return;}
       const v=id=>w.querySelector('#'+id).value;
-      S.evidence.push({id:'ev-'+(S.evidence.length+1),text:v('e_text').trim(),task:v('e_task'),round:v('e_round'),consent:v('e_consent'),reviewer:v('e_rev'),version:v('e_ver'),links:[...w.querySelectorAll('[name=e_link]:checked')].map(x=>x.value)});
+      S.evidence.push({id:'ev-'+(S.evidence.length+1),text:v('e_text').trim(),task:v('e_task'),round:v('e_round'),consent:v('e_consent'),reviewer:v('e_rev'),version:v('e_ver'),src:(w.querySelector('[name=e_src]:checked')||{}).value||'test',links:[...w.querySelectorAll('[name=e_link]:checked')].map(x=>x.value)});
       close();go('tria',{flash:'已登錄真人觀察。'});say('已登錄真人觀察。');};
   });
 }
