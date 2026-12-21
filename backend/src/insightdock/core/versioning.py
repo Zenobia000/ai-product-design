@@ -9,7 +9,7 @@ from typing import Any, TypeVar
 from pydantic import ValidationError
 
 from .access import AccessService
-from .contracts import Envelope, Ref
+from .contracts import Envelope, Ref, Run
 from .errors import (
     InvalidState,
     NotFound,
@@ -305,6 +305,20 @@ class ObjectService:
         obj = self._repo.get(project_id, ref.id, ref.version)
         if not isinstance(obj, model) or (predicate is not None and not predicate(obj)):
             raise ReferenceNotFound(f"引用不存在或不符：{ref.key()}", param=[ref.key()])
+        return obj
+
+    def read_run_input(self, run: Run, ref: Ref, model: type[T]) -> T:
+        """Worker 處理器讀這個 run 的輸入物件（沒有使用者身分）。
+
+        只允許讀 run.input_refs 裡的 ref，而且物件屬於 run.project_id；唯讀。
+        不做成員檢查：受理時（create_run）已經檢查過成員。
+        不在 input_refs 內、不存在、型別不符一律 ReferenceNotFound——處理器讀不到 run 輸入以外的東西。
+        """
+        if ref not in run.input_refs:
+            raise ReferenceNotFound(f"不是這個 run 的輸入：{ref.key()}", param=[ref.key()])
+        obj = self._repo.get(run.project_id, ref.id, ref.version)
+        if not isinstance(obj, model):
+            raise ReferenceNotFound(f"輸入物件不存在或型別不符：{ref.key()}", param=[ref.key()])
         return obj
 
     def resolve(self, user_id: str, project_id: str, ref: Ref) -> Envelope:
