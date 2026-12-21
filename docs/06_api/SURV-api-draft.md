@@ -4,6 +4,8 @@
 >
 > **模組邊界：提議**（代碼與邊界由架構師 T101 收斂）。
 >
+> **T102b 對齊（依 T99c 定案，A.12 第 19 點、ADR-006 §6）**：佇列改為依路由的 `cloud`／`local_gpu`；`surveys/{id}/review` 人審點為 `awaiting_kind=human_input`（`resume_payload`，不需 `decision_ref`、不產生 Decision）；`confirmation` 引用 CORE 共用檢查（422 `confirmation_required`／409 `confirmation_mismatch`）；`retry-onprem` 引用 CORE 通用端點；`GapAnalysis`、`OpenAnswerCluster`、`ResearchAdoption`、TaskType 對齊 A.12 第 19.4、19.8 點；可用真人證據＝`human_observation`＋`survey_response`。
+>
 > **依據與權威**：
 > * 欄位名：[ADR-004 附錄 A.12](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 第 1 點（`Evidence.kind=survey_response`）、第 3 點（`AccessLink`）、第 8 點（`Hypothesis`）；A.12 與 A.1～A.11 衝突以後者為準。
 > * 共通能力：[CORE 對外介面草案](./CORE-interface-draft.md)——錯誤格式（§4）、冪等四層（§3.0）、`create_run`／`get_run`（§3.1、§3.2）、`resume_run`（§3.7）、`choose_fallback`（§3.8）、`list_versions`（§3.14）。本檔不重寫。
@@ -22,13 +24,13 @@
 | S3 | `AccessLink.target_ref` 綁定**已發布**的問卷版本，建立後不可改；問卷修改＝新版本，舊連結仍指舊版本 | 已決（A.12 §3） |
 | S4 | 平台**不代寄**Email：沒有任何寄信端點與呼叫 | 已決（使用者 c） |
 | S5 | 一條連結只收**一份**回覆；回覆為不可變的 `Evidence(kind=survey_response)` v1（不可由填答者修改） | 提議（ADR-014 §4 重評觸發：外部人要能改答案） |
-| S6 | `survey_response` 算可用真人證據，`public_post` 不算（使用者決定 a）；與 A.12 §1 衝突，見 §6 #1 | 使用者已決；A.12 待改 |
-| S7 | 決策級人按動作（寄出問卷、採納研究結論）需 `confirmation: {acknowledged: true, shown_evidence_refs, unverified_count}`；缺回 `422 confirmation_required`；依據清單與未驗證數由規則算，不由模型 | 提議（Q-007） |
+| S6 | `survey_response` 算可用真人證據（`human_observation`＋`survey_response`，0→1 與 1→100 皆適用），`public_post` 不算；AI 人設不計入人數 | 已決（使用者 a；A.12 第 19.1 點） |
+| S7 | 決策級人按動作（寄出問卷、採納研究結論）引用 **CORE 共用二次確認檢查**（A.12 第 19.6 點）：請求必帶 `confirmation:{acknowledged:true, shown_evidence_refs, unverified_count}`；缺或 `acknowledged`≠true → `422 confirmation_required`；與伺服端以規則重算的結果不符 → `409 confirmation_mismatch`；`confirmation` 不存成獨立欄位 | 已決（A.12 第 19.6 點） |
 | S8 | 建立 v1 必帶 `Idempotency-Key`；改版本帶 `expected_prev_version`；Run 型任務走任務層冪等 | 已決（CORE §3.0） |
 | S9 | 非成員、他案、不存在一律 404（一般端點）；外部端點無效／他案權杖一律同一個 404 | 已決 |
 | S10 | AI 產物（`GapAnalysis`、`Survey` 草稿題目、`OpenAnswerCluster`）`origin=ai_draft`，不是證據；`sensitivity` 為計算結果；只有 `exportable` 走雲端；雲端失敗人可按「改用地端重試」 | 已決（D-006、使用者 d） |
 
-**新增 TaskType（提議）**：`gap_analyze`（`light`）、`survey_draft`（A.12 §9.4；`light`，由 `survey_draft_graph` 編排）、`survey_cluster`（`light`）。
+**TaskType**（A.12 第 19.8 點已列）：`gap_analyze`、`survey_draft`（由 `survey_draft_graph` 編排；圖名不是任務種類）、`survey_cluster`。**佇列依路由決定、不依 task_type**（ADR-006 §6.1）：可外送→`cloud`；機敏或未知、或人按「改用地端重試」→`local_gpu`。
 
 路徑前綴：`/api/v1`。
 
@@ -81,7 +83,7 @@ unavailable:   [{competitor_ref, reason}]                                  # 評
 
 ### 3.1 缺口分析（SURV-1）
 
-* `POST /api/v1/projects/{pid}/gap-analyses`（`Idempotency-Key` 必填；202／重複 200 `reused=true`）。請求：`{"competitor_refs"?: [...], "review_batch_refs"?: [...]}`（省略＝專案內全部競品與評價證據）。回應：`{"run": {run_id, status, task_type:"gap_analyze", queue:"light"}}`。
+* `POST /api/v1/projects/{pid}/gap-analyses`（`Idempotency-Key` 必填；202／重複 200 `reused=true`）。請求：`{"competitor_refs"?: [...], "review_batch_refs"?: [...]}`（省略＝專案內全部競品與評價證據）。回應：`{"run": {run_id, status, task_type:"gap_analyze", queue:"cloud"|"local_gpu"（依路由）}}`。
 * `GET /api/v1/projects/{pid}/gap-analyses`、`GET …/{id}`（`?version=`）→ `GapAnalysis`（含 `unavailable` 與 `PARTIAL` 標示）。
 * 錯誤：`409 invalid_state`（專案沒有任何競品資料；`message` 導向「手動新增競品或略過」）；`Run.error_code`：`cloud_model_unavailable`／`local_model_unavailable`／`model_output_invalid`／`timeout`／`budget_exceeded`。
 * 評價與競品資料的匯入不在本模組：商店評價經 PAIN 的來源匯入入口（`source_importer`）進來，存為 `Evidence(kind=competitor)`；競品功能由 KICK-2 匯入。
@@ -90,7 +92,7 @@ unavailable:   [{competitor_ref, reason}]                                  # 評
 
 * `POST /api/v1/projects/{pid}/surveys/draft`（`Idempotency-Key` 必填；202）。請求：`{"hypothesis_refs":[…], "gap_ref"?: {…}, "instruction"?: "…"}`。回應：`{"run": {…task_type:"survey_draft", status}, "survey": null}`；完成後 `GET /runs/{id}` 結果含 `survey_ref`。
 * `409 invalid_state`：沒有任何 `Hypothesis`（導向辯論或手動建立）。
-* `POST /api/v1/projects/{pid}/surveys/{id}/review`：人審點。請求：`{"decision":"redraft"|"done", "instruction"?: "…", "expected_prev_version": n}`；run 必須 `AWAITING_HUMAN`（否則 `409 invalid_state`）；`redraft` → `round+1` 接續，前輪版本保留；`done` 結束圖。同 `(survey_id, version, decision)` 重送冪等。
+* `POST /api/v1/projects/{pid}/surveys/{id}/review`：人審點。請求：`{"decision":"redraft"|"done", "instruction"?: "…", "expected_prev_version": n}`；run 必須 `AWAITING_HUMAN` 且 `awaiting_kind=human_input`（否則 `409 invalid_state`）；伺服端轉成 CORE `resume_run` 的 `resume_payload`（`decision`、`instruction`）；`redraft` → `round+1` 接續，前輪版本保留；`done` 結束圖。同 `(survey_id, version, decision)` 重送冪等。
 * 中斷續跑：Worker 重啟後 run 由 checkpoint 恢復，不重複寫 `Survey` 版本（節點鍵 `run_id`＋節點＋輪次）。
 
 ### 3.3 讀取與人工編輯問卷（SURV-3）
@@ -162,7 +164,7 @@ unavailable:   [{competitor_ref, reason}]                                  # 評
 
 ### 3.8 開放題分群（SURV-7）
 
-* `POST /api/v1/projects/{pid}/surveys/{id}/open-clusters`（`Idempotency-Key`；202）請求：`{"question_id":"q4","survey_version":n}`；一次一題；回 `run`（`task_type:"survey_cluster"`，`light`）。回覆分級決定路由：`unknown`／`sensitive` 只走地端。
+* `POST /api/v1/projects/{pid}/surveys/{id}/open-clusters`（`Idempotency-Key`；202）請求：`{"question_id":"q4","survey_version":n}`；一次一題；回 `run`（`task_type:"survey_cluster"`，queue 依路由）。回覆分級決定路由：`unknown`／`sensitive` 只走地端。
 * `GET …/open-clusters?question_id=` → 最新 `OpenAnswerCluster`（標「AI 整理」；`quotes` 逐字比對通過）。
 * `POST …/open-clusters/{id}/edit`：`{"op":"merge"|"split"|"rename", …, "expected_prev_version": n}`——`merge:{cluster_ids[], title}`、`split:{cluster_id, groups:[{title, response_refs[]}]}`、`rename:{cluster_id, title}`；寫新版本（`created_by`＝人）；每則回覆仍最多一群（違反 `422`）。
 
@@ -177,7 +179,7 @@ unavailable:   [{competitor_ref, reason}]                                  # 評
 
 ### 3.10 失敗後重試與改用地端
 
-沿用 CORE：`POST /api/v1/runs/{run_id}/fallback`；雲端失敗後的「改用地端重試」見 [PERS-api-draft §3.6](./PERS-api-draft.md)（通用端點，歸屬待 T101）。
+沿用 CORE：`POST /api/v1/runs/{run_id}/fallback`；雲端失敗後的「改用地端重試」引用 CORE 通用端點 `POST /api/v1/runs/{run_id}/retry-onprem`（A.12 第 19.7 點；說明見 [PERS-api-draft §3.6](./PERS-api-draft.md)），建立新 Run 進 `local_gpu`，本模組不另設路徑。
 
 ---
 
@@ -210,13 +212,13 @@ unavailable:   [{competitor_ref, reason}]                                  # 評
 
 | # | 項目 | 說明 |
 | --- | --- | --- |
-| 1 | **分歧**：`survey_response` 算可用真人證據（使用者 a）vs A.12 §1／§9.1、A.11 第 7 點 | 可用證據共用函式要改收 `survey_response`；DIRC 推進／轉向門檻（「≥1 筆 `human_observation`」）要同步。待 T99／T101 |
-| 2 | `Survey`、`GapAnalysis`、`OpenAnswerCluster`、`ResearchAdoption`、`response_sensitivity`、題型 `rank`、`Evidence.target_ref` 為提議，A.12 未列 | 待 T101 併入 A.12 |
+| 1 | 可用證據共用函式收 `human_observation`＋`survey_response`（0→1 與 1→100 皆適用）；DIRC 門檻、TRIA 判定由 T99c 對齊 | 已決（A.12 第 19.1 點）；對齊待 T99c |
+| 2 | `GapAnalysis`、`OpenAnswerCluster`、`ResearchAdoption` 已列入 A.12 第 19.4 點；`Survey` 名稱照 A.12 第 12 點。`response_sensitivity`、題型 `rank`、`Evidence.target_ref` 為本檔提議欄位；`ResearchAdoption` 是否併入 Decision 待 T103（T99d） | 名稱已決；欄位待 T101 併入 A.12 |
 | 3 | 連結冪等重送是否重發原權杖：本檔提議不重發（`url=null`）；重發需撤銷再建 | 待 T101／UIUX |
 | 4 | 外部端點的基底網址與 CORS／頁面（`/s/:token`）歸前端，API 以 `/api/v1/public/survey/{token}` 為準 | 待前端 |
-| 5 | `confirmation` 共用欄位格式（Q-007）：本檔與 PERS、PAIN 等一致，但屬提議 | 待 T101 |
-| 6 | 分級銜接：回覆預設 `unknown`，發布時人可標 `exportable`；商店評價／競品由資料負責人匯入時標 `exportable`（ADR-011 預設 `unknown` 的銜接） | 待使用者／資料負責人 |
+| 5 | `confirmation` 已做成 CORE 共用檢查（A.12 第 19.6 點） | 已決 |
+| 6 | 分級銜接：回覆預設 `unknown`，發布時人可標 `exportable`；商店評價／競品由資料負責人匯入時標 `exportable`（ADR-011 預設 `unknown` 的銜接）。資料負責人（demo）＝任一專案成員，改標寫 AuditRecord（A.12 第 19.2 點） | 已決（PM，A.12 第 19.2 點） |
 | 7 | 商店評價匯入端點歸 PAIN 的 `source_importer`（路徑以 PAIN API 草案為準） | 跨模組 |
-| 8 | 心跳與失敗通知 CORE 尚無（D2-1、D2-2）；新 TaskType 列舉更新 | 待 T101／T99 |
+| 8 | 心跳（15 秒×3，假設）與失敗通知已由 ADR-006 §6.2 決定，CORE 欄位與通知待程式期；TaskType 已列 A.12 第 19.8 點 | 已決；實作待程式期 |
 | 9 | 「寄出問卷」「採納研究結論」寫入決策紀錄的物件名由 T103 定 | 跨模組待決 |
 | 10 | 與 T103 命名分歧：目前無（只用 A.12 名稱＋上述提議名） | — |

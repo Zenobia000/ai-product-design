@@ -8,6 +8,8 @@
 >
 > **語域**：L2／L3 橋接。業務詞與工程詞並列；欄位名以 [ADR-004 附錄 A.12](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)（提議中）第 2 點為準。
 >
+> **T102b 對齊（依 T99c 定案，ADR-004 A.12 第 19.1～19.8、ADR-006 §6）**：佇列改為 `local_gpu`／`cloud` 兩條（依路由，不依 task_type）；選定＝人發起的 `generate_prototype` Run、確認登錄由人寫新版本（`confirmed_by`／`confirmed_at` 走 `computed`，A.12 19.5）；二次確認引用 CORE 共用檢查（19.6）；改用地端重試引用 CORE `POST /api/v1/runs/{run_id}/retry-onprem`；`design_review` 屬 `awaiting_kind=human_input`、不產生 Decision（19.7）；TaskType 照 19.8（`prototype_proposals`、`generate_prototype`）。
+>
 > **範圍變更**：範圍擴大 D-005（F08，PRD v0.8 US-020；原 PRD §4.4 列為範圍外，已移進首版）、D-006（概念書與設計提案若為「可外送」可走雲端）與使用者第二輪決定（2026-12-21：LangGraph、Celery＋Redis、雲端失敗改用地端重試、AI 面板決策按鈕二次確認）。本檔所有切片都是**新增**。
 
 ---
@@ -69,12 +71,12 @@
 
 | 切片 | 內容 | 需求 | 依賴 | 佇列 | DoD（可示範的行為） | BDD 情境 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **PROT-1** | 最薄 happy path：方向已推進時，依概念書產出 3 個視覺提案並排顯示 | FR-PROT-01、02 | CORE；DIRC（推進）；CNPT-1（或手動功能清單，§6.2 #3） | `heavy` | 在「推進」的種子專案按「產生視覺提案」，得到 3 個並排提案（名稱、版面、色票、取捨），標「AI 產生」；方向未推進時顯示阻擋並導向方向決策；重複按得到同一組 | 「先比較 3 個視覺提案再選定」（前半：When／Then「並排顯示 3 個」） | 未開始 |
-| **PROT-2** | 選定一個提案（二次確認，記錄者是人）並受理產出原型 | FR-PROT-03、04、18 | PROT-1 | 無（同步 API，受理後交 PROT-4 的 run） | 設計師在 3 個提案中按「選這個」→ 二次確認 → 系統記錄選定的提案與選定者，並受理產出 run；他人無法代選；重複送出只一份 | 「先比較 3 個視覺提案再選定」（後半：When／Then「記錄選定的提案與選定者」） | 未開始 |
+| **PROT-1** | 最薄 happy path：方向已推進時，依概念書產出 3 個視覺提案並排顯示 | FR-PROT-01、02 | CORE；DIRC（推進）；CNPT-1（或手動功能清單，§6.2 #3） | `task_type=prototype_proposals`；依路由：`cloud`（可外送）／`local_gpu`（機敏、未知、改用地端重試） | 在「推進」的種子專案按「產生視覺提案」，得到 3 個並排提案（名稱、版面、色票、取捨），標「AI 產生」；方向未推進時顯示阻擋並導向方向決策；重複按得到同一組 | 「先比較 3 個視覺提案再選定」（前半：When／Then「並排顯示 3 個」） | 未開始 |
+| **PROT-2** | 選定一個提案（二次確認，記錄者是人）並受理產出原型 | FR-PROT-03、04、18 | PROT-1 | 無（同步 API；受理後建立人發起的 `generate_prototype` Run，進 PROT-4 的依路由佇列） | 設計師在 3 個提案中按「選這個」→ 二次確認（CORE 共用檢查）→ 系統建立**由設計師發起**的 `generate_prototype` Run（選定者＝`Run.created_by`，不另存）；他人無法代選；重複送出只一份 | 「先比較 3 個視覺提案再選定」（後半：When／Then「記錄選定的提案與選定者」） | 未開始 |
 | **PROT-3** | 靜態檢查器 H1～H5（純函式，可獨立合併） | FR-PROT-09 | 無 | 無 | 餵入合格與不合格的 HTML 樣本：H1～H4 任一不過回 `model_output_invalid` 與原因，H5 回覆蓋報告；單元測試涵蓋每條規則的正反例 | 缺口（§6.2 #1；以單元測試驗） | 未開始 |
-| **PROT-4** | `prototype_graph` 產出互動 HTML：產生→檢查→存放 bundle→寫入 `PrototypeVersion`（`stage=interactive`）；自動重試；續跑；改用地端重試 | FR-PROT-05、06、07、08、16、17 | PROT-2、PROT-3 | `heavy` | 選定後 run 顯示進度，完成得到可讀取的原型版本：附畫面清單、可點處、示範資料標示、覆蓋對照、標「AI 產生」；模擬檢查不過：自動重產至上限後 run 轉 `ERROR` 並通知；模擬服務重啟：從已完成節點續跑，不重複呼叫模型 | 「產出可在瀏覽器操作的互動原型」（三個 Then／And） | 未開始 |
+| **PROT-4** | `prototype_graph` 產出互動 HTML：產生→檢查→存放 bundle→寫入 `PrototypeVersion`（`stage=interactive`）；自動重試；續跑；改用地端重試 | FR-PROT-05、06、07、08、16、17 | PROT-2、PROT-3 | `task_type=generate_prototype`；依路由：`cloud`（可外送）／`local_gpu`（機敏、未知、改用地端重試）（改用地端重試的新 run 進 `local_gpu`） | 選定後 run 顯示進度，完成得到可讀取的原型版本：附畫面清單、可點處、示範資料標示、覆蓋對照、標「AI 產生」；模擬檢查不過：自動重產至上限後 run 轉 `ERROR` 並通知；模擬服務重啟：從已完成節點續跑，不重複呼叫模型 | 「產出可在瀏覽器操作的互動原型」（三個 Then／And） | 未開始 |
 | **PROT-5** | 獨立來源的原型靜態服務與沙箱 iframe 預覽；可點處文字清單；覆蓋對照畫面 | FR-PROT-10、11 | PROT-4 | 無 | 在原型檢視頁用沙箱 iframe 開啟原型，能點可點處、切手機／平板；原型內讀 `document.cookie`、`localStorage` 取不到平台資料、對外 `fetch` 被 CSP 擋下；右側列出可點處與目的地（鍵盤可用） | 缺口（§6.2 #1；以沙箱契約測試驗） | 未開始 |
-| **PROT-6** | 設計師修改與確認：人審修改循環（每次新版本）、確認登錄為原型版本 | FR-PROT-12、13、18 | PROT-4 | `heavy`（再產一輪）；確認為同步 API | 設計師對原型下「首頁按鈕放大」→ 新一輪只改該版，結果存新版本、舊版保留；按確認 → 二次確認 → 登錄為原型版本（記確認人與時間）；測試計畫可選用該版本，未登錄的 AI 草稿版本選不到 | 「確認後登錄為原型版本並送去測試」（Given／And 前半） | 未開始 |
+| **PROT-6** | 設計師修改與確認：人審修改循環（每次新版本）、確認登錄為原型版本 | FR-PROT-12、13、18 | PROT-4 | 再產一輪：同 PROT-4 的依路由佇列；確認登錄為同步 API（無佇列） | 設計師對原型下「首頁按鈕放大」→ `resume_run`（`awaiting_kind=human_input`，`resume_payload` 帶指示）→ 新一輪只改該版，結果存新版本、舊版保留；按確認 → 二次確認（CORE 共用檢查）→ **由人寫新版本**（`confirmed_by`、`confirmed_at` 走 `computed`，請求不得自帶）；測試計畫可選用該版本，未登錄的 AI 草稿版本選不到 | 「確認後登錄為原型版本並送去測試」（Given／And 前半） | 未開始 |
 | **PROT-7** | 送去測試：人開 1→100 新專案帶入原型版本；可發真人受測連結 | FR-PROT-14、15 | PROT-6；HNDF-1；PLAN-1 | 無 | 在已登錄的原型版本按「送去測試」→ 導向開 1→100 新專案（人工開啟），新專案的測試計畫可選該版本；另可建立只開此版本的受測連結，撤銷後打不開 | 「確認後登錄為原型版本並送去測試」（When／Then） | 未開始 |
 
 ---
@@ -114,21 +116,21 @@
 
 > 規則：Graph State 只放 ID／版本／計數；`thread_id`＝`run_id`；checkpointer 後端假設 PostgreSQL（ADR-002 待確認）；`interrupt()` 前的程式可能重跑，副作用（寫 bundle、寫版本）放 `interrupt()` 之後或有冪等鍵保護。節點層冪等鍵＝`run_id`＋節點＋輪次。
 >
-> **兩個進入點、兩個 run**（本檔對 A.12 §2 的銜接提議，見 §2.5）：Run 1 `task_type=prototype_proposals`（提議新增）從 `collect_inputs` 走到 `persist_candidates` 結束（`DONE`／`PARTIAL`），產出 3 個視覺提案；**人選定＝人發起 Run 2** `task_type=generate_prototype`（A.12 §9.4），從 `gen_html` 起跑。
+> **兩個進入點、兩個 run**（本檔對 A.12 §2 的銜接提議，見 §2.5）：Run 1 `task_type=prototype_proposals`（A.12 19.8）從 `collect_inputs` 走到 `persist_candidates` 結束（`DONE`／`PARTIAL`），產出 3 個視覺提案；**人選定＝人發起 Run 2** `task_type=generate_prototype`（A.12 19.5、19.8；`created_by`＝人、`input_refs` 含被選 candidate 與概念書），從 `gen_html` 起跑。
 
 | 節點 | 做什麼 | 輸入→輸出（只放 ID／版本） | 模型／佇列 | 節點層冪等鍵 | 失敗行為 |
 | --- | --- | --- | --- | --- | --- |
-| `collect_inputs`（Run 1） | 讀概念書 `features[]`、算 `sensitivity`、定路由 | 專案→`input_refs`、`route` | 無／`heavy` | `run:collect_inputs:r` | 無概念書且無手動清單→`validation_failed` |
-| `gen_proposals`（Run 1） | 一次呼叫產 3 個提案 JSON（名稱、版面、色票、元件、取捨） | `input_refs`→提案暫存 ID | opus 或地端／`heavy` | `run:gen_proposals:r` | `model_output_invalid`／逾時→`ERROR` |
-| `check_proposals`（Run 1） | 恰好 3 個、色票格式合法 | 暫存→通過／不足 | 純函式／`heavy` | `run:check_proposals:r` | 只有 2 個→`PARTIAL`，可重試第 3 個 |
+| `collect_inputs`（Run 1） | 讀概念書 `features[]`、算 `sensitivity`、定路由 | 專案→`input_refs`、`route` | 無（不呼叫模型） | `run:collect_inputs:r` | 無概念書且無手動清單→`validation_failed` |
+| `gen_proposals`（Run 1） | 一次呼叫產 3 個提案 JSON（名稱、版面、色票、元件、取捨） | `input_refs`→提案暫存 ID | 依路由：雲端 opus（`cloud`）或地端（`local_gpu`） | `run:gen_proposals:r` | `model_output_invalid`／逾時→`ERROR` |
+| `check_proposals`（Run 1） | 恰好 3 個、色票格式合法 | 暫存→通過／不足 | 純函式（與 run 同佇列） | `run:check_proposals:r` | 只有 2 個→`PARTIAL`，可重試第 3 個 |
 | `persist_candidates`（Run 1） | 寫 3 個 `PrototypeVersion`（`visual_candidate`，同 `candidate_group`） | 暫存→3 個 Ref | 無 | `run:persist_candidates:r` | 寫入失敗可重試，不重複 |
-| `gen_html`（Run 2，輪次 r） | 依選定提案與 `features[]` 產單檔 HTML＋`screens`、`hotspots`、`coverage` 草案；第 2 輪起附設計師指示與前一版 | 選定 Ref、概念書 Ref、（前一版 Ref）→html 暫存 ID | opus 或地端／`heavy` | `run:gen_html:r` | 逾時、`cloud_model_unavailable`→`ERROR` |
-| `check_html`（Run 2） | 跑 H1～H5（§3.2） | html 暫存→通過／原因清單 | 純函式／`heavy` | `run:check_html:r` | H1～H4 不過：自動 `gen_html` r+1 至上限（**待確認**）；達上限→`ERROR`（`model_output_invalid`），不進沙箱 |
-| `persist_interactive`（Run 2） | 寫 bundle 到原型存放區（`{path,sha256}`）、寫 `PrototypeVersion`（`interactive`，`origin=ai_draft`，`based_on_ref`＝選定提案）、`coverage` 由系統算 | 暫存→`PrototypeVersion` Ref | 無 | `run:persist_interactive:r`（檔案路徑含 `sha256`，同內容覆寫為 no-op） | 寫入失敗可重試 |
-| `design_review`（`interrupt()`） | 等設計師：要求再改（附指示）、手動修改後確認、或確認原樣 | — | — | — | — |
-| `register` | 設計師確認：寫入同內容的新版本，加 `confirmed_by`、`confirmed_at` | Ref→新版本 Ref | 無 | `run:register:r` | `stale_version` 時請人重新檢視 |
+| `gen_html`（Run 2，輪次 r） | 依選定提案與 `features[]` 產單檔 HTML＋`screens`、`hotspots`、`coverage` 草案；第 2 輪起附設計師指示與前一版 | 選定 Ref、概念書 Ref、（前一版 Ref）→html 暫存 ID | 依路由：雲端 opus（`cloud`）或地端（`local_gpu`） | `run:gen_html:r` | 逾時、`cloud_model_unavailable`→`ERROR` |
+| `check_html`（Run 2） | 跑 H1～H5（§3.2） | html 暫存→通過／原因清單 | 純函式（與 run 同佇列） | `run:check_html:r` | H1～H4 不過：自動 `gen_html` r+1 至上限（**待確認**）；達上限→`ERROR`（`model_output_invalid`），不進沙箱 |
+| `persist_interactive`（Run 2） | 寫 bundle 到原型存放區（`{path,sha256}`）、寫 `PrototypeVersion`（`interactive`，`origin=ai_draft`，`created_by=module:prot`，`based_on_ref`＝被選 candidate，`bundle_ref` 此時才有，系統欄位）、`coverage` 由系統算 | 暫存→`PrototypeVersion` Ref | 無 | `run:persist_interactive:r`（檔案路徑含 `sha256`，同內容覆寫為 no-op） | 寫入失敗可重試 |
+| `design_review`（`interrupt()`，`awaiting_kind=human_input`） | 等設計師：要求再改（附指示）、手動修改後確認、或確認原樣 | — | — | — | — |
+| `register`（人經同步 API 觸發，非模型節點） | **人確認登錄**（二次確認）＝由人寫入同內容的新版本，`confirmed_by`、`confirmed_at` 由 API 依操作者填入（`computed`）；順帶 `resume_run`（`resume_payload={action:"confirm"}`）讓 run `DONE` | Ref→新版本 Ref | 無 | `run:register:r` | `stale_version` 時請人重新檢視 |
 
-**等人的點**：Run 1 結束後等人選（不在 run 內，選定是新 run）；Run 2 的 `design_review`。**中斷後從哪接著跑**：(a) 服務重啟或延遲：從最後完成的節點接續，已完成的 `gen_html` 因節點層鍵命中不重複呼叫模型；(b) `ERROR` 重試：從停住的節點接續（CORE `choose_fallback`＝`retry`）；(c) `design_review` 選「再改」→ `gen_html` r+1（帶前一版與指示，`based_on_version` 指前一版）→ `check_html` → `persist_interactive`（新版本）→ 回 `design_review`，**可循環到滿意**；(d) 設計師要換提案 → 回到選定（新 Run 2，輸入不同 → 任務層鍵不同）；已選定的提案與前面版本保留；(e) 確認 → `register` → run `DONE`。
+**等人的點**：Run 1 結束後等人選（不在 run 內，選定是新 run）；Run 2 的 `design_review`，屬 `awaiting_kind=human_input`（A.12 19.7）：「再改」以 `resume_run` 帶 `resume_payload`（`{instruction}`）＋`expected_prev_version` 恢復，不需 `decision_ref`、**不產生 Decision**；確認登錄是人寫的新版本，也不是把關決策（`decision_gate`）。**中斷後從哪接著跑**：(a) 服務重啟或延遲：從最後完成的節點接續，已完成的 `gen_html` 因節點層鍵命中不重複呼叫模型；(b) `ERROR` 重試：從停住的節點接續（CORE `choose_fallback`＝`retry`；雲端失敗時另有 CORE `retry-onprem` 建新 run）；(c) `design_review` 選「再改」→ `gen_html` r+1（帶前一版與指示，`based_on_version` 指前一版）→ `check_html` → `persist_interactive`（新版本）→ 回 `design_review`，**可循環到滿意**；(d) 設計師要換提案 → 回到選定（新 Run 2，輸入不同 → 任務層鍵不同）；已選定的提案與前面版本保留；(e) 確認 → `register` → run `DONE`。
 
 ```mermaid
 flowchart TD
@@ -149,14 +151,14 @@ flowchart TD
   end
 ```
 
-### 2.5 「選定提案」銜接提議（A.12 §2 矛盾）
+### 2.5 「選定提案」流程（A.12 19.5 已定案，修訂 A.12 第 2 點）
 
-A.12 §2 寫：「人在畫面選定後，以本人名義建立 `stage=interactive` 的新 PrototypeVersion，`created_by`＝人」。但 HTML 要等產生後才有，選定當下沒有 `bundle_ref`（A.12 規定 `origin=ai_draft` 時必填）。**提議**：選定＝人發起的 Run 2（`created_by` 是人，記在 `Run` 與 `input_refs`＝選定提案 Ref）；產生出來的 interactive 版本 `created_by=module:prot`、`based_on_ref`＝選定提案、`source_refs` 含選定提案與概念書；「被選」仍可由「同一 `candidate_group` 中被 `based_on_ref` 引用者」推算（不另存）；選定者由 `Run.created_by` 讀出。人在 `register` 時再寫一個 `created_by`＝人的版本（確認）。此提議待 T101 收斂（§6.2 #4）。
+A.12 第 2 點原寫「人選定後以本人名義建立 interactive 版本」，但 HTML 要產生後才有 `bundle_ref`。T99c 定案（19.5）：(1) 人按「選定」（二次確認）＝**人發起**的 `generate_prototype` Run（`created_by`＝人，`input_refs` 含被選 candidate 與概念書），選定者由 `Run.created_by` 讀出，不另存；(2) Run 產生的 interactive 版本 `created_by=module:prot`、`based_on_ref`＝被選 candidate、`bundle_ref` 此時才有（系統欄位）；(3) 人確認登錄（二次確認）＝由人寫新版本，帶 `confirmed_by`、`confirmed_at`（API 依操作者填入，走 `computed`，請求不得自帶）；原型階段完成＝存在 `confirmed_at` 非空的 interactive 版本；(4) 「被選」由同一 `candidate_group` 中被 `based_on_ref` 引用者推算，不存。
 
 ### 2.6 佇列、心跳與通知
 
-* Run 1、Run 2 的全部節點走 Celery `heavy` 佇列（D2-3；同時數量上限**可設定，預設值待確認**）。
-* 節點執行中定時回報心跳（D2-1，取代固定 300 秒）；超過容忍時間（待確認）判卡住，走 `recover_stalled` 後繼規則轉 `ERROR`。
+* Run 1、Run 2 的佇列**依路由於受理時決定**（ADR-006 §6.1，不依 `task_type`）：輸入全為可外送→`cloud`（同時 4，**假設**）；任一輸入機敏或未知→`local_gpu`（同時 1，**假設**）；人按「改用地端重試」（`route_override=onprem`）→`local_gpu`。
+* 節點執行中定時回報心跳（D2-1，取代固定 300 秒；ADR-006 §6.2 的心跳 15 秒×3、重排上限 3 次為使用者已接受的**假設**）；超過容忍時間判卡住，走 `recover_stalled` 後繼規則轉 `ERROR`。
 * run 轉 `ERROR` 時由 CORE 通知能力發事件給發起人（D2-2，通道待確認）。CORE 目前無這兩項，登記缺口（§6.2 #5）。
 
 ### 2.7 階段完成判準（供 GUIDE 引用，建議）
@@ -199,11 +201,11 @@ A.12 §2 寫：「人在畫面選定後，以本人名義建立 `stage=interacti
 | 方向未推進 | 409 `direction_not_approved`（沿用 HNDF 同名碼，待 T101）；畫面導向 DIRC | — |
 | 只產出 2 個提案 | 保留 2 個，可重試第 3 個 | `PARTIAL` |
 | H1～H4 不過達上限 | 不進沙箱；保留選定；可重試／改用地端重試／改走人工 | `ERROR` |
-| 雲端不可用 | 顯示「改用地端重試」（人按）；不自動改走 | `ERROR` |
+| 雲端不可用 | 顯示「改用地端重試」（人按，呼叫 CORE `POST /runs/{run_id}/retry-onprem`）；不自動改走 | `ERROR` |
 | iframe 無法載入 | 「原型無法在此預覽，可以下載 HTML 開啟」 | — |
 | 覆蓋有 `missing` | 在覆蓋表標出，**不阻擋**送測 | — |
 | 對舊版確認 | `stale_version` | — |
-| 缺二次確認欄位 | 422 `confirmation_required` | — |
+| 缺二次確認欄位／與重算不符 | CORE 共用檢查：422 `confirmation_required`／409 `confirmation_mismatch` | — |
 | 他案成員 | 404 `not_found` | — |
 
 ### 3.4 需求與驗收
@@ -214,8 +216,8 @@ A.12 §2 寫：「人在畫面選定後，以本人名義建立 `stage=interacti
 | --- | --- | --- | --- | --- | --- |
 | **FR-PROT-01** | 方向決策為「推進」才開放產原型；否則阻擋並導向方向決策 | 專案無最新一筆 `proceed` 的方向決策時，產提案與產原型端點回 409 `direction_not_approved`；回應含導向 DIRC 的 `next.route` | 缺口（20 feature Background 只要求概念書；§6.2 #2） | PROT-1 | 未開始 |
 | **FR-PROT-02** | 依概念書產出 3 個視覺提案並排顯示 | run 完成後恰有 3 個 `PrototypeVersion`（`origin=ai_draft`、`stage=visual_candidate`、同 `candidate_group`）；各含名稱、版面、色票、取捨；畫面並排顯示；標「AI 產生」；不足 3 個時 run 為 `PARTIAL` | 20 feature／先比較 3 個視覺提案再選定（When 請系統產生視覺提案；Then 並排顯示 3 個） | PROT-1 | 未開始 |
-| **FR-PROT-03**（人工把關） | 設計師選定其中一個提案，系統記錄選定的提案與選定者 | 選定請求建立 Run 2，`created_by`＝按的人、`input_refs` 含選定提案；`module:*` 不能選定；選定者可由 run 讀出；重送同一選定只得同一個 run | 20 feature／先比較 3 個視覺提案再選定（When 設計師選定其中一個；Then 記錄選定的提案與選定者） | PROT-2 | 未開始 |
-| **FR-PROT-04** | 選定的銜接與冪等：選定與產出一致可追溯 | 產出的 interactive 版本 `based_on_ref`＝選定提案、`source_refs` 含選定提案與概念書；同一提案重複選定回傳原 run（`reused=true`）；「被選」由 `candidate_group` 推算，不另存 | 缺口（§6.2 #4） | PROT-2 | 未開始 |
+| **FR-PROT-03**（人工把關） | 設計師選定其中一個提案，系統記錄選定的提案與選定者 | 選定請求建立 `generate_prototype` Run，`created_by`＝按的人、`input_refs` 含被選 candidate 與概念書（A.12 19.5）；`module:*` 不能選定；選定者可由 run 讀出；重送同一選定只得同一個 run | 20 feature／先比較 3 個視覺提案再選定（When 設計師選定其中一個；Then 記錄選定的提案與選定者） | PROT-2 | 未開始 |
+| **FR-PROT-04** | 選定的銜接與冪等：選定與產出一致可追溯 | 產出的 interactive 版本 `created_by=module:prot`、`based_on_ref`＝被選 candidate、`source_refs` 含被選 candidate 與概念書、`bundle_ref` 於產出後才有；同一提案重複選定回傳原 run（`reused=true`）；「被選」由 `candidate_group` 推算，不另存 | 缺口（§6.2 #1；以契約測試驗） | PROT-2 | 未開始 |
 | **FR-PROT-05** | 產出可在瀏覽器操作的互動原型 | Run 2 完成後有 `stage=interactive` 的 `PrototypeVersion`，`bundle_ref` 指向存在的 bundle；在原型檢視頁（沙箱 iframe）可從頭走一次並點到可點處；`url` 由系統組出 | 20 feature／產出可在瀏覽器操作的互動原型（When 系統產出互動原型） | PROT-4 | 未開始 |
 | **FR-PROT-06** | 原型附畫面清單、可點擊處與示範資料標示 | `screens` 每項對應 HTML `data-screen`；`hotspots` 每項對應 `data-hotspot` 且 `goes_to` 有效；`demo_data_marked=true` 且頁面可見「示範資料」字樣 | 20 feature／產出可在瀏覽器操作的互動原型（Then 原型附畫面清單、可點擊處與示範資料標示） | PROT-4 | 未開始 |
 | **FR-PROT-07** | 附與概念書功能的覆蓋對照，未涵蓋者列出 | `coverage` 涵蓋概念書 `mvp_scope.features[]` 的每個 `feature_id`；狀態為點得動／只有畫面／沒有對應畫面；系統欄位，不接受請求自帶；`missing` 項顯示但不擋送測 | 20 feature／產出可在瀏覽器操作的互動原型（And 附上與概念書功能的覆蓋對照） | PROT-4 | 未開始 |
@@ -223,13 +225,13 @@ A.12 §2 寫：「人在畫面選定後，以本人名義建立 `stage=interacti
 | **FR-PROT-09** | 產生後進沙箱前跑靜態檢查 H1～H5；H1～H4 不過不進沙箱 | 對不合格樣本逐條回 `model_output_invalid` 與原因（指出哪一條）；H3 涵蓋 `http(s)://` 的 `src`／`href`、`fetch`、`XMLHttpRequest`、`WebSocket`、`<form action>`、`eval`；不過的 HTML 不寫入存放區的可服務路徑；H5 只出報告 | 缺口（§6.2 #1；單元測試） | PROT-3 | 未開始 |
 | **FR-PROT-10** | 原型在獨立來源以沙箱執行 | 原型由與平台不同的來源提供；iframe `sandbox` 屬性不含 `allow-same-origin`；回應帶 CSP（只允許自身來源、禁對外請求）；測試用原型讀 `document.cookie`、`localStorage` 取不到平台值，對外請求被擋；平台後端不執行產生的程式碼 | 缺口（§6.2 #1；沙箱契約測試） | PROT-5 | 未開始 |
 | **FR-PROT-11** | 提供不需在 iframe 內找的替代操作路徑 | 檢視頁列出本畫面可點處與目的地的文字清單，鍵盤可操作；iframe 有 `title`；iframe 載入失敗時提供下載 HTML | 缺口（§6.2 #1） | PROT-5 | 未開始 |
-| **FR-PROT-12**（人工把關） | 設計師可修改原型，循環到滿意；每次修改寫新版本 | 設計師下修改指示 → 新一輪 `gen_html`（`round+1`，帶前一版）產生新版本，前一版內容不變；`based_on_version` 指前一版；可重複；同一請求重送不重複呼叫模型 | 20 feature／確認後登錄為原型版本並送去測試（Given 設計師已修改並確認互動原型，前半「修改」） | PROT-6 | 未開始 |
-| **FR-PROT-13**（人工把關） | 確認後登錄為新的原型版本，可在測試計畫選用 | 確認寫入帶 `confirmed_by`、`confirmed_at`（系統欄位）的新版本；PLAN 建立測試計畫時，AI 草稿版本須有 `confirmed_at` 才可選（未登錄回 422）；`module:*` 不能確認；確認版本可由 `list_versions` 查 | 20 feature／確認後登錄為原型版本並送去測試（Then 原型登錄為新的原型版本；And 可在測試計畫中選用） | PROT-6 | 未開始 |
+| **FR-PROT-12**（人工把關） | 設計師可修改原型，循環到滿意；每次修改寫新版本 | 設計師下修改指示（`resume_run`，`awaiting_kind=human_input`，`resume_payload`＋`expected_prev_version`，不需 `decision_ref`、不產生 Decision）→ 新一輪 `gen_html`（`round+1`，帶前一版）產生新版本，前一版內容不變；`based_on_version` 指前一版；可重複；同一請求重送不重複呼叫模型 | 20 feature／確認後登錄為原型版本並送去測試（Given 設計師已修改並確認互動原型，前半「修改」） | PROT-6 | 未開始 |
+| **FR-PROT-13**（人工把關） | 確認後登錄為新的原型版本，可在測試計畫選用 | 確認＝**由人寫入**帶 `confirmed_by`、`confirmed_at`（`computed`，請求不得自帶）的新版本，且 run 轉 `DONE`；PLAN 建立測試計畫時，AI 草稿版本須有 `confirmed_at` 才可選（未登錄回 422）；`module:*` 不能確認；確認版本可由 `list_versions` 查 | 20 feature／確認後登錄為原型版本並送去測試（Then 原型登錄為新的原型版本；And 可在測試計畫中選用） | PROT-6 | 未開始 |
 | **FR-PROT-14**（人工把關） | 設計師可把已登錄的原型送去測試：人開 1→100 新專案，原型版本帶入 | 「送去測試」導向 HNDF 開新專案（人工開啟，`module:*` 不能開）；新專案的測試計畫可選用該原型版本；本模組不自行建專案 | 20 feature／確認後登錄為原型版本並送去測試（When 把原型送去測試） | PROT-7 | 未開始 |
 | **FR-PROT-15** | 對真人受測者以免註冊連結分享原型，只開該版本、可撤銷、有到期 | `AccessLink`（`purpose=prototype_session`、`target_ref`＝該版本）；原權杖只在建立回應出現一次、庫內存雜湊；連結只能開該版本（打其他路徑被拒、讀到專案其他內容次數＝0）；撤銷或到期後打不開；建立者必須是人 | 缺口（§6.2 #1；沿用 17 feature 同型情境的做法） | PROT-7 | 未開始 |
-| **FR-PROT-16** | 長流程失敗時從失敗處續跑；雲端失敗時由人按「改用地端重試」 | 服務重啟後 run 從 checkpoint 續跑；已完成節點不重複呼叫模型；`cloud_model_unavailable` 不自動改走地端；人按後建立新 run（`route_override=onprem`，記觸發者）；含 `sensitive`／`unknown` 輸入時外送呼叫數為 0 | 缺口（§6.2 #1；整合測試） | PROT-4 | 未開始 |
+| **FR-PROT-16** | 長流程失敗時從失敗處續跑；雲端失敗時由人按「改用地端重試」 | 服務重啟後 run 從 checkpoint 續跑；已完成節點不重複呼叫模型；`cloud_model_unavailable` 不自動改走地端；人按後呼叫 CORE `POST /runs/{run_id}/retry-onprem`（僅 `cloud_model_unavailable` 的 ERROR run，否則 409 `invalid_state`）建立新 run（`route_override=onprem`、`created_by`＝操作者、進 `local_gpu`），本模組不另設重試路徑；含 `sensitive`／`unknown` 輸入時外送呼叫數為 0 | 缺口（§6.2 #1；整合測試） | PROT-4 | 未開始 |
 | **FR-PROT-17** | 長任務回報心跳，失敗時主動通知發起人 | 任務執行中心跳持續更新；停止回報超過容忍時間轉 `ERROR`；`ERROR` 時發出一則給發起人的通知事件（引用 CORE 缺口） | 缺口（§6.2 #5） | PROT-4 | 未開始 |
-| **FR-PROT-18**（人工把關） | 選定提案、確認登錄、送去測試都要二次確認，記錄者是按的人 | 三個端點缺 `confirmation`（`acknowledged`、`shown_evidence_refs`、`unverified_count`）回 422 `confirmation_required`；清單與計數由規則算（覆蓋 `missing` 數也列入「還沒驗證」）；從 AI 面板按鈕觸發與從畫面觸發走同一個端點 | 缺口（Q-007；§6.2 #6） | PROT-2、PROT-6、PROT-7 | 未開始 |
+| **FR-PROT-18**（人工把關） | 選定提案、確認登錄、送去測試都要二次確認，記錄者是按的人 | 三個端點引用 CORE 共用二次確認檢查（A.12 19.6）：缺 `confirmation`（`acknowledged`、`shown_evidence_refs`、`unverified_count`）回 422 `confirmation_required`、與伺服端重算不符回 409 `confirmation_mismatch`；清單與計數由規則算（覆蓋 `missing` 數也列入「還沒驗證」）；從 AI 面板按鈕觸發與從畫面觸發走同一個端點 | 缺口（Q-007；§6.2 #6） | PROT-2、PROT-6、PROT-7 | 未開始 |
 
 ### 3.5 US-020 允收條件 → FR 對照
 
@@ -295,9 +297,9 @@ A.12 §2 寫：「人在畫面選定後，以本人名義建立 `stage=interacti
 | 1 | BDD 缺口：靜態檢查、沙箱隔離、替代操作路徑、真人受測連結、續跑與改用地端重試，20 feature 皆無 Scenario（本檔未改 .feature） | 待決（T100） | PROT-3、5、7 | SA、T100 |
 | 2 | **前置條件不一致**：20 feature Background＝「已有確認過的產品概念書」；設計稿 N7＝「方向決策為『推進』才開放」；本檔採兩者疊加（FR-PROT-01） | 待決 | PROT-1 | PM、T100 |
 | 3 | 沒有概念書時（略過 CNPT）是否允許手動輸入功能清單；視覺提案縮圖的產生方式（T95 的提案輸出只有 JSON，設計稿要 3 張縮圖） | 待決 | PROT-1 | PM、UIUX、AI科學家 |
-| 4 | **A.12 §2 矛盾**：選定由人建立 interactive 版本，但 HTML 產生後才存在。提議見 §2.5（選定＝人發起 Run 2；版本 `created_by=module:prot`；登錄時再寫人的版本；新增 `confirmed_by`／`confirmed_at` 與 `Run.created_by` 讀選定者）；`prototype_proposals` 為新 `TaskType`；PLAN 只能選已登錄的 AI 草稿版本 | 待決（T99／T101） | PROT-2、6 | 架構師 |
+| 4 | 選定與確認登錄流程已由 A.12 19.5 定案（見 §2.5）；仍待：PLAN 只能選已登錄（`confirmed_at` 非空）的 AI 草稿版本，是否採用（錯誤碼 `prototype_not_confirmed`）待 PLAN／T101 | 已決（A.12 19.5）；PLAN 限制待決 | PROT-6 | 架構師 |
 | 5 | CORE 沒有心跳欄位與失敗主動通知（D2-1、D2-2）；容忍時間與通道待確認 | 阻擋（CORE 變更） | PROT-4 | 架構師、技術負責人 |
-| 6 | Q-007 二次確認的 `confirmation` 欄位與 BDD；與 CNPT、PAIN、PERS、SURV 共用 | 待決 | PROT-2、6、7 | PM、T100 |
+| 6 | 二次確認已定為 CORE 共用檢查（A.12 19.6）；仍缺 BDD 情境（Q-007） | 已決（機制）；BDD 待 T100b | PROT-2、6、7 | T100b |
 | 7 | Q-011：正式版原型網域、存放與分享；原型可否載入外部資源（demo 不可）；產原型用哪個模型品質是否足夠 | 待確認 | PROT-5 | 技術負責人、AI科學家 |
 | 8 | 自動重產上限、畫面數與檔案大小上限、逾時秒數、預算（opus）、地端 8B 能否產 HTML | 待確認（T95 未實測） | PROT-4 | AI科學家、PM |
 | 9 | HNDF 的六類帶入項能否指定「特定 PrototypeVersion」（目前帶入原型連結）；`direction_not_approved` 碼沿用 HNDF | 待決 | PROT-7 | 工程開發、架構師 |

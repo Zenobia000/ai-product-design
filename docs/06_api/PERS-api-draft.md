@@ -4,8 +4,10 @@
 >
 > **模組邊界：提議**（代碼與邊界由架構師 T101 收斂）。
 >
+> **T102b 對齊（依 T99c 定案，A.12 第 19 點、ADR-006 §6）**：佇列改為依路由的 `cloud`／`local_gpu`；人審點為 `awaiting_kind=human_input`，經 `resume_run` 帶 `resume_payload`，不需 `decision_ref`、不產生 Decision；`confirmation` 引用 CORE 共用檢查；`retry-onprem` 引用 CORE 通用端點；`PersonaSpotCheck`、TaskType 已列入 A.12 第 19.4、19.8 點；可用真人證據＝`human_observation`＋`survey_response`。
+>
 > **依據與權威**：
-> * 欄位名：[ADR-004 附錄 A.12](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 第 5～8 點（`SyntheticPersona`、`DebateSession`、`Hypothesis`）、第 10 點（路由欄位）；A.12 與 A.1～A.11 衝突時以後者為準。
+> * 欄位名：[ADR-004 附錄 A.12](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 第 5～8 點（`SyntheticPersona`、`DebateSession`、`Hypothesis`）、第 10 點（路由欄位）、第 19.4～19.8 點（`PersonaSpotCheck`、二次確認、`retry-onprem`／`awaiting_kind`、TaskType）；A.12 與 A.1～A.11 衝突時以後者為準。
 > * 共通能力：[CORE 對外介面草案](./CORE-interface-draft.md)——錯誤格式（§4）、冪等四層（§3.0）、`create_run`／`get_run`（§3.1、§3.2）、`resume_run`（§3.7）、`choose_fallback`（§3.8）。本檔不重寫。
 > * 需求：[07-PERS SRS](../18_srs/07-PERS-persona-debate.md)、[feature 16](../03_bdd/features/16-persona-debate.feature)、[ADR-015](../04_adr/ADR-015-synthetic-persona-and-debate-contract.md)、[AI 規格 F04](../ai/scope-expansion-ai-specs.md)、[畫面規格 N3](../design/zero-to-one-expansion-screens-spec.md)。格式比照 [KICK-api-draft](./KICK-api-draft.md)。
 >
@@ -20,15 +22,15 @@
 | P1 | 人設、辯論都是 AI 產物：`origin=ai_draft`，**不能**出現在任何 `evidence_ids`／`cited_evidence_ids`（型別擋，錯誤碼沿用 CORE 引用類型錯誤 `reference_type_invalid`＊） | 已決（ADR-015 §3.2） |
 | P2 | `Hypothesis` 只能由人建立：`created_by` 必須是使用者，`create_v1_by_module` 拒絕（A.12 §8） | 已決（A.12，提議中） |
 | P3 | 辯論一輪一個 Run（`task_type=debate_round`）；整場由 `debate_graph` 編排（SRS §2.4）；每輪寫 `DebateSession` 新版本，寫入帶 `expected_prev_version` | 提議（A.12 §6） |
-| P4 | 人審點（再辯／改題目／結束）以 `POST /debates/{id}/review` 表達；它內部呼叫 CORE 的恢復機制。CORE `resume_run` 目前要 `decision_ref`（把關決策），辯論的「再辯一輪」不是決策 → 見 §6 #1 | 提議，待 T101 |
+| P4 | 人審點（再辯／改題目／結束）以 `POST /debates/{id}/review` 表達；它內部呼叫 CORE `resume_run`，此點 `Run.awaiting_kind=human_input`：帶 `resume_payload`＋`expected_prev_version`，不需 `decision_ref`，**不是把關決策、不產生 Decision**（A.12 第 19.7 點） | 已決（A.12 第 19.7 點） |
 | P5 | 路由：`SyntheticPersona`／`DebateSession` 的 `sensitivity` 為計算結果（取 `grounding_refs` 最嚴）；`exportable` 才可走雲端；失敗不自動改走；雲端失敗後人可按「改用地端重試」＝新 Run `route_override=onprem`（記錄觸發者） | 已決（使用者 d；A.12 §10） |
 | P6 | 建立 v1 必帶 `Idempotency-Key`（建立層）；產生人設與辯論走任務層冪等（`project_id`＋`task_type`＋排序後 `input_refs`） | 已決（CORE §3.0） |
-| P7 | 決策級的人按動作（開始辯論之外：勾選假設）要求 `confirmation`（Q-007 二次確認，共用設計 §6）：缺少回 422 `confirmation_required` | 提議 |
+| P7 | 決策級的人按動作（勾選假設成 `Hypothesis`）引用 **CORE 共用二次確認檢查**（A.12 第 19.6 點）：請求必帶 `confirmation:{acknowledged:true, shown_evidence_refs, unverified_count}`；缺或 `acknowledged`≠true → 422 `confirmation_required`；與伺服端重算不符 → 409 `confirmation_mismatch`。再辯／改題目／結束屬 `human_input`，不是決策級，不要求 | 已決（A.12 第 19.6 點） |
 | P8 | 非成員、他案、不存在一律 404 `not_found`；demo 不分角色（CORE §2.1） | 已決 |
 
 ＊`reference_type_invalid`：CORE §4.2 沒有獨立碼，A.12 說「沿用 CORE 的引用類型錯誤」，實作時以 CORE 現行碼為準（現為 `validation_failed`＋`param`），見 §6 #2。
 
-**新增 TaskType（提議）**：`persona_generate`、`debate_round`（A.12 §9.4 已列）、`debate_converge`；佇列：`light`（人設產生、單輪發言）、`heavy`（收斂）。
+**TaskType**（A.12 第 19.8 點已列）：`persona_generate`、`debate_round`、`debate_converge`。**佇列依路由決定、不依 task_type**（ADR-006 §6.1）：受理時依 ADR-003 R2 算路由，可外送→`cloud`，機敏或未知、或人按「改用地端重試」→`local_gpu`。
 
 路徑前綴：`/api/v1`。
 
@@ -43,8 +45,8 @@
 | 共同信封 | — | `id`、`version`、`project_id`、`created_by`（`module:pers`）、`created_at`、`sensitivity`（計算結果）、`origin=ai_draft` |
 | `purpose` | enum{debate, usability_test} | 本模組固定 `debate` |
 | `profile` | object | `name`（代稱）、`background`、`goals`、`pains`、`voice` |
-| `grounding_refs` | list<ref> | ≥1；痛點群或證據（PAIN 的 `PainPointCluster`） |
-| `spot_checks` | list<ref<PersonaSpotCheck>> | 只由人加（新版本）；提議，A.12 未列物件名 |
+| `grounding_refs` | list<ref> | ≥1；痛點群或證據（PAIN 的 `PainPointCluster`；痛點群只收貼文與評價） |
+| `spot_checks` | list<ref<PersonaSpotCheck>> | 只由人加（新版本）；物件見 A.12 第 19.4 點 |
 | `calibration`（推算，回應附上） | enum{uncalibrated, calibrated} | 不存；門檻待確認，目前只回 `uncalibrated`＋`spot_check_count` |
 
 ### 2.2 DebateSession（A.12 §6；版本化，每輪一版）
@@ -61,7 +63,7 @@
 | `max_rounds` | int | 預設待確認 |
 | `closed`（提議） | bool | 人按結束後的新版本為 true |
 
-### 2.3 PersonaSpotCheck（提議，A.12 未列；人工紀錄）
+### 2.3 PersonaSpotCheck（A.12 第 19.4 點；人工紀錄；欄位以本檔為準）
 
 `{id, version, persona_ref, items[{item_id, persona_turn_ref, real_quote_ref, label: like|unlike, reason?}], created_by(人), created_at}`。`real_quote_ref` 指向真人 `Evidence`（`human_observation` 或 `survey_response`）；沒有真人引述時該項不產生。`created_by` 必須是人；寫入後不可改，要改新增一版。
 
@@ -79,7 +81,7 @@
 
 * 標頭：`Idempotency-Key`（必填）。
 * 請求：`{"selection_ref": {"id","version"}, "count": 3}`（`selection_ref` 為 PAIN 的 `PainSelection`；`count` 可省，預設待確認，≥2）。
-* 回應：`{"run": {run_id, status, task_type:"persona_generate", queue:"light"}}`。完成後 `GET /runs/{id}` 的結果含 `persona_refs`。
+* 回應：`{"run": {run_id, status, task_type:"persona_generate", queue:"cloud"|"local_gpu"（依路由）}}`。完成後 `GET /runs/{id}` 的結果含 `persona_refs`。
 * 錯誤：`409 invalid_state`（沒有 `PainSelection`；`message` 導向痛點頁）；`422 validation_failed`；`cloud_model_unavailable`／`local_model_unavailable`／`model_output_invalid` 以 `Run.error_code` 回（不是 HTTP 錯誤）。
 * 規則：名稱與種子真人姓名相同者由檢查器拒絕並重產（最多次數待確認）；`grounding_refs` ≥1。
 
@@ -108,15 +110,15 @@
 
 `POST /api/v1/projects/{pid}/debates/{id}/review`
 
-* 請求：`{"decision": "another_round"|"revise_topic"|"close", "topic_text"?: "…", "expected_prev_version": n}`。
-* 規則：run 必須在 `AWAITING_HUMAN`，否則 `409 invalid_state`；`expected_prev_version` 不是最新 → `409 stale_version`；`revise_topic` 必帶新 `topic_text`（輪次重編 1、舊版保留）；`another_round` 不得超過上限的規則待確認（§6 #3）；記錄操作者與時間（人工紀錄，不是 `module:*`）。回應：`{"run": {…}, "debate": {…}}`。
+* 請求：`{"decision": "another_round"|"revise_topic"|"close", "topic_text"?: "…", "expected_prev_version": n}`；伺服端轉成 CORE `resume_run` 的 `resume_payload`（`awaiting_kind=human_input`）。
+* 規則：run 必須在 `AWAITING_HUMAN` 且 `awaiting_kind=human_input`，否則 `409 invalid_state`；`expected_prev_version` 不是最新 → `409 stale_version`；`revise_topic` 必帶新 `topic_text`（輪次重編 1、舊版保留）；`another_round` 不得超過上限的規則待確認（§6 #3）；記錄操作者與時間（人工紀錄，不是 `module:*`）。回應：`{"run": {…}, "debate": {…}}`。
 * 冪等：同一 `(debate_id, version, decision)` 重送回同一結果，不多開一輪。
 
 ### 3.6 失敗後重試與改用地端
 
 沿用 CORE：`POST /api/v1/runs/{run_id}/fallback` body `{"fallback":"retry"|"manual"}`。
 
-* **改用地端重試**（新增，提議）：`POST /api/v1/runs/{run_id}/retry-onprem`（人按下；只有 `error_code=cloud_model_unavailable` 的 `ERROR` run 可用；建立新 Run，`route_override=onprem`，`triggered_by`＝操作者）。其他狀態 `409 invalid_state`；輸入含 `exportable` 以外時本來就是地端，不適用（回 `409 invalid_state`，message 說明）。屬 CORE 通用端點，待 T101 決定歸屬（§6 #4）。
+* **改用地端重試**：引用 CORE 通用端點 `POST /api/v1/runs/{run_id}/retry-onprem`（A.12 第 19.7 點；PAIN、SURV、CNPT、PROT 同用，各模組不另設路徑）：人按下；只有 `error_code=cloud_model_unavailable` 的 `ERROR` run 可用，否則 `409 invalid_state`；建立新 Run（`route_override=onprem`，`created_by`＝操作者）；進 `local_gpu`。輸入含非 `exportable` 時本來就走地端，不會有此錯誤碼。
 
 ### 3.7 AI 推測不可當證據的拒絕（P1）
 
@@ -167,13 +169,13 @@
 
 | # | 項目 | 說明 |
 | --- | --- | --- |
-| 1 | `resume_run` 需要 `decision_ref`，辯論人審點的「再辯一輪／改題目」不是把關決策 | 提議：`resume_run` 擴充為可帶 `resume_payload`（人審選擇）；或以 PERS 自己的端點內部恢復。待 T101／CORE |
+| 1 | `resume_run` 帶 `resume_payload`、`Run.awaiting_kind`∈{`decision_gate`,`human_input`}：辯論人審點屬 `human_input` | 已決（A.12 第 19.7 點）；程式期落實 |
 | 2 | 「引用類型錯誤」碼：CORE §4.2 沒有獨立碼 | 暫以 `validation_failed`＋`param`；是否新增 `reference_type_invalid` 待 T101 |
 | 3 | `another_round` 是否可超過 `max_rounds`（人再多辯一輪） | 提議：可，但每次由人明確按；上限待確認（ADR-015 §5.3） |
-| 4 | `retry-onprem` 為通用能力，歸 CORE 或各模組 | 待 T101；PAIN、SURV、CNPT、PROT 共用 |
+| 4 | `retry-onprem` 為 CORE 通用端點（A.12 第 19.7 點） | 已決 |
 | 5 | `Hypothesis` 的擁有模組與端點（PERS、SURV、DIRC 都會用） | 提議歸 PERS 寫入、他模組讀取；待 T101 |
-| 6 | `PersonaSpotCheck`、`topic_text`、`closed`、`agreed` 為提議名／欄位，A.12 未列 | 待 T101 併入 A.12 |
-| 7 | 新 TaskType `persona_generate`、`debate_converge` | 待 A.7 列舉更新 |
+| 6 | `PersonaSpotCheck` 已列入 A.12 第 19.4 點；`topic_text`、`closed`、`agreed` 為提議欄位 | 欄位待 T101 併入 A.12 |
+| 7 | TaskType `persona_generate`、`debate_converge` | 已決（A.12 第 19.8 點） |
 | 8 | 勾選假設與「結束」是否寫入決策紀錄（US-027）；物件名由 T103 定 | 跨模組待決 |
-| 9 | 心跳與失敗通知欄位 CORE 尚無（D2-1、D2-2） | 待 T101／T99 |
+| 9 | 心跳（15 秒×3，假設）與失敗通知已由 ADR-006 §6.2 決定；CORE 欄位與通知待程式期 | 已決；實作待程式期 |
 | 10 | 分歧紀錄：無與 T103 的命名分歧（本檔只用 A.12 名稱＋上述提議名） | — |

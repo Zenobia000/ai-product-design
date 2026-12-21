@@ -13,6 +13,8 @@
 >
 > **狀態**：路徑、狀態碼、錯誤碼是 GUIDE 擴充的提議；T68 的程式（`feat/guide-backend`）凍結在 GUIDE-1，本檔不影響它。
 >
+> **T102b 對齊（T99c 定案）**：二次確認＝CORE 共用檢查（19.6）；`retry-onprem` 統一為 CORE 通用端點（19.7）；面板輸入分級預設 sensitive（19.2）；概念書／問卷名稱照 A.12 第 12、13 點。
+>
 > **切片**：GUIDE-5 儲存狀態與版本紀錄 → GUIDE-6 三種角色 → GUIDE-7 決策按鈕與二次確認 → GUIDE-8 新增可修改對象 → GUIDE-9 階段軌新階段。
 
 ---
@@ -23,13 +25,13 @@
 | --- | --- | --- |
 | S1 | GUIDE 本身**沒有寫入判定、核可、決策、發布、寄出的路徑**（能力層，沿用 ADR-010 §2.8 與 FR-GUIDE-14）。面板的決策按鈕只是「擁有模組既有端點」的入口；呼叫者是按下的人，`created_by` 是人 | 已決（使用者 Q-007；能力層沿用 ADR-010） |
 | S2 | 按鈕由**規則**產生（`next_actions[].kind=decision_action`），模型不能新增、不能改按鈕內容；模型輸出中自創的按鈕剔除並標 `PARTIAL`（FR-GUIDE-24） | 提議 |
-| S3 | 二次確認的內容（依據證據、未驗證事項）由**規則**算，不由模型寫；伺服端在決策級端點重算並比對（`confirmation`，§3.3） | 提議（§6 #2） |
+| S3 | 二次確認的內容（依據證據、未驗證事項）由**規則**算，不由模型寫；伺服端在決策級端點重算並比對（`confirmation`，**CORE 共用檢查**，A.12 19.6，§3.3） | 提議（§6 #2） |
 | S4 | 角色由頁面路徑以規則對應，client 傳 `page.route`，伺服端查表；client 不能直接宣告角色 | 提議 |
 | S5 | 角色顯示名（研究大師、設計大師、開發大師）由設定檔提供；API 只有 `role`∈{`research`,`design`,`dev`}，改名不改 API | 已決（使用者 Q-008） |
 | S6 | 版本紀錄是 CORE `list_versions` 的通用入口，不為每個模組各做一份；摘要欄位最少 `id`、`version`、`created_by`、`created_at`、`review_flag`（CORE §3.14）加 `source_proposal_ref`（有則顯示「AI 建議、{確認人} 確認」） | 提議（CORE 目前只有原型版本的專屬路徑，見 §6 #1） |
 | S7 | 「已儲存」不是伺服端狀態：以**寫入回應**為準（回 `version`、`created_at`）；伺服端不存「已儲存」旗標（衍生狀態不存，ADR-004）。另提供最近寫入的唯讀清單供外框顯示「最後儲存」 | 提議 |
 | S8 | 新增可修改對象：`Survey`（未發布版本）、`ConceptBook`（最新版尚未被 PM 確認者）；欄位白名單見 §3.4；套用由擁有模組（SURV、CNPT）寫新版本，`created_by`＝按下套用的人 | 提議（白名單待確認，SRS §6.2 #19） |
-| S9 | 路由依 ADR-010 §6.4：使用者輸入取專案「面板輸入分級」（預設 unknown＝走地端；可勾「這則含機敏內容」）；專案為 exportable 且上下文全可外送時對話與拒絕分類可走雲端；不自動改走。「改用地端重試」出現在雲端失敗時（GUIDE 對話與被按鈕觸發的其他模組任務皆適用） | 已決（ADR-010 §6.4，架構師提議；設定入口待 PM） |
+| S9 | 路由依 ADR-010 §6.4：使用者輸入取專案「面板輸入分級」（預設 sensitive＝走地端，A.12 19.2；可勾「這則含機敏內容」）；專案為 exportable 且上下文全可外送時對話與拒絕分類可走雲端；不自動改走。「改用地端重試」出現在雲端失敗時（GUIDE 對話與被按鈕觸發的其他模組任務皆適用） | 已決（ADR-010 §6.4，架構師提議；設定入口待 PM） |
 
 路徑前綴：`/api/v1`；以下路徑省略前綴。
 
@@ -95,7 +97,7 @@ CORE `list_versions` 的通用 HTTP 入口（§1 S6）。`{kind}` 為版本化�
 
 ### 2.5 面板被按鈕觸發的任務失敗：「改用地端重試」（GUIDE-7，FR-GUIDE-27）
 
-GUIDE 不新增端點，沿用各模組共用的通用端點（PERS-api-draft §3.6 提議，PAIN、SURV、CNPT、PROT 引用；歸屬 CORE 待 T101）：
+GUIDE 不新增端點，沿用各模組共用的通用端點（PAIN、SURV、CNPT、PROT、INTK 皆引用；A.12 19.7 定案為 CORE 通用端點）：
 
 `POST /api/v1/runs/{run_id}/retry-onprem`
 
@@ -120,7 +122,7 @@ GUIDE 不新增端點，沿用各模組共用的通用端點（PERS-api-draft §
 {"version": 3, "created_by": "alice", "created_at": "2026-12-21T09:30:00Z", "review_flag": null, "source_proposal_ref": {"id": "prop-9", "version": 1}, "ai_assisted": true}
 ```
 
-### 3.3 `confirmation`（決策級端點的請求欄位，提議）
+### 3.3 `confirmation`（決策級端點的請求欄位；CORE 共用檢查，A.12 19.6）
 
 所有「人按下的記錄動作」端點（採納痛點、採納待驗證假設、寄出問卷、採納研究結論、確認概念書、選視覺提案並產出原型、送去測試，以及 1→100 的採納改版、開始內測…）共用：
 
@@ -135,7 +137,7 @@ GUIDE 不新增端點，沿用各模組共用的通用端點（PERS-api-draft §
 | 呼叫者是 `module:*` | 403 `forbidden`（沿用 CORE） |
 | 一致 | 照端點本身規則寫入，`created_by`＝呼叫者 |
 
-重算函式由**擁有模組**提供、GUIDE 的 §2.4 與擁有模組端點呼叫同一個函式（避免兩邊算法分歧）。是否做成 CORE 共用檢查（`check_confirmation`）見 §6 #2。
+檢查由 **CORE 共用**（T99c 定案，A.12 19.6）：各模組決策級端點與 GUIDE §2.4 都呼叫同一個 CORE 檢查，依「擁有模組註冊的依據函式」重算；`confirmation` 不存成獨立欄位。
 
 ### 3.4 新增可修改對象的白名單（GUIDE-8，S8）
 
@@ -161,7 +163,7 @@ GUIDE 不新增端點，沿用各模組共用的通用端點（PERS-api-draft §
 
 ## 5. 錯誤碼
 
-沿用 CORE §4 與 GUIDE-api-draft §5。本檔新增（提議）：`confirmation_required`（422）、`confirmation_mismatch`（409）、`upstream_unavailable`（502）。
+沿用 CORE §4 與 GUIDE-api-draft §5。`confirmation_required`（422）、`confirmation_mismatch`（409）由 CORE 共用檢查定義（A.12 19.6）。本檔新增（提議）：`upstream_unavailable`（502）。
 
 ---
 
@@ -170,9 +172,9 @@ GUIDE 不新增端點，沿用各模組共用的通用端點（PERS-api-draft §
 | # | 項目 | 類型 |
 | --- | --- | --- |
 | 1 | CORE 目前只有原型版本的專屬版本紀錄路徑（CORE §8）；本檔 §2.2 提通用路徑 `GET /projects/{pid}/objects/{kind}/{id}/versions`。要通用化或維持各模組專屬路徑，待 T101 | 待決 |
-| 2 | `confirmation` 伺服端防呆要所有決策級端點一起套用（含 1→100 既有的 REDS、CMPR、DIRC），範圍超出 GUIDE；是否做成 CORE 共用檢查待 PM、T101 | 待決 |
-| 3 | `Survey`、`ConceptBook` 在 A.12 尚未列入（A.12 §9.3 說「下一輪補」）；本檔欄位引用以 [SURV API 草案](./SURV-api-draft.md)、[CNPT API 草案](./CNPT-api-draft.md) 的提議為準 | 提議，待 T101 |
-| 4 | `retry-onprem` 是各模組共用的 Run 端點，歸屬 CORE 待 T101；INTK 另有 `/clarify/sessions/{run_id}/retry-onprem` 路徑，需統一（SRS §6.2 #15） | 待決（CORE 缺口） |
+| 2 | 已由 T99c 定案（A.12 19.6／19.7），見上文 | 已決 |
+| 3 | `Survey`、`ConceptBook` 名稱與欄位以 A.12 第 12、13 點為準；與 [SURV API 草案](./SURV-api-draft.md)、[CNPT API 草案](./CNPT-api-draft.md) 欄位若有差異，由各草案 §6 列出 | 已決（名稱）；欄位待併入 |
+| 4 | 已由 T99c 定案（A.12 19.6／19.7），見上文 | 已決 |
 | 5 | 角色對應頁面的表與是否允許手動切換角色（SRS §6.2 #18）；`route` 由 client 傳是否足夠（可被偽造但只影響建議的類型，不影響權限） | 待決 |
 | 6 | `GET /versions/recent` 的 `limit` 上限、保存期限（Q-005） | 待確認 |
 | 7 | 與 GUIDE-api-draft（T68 分支）的合併：本檔是增量，整合時 `StageOut`、`EditProposalOut` 由 T68 併入 | 待整合 |

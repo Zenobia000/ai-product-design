@@ -4,6 +4,8 @@
 >
 > **模組邊界：提議**（T102；代碼與邊界由架構師 T101 收斂，收斂後本檔改名或合併）。
 >
+> **T102b 對齊（依 T99c 定案，ADR-004 A.12 第 19 點、ADR-006 §6）**：①佇列改 `local_gpu`／`cloud`，依路由決定；②`PainSelection` 列入 A.12 第 19.4 點，**取代** `PainPointCluster.selected_cluster_ids`（該欄刪除）；`PainPointCluster` 只收貼文與評價，開放題分群用 `OpenAnswerCluster`（開放題來源值已刪除）；③二次確認改為 CORE 共用檢查（422 `confirmation_required`／409 `confirmation_mismatch`）；④`pain_cluster` 照 19.8 列入 TaskType；⑤資料負責人＝任一專案成員（19.2）；⑥改用地端重試用 CORE `POST /api/v1/runs/{run_id}/retry-onprem`。
+>
 > **用途**：一個功能模組一份。目的是讓模組的**切片**可以被追蹤和推進：每條需求都屬於一個切片，每個切片都有排程、完成條件與狀態。細節放在連結的完整規格或 ADR，本檔只留推進時要看的東西。
 >
 > **語域**：L2／L3 橋接。業務詞與工程詞並列；欄位名稱以 [ADR-004 附錄 A（含 A.12 提議）](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 為準。
@@ -36,8 +38,8 @@
 | 維度 | 保證範圍 | 已知失效／未驗證 |
 | --- | --- | --- |
 | 資料來源 | 經「來源匯入器」進來的貼文；demo 只接預先整理並去識別化的種子檔（ADR-011 §3 選項 D） | 即時爬取、官方介面、人工匯入的正式實作待確認（Q-009；服務條款與個資依據未查核，不得寫成可行）；種子貼文來源、筆數、整理者待確認 |
-| 證據身分 | 每則貼文存為 `Evidence`（`kind=public_post`）；**不計入可用真人證據**（使用者第二輪決定 a），型別上不得出現在 DIRC／TRIA 的 `evidence_ids`；只能被痛點群、`Hypothesis`、概念書引用為來源 | A.12 §9.1 尚寫「兩者都不計入」且與 `survey_response` 一併處理，待 T99／T101 更新（本檔以使用者決定為準） |
-| 資料分級 | `public_post` 預設 `unknown`（只走地端）；demo 由資料負責人在匯入時**一次標 `exportable`**（人工紀錄）後才可走雲端 Claude（`claude-sonnet-5-5`）；含個人自述疑慮的批次維持 `unknown` | 設計稿 N2 寫「公開貼文，雲端處理（非機敏）」，與 ADR-011 §3.4 預設 `unknown` 的銜接是本輪提議（§6.2 #3） |
+| 證據身分 | 每則貼文存為 `Evidence`（`kind=public_post`）；**不計入可用真人證據**（使用者第二輪決定 a），型別上不得出現在 DIRC／TRIA 的 `evidence_ids`；只能被痛點群、`Hypothesis`、概念書引用為來源 | A.12 第 19.1 點已定案：可用證據＝`human_observation`＋`survey_response`，`public_post` 不算 |
+| 資料分級 | `public_post` 預設 `unknown`（只走地端）；demo 由資料負責人（任一專案成員，A.12 第 19.2 點）在匯入時**一次標 `exportable`**（人工紀錄：AuditRecord，記操作者、時間、物件、前後分級）後才可走雲端 Claude（`claude-sonnet-5-5`）；含個人自述疑慮的批次維持 `unknown` | 設計稿 N2 寫「公開貼文，雲端處理（非機敏）」，與 ADR-011 §3.4 預設 `unknown` 的銜接：匯入時人工改標（PM 已採用，§6.2 #3） |
 | 規模 | 單案、一個 0→1 專案；群數上限 8、每群引述上限 3（AI 規格，程式截斷）；貼文筆數上限待確認 | 地端 8B 對分群品質**未實測** |
 
 ### 1.3 不做
@@ -53,8 +55,8 @@
 
 * **來源匯入器（`source_importer`）**：取得外部公開資料的模組內介面，只收「來源平台、原文、原文網址、發文時間、發文者代號」；換取得方式只換實作，不動下游（ADR-011 §3.1）。
 * **公開貼文（`Evidence.kind=public_post`）**：新增欄位 `source_platform`（ptt／dcard／mobile01／other）、`source_url`、`posted_at`、`author_hash`（系統欄位，由匯入器計算，不存原帳號）。
-* **痛點群（`PainPointCluster`，提議，A.12 未列）**：一次分群 Run 的整組結果（`clusters[]`、`unclustered_post_refs`）；版本化；`origin=ai_draft`；人調整（合併、改名）寫新版本。
-* **選定痛點（`PainSelection`，提議，A.12 未列）**：人選出要解決的痛點與理由的人工紀錄；不是證據。
+* **痛點群（`PainPointCluster`，A.12 第 12、17 點）**：一次分群 Run 的整組結果（`clusters[]`、`unclustered_post_refs`）；只收貼文與評價（無開放題來源值，開放題分群屬 SURV 的 `OpenAnswerCluster`）；**沒有 `selected_cluster_ids`**（選擇由 `PainSelection` 另存）；版本化；`origin=ai_draft`；人調整（合併、改名）寫新版本。
+* **選定痛點（`PainSelection`，A.12 第 19.4 點）**：人選出要解決的痛點與理由的人工紀錄（版本化，只由人寫入）；不是證據；取代 `PainPointCluster.selected_cluster_ids`。
 * **抱怨者類型（`who`／`author_type`）**：來自種子標註（例：家長、上班族），不由模型猜測個人身分。
 * **未分群**：沒被歸到任何一群的貼文，由程式列出，不丟掉。
 
@@ -67,9 +69,9 @@
 | 切片 | 內容 | 需求 | 依賴 | 佇列 | DoD（可示範的行為） | BDD 情境 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **PAIN-1** | 來源匯入器＋種子貼文存為 `Evidence(public_post)`；分級預設未知、資料負責人匯入時改標可外送；型別上擋掉「當證據」 | FR-PAIN-01、02、03、04 | CORE-1～4（Evidence 寫入、人工紀錄）、KICK-1（0→1 專案） | 無（同步 API；種子檔量小） | 對一個 0→1 專案匯入種子檔，列出全部貼文（含 `source_platform`、`source_url`、`author_hash`，無原帳號）；分級預設「未知・只在地端處理」；資料負責人改標整批可外送後清單顯示「雲端處理（非機敏）」；嘗試把貼文放進方向決策證據欄被拒絕 | `15-community-pain-points.feature`／Background「一個 0→1 專案已匯入社群貼文」；其餘無專屬 Scenario（§6.2 #1） | 未開始 |
-| **PAIN-2** | AI 分群（單一 `light` 任務）＋引述回查原貼文：痛點群附引述、來源、抱怨者類型，標「AI 整理」；引述逐字比對；未分群列出；心跳與失敗通知；雲端失敗改用地端重試 | FR-PAIN-05、06、07、08、09、14 | PAIN-1；INTK-1 非必要 | `light` | 對種子貼文按「整理」，列出數個痛點群（每群附引述與抱怨者類型、標 AI 整理）；點一則引述顯示原貼文與來源；引述逐字比對 100% 通過；每則貼文最多一群、未分群數如實顯示；停掉模型顯示失敗與重試，原始貼文不遺失 | 「AI 把貼文整理成痛點群」「引述可回查原貼文」 | 未開始 |
+| **PAIN-2** | AI 分群（單一 Celery 任務，佇列依路由）＋引述回查原貼文：痛點群附引述、來源、抱怨者類型，標「AI 整理」；引述逐字比對；未分群列出；心跳與失敗通知；雲端失敗改用地端重試 | FR-PAIN-05、06、07、08、09、14 | PAIN-1；INTK-1 非必要 | 依路由：`cloud`（批次標 `exportable`）／`local_gpu`（`unknown`、`sensitive`、改用地端重試） | 對種子貼文按「整理」，列出數個痛點群（每群附引述與抱怨者類型、標 AI 整理）；點一則引述顯示原貼文與來源；引述逐字比對 100% 通過；每則貼文最多一群、未分群數如實顯示；停掉模型顯示失敗與重試，原始貼文不遺失 | 「AI 把貼文整理成痛點群」「引述可回查原貼文」 | 未開始 |
 | **PAIN-3** | 人選痛點＋理由（`PainSelection`）：AI 不代選；人按「採納」前二次確認，列出依據與還沒驗證的事；寫入決策紀錄 | FR-PAIN-10、11、15 | PAIN-2、GUIDE-5～7（AI 面板按鈕與二次確認，可略過：僅主內容按鈕也可示範） | 無（同步 API） | PM 勾選 2 個痛點、寫理由，按「採納」，二次確認對話框列出引述來源數與「全部是 AI 整理、還沒驗證」；確認後記錄選定的痛點、理由、選定者、時間；要求 AI 直接選定時只得到建議、沒有任何紀錄；未選任何痛點按採納被擋 | 「由人選定要解決的痛點並記錄理由」「AI 不代替人選定痛點」 | 未開始 |
-| **PAIN-4** | 調整分群（合併、改名寫新版本）與失敗／部分來源失敗處理 | FR-PAIN-12、13 | PAIN-2 | `light`（重新分群時） | 把兩群合併並改名，產生痛點群新版本、前版保留，引述全數仍可回查；某來源這次沒有資料時畫面標「{來源} 這次沒有取得資料」，其他來源照常；分群中途失敗保留原始貼文並可重試 | 缺口（§6.2 #2） | 未開始 |
+| **PAIN-4** | 調整分群（合併、改名寫新版本）與失敗／部分來源失敗處理 | FR-PAIN-12、13 | PAIN-2 | 依路由：`cloud`／`local_gpu`（重新分群時） | 把兩群合併並改名，產生痛點群新版本、前版保留，引述全數仍可回查；某來源這次沒有資料時畫面標「{來源} 這次沒有取得資料」，其他來源照常；分群中途失敗保留原始貼文並可重試 | 缺口（§6.2 #2） | 未開始 |
 
 ---
 
@@ -81,7 +83,7 @@
 | --- | --- |
 | 痛點分群頁（N2）（Web UI） | 來源摘要與各來源則數、痛點群清單、詳情（引述 3 則、看原文、誰在抱怨）、核取方塊選痛點、「採納 n 個痛點」 |
 | 來源匯入器（`source_importer`，PAIN 模組內介面） | 只收 `{source_platform, text, source_url, posted_at, author_code}`；計算 `author_hash`；寫 `Evidence(public_post)`；demo 實作＝讀種子檔 |
-| 分群任務（Celery `light`） | `pain_cluster`：呼叫模型分群、檢查器逐字比對引述、計數由程式算；寫 `PainPointCluster` |
+| 分群任務（Celery，依路由進 `cloud` 或 `local_gpu`，ADR-006 §6.1） | `pain_cluster`：呼叫模型分群、檢查器逐字比對引述、計數由程式算；寫 `PainPointCluster` |
 | 選定服務 | 寫 `PainSelection`（人工紀錄）；呼叫決策紀錄寫入（佔位，§6.2 #6） |
 | 模型閘道（CORE） | 依貼文批次的最嚴 `sensitivity` 路由；`exportable` 才可走 `claude-sonnet-5-5`；失敗不自動改走 |
 
@@ -106,7 +108,7 @@
 
 ### 2.4 流程與佇列
 
-本模組沒有等人的循環，不需要 LangGraph；`pain_cluster` 是單一 Celery 任務（`light` 佇列），為 CORE `Run`（`task_type=pain_cluster`，提議，A.12 §9.4 未列）：
+本模組沒有等人的循環，不需要 LangGraph；`pain_cluster` 是單一 Celery 任務（佇列依路由：批次最嚴分級為 `exportable`→`cloud`，`unknown`／`sensitive`→`local_gpu`；改用地端重試→`local_gpu`），為 CORE `Run`（`task_type=pain_cluster`，A.12 第 19.8 點）：
 
 1. 受理：任務層冪等鍵＝`project_id`＋`pain_cluster`＋排序後 `input_refs`（貼文 ref）雜湊；重複請求回既有 Run。
 2. 執行：依批次最嚴分級路由 → 模型輸出 `clusters`（schema 見 AI 規格 F03）→ 檢查器（引述為原文連續子字串、`post_ids` 屬輸入、每貼文至多一群、群數與引述數上限由程式截斷並記 `review_flag`）→ 程式計算每群貼文數與來源數 → 寫 `PainPointCluster` v1。
@@ -173,7 +175,7 @@
 | **FR-PAIN-07** | 引述必須是原貼文的連續子字串 | 檢查器逐字比對，通過率 100%；不合規的引述被丟棄並計入 `review_flag` | 缺口（§6.2 #2；AI 門檻見 §4） | PAIN-2 | 未開始 |
 | **FR-PAIN-08** | 每則引述可回查原貼文與來源 | 點引述得到所在 `Evidence` 與 `source_url`、`source_platform`；原貼文已撤回時標「已撤回」 | 15 feature／引述可回查原貼文 | PAIN-2 | 未開始 |
 | **FR-PAIN-09** | 模型路由依批次最嚴分級；`unknown`／`sensitive` 只走地端；失敗不自動改走 | `unknown` 批次整理期間外部呼叫數＝0；`exportable` 批次可走雲端並寫 `ModelCallRecord.model` | 缺口（§6.2 #2、#3） | PAIN-2 | 未開始 |
-| **FR-PAIN-10** | 由人選定要解決的痛點並寫理由，系統記錄選定的痛點、理由、選定者與時間 | 至少選 1 個、理由非空；`PainSelection.created_by` 為人；回查得到 `cluster_refs`、理由、時間；採納前顯示二次確認（依據與未驗證事項由規則算）；缺 `confirmation` 回 422 `confirmation_required`；重送只一筆 | 15 feature／由人選定要解決的痛點並記錄理由 | PAIN-3 | 未開始 |
+| **FR-PAIN-10** | 由人選定要解決的痛點並寫理由，系統記錄選定的痛點、理由、選定者與時間 | 至少選 1 個、理由非空；`PainSelection.created_by` 為人；回查得到 `cluster_refs`、理由、時間；採納前顯示二次確認；請求帶 CORE 共用檢查的 `confirmation`（A.12 第 19.6 點）：缺→422 `confirmation_required`，與伺服端以規則重算的依據與未驗證數不符→409 `confirmation_mismatch`；重送只一筆 | 15 feature／由人選定要解決的痛點並記錄理由 | PAIN-3 | 未開始 |
 | **FR-PAIN-11** | AI 不代替人選定痛點 | 要求 AI 選定時，AI 只提出建議；`PainSelection` 數不變；`module:*` 呼叫選定端點被拒（403） | 15 feature／AI 不代替人選定痛點 | PAIN-3 | 未開始 |
 | **FR-PAIN-12** | 研究員可調整分群（合併、改名），寫成新版本 | 調整後 `PainPointCluster` 版本＋1、前版不變；引述仍可回查；已被 `PainSelection` 引用的舊版標示不受影響 | 缺口（§6.2 #2） | PAIN-4 | 未開始 |
 | **FR-PAIN-13** | 失敗與部分來源失敗時原始貼文不遺失、其他來源照常，並逐項說明 | 模擬某來源無資料、分群失敗：貼文數不變；畫面分別標示；可重試 | 缺口（§6.2 #2） | PAIN-4 | 未開始 |
@@ -240,10 +242,10 @@
 | --- | --- | --- | --- | --- |
 | 1 | BDD 缺口：匯入（含種子）、`author_hash` 去識別、預設分級與改標、`public_post` 不當證據（feature 15 只有分群、回查、選定、AI 不代選） | 待決（補 Scenario 屬 T100） | PAIN-1 | SA、T100 |
 | 2 | BDD 缺口：引述逐字、調整分群（合併、改名）、部分來源失敗、未分群顯示、模型失敗與地端／雲端路由 | 待決 | PAIN-2、PAIN-4 | SA、T100 |
-| 3 | 分級銜接：ADR-011 §3.4 預設 `unknown` vs 設計稿 N2「雲端處理（非機敏）」。本檔提議：demo 由資料負責人在匯入時整批改標 `exportable`（人工紀錄），其餘維持 `unknown`；需 PM 確認資料負責人是誰 | 待決（提議） | PAIN-1、2 | PM、資料負責人 |
-| 4 | CORE 沒有 Run 心跳欄位與失敗通知通道（D2-1、D2-2） | 阻擋（依賴 T101／T99 與 CORE） | PAIN-2 | 架構師、PM |
-| 5 | 決策紀錄物件（US-027，T103）尚未定義；本檔以「寫入決策紀錄」佔位，物件名待 T103／T101；`PainSelection` 是否即決策紀錄的一種或另立，待定 | 待決（跨模組） | PAIN-3 | 架構師、T103 |
-| 6 | A.12 未列 `PainPointCluster`、`PainSelection`（提議名）；新 `task_type=pain_cluster` 待加入 A.7；A.12 §9.1 與使用者決定 a 的差異（`public_post` 仍不計，`survey_response` 改為計入）待 T99／T101 更新 | 待決（提議，A.12 未列；待 T101） | PAIN-1、2 | 架構師 |
+| 3 | 分級銜接：ADR-011 §3.4 預設 `unknown` vs 設計稿 N2「雲端處理（非機敏）」。本檔提議：demo 由資料負責人在匯入時整批改標 `exportable`（人工紀錄），其餘維持 `unknown`；PM 已採用，資料負責人＝任一專案成員（A.12 第 19.2 點），改標寫人工紀錄 | 已決（PM） | PAIN-1、2 | — |
+| 4 | CORE 的 Run 心跳欄位與失敗通知通道（D2-1、D2-2）：心跳 15 秒×3、重排上限 3 次為 ADR-006 §6 已接受的假設；欄位與通知通道仍待 CORE 落實 | 待決（依賴 T101 與 CORE） | PAIN-2 | 架構師、PM |
+| 5 | 決策紀錄物件（US-027，T103）尚未定義；本檔以「寫入決策紀錄」佔位，物件名待 T103／T101；`PainSelection` 暫列人工紀錄（A.12 第 19.4 點）；是否即決策紀錄的一種待 T103 | 待決（跨模組） | PAIN-3 | 架構師、T103 |
+| 6 | `PainSelection` 已列 A.12 第 19.4 點、`pain_cluster` 已列第 19.8 點；`PainPointCluster` 的欄位細節（`clusters[]`、`unclustered_post_refs`）仍以本檔與 API 草案為準，T101 收斂時併入；可用證據定義已由第 19.1 點定案 | 已決（T99c）；欄位併入待 T101 | PAIN-1、2 | 架構師 |
 | 7 | Q-009：社群取得方式、服務條款、個資處理依據與保存期限；種子貼文來源、筆數、去識別化方式與整理者 | 待確認（使用者決定 f：維持待確認） | 正式版；demo 不卡 | 法務／資料負責人、PM |
 | 8 | 0→1 外部來源 `public_post` 的 `round_ref` 填法（沿用既有輪次或另立收集輪次）；A.12 §9.2 | 待決 | PAIN-1 | 架構師 |
 | 9 | 貼文筆數上限、分群逾時秒數、重試上限、預算（`claude-sonnet-5-5`） | 待確認 | PAIN-2 | AI科學家、PM |
