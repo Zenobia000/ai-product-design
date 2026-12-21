@@ -46,8 +46,8 @@
 
 | 欄位 | 說明 |
 | --- | --- |
-| `label` | 畫面標示，由程式決定：`AI 草擬・未審核`／`AI 草擬（PM 已編輯）・未審核`／`AI 草稿（未通過檢查）`。畫面不採信任何模型自標的狀態 |
-| `edited` | PM 編輯過（版本 > 1 且最新寫入者是人）；`origin` 仍是 `ai_draft` |
+| `label` | 畫面標示，由程式決定：`AI 草擬・未審核`（v1）／`AI 草擬（PM 已編輯）・未審核`（`edited` 且 `source_proposal_ref=null`）／`AI 建議・{確認人}已套用・未審核`（`source_proposal_ref` 有值）／`AI 草稿（未通過檢查）`（降級優先）。畫面不採信任何模型自標的狀態 |
+| `edited` | 該版本由人寫入（版本 > 1 且 `created_by` 是人）。**不能只看寫入者**：套用 AI 建議後寫入者也是人，所以還要看 `source_proposal_ref`：為 `null`＝人手動編輯；有值＝AI 建議、由該人確認套用。`origin` 仍是 `ai_draft` |
 | `degraded` | 任一斷言未通過 |
 | `failures[]` | 未通過的斷言，字串以規則碼開頭（例如 `L10 …73.5…`、`L5 …`） |
 | `item_checks[]` | `requirements` 類每項：`{item_id, failures[], traceable}`；`traceable`＝問題、版本、測試證據、核可決策四項皆可解析（AI-DLVR-01） |
@@ -206,7 +206,7 @@ GUIDE 把「未審核（`review_status=unreviewed`）的 Deliverable」列為可
 | 2 | **待辦** | **第三個反向驗證沒做完**：「跳過 schema 驗證」的故意破壞，要確認測試會失敗後還原（前兩個，編輯改 origin、匯出不沿用紀錄，已做並還原） | 工程開發2 |
 | 3 | **待辦** | **Judgment 撤回的繞道要改回去**：測試目前撤回「決策引用、但不被 Judgment 引用」的證據，是因為 core 撤回遇到被 Judgment 引用的證據會失敗。工程開發1 已在 `origin/feat/guide-backend`（54e40b3）修（狀態版本不重新署名）；該修正整合後，把 `test_dlvr_api.py` 的撤回改成「被 Judgment 引用的證據」並加回歸 | 工程開發2（待整合） |
 | 4 | 已決 | `TaskType.generate_deliverables` 已列進 ADR-004 A.7（架構師）；程式端的列舉在 `feat/dlvr-1` 的 `core/contracts/ops.py`，整合時需工程開發1 知悉 | 工程開發1 |
-| 5 | 待辦 | 欄位已定案（§4，T78 043314a）。DLVR 尚未實作：Deliverable 契約加 `source_proposal_ref` 與 `system_fields`、`edit` 增補參數並經 `computed=` 寫入、手動編輯版本回 `null`，並加測試；等使用者說開始開發程式碼 | 工程開發2、工程開發1 |
+| 5 | 待辦 | `edited`／`label` 的區分依賴此欄位（§2.2）。欄位已定案（§4，T78 043314a）。DLVR 尚未實作：Deliverable 契約加 `source_proposal_ref` 與 `system_fields`、`edit` 增補參數並經 `computed=` 寫入、手動編輯版本回 `null`，並加測試；等使用者說開始開發程式碼 | 工程開發2、工程開發1 |
 | 6 | 待確認 | 非本專案成員或非人操作者的錯誤碼：`permission_denied` 對 `module:*` 的使用與 CORE §4 是否一致 | 工程開發1 |
 | 7 | 暫定 | `model_output_invalid` 不在 CORE §4.2；PREC 也有同名同碼的一份（模組之間不互相 import）。是否升到 core | 工程開發1、架構師 |
 | 8 | 暫定 | 真模型實測：偶爾把兩筆引用寫成 `[ev:a, ev:b]`，已加確定性正規化（拆成各自帶版本的引用）。L10 是啟發式，抓不到整句沒標引用與語意誇大，需研究員審 | AI科學家 |
