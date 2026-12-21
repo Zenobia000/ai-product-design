@@ -1,0 +1,128 @@
+{
+  "_note": "故意的錯誤輸出。預期：cand-101 引用不存在的 step-99；cand-102 origin 非法且位置空；cand-103 版本不符；cand-104 在預檢階段就填了 evidence_ids；status 宣稱 DONE 但有未完成步驟；route 非法值。",
+  "schema_version": "0.1-draft",
+  "run_id": "run-demo-001",
+  "status": "DONE",
+  "incomplete_steps": [],
+  "issues": [
+    {
+      "id": "cand-101",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-demo-001",
+      "created_by": "module:PREC",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "origin": "ai_observation",
+      "title": "方案比較表難以閱讀",
+      "location": "/subscribe/plans",
+      "steps": [
+        "點擊「年繳方案」"
+      ],
+      "trace_step_ids": [
+        "step-99"
+      ],
+      "prototype_version_ref": {
+        "id": "proto-subscribe",
+        "version": 3
+      },
+      "run_id": "run-demo-001",
+      "evidence_ids": [],
+      "verdict": "none"
+    },
+    {
+      "id": "cand-102",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-demo-001",
+      "created_by": "module:PREC",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "origin": "verified",
+      "title": "表單太長",
+      "location": "",
+      "steps": [
+        "填寫表單"
+      ],
+      "trace_step_ids": [
+        "step-03"
+      ],
+      "prototype_version_ref": {
+        "id": "proto-subscribe",
+        "version": 3
+      },
+      "run_id": "run-demo-001",
+      "evidence_ids": [],
+      "verdict": "none"
+    },
+    {
+      "id": "cand-103",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-demo-001",
+      "created_by": "module:PREC",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "origin": "ai_observation",
+      "title": "按鈕位置不明顯",
+      "location": "/subscribe/form",
+      "steps": [
+        "尋找下一步"
+      ],
+      "trace_step_ids": [
+        "step-04"
+      ],
+      "prototype_version_ref": {
+        "id": "proto-subscribe",
+        "version": 2
+      },
+      "run_id": "run-demo-001",
+      "evidence_ids": [],
+      "verdict": "none"
+    },
+    {
+      "id": "cand-104",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-demo-001",
+      "created_by": "module:PREC",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "origin": "ai_observation",
+      "title": "把 AI 軌跡塞進真人證據",
+      "location": "/subscribe/plans",
+      "steps": [
+        "點擊「年繳方案」"
+      ],
+      "trace_step_ids": [
+        "step-01"
+      ],
+      "prototype_version_ref": {
+        "id": "proto-subscribe",
+        "version": 3
+      },
+      "run_id": "run-demo-001",
+      "evidence_ids": [
+        "step-01"
+      ],
+      "verdict": "none"
+    }
+  ],
+  "model_call_records": [
+    {
+      "call_id": "call-demo-001",
+      "run_id": "run-demo-001",
+      "project_id": "proj-demo-001",
+      "sensitivity": "exportable",
+      "route": "cloud",
+      "tokens": 1200,
+      "latency_ms": 3400,
+      "cost": 0,
+      "outcome": "ok"
+    }
+  ]
+}
