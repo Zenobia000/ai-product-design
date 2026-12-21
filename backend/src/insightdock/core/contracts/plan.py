@@ -9,6 +9,7 @@ from typing import Any, ClassVar
 from pydantic import Field, model_validator
 
 from .envelope import Envelope, Ref
+from .text import is_blank
 
 
 class ApprovalStatus(StrEnum):
@@ -37,17 +38,6 @@ PLAN_CONTENT_FIELDS: tuple[str, ...] = (
     "success_criteria",
     "retest_threshold",
 )
-
-
-def is_blank(value: Any) -> bool:
-    """空＝缺省、None、空字串、僅空白字元，或清單內全部項目皆空白。佔位文字不算空（暫定）。"""
-    if value is None:
-        return True
-    if isinstance(value, str):
-        return value.strip() == ""
-    if isinstance(value, (list, tuple)):
-        return all(is_blank(item) for item in value)
-    return False
 
 
 def missing_plan_fields(values: Mapping[str, Any]) -> list[str]:

@@ -9,7 +9,7 @@
 import pytest
 from pytest_bdd import given, parsers, scenario, then, when
 
-from insightdock.core.contracts import PrototypeVersion, Round
+from insightdock.core.contracts import PrototypeVersion, Round, TestPlan
 from insightdock.modules.tria.errors import HumanEvidenceRequired
 from insightdock.modules.tria.seed import seed_candidate_issues
 from insightdock.modules.tria.service import TriaService
@@ -45,9 +45,12 @@ def _issues(env, two_projects, ctx):
         "alice", PrototypeVersion, pid, "pv", label="v3", url="https://demo.example/subscribe"
     )
     rnd, _ = env.core.objects.create_v1("alice", Round, pid, "round-1", round_no=1)
+    plan, _ = env.core.objects.create_v1(
+        "alice", TestPlan, pid, "plan-1", research_question="新手能否在 30 秒內找到入口？"
+    )
     issues = seed_candidate_issues(env.core.objects, pid, pv.ref)
     ctx.update(
-        pid=pid, prototype=pv, round=rnd, issues={i.title: i for i in issues}, seq=0
+        pid=pid, prototype=pv, round=rnd, plan=plan, issues={i.title: i for i in issues}, seq=0
     )
 
 
@@ -60,7 +63,7 @@ def _register(triage, ctx, issue, with_version=True):
     ctx["seq"] += 1
     fields = {
         "content": "受測者在方案頁找了 30 秒才看到年繳入口",
-        "question_or_task_ref": issue.ref.model_dump(),
+        "question_or_task_ref": ctx["plan"].ref.model_dump(),  # 限定為 TestPlan（D9）
         "round_ref": ctx["round"].ref.model_dump(),
         "consent_scope": ctx["consent_scope"],
         "reviewer_id": "reviewer_1",
@@ -81,7 +84,7 @@ def _register_one(triage, ctx):
 def _traceable(triage, ctx):
     seen = triage.get_evidence("bob", ctx["pid"], ctx["evidence"].id)  # 同專案他人也能回查
     lineage = triage.lineage("bob", ctx["pid"], seen)
-    assert lineage["question_or_task_ref"]["title"] == "找不到入口"
+    assert lineage["question_or_task_ref"]["research_question"].startswith("新手能否")
     assert lineage["round_ref"]["id"] == ctx["round"].id
     assert seen.consent_scope == "已簽署同意書" and seen.reviewer_id == "reviewer_1"
     assert seen.usable is True
