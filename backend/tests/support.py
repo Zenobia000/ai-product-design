@@ -62,15 +62,21 @@ def onprem_analysis_handler(env: Env):
         run = ctx.run
         src = env.repo.get(run.project_id, run.input_refs[0].id, run.input_refs[0].version)
         assert isinstance(src, Evidence)
+        # 被中斷後重跑：該節點已有結果就直接沿用，不再呼叫一次模型（節點層冪等）
+        done = env.core.objects.node_result(
+            "onpr", Evidence, run.project_id, run_id=run.run_id, node_id="result"
+        )
+        if done is not None:
+            return [done.ref]
         result = env.core.gateway.complete(
             project_id=run.project_id, run_id=run.run_id,
             sensitivity=src.sensitivity, prompt=src.content,
         )
         out, _ = env.core.objects.create_v1_by_module(
-            "onpr", Evidence, run.project_id, f"{run.run_id}:result",
+            "onpr", Evidence, run.project_id, run_id=run.run_id, node_id="result",
             kind=EvidenceKind.ai_observation, content=result.text,
             question_or_task_ref=src.question_or_task_ref, round_ref=src.round_ref,
-            consent_scope=src.consent_scope, reviewer_id=src.reviewer_id,
+            consent_scope=src.consent_scope, reviewer_id="無此項",  # AI 結果沒有審核人
             prototype_version_ref=src.prototype_version_ref, sensitivity=src.sensitivity,
             analysis_mode=AnalysisMode(result.analysis_mode.value),
             analysis_source=f"gateway:{result.route.value}:{result.call_id}",

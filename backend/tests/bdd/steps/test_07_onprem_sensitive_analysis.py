@@ -59,7 +59,8 @@ def _same_flow(env, ctx):
     assert (result.question_or_task_ref, result.round_ref) == (
         src.question_or_task_ref, src.round_ref,
     )
-    assert (result.consent_scope, result.reviewer_id) == (src.consent_scope, src.reviewer_id)
+    assert result.consent_scope == src.consent_scope
+    assert result.reviewer_id == "無此項"  # AI 結果沒有審核人，不沿用來源的審核人
     assert result.created_by == "module:onpr" and result.sensitivity == Sensitivity.sensitive
     for ref in result.refs():  # 所有引用都可回查
         env.core.objects.resolve(ctx["user"], ctx["pid"], ref)

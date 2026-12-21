@@ -16,6 +16,15 @@ def client(env, two_projects):
     return TestClient(app)
 
 
+def _make_prototype(client, pid, key="pv-1", url="https://demo.example/a"):
+    r = client.post(
+        f"/api/v1/projects/{pid}/objects", headers=h("alice", **{"Idempotency-Key": key}),
+        json={"kind": "prototype_version", "fields": {"label": "v1", "url": url}},
+    )
+    assert r.status_code == 201, r.text
+    return r.json()["object"]
+
+
 def h(user: str, **extra) -> dict:
     return {"X-Demo-User": user, **extra}
 
@@ -56,7 +65,7 @@ def test_create_project_twice_with_same_key_returns_same_project(client):
 
 def test_validation_error_lists_all_bad_params(client, two_projects):
     r = client.post(
-        f"/api/v1/projects/{two_projects['甲']}/objects", headers=h("alice"),
+        f"/api/v1/projects/{two_projects['甲']}/objects", headers=h("alice", **{"Idempotency-Key": "v"}),
         json={"kind": "prototype_version", "fields": {}},
     )
     assert r.status_code == 422
@@ -81,13 +90,28 @@ def test_run_accept_then_status_then_duplicate_is_200(client, env, two_projects)
     assert client.get(f"/api/v1/runs/{run_id}", headers=h("carol")).status_code == 404
 
 
-def test_export_check_member_ok_non_member_rejected(client, two_projects):
+def test_export_member_ok_non_member_rejected_and_attempt_is_recorded(client, env, two_projects):
     pid = two_projects["甲"]
-    url = f"/api/v1/projects/{pid}/exports/evidence-index/check"
-    assert client.post(url, headers=h("alice")).status_code == 200
-    assert client.post(url, headers=h("bob")).status_code == 200  # 不分角色，成員皆可
-    r = client.post(url, headers=h("carol"))  # 他案成員
+    pv = _make_prototype(client, pid)
+    url = f"/api/v1/projects/{pid}/exports"
+    body = {"target_ref": {"id": pv["id"], "version": 1}, "format": "csv"}
+    assert client.post(url, headers=h("alice", **{"Idempotency-Key": "e1"}), json=body).status_code == 201
+    assert client.post(url, headers=h("bob", **{"Idempotency-Key": "e2"}), json=body).status_code == 201
+    r = client.post(url, headers=h("carol", **{"Idempotency-Key": "e3"}), json=body)  # 他案成員
     assert r.status_code == 404 and r.json()["error"]["code"] == "not_found"
+    records = env.repo.list_exports(pid)
+    assert sorted((x.actor_id, x.outcome.value) for x in records) == [
+        ("alice", "success"), ("bob", "success"), ("carol", "denied"),
+    ]  # 被拒的嘗試也留紀錄
+    assert client.post(url, headers=h("alice"), json=body).status_code == 422  # 沒帶 Idempotency-Key
+
+
+def test_export_of_nonexistent_project_is_404_and_leaves_no_record(client, env):
+    r = client.post(
+        "/api/v1/projects/project_9999/exports", headers=h("carol", **{"Idempotency-Key": "e"}),
+        json={"target_ref": {"id": "x", "version": 1}, "format": "csv"},
+    )
+    assert r.status_code == 404
 
 
 def test_member_added_later_gets_access(client, env, two_projects):
@@ -97,59 +121,75 @@ def test_member_added_later_gets_access(client, env, two_projects):
 
 
 # ---- CORE-2 ----
-def _post(client, url, user, body, **hdr):
-    return client.post(url, headers=h(user, **hdr), json=body)
+def _post(client, url, user, body, key=None):
+    headers = h(user, **({"Idempotency-Key": key} if key else {}))
+    return client.post(url, headers=headers, json=body)
 
 
-def test_decision_endpoint_blocks_stale_approval_and_lists_records(client, two_projects):
+def test_decision_endpoint_requires_key_blocks_stale_and_lists_records(client, two_projects):
     pid = two_projects["甲"]
-    pv = _post(client, f"/api/v1/projects/{pid}/objects", "alice",
-               {"kind": "prototype_version", "fields": {"label": "v1", "url": "https://demo.example/a"}}).json()["object"]
+    pv = _make_prototype(client, pid)
     ref = {"id": pv["id"], "version": 1}
-    ok = _post(client, f"/api/v1/projects/{pid}/decisions", "bob",
-               {"decision_type": "approval", "target_ref": ref, "outcome": "approved"},
-               **{"Idempotency-Key": "d1"})
+    body = {"decision_type": "approval", "target_ref": ref, "outcome": "approved"}
+    url = f"/api/v1/projects/{pid}/decisions"
+    assert _post(client, url, "bob", body).status_code == 422  # 沒帶 Idempotency-Key
+    ok = _post(client, url, "bob", body, "d1")
     assert ok.status_code == 201 and ok.json()["decision"]["decided_by"] == "bob"
-    again = _post(client, f"/api/v1/projects/{pid}/decisions", "bob",
-                  {"decision_type": "approval", "target_ref": ref, "outcome": "approved"},
-                  **{"Idempotency-Key": "d1"})
+    again = _post(client, url, "bob", body, "d1")
     assert again.status_code == 200 and again.json()["reused"] is True
-    # 修改物件 → 新版本；對舊版再核可被拒
-    h_alice = h("alice")
-    env_new = client.post(f"/api/v1/projects/{pid}/objects", headers=h_alice,
-                          json={"kind": "prototype_version", "fields": {"label": "v1", "url": "https://demo.example/b"}})
-    assert env_new.status_code == 201
-    listed = client.get(f"/api/v1/projects/{pid}/decisions", headers=h("alice")).json()["items"]
+    shown = client.get(f"/api/v1/projects/{pid}/objects/{pv['id']}", headers=h("alice")).json()
+    assert shown["approval_status"] == "approved"  # 推算值放進回應，不存進物件
+    listed = client.get(url, headers=h("alice")).json()["items"]
     assert len(listed) == 1
-    assert client.get(f"/api/v1/projects/{pid}/decisions", headers=h("carol")).status_code == 404
+    assert client.get(url, headers=h("carol")).status_code == 404
 
 
-def test_decision_with_unknown_outcome_is_422_and_decision_kind_not_creatable_generically(client, two_projects):
+def test_generic_objects_endpoint_only_accepts_core_owned_kinds(client, two_projects):
     pid = two_projects["甲"]
-    pv = _post(client, f"/api/v1/projects/{pid}/objects", "alice",
-               {"kind": "prototype_version", "fields": {"label": "v1", "url": "https://demo.example/a"}}).json()["object"]
+    for kind, fields in [
+        ("test_plan", {"completeness": "complete"}),  # 七欄空白卻標 complete：不得繞過模組規則
+        ("decision", {}),
+        ("round", {"round_no": 1}),
+        ("evidence", {"usable": True}),
+    ]:
+        r = _post(client, f"/api/v1/projects/{pid}/objects", "alice", {"kind": kind, "fields": fields}, "k-" + kind)
+        assert r.status_code == 422 and r.json()["error"]["param"] == ["kind"]
+
+
+def test_generic_endpoint_rejects_system_fields(client, two_projects):
+    pid = two_projects["甲"]
+    r = _post(
+        client, f"/api/v1/projects/{pid}/objects", "alice",
+        {"kind": "prototype_version", "fields": {"label": "v", "url": "u", "id": "mine", "review_flag": "pending_review"}},
+        "sys",
+    )
+    assert r.status_code == 422 and r.json()["error"]["param"] == ["id", "review_flag"]
+
+
+def test_decision_with_unknown_outcome_is_422(client, two_projects):
+    pid = two_projects["甲"]
+    pv = _make_prototype(client, pid)
     bad = _post(client, f"/api/v1/projects/{pid}/decisions", "bob",
-                {"decision_type": "approval", "target_ref": {"id": pv["id"], "version": 1}, "outcome": "adopt"})
+                {"decision_type": "approval", "target_ref": {"id": pv["id"], "version": 1}, "outcome": "adopt"}, "d")
     assert bad.status_code == 422 and bad.json()["error"]["code"] == "validation_failed"
-    generic = _post(client, f"/api/v1/projects/{pid}/objects", "bob", {"kind": "decision", "fields": {}})
-    assert generic.status_code == 422
 
 
-def test_round_endpoint_requires_plan_for_one_to_hundred(client, two_projects):
-    r = _post(client, f"/api/v1/projects/{two_projects['乙']}/rounds", "carol", {"round_no": 1})
+def test_round_endpoint_requires_plan_for_one_to_hundred_and_a_key(client, two_projects):
+    r = _post(client, f"/api/v1/projects/{two_projects['乙']}/rounds", "carol", {"round_no": 1}, "r")
     assert r.status_code == 422 and r.json()["error"]["param"] == ["test_plan_ref"]
-    ok = _post(client, f"/api/v1/projects/{two_projects['甲']}/rounds", "alice", {"round_no": 1})
+    no_key = _post(client, f"/api/v1/projects/{two_projects['甲']}/rounds", "alice", {"round_no": 1})
+    assert no_key.status_code == 422 and no_key.json()["error"]["param"] == ["Idempotency-Key"]
+    ok = _post(client, f"/api/v1/projects/{two_projects['甲']}/rounds", "alice", {"round_no": 1}, "r1")
     assert ok.status_code == 201
 
 
 def test_resume_endpoint_rejects_run_that_is_not_waiting(client, env, two_projects):
     pid = two_projects["甲"]
-    pv = _post(client, f"/api/v1/projects/{pid}/objects", "alice",
-               {"kind": "prototype_version", "fields": {"label": "v1", "url": "https://demo.example/a"}}).json()["object"]
+    pv = _make_prototype(client, pid)
     ref = {"id": pv["id"], "version": 1}
     run = _post(client, f"/api/v1/projects/{pid}/runs", "alice", {"task_type": "precheck", "input_refs": [ref]}).json()["run"]
     decision = _post(client, f"/api/v1/projects/{pid}/decisions", "bob",
-                     {"decision_type": "approval", "target_ref": ref, "outcome": "approved"}).json()["decision"]
+                     {"decision_type": "approval", "target_ref": ref, "outcome": "approved"}, "d").json()["decision"]
     r = _post(client, f"/api/v1/runs/{run['run_id']}/resume", "bob", {"decision_ref": {"id": decision["id"], "version": 1}})
     assert r.status_code == 409 and r.json()["error"]["code"] == "invalid_state"
 

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from .contracts import AnalysisMode, CallOutcome, ModelCallRecord, Route, Sensitivity
-from .errors import DomainError, LocalModelUnavailable
+from .errors import LocalModelUnavailable, PermissionDenied
 from .ports import ModelClient, Repository
 
 _RESTRICTED = {Sensitivity.sensitive, Sensitivity.unknown}
@@ -64,7 +64,7 @@ class ModelGateway:
     ) -> ModelResult:
         route = self._routing.route_for(sensitivity)
         if route == Route.external and sensitivity in _RESTRICTED:  # 縱深防禦
-            raise DomainError("機敏或未知資料不得送往外部模型")
+            raise PermissionDenied("機敏或未知資料不得送往外部模型")
         call_id = self._new_id("call")
         called_at = self._clock()
         try:

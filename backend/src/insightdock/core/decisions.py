@@ -2,7 +2,7 @@
 
 - 決策是獨立紀錄，寫入後固定；改判＝新增另一筆。
 - 核可只對被核可的那個版本有效：對象不是最新版就拒絕（StaleVersion）。
-- approval_state 由「是否存在對該版本的核可決策」推得，不改被核可的物件
+- approval_state 由「對該版本的最新一筆核可決策」推得，不改被核可的物件
   （改物件＝新版本，就不再是被核可的那一版）。
 """
 
@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from .access import AccessService
-from .contracts import Decision, DecisionType, Ref
+from .contracts import ApprovalStatus, Decision, DecisionType, Ref
 from .errors import ReferenceNotFound, StaleVersion
 from .ports import Repository
 from .versioning import ObjectService
@@ -21,8 +21,12 @@ from .versioning import ObjectService
 
 @dataclass(frozen=True)
 class ApprovalState:
-    approved: bool
+    status: ApprovalStatus
     decision_ref: Ref | None = None
+
+    @property
+    def approved(self) -> bool:
+        return self.status == ApprovalStatus.approved
 
 
 class DecisionService:
@@ -48,7 +52,7 @@ class DecisionService:
         *,
         reason: str | None = None,
         evidence_ids: list[Ref] | None = None,
-        idempotency_key: str | None = None,
+        idempotency_key: str | None,
     ) -> tuple[Decision, bool]:
         """操作者由介面層解出（不由 payload 自填）。回傳 (決策, reused)。
 
@@ -83,12 +87,20 @@ class DecisionService:
         return sorted(found, key=lambda d: d.decided_at, reverse=True)
 
     def approval_state(self, user_id: str, project_id: str, ref: Ref) -> ApprovalState:
-        """該「版本」是否已被核可。舊版的核可不適用新版：只比對完全相同的 ref。"""
-        for d in self.list_decisions(user_id, project_id, ref.id):
-            if (
-                d.decision_type == DecisionType.approval
-                and d.outcome == "approved"
-                and d.target_ref == ref
-            ):
-                return ApprovalState(True, d.ref)
-        return ApprovalState(False)
+        """該「版本」的核可狀態（推算值，ADR-004 T38）。
+
+        取 decision_type=approval 且 target_ref 等於該 (id, version) 的**最新一筆**決策：
+        approved → 已核可；rejected → 已退回；沒有 → 待核可。先核可、後退回回傳退回。
+        舊版的核可不適用新版：只比對完全相同的 ref。
+        """
+        matching = [
+            d for d in self.list_decisions(user_id, project_id, ref.id)
+            if d.decision_type == DecisionType.approval and d.target_ref == ref
+        ]
+        if not matching:
+            return ApprovalState(ApprovalStatus.pending_approval)
+        latest = matching[0]  # list_decisions 已依 decided_at 新到舊
+        status = (
+            ApprovalStatus.approved if latest.outcome == "approved" else ApprovalStatus.rejected
+        )
+        return ApprovalState(status, latest.ref)

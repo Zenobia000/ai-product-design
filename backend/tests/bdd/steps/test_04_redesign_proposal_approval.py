@@ -96,7 +96,8 @@ def _needs_reapproval(env, ctx):
 def _old_approval_does_not_apply(env, ctx):
     with pytest.raises(StaleVersion):  # 對舊版再核可被拒
         env.core.decisions.record_decision(
-            "bob", ctx["pid"], DecisionType.approval, ctx["old_ref"], "approved"
+            "bob", ctx["pid"], DecisionType.approval, ctx["old_ref"], "approved",
+            idempotency_key="stale-try",
         )
     old = env.core.decisions.approval_state("bob", ctx["pid"], ctx["old_ref"])
     assert old.approved  # 舊版核可紀錄仍可查

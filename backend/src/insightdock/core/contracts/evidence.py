@@ -33,6 +33,7 @@ NO_ITEM = "無此項"
 
 class Evidence(Envelope):
     object_kind: ClassVar[str] = "evidence"
+    system_fields: ClassVar[frozenset[str]] = frozenset({"usable", "retracted"})
 
     kind: EvidenceKind
     privacy_status: PrivacyStatus = PrivacyStatus.sanitized  # demo 只收去識別化文字（待確認）

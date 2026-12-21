@@ -8,6 +8,7 @@ from datetime import datetime
 
 from .access import AccessService
 from .decisions import DecisionService
+from .exports import ExportService
 from .model_gateway import ModelGateway, RoutingTable
 from .ports import JobQueue, ModelClient, Repository
 from .projects import ProjectService
@@ -19,7 +20,8 @@ from .versioning import ObjectService
 
 @dataclass(frozen=True)
 class CoreServices:
-    repo: Repository
+    """模組只拿 service，不拿 repo（docs/08 規則 4；tests/unit/test_container.py 擋）。"""
+
     access: AccessService
     projects: ProjectService
     objects: ObjectService
@@ -28,6 +30,7 @@ class CoreServices:
     decisions: DecisionService
     rounds: RoundService
     requirements: RequirementService
+    exports: ExportService
 
 
 def build_core(
@@ -42,7 +45,6 @@ def build_core(
     access = AccessService(repo)
     objects = ObjectService(repo, access, clock, new_id)
     return CoreServices(
-        repo=repo,
         access=access,
         projects=ProjectService(repo, access, clock, new_id),
         objects=objects,
@@ -50,5 +52,6 @@ def build_core(
         gateway=ModelGateway(repo, model_client, routing, clock, new_id),
         decisions=DecisionService(repo, access, objects, clock),
         rounds=RoundService(repo, access, objects),
-        requirements=RequirementService(repo, access, objects),
+        requirements=RequirementService(access, objects),
+        exports=ExportService(repo, clock),
     )

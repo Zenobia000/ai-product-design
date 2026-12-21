@@ -15,7 +15,6 @@ from .contracts import (
     RequirementItem,
 )
 from .errors import NotFound, ReferenceNotFound, ValidationFailed
-from .ports import Repository
 from .versioning import ObjectService
 
 
@@ -32,8 +31,7 @@ class RequirementTrace:
 
 
 class RequirementService:
-    def __init__(self, repo: Repository, access: AccessService, objects: ObjectService) -> None:
-        self._repo = repo
+    def __init__(self, access: AccessService, objects: ObjectService) -> None:
         self._access = access
         self._objects = objects
 
@@ -49,7 +47,7 @@ class RequirementService:
     ) -> Deliverable:
         """缺 evidence_ids 或 decision_ref 任一者：拒絕並逐項列出缺項，需求維持草稿。"""
         self._access.require_member(user_id, project_id)
-        current = self._repo.get(project_id, deliverable_id)
+        current = self._objects.get(user_id, project_id, deliverable_id)
         if not isinstance(current, Deliverable):
             raise NotFound("找不到交付草稿")
         item = next((r for r in current.requirements if r.item_id == item_id), None)
@@ -59,11 +57,10 @@ class RequirementService:
         missing = probe.missing_for_formal()
         if missing:
             raise ValidationFailed("缺少：" + "、".join(missing) + "，不得標為正式需求", param=missing)
+        assert decision_ref is not None
         for ref in evidence_ids:
-            if not isinstance(self._repo.get(project_id, ref.id, ref.version), Evidence):
-                raise ReferenceNotFound(f"證據不存在：{ref.key()}", param=["evidence_ids"])
-        if not isinstance(self._repo.get(project_id, decision_ref.id, decision_ref.version), Decision):  # type: ignore[union-attr]
-            raise ReferenceNotFound("核可決策不存在", param=["decision_ref"])
+            self._objects.resolve_as(user_id, project_id, ref, Evidence)
+        self._objects.resolve_as(user_id, project_id, decision_ref, Decision)
         formal = RequirementItem(
             item_id=item.item_id, issue_ref=item.issue_ref, evidence_ids=evidence_ids,
             decision_ref=decision_ref, is_formal=True,
@@ -78,9 +75,7 @@ class RequirementService:
     def trace(
         self, user_id: str, project_id: str, deliverable_ref: Ref, item_id: str
     ) -> RequirementTrace:
-        deliverable = self._objects.resolve(user_id, project_id, deliverable_ref)
-        if not isinstance(deliverable, Deliverable):
-            raise NotFound("找不到交付草稿")
+        deliverable = self._objects.resolve_as(user_id, project_id, deliverable_ref, Deliverable)
         item = next((r for r in deliverable.requirements if r.item_id == item_id), None)
         if item is None:
             raise NotFound(f"找不到需求項目 {item_id}")
@@ -90,11 +85,11 @@ class RequirementService:
             if ref is None:
                 broken.append(label)
                 return None
-            obj = self._repo.get(project_id, ref.id, ref.version)
-            if not isinstance(obj, cls):
+            try:
+                return self._objects.resolve_as(user_id, project_id, ref, cls)
+            except ReferenceNotFound:
                 broken.append(label)
                 return None
-            return obj
 
         issue = fetch(item.issue_ref, Issue, "issue")
         version = fetch(issue.prototype_version_ref if issue else None, PrototypeVersion, "version")

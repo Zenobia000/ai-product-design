@@ -10,14 +10,23 @@ from pydantic import ValidationError
 
 from .access import AccessService
 from .contracts import Envelope, Ref
-from .errors import InvalidState, NotFound, ReferenceNotFound, StaleVersion, ValidationFailed
-from .idempotency import creation_scope, payload_hash
+from .errors import (
+    InvalidState,
+    NotFound,
+    ReferenceNotFound,
+    StaleVersion,
+    ValidationFailed,
+    VersionConflict,
+)
+from .idempotency import creation_scope, node_key, payload_hash
 from .ports import Repository
 
 T = TypeVar("T", bound=Envelope)
 
 # 建立時由系統產生、不納入「內容是否相同」的欄位
 _GENERATED = {"id", "created_at", "version", "prev_version", "idempotency_key", "created_by"}
+# 信封欄位：由系統管理。sensitivity 是使用者可設的資料標籤，所以不在內。
+_RESERVED = set(Envelope.model_fields) - {"sensitivity"}
 
 
 class ObjectService:
@@ -39,14 +48,17 @@ class ObjectService:
         user_id: str,
         model: type[T],
         project_id: str,
-        idempotency_key: str | None = None,
+        idempotency_key: str | None,
         **fields: Any,
     ) -> tuple[T, bool]:
         """使用者建立物件。回傳 (物件, reused)。
 
-        未帶 idempotency_key 時不判重（建立層「未帶鍵」行為待確認）。
+        一律要帶 Idempotency-Key（建立層，使用者決定）；沒帶丟 ValidationFailed。
+        fields 不得含信封欄位（id、version、project_id、created_by…），那些由系統填。
         """
         self._access.require_member(user_id, project_id)
+        if not idempotency_key:
+            raise ValidationFailed("缺少 Idempotency-Key", param=["Idempotency-Key"])
         return self._create(user_id, model, project_id, idempotency_key, fields)
 
     def create_v1_by_module(
@@ -54,32 +66,60 @@ class ObjectService:
         module: str,
         model: type[T],
         project_id: str,
-        idempotency_key: str,
+        *,
+        run_id: str,
+        node_id: str,
+        round_no: int = 1,
         **fields: Any,
     ) -> tuple[T, bool]:
         """模組（Worker 任務）建立結果物件，created_by 為 module:<代號>。
 
-        不經成員檢查：呼叫者是已受理的 run 的處理器；必須帶冪等鍵（建議 f"{run_id}:result"）。
+        不經成員檢查（呼叫者是已受理的 run 的處理器），也不要求 client 鍵；
+        判重用「節點層」鍵 run_id＋node_id＋輪次（ADR-004 規則 6），不借用建立層。
+        處理器被中斷後重跑時，先用 node_result() 找既有結果，再決定要不要重新呼叫模型。
         """
-        return self._create(f"module:{module}", model, project_id, idempotency_key, fields)
+        key = node_key(run_id, node_id, round_no)
+        return self._create(f"module:{module}", model, project_id, key, fields)
+
+    def node_result(
+        self,
+        module: str,
+        model: type[T],
+        project_id: str,
+        *,
+        run_id: str,
+        node_id: str,
+        round_no: int = 1,
+    ) -> T | None:
+        """該節點是否已有結果（中斷後重跑時用，避免重複呼叫模型與重複寫入）。"""
+        key = node_key(run_id, node_id, round_no)
+        scope = creation_scope(project_id, f"module:{module}", model.object_kind, key)
+        found = self._repo.find_created(scope)
+        return found if isinstance(found, model) else None
+
+    def existing_by_key(
+        self, user_id: str, model: type[T], project_id: str, idempotency_key: str
+    ) -> T | None:
+        """這個建立層鍵是否已建立過物件（先查冪等、再查其他規則時用）。"""
+        scope = creation_scope(project_id, user_id, model.object_kind, idempotency_key)
+        found = self._repo.find_created(scope)
+        return found if isinstance(found, model) else None
 
     def _create(
         self,
         actor: str,
         model: type[T],
         project_id: str,
-        idempotency_key: str | None,
+        idempotency_key: str,
         fields: dict[str, Any],
     ) -> tuple[T, bool]:
+        self._reject_reserved(fields.keys())
         obj_id = self._new_id(model.object_kind)
         candidate = self._build(
             model, id=obj_id, version=1, project_id=project_id, created_by=actor,
             idempotency_key=idempotency_key, **fields,
         )
         self._check_refs(candidate)
-        if idempotency_key is None:
-            self._repo.append_version(candidate)
-            return candidate, False
         scope = creation_scope(project_id, actor, model.object_kind, idempotency_key)
         content = candidate.model_dump(
             mode="json", exclude=_GENERATED | set(model.idempotency_exclude)
@@ -96,14 +136,25 @@ class ObjectService:
         expected_prev_version: int,
         **changes: Any,
     ) -> Envelope:
-        """寫入層：預期前版不是最新就拒絕（StaleVersion）；每次儲存都產生新版本。"""
+        """寫入層：預期前版不是最新就拒絕（StaleVersion）；每次儲存都產生新版本。
+
+        changes 只能是內容欄位，不得含信封欄位（id、project_id、schema_version、review_flag…）
+        或系統產生的欄位；含了就丟 ValidationFailed。
+        模組自己推算的欄位（例如 TestPlan.completeness）由模組重新計算後再傳進來，
+        這裡不替它重算。
+        同一個儲存請求重送（前一次其實已成功）時，回傳既有的新版本，不丟 StaleVersion。
+        """
         self._access.require_member(user_id, project_id)
+        self._reject_reserved(changes.keys())
         latest = self._repo.get(project_id, obj_id)
         if latest is None:
             raise NotFound("找不到物件")
         if not latest.allow_new_version:
             raise InvalidState(f"{latest.object_kind} 寫入後固定，不可產生新版本")
         if latest.version != expected_prev_version:
+            resent = self._same_save_already_applied(user_id, latest, expected_prev_version, changes)
+            if resent is not None:
+                return resent
             raise StaleVersion(
                 f"預期前版 {expected_prev_version} 不是最新版（目前為 {latest.version}）"
             )
@@ -118,8 +169,38 @@ class ObjectService:
         )
         new = self._build(type(latest), **data)
         self._check_refs(new)
-        self._repo.append_version(new)
+        try:
+            self._repo.append_version(new)
+        except VersionConflict as exc:  # 同時有人存了同一版
+            raise StaleVersion(f"{obj_id} 已被同時更新，請重新讀取後再存") from exc
         return new
+
+    def _same_save_already_applied(
+        self, user_id: str, latest: Envelope, expected_prev_version: int, changes: dict[str, Any]
+    ) -> Envelope | None:
+        if latest.prev_version != expected_prev_version or latest.created_by != user_id:
+            return None
+        prev = self._repo.get(latest.project_id, latest.id, expected_prev_version)
+        if prev is None:
+            return None
+        data = prev.model_dump()
+        data.update(changes)
+        data.update({k: getattr(latest, k) for k in _GENERATED | _RESERVED if hasattr(latest, k)})
+        try:
+            candidate = type(latest).model_validate(data)
+        except ValidationError:
+            return None
+        skip = _GENERATED | _RESERVED | set(latest.idempotency_exclude)
+        same = candidate.model_dump(mode="json", exclude=skip) == latest.model_dump(
+            mode="json", exclude=skip
+        )
+        return latest if same else None
+
+    @staticmethod
+    def _reject_reserved(names: Any) -> None:
+        bad = sorted(set(names) & (_RESERVED | _GENERATED))
+        if bad:
+            raise ValidationFailed("不得填寫系統欄位：" + "、".join(bad), param=bad)
 
     # ---- 讀取 ----
     def get(
@@ -138,6 +219,25 @@ class ObjectService:
     def list_versions(self, user_id: str, project_id: str, obj_id: str) -> list[Envelope]:
         self._access.require_member(user_id, project_id)
         return self._repo.list_versions(project_id, obj_id)
+
+    def resolve_as(
+        self,
+        user_id: str,
+        project_id: str,
+        ref: Ref,
+        model: type[T],
+        predicate: Callable[[T], bool] | None = None,
+    ) -> T:
+        """依 Ref 取物件並確認型別（與可選條件）。
+
+        不存在、型別不符、不在本專案、predicate 為 False 一律丟 ReferenceNotFound（param 帶 ref）。
+        模組不要自己 isinstance／手寫 repo.get，統一用這個。
+        """
+        self._access.require_member(user_id, project_id)
+        obj = self._repo.get(project_id, ref.id, ref.version)
+        if not isinstance(obj, model) or (predicate is not None and not predicate(obj)):
+            raise ReferenceNotFound(f"引用不存在或不符：{ref.key()}", param=[ref.key()])
+        return obj
 
     def resolve(self, user_id: str, project_id: str, ref: Ref) -> Envelope:
         """沿 Ref 回查（血緣走查的一步）。"""

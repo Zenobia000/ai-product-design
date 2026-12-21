@@ -105,7 +105,7 @@ class RunService:
             return Run(
                 run_id=self._new_id("run"), project_id=project_id, task_type=task_type,
                 input_refs=list(input_refs), idempotency_key=key, status=RunStatus.RUNNING,
-                progress="已受理，排隊中", created_by=user_id, created_at=self._clock(),
+                progress="已受理，排隊中", created_at=self._clock(),
                 updated_at=self._clock(),
             )
 
@@ -185,9 +185,15 @@ class RunService:
                 progress="失敗", updated_at=self._clock(),
             )
         else:
-            run = transition(
-                run, RunStatus.DONE, result_refs=result_refs, progress="完成",
-                updated_at=self._clock(),
-            )
+            if result_refs:
+                run = transition(
+                    run, RunStatus.DONE, result_refs=result_refs, progress="完成",
+                    updated_at=self._clock(),
+                )
+            else:  # DONE 至少要有一筆結果（ADR-004 A.7）；沒有就是失敗，不能停在 RUNNING
+                run = transition(
+                    run, RunStatus.ERROR, error_reason="任務結束但沒有產出任何結果",
+                    progress="失敗", updated_at=self._clock(),
+                )
         self._repo.save_run(run)
         return run

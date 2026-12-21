@@ -52,7 +52,6 @@ class Run(BaseModel):
     # 人工把關恢復時由哪一筆決策放行（附錄 A.7 尚未列，待架構師確認；CORE-2 新增）
     resume_decision_ref: Ref | None = None
     result_refs: list[Ref] = Field(default_factory=list)
-    created_by: str
     created_at: datetime
     updated_at: datetime  # 最後更新時間（ADR-004 附錄 A.7：Run 是可更新的流程狀態）
 

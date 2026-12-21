@@ -5,6 +5,7 @@ CORE-2 只需要需求回查鏈（FR-CORE-04）所需的部分；匯出與編輯
 
 from __future__ import annotations
 
+from datetime import datetime
 from enum import StrEnum
 from typing import ClassVar
 
@@ -73,3 +74,28 @@ class Deliverable(Envelope):
         if len(ids) != len(set(ids)):
             raise ValueError("item_id 不得重複")
         return self
+
+
+class ExportFormat(StrEnum):
+    markdown = "markdown"
+    csv = "csv"
+
+
+class ExportOutcome(StrEnum):
+    success = "success"
+    denied = "denied"
+
+
+class ExportRecord(BaseModel):
+    """匯出紀錄（A.6）：非版本化，只新增。被拒的嘗試也要寫（FR-CORE-02、NFR-02 可查操作者與結果）。"""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    project_id: str
+    target_ref: Ref
+    format: ExportFormat
+    outcome: ExportOutcome
+    reason: str | None = None  # 拒絕原因，例：not_member
+    actor_id: str
+    at: datetime
+    idempotency_key: str = Field(min_length=1)

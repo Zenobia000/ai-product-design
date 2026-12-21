@@ -1,3 +1,5 @@
+import itertools
+
 import pytest
 
 from insightdock.core.contracts import DecisionType
@@ -10,10 +12,13 @@ from insightdock.core.errors import (
 
 from ..support import make_prototype
 
+_keys = itertools.count(1)
+
 
 def _approve(env, user, pid, target, key=None, outcome="approved"):
     return env.core.decisions.record_decision(
-        user, pid, DecisionType.approval, target, outcome, idempotency_key=key
+        user, pid, DecisionType.approval, target, outcome,
+        idempotency_key=key or f"auto-{next(_keys)}",
     )
 
 
@@ -87,9 +92,13 @@ def test_outcome_must_belong_to_the_decision_type(env, two_projects):
     pid = two_projects["甲"]
     pv = make_prototype(env, "alice", pid)
     with pytest.raises(ValidationFailed):
-        env.core.decisions.record_decision("bob", pid, DecisionType.approval, pv.ref, "adopt")
+        env.core.decisions.record_decision(
+            "bob", pid, DecisionType.approval, pv.ref, "adopt", idempotency_key="x1"
+        )
     with pytest.raises(ValidationFailed):  # direction 須有理由與證據
-        env.core.decisions.record_decision("bob", pid, DecisionType.direction, pv.ref, "proceed")
+        env.core.decisions.record_decision(
+            "bob", pid, DecisionType.direction, pv.ref, "proceed", idempotency_key="x2"
+        )
 
 
 def test_decision_target_must_exist_in_the_project(env, two_projects):

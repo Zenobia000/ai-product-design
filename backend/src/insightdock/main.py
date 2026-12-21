@@ -14,7 +14,6 @@ from fastapi import FastAPI
 from insightdock import settings
 from insightdock.core.api import build_router, install_error_handlers
 from insightdock.core.container import CoreServices, build_core
-from insightdock.core.contracts import ProjectMember
 from insightdock.core.model_gateway import RoutingTable
 from insightdock.demo import build_demo_router
 from insightdock.platform.memory.jobs import InMemoryJobQueue
@@ -45,18 +44,17 @@ def seed_demo(core: CoreServices) -> None:
     """兩個專案、三個帳號（見 configs/demo-accounts.yaml）。"""
     from insightdock.core.contracts import ProjectPath
 
-    accounts = settings.load_demo_accounts()
-    for acct in accounts:
+    owners: dict[str, str] = {}  # 專案名 → 建立者；其餘帳號由建立者邀請加入
+    ids: dict[str, str] = {}
+    for acct in settings.load_demo_accounts():
         for name in acct.get("projects", []):
-            existing = {p.name: p for p in core.projects.list_projects("seed-admin")}
-            if name not in existing:
-                core.projects.create_project("seed-admin", name, ProjectPath.zero_to_one)
-    by_name = {p.name: p for p in core.projects.list_projects("seed-admin")}
-    for acct in accounts:
-        for name in acct.get("projects", []):
-            core.repo.add_member(
-                ProjectMember(project_id=by_name[name].id, user_id=acct["user_id"])
-            )
+            if name not in ids:
+                project, _ = core.projects.create_project(
+                    acct["user_id"], name, ProjectPath.zero_to_one, f"seed:{name}"
+                )
+                ids[name], owners[name] = project.id, acct["user_id"]
+            elif acct["user_id"] != owners[name]:
+                core.projects.add_member(owners[name], ids[name], acct["user_id"])
 
 
 def create_app() -> FastAPI:

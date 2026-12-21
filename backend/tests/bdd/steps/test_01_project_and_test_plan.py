@@ -35,7 +35,8 @@ def _complete_plan(env, ctx):
 @when("研究員開始第一輪測試")
 def _start_round(env, ctx):
     ctx["round"], _ = env.core.rounds.create_round(
-        ctx["user"], ctx["pid"], 1, test_plan_ref=ctx["plan"].ref
+        ctx["user"], ctx["pid"], 1, test_plan_ref=ctx["plan"].ref,
+        idempotency_key="round-1",
     )
 
 

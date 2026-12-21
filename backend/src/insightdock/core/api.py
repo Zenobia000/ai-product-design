@@ -15,7 +15,15 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from .container import CoreServices
-from .contracts import OBJECT_KINDS, DecisionType, ProjectPath, Ref, Sensitivity, TaskType
+from .contracts import (
+    DecisionType,
+    ExportFormat,
+    ProjectPath,
+    PrototypeVersion,
+    Ref,
+    Sensitivity,
+    TaskType,
+)
 from .errors import AuthenticationFailed, DomainError, ValidationFailed
 
 
@@ -45,6 +53,11 @@ class RecordDecisionBody(BaseModel):
 
 class ResumeBody(BaseModel):
     decision_ref: Ref
+
+
+class ExportBody(BaseModel):
+    target_ref: Ref
+    format: ExportFormat
 
 
 class CreateRoundBody(BaseModel):
@@ -109,12 +122,12 @@ def build_router(core: CoreServices) -> APIRouter:
         user: str = Depends(current_user),
         idempotency_key: str | None = Header(default=None),
     ) -> JSONResponse:
-        model = OBJECT_KINDS.get(body.kind)
-        if model is None or body.kind in ("project", "decision", "round"):
-            # project／decision／round 各有專屬操作（檢查與冪等規則不同）
-            raise ValidationFailed(f"不支援的物件種類：{body.kind}", param=["kind"])
+        # 通用端點只收 CORE 自己擁有的種類。其他種類（test_plan、evidence、decision、round…）
+        # 各有模組規則（完整性、血緣、核可），不得從這裡繞過，一律走各自的專屬路由。
+        if body.kind != PrototypeVersion.object_kind:
+            raise ValidationFailed(f"通用端點不收這個種類：{body.kind}", param=["kind"])
         obj, reused = core.objects.create_v1(
-            user, model, project_id, idempotency_key, **body.fields
+            user, PrototypeVersion, project_id, idempotency_key, **body.fields
         )
         return JSONResponse(
             status_code=200 if reused else 201,
@@ -126,7 +139,12 @@ def build_router(core: CoreServices) -> APIRouter:
         project_id: str, obj_id: str, version: int | None = None,
         user: str = Depends(current_user),
     ) -> dict:
-        return core.objects.get(user, project_id, obj_id, version).model_dump(mode="json")
+        obj = core.objects.get(user, project_id, obj_id, version)
+        out = obj.model_dump(mode="json")
+        if isinstance(obj, PrototypeVersion):  # 核可狀態是推算值，不存進物件（ADR-004 T38）
+            state = core.decisions.approval_state(user, project_id, obj.ref)
+            out["approval_status"] = state.status.value
+        return out
 
     @router.post("/projects/{project_id}/runs")
     def create_run(
@@ -198,11 +216,21 @@ def build_router(core: CoreServices) -> APIRouter:
     def get_run(run_id: str, user: str = Depends(current_user)) -> dict:
         return core.runs.get_run(user, run_id).model_dump(mode="json")
 
-    @router.post("/projects/{project_id}/exports/evidence-index/check")
-    def check_export(project_id: str, user: str = Depends(current_user)) -> dict:
-        """匯出授權檢查（CORE 只判斷，不產生檔案；檔案屬 DLVR）。"""
-        core.access.require_export(user, project_id)
-        return {"allowed": True}
+    @router.post("/projects/{project_id}/exports")
+    def request_export(
+        project_id: str,
+        body: ExportBody,
+        user: str = Depends(current_user),
+        idempotency_key: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """匯出前檢查（CORE 只判斷並留紀錄，不產生檔案；檔案屬 DLVR）。非成員的嘗試也會留紀錄。"""
+        record, reused = core.exports.request_export(
+            user, project_id, body.target_ref, body.format, idempotency_key
+        )
+        return JSONResponse(
+            status_code=200 if reused else 201,
+            content={"export": record.model_dump(mode="json"), "reused": reused},
+        )
 
     return router
 
