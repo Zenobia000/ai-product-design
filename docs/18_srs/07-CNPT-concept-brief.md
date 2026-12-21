@@ -8,6 +8,8 @@
 >
 > **語域**：L2／L3 橋接。業務詞與工程詞並列；欄位名以 [ADR-004 附錄 A.12](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)（提議中）為準，A.12 未列的物件標「提議」。
 >
+> **T107 對齊（依 A.12 第 20 點）**：①「採納研究結論」是 `Decision`（`decision_type=research_adoption`，A.12 20.2），本檔的「建議先採納」前置改為引用該 Decision（仍是建議、不擋）；②AI 人設「已校準」＝`grounding_refs` 至少 1 筆通過可用證據函式（20.4），與 `PersonaSpotCheck` 無關——相似度報告只用 `PersonaSpotCheck` 彙整，不用來判斷校準；概念書提到 AI 人設時須標已校準／未校準；③`persona_generate` 0→1 與 1→100 共用、以 `purpose` 區分（20.3）；④retry-onprem 冪等鍵加 `route_override`、`retry_of`（20.6）。
+>
 > **T102b 對齊（依 T99c 定案，ADR-004 A.12 第 19.1～19.8、ADR-006 §6）**：佇列改為 `local_gpu`／`cloud` 兩條（依路由，不依 task_type）；任務種類 `concept_generate`（原 `concept_book`）；二次確認改引用 CORE 共用檢查（422 `confirmation_required`／409 `confirmation_mismatch`）；「改用地端重試」引用 CORE 通用端點 `POST /api/v1/runs/{run_id}/retry-onprem`；`human_review` 屬 `awaiting_kind=human_input`（不產生 Decision）；可用真人證據＝`human_observation`＋`survey_response`（19.1）。
 >
 > **範圍變更**：範圍擴大 D-005（F07，PRD v0.8 US-019）、D-006（雲端路由）與使用者第二輪決定（2026-12-21：LangGraph、Celery＋Redis、概念書草稿可由 AI 提議修改、雲端失敗改用地端重試）。本檔所有切片都是**新增**，沒有既有 SRS 可沿用。
@@ -21,7 +23,7 @@
 | 模組 | CNPT 產品概念書（Product Concept Brief）；程式位置待 T101 收斂（暫定 `modules/cnpt`） |
 | 里程碑／週次 | 本輪 demo；週次待排（Q-006） |
 | 負責人 | 功能：待 PM 指派（Q-006）／模型：AI科學家（T95 規格、評估） |
-| 關聯 | 上游 [CORE](./00-CORE-core-shared-capabilities.md)（Run、模型閘道、版本寫入）；0→1 資料來源（皆可略過）：[KICK](./01-KICK-zero-to-one-kickoff.md)（研究設定）、[PAIN](./07-PAIN-community-pain-points.md)（選定痛點）、[PERS](./07-PERS-persona-debate.md)（待驗證假設、相似度抽查）、[SURV](./07-SURV-gap-survey-results.md)（問卷統計、採納研究結論）、TRIA（真人證據）；下游：[DIRC](./03-DIRC-direction-approval-first-prototype.md)（方向決策，概念書只導向它）、[PROT](./07-PROT-auto-prototype.md)（概念書 MVP 功能清單是原型覆蓋對照的基準）、[GUIDE](./06-GUIDE-ai-guide-stage-rail.md)（階段軌；概念書草稿為可提議修改對象）。完整規格：[API 草案](../06_api/CNPT-api-draft.md)、[AI 規格 F07](../ai/scope-expansion-ai-specs.md)、[畫面規格 N6](../design/zero-to-one-expansion-screens-spec.md) |
+| 關聯 | 上游 [CORE](./00-CORE-core-shared-capabilities.md)（Run、模型閘道、版本寫入）；0→1 資料來源（皆可略過）：[KICK](./01-KICK-zero-to-one-kickoff.md)（研究設定）、[PAIN](./07-PAIN-community-pain-points.md)（選定痛點）、[PERS](./07-PERS-persona-debate.md)（待驗證假設、相似度抽查）、[SURV](./07-SURV-gap-survey-results.md)（問卷統計；採納研究結論＝`Decision`（`research_adoption`））、TRIA（真人證據）；下游：[DIRC](./03-DIRC-direction-approval-first-prototype.md)（方向決策，概念書只導向它）、[PROT](./07-PROT-auto-prototype.md)（概念書 MVP 功能清單是原型覆蓋對照的基準）、[GUIDE](./06-GUIDE-ai-guide-stage-rail.md)（階段軌；概念書草稿為可提議修改對象）。完整規格：[API 草案](../06_api/CNPT-api-draft.md)、[AI 規格 F07](../ai/scope-expansion-ai-specs.md)、[畫面規格 N6](../design/zero-to-one-expansion-screens-spec.md) |
 | 來源 | PRD v0.8 [§3.2 US-019](../02_project_brief_and_prd.md)、§3.3（F07）、§4.2；BDD [`19-product-concept-brief.feature`](../03_bdd/features/19-product-concept-brief.feature)；[ADR-002](../04_adr/ADR-002-langgraph-workflow-orchestration.md)、[ADR-003](../04_adr/ADR-003-model-routing-and-data-boundary.md)、[ADR-006](../04_adr/ADR-006-async-task-queue.md)、[ADR-015](../04_adr/ADR-015-synthetic-persona-and-debate-contract.md) |
 | **切片進度** | 0／6（CNPT-1：未開始） |
 
@@ -38,7 +40,7 @@ PM 要做方向決策時，手上有痛點、假設、問卷結果、競品資�
 | 維度 | 保證範圍 | 已知失效／未驗證 |
 | --- | --- | --- |
 | 資料來源 | 同一專案內的 KickoffSetup、選定痛點（`PainSelection`）、`Hypothesis`、問卷統計（程式算好的數字）、`Evidence`（已過濾撤回）、`PersonaSpotCheck` | 資料全缺時仍可產出，但每段以 `unverified` 為主（標示，不阻擋）；缺少哪些輸入列在「輸入摘要」 |
-| 前置條件 | 專案為 0→1；操作者為專案成員。**建議**先「採納研究結論」（SURV-7），但可略過（設計稿：每步可略過） | 設計稿 N6 的空狀態寫「尚未採納研究結論要先採納」，本檔改為建議而非阻擋，**待確認**（§6.2 #6） |
+| 前置條件 | 專案為 0→1；操作者為專案成員。**建議**先「採納研究結論」（SURV-8，`Decision` `decision_type=research_adoption`，已決 A.12 20.2），但可略過（設計稿：每步可略過） | 設計稿 N6 的空狀態寫「尚未採納研究結論要先採納」，本檔改為建議而非阻擋；使用者 2026-12-21（T107）確認「採納研究結論是建議但不擋」 |
 | 模型 | 7 段正文用 `claude-opus-5-5`（雲端，僅輸入分級皆為 `exportable` 時）；含 `sensitive`／`unknown` 輸入時只走地端；**預算待確認** | 地端 8B 寫 7 段概念書**未實測**；demo 機敏分支以錄製回放示範（T95） |
 | 規模 | 單案單一專案；一份概念書一次產出 7 段 | 長度與輸入物件數上限待實測（待確認） |
 | 數字與日期 | 概念書中的數字只能照抄輸入；MVP 指標的目標值一律「待確認」，除非人已訂 | 設計稿示例的 `{n}%` 都是假設，不入規格 |
@@ -59,7 +61,7 @@ PM 要做方向決策時，手上有痛點、假設、問卷結果、競品資�
 * **未驗證（`unverified`）**：該段內沒有證據支持的主張，每條一句；畫面以「未驗證」標示。
 * **AI 推測**：沒有任何 `cited_refs` 支撐的內容；由程式依引用是否為空標記（`ai_inferred`），不採模型自報（T95 §3）。
 * **可行性三向**：市場、技術、策略／商業（使用者決定 e），各標 `confident`（有把握）、`risky`（有風險）、`unknown`（還不知道）。
-* **相似度報告（`similarity_report`）**：由 `PersonaSpotCheck` 人工抽查結果彙整出的「像：x／n」，**計算結果，不存**。
+* **相似度報告（`similarity_report`）**：由 `PersonaSpotCheck` 人工抽查結果彙整出的「像：x／n」，**計算結果，不存**。它**不等於**人設「已校準」：已校準＝`SyntheticPersona.grounding_refs` 至少 1 筆通過可用證據函式（A.12 20.4，程式推算不存），`PersonaSpotCheck` 只用於本報告。概念書提到 AI 人設時須標「已校準」或「未校準（沒有真人資料）」。
 * **確認**：PM 看過後的人工動作，寫入確認人與時間；確認的版本才可當方向決策的依據連結。
 * **node 層冪等鍵**：`run_id`＋節點＋輪次（ADR-004 第 4 層）。
 
@@ -106,7 +108,7 @@ PM 要做方向決策時，手上有痛點、假設、問卷結果、競品資�
 
 ### 2.3 輸入／輸出
 
-* **輸入**：`input_refs`（KickoffSetup、PainSelection、Hypothesis、Survey 統計的版本、Evidence、PersonaSpotCheck 的 Ref）；產生時由伺服端依專案蒐集並過濾已撤回證據（ai-03），也可由請求指定。
+* **輸入**：`input_refs`（KickoffSetup、PainSelection、Hypothesis、Survey 統計的版本、Evidence、PersonaSpotCheck 的 Ref；若有，`Decision`（`research_adoption`）的 Ref——只當依據連結，不影響是否可產生）；產生時由伺服端依專案蒐集並過濾已撤回證據（ai-03），也可由請求指定。
 * **輸出**：`ConceptBook`（版本化）；`sensitivity` 為計算結果（取輸入最嚴，A.12 §10）；7 段各含 `body`（Markdown、`[ev:<ID>@<版本>]` 引用）、`unverified[]`、`cited_refs[]`、`ai_inferred`（計算）；`feasibility{market,tech,strategy}`。
 
 ### 2.4 長流程：`concept_graph`（LangGraph）
@@ -271,7 +273,7 @@ flowchart TD
 | 3 | CORE 沒有任務心跳欄位與失敗主動通知能力（D2-1、D2-2）；「卡住判斷」由固定 300 秒改為心跳的容忍時間、通知通道皆待確認 | 阻擋（CORE 變更） | CNPT-5 | 架構師、技術負責人 |
 | 4 | 「整份不合格不顯示半成品」（T95 F07）與設計稿 N6「某段不合格時標出並移除該段」衝突；本檔採 T95，進度畫面可顯示已完成段為「產生中」暫存；暫存存在哪（run 範圍的節點產物，非版本化物件）A.12 未定 | 待決 | CNPT-1、5 | 架構師、UIUX |
 | 5 | 二次確認已定為 CORE 共用檢查（A.12 19.6）；仍缺 BDD 情境（Q-007） | 已決（機制）；BDD 待 T100b | CNPT-4 | T100b |
-| 6 | 前置條件：設計稿 N6 寫「先採納研究結論」，本檔改為建議；是否阻擋 | 待決 | CNPT-1 | PM |
+| 6 | 前置條件：設計稿 N6 寫「先採納研究結論」，本檔改為建議不擋 | 已決（使用者 2026-12-21 T107） | CNPT-1 | — |
 | 7 | `ConceptBook` 名稱與欄位以 A.12 第 13 點為準（`concept_generate` 是任務種類，不是物件名，19.4）；本檔的 `feasibility`、`similarity_report`（計算）、`confirmed_by`／`confirmed_at`（`computed`）若與第 13 點有差異，T101 收斂時對齊；`origin` 在人編輯後的語意仍待決 | 待決（T101） | CNPT-1 | 架構師 |
 | 8 | 概念書匯出格式（本輪未立 FR） | 待決 | — | PM |
 | 9 | 自動重產上限、輸入物件數與長度上限、逾時秒數、預算（opus）、地端 8B 能否產 7 段 | 待確認（T95 未實測） | CNPT-1、5 | AI科學家、PM |

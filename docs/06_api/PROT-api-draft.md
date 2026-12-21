@@ -9,8 +9,9 @@
 > * 隔離與存放：[ADR-012](../04_adr/ADR-012-generated-prototype-storage-and-isolation.md)、[ADR-007](../04_adr/ADR-007-prototype-sandbox-and-ai-operation.md)；外部連結：[ADR-014](../04_adr/ADR-014-external-participants-and-tokenized-links.md)。
 > * 共通能力：[CORE 對外介面草案](./CORE-interface-draft.md)。權限（§2.1）、冪等（§3.0）、`create_run`（§3.1）、`resume_run`（§3.7）、`choose_fallback`（§3.8）、原型版本（§3.13）、錯誤（§4）引用它，本檔不重寫。
 > * 需求：[07-PROT SRS](../18_srs/07-PROT-auto-prototype.md)、[feature 20](../03_bdd/features/20-auto-prototype.feature)、[畫面規格 N7、N8](../design/zero-to-one-expansion-screens-spec.md)、[AI 規格 F08](../ai/scope-expansion-ai-specs.md)。格式比照 [KICK-api-draft](./KICK-api-draft.md)。
-> * 相鄰：[DIRC-api-draft](./DIRC-api-draft.md)（方向決策）、[HNDF-api-draft](./HNDF-api-draft.md)（開 1→100 新專案）、[CNPT-api-draft](./CNPT-api-draft.md)（概念書）。
+> * 相鄰：[HNDF-api-draft](./HNDF-api-draft.md)（開 1→100 新專案）、[CNPT-api-draft](./CNPT-api-draft.md)（概念書）。
 >
+> **T107 對齊（依 A.12 第 20 點）**：`PrototypeVersion.proposal`、`prototype_not_confirmed`（422）已決；`retry-onprem` 冪等鍵加 `route_override`、`retry_of`；人工原型無畫面／可點處時 AI 內測回 `prototype_not_testable`（20.5，1→100 內測側）。
 > **T102b 對齊（依 T99c 定案，ADR-004 A.12 第 19.1～19.8）**：選定＝人發起的 `generate_prototype` Run、確認登錄由人寫新版本且 `confirmed_*` 走 `computed`（19.5）；二次確認引用 CORE 共用檢查（19.6）；改用地端重試引用 CORE `POST /api/v1/runs/{run_id}/retry-onprem`，請求不再帶 `route_override`（19.7）；「再改」屬 `awaiting_kind=human_input`（19.7）；TaskType 照 19.8；佇列依路由（`local_gpu`／`cloud`，ADR-006 §6.1）。
 >
 > **狀態**：只有草案，無程式。路徑與狀態碼是 PROT 的提議。
@@ -22,13 +23,13 @@
 | # | 規則 | 狀態 |
 | --- | --- | --- |
 | P1 | 專案隔離：非成員一律 404 `not_found`（與不存在相同）；demo 不分角色；**外部連結端點**與一般端點分開授權（只認權杖雜湊，不產生使用者） | 已決（CORE；ADR-014 §4） |
-| P2 | 前提：方向決策為推進。讀 DIRC 的最新一筆 direction 決策，`outcome=proceed` 才放行；否則 409 `direction_not_approved`（沿用 HNDF 同名碼） | 已決（設計稿 N7）；碼名待 T101 |
+| P2 | 前提：專案有概念書（任一版本）即可；**不要求方向決策為推進**（使用者 2026-12-21 T107）。沒有概念書 409 `concept_book_missing`（提議） | 已決（使用者）；碼名待 T101 |
 | P3 | 兩個 run、兩個 `TaskType`：`prototype_proposals`、`generate_prototype`（皆見 A.12 19.8）；佇列依路由（機敏或未知→`local_gpu`，可外送→`cloud`，ADR-006 §6.1）。任務層鍵＝`project_id`＋`task_type`＋排序後 `input_refs`；節點層鍵＝`run_id`＋節點＋輪次 | 已決（A.12、19.8） |
 | P4 | **選定提案流程（A.12 19.5 已定案）**：人按「選定」（二次確認）＝**人發起** `generate_prototype` run（`Run.created_by`＝人，`input_refs` 含被選 candidate 與概念書）；產出的 interactive `PrototypeVersion`：`created_by=module:prot`、`based_on_ref`＝被選 candidate、`source_refs`＝[被選 candidate、概念書]、`bundle_ref` 此時才有（系統欄位）；人 `confirm`（二次確認）＝由人寫新版本，`confirmed_by`、`confirmed_at` 由 API 依操作者填入（`computed`，請求不得自帶）；原型階段完成＝存在 `confirmed_at` 非空的 interactive 版本。「被選」＝同一 `candidate_group` 中被 `based_on_ref` 引用者（推算，不存）；選定者讀 `Run.created_by` | 已決（A.12 19.5） |
 | P5 | `PrototypeVersion` 不可變；改動寫 `version+1`；`bundle_ref`、`url`、`coverage`、`confirmed_by`、`confirmed_at` 是**系統欄位**（`computed=`），請求多給回 422 | 已決（A.12 §2、19.5） |
-| P6 | `confirmed_*`：設計師確認登錄的版本才可被 PLAN 測試計畫選用（AI 草稿版本）；`module:*` 不能確認；PLAN 的限制本身待 PLAN／T101（§6 #7） | 已決（機制）；PLAN 限制提議 |
+| P6 | `confirmed_*`：設計師確認登錄的版本才可被 PLAN 測試計畫選用（AI 草稿版本）；`module:*` 不能確認；建立測試計畫與送去測試時，`origin=ai_draft` 的版本須已登錄（`confirmed_at` 非空），否則 422 `prototype_not_confirmed`；人工提供原型不受此限（A.12 20.6） | 已決（A.12 19.5、20.6） |
 | P7 | 二次確認（Q-007）：**引用 CORE 共用檢查**（A.12 19.6）。選定、確認、送去測試的端點請求必帶 `confirmation:{acknowledged:true, shown_evidence_refs:[Ref], unverified_count:int}`；缺或 `acknowledged`≠true → 422 `confirmation_required`；與伺服端依目前資料重算（含覆蓋 `missing` 數）不符 → 409 `confirmation_mismatch`。本模組只提供「依據與未驗證數」規則函式（GET 回 `confirm_summary`）；`confirmation` 不存成獨立欄位 | 已決（A.12 19.6） |
-| P8 | 路由：`sensitivity` 取輸入最嚴；`exportable` 才可走雲端；失敗不自動改走；人按「改用地端重試」＝呼叫 CORE 通用 `POST /api/v1/runs/{run_id}/retry-onprem`（A.12 19.7；僅 `error_code=cloud_model_unavailable` 的 ERROR run，否則 409 `invalid_state`），建立新 run（`route_override=onprem`、`created_by`＝操作者、進 `local_gpu`）；本模組不另設重試路徑，各請求也不收 `route_override` | 已決（使用者 d、A.12 19.7） |
+| P8 | 路由：`sensitivity` 取輸入最嚴；`exportable` 才可走雲端；失敗不自動改走；人按「改用地端重試」＝呼叫 CORE 通用 `POST /api/v1/runs/{run_id}/retry-onprem`（A.12 19.7；僅 `error_code=cloud_model_unavailable` 的 ERROR run，否則 409 `invalid_state`），建立新 run（`route_override=onprem`、`created_by`＝操作者、進 `local_gpu`）；本模組不另設重試路徑，各請求也不收 `route_override`；任務層冪等鍵＝hash(project_id, task_type, sorted input_refs, route_override, retry_of)，`retry_of`＝被重試的原 run（Run 新欄位）：連按同一個重試回傳同一個新 run，對失敗的重試 run 再按可再開一個（A.12 20.6） | 已決（使用者 d、A.12 19.7） |
 | P9 | 靜態檢查 H1～H4 不過＝run 失敗 `model_output_invalid`，**不寫入可服務路徑**；H5 只出報告 | 已決（ADR-012 §3.3） |
 | P10 | 原型一律由獨立來源服務、`iframe sandbox="allow-scripts"`（不給 `allow-same-origin`）；產生的程式碼不在平台後端執行 | 已決（ADR-012） |
 | P11 | 原型畫面文字一律是示範資料；真人證據原文不得進入產生請求的輸入（輸入只含概念書功能清單、提案、設計 token） | 已決（T95 F08） |
@@ -47,7 +48,7 @@
 | `origin` | enum{`human`,`ai_draft`} | 本模組一律 `ai_draft` | 一般 |
 | `stage` | enum{`visual_candidate`,`interactive`} | — | 一般 |
 | `candidate_group` | id | 視覺提案同組共用 | 一般 |
-| `proposal` | `{name, layout, palette[], components[], tradeoff}` | 條件：`visual_candidate`（A.12 未列欄位，**提議**；縮圖參照 §6 #4） | 一般 |
+| `proposal` | `{name, layout, palette[], components[], tradeoff}` | 條件：`visual_candidate`（A.12 20.6 已定；縮圖參照 §6 #4） | 一般 |
 | `bundle_ref` | `{path, sha256}` | 靜態檔組位置與雜湊 | **系統欄位** |
 | `url` | text | 系統依 `bundle_ref` 組出的**原型來源網址**（獨立來源） | **系統欄位** |
 | `screens`、`hotspots` | list<{screen_id,name}>、list<{hotspot_id,screen_id,goes_to}> | 對應 HTML `data-screen`、`data-hotspot` | 一般 |
@@ -62,7 +63,7 @@
 * `selected`（視覺提案）：同組中有 interactive 版本以它為 `based_on_ref` 即為真。
 * `confirm_summary`：`{shown_evidence_refs, unverified_count}`（規則算；`coverage` 中 `missing` 計入）。
 * `coverage_summary`：`{total, clickable, screens_only, missing}`。
-* `next`：`{route, label}`（導向 DIRC 或 HNDF H1）。
+* `next`：`{route, label}`（導向概念書頁或 HNDF H1）。
 
 ---
 
@@ -76,7 +77,7 @@
 
 回應：`{run_id, task_type:"prototype_proposals", status, progress, route, reused}`。
 
-錯誤：404 `not_found`；409 `direction_not_approved`（P2）；409 `invalid_state`（專案不是 0→1）；422 `validation_failed`（無概念書且無 `feature_list`）。`PARTIAL`（只出 2 個）由 `GET /runs/{id}` 回報。冪等：任務層。
+錯誤：404 `not_found`；409 `concept_book_missing`（P2）；409 `invalid_state`（專案不是 0→1）；422 `validation_failed`（無概念書且無 `feature_list`）。`PARTIAL`（只出 2 個）由 `GET /runs/{id}` 回報。冪等：任務層。
 
 ### 3.2 讀視覺提案
 
@@ -90,11 +91,11 @@
 
 規則：操作者必須是人（`module:*` → 403）；`candidate_ref` 須屬該 `candidate_group` 且為本專案，否則 422 `reference_not_found`；建立 `generate_prototype` run，`input_refs`＝[選定提案、概念書最新版]。**同一提案重複選定回傳原 run**（任務層鍵）。回應：`{run_id, task_type:"generate_prototype", status, progress, selected_by, selected_at, reused}`（`selected_*` 讀 `Run`）。
 
-錯誤：409 `direction_not_approved`；422 `confirmation_required`；409 `confirmation_mismatch`；404。
+錯誤：409 `concept_book_missing`；422 `confirmation_required`；409 `confirmation_mismatch`；404。
 
 ### 3.4 查 run 與進度
 
-沿用 CORE：`GET /api/v1/runs/{run_id}`（`progress`＝「原型產生中…」、`error_code`、`available_actions`）；失敗重試／改走人工用 `POST /api/v1/runs/{run_id}/fallback`。**改用地端重試**＝CORE `POST /api/v1/runs/{run_id}/retry-onprem`（新 run，記觸發者，進 `local_gpu`）。
+沿用 CORE：`GET /api/v1/runs/{run_id}`（`progress`＝「原型產生中…」、`error_code`、`available_actions`）；失敗重試／改走人工用 `POST /api/v1/runs/{run_id}/fallback`。**改用地端重試**＝CORE `POST /api/v1/runs/{run_id}/retry-onprem`（新 run，記觸發者，進 `local_gpu`；冪等鍵含 `route_override`、`retry_of`，A.12 20.6）。
 
 ### 3.5 讀原型版本
 
@@ -119,7 +120,7 @@
 
 錯誤：409 `stale_version`；422 `confirmation_required`；409 `confirmation_mismatch`；409 `invalid_state`（`stage` 不是 `interactive`）；404。
 
-PLAN 影響（提議）：建立測試計畫時，`origin=ai_draft` 的版本須有 `confirmed_at`，否則 422 `prototype_not_confirmed`（碼名待 PLAN／T101）。
+PLAN 影響（提議）：建立測試計畫時，`origin=ai_draft` 的版本須有 `confirmed_at`，否則 422 `prototype_not_confirmed`（A.12 20.6 已定；PLAN 端實作待 PLAN 切片）。
 
 ### 3.8 送去測試（人工把關）
 
@@ -152,7 +153,7 @@ PLAN 影響（提議）：建立測試計畫時，`origin=ai_draft` 的版本須
 
 | FR | 端點／規則 |
 | --- | --- |
-| FR-PROT-01 | P2、§3.1 409 `direction_not_approved` |
+| FR-PROT-01 | P2、§3.1 409 `concept_book_missing` |
 | FR-PROT-02 | §3.1、§3.2 |
 | FR-PROT-03、04 | §3.3、P4 |
 | FR-PROT-05、06、07、08 | §3.5、§2.1（`screens`、`hotspots`、`demo_data_marked`、`coverage`、`origin`） |
@@ -177,14 +178,14 @@ PLAN 影響（提議）：建立測試計畫時，`origin=ai_draft` 的版本須
 
 | # | 項目 | 狀態 |
 | --- | --- | --- |
-| 1 | `PrototypeVersion.proposal`（視覺提案內容欄位）為**提議，A.12 未列；待 T101**。`prototype_proposals`、`generate_prototype` 已在 A.12 19.8；`confirmed_by`／`confirmed_at` 已在 19.5 | 待決（`proposal` 欄位） |
+| 1 | `PrototypeVersion.proposal`（視覺提案內容欄位）已入 A.12 20.6（欄位 `{name, layout, palette[], components[], tradeoff}`，`stage=visual_candidate` 時必填）。`prototype_proposals`、`generate_prototype` 已在 A.12 19.8；`confirmed_by`／`confirmed_at` 已在 19.5 | 已決（A.12 20.6） |
 | 2 | 選定與確認登錄流程已由 A.12 19.5 定案（P4）；無剩餘差異 | 已決（A.12 19.5） |
 | 3 | `confirmation_required`、`confirmation_mismatch` 需寫入 CORE §4.2（程式期列入 T101 清單；A.12 19.6 已定共用檢查） | 已決（機制）；錯誤表待 T101 |
 | 4 | 視覺提案縮圖的產生方式（T95 提案輸出只有 JSON；設計稿要 3 張縮圖與指標表） | 待決（AI科學家、UIUX） |
 | 5 | CSP 對單檔內嵌腳本需要 `'unsafe-inline'`，是否改 nonce；正式版網域（Q-011）；原型可否載入外部資源（demo 不可） | 待確認 |
 | 6 | HNDF 帶入項能否指定特定 `PrototypeVersion`（目前帶入原型連結）；`HandoffOut` 加 `prototype_version_ref` | 待決（HNDF／T101） |
-| 7 | PLAN 只能選已登錄 AI 草稿版本（`prototype_not_confirmed`）的改動 | 待決（PLAN） |
-| 8 | feature 20 Background 與「方向須為推進」不一致；BDD 缺口（檢查、沙箱、受測連結、續跑） | 待決（T100） |
+| 7 | PLAN 只能選已登錄 AI 草稿版本（`prototype_not_confirmed`，422）：已由 A.12 20.6 定案；PLAN 端程式與 SRS 於 PLAN 切片實作時對齊 | 已決（A.12 20.6） |
+| 8 | feature 20 Background 要「確認過的概念書」，本檔採「有概念書」；BDD 缺口（檢查、沙箱、受測連結、續跑） | 待決（T100） |
 | 9 | 心跳、通知、逾時秒數、預算（opus）、自動重產上限、畫面數與檔案大小上限 | 待確認 |
 | 10 | 受測連結到期天數（假設 7 天）、外部人身分與資料保存（Q-010 同型） | 待確認 |
 | 11 | 決策紀錄物件（US-027，T103 定義）：選定、確認、送去測試是否另寫一筆決策紀錄；本檔只寫 `Run`／版本欄位 | 待決（與 T103 對名） |

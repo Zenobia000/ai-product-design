@@ -7,6 +7,8 @@
 > **語域**：L2/L3 橋接。業務詞與工程詞並列；工程名詞（Evidence、ResearchQuestion 等）旁註對應業務詞。
 >
 > **規劃假設（Q-006 待確認）**：本檔的 Sprint 1、W2–W3、M1 全部是**排序用的規劃假設**。PRD 沒有週次與發布日期（Q-006），§4.1 把 0→1 與 1→100 兩條路徑都列入首版，M1／M2 只是內部批次，不是 PRD 的分期。週次不得當成承諾。
+>
+> **T107 對齊（依 A.12 第 20 點）**：新增 FR-KICK-10、11 與 KICK-5（`drafting` 專案、`ai_inferred_fields`）；`GET /projects`（含 KICK 專案列表）預設排除 `drafting`，`?include=drafting` 只回本人建立的草稿（20.6，已決）；AI 可預擬判定條件但須標「AI 推測」、確認閘不變（使用者 T107）。
 
 ---
 
@@ -19,7 +21,7 @@
 | 負責人 | 功能：UX 研究員、PM（角色；具名負責人待確認，Q-006）／模型：不適用（本模組無 AI 行為，見 §4） |
 | 關聯 | 上游 [CORE 共用能力](./00-CORE-core-shared-capabilities.md)；下游 [DIRC 方向核可與首個方案驗證](./03-DIRC-direction-approval-first-prototype.md)；共用 CORE（專案隔離、證據血緣、版本；NFR-01~03）；同 Sprint 並行 [PLAN 專案與測試計畫](./01-PLAN-project-and-test-plan.md)（1→100 入口，與本模組無依賴）；完整規格：端點草案 [06_api/KICK-api-draft](../06_api/KICK-api-draft.md)（草稿，見 §6.2 #4）、共用介面 [06_api/CORE-interface-draft](../06_api/CORE-interface-draft.md) |
 | 來源 | PRD [§3.2 US-008](../02_project_brief_and_prd.md)、PRD §4.1／§4.2／§4.4／§5（Q-001、Q-006）、BDD `08-zero-to-one-kickoff.feature`、[ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)（Proposed）、[ADR-005](../04_adr/ADR-005-database-and-storage.md)（Proposed）、架構 [§3.3、§3.5、§4.1、§4.4](../05_architecture_and_design_document.md) |
-| **切片進度** | 0／3（首版範圍 KICK-1～3；目前切片 KICK-1：未開始；KICK-4 為延後項，不計入） |
+| **切片進度** | 0／4（首版範圍 KICK-1～3 與 T107 新增的 KICK-5；目前切片 KICK-1：未開始；KICK-4 為延後項，不計入） |
 
 ---
 
@@ -46,7 +48,7 @@
 * 證據的同意範圍、審核人與支持／反駁判定：屬 TRIA（US-003）；本模組只保證來源可回查。
 * 市場蒐集、痛點分群、Persona、競品自動研究等完整 0→1 Agent Graph（M01–M03、34 節點）：後續版本（PRD §4.4；架構 §3.5）。
 * 外部平台自動串接市場資料：後續版本，首版手動匯入（PRD §4.4）。
-* AI 自動補資料或自動生成假設：PRD 未列於 US-008 允收條件，首版不做。
+* AI 自動補資料或自動生成假設：**本模組不做**；對話式建立與反問補齊由 [INTK](./07-INTK-conversational-intake.md) 提供（US-013、US-014），INTK 寫入本模組時只經 `register_setup` 與編輯端點，本模組自己仍無 AI 行為。
 * 以 AI 或合成使用者取代真人驗證：PRD §4.4 明列不做。
 
 ### 1.4 名詞
@@ -70,6 +72,7 @@
 | **KICK-2** | 加入具來源的市場、競品與真人資料，來源可回查 | FR-KICK-06、07 | W3（假設） | 研究員加入三類資料各一筆並註明來源；從資料項可查到來源，交由 DIRC 回查時取得同一來源 | `08-zero-to-one-kickoff.feature`／加入具來源的資料 | 未開始 |
 | **KICK-3** | 邊界與失敗處理：材料不足存草稿，缺口被標記 | FR-KICK-08、09 | W3（假設） | 只填客群與問題即可儲存；專案以草稿保存，其餘項目逐項顯示「資料缺口」；補齊後缺口標記消失 | `08-zero-to-one-kickoff.feature`／材料不足時存草稿並標示缺口 | 未開始 |
 | **KICK-4** | 延後增量：外部平台自動串接匯入、市場蒐集與痛點分群（M01、M02）、完整 0→1 Agent Graph | 不立 FR（外部串接屬 PRD §4.4 範圍外；Agent Graph 屬架構 §3.5 後續層，皆後續版本） | 後續版本（M 分段待定） | 不適用（延後）；重啟時另立 FR 與 BDD | 無（現有 `.feature` 未涵蓋） | 延後 |
+| **KICK-5**（T107 新增） | 與 INTK 銜接：專案可處於 `drafting` 狀態（對話式建立的草稿專案）並轉入 0→1 正式流程；KickoffSetup 帶系統欄位 `ai_inferred_fields`，讓「AI 推測」標示在轉入後不消失。**依賴**：KICK-1、INTK-1；**佇列**：無（同步 API） | FR-KICK-10、11 | 與 INTK-1 同期（假設） | 用種子對話建立 drafting 專案後，INTK 呼叫 `register_setup`：專案 `status` 由 `drafting` 依 K7 轉為 `draft`／`awaiting_confirmation`／`ready`，KickoffSetup 的 `ai_inferred_fields` 列出 AI 推測的欄位；成員改寫該欄後標記消失；非建立者看不到 drafting 專案 | 缺口（feature 08 無對應；feature 13、14 涵蓋 INTK 側）（§6.2 #10） | 未開始 |
 
 ---
 
@@ -99,6 +102,7 @@
 | `[AWAITING_CONFIRMATION]` | 七項研究設定皆已登錄且無資料缺口，但判定條件尚未經研究員確認（FR-KICK-05） | 「待確認判定條件」，提示研究員確認；不可交 DIRC |
 | `[READY]` | 七項研究設定皆已登錄、判定條件已經研究員確認（FR-KICK-05），且沒有任何資料缺口標記（齊備判準待確認，Q-001） | 「研究設定齊備」，可交 DIRC 進入方向核可 |
 | `[PARTIAL]` | 儲存成功（流程跑完），但仍有資料缺口（目標未全達）；BDD「以草稿保存」對應此狀態 | 草稿標示，並逐項列出缺的資料與原因 |
+| `[DRAFTING]`（T107） | 專案由 INTK 對話式建立、草稿尚未被建立者確認（A.12 第 19.3 點：`Project.status=drafting`）；尚無或只有部分研究設定 | 只有建立者看得到；本模組的 `READY`／`PARTIAL`／`AWAITING_CONFIRMATION` 判定在確認並轉入後才適用 |
 | `[ERROR]` | 儲存失敗（例如服務中斷、驗證不通過） | 說明原因與重試；使用者已輸入內容不得被靜默丟失（具體保留機制待確認） |
 
 ### 2.3 輸入／輸出
@@ -155,11 +159,13 @@
 | **FR-KICK-02** | 可登錄客群與問題 | 儲存後重開專案，客群欄與問題欄內容與輸入一致；兩欄各為可獨立儲存的欄位 | 同上（When 含客群、問題） | KICK-1 | 未開始 |
 | **FR-KICK-03** | 可登錄現有替代方案 | 儲存後重開專案，替代方案內容可查回；未填時被標為資料缺口（見 FR-KICK-09） | 同上（When 含現有替代方案） | KICK-1 | 未開始 |
 | **FR-KICK-04** | 可分開登錄需求假設與商業假設 | 兩類假設各自為獨立欄位／物件；儲存後可各自查回，不合併為單一欄位 | 同上（When 含需求與商業假設） | KICK-1 | 未開始 |
-| **FR-KICK-05** | 可登錄研究方法與判定條件；判定條件由研究員撰寫並確認（人工把關點） | 儲存後兩項可查回；系統不自動產生判定條件；判定條件欄位未經研究員確認前，專案不得標為 `READY`（使用者 2026-12-21 確認成立，§6.2 #6） | 同上（When 含研究方法與判定條件）；「未確認不得 READY」無對應 Scenario（§6.2 #6、#7） | KICK-1 | 未開始 |
+| **FR-KICK-05** | 可登錄研究方法與判定條件；判定條件由研究員撰寫並確認（人工把關點） | 儲存後兩項可查回；判定條件可由 INTK 的 AI **預擬**，必須標「AI 推測」（`ai_inferred_fields` 含 `decision_criteria`），系統本身不確認；判定條件欄位未經研究員確認前，專案不得標為 `READY`、研究不能開始（使用者 2026-12-21 確認成立，§6.2 #6；AI 可預擬為使用者 2026-12-21 T107 決定） | 同上（When 含研究方法與判定條件）；「未確認不得 READY」無對應 Scenario（§6.2 #6、#7） | KICK-1 | 未開始 |
 | **FR-KICK-06** | 可加入市場、競品、真人三類資料並註明來源 | 三類各可新增至少一筆；每筆資料項帶非空來源欄位；缺來源時的行為依 §6.2 #2 決議 | 08 feature／加入具來源的資料（When） | KICK-2 | 未開始 |
 | **FR-KICK-07** | 資料的來源可被後續判定回查 | 從任一資料項可查到其來源；DIRC 讀取同一資料項時取得相同來源（不重新輸入）；（待確認，依 ADR-004 Proposed 的「修改產生新版本」）來源在資料項新版本中保留 | 08 feature／加入具來源的資料（Then「資料可被後續判定回查來源」） | KICK-2 | 未開始 |
 | **FR-KICK-08** | 材料不足時可存草稿 | 只填客群與問題即可儲存成功；專案狀態為 `PARTIAL`（草稿），不因缺項被擋下 | 08 feature／材料不足時存草稿並標示缺口（Then「專案以草稿保存」） | KICK-3 | 未開始 |
 | **FR-KICK-09** | 缺少的資料被標記為「資料缺口」 | 儲存後，每個未填的設定項目或資料類別各有一個「資料缺口」標記；補齊該項並儲存後該標記消失；仍有任一缺口時狀態不得為 `READY` | 08 feature／材料不足時存草稿並標示缺口（And「缺少的資料被標記為資料缺口」） | KICK-3 | 未開始 |
+| **FR-KICK-11**（T107） | KickoffSetup 帶系統欄位 `ai_inferred_fields`（list<text>，由 INTK 依草稿欄位來源計算，只經 `computed=` 寫入），轉入 KICK 後「AI 推測」標示不消失 | 請求自帶該欄回 422；INTK 寫入後可查回；成員改寫該欄後下一版不再列出；判定條件為 AI 預擬時列入，且 `criteria_confirmed_*` 仍只能由成員寫入 | 缺口（§6.2 #10） | KICK-5 | 未開始 |
+| **FR-KICK-10**（T107） | 專案可處於 `drafting`：INTK 建立的草稿專案確認前不屬於 `draft`／`awaiting_confirmation`／`ready` 任何一種，確認轉入後依 K7 重新計算 | `drafting` 專案只有建立者可讀（他人 404）；確認轉入後 `Project.status` 由 `drafting` 轉為 K7 算出的值；放棄的草稿專案軟刪、專案清單不列 | 缺口（§6.2 #10；feature 13「成員確認草稿後才建立專案」於 INTK 側） | KICK-5 | 未開始 |
 
 ---
 
@@ -209,6 +215,7 @@
 | 7 | 現有 BDD 對 FR-KICK-02、03、04、05 皆共用同一 Scenario（登錄構想與研究設定）；FR 粒度細於 Scenario 粒度，是否拆 Scenario 待確認 | 待決 | KICK-1 | SA／G2 前 |
 | 8 | 真人資料的媒體與逐字稿格式、時間戳來源（Q-003）、證據保存／撤回政策（Q-005）、地端環境（Q-004）影響來源欄位與資料分級路徑 → 決定：首版只匯入文字逐字稿，時間標記有則帶入（B6）；保存期限與撤回政策 demo 不實作，只保留「撤回標記待複核」（B5）；demo 以開發者本機小模型（如 Ollama）視為地端（B1） | demo 已決；真案待確認（archive B1、B5、B6） | KICK-2 | 技術與資料負責人／KICK-2 開工前 |
 | 9 | 附錄自檢「評估時沒有拿另一個模型輸出當真值」：本模組無模型評估，不適用，故未勾選 | 記錄 | — | — |
+| 10 | **T107 同步 INTK／A.12 第 19 點**：①`Project.status` 新增 `drafting`（A.12 19.3）；②KickoffSetup 新增系統欄位 `ai_inferred_fields`（19.4）；③AI 可預擬判定條件（使用者 2026-12-21），K6「系統不產生判定條件」改成「系統不確認；AI 預擬須標 AI 推測」。以上無對應 BDD Scenario，交 T100。`GET /projects`（含 KICK 專案列表）預設排除 `drafting`、`?include=drafting` 只回本人建立的草稿，已決（A.12 20.6） | 待決（BDD 缺口）；規則已決 | KICK-5 | T100、架構師 T101 |
 
 ---
 

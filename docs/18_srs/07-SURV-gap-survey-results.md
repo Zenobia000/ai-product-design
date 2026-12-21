@@ -4,6 +4,8 @@
 >
 > **模組邊界：提議**（T102；代碼與邊界由架構師 T101 收斂，收斂後本檔改名或合併）。
 >
+> **T107 對齊（依 A.12 第 20 點，T101 第一段）**：①`ResearchAdoption` 併入 `Decision`（`decision_type=research_adoption`、`outcome=adopted`），SURV-8 與 FR-SURV-24 改為建立 Decision，刪除「ResearchAdoption 物件」，不再寫 `record_human_action` 佔位；②問卷連結用 core 的 `AccessLink`（`core/links`，20.3），本模組只呼叫 core 的建立、撤銷、驗證；③「排進訪談大綱」引用 `InterviewGuide`（INTV 模組，0→1 與 1→100 共用，見 A.12 第 20.1 點）；④`Decision.options_considered` 由本模組經 `computed` 帶入選項快照（20.2）；⑤`Evidence.author_type`／`import_batch_id` 已決（20.6，PAIN 使用，本檔商店評價匯入沿用）；⑥retry-onprem 冪等鍵加 `route_override`、`retry_of`（20.6）。
+>
 > **T102b 對齊（依 T99c 定案，A.12 第 19 點、ADR-006 §6）**：佇列改為依路由的 `cloud`／`local_gpu`；`survey_draft_graph` 人審點標為 `awaiting_kind=human_input`（`resume_payload`，不產生 Decision）；二次確認、「改用地端重試」改引用 CORE 共用檢查與通用端點；`GapAnalysis`、`OpenAnswerCluster`、`ResearchAdoption`、TaskType 對齊 A.12 第 19.4、19.8 點；可用真人證據＝`human_observation`＋`survey_response`（第 19.1 點）；資料負責人＝任一專案成員（第 19.2 點）。
 >
 > **用途**：一個功能模組一份。每條需求屬於一個切片，每個切片是「一張卡＝一個可獨立合併、可示範的單位」。細節放在連結的規格與 ADR，本檔只留推進時要看的東西。
@@ -56,10 +58,11 @@ PM 已有待驗證假設與競品資料，但不知道哪些地方證據仍不�
 
 * **GapAnalysis（缺口分析；A.12 第 19.4 點）**：競品功能矩陣、商店評價抱怨主題、機會點；AI 草稿，不是證據。
 * **Survey（專家問卷；名稱照 A.12 第 12 點，欄位差異見 §6.2 #6）**：版本化；題目草稿由 AI 產生，人確認後發布為新版本（`status=published`）。
-* **AccessLink**：A.12 §3；`purpose=survey_response`，`target_ref` 綁定**問卷的某個已發布版本**。
+* **AccessLink**：A.12 §3；歸 **core**（`core/links`，A.12 20.3；問卷填答、原型受測、交付唯讀分享三種用途共用），本模組只呼叫 core 的建立、撤銷、驗證；`purpose=survey_response`，`target_ref` 綁定**問卷的某個已發布版本**。
 * **survey_response**：`Evidence.kind`；一份回覆一筆；`created_by=module:survey`。
 * **OpenAnswerCluster（開放題分群；A.12 第 19.4 點）**：AI 整理，人可調整；痛點群（`PainPointCluster`）只收貼文與評價，開放題分群不放在那裡。
-* **ResearchAdoption（採納研究結論；A.12 第 19.4 點）**：人按下採納的紀錄；暫列人工紀錄，是否併入 Decision（新 `decision_type`）待 T103（T99d）。
+* **採納研究結論（A.12 第 20.2 點）**：人按下採納＝建立一筆 `Decision`（`decision_type=research_adoption`、`outcome`∈{adopted}）；`evidence_ids` 必填且至少 1 筆通過可用證據函式（含 `survey_response`）；二次確認走 CORE 共用檢查（19.6）。原 `ResearchAdoption` 物件已刪除。0→1 的方向決策詞（推進／轉向／補證／停止）不受影響。
+* **InterviewGuide（訪綱）**：歸 INTV 模組，0→1 與 1→100 共用（A.12 20.1）；`Hypothesis.validation_plan=interview_guide` 時由人把假設排進某版訪綱，本模組只讀 `Hypothesis` 與其 `validation_plan`，不建立訪綱。
 * **待複核**：證據 `review_flag` 標待複核者（CORE）。
 
 ### 1.5 切片追蹤
@@ -75,7 +78,7 @@ PM 已有待驗證假設與競品資料，但不知道哪些地方證據仍不�
 | **SURV-5** | 外部填答端點群、回收存成 `survey_response` 證據、回收進度 | FR-SURV-13、14、15、16、17 | SURV-4 | `無（同步 API）` | 用連結（無登入）填完並送出，專案內出現一筆證據標示問卷版本；重送不產生第二筆；用該連結讀專案其他內容全部被拒（次數 0）；過期／撤銷／已填各有明確回應；回收進度「2／3」 | `17`／由人確認後寄出免註冊連結並回收答案、填答連結只能填答該份問卷 | 未開始 |
 | **SURV-6** | 統計（分數分布、排序、人數，程式算）與結論回查原文 | FR-SURV-18、19 | SURV-5 | `無（同步 API）` | 開啟問卷結果：每題顯示分布表與長條、排序、填答人數；點一個結論列出支撐它的回覆與原文 | `18`／查看問卷統計、從統計結論回查填答原文 | 未開始 |
 | **SURV-7** | 開放題分群（AI 整理）與人調整（合併、拆分、改名） | FR-SURV-20、21、23 | SURV-5 | 依路由：`cloud`（可外送）／`local_gpu`（機敏、未知、改用地端重試） | 對一個開放題按「分群」得到標「◇ AI 整理」的群與逐字引述；研究員合併兩群並改名，存成新版本、前版保留 | `18`／開放題分群可由研究員調整 | 未開始 |
-| **SURV-8** | 採納研究結論（人按、二次確認、至少 1 則真人證據） | FR-SURV-24 | SURV-6；證據判定（TRIA） | `無（同步 API）` | 有待複核回覆時按「採納研究結論」先跳確認；確認後產生 `ResearchAdoption`，記錄採納者與時間；0 則真人證據時被擋 | 缺口（見 §6.2 #4） | 未開始 |
+| **SURV-8** | 採納研究結論（人按、二次確認、至少 1 則真人證據） | FR-SURV-24 | SURV-6；證據判定（TRIA） | `無（同步 API）` | 有待複核回覆時按「採納研究結論」先跳確認；確認後產生一筆 `Decision`（`research_adoption`），記錄採納者與時間；0 則真人證據時被擋 | 缺口（見 §6.2 #4） | 未開始 |
 
 > 為什麼是 8 片：SURV-3～5 原可併成「發布與回收」一片，但「人修改發布」「連結與寄出」「外部填答」各自可獨立合併與示範（外部端點群授權模型也不同），分開較能排進 DAG。
 
@@ -93,7 +96,7 @@ PM 已有待驗證假設與競品資料，但不知道哪些地方證據仍不�
 | 外部填答端點群 | `/api/v1/public/survey/{token}`：只認權杖、與一般端點分開授權；寫 `survey_response` 證據 |
 | 統計計算 | 程式算分布、排序、人數；結論附回覆參照；不經模型 |
 | 開放題分群任務（Celery，依路由 `cloud`／`local_gpu`） | 單題一次呼叫；引述逐字比對；人調整寫新版本 |
-| 採納服務 | 檢查可用真人證據與待複核；寫 `ResearchAdoption` |
+| 採納服務 | 檢查可用真人證據與待複核；呼叫 core 的決策級端點建立 `Decision`（`research_adoption`）並帶入 `options_considered` |
 
 ### 2.2 狀態
 
@@ -113,7 +116,7 @@ PM 已有待驗證假設與競品資料，但不知道哪些地方證據仍不�
 ### 2.3 輸入／輸出
 
 * **輸入**：`Evidence`（`competitor`、`public_post` 的商店評價以 `competitor` 存，見 ADR-011）、`Hypothesis`、人修改的題目、專家填答。
-* **輸出**：`GapAnalysis`、`Survey`、`AccessLink`、`Evidence(survey_response)`、統計結果（計算）、`OpenAnswerCluster`、`ResearchAdoption`。
+* **輸出**：`GapAnalysis`、`Survey`、`AccessLink`、`Evidence(survey_response)`、統計結果（計算）、`OpenAnswerCluster`、`Decision`（`research_adoption`）。
 
 ### 2.4 問卷草擬流程（LangGraph `survey_draft_graph`）
 
@@ -176,7 +179,7 @@ flowchart TD
 | 引述 | 逐字比對（原文連續子字串） | AI 規格 F05、F06 |
 | 統計 | 程式算（分布、百分比、平均排名、人數）；模型不寫數字 | AI 規格 F06 |
 | 可用真人證據 | `human_observation`、`survey_response`；不含 `public_post` | 使用者決定 a；A.12 第 19.1 點已定案（0→1 與 1→100 皆適用，§6.2 #2） |
-| 階段完成判準（供 GUIDE） | 有 `ResearchAdoption`；或人明確略過 | 提議 |
+| 階段完成判準（供 GUIDE） | 存在 `Decision`（`decision_type=research_adoption`）；或人明確略過 | 提議 |
 | 二次確認 | 寄出問卷、採納研究結論引用 CORE 共用檢查（A.12 第 19.6 點）：請求帶 `confirmation`，缺→422 `confirmation_required`，與重算不符→409 `confirmation_mismatch` | Q-007；A.12 第 19.6 點 |
 
 ### 3.3 異常行為
@@ -223,7 +226,7 @@ flowchart TD
 | **FR-SURV-21** | 模型路由、失敗、人按「改用地端重試」（CORE 通用 `POST /api/v1/runs/{run_id}/retry-onprem`）、心跳與失敗通知；佇列依路由決定（`cloud`／`local_gpu`，ADR-006 §6.1） | 輸入含 `unknown`／`sensitive` 的任務外部呼叫＝0；雲端失敗不自動改走；人按才建新 Run（記錄觸發者）；Run 轉 Failed 發通知事件（引用 CORE 缺口）；長任務有心跳 | 缺口（NFR-01；契約測試） | SURV-1、7 | 未開始 |
 | **FR-SURV-22** | 草擬流程中斷後從中斷處接著跑，不重複寫入 | 在 `draft` 後、`review` 前終止 Worker 再恢復：不重複產生 `Survey` 版本；停在 `review` 的 run 重啟後仍可決定 | 缺口（D1-1；整合測試驗） | SURV-2 | 未開始 |
 | **FR-SURV-23** | 研究員可合併、拆分、改名開放題分群，存成新版本 | 每次調整寫 `OpenAnswerCluster` 新版本、前版保留；合併後人數＝兩群去重和；`created_by` 為人 | 18／開放題分群可由研究員調整（And 研究員可以合併、拆分或改名分群） | SURV-7 | 未開始 |
-| **FR-SURV-24** | 人按「採納研究結論」記錄決定，待複核先確認，至少 1 則真人證據 | 寫 `ResearchAdoption`（採納者、時間、`evidence_refs`、`pending_review_count`）；0 則可用真人證據回 `409 no_human_evidence`；`confirmation` 由 CORE 共用檢查（缺→`422 confirmation_required`、不符→`409 confirmation_mismatch`）；`module:*` 不可建立 | 缺口（簡報 N5；§6.2 #4） | SURV-8 | 未開始 |
+| **FR-SURV-24** | 人按「採納研究結論」記錄決定，待複核先確認，至少 1 則真人證據 | 建立 `Decision`（`decision_type=research_adoption`、`outcome=adopted`；決策者、時間、`evidence_ids`、`options_considered` 快照＝{採納，不採納}由本模組經 `computed` 帶入，對齊 FR-CORE-24）；0 則可用真人證據回 `409 no_human_evidence`；`confirmation` 由 CORE 共用檢查（缺→`422 confirmation_required`、不符→`409 confirmation_mismatch`）；`module:*` 不可建立 | 缺口（簡報 N5；§6.2 #4） | SURV-8 | 未開始 |
 | **FR-SURV-25** | 引用 CORE：任務層冪等、長任務心跳、失敗通知 | 缺口分析、草擬、分群重送只一份；其餘同 FR-SURV-21 | 缺口（NFR-02） | SURV-1、2、7 | 未開始 |
 
 **US-017 允收條件 → FR**
@@ -284,7 +287,7 @@ flowchart TD
 
 | Gate | 通過條件 | 對應切片 |
 | --- | --- | --- |
-| G1 單元 | 矩陣引用檢查、逐字比對、略過規則、統計重算、權杖雜湊與到期、`ResearchAdoption` 條件 | SURV-1～8 |
+| G1 單元 | 矩陣引用檢查、逐字比對、略過規則、統計重算、權杖雜湊與到期（core 的 AccessLink 檢查）、`research_adoption` Decision 條件 | SURV-1～8 |
 | G2 整合 | feature 17 四個、feature 18 三個 Scenario 全過；外部端點隔離契約測試；續跑與冪等整合測試；BDD 執行器待確認 | SURV-1～8 |
 | G3 AI 驗收 | §4 指標量測並記錄 | SURV-1、2、7 |
 | G4 上線準備 | NFR-SURV-01、02 達標；阻擋缺陷 0；§6.2 #1～#6 已決 | 全部 |
@@ -298,10 +301,10 @@ flowchart TD
 | 3 | 外部填答者身分、同意、資料保存期限、是否收集 Email（Q-010）；平台只產生連結（c）已決 | 待確認 | G4 | PM、使用者 |
 | 4 | BDD 缺口：略過後恢復、修改題目、循環再草擬、連結過期／撤銷／已填、冪等、驗證、續跑、路由與失敗、採納研究結論；是否補進 feature 17、18（T100） | 待決 | 各切片 | T100 |
 | 5 | **分級銜接**：AI 規格 F06「問卷回答預設 exportable」vs ADR-014 §3.7「預設未知」；本檔取 `unknown`，由人在發布時可標 `exportable`。另 `competitor`／商店評價（ADR-011 預設 `unknown`）demo 由資料負責人匯入時一次標 `exportable`。資料負責人（demo）＝任一專案成員，可改分級，每次改標寫 AuditRecord（操作者、時間、物件、前後分級，不記內容）（A.12 第 19.2 點） | 已決（PM，A.12 第 19.2 點） | SURV-1、7 | — |
-| 6 | `GapAnalysis`、`OpenAnswerCluster`、`ResearchAdoption` 已列入 A.12 第 19.4 點；`Survey` 名稱照 A.12 第 12 點。本檔欄位（題型 `rank`、`response_sensitivity`、`Survey.status`）若與 A.12 第 12 點不同，以 T101 併入時對照為準；`ResearchAdoption` 是否併入 Decision 待 T103（T99d） | 名稱已決；欄位待 T101 | 全部 | 架構師 |
+| 6 | `GapAnalysis`、`OpenAnswerCluster` 已列入 A.12 第 19.4 點；`ResearchAdoption` 已併入 `Decision`（A.12 20.2，已決）；`Survey` 名稱照 A.12 第 12 點。本檔欄位（題型 `rank`、`response_sensitivity`、`Survey.status`）若與 A.12 第 12 點不同，以 T101 併入時對照為準 | 名稱已決；欄位待 T101 | 全部 | 架構師 |
 | 7 | 心跳（15 秒×3，假設）與失敗通知已由 ADR-006 §6.2 決定，CORE 程式尚無欄位與通知；TaskType `survey_draft`、`gap_analyze`、`survey_cluster` 已列入 A.12 第 19.8 點（`survey_draft_graph` 只是圖名，不是任務種類） | 已決；實作待程式期 | 全部 Run 型 | — |
 | 8 | 題型 `rank` 不在 AI 規格 F05 的題型列舉；是否加入，或以「排序統計」代替 | 待決 | SURV-6 | AI科學家、UIUX |
-| 9 | 「寄出問卷」「採納研究結論」寫入決策紀錄：物件名由 T103（US-027）定；本檔以 `record_human_action` 佔位 | 待決（跨模組） | SURV-4、8 | T103、T101 |
+| 9 | 「採納研究結論」＝`Decision`（`research_adoption`），自然列入 CORE-8 決策紀錄清單（已決，A.12 20.2）；「寄出問卷」（發布、建立 `AccessLink`）是 `Survey` 版本與 `AccessLink` 的人工紀錄，不是 Decision，是否也列入決策紀錄清單待 T103（FR-CORE-23 目前只列 Decision） | 採納已決；寄出是否列清單待決 | SURV-4、8 | T103 |
 | 10 | 雲端失敗「改用地端重試」：地端 8B 草擬題目與分群能力未實測 | 待確認 | SURV-2、7 | AI科學家 |
 | 11 | 外部端點的速率限制與防濫用（demo 不做）；連結外流風險已知 | 記錄 | SURV-5 | — |
 

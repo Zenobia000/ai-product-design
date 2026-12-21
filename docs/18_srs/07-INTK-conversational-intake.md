@@ -4,6 +4,7 @@
 >
 > **模組邊界：提議**（T102；代碼與邊界由架構師 T101 收斂，收斂後本檔改名或合併）。
 >
+> **T107 對齊（依 A.12 第 20 點）**：①INTK 的 confirm、finish **不是**決策級端點，不要求 `confirmation`（20.6）；②`GET /projects` 預設排除 `drafting`，`?include=drafting` 只回本人建立的草稿（20.6，首頁最近專案用預設清單）；③`retry-onprem` 冪等鍵加 `route_override`、`retry_of`（20.6）。
 > **T102b 對齊（依 T99c 定案，ADR-004 A.12 第 19 點、ADR-006 §6）**：①佇列改 `local_gpu`／`cloud`，依路由決定；②第一則訊息即建立 `Project` v1（`status=drafting`），`ProjectDraft` 帶正常 `project_id`，只有建立者看得到，放棄軟刪；③`ProjectDraft`、`SourceMaterial` 已列 A.12 第 19.4 點；`KickoffSetup.ai_inferred_fields` 為系統欄位；④「改用地端重試」改用 CORE 通用 `POST /api/v1/runs/{run_id}/retry-onprem`；⑤人審點是 `human_input`（`resume_payload`），不產生 Decision；⑥TaskType 照 19.8；⑦資料負責人＝任一專案成員（19.2）。
 >
 > **用途**：一個功能模組一份。目的是讓模組的**切片**可以被追蹤和推進：每條需求都屬於一個切片，每個切片都有排程、完成條件與狀態。細節放在連結的完整規格或 ADR，本檔只留推進時要看的東西。
@@ -45,7 +46,7 @@
 ### 1.3 不做
 
 * **AI 代替人建立專案、確認草稿、確認判定條件**：結構上不存在這條路徑；`module:*` 身分不能建立專案。
-* **AI 代擬判定條件**：判定條件由研究員撰寫（KICK K6）。設計稿 N1 寫「AI 推測的判定條件會預先標出」——本模組採保守做法：AI 對判定條件欄不提出內容，只列為「還沒說」（與 KICK 已決規則一致，見 §6.2 #6）。
+* **AI 確認判定條件**：AI 可**預擬**判定條件（標「◇ AI 推測」，`field_sources=ai_inferred`，使用者 2026-12-21 T107 決定，取代原「不預填」的保守做法），但**不能確認**：`criteria_confirmed_*` 只能由成員在 S3 勾選寫入；未經人確認前專案不得為 `ready`、研究不能開始（KICK K6、FR-KICK-05 的確認閘不變）。
 * **即時語音辨識與音檔轉錄**：demo 用錄製回放；真正轉錄屬 US-024／F12（另一批）。
 * **社群貼文、競品、問卷**：屬 [PAIN](./07-PAIN-community-pain-points.md)、SURV。
 * **對 1→100 專案做反問補齊**：本輪不做（見 §1.2）。
@@ -71,7 +72,7 @@
 | **INTK-2** | 附件與分級、語音（錄製回放）：附上四種材料並列在草稿、標分級；機敏與未知只在地端分析；已分析檔案清單 | FR-INTK-02、04、07、11 | INTK-1 | 依路由：`cloud`／`local_gpu`（每份附件一個分析任務，隨該附件分級） | 附上文件、錄音、圖片、網址各一份，草稿列出四份並各標分級；其中一份標機敏、一份未知，驗收期間送往外部模型的次數為 0；按麥克風播放預錄語音，轉文字結果放進文字框供檢查，不自動送出 | 「附上多種材料作為專案的起始資料」「機敏與未知分級的材料只在地端分析」「用對話說出想法並選擇路徑」（語音列）；`14-ai-guided-requirement-draft.feature`／「已分析的檔案清單標示分級，機敏檔只在地端」 | 未開始 |
 | **INTK-3** | 首頁最近專案顯示目前階段（讀 GUIDE 規則推算） | FR-INTK-08 | INTK-1、GUIDE-1（階段推算） | 無（同步 API） | 成員有數個進行中專案（0→1 與 1→100 各至少一個）時，首頁清單每列顯示專案名、路徑、目前階段與「等誰做什麼」；地端關掉時照常顯示 | 「首頁的最近專案顯示目前階段」 | 未開始 |
 | **INTK-4** | `clarify_graph` 一次一題反問：AI 一次問一題、成員逐題回答、AI 推測標示可改可刪、可略過、循環至滿意、中斷後從中斷處接著跑 | FR-INTK-09、10、15、17 | INTK-1（需有 0→1 專案與草稿）、KICK-1（草稿欄位對應）；INTK-2 可略過（無附件時只用文字） | 依路由：`cloud`／`local_gpu`（每題一次呼叫） | 種子草稿缺客群與替代方案：AI 問一題、答完才問下一題；略過一題後該欄由 AI 補上並標「AI 推測」、可改可刪；關掉服務重啟後回到同一題；連問 3 輪每輪問的欄位不同 | 「AI 一次只問一題補齊缺口」「AI 補上的假設標示為 AI 推測」 | 未開始 |
-| **INTK-5** | 確認與失敗處理：「就照這樣開始」把草稿存成研究設定新版本（前版保留）；AI 不代擬判定條件；AI 不可用或雲端失敗時草稿照常可編，並提供人按的「改用地端重試」 | FR-INTK-12、13、14 | INTK-4、KICK-1（`register_setup`／編輯寫新版本） | `local_gpu`（改用地端重試為新 Run，`route_override=onprem`） | 按「就照這樣開始」後 KickoffSetup 版本數＋1、前版不變，並轉到判定條件確認畫面；判定條件欄仍是研究員自己寫；模擬雲端失敗：顯示原因、「改用地端重試」按鈕，沒按之前外部與地端呼叫都沒有自動發生 | 「草稿經確認才存成新版本」；不可用與判定條件無專屬 Scenario（§6.2 #2、#3） | 未開始 |
+| **INTK-5** | 確認與失敗處理：「就照這樣開始」把草稿存成研究設定新版本（前版保留）；AI 可預擬判定條件但標「AI 推測」且不能確認；AI 不可用或雲端失敗時草稿照常可編，並提供人按的「改用地端重試」 | FR-INTK-12、13、14 | INTK-4、KICK-1（`register_setup`／編輯寫新版本） | `local_gpu`（改用地端重試為新 Run，`route_override=onprem`） | 按「就照這樣開始」後 KickoffSetup 版本數＋1、前版不變，並轉到判定條件確認畫面；判定條件若為 AI 預擬則標「AI 推測」，研究員要自己確認才算；模擬雲端失敗：顯示原因、「改用地端重試」按鈕，沒按之前外部與地端呼叫都沒有自動發生 | 「草稿經確認才存成新版本」；不可用與判定條件無專屬 Scenario（§6.2 #2、#3） | 未開始 |
 
 ---
 
@@ -133,7 +134,7 @@ flowchart TD
 | 節點 | 做什麼 | 輸入→輸出（只放 ID／版本） | 模型／佇列 | 節點層冪等鍵（`run_id`＋節點＋輪次） | 失敗行為 |
 | --- | --- | --- | --- | --- | --- |
 | `load_draft` | 讀最新草稿版本與已分析檔案清單 | `ProjectDraft` ref → state | 無 | `run_id`＋`load_draft`＋輪次（只讀，重跑無副作用） | 草稿不存在：`not_found`，Run 失敗 |
-| `gaps` | 規則：找出 `empty` 或模糊的欄位（不用模型）；判定條件欄**不列入 AI 可問／可補的欄位** | state → `target_field` 候選 | 無 | 同上（只讀） | — |
+| `gaps` | 規則：找出 `empty` 或模糊的欄位（不用模型）；判定條件欄可列入 AI 補的欄位，但補的內容一律 `field_sources=ai_inferred`，**不列入「已確認」** | state → `target_field` 候選 | 無 | 同上（只讀） | — |
 | `ask_question` | 呼叫模型問一題（輸出結構見 AI 規格 F02）；路由依「草稿＋已分析檔案」中最嚴分級 | 草稿版本＋檔案 ref → 題目（寫入 `ProjectDraft.turns`，新版本） | `claude-sonnet-5-5`（`exportable`→`cloud` 佇列）或地端（機敏、未知→`local_gpu` 佇列） | `run_id`＋`ask_question`＋`round`；寫入以前版檢查擋重複 | `model_output_invalid`／`timeout`／`cloud_model_unavailable`／`local_model_unavailable`：Run 轉 `ERROR`，已完成輪次保留 |
 | `check_question` | 檢查器：只問空白欄位；同一欄位不得連問兩次（除非成員回答仍為空）；`ai_inferred` 更新不得帶引用、`file` 來源須引用檔案 | 題目 → 通過／不通過 | 無 | 同上（純函式） | 不通過重問，上限次數待確認 |
 | **`interrupt`：等成員回答** | **等人的點**。Run 轉 `AWAITING_HUMAN`；畫面顯示題目與選項 | — | — | `interrupt()` 之前的程式可能重跑，副作用都放在其後或有冪等鍵 | 成員離開不逾時失效（逾時規則待確認） |
@@ -155,7 +156,7 @@ flowchart TD
 2. 成員送出第一則訊息時，系統建立 `Project` v1（`status=drafting`，只有建立者看得到）；整理成 `ProjectDraft` 供檢視；**此時專案還在草稿狀態，不在首頁清單、他人不可見**。成員也可放棄（草稿專案軟刪）。成員可改欄位、移除附件、改附件分級。
 3. 成員確認 → 專案 `status` 轉出 `drafting`（記錄確認者與時間）。0→1 呼叫 KICK 登錄目前已有的欄位（缺的記資料缺口，`ai_inferred_fields` 由 `field_sources` 計算寫入）；1→100 轉 PLAN 流程。
 4. 0→1：進 N1，`clarify_graph` 一次一題補齊；每題「回答／其他答案／略過」。AI 補的內容標「AI 推測」。
-5. 成員按「就照這樣開始」：草稿存成 KickoffSetup 新版本，轉到判定條件確認（S3）。**判定條件仍由研究員自己確認**。
+5. 成員按「就照這樣開始」：草稿存成 KickoffSetup 新版本，轉到判定條件確認（S3）。**判定條件（含 AI 預擬的）仍須研究員自己確認**，確認前標「AI 推測」。
 
 ### 3.2 規則與參數
 
@@ -168,7 +169,7 @@ flowchart TD
 | 語音 | demo 為錄製回放；轉文字結果放進文字框供檢查，不自動送出 | 使用者決定 2026-12-21；設計稿 N0 |
 | 反問題數 | 一次一題；總題數上限待確認（AI 規格 F02 的 demo 為 3 輪，**假設**） | AI 規格 F02 |
 | 同一欄位連問 | 不得；檢查器擋 | AI 規格 F02 |
-| 判定條件 | AI 不問、不補、不預填 | KICK K6、FR-KICK-05 |
+| 判定條件 | AI 可預擬（標 `ai_inferred`），不可確認；確認閘照 KICK K6 | KICK K6、FR-KICK-05 |
 | `ai_inferred` | 程式依 `cited_ids` 為空填寫；畫面標「◇ AI 推測」 | AI 規格共通規則 |
 | 模型 | `claude-sonnet-5-5`（可外送資料）或地端；預算待確認 | 使用者第二輪決定；D-006 |
 | 冪等 | 建立草稿與確認建立專案各需 `Idempotency-Key`；整理與反問任務走任務層鍵；節點層 `run_id`＋節點＋輪次 | CORE §3.0 |
@@ -180,7 +181,7 @@ flowchart TD
 | 未選路徑就確認 | 擋下，提示請選 0→1 或 1→100 | `[DRAFT_READY]` |
 | 部分附件上傳失敗 | 其他附件照常；可先確認專案，失敗檔稍後補上 | `[PARTIAL]` |
 | 地端不可用且有 `unknown`／`sensitive` 附件 | 不提供改送雲端；可先確認專案、附件稍後分析 | `[ERROR]`（該附件） |
-| 雲端模型失敗（`cloud_model_unavailable`） | 顯示原因；提供人按下的「改用地端重試」（CORE `POST /api/v1/runs/{run_id}/retry-onprem`，新 Run，記錄觸發者）；不自動改走 | `[ERROR]` |
+| 雲端模型失敗（`cloud_model_unavailable`） | 顯示原因；提供人按下的「改用地端重試」（CORE `POST /api/v1/runs/{run_id}/retry-onprem`，新 Run，記錄觸發者；冪等鍵含 `route_override`、`retry_of`，A.12 20.6）；不自動改走 | `[ERROR]` |
 | 模型輸出不合 schema／逾時 | 不顯示半成品；重試或改手動填寫；草稿與已答內容不遺失 | `[ERROR]` |
 | 預算用完 | 反問停止；人工填寫草稿照常 | `[ERROR]`（`budget_exceeded`） |
 | 同一確認重複送出 | 只轉換一次（回傳既有結果，200） | `[CREATED]` |
@@ -205,7 +206,7 @@ flowchart TD
 | **FR-INTK-10** | AI 補上的假設標「AI 推測」，成員可修改或刪除 | `field_sources=ai_inferred` 的欄位畫面標示；成員改寫後來源變 `user`，刪除後變 `empty`；`ai_inferred` 內容不帶 `cited_ids` | 14 feature／AI 補上的假設標示為 AI 推測 | INTK-4 | 未開始 |
 | **FR-INTK-11** | 畫面列出已分析的檔案及其資料分級；機敏檔標示只在地端分析 | 清單每份檔含 `sensitivity` 與 `analyzed_where`；機敏或未知的檔標「只在地端處理」 | 14 feature／已分析的檔案清單標示分級，機敏檔只在地端 | INTK-2 | 未開始 |
 | **FR-INTK-12** | 草稿經成員確認才存成研究設定新版本，前一版保留不變 | 「就照這樣開始」後 KickoffSetup 版本數＋1、前一版內容不變；新版 `created_by` 為成員，AI 推測的欄位保留標示 | 14 feature／草稿經確認才存成新版本 | INTK-5 | 未開始 |
-| **FR-INTK-13** | AI 不代擬、不預填、不確認判定條件 | 不論輸入為何，`decision_criteria` 欄的 `field_sources` 不會是 `ai_inferred`；KickoffSetup 的 `criteria_confirmed_*` 只可由成員操作寫入 | 缺口（§6.2 #3） | INTK-5 | 未開始 |
+| **FR-INTK-13** | AI 可預擬判定條件但必須標「AI 推測」，且不能確認；人確認前不算數、研究不能開始 | AI 預擬的 `decision_criteria`：`field_sources=ai_inferred`，畫面標「◇ AI 推測」，KickoffSetup `ai_inferred_fields` 含 `decision_criteria`；`criteria_confirmed_*` 只可由成員操作寫入（`module:*` 不能）；成員確認前專案 `status` 不為 `ready`（沿用 KICK K6）；成員改寫後 `field_sources` 轉 `user`，`ai_inferred_fields` 去掉該項 | 缺口（§6.2 #3） | INTK-5 | 未開始 |
 | **FR-INTK-14** | AI 不可用或雲端失敗時，草稿照常可手動填寫；提供人按下的「改用地端重試」，不自動改走 | 模擬雲端失敗：Run `ERROR`、`error_code=cloud_model_unavailable`、`available_actions` 含改用地端重試；未按前外部與地端呼叫都沒有新增；按下 CORE `POST /api/v1/runs/{run_id}/retry-onprem` 後產生一個新 Run、`created_by`＝按的人、`route_override=onprem`；地端能力不足時顯示失敗而非改走雲端 | 缺口（§6.2 #2） | INTK-5 | 未開始 |
 | **FR-INTK-15** | 反問流程可循環到成員滿意為止，且中斷後從中斷處接著跑 | 在第 2 題 `AWAITING_HUMAN` 時重啟服務，恢復後仍停在第 2 題、已答內容不重問；成員編輯草稿後再補齊，圖以下一輪續跑，不丟既有回答；`apply_answer` 重送不重複寫版本 | 缺口（§6.2 #5） | INTK-4 | 未開始 |
 | **FR-INTK-16** | 整理與反問任務有心跳，失敗時主動通知發起人（D2-1、D2-2） | 以測試用的短間隔：停止心跳超過容忍時間判卡住並轉可重試；Run 轉 `ERROR` 時發出一則通知事件（內容不含受限制文字） | 缺口（§6.2 #4）；依賴 CORE 缺口 | INTK-1 | 未開始 |
@@ -243,7 +244,7 @@ flowchart TD
 | **AI-INTK-04** | 單題回覆時間與逾時率 | 只記錄，待確認（逾時秒數 AI 規格未定） | 評估集單題回應時間分佈與超過逾時秒數的比例；分母為送出的題數 | INTK-4 |
 | **AI-INTK-05** | 草稿整理欄位越界率 | 只記錄，待確認 | 模型輸出中不在 KICK 七項欄位 enum、或判定條件欄有內容的項數 ÷ 全部輸出項數 | INTK-1 |
 
-> 判定條件不由 AI 產生（FR-INTK-13）是結構保證，以契約測試驗，不列為 AI 指標。
+> AI 不能確認判定條件（FR-INTK-13）是結構保證，以契約測試驗，不列為 AI 指標；AI 預擬的判定條件內容品質屬 AI-INTK-05 欄位越界之外的人工核對，待確認。
 
 ---
 
@@ -275,7 +276,7 @@ flowchart TD
 | --- | --- | --- | --- | --- |
 | 1 | BDD 缺口：未選路徑不得確認、確認重複送出只建立一個專案（NFR-02）沒有 Scenario | 待決（補 Scenario 屬 T100） | INTK-1 | SA、T100 |
 | 2 | BDD 缺口：AI 不可用／雲端失敗與「改用地端重試」（使用者決定 d）、預算用完沒有 Scenario | 待決 | INTK-5 | SA、T100 |
-| 3 | BDD 缺口：AI 不代擬判定條件沒有 Scenario；另設計稿 N1「AI 推測的判定條件會預先標出」與 KICK K6「系統不產生判定條件」衝突，本檔採保守（不預填），待 UIUX 與 PM 確認 | 待決（文件分歧） | INTK-5 | PM、UIUX |
+| 3 | BDD 缺口：AI 預擬判定條件須標「AI 推測」且人確認才算，沒有 Scenario。使用者 2026-12-21（T107）已決定允許預擬，設計稿 N1 的做法成立；KICK K6 原文「系統不產生判定條件」要改（本輪 T107 已同步 KICK SRS／API） | 已決（使用者）；BDD 缺口交 T100 | INTK-5 | T100 |
 | 4 | CORE 的心跳欄位與失敗通知通道（D2-1、D2-2）：心跳 15 秒×3、重排上限 3 次已由使用者接受（ADR-006 §6，假設）；通知通道與 CORE 欄位仍待確認 | 待決（依賴 T101 與 CORE） | INTK-1 | 架構師、PM |
 | 5 | BDD 缺口：反問不重複欄位、檢查器、中斷後接續（D1-1）沒有 Scenario | 待決 | INTK-4 | SA、AI科學家 |
 | 6 | `ProjectDraft`、`SourceMaterial`：已由 A.12 第 19.3、19.4 點定案（第一則訊息即建 `Project` v1＝`drafting`、A.1 信封不放寬、只有建立者看得到、放棄軟刪）；欄位細節以本檔與 API 草案為準，T101 收斂時併入 | 已決（T99c） | INTK-1 | 架構師 |
@@ -283,7 +284,8 @@ flowchart TD
 | 8 | 使用者輸入預設 `unknown`＝只走地端，與 D-006「非機敏走雲端」的銜接：想法文字允許資料負責人（demo：任一專案成員，改標寫人工紀錄）在 N0 自標「非機敏」才走雲端（A.12 19.2）；畫面入口待 UIUX；地端 8B 對反問品質未實測（AI 規格） | 待決 | INTK-1、4 | PM、AI科學家 |
 | 9 | 附件類型與大小上限、網址擷取方式、預算（`claude-sonnet-5-5` 用量） | 待確認 | INTK-2 | PM |
 | 10 | 反問總題數上限（AI 規格 demo 假設 3 輪）與檢查器重問上限 | 待確認（假設） | INTK-4 | AI科學家 |
-| 11 | 首頁最近專案端點與「全部專案」清單的關係（KICK §3.5 已有專案列表） | 待決 | INTK-3 | 架構師 |
+| 11 | 首頁最近專案與「全部專案」清單：已決（A.12 20.6）——`GET /projects`（含 KICK 專案列表）預設排除 `drafting`；`?include=drafting` 只回本人建立的草稿。首頁最近專案用預設清單 | 已決（A.12 20.6） | INTK-3 | — |
+| 12 | **confirm、finish 是否為決策級端點**：已決（A.12 20.6）——不是（建立專案與結束反問不記錄判定、核可或決策），不要求 `confirmation`；FR-INTK-06 與 `finish` 不加二次確認。判定條件的確認（`criteria_confirmed_*`）仍在 KICK S3，由人勾選 | 已決（A.12 20.6） | INTK-1、5 | — |
 | 12 | 具名負責人與週次（Q-006） | 待決 | 全部 | PM |
 
 ---
