@@ -84,7 +84,8 @@ const PLAN_FIELDS=[
   ['success','成功條件','怎樣算任務成功'],
   ['threshold','複測門檻','複測要達到什麼程度（表達形式待確認，Q-002）'],
 ];
-const filled=v=>typeof v==='string'&&v.trim()!=='';
+const filled=v=>Array.isArray(v)?v.some(x=>String(x).trim()!==''):typeof v==='string'&&v.trim()!=='';
+const show=v=>Array.isArray(v)?'<ul style="margin:0;padding-left:20px">'+v.filter(x=>x.trim()).map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>':esc(v);
 
 let state, screen={name:'list'};
 function seed(){
@@ -100,8 +101,11 @@ function announce(t){$('#sr').textContent='';setTimeout(()=>$('#sr').textContent
 
 function status(p){
   if(p.path==='kick'){
-    const gaps=KICK_FIELDS.filter(([k])=>!filled(p.data[k])).length+(p.confirmed?0:1);
-    return gaps?{label:'草稿',cls:'warn',gaps}:{label:'研究設定齊備',cls:'ok',gaps:0};
+    // ADR-004 Project.status：draft／awaiting_confirmation／ready
+    const gaps=KICK_FIELDS.filter(([k])=>!filled(p.data[k])).length;
+    if(gaps)return {label:'草稿',cls:'warn',gaps,code:'draft'};
+    if(!p.confirmed)return {label:'待確認判定條件',cls:'warn',gaps:0,awaiting:true,code:'awaiting_confirmation'};
+    return {label:'研究設定齊備',cls:'ok',gaps:0,code:'ready'};
   }
   const gaps=PLAN_FIELDS.filter(([k])=>!filled(p.data[k])).length;
   return gaps?{label:'草稿',cls:'warn',gaps}:{label:'完整',cls:'ok',gaps:0};
@@ -170,6 +174,10 @@ function formView(kind){
   const p=cur(), F=kind==='kick'?KICK_FIELDS:PLAN_FIELDS, d=screen.draft||p.data, conf=screen.draft?screen.conf:p.confirmed;
   const gapWord=kind==='kick'?'資料缺口':'缺漏';
   const fields=F.map(([k,l,h])=>{
+    if(k==='alternatives'){const list=(Array.isArray(d[k])&&d[k].length?d[k]:['']);
+      return `<fieldset class="field" style="margin-bottom:16px"><legend style="font-weight:600">${l}</legend><span class="hint" id="h_${k}">${h}；每種做法一筆</span>
+        <ul id="altList" style="list-style:none;padding:0;margin:0">${list.map((v,i)=>altRow(v,i)).join('')}</ul>
+        <button type="button" data-act="addAlt">＋ 新增一種做法</button></fieldset>`}
     const ctl=k==='prototype'
       ?`<select id="f_${k}" aria-describedby="h_${k}"><option value="">請選擇</option>${['v1','v2'].map(v=>`<option ${d[k]===v?'selected':''}>${v}</option>`).join('')}</select>`
       :`<textarea id="f_${k}" aria-describedby="h_${k}">${esc(d[k])}</textarea>`;
@@ -185,7 +193,8 @@ function formView(kind){
    <aside class="card" aria-labelledby="progT"><h2 id="progT" style="font-size:1rem;margin-top:0">完成度</h2><ul id="prog">${items}</ul>
    <p class="muted" style="font-size:.85rem">缺項仍可儲存為草稿。</p></aside></div>`;
 }
-function readForm(kind){const F=kind==='kick'?KICK_FIELDS:PLAN_FIELDS;const d={};F.forEach(([k])=>d[k]=$('#f_'+k).value);
+function altRow(v,i){return `<li style="display:flex;gap:8px;margin-bottom:6px"><input type="text" class="alt" value="${esc(v)}" aria-label="現有替代方案 第 ${i+1} 筆" aria-describedby="h_alternatives" style="flex:1;padding:8px"><button type="button" data-act="delAlt" aria-label="刪除第 ${i+1} 筆替代方案">刪除</button></li>`}
+function readForm(kind){const F=kind==='kick'?KICK_FIELDS:PLAN_FIELDS;const d={};F.forEach(([k])=>d[k]=k==='alternatives'?[...document.querySelectorAll('.alt')].map(i=>i.value.trim()).filter(Boolean):$('#f_'+k).value);
   return {d,conf:kind==='kick'?$('#f_confirm').checked:false}}
 
 function save(kind){
@@ -196,7 +205,7 @@ function save(kind){
     const p=cur();p.data=d;p.confirmed=conf;p.version=(p.version||0)+1;p.by=whoName();p.at='2026-12-21 '+new Date().toTimeString().slice(0,5);
     const st=status(p);
     const msg=kind==='kick'
-      ?(st.gaps?`已存為草稿。還有 ${st.gaps} 項資料缺口。`:'已儲存。研究設定齊備。')
+      ?(st.gaps?`已存為草稿。還有 ${st.gaps} 項資料缺口。`:st.awaiting?'已儲存。七項已齊備，等研究員確認判定條件。':'已儲存。研究設定齊備。')
       :(st.gaps?`已存為草稿。還有 ${st.gaps} 個欄位缺漏。`:'已儲存。測試計畫完整，團隊成員可以查閱。');
     go(kind==='kick'?'kickView':'planView',{id:p.id,flash:msg});announce(msg);
   },600);
@@ -205,11 +214,11 @@ function save(kind){
 // S4 0→1 總覽
 function kickView(){
   const p=cur(),st=status(p);
-  const rows=KICK_FIELDS.map(([k,l])=>`<dt>${l}</dt><dd>${filled(p.data[k])?esc(p.data[k]):'<span class="tag warn">資料缺口</span>'}</dd>`).join('');
+  const rows=KICK_FIELDS.map(([k,l])=>`<dt>${l}</dt><dd>${filled(p.data[k])?show(p.data[k]):'<span class="tag warn">資料缺口</span>'}</dd>`).join('');
   return `<p><button data-act="back">← 返回專案清單</button></p>
    <div class="row"><h1>0→1 研究設定：${esc(p.name)}</h1><span class="tag ${st.cls}">${st.label}</span></div>
-   ${screen.flash?`<div class="banner ${st.gaps?'warn':'ok'}">${screen.flash}</div>`:''}
-   <p>${st.gaps?'已存為草稿，以下項目仍是資料缺口。':'研究設定齊備，可交由 PM 進行方向核可。'}</p>
+   ${screen.flash?`<div class="banner ${st.code==='ready'?'ok':'warn'}">${screen.flash}</div>`:''}
+   <p>${st.gaps?'已存為草稿，以下項目仍是資料缺口。':st.awaiting?'七項已齊備，等研究員確認判定條件。確認後才是研究設定齊備。':'研究設定齊備，可交由 PM 進行方向核可。'}</p>
    <div class="card"><dl>${rows}<dt>研究員確認</dt><dd>${p.confirmed?'已確認':'<span class="tag warn">未確認</span>'}</dd></dl></div>
    <button data-act="edit">編輯</button>
    <p class="muted">下一步（不在本切片）：PM 以「推進／轉向／補證／停止」做方向核可。</p>`;
@@ -239,6 +248,8 @@ function bind(){
     if(a==='demoLoad'){state.loading=true;render();setTimeout(()=>{state.loading=false;go('list')},1200)}
     if(a==='demoErr'){state.listError=true;go('list')}
     if(a==='retryList'){state.listError=false;go('list')}
+    if(a==='addAlt'){const ul=$('#altList');ul.insertAdjacentHTML('beforeend',altRow('',ul.children.length));bind();ul.lastElementChild.querySelector('input').focus();$('#form').oninput()}
+    if(a==='delAlt'){const li=b.closest('li'),ul=li.parentElement;li.remove();if(!ul.children.length)ul.insertAdjacentHTML('beforeend',altRow('',0));[...ul.children].forEach((x,i)=>{x.querySelector('input').setAttribute('aria-label',`現有替代方案 第 ${i+1} 筆`);x.querySelector('button').setAttribute('aria-label',`刪除第 ${i+1} 筆替代方案`)});bind();ul.querySelector('input').focus();$('#form').oninput()}
   });
   const f=$('#form');
   if(f){const kind=screen.name==='kickForm'?'kick':'plan';
