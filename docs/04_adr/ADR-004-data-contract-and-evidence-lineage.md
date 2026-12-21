@@ -361,9 +361,9 @@
 | `run_id`、`project_id` | 任務 ID、所屬專案 | id | 是 | FR-CORE-09 |
 | `task_type` | 任務種類（如預檢、地端分析） | enum | 是 | FR-CORE-08 |
 | `input_refs` | 輸入物件與版本（構成冪等鍵） | list<ref> | 是 | FR-CORE-08；本檔規則 6 任務層 |
-| `idempotency_key` | `run_id` 無關的任務層鍵 | text | 是 | FR-CORE-08；格式待確認 |
+| `idempotency_key` | 任務層冪等鍵，受理前即可算出（不含 `run_id`） | text | 是 | FR-CORE-08；提議格式見 A.9 第 7 項，待確認 |
 | `status` | RUNNING／AWAITING_HUMAN／DONE／PARTIAL／ERROR／BLOCKED_BUDGET | enum | 是 | FR-CORE-09、14、16；名稱為 CORE §2.2 **假設** |
-| `progress` | 進度 | text 或 0–100 int | 是 | FR-CORE-09 (c)、FR-PREC-02；形式待 T02 對齊 |
+| `progress` | 進度：目前步驟名稱（不估百分比，LLM 任務無法誠實估算） | text | 是 | FR-CORE-09 (c)、FR-PREC-02；與 T02 對齊 |
 | `error_reason` | 失敗原因 | text | 條件：ERROR 時必填 | FR-CORE-09 (d) |
 | `fallback` | 失敗後選擇：重試／人工 | enum{retry, manual, none} | 否 | FR-CORE-10、12 |
 | `partial_reasons` | 未達項原因 | list<text> | 條件：PARTIAL 時必填 | FR-CORE-16 |
@@ -408,6 +408,7 @@
 4. 角色清單與「資料負責人才可指定」的權限細節（FR-ONPR-01）。
 5. `success_criteria`／`delta` 的結構化計算式（Q-002）；`reason` 在非方向決策是否必填。
 6. KICK `ready` 須判定條件經確認（KICK §6.2 #6，待 PM）。
+7. 任務層冪等鍵：§3 規則 6 暫定「`run_id` + 任務種類 + 輸入版本」，但受理前沒有 `run_id`，無法用來查重。提議改為 `project_id` + `task_type` + 排序後的 `input_refs`（`id@version`）雜湊，命中時回傳既有 `run_id`。此改動牽動 ADR-006、05 §4.2，**未改規則 6 本文**，待 PM 確認後同批修改。
 
 ---
 
