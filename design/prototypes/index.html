@@ -27,11 +27,12 @@ table{border-collapse:collapse;width:100%;background:var(--surface)} th,td{text-
 <body>
 <header><h1>InsightDock 原型總入口</h1><p class="muted" style="margin:4px 0 0">期末 demo｜低保真可互動原型｜展示腳本：<code>docs/design/demo-script.md</code></p></header>
 <main>
-<div class="banner" role="note"><strong>這是 demo 假設，不是正式系統：</strong>
+<div class="banner" role="note"><strong>今天看到的一部分是已寫好的系統，一部分是可互動原型（本頁連到的都是原型）。以下是 demo 假設：</strong>
  <ol>
-  <li><strong>地端環境</strong>是本機小模型，正式核准環境待確認（Q-004）。</li>
-  <li><strong>模型只走一條路由</strong>，用量與成本為示意值。</li>
-  <li><strong>資料</strong>全是虛構、去識別化的種子資料，存在瀏覽器記憶體；重新整理就回到起點。各原型之間不共用資料，下一個原型的種子已接上前一步的結果。</li>
+  <li><strong>地端模型</strong>：本機小模型（qwen3-vl 8B）已實測 AI 預檢、交付草稿、方向分類、機敏分析、AI 管家，耗時幾秒到二十秒；正式核准環境待確認（Q-004）。</li>
+  <li><strong>預錄備援</strong>：每個 AI 步驟都有事先錄好、經人工核對的輸出；現場模型出狀況會說明並切換，不假裝是即時產生。</li>
+  <li><strong>模型只走一條路由</strong>，用量與成本為示意值（Q-005）。</li>
+  <li><strong>資料</strong>全是虛構、去識別化的種子。原型的資料存在瀏覽器記憶體，重新整理就回到起點；各原型之間不共用資料，下一個原型的種子已接上前一步的結果。</li>
   <li><strong>不分角色</strong>：本專案成員都能操作，他案成員不行；決策人、審核人是紀錄欄位，不是權限。</li>
  </ol>
 </div>
