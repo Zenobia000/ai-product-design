@@ -73,8 +73,17 @@ class ModelGateway:
         self._new_id = new_id
 
     def complete(
-        self, *, project_id: str, run_id: str, sensitivity: Sensitivity, prompt: str
+        self,
+        *,
+        project_id: str,
+        run_id: str,
+        sensitivity: Sensitivity,
+        prompt: str,
+        system: str | None = None,
+        schema: dict | None = None,
     ) -> ModelResult:
+        """system、schema 原樣轉給客戶端（結構化輸出）；不影響路由、預算與紀錄
+        （紀錄仍然只有路徑、用量、耗時、成本，不含提示詞與回應內容）。"""
         route = self._routing.route_for(sensitivity)
         if route == Route.external and sensitivity in _RESTRICTED:  # 縱深防禦
             raise PermissionDenied("機敏或未知資料不得送往外部模型")
@@ -93,7 +102,7 @@ class ModelGateway:
                 ))
                 raise BudgetExhausted(f"本案模型用量已達預算上限（{spent:g}／{limit:g}），已停止新增計費工作")
         try:
-            resp = self._client.complete(route, prompt)
+            resp = self._client.complete(route, prompt, system=system, schema=schema)
         except LocalModelUnavailable:
             self._repo.add_model_call(self._record(
                 call_id, run_id, project_id, called_at, sensitivity, route, 0, 0, 0.0,

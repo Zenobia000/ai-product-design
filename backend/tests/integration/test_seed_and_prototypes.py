@@ -198,3 +198,11 @@ def test_zero_to_one_seed_has_a_confirmed_kickoff_setup_aligned_with_the_dirc_se
     expected = json.loads(dirc.read_text(encoding="utf-8"))["kickoff_context"]["need_hypotheses"]
     assert setup.need_hypotheses == expected
     assert len(setup.alternatives) == 3 and setup.business_hypotheses  # 兩類假設分開
+
+
+def test_seeded_prototype_versions_authorize_the_precheck_scope(seeded):
+    """PREC 啟動前要檢查 allowed_domains 非空：種子的每個原型版本都授權 demo.example。"""
+    pid = _by_name(seeded)["專案丙・訂閱流程改版"].id
+    (proto,) = seeded.objects.list_latest("alice", pid, "prototype_version")
+    versions = seeded.objects.list_versions("alice", pid, proto.id)
+    assert versions and all(v.allowed_domains == ["demo.example"] for v in versions)

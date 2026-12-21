@@ -26,8 +26,14 @@ class ModelResponse:
 
 
 class ModelClient(Protocol):
-    def complete(self, route: Route, prompt: str) -> ModelResponse:
-        """失敗時丟 LocalModelUnavailable（地端不可用）；不得自行改走其他路徑。"""
+    def complete(
+        self, route: Route, prompt: str, *, system: str | None = None, schema: dict | None = None
+    ) -> ModelResponse:
+        """失敗時丟 LocalModelUnavailable（地端不可用）；不得自行改走其他路徑。
+
+        system：系統提示（可選）。schema：JSON schema，給了就要求模型的輸出符合它（結構化輸出）。
+        兩者預設都沒有，行為與只收 prompt 時相同。
+        """
         ...
 
 
