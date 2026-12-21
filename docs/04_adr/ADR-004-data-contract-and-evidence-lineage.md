@@ -345,8 +345,8 @@
 | `delta` | 差值（**計算結果**，使用者不得填）；demo＝複測完成數 − 初測完成數 | int | 是 | FR-CMPR-03；計算式待確認（Q-002） |
 | `observation` | 觀察 | text | 否 | FR-CMPR-03 |
 | `threshold_ref` | 判定用的事前門檻（指向初測輪開測時固定的計畫版本） | ref<TestPlan> | 條件：`result` 為 met／not_met 時必填；undeterminable 可空（事前標準缺漏時沒有計畫版本可指） | FR-CMPR-04；CMPR D2 |
-| `result` | 達標／未達標／無法判定 | enum{met, not_met, undeterminable} | 是 | FR-CMPR-04；FR-CORE-16 |
-| `result_reasons` | 無法判定或未達的原因 | list<text> | 條件：result≠met 時必填 | FR-CORE-16 (b) |
+| `result` | 達標／未達標／無法判定（**計算結果**） | enum{met, not_met, undeterminable} | 是 | FR-CMPR-04；FR-CORE-16 |
+| `result_reasons` | 無法判定或未達的原因（**計算結果**） | list<text> | 條件：result≠met 時必填 | FR-CORE-16 (b) |
 | （`decision_ref`） | **不儲存，讀取時推算**：取 `decision_type`=adoption 且 `target_ref` 等於此 (`id`,`version`) 的最新一筆 Decision。API 另回 `decision_status`：blocked（無法判定，不能記錄決策）／pending（判定完成，決策未記錄）／decided | — | — | FR-CMPR-11；CMPR D1（同 T38 原則） |
 
 **EvidenceStance（AI 對證據的立場分類，DIRC）**——AI 產出，只供 PM 參考；不含任何決策欄位（`outcome` 等）
