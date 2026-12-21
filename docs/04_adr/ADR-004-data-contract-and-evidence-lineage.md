@@ -387,7 +387,7 @@
 | `run_id`、`project_id` | 任務 ID、所屬專案 | id | 是 | FR-CORE-09 |
 | `task_type` | 任務種類（如預檢、地端分析） | enum | 是 | FR-CORE-08 |
 | `input_refs` | 輸入物件與版本（構成冪等鍵） | list<ref> | 是 | FR-CORE-08；本檔規則 6 任務層 |
-| `idempotency_key` | 任務層冪等鍵，受理前即可算出（不含 `run_id`） | text | 是 | FR-CORE-08；提議格式見 A.9 第 7 項，待確認 |
+| `idempotency_key` | 任務層冪等鍵，受理前即可算出（不含 `run_id`） | text | 是 | FR-CORE-08；提議格式見 A.9 第 8 項，待確認 |
 | `status` | RUNNING／AWAITING_HUMAN／DONE／PARTIAL／ERROR／BLOCKED_BUDGET | enum | 是 | FR-CORE-09、14、16；名稱為 CORE §2.2 **假設** |
 | `progress` | 進度：目前步驟名稱（不估百分比，LLM 任務無法誠實估算） | text | 是 | FR-CORE-09 (c)、FR-PREC-02；與 T02 對齊 |
 | `error_reason` | 失敗原因 | text | 條件：ERROR 時必填 | FR-CORE-09 (d) |
