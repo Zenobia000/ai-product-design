@@ -1,11 +1,11 @@
 # 專案結構指南 - InsightDock
 
-> **版本:** v0.3 | **更新:** 2026-12-21 | **狀態:** demo 結構定案草稿；骨架、CORE-1~2、PostgreSQL 版持久層與種子載入已落地（T23、T29、T39），其餘模組見各自切片
+> **版本:** v0.4 | **更新:** 2026-12-21 | **狀態:** demo 結構定案草稿（v0.4：範圍擴大後 22 個模組、LangGraph＋Celery、通知、core/links、ASR；標 ○ 者為規劃，程式未實作）；骨架、CORE-1~2、PostgreSQL 版持久層與種子載入已落地（T23、T29、T39），其餘模組見各自切片
 >
 > 依據：[ADR-009 demo 技術棧](./04_adr/ADR-009-demo-tech-stack.md)（使用者 2026-12-21 核准）、[ADR-004 附錄 A 欄位清單](./04_adr/ADR-004-data-contract-and-evidence-lineage.md)、[SRS 索引](./18_srs/README.md)（模組代號與上下游）、[05 架構](./05_architecture_and_design_document.md)。
 > 語域：L3 工程語言。
 >
-> **範圍：** 本文是**本輪 demo**（PRD D-003，14 個切片）的程式碼結構。v0.1 的正式版結構（LangGraph、Celery、地端 AI Worker、媒體管線、三份 Compose）依 ADR-009 延後，回到正式版時以 ADR-002、005~008 為準重新校準本文。
+> **範圍：** 本文是**本輪 demo** 的程式碼結構，模組依 [SRS 索引](./18_srs/README.md) 的 22 個模組（D-005 範圍擴大）；模組邊界以 [05 §9.1](./05_architecture_and_design_document.md) 為準（已收斂）。LangGraph 與 Celery＋Redis 已在 demo 採用（ADR-002、006 已接受，ADR-009 §7）；Supabase 與容器沙箱仍延後。
 
 ---
 
@@ -72,7 +72,13 @@ backend/
 ├── src/insightdock/
 │   ├── main.py ◆                    # API 進入點：掛 router、組裝依賴。有 `DATABASE_URL` 用 PostgreSQL、否則記憶體；種子由 `seed_loader.py` 載入（帳號與專案定義在 configs/demo-accounts.yaml）
 │   ├── seed_loader.py ◆             # 種子載入：專案、成員、種子內容，全經 core service；AI 產出以 module:seed 寫入
-│   ├── worker.py ◆                  # Worker 進入點：輪詢任務表；尚無任務處理器，取到的 run 標 ERROR「沒有處理器」
+│   ├── worker.py ◆→○                # Worker 進入點：現為輪詢任務表；規劃改為 Celery app 進入點（組裝後交給 tasks/），以 `-Q local_gpu` 或 `-Q cloud` 啟動
+│   ├── tasks/ ○                     # Celery 層（ADR-006 §6）：進入點層級，只做組裝與派送
+│   │   ├── celery_app.py            #   Celery 設定：acks_late、reject_on_worker_lost、prefetch=1、不用結果儲存
+│   │   ├── routing.py               #   依 run 路由（ADR-003 R2）與 task_type 決定 local_gpu／cloud
+│   │   ├── run_task.py              #   通用任務：取 run → core.orchestration 推進一段 → 遇 interrupt 或結束即退出
+│   │   ├── heartbeat.py             #   執行中定時更新 Run.heartbeat_at（獨立計時器）
+│   │   └── beat.py                  #   排程：心跳掃描與重排、checkpoint 清理
 │   ├── settings.py ◆                # 讀環境變數與 configs/
 │   │
 │   ├── core/                        # CORE：共用能力（SRS 00-CORE）
@@ -88,7 +94,12 @@ backend/
 │   │   ├── idempotency.py           # 四層冪等鍵的計算（ADR-004 規則 6）
 │   │   ├── requirements.py ◆        # 需求回查鏈走查與標為正式（FR-CORE-04；原規劃名 lineage.py）
 │   │   ├── rounds.py ◆              # 輪次（CORE 草案 §3.13）
-│   │   ├── runs.py                  # Run 狀態機：RUNNING／AWAITING_HUMAN／DONE／PARTIAL／ERROR／BLOCKED_BUDGET（ADR-009 §2.3）
+│   │   ├── runs.py                  # Run 對外狀態：RUNNING／AWAITING_HUMAN／DONE／PARTIAL／ERROR／BLOCKED_BUDGET；awaiting_kind、retry_of、retry-onprem（A.12 第 19.7、20.6 點）
+│   │   ├── orchestration/ ○         # LangGraph 執行層（ADR-002 §6）：runner.py（以 run_id 為 thread_id 推進圖）、registry.py（task_type→圖，由進入點註冊）、resume.py（decision_gate／human_input）、call_key.py
+│   │   ├── notifications.py ○       # Notification 建立與已讀（ADR-006 §6.3；收件人＝發起人＋專案成員）
+│   │   ├── links.py ○               # AccessLink：建立、撤銷、驗證權杖（ADR-014；A.12 第 20.3 點）
+│   │   ├── confirmation.py ○        # 決策級端點的二次確認檢查（A.12 第 19.6 點）
+│   │   ├── decision_log.py ○        # 決策紀錄清單與凍結卡唯讀上下文（FR-CORE-23、26；只列 Decision）
 │   │   ├── decisions.py ◆           # record_decision（FR-CORE-06、14）
 │   │   ├── retraction.py ○          # 撤回與待複核（FR-CORE-15）
 │   │   ├── access.py                # 專案隔離與匯出授權（FR-CORE-01、02；demo 不分角色）
@@ -109,26 +120,40 @@ backend/
 │   │   ├── onpr/                    # 03-ONPR 地端機敏分析
 │   │   ├── cmpr/                    # 04-CMPR v1／v2 比較
 │   │   ├── dlvr/                    # 05-DLVR 交付與匯出
-│   │   ├── hndf/                    # 05-HNDF 0→1 交接 1→100
-│   │   └── guide/ ○                 # AI 管家（ADR-010，提議中）：stage.py（階段與下一步，純規則）、context.py（組上下文）、service.py、api.py、prompts/
+│   │   ├── hndf/                    # 05-HNDF 0→1 交接 1→100；同專案開下一輪
+│   │   ├── clip/ ○                  # 04-CLIP 媒體、逐字稿、遮蔽審核、片段（MediaAsset、Transcript、RedactionReview、Clip）
+│   │   ├── intk/ ○                  # 07-INTK 對話式建立專案（ProjectDraft、SourceMaterial；drafting 專案）
+│   │   ├── pain/ ○                  # 07-PAIN 社群痛點（source_importer、PainPointCluster、PainSelection）
+│   │   ├── pers/ ○                  # 07-PERS 人設與辯論（SyntheticPersona 0→1 用途、DebateSession、PersonaSpotCheck、Hypothesis）
+│   │   ├── surv/ ○                  # 07-SURV 競品缺口與問卷（GapAnalysis、Survey、OpenAnswerCluster；外部填答頁的後端）
+│   │   ├── cnpt/ ○                  # 07-CNPT 概念書（ConceptBook）
+│   │   ├── prot/ ○                  # 07-PROT 自動產生原型（PrototypeVersion 的 ai_draft 版本、靜態檔組寫入原型存放區）
+│   │   ├── synt/ ○                  # 02-SYNT AI 受測人設與內測（SyntheticPersona 測試用途、SyntheticTestRun）
+│   │   ├── intv/ ○                  # 02-INTV 即時訪談副手（LiveSession、InterviewGuide；WebSocket 與 asr 客戶端在此）
+│   │   ├── rprt/ ○                  # 03-RPRT 初測報告（ReportNarrative；讀 TestSession 與統計）
+│   │   └── guide/ ○                 # 06-GUIDE AI 管家（ADR-010 已接受）：stage.py、context.py、service.py、api.py、prompts/
 │   │       # 每個模組內固定四檔（不需要的可省略）：
 │   │       #   service.py   用例；模組對外唯一可被呼叫的介面
 │   │       #   rules.py     純邏輯（判定、比較、驗證），不做 I/O
 │   │       #   api.py       FastAPI router
-│   │       #   jobs.py      Worker 任務（只有 prec、onpr、dirc、reds、dlvr 有 AI 任務）
+│   │       #   graphs.py    LangGraph 圖定義（有長流程的模組）；節點只呼叫自己的 service 與上游 service
+│   │       #   jobs.py      單步任務（不需要圖的 AI 任務）
 │   │       #   prompts/     提示詞模板（有 AI 任務的模組）
 │   │
 │   └── platform/                    # 外部實作（ports 的具體類別）
 │       ├── db/ ◆                    # PostgreSQL 版 Repository（psycopg 3＋連線池，介面與 memory 相同；唯一性由資料庫約束保證）。不用 SQLAlchemy 模型：Repository 介面很薄，物件以 jsonb 存契約
 │       ├── memory/ ◆                # 記憶體版 Repository／JobQueue／模型替身；沒有 DATABASE_URL 時（單元測試、無 Docker 的本機）main.py 組裝的就是這一組
-│       ├── jobs/ ◆（空殼）           # 預留給 Celery 之類的替換；demo 的任務表佇列在 db/jobs.py
+│       ├── jobs/ ◆→○                 # JobQueue port 的 Celery 實作（取代 db/jobs.py 的任務表）
+│       ├── checkpoint/ ○            # LangGraph Postgres checkpointer 的組裝（schema `orchestration`）
+│       ├── asr/ ○                   # 地端 ASR 客戶端（串流與批次），只連內部網路的 `asr` 服務（ADR-013）
+│       ├── prototype_store/ ○       # 原型靜態檔組寫入與雜湊（ADR-012；`prototype` 服務讀同一個 volume）
 │       ├── llm/ ◆                   # LiteLLM SDK 客戶端（litellm_client.py；只由進入點依 configs/model-routing.yaml 的 model.client 組裝，fake 為預設）
 │       └── browser/ ◆（空殼）        # Playwright 驅動＋網域白名單檢查（ADR-007 白名單照做）
 │
 └── tests/                           # 見「測試結構」
 ```
 
-`CLIP` 本輪延後，不建目錄。`core/` 底下未標記的檔案皆 ◆；`plan/`、`tria/` 已實作並整合（`dd1d192`）；其餘八個模組目錄只有 `__init__.py`。另有 `core/exports.py`（匯出檢查與 ExportRecord）、`demo.py`（`GET /demo/accounts`）。
+`CLIP` 已改排進本輪（D-005），目錄規劃見上。`core/` 底下未標記的檔案皆 ◆；`plan/`、`tria/` 已實作並整合（`dd1d192`）；其餘八個模組目錄只有 `__init__.py`。另有 `core/exports.py`（匯出檢查與 ExportRecord）、`demo.py`（`GET /demo/accounts`）。
 
 ### 相依規則（可以 import 什麼）
 
@@ -140,6 +165,9 @@ backend/
 | `modules/<m>/service.py`、`jobs.py` | `core/`（含 `model_gateway`、`ports`）、**上游模組的 `service.py`**（見下表） | 其他模組的 `rules.py`／`api.py`／`jobs.py`；`platform/`；`litellm` |
 | `modules/<m>/api.py` | 自己的 `service.py`、`core/` | 其他模組 |
 | `platform/` | `core/contracts/`、`core/ports.py`、`core/errors.py`、第三方套件 | `modules/`；`core/` 其餘（服務層） |
+| `modules/<m>/graphs.py` | 自己的 `service.py`、上游模組的 `service.py`、`core/`、`langgraph` | 其他模組的 `graphs.py`；`platform/`；`celery` |
+| `core/orchestration/` | `core/` 其餘、`langgraph` | `modules/`（圖由進入點註冊進 registry）、`platform/`、`celery` |
+| `tasks/` | `core/`、`core/orchestration/` | `modules/`（只經 registry）、`platform/`（由 `worker.py` 注入） |
 | `main.py`、`worker.py` | 全部（只做組裝） | — |
 
 上游模組（只列 demo 切片用到的；依 SRS README §2「上游」欄）：
@@ -153,7 +181,17 @@ backend/
 | cmpr | reds、tria |
 | dlvr | cmpr、dirc |
 | hndf | dirc、plan、dlvr |
-| guide（ADR-010，提議中） | **唯讀**：所有業務模組的查詢方法（推算階段與組上下文）；**寫入**：只經 plan、kick、dlvr 的套用方法。**任何模組都不得 import guide**（它是最下游的消費者）。import-linter 的 independence 允許清單需同步加入 `guide.* -> <m>.service` 各邊 |
+| clip | tria |
+| intk | kick、plan |
+| pain | kick、intk |
+| pers | pain |
+| surv | kick、pain、pers |
+| cnpt | kick、pain、pers、surv、tria（皆可略過） |
+| prot | cnpt |
+| synt | plan、tria、prec |
+| intv | plan、synt、onpr |
+| rprt | plan、tria、clip、intv、synt |
+| guide（ADR-010，已接受） | **唯讀**：所有業務模組的查詢方法（推算階段與組上下文）；**寫入**：只經 plan、kick、dlvr 的套用方法。**任何模組都不得 import guide**（它是最下游的消費者）。import-linter 的 independence 允許清單需同步加入 `guide.* -> <m>.service` 各邊 |
 
 硬性規則：
 
@@ -163,6 +201,9 @@ backend/
 4. **模組的建構子只收 core 的 service（如 `ObjectService`、`AccessService`、`DecisionService`），不收 `CoreServices`，也不收 `Repository`**：拿到 repo 就能繞過 `access` 的成員檢查，而 import-linter 看不出來（T37 #7）。由 `main.py`／`worker.py` 組裝時逐一傳入。
 5. 規則 1~4 以 **import-linter** 在 CI 檢查（PM 2026-12-21 核准）；第 4 條 import-linter 無法表達，以測試檢查 `modules/*/service.py` 建構子的參數型別。
 6. `platform/` 只能用 `core` 的 `contracts`、`ports`、`errors`（錯誤型別是共用的；2026-12-21 依 T32 M8 修訂），不得用 `core` 的服務層。
+7. **`celery` 只出現在 `tasks/` 與 `platform/jobs/`**；**`langgraph` 只出現在 `core/orchestration/`、`modules/*/graphs.py`、`platform/checkpoint/`**。業務規則不得放進圖或任務：圖只決定順序與等人點，判斷寫在 `rules.py`、寫入走 `service.py`。
+8. **ASR 只經 `platform/asr/`**，由進入點注入給 `intv`、`clip`；任何程式不得直接開對外連線到 ASR 以外的語音服務（ADR-013 對外連線 0）。
+9. **AccessLink 權杖端點**（外部填答、原型受測、唯讀分享）集中在 `core/links.py` 驗證，另掛一組不需成員身分的 router；模組只透過 `core.links` 讀取綁定的單一標的（ADR-014）。
 
 ---
 
@@ -183,7 +224,12 @@ frontend/
 │   ├── features/                    # 與後端模組同名，一個模組一個資料夾
 │   │   ├── project/                 # 建案、專案清單（core）
 │   │   ├── plan/  kick/  tria/  prec/  dirc/
-│   │   └── reds/  onpr/  cmpr/  dlvr/  hndf/
+│   │   ├── reds/  onpr/  cmpr/  dlvr/  hndf/  clip/
+│   │   ├── intk/  pain/  pers/  surv/  cnpt/  prot/ ○
+│   │   ├── synt/  intv/  rprt/  guide/ ○
+│   │   ├── notifications/ ○         # 通知中心：頁首鈴鐺、通知清單（ADR-006 §6.3）
+│   │   └── decisions/ ○             # 決策紀錄清單與凍結卡（FR-CORE-23）
+│   ├── external/ ○                  # 外部權杖頁（問卷填答、原型受測、唯讀分享）：獨立 route `/l/:token`，**不掛 AppShell、無專案導覽、不帶 X-Demo-User**
 │   │       # 每個內部：routes.tsx、pages/（以規格畫面編號命名）、components/、queries.ts、copy.ts
 │   └── shared/
 │       ├── components/              # SourceBadge、StatusBadge、DecisionForm、RunProgress、Dialog…
@@ -241,19 +287,25 @@ evals/
 
 ```plaintext
 configs/
-├── model-routing.yaml               # demo 只有一條：任何 sensitivity → 地端本機模型；外部路由不設定（ADR-003）
+├── model-routing.yaml               # 現行：全地端。規劃（ADR-009 §6）：exportable→Claude、sensitive／unknown→地端
 ├── browser-allowlist.yaml           # 預檢可連線網域，只含 demo 種子原型
 └── demo-accounts.yaml               # demo 帳號與專案成員（切換帳號示範，不做登入畫面；X-Demo-User 標頭）
 
-docker-compose.yml
-  db       postgres:16，volume 保存資料（服務重啟後紀錄可查，NFR-02）
-  api      backend，uvicorn
-  worker   backend，python -m insightdock.worker（內含 Playwright Chromium）
-  web      frontend，vite dev
+docker-compose.yml（○ 為規劃；細節見 14 §1）
+  db            postgres:16，volume pgdata；含 LangGraph checkpoint schema
+  redis ○       redis:7，AOF，volume redisdata
+  migrate       alembic upgrade head
+  api           backend，uvicorn；WebSocket 即時通道
+  worker-gpu ○  celery -Q local_gpu -c 1（取代 worker；內含 Playwright Chromium）
+  worker-cloud ○ celery -Q cloud -c 4
+  beat ○        celery beat（心跳掃描、checkpoint 清理）
+  web           frontend，vite dev
+  prototype ○   原型靜態服務（獨立來源，ADR-012）
+  asr ○         地端 ASR（選型中），只接內部網路，對外連線 0（ADR-013）
   # Ollama 跑在展示機本機，容器以 host.docker.internal 連線（ADR-009 §2.9）
 ```
 
-本機模型：Qwen3-VL 8B（**假設**，展示機未定；見 `docs/ai/local-model-recommendation.md`）。
+本機模型：Qwen3-VL 8B instruct；展示機 RTX 5060 Ti 16GB（使用者 2026-12-21 確認），見 14 §2。
 
 ---
 
@@ -294,10 +346,10 @@ docs/
 | :--- | :--- |
 | 套件管理 | **已定 uv**（PM 2026-12-21 核准）。開發機裝好 uv 前沿用 venv＋pip（`pip install -e ".[dev]"`，T23），pyproject 與 uv 相容，不需改檔；剩餘待確認的只有安裝時程 |
 | 前端型別產生 | **已定 openapi-typescript**（PM 2026-12-21 核准），輸出 `src/api/schema.gen.ts`；Node 裝好前以 `src/api/manual.ts` 暫代並標 `TODO(gen)`（見 12 §3.2）；其餘前端套件亦已核准（見 12 §1） |
-| 本機模型 | Qwen3-VL 8B 為假設，展示機硬體未定 |
+| 本機模型 | 展示機已確認（16GB）；ASR 選型（T105d）與 VRAM 預留待實測 |
 | CI 平台 | GitHub Actions 為假設，未確認 |
 
 ## 演進原則
 
 - 目錄在第一個切片（CORE-1）落地時校準；改動頂層結構或相依規則須同步本文與 ADR-009。
-- 回到正式版時：`core/runs.py` 換 LangGraph（ADR-002）、`platform/jobs/` 換 Celery（ADR-006）、`platform/db/` 換 Supabase（ADR-005）、`platform/browser/` 放進容器沙箱（ADR-007）；模組與契約不動。
+- LangGraph 與 Celery 已在 demo 採用（ADR-009 §7）。回到正式版時剩下：`platform/db/` 換 Supabase（ADR-005）、`platform/browser/` 放進容器沙箱（ADR-007）；模組與契約不動。

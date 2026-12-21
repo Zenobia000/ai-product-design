@@ -865,7 +865,7 @@ direction（DIRC）、approval（REDS）、adoption（CMPR）、deliverable_revi
 | 欄位 | 業務意義 | 型別 | 必填 |
 | :--- | :--- | :--- | :--- |
 | `notification_id`、`project_id`、`recipient_id` | 通知、專案、收件人 | id | 是 |
-| `kind` | run_failed／run_partial／budget_blocked | enum | 是 |
+| `kind` | run_failed／run_partial／run_blocked_budget（T108；原 budget_blocked 改名） | enum | 是 |
 | `run_ref`、`error_code` | 對應 run 與錯誤碼 | id、enum | 是 |
 | `created_at`、`read_at` | 建立、已讀時間 | ts | 是／否 |
 
@@ -992,6 +992,14 @@ A.7 `TaskType` 完整列舉（既有＋新增，去重後）：
 - 主訪者畫面預設遮蔽版、「看原文」要留紀錄：見 ADR-013（本附錄第 4 點 `interviewer_id` 改為「可按看原文的人」；每次查看寫 AuditRecord，不記內容）。
 - 分享連結因未遮蔽片段暫停、遮蔽確認後**自動恢復**：照第 3 點（`active` 推算，不存）與 ADR-014，已一致。
 - ASR 字錯率與延遲只記錄；斷網可轉錄、對外連線 0 為硬條件：見 ADR-013。
+
+**20.8 第三輪小題與錯誤碼（T101 第二段；決定理由見 [05 §9.7](../05_architecture_and_design_document.md)）**
+
+- `SyntheticPersona.test_plan_ref`（ref<TestPlan>）：正式欄位，`purpose`=usability_test 時必填。
+- `Issue.same_as_ref`（ref<Issue>，人工欄位，以新版本寫入）：兩輪其實是同一問題時，後者指向前者；CMPR 對照時視為同一題。
+- `Round` 加系統欄位 `previous_round_ref`、`trigger_ref`（HNDF 開下一輪；走 `computed`）。沒有前一輪時可建立第 1 輪，不回 409。
+- 決策紀錄清單只列 `Decision`。
+- CORE 錯誤碼（新增）：`confirmation_required`(422)、`confirmation_mismatch`(409)、`concept_book_missing`(422)、`prototype_not_testable`(422)、`prototype_not_confirmed`(422)、`redaction_pending`(409)、`approval_required`(409)；說明見 05 §9.6。
 
 **9. 本節待確認**
 
