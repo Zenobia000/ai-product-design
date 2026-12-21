@@ -1,0 +1,188 @@
+# PROT 自動產生可互動原型端點草案（PROT-1～7）
+
+> **模組邊界：提議**（T102；代碼與邊界由架構師 T101 收斂）。
+>
+> **版本:** v0.1 草稿 | **任務:** T102（工程開發1）| **語域:** L3（工程）
+>
+> **依據與權威**：
+> * 欄位名：[ADR-004 附錄 A](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) A.1、A.3（PrototypeVersion）、A.12 第 2、3 點（提議中）。
+> * 隔離與存放：[ADR-012](../04_adr/ADR-012-generated-prototype-storage-and-isolation.md)、[ADR-007](../04_adr/ADR-007-prototype-sandbox-and-ai-operation.md)；外部連結：[ADR-014](../04_adr/ADR-014-external-participants-and-tokenized-links.md)。
+> * 共通能力：[CORE 對外介面草案](./CORE-interface-draft.md)。權限（§2.1）、冪等（§3.0）、`create_run`（§3.1）、`resume_run`（§3.7）、`choose_fallback`（§3.8）、原型版本（§3.13）、錯誤（§4）引用它，本檔不重寫。
+> * 需求：[07-PROT SRS](../18_srs/07-PROT-auto-prototype.md)、[feature 20](../03_bdd/features/20-auto-prototype.feature)、[畫面規格 N7、N8](../design/zero-to-one-expansion-screens-spec.md)、[AI 規格 F08](../ai/scope-expansion-ai-specs.md)。格式比照 [KICK-api-draft](./KICK-api-draft.md)。
+> * 相鄰：[DIRC-api-draft](./DIRC-api-draft.md)（方向決策）、[HNDF-api-draft](./HNDF-api-draft.md)（開 1→100 新專案）、[CNPT-api-draft](./CNPT-api-draft.md)（概念書）。
+>
+> **狀態**：只有草案，無程式。路徑與狀態碼是 PROT 的提議。
+
+---
+
+## 1. 前提與已決規則
+
+| # | 規則 | 狀態 |
+| --- | --- | --- |
+| P1 | 專案隔離：非成員一律 404 `not_found`（與不存在相同）；demo 不分角色；**外部連結端點**與一般端點分開授權（只認權杖雜湊，不產生使用者） | 已決（CORE；ADR-014 §4） |
+| P2 | 前提：方向決策為推進。讀 DIRC 的最新一筆 direction 決策，`outcome=proceed` 才放行；否則 409 `direction_not_approved`（沿用 HNDF 同名碼） | 已決（設計稿 N7）；碼名待 T101 |
+| P3 | 兩個 run、兩個 `TaskType`：`prototype_proposals`（**提議新增**，A.12 §9.4 未列）與 `generate_prototype`（A.12 §9.4）。任務層鍵＝`project_id`＋`task_type`＋排序後 `input_refs`；節點層鍵＝`run_id`＋節點＋輪次 | 已決（A.12）；`prototype_proposals` 提議 |
+| P4 | **選定提案的銜接（A.12 §2 矛盾，提議）**：選定＝人發起 `generate_prototype` run（`Run.created_by`＝人，`input_refs` 含選定提案 Ref）；產出的 interactive `PrototypeVersion`：`created_by=module:prot`、`based_on_ref`＝選定提案、`source_refs`＝[選定提案、概念書]；人 `confirm` 時再寫 `created_by`＝人的新版本。「被選」＝同一 `candidate_group` 中被 `based_on_ref` 引用者（推算，不存）；選定者讀 `Run.created_by` | 提議（待 T101） |
+| P5 | `PrototypeVersion` 不可變；改動寫 `version+1`；`bundle_ref`、`url`、`coverage`、`confirmed_by`、`confirmed_at` 是**系統欄位**（`computed=`），請求多給回 422 | 已決（A.12 §2；`confirmed_*` 提議） |
+| P6 | `confirmed_*`：設計師確認登錄的版本才可被 PLAN 測試計畫選用（AI 草稿版本）；`module:*` 不能確認 | 提議 |
+| P7 | 二次確認（Q-007）：選定、確認、送去測試的端點需帶 `confirmation:{acknowledged:true, shown_evidence_refs:[Ref], unverified_count:int}`，缺則 422 `confirmation_required`；`unverified_count`（含覆蓋 `missing` 數）與清單由伺服端規則算並由 GET 回傳（`confirm_summary`），請求值不一致 409 `confirmation_mismatch` | 提議（跨模組共用，待 T101） |
+| P8 | 路由：`sensitivity` 取輸入最嚴；`exportable` 才可走雲端；失敗不自動改走；人按「改用地端重試」＝新 run，帶 `route_override=onprem` | 已決（使用者 d） |
+| P9 | 靜態檢查 H1～H4 不過＝run 失敗 `model_output_invalid`，**不寫入可服務路徑**；H5 只出報告 | 已決（ADR-012 §3.3） |
+| P10 | 原型一律由獨立來源服務、`iframe sandbox="allow-scripts"`（不給 `allow-same-origin`）；產生的程式碼不在平台後端執行 | 已決（ADR-012） |
+| P11 | 原型畫面文字一律是示範資料；真人證據原文不得進入產生請求的輸入（輸入只含概念書功能清單、提案、設計 token） | 已決（T95 F08） |
+
+路徑前綴：`/api/v1`。型別化模型（`extra=forbid`）：`ProposalRunRequest`、`SelectRequest`、`ReviseRequest`、`ConfirmRequest`、`SendToTestRequest`、`PrototypeOut`。
+
+---
+
+## 2. 物件形狀
+
+### 2.1 PrototypeVersion（A.12 §2 擴充，節錄）
+
+| 欄位 | 型別 | 說明 | 寫入 |
+| --- | --- | --- | --- |
+| 共同信封 | `id`、`version`、`project_id`、`created_by`、`created_at`、`sensitivity`（計算） | — | 系統 |
+| `origin` | enum{`human`,`ai_draft`} | 本模組一律 `ai_draft` | 一般 |
+| `stage` | enum{`visual_candidate`,`interactive`} | — | 一般 |
+| `candidate_group` | id | 視覺提案同組共用 | 一般 |
+| `proposal` | `{name, layout, palette[], components[], tradeoff}` | 條件：`visual_candidate`（A.12 未列欄位，**提議**；縮圖參照 §6 #4） | 一般 |
+| `bundle_ref` | `{path, sha256}` | 靜態檔組位置與雜湊 | **系統欄位** |
+| `url` | text | 系統依 `bundle_ref` 組出的**原型來源網址**（獨立來源） | **系統欄位** |
+| `screens`、`hotspots` | list<{screen_id,name}>、list<{hotspot_id,screen_id,goes_to}> | 對應 HTML `data-screen`、`data-hotspot` | 一般 |
+| `demo_data_marked` | bool | 含示範資料標示 | 一般 |
+| `coverage` | list<{feature_id, status, screen_ids}>，`status`∈{`clickable`,`screens_only`,`missing`} | 概念書功能覆蓋 | **系統欄位（計算）** |
+| `source_refs` | list<ref> | 依據的概念書、選定提案 | 一般；構成 `input_refs` |
+| `based_on_ref`、`based_on_version` | ref、int | 選定的提案；人修改時前一版 | 系統 |
+| `confirmed_by`、`confirmed_at` | id、ts | 設計師確認登錄 | **系統欄位**（提議） |
+
+### 2.2 讀取時計算（不存）
+
+* `selected`（視覺提案）：同組中有 interactive 版本以它為 `based_on_ref` 即為真。
+* `confirm_summary`：`{shown_evidence_refs, unverified_count}`（規則算；`coverage` 中 `missing` 計入）。
+* `coverage_summary`：`{total, clickable, screens_only, missing}`。
+* `next`：`{route, label}`（導向 DIRC 或 HNDF H1）。
+
+---
+
+## 3. 端點
+
+### 3.1 產生視覺提案（Run 1）
+
+`POST /api/v1/projects/{pid}/prototype/proposals/runs` → `202`（新）或 `200`（`reused=true`）
+
+請求 `ProposalRunRequest`：`input_refs`（選填；省略由伺服端取概念書最新版）、`feature_list`（選填，無概念書時手動功能清單 `[{feature_id,name}]`，**待確認**）、`route_override`（選填，僅 `"onprem"`）。
+
+回應：`{run_id, task_type:"prototype_proposals", status, progress, route, reused}`。
+
+錯誤：404 `not_found`；409 `direction_not_approved`（P2）；409 `invalid_state`（專案不是 0→1）；422 `validation_failed`（無概念書且無 `feature_list`）。`PARTIAL`（只出 2 個）由 `GET /runs/{id}` 回報。冪等：任務層。
+
+### 3.2 讀視覺提案
+
+`GET /api/v1/projects/{pid}/prototype/proposals?candidate_group=` → `PrototypeOut[]`（`stage=visual_candidate`，每筆含 `selected` 推算與 `confirm_summary`）。不指定組則回最新一組。
+
+### 3.3 選定提案並受理產出（Run 2，人工把關）
+
+`POST /api/v1/projects/{pid}/prototype/proposals/{candidate_group}/select` → `202`／`200`（`reused=true`）
+
+請求 `SelectRequest`：`candidate_ref`（必填，該組內的 `{id,version}`）、`confirmation`（P7）、`instruction`（選填，視為使用者輸入，分級未標則 `unknown`）、`route_override`（選填）。
+
+規則：操作者必須是人（`module:*` → 403）；`candidate_ref` 須屬該 `candidate_group` 且為本專案，否則 422 `reference_not_found`；建立 `generate_prototype` run，`input_refs`＝[選定提案、概念書最新版]。**同一提案重複選定回傳原 run**（任務層鍵）。回應：`{run_id, task_type:"generate_prototype", status, progress, selected_by, selected_at, reused}`（`selected_*` 讀 `Run`）。
+
+錯誤：409 `direction_not_approved`；422 `confirmation_required`；409 `confirmation_mismatch`；404。
+
+### 3.4 查 run 與進度
+
+沿用 CORE：`GET /api/v1/runs/{run_id}`（`progress`＝「原型產生中…」、`error_code`、`available_actions`）；失敗重試／改走人工用 `POST /api/v1/runs/{run_id}/fallback`。**改用地端重試**＝重送 §3.1／§3.3 並帶 `route_override=onprem`（新 run，記觸發者）。
+
+### 3.5 讀原型版本
+
+* `GET /api/v1/projects/{pid}/prototype-versions/{id}[?version=n]` → `PrototypeOut`（含 `coverage`、`coverage_summary`、`screens`、`hotspots`、可點處文字清單 `hotspot_list:[{screen_name, label, goes_to_name}]`、`confirm_summary`、`next`）。他案 → 404。
+* 版本列表沿用 CORE：`GET /api/v1/projects/{pid}/prototype-versions/{id}/versions`（附每版推算核可狀態與 `confirmed_at`）。
+* 預覽：回應的 `url` 是獨立來源網址（見 §3.9）；前端以 `<iframe sandbox="allow-scripts" title="原型預覽：{畫面名稱}">` 嵌入。
+* 下載 HTML：`GET /api/v1/projects/{pid}/prototype-versions/{id}/download` → `Content-Disposition: attachment`；`Content-Type: text/html`；此端點只回檔案，不在平台來源下渲染。
+
+### 3.6 要求修改（人審修改循環）
+
+`POST /api/v1/projects/{pid}/prototype/runs/{run_id}/revise`，標頭 `Idempotency-Key`
+
+請求 `ReviseRequest`：`based_on_version`（必填，要改的版本）、`instruction`（必填，使用者輸入）。前提：run 為 `AWAITING_HUMAN`。內部＝CORE `resume_run` ＋ 輪次 `round+1`，帶前一版與指示。回應 `202 {run_id, round, status}`；完成後新版本出現（`based_on_version` 指前一版，前一版不變）。
+
+錯誤：409 `invalid_state`（run 不在等人）；409 `stale_version`（`based_on_version` 不是最新）；422 `validation_failed`；404。同一 `Idempotency-Key` 重送不重複呼叫模型。
+
+### 3.7 確認登錄（人工把關）
+
+`POST /api/v1/projects/{pid}/prototype-versions/{id}/confirm`，標頭 `Idempotency-Key`
+
+請求 `ConfirmRequest`：`expected_prev_version`、`confirmation`（P7）。規則：寫入內容同前版、帶 `confirmed_by`（＝呼叫者）、`confirmed_at` 的新版本；`module:*` → 403；等人的 run 順帶 `resume_run` 轉 `DONE`。回應 `201 PrototypeOut`。
+
+錯誤：409 `stale_version`；422 `confirmation_required`；409 `confirmation_mismatch`；409 `invalid_state`（`stage` 不是 `interactive`）；404。
+
+PLAN 影響（提議）：建立測試計畫時，`origin=ai_draft` 的版本須有 `confirmed_at`，否則 422 `prototype_not_confirmed`（碼名待 PLAN／T101）。
+
+### 3.8 送去測試（人工把關）
+
+`POST /api/v1/projects/{pid}/prototype-versions/{id}/send-to-test`，標頭 `Idempotency-Key`
+
+請求 `SendToTestRequest`：`name`（新 1→100 專案名稱）、`confirmation`（P7）。
+
+規則：只能送**已登錄**的版本（否則 422 `prototype_not_confirmed`）；伺服端取最新一筆 `proceed` 決策為 `decision_ref`，以**呼叫者身分**呼叫 HNDF 開新輪次（[HNDF §3.2](./HNDF-api-draft.md)；`module:*` 不得）；本模組不自建專案。`prototype_version_ref` 隨請求傳給 HNDF 當帶入項（HNDF 目前只帶入「原型連結」，能否指定特定版本待 HNDF，§6 #6）。回應：`201`，HNDF 的 `HandoffOut`＋`prototype_version_ref`；冪等沿用 HNDF（作用域＝呼叫者＋鍵）。
+
+錯誤：沿用 HNDF（`direction_not_approved`、`stale_version`、`version_conflict`…）；422 `prototype_not_confirmed`；422 `confirmation_required`。
+
+### 3.9 原型靜態服務（獨立來源，非平台 API）
+
+`GET {PROTOTYPE_ORIGIN}/b/{sha256}/index.html`（demo：另一個埠；正式：另一個網域，待確認）
+
+* 只服務 `bundle_ref` 已存在、且通過 H1～H4 的 bundle；其餘 404。
+* 回應標頭（提議，單檔 HTML 含內嵌腳本，**待確認**是否改用 nonce）：`Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors <平台來源>`；`X-Content-Type-Options: nosniff`；不設 cookie。
+* 平台頁 iframe：`sandbox="allow-scripts"`（**不給** `allow-same-origin`、`allow-top-navigation`、`allow-forms`）。
+* 來源網址自動列入專案白名單（ADR-012 §3.6；AI 內測用，屬 T103）。
+
+### 3.10 真人受測連結（prototype_session）
+
+* 建立：`POST /api/v1/projects/{pid}/prototype-versions/{id}/access-links`，標頭 `Idempotency-Key`（必帶）；請求 `{respondent_label?, expires_in_days?}`（預設 7 天，**假設**）。規則：建立者必須是人；版本必須已登錄；`AccessLink`（`purpose=prototype_session`、`target_ref`＝該版本，之後不可改）。回應 `201`：`{link_id, token, url, expires_at}`；**原權杖只在此回應出現一次**，庫內只存雜湊。
+* 撤銷：`POST /api/v1/projects/{pid}/access-links/{link_id}/revoke` → 寫 `revoked_at`、`revoked_by`。
+* 外部（不需登入，只認權杖）：`GET /api/v1/public/prototype/{token}` → `200 {src_url, title}`（只回該版本的原型來源網址）；權杖不存在 → 404 `not_found`；已到期或已撤銷 → 410 `link_expired`。此端點**不能**讀專案其他資料、不能列出、不產生使用者帳號。
+
+---
+
+## 4. 與 SRS 的對照（驗收追溯）
+
+| FR | 端點／規則 |
+| --- | --- |
+| FR-PROT-01 | P2、§3.1 409 `direction_not_approved` |
+| FR-PROT-02 | §3.1、§3.2 |
+| FR-PROT-03、04 | §3.3、P4 |
+| FR-PROT-05、06、07、08 | §3.5、§2.1（`screens`、`hotspots`、`demo_data_marked`、`coverage`、`origin`） |
+| FR-PROT-09 | P9；靜態檢查器在 `prototype_graph.check_html` |
+| FR-PROT-10、11 | §3.5、§3.9、P10 |
+| FR-PROT-12 | §3.6 |
+| FR-PROT-13 | §3.7 |
+| FR-PROT-14 | §3.8 |
+| FR-PROT-15 | §3.10 |
+| FR-PROT-16、17 | §3.4、CORE `choose_fallback`；心跳與通知屬 CORE 缺口 |
+| FR-PROT-18 | P7、§3.3、§3.7、§3.8 |
+
+---
+
+## 5. 之後（只列名稱）
+
+原型版本比較（兩版 diff）、受測者操作記錄回收（屬 1→100）、原型公開分享給非受測用途、匯出原型包。
+
+---
+
+## 6. 待確認與差異
+
+| # | 項目 | 狀態 |
+| --- | --- | --- |
+| 1 | `prototype_proposals` `TaskType`、`PrototypeVersion.proposal`、`confirmed_by`／`confirmed_at` 為**提議，A.12 未列；待 T101** | 待決 |
+| 2 | **A.12 §2「選定由人建立 interactive 版本」與 HTML 產生後才有 `bundle_ref` 矛盾**：P4 提議；差異＝版本 `created_by=module:prot`，選定者放 `Run.created_by`，人的 `created_by` 出現在 `confirm` 版本 | 待決（需要決定） |
+| 3 | 二次確認的 `confirmation`、`confirmation_required`、`confirmation_mismatch` 需寫入 CORE §4.2；與 CNPT、PAIN、PERS、SURV 共用 | 待決 |
+| 4 | 視覺提案縮圖的產生方式（T95 提案輸出只有 JSON；設計稿要 3 張縮圖與指標表） | 待決（AI科學家、UIUX） |
+| 5 | CSP 對單檔內嵌腳本需要 `'unsafe-inline'`，是否改 nonce；正式版網域（Q-011）；原型可否載入外部資源（demo 不可） | 待確認 |
+| 6 | HNDF 帶入項能否指定特定 `PrototypeVersion`（目前帶入原型連結）；`HandoffOut` 加 `prototype_version_ref` | 待決（HNDF／T101） |
+| 7 | PLAN 只能選已登錄 AI 草稿版本（`prototype_not_confirmed`）的改動 | 待決（PLAN） |
+| 8 | feature 20 Background 與「方向須為推進」不一致；BDD 缺口（檢查、沙箱、受測連結、續跑） | 待決（T100） |
+| 9 | 心跳、通知、逾時秒數、預算（opus）、自動重產上限、畫面數與檔案大小上限 | 待確認 |
+| 10 | 受測連結到期天數（假設 7 天）、外部人身分與資料保存（Q-010 同型） | 待確認 |
+| 11 | 決策紀錄物件（US-027，T103 定義）：選定、確認、送去測試是否另寫一筆決策紀錄；本檔只寫 `Run`／版本欄位 | 待決（與 T103 對名） |
