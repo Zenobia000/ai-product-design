@@ -22,7 +22,7 @@
 
 ## 頂層結構
 
-標 ◆ 者已存在於 `royee/adr-work`（5fbd8cf，2026-12-21 對照實際目錄）；標 ○ 者為**規劃中（尚未建立）**；標 △ 者存在於未整合的功能分支。
+標 ◆ 者已存在於 `royee/adr-work`（dd1d192，2026-12-21 對照實際目錄）；標 ○ 者為**規劃中（尚未建立）**；標 △ 者存在於未整合的功能分支。
 
 ```plaintext
 ai-product-design/
@@ -35,7 +35,7 @@ ai-product-design/
 ├── evals/ ◆                         # AI 評估素材與檢查器（搬遷已完成，見下）
 ├── configs/ ◆                       # 模型路由、沙箱白名單、demo 帳號（不放秘密）
 ├── docker-compose.yml ◆             # db、api、worker、web（Docker 未安裝，尚未實跑）
-├── .env.example ○                   # 環境變數範本（無真值）
+├── .env.example ◆                   # 環境變數範本（無真值）
 ├── .gitignore ◆
 ├── CLAUDE.md ◆
 ├── PROJECT_STRUCTURE.md ◆           # harness 說明（非產品，本文不管轄）
@@ -64,7 +64,7 @@ backend/
 ├── Dockerfile ◆                     # api 與 worker 共用映像（Docker 未安裝，尚未實跑）
 ├── alembic.ini ○
 ├── migrations/ ◆（空）               # Alembic 遷移；(id, version) 唯一約束、冪等鍵唯一約束在此落地
-├── seed/ ◆（空）                     # demo 種子資料（去識別化），規劃由 scripts/load_seed.py 載入
+├── seed/ ◆                          # demo 種子資料（去識別化）；目前只有 one_to_hundred/tria-candidate-issues.json（由 tria 自行載入），統一載入（scripts/load_seed.py）為**規劃中**（T39）
 │   ├── zero_to_one/                 # 0→1 路徑一組完整資料
 │   └── one_to_hundred/              # 1→100 路徑一組完整資料
 ├── scripts/ ◆（空）
@@ -80,15 +80,15 @@ backend/
 │   │   │   ├── project.py ◆         #   Project、ProjectMember、Round
 │   │   │   ├── plan.py ◆            #   TestPlan、KickoffSetup、PrototypeVersion
 │   │   │   ├── evidence.py ◆        #   Evidence、Issue、Judgment、EvidenceStance
-│   │   │   ├── decision.py △        #   Decision、RedesignProposal、RedesignDraft、Comparison
-│   │   │   ├── delivery.py △        #   Deliverable、RequirementItem、ExportRecord
+│   │   │   ├── decision.py ◆        #   Decision、RedesignProposal、RedesignDraft、Comparison
+│   │   │   ├── delivery.py ◆        #   Deliverable、RequirementItem、ExportRecord
 │   │   │   └── ops.py ◆             #   Run、ModelCallRecord、RetractionRecord、DataRoutingAssignment
 │   │   ├── versioning.py            # 不可變寫入、預期前版檢查、舊版核可阻擋（FR-CORE-05、07）
 │   │   ├── idempotency.py           # 四層冪等鍵的計算（ADR-004 規則 6）
-│   │   ├── requirements.py △        # 需求回查鏈走查與標為正式（FR-CORE-04；原規劃名 lineage.py）
-│   │   ├── rounds.py △              # 輪次（CORE 草案 §3.13）
+│   │   ├── requirements.py ◆        # 需求回查鏈走查與標為正式（FR-CORE-04；原規劃名 lineage.py）
+│   │   ├── rounds.py ◆              # 輪次（CORE 草案 §3.13）
 │   │   ├── runs.py                  # Run 狀態機：RUNNING／AWAITING_HUMAN／DONE／PARTIAL／ERROR／BLOCKED_BUDGET（ADR-009 §2.3）
-│   │   ├── decisions.py △           # record_decision（FR-CORE-06、14）
+│   │   ├── decisions.py ◆           # record_decision（FR-CORE-06、14）
 │   │   ├── retraction.py ○          # 撤回與待複核（FR-CORE-15）
 │   │   ├── access.py                # 專案隔離與匯出授權（FR-CORE-01、02；demo 不分角色）
 │   │   ├── model_gateway.py         # 唯一的模型呼叫入口：依 sensitivity 路由、寫 ModelCallRecord、預算閘（FR-CORE-11~13）
@@ -126,7 +126,7 @@ backend/
 └── tests/                           # 見「測試結構」
 ```
 
-`CLIP` 本輪延後，不建目錄。`core/` 底下未標記的檔案皆 ◆；`modules/` 十個目錄目前只有 `__init__.py`（PLAN-1 在 `feat/plan-1`、CORE-2 在 `feat/core-2`，皆 △）。
+`CLIP` 本輪延後，不建目錄。`core/` 底下未標記的檔案皆 ◆；`plan/`、`tria/` 已實作並整合（`dd1d192`）；其餘八個模組目錄只有 `__init__.py`。另有 `core/exports.py`（匯出檢查與 ExportRecord）、`demo.py`（`GET /demo/accounts`）。
 
 ### 相依規則（可以 import 什麼）
 
@@ -198,9 +198,9 @@ frontend/
 backend/tests/
 ├── conftest.py ◆                    # 共用 fixture（目前只有記憶體版；PostgreSQL 版待 Docker）
 ├── support.py ◆                     # 測試輔助：組裝記憶體版 core、建立兩個專案與成員
-├── unit/ ◆                          # core 與各模組 rules.py，用 platform/memory
+├── unit/ ◆                          # core 與各模組 rules／service，用 platform/memory；test_audit_fixes.py 是 T37 審查項的回歸測試
 ├── contract/ ◆                      # 契約：附錄 A 必填、不可變、Ref 形狀、冪等鍵
-├── integration/ ◆                   # 目前為 test_api_memory.py（記憶體版經 HTTP）；PostgreSQL 唯一約束、任務表重啟待 Docker
+├── integration/ ◆                   # 記憶體版經 HTTP：test_api_memory、test_plan_api、test_tria_api、test_demo_accounts；PostgreSQL 唯一約束、任務表重啟待 T39
 └── bdd/ ◆
     ├── conftest.py                  # fixture：env（組裝好的 core）、two_projects、ctx（步驟間共享）
     └── steps/
