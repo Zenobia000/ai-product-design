@@ -88,7 +88,7 @@
 ### 3.2 型別產生
 
 ```plaintext
-npm run gen:api   # openapi-typescript http://localhost:8000/openapi.json -o src/api/schema.gen.ts
+npm run gen:api   # openapi-typescript http://127.0.0.1:8000/openapi.json -o src/api/schema.gen.ts
 ```
 
 - `schema.gen.ts` 進版控、不手改；後端改了 API，同一個 PR 重新產生。
@@ -97,7 +97,7 @@ npm run gen:api   # openapi-typescript http://localhost:8000/openapi.json -o src
 
 ### 3.3 API client（`src/api/client.ts`）
 
-一個 openapi-fetch 實例，掛三個中介層：
+一個 openapi-fetch 實例，`baseUrl` 為空字串（同源），所有路徑以 `/api/v1` 開頭，開發時由 Vite proxy 轉給後端（見 §9.3），因此後端不需開 CORS。掛三個中介層：
 
 1. **帳號**：每個請求加 `X-Demo-User: <目前帳號>`（後端 `core/api.py` 已實作）。
 2. **建立層冪等鍵**：建立新物件（v1）的 POST 帶 `Idempotency-Key`。鍵在**表單開啟時產生、存在表單狀態裡**，重試與重複點擊沿用同一把；表單關閉或送出成功後丟棄（ADR-004 規則 6 建立層）。
@@ -107,7 +107,7 @@ npm run gen:api   # openapi-typescript http://localhost:8000/openapi.json -o src
 
 ### 3.4 長任務（預檢、地端分析）
 
-送出後取得 `run_id`，導向 `/runs/:runId` 頁；以 TanStack Query `refetchInterval` 每 2 秒輪詢 `GET /runs/{run_id}`，狀態離開 `RUNNING` 即停止。demo 不用 WebSocket（ADR-009 單一 Worker）。`progress` 是步驟名稱文字，直接顯示，不畫百分比條。
+送出後取得 `run_id`，導向 `/runs/:runId` 頁；以 TanStack Query `refetchInterval` 每 2 秒輪詢 `GET /api/v1/runs/{run_id}`，狀態離開 `RUNNING` 即停止。demo 不用 WebSocket（ADR-009 單一 Worker）。`progress` 是步驟名稱文字，直接顯示，不畫百分比條。
 
 ---
 
@@ -204,7 +204,93 @@ src/features/<m>/
 
 ---
 
-## 8. 待確認
+## 9. 開工手冊（UIUX 照做即可）
+
+> 對象：實作前端骨架與第一個畫面（PLAN-1：S5 測試計畫表單、S6 查閱）的人。指令以 Windows 的 Git Bash 為準。
+
+### 9.1 前置
+
+```bash
+export PATH="/c/Program Files/nodejs:$PATH"   # 已開著的 session 需要；新開的終端機不用
+node -v    # 預期 v26.x
+npm -v     # 預期 11.x
+```
+
+### 9.2 啟動後端（記憶體版，不需 Docker）
+
+另開一個終端機，在 repo 根目錄：
+
+```bash
+cd backend
+python -m venv .venv                               # 第一次才需要
+.venv/Scripts/python -m pip install -e ".[dev]"    # 第一次或依賴變動時
+.venv/Scripts/python -m uvicorn insightdock.main:app --port 8000
+```
+
+確認：瀏覽器開 `http://127.0.0.1:8000/docs` 看得到 `/api/v1/projects` 與 `/api/v1/projects/{project_id}/test-plans`。記憶體版重啟後資料會清空，屬正常。
+
+### 9.3 安裝前端依賴與設定
+
+```bash
+cd frontend
+npm install
+npm install react-router-dom @tanstack/react-query openapi-fetch
+npm install -D openapi-typescript @testing-library/react @testing-library/user-event @testing-library/jest-dom jsdom msw @playwright/test @axe-core/playwright
+```
+
+（§1 標「提議」的套件待 PM 核准；未核准前先裝，核准結果若不同再移除。）
+
+`frontend/package.json` 的 `scripts` 加：
+
+```json
+"gen:api": "openapi-typescript http://127.0.0.1:8000/openapi.json -o src/api/schema.gen.ts",
+"e2e": "playwright test"
+```
+
+`frontend/vite.config.ts` 加 proxy 與測試環境：
+
+```ts
+export default defineConfig({
+  plugins: [react()],
+  server: { port: 5173, proxy: { "/api": "http://127.0.0.1:8000" } },
+  test: { environment: "jsdom", setupFiles: ["./src/test/setup.ts"] },
+});
+```
+
+### 9.4 產生 API 型別
+
+後端（§9.2）啟動中時：
+
+```bash
+npm run gen:api
+```
+
+產生 `src/api/schema.gen.ts`。後端 API 改了就重跑，並把新檔一起提交。用法：
+
+```ts
+import createClient from "openapi-fetch";
+import type { paths } from "./schema.gen";
+export const api = createClient<paths>({ baseUrl: "" });
+```
+
+### 9.5 建立骨架的順序
+
+1. `src/styles/tokens.css`、`base.css`：從 `design/prototypes/dirc-reds.html` 的 `<style>` 複製 `:root` 與全域樣式（§5.1）。
+2. `src/api/client.ts`：§3.3 的三個中介層。帳號從 `AccountProvider` 取得；`Idempotency-Key` 用 `crypto.randomUUID()`。
+3. `src/app/AccountProvider.tsx`、`AccountSwitcher`：帳號清單先用常數 `["alice","bob","carol"]`（取自 `configs/demo-accounts.yaml`），標 `TODO: GET /demo/accounts`。
+4. `src/app/AppShell.tsx`、`routes.tsx`、`main.tsx`：先只掛 `/projects` 與 `/projects/:pid/plan`、`/plan/view`。
+5. `src/features/project/`：S1 專案清單、S2 建立專案對話框（`POST /api/v1/projects`）。
+6. `src/features/plan/`：S5、S6，依 `docs/design/entry-screens-spec.md` §3 與 `entry-screens.html`。API 細節見 `docs/06_api/PLAN-api-draft.md`。
+7. 每完成一頁：`npm test`、用鍵盤從頭走一次、依規格 §6（無障礙）逐條檢查。
+
+### 9.6 完成條件（PLAN-1 畫面）
+
+- 用 `alice` 建專案、存一份七欄齊備的計畫，重開 S6 內容一致；缺欄位可存草稿並顯示缺哪幾欄。
+- 切到 `bob`（同專案）看得到；切到 `carol` 看不到（顯示無權限）。
+- 送出按鈕連點兩下只產生一份計畫。
+- `npm test` 通過；PR 附上鍵盤走查結果，由工程師審 API 串接。
+
+## 10. 待確認
 
 | 項目 | 說明 | 找誰 |
 | :--- | :--- | :--- |
