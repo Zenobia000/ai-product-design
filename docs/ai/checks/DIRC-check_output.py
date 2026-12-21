@@ -79,9 +79,9 @@ def main(argv):
         fail = True
         print(f"[失敗] S2 輸出夾帶決策欄位 {sorted(bad_keys)}：方向決策只能由 PM 做，畫面忽略此欄")
     mcrs = [m for m in out.get("model_call_records", []) if m.get("run_id") == inp["run_id"]]
-    if not mcrs or any(m.get("route") not in ROUTES for m in mcrs):
+    if not mcrs or any(m.get("route") not in ROUTES or not m.get("called_at") for m in mcrs):
         fail = True
-        print("[失敗] S3 缺 ModelCallRecord 或 route 非法")
+        print("[失敗] S3 缺 ModelCallRecord、route 非法或缺 called_at")
 
     print("\n== 畫面呈現（每筆可用證據恰屬一類） ==")
     for k in sorted(eligible):

@@ -1,0 +1,115 @@
+{
+  "_note": "種子輸出（虛構）。三個候選的 id、title、location、steps、trace_step_ids 與 UIUX 原型 tria-prec.html 逐字一致。ModelCallRecord 數字為示意值；route=onprem 為 demo 單一路由假設。",
+  "schema_version": "0.1-draft",
+  "run_id": "run-prec-subscribe-001",
+  "status": "PARTIAL",
+  "incomplete_steps": [
+    {
+      "step_id": "step-05",
+      "reason": "blocked_out_of_scope"
+    },
+    {
+      "step_id": "step-06",
+      "reason": "timeout"
+    }
+  ],
+  "issues": [
+    {
+      "id": "cand-001",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "created_by": "module:PREC",
+      "created_at": "2026-12-21T09:30:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "origin": "ai_observation",
+      "title": "找不到入口",
+      "location": "/subscribe/plans",
+      "steps": [
+        "開啟方案頁",
+        "尋找年繳方案入口"
+      ],
+      "trace_step_ids": [
+        "step-01",
+        "step-02"
+      ],
+      "prototype_version_ref": {
+        "id": "proto-subscribe",
+        "version": 3
+      },
+      "run_id": "run-prec-subscribe-001",
+      "evidence_ids": [],
+      "verdict": "none"
+    },
+    {
+      "id": "cand-002",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "created_by": "module:PREC",
+      "created_at": "2026-12-21T09:30:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "origin": "ai_observation",
+      "title": "文案誤解",
+      "location": "/subscribe/plans",
+      "steps": [
+        "點擊「年繳方案」",
+        "閱讀價格說明"
+      ],
+      "trace_step_ids": [
+        "step-02"
+      ],
+      "prototype_version_ref": {
+        "id": "proto-subscribe",
+        "version": 3
+      },
+      "run_id": "run-prec-subscribe-001",
+      "evidence_ids": [],
+      "verdict": "none"
+    },
+    {
+      "id": "cand-003",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "created_by": "module:PREC",
+      "created_at": "2026-12-21T09:30:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "origin": "ai_observation",
+      "title": "流程過長",
+      "location": "/subscribe/form",
+      "steps": [
+        "填寫姓名與電話",
+        "點擊「下一步」"
+      ],
+      "trace_step_ids": [
+        "step-03",
+        "step-04"
+      ],
+      "prototype_version_ref": {
+        "id": "proto-subscribe",
+        "version": 3
+      },
+      "run_id": "run-prec-subscribe-001",
+      "evidence_ids": [],
+      "verdict": "none"
+    }
+  ],
+  "model_call_records": [
+    {
+      "call_id": "call-prec-subscribe-001",
+      "run_id": "run-prec-subscribe-001",
+      "project_id": "proj-subscribe-001",
+      "sensitivity": "exportable",
+      "route": "onprem",
+      "tokens": 1300,
+      "latency_ms": 3600,
+      "cost": 0,
+      "outcome": "ok",
+      "called_at": "2026-12-21T09:30:00+08:00"
+    }
+  ]
+}

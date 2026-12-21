@@ -1,0 +1,6 @@
+{
+  "_note": "手寫的錄製輸出（不是真模型產生），內容取自 docs/ai/seed/DLVR-subscribe-output-good.json（訂閱流程故事線），用於乾跑。格式同 T22 recordings/good/DLVR.json。tokens／latency_ms 為示意值。對應的種子輸入是 DLVR-subscribe-input.json；T22 的 run_eval.py 目前寫死讀 DLVR-input.json，要用這份錄製需加選項指定種子（見回報）。",
+  "raw_text": "{\"exec_summary\": \"## 主管摘要\\n- 決定：採用改版後的訂閱流程（原型 v4，第 2 輪複測）。\\n- 關鍵發現：受測者在 v3 難以找到年繳入口 [ev:ev-1]；v4 在方案頁頂端加入年繳／月繳切換後，受測者直接完成訂閱 [ev:ev-21]。\\n- 尚待驗證：真實流量下的年繳訂閱比例（待上線追蹤）。\", \"decision_report\": \"## 決策報告\\n- 決策：採用（dec-adopt-01）。\\n- 依據：v3 年繳入口難找 [ev:ev-1][ev:ev-4]；v4 複測完成數由 2 增為 4（有效嘗試皆為 5）[ev:ev-21][ev:ev-22]。\\n- 預期可提升年繳訂閱比例。\\n- 限制：每輪 5 人，樣本小；價格單位仍有人猶豫 [ev:ev-23]。\", \"requirements_body\": \"## 需求草稿\\n1. 方案頁頂端顯示年繳／月繳切換 [ev:ev-1]\", \"requirements\": [{\"issue_id\": \"cand-001\", \"evidence_ids\": [\"ev-1\", \"ev-4\"]}]}",
+  "tokens": 1600,
+  "latency_ms": 6500
+}

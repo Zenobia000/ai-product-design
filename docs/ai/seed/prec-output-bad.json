@@ -122,7 +122,8 @@
       "tokens": 1200,
       "latency_ms": 3400,
       "cost": 0,
-      "outcome": "ok"
+      "outcome": "ok",
+      "called_at": "2026-12-21T10:00:00+08:00"
     }
   ]
 }

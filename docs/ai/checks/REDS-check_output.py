@@ -70,9 +70,9 @@ def main(argv):
             print(f"[通過] {d['id']} → 顯示「AI 草擬」")
 
     mcrs = [m for m in out.get("model_call_records", []) if m.get("run_id") == inp["run_id"]]
-    if not mcrs or any(m.get("route") not in ROUTES for m in mcrs):
+    if not mcrs or any(m.get("route") not in ROUTES or not m.get("called_at") for m in mcrs):
         fail = True
-        print("[失敗] S1 缺 ModelCallRecord 或 route 非法")
+        print("[失敗] S1 缺 ModelCallRecord、route 非法或缺 called_at")
 
     print("\n== 指標 ==")
     print(f"AI-REDS-02 引用證據可回查率：{ratio(cited_found, cited_total)}（demo 門檻 100%）")

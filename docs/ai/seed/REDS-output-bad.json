@@ -22,7 +22,10 @@
       ],
       "change_summary": "改運費顯示",
       "expected_improvement": "降低放棄率",
-      "run_id": "run-reds-001"
+      "run_id": "run-reds-001",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none"
     },
     {
       "id": "draft-12",
@@ -43,7 +46,10 @@
       ],
       "change_summary": "改成一頁式結帳",
       "expected_improvement": "提升完成率",
-      "run_id": "run-reds-001"
+      "run_id": "run-reds-001",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none"
     },
     {
       "id": "draft-13",
@@ -64,7 +70,10 @@
       ],
       "change_summary": "放大優惠碼欄位",
       "expected_improvement": "提升使用率",
-      "run_id": "run-reds-001"
+      "run_id": "run-reds-001",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none"
     },
     {
       "id": "draft-14",
@@ -90,7 +99,10 @@
         "id": "proto-checkout",
         "version": 2
       },
-      "status": "approved"
+      "status": "approved",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none"
     },
     {
       "id": "draft-15",
@@ -111,7 +123,10 @@
       ],
       "change_summary": "提早顯示運費",
       "expected_improvement": "減少驚訝",
-      "run_id": "run-reds-001"
+      "run_id": "run-reds-001",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none"
     }
   ],
   "model_call_records": [
@@ -124,7 +139,8 @@
       "tokens": 700,
       "latency_ms": 1800,
       "cost": 0,
-      "outcome": "ok"
+      "outcome": "ok",
+      "called_at": "2026-12-21T10:00:00+08:00"
     }
   ]
 }

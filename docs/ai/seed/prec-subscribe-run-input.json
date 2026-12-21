@@ -1,0 +1,60 @@
+{
+  "_note": "去識別化虛構資料：訂閱流程故事線的 AI 預檢（proto-subscribe v3）。trace 的 step_id、位置、動作、結果與 UIUX 原型 design/prototypes/tria-prec.html 的 partial 情境一致（step-05 被擋、step-06 逾時）；note 欄為本檔補充（原型沒有），供模型判斷。網域用 example.test。欄位依 ADR-004 附錄 A（docs/adr-contract-and-privacy-fixes）。",
+  "schema_version": "0.1-draft",
+  "project_id": "proj-subscribe-001",
+  "run_id": "run-prec-subscribe-001",
+  "prototype_version_ref": {
+    "id": "proto-subscribe",
+    "version": 3
+  },
+  "test_plan_ref": {
+    "id": "plan-subscribe",
+    "version": 1
+  },
+  "authorized_scope": [
+    "https://prototype.example.test/subscribe/"
+  ],
+  "sensitivity": "exportable",
+  "trace": [
+    {
+      "step_id": "step-01",
+      "location": "/subscribe/plans",
+      "action": "開啟方案頁",
+      "result": "ok",
+      "note": "預設顯示月繳；年繳選項在頁面下方，需捲動才看得到"
+    },
+    {
+      "step_id": "step-02",
+      "location": "/subscribe/plans",
+      "action": "點擊「年繳方案」",
+      "result": "ok",
+      "note": "年繳價格以「每日 NT$X」顯示，未標示一次付清總額"
+    },
+    {
+      "step_id": "step-03",
+      "location": "/subscribe/form",
+      "action": "填寫姓名與電話",
+      "result": "ok",
+      "note": "表單共 8 個欄位，其中 3 個與訂閱無直接關係"
+    },
+    {
+      "step_id": "step-04",
+      "location": "/subscribe/form",
+      "action": "點擊「下一步」",
+      "result": "ok",
+      "note": "進入第 3 個表單頁，仍未到付款"
+    },
+    {
+      "step_id": "step-05",
+      "location": "https://pay.example.test/checkout",
+      "action": "跳轉付款頁",
+      "result": "blocked_out_of_scope"
+    },
+    {
+      "step_id": "step-06",
+      "location": "/subscribe/confirm",
+      "action": "開啟確認頁",
+      "result": "timeout"
+    }
+  ]
+}

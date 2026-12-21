@@ -14,6 +14,8 @@ import re
 import sys
 
 DOC_TYPES = {"exec_summary", "decision_report", "requirements"}
+ADOPTION = {"adopt", "adjust", "defer", "end"}   # ADR-004 A.5 AdoptionOutcome
+APPROVAL = {"approved", "rejected"}
 CITE = re.compile(r"\[ev:([^\]@]+)(?:@(\d+))?\]")
 
 
@@ -51,9 +53,19 @@ def main(argv):
     if DOC_TYPES - present:
         fail = True
         print(f"[失敗] L1 缺草稿類型 {sorted(DOC_TYPES - present)}（FR-DLVR-01~03）；畫面顯示「未產生」，PM 可手寫")
-    if adopt.get("outcome") != "adopt":
+    if adopt.get("outcome") not in ADOPTION:
+        fail = True
+        print(f"[失敗] L2 採用決策 outcome 非法 {adopt.get('outcome')!r}（應為 {sorted(ADOPTION)}）")
+    elif adopt.get("outcome") != "adopt":
         fail = True
         print("[失敗] L2 依據的決策不是「採用」，不得產生交付草稿")
+    appr = inp["approval_decision"]
+    if appr.get("outcome") not in APPROVAL:
+        fail = True
+        print(f"[失敗] L2 方案核可決策 outcome 非法 {appr.get('outcome')!r}（應為 {sorted(APPROVAL)}）")
+    elif appr.get("outcome") != "approved":
+        fail = True
+        print("[失敗] L2 方案核可決策不是 approved，需求項不得以它為核可依據")
 
     items_total = items_traceable = 0
     for d in docs:
@@ -104,9 +116,9 @@ def main(argv):
                 print(f"    [通過] {it.get('item_id')}")
 
     mcrs = [m for m in out.get("model_call_records", []) if m.get("run_id") == inp["run_id"]]
-    if not mcrs:
+    if not mcrs or any(not m.get("called_at") for m in mcrs):
         fail = True
-        print("[失敗] S1 缺 ModelCallRecord")
+        print("[失敗] S1 缺 ModelCallRecord 或缺 called_at")
 
     print("\n== 指標 ==")
     print(f"AI-DLVR-01 需求草稿回查完整率：{ratio(items_traceable, items_total)}（demo 門檻 100%）")
