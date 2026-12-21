@@ -89,7 +89,7 @@ const show=v=>Array.isArray(v)?'<ul style="margin:0;padding-left:20px">'+v.filte
 
 let state, screen={name:'list'};
 function seed(){
-  state={projects:[{id:'p0',name:'示範：既有改版專案',path:'plan',data:{audience:'既有付費用戶',problem:'結帳流程放棄率高',prototype:'v1',task:'完成一次結帳',sample:'5 位，近 3 個月有購買',success:'5 分鐘內完成',threshold:''},confirmed:false,version:1,by:'研究員 A',at:'2026-12-20 10:00'}],loading:false};
+  state={projects:[{id:'p0',name:'示範：既有改版專案',path:'plan',data:{audience:'既有付費用戶',problem:'結帳流程放棄率高',prototype:'proto-subscribe v2',task:'完成一次結帳',sample:'5 位，近 3 個月有購買',success:'5 分鐘內完成',threshold:''},confirmed:false,version:1,by:'研究員 A',at:'2026-12-20 10:00'}],loading:false};
 }
 seed();
 
@@ -179,7 +179,7 @@ function formView(kind){
         <ul id="altList" style="list-style:none;padding:0;margin:0">${list.map((v,i)=>altRow(v,i)).join('')}</ul>
         <button type="button" data-act="addAlt">＋ 新增一種做法</button></fieldset>`}
     const ctl=k==='prototype'
-      ?`<select id="f_${k}" aria-describedby="h_${k}"><option value="">請選擇</option>${['v1','v2'].map(v=>`<option ${d[k]===v?'selected':''}>${v}</option>`).join('')}</select>`
+      ?`<select id="f_${k}" aria-describedby="h_${k}"><option value="">請選擇</option>${['proto-subscribe v2','proto-subscribe v3'].map(v=>`<option ${d[k]===v?'selected':''}>${v}</option>`).join('')}</select>`
       :`<textarea id="f_${k}" aria-describedby="h_${k}">${esc(d[k])}</textarea>`;
     return `<div class="field"><label for="f_${k}">${l}</label><span class="hint" id="h_${k}">${h}</span>${ctl}</div>`}).join('');
   const confirm=kind==='kick'?`<div class="field"><label><input type="checkbox" id="f_confirm" ${conf?'checked':''}> 我已確認以上內容與判定條件</label><span class="hint">判定條件由研究員撰寫，系統不代擬（人工把關點：未確認前不會標為齊備）</span></div>`:'';
