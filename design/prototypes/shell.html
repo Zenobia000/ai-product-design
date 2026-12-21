@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>外框：已儲存與版本紀錄｜InsightDock 原型</title>
+<!-- 低保真原型（T104）。規格：docs/design/shell-expansion-spec.md（F17）、ai-guide-spec §3.11。假資料，無後端。 -->
+<style>
+:root{
+  --bg:#f6f6f5; --surface:#fff; --text:#1d1d1b; --muted:#5c5c58; --line:#c9c9c4;
+  --accent:#1f4e79; --accent-text:#fff; --warn-bg:#fff4d6; --warn-text:#6b4a00;
+  --ok-bg:#e3f1e6; --ok-text:#1e5a2c; --err-bg:#fde7e7; --err-text:#8a1c1c;
+  --focus:#1d1d1b; --control-line:#767672; --radius:6px; --font:system-ui,"Microsoft JhengHei","PingFang TC",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 var(--font);background:var(--bg);color:var(--text)}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 24px;background:var(--surface);border-bottom:1px solid var(--line)}
+header .brand{font-weight:700}
+main{max-width:1080px;margin:0 auto;padding:24px}
+h1{font-size:1.5rem;margin:0 0 16px} h1:focus,h2:focus{outline:none}
+button,select,textarea,input{font:inherit}
+button{border:1px solid var(--control-line);background:var(--surface);color:var(--text);padding:8px 16px;border-radius:var(--radius);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
+button.link{border:0;background:none;color:var(--accent);text-decoration:underline;padding:0}
+button:disabled{opacity:.55;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 2px #fff}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:12px}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.85rem;border:1px solid var(--line);color:var(--muted)}
+.tag.ai{border-style:dashed;color:var(--text)}
+.muted{color:var(--muted)}
+.banner{padding:12px 16px;border-radius:var(--radius);margin-bottom:16px}
+.banner.warn{background:var(--warn-bg);color:var(--warn-text)}
+.banner.err{background:var(--err-bg);color:var(--err-text)}
+.saved{font-size:.9rem;padding:4px 10px;border-radius:999px;border:1px solid var(--line)}
+.saved.dirty{background:var(--warn-bg);color:var(--warn-text);border-color:transparent}
+.saved.err{background:var(--err-bg);color:var(--err-text);border-color:transparent}
+.field label{display:block;font-weight:600}
+textarea{width:100%;min-height:72px;padding:8px;border:1px solid #8a8a85;border-radius:var(--radius)}
+textarea[readonly]{background:#f0f0ee}
+.layout{display:grid;grid-template-columns:1fr 300px;gap:24px;align-items:start}
+.panel h2{font-size:1rem;margin:0 0 8px}
+.drawer-back{position:fixed;inset:0;background:rgba(0,0,0,.4)}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(440px,94vw);background:var(--surface);padding:24px;overflow:auto;border-left:1px solid var(--line)}
+.drawer ol{list-style:none;padding:0;margin:0}
+.drawer li{border-bottom:1px solid var(--line);padding:10px 0}
+.diff del{background:var(--err-bg);color:var(--err-text)} .diff ins{background:var(--ok-bg);color:var(--ok-text);text-decoration:underline}
+.dialog-back{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center}
+.dialog{background:var(--surface);border-radius:var(--radius);padding:24px;width:min(480px,92vw)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.demo-bar{font-size:.85rem;background:#eceae4;padding:6px 24px;color:var(--muted)}
+.sr{position:absolute;left:-9999px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<section class="demo-bar" aria-label="原型示範控制">原型示範控制：
+  <label>目前身分 <select id="who"><option>研究員 A</option><option>PM 王</option></select></label>
+  <label><input type="checkbox" id="failNext"> 下次儲存模擬失敗</label>
+  <button type="button" id="newer">模擬：別人存了新版</button>
+  <label>AI 面板所在頁 <select id="role"><option value="研究大師">測試計畫（研究）</option><option value="設計大師">複測對照（設計）</option><option value="開發大師">交付物（開發）</option></select></label>
+</section>
+<header>
+  <span class="brand">InsightDock</span>
+  <span style="display:flex;gap:12px;align-items:center">
+    <span id="saved" class="saved" role="status"></span>
+    <button type="button" id="openVer">版本紀錄</button>
+  </span>
+</header>
+<main id="app" tabindex="-1"></main>
+<div id="sr" class="sr" role="status" aria-live="polite"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function announce(t){$('#sr').textContent='';setTimeout(()=>$('#sr').textContent=t,50)}
+const who=()=>$('#who').value;
+// 種子：1→100 首案「購物網站訂閱流程改版」的測試計畫
+let versions=[
+  {v:1,by:'研究員 A',at:'12-18 10:02',src:'人工',text:'受測者能在 60 秒內完成訂閱',ref:''},
+  {v:2,by:'研究員 A',at:'12-19 14:30',src:'◇ AI 建議、研究員 A 確認',text:'受測者能在 30 秒內找到年繳入口並完成訂閱',ref:''},
+  {v:3,by:'PM 王',at:'12-20 09:12',src:'人工',text:'受測者能在 30 秒內找到年繳入口並完成訂閱，且不需求助',ref:'核可測試計畫 v3'},
+];
+let st={draft:versions.at(-1).text,status:'saved',viewing:null,newer:false};
+const curV=()=>versions.at(-1).v;
+function savedView(){const el=$('#saved');el.className='saved';
+  if(st.newer){el.innerHTML=`有人存了 v${curV()+1}・<button class="link" id="reload">重新載入</button>`;return}
+  if(st.status==='dirty'){el.className='saved dirty';el.textContent='● 有未儲存的修改';return}
+  if(st.status==='saving'){el.textContent='儲存中…';el.setAttribute('aria-busy','true');return}
+  el.removeAttribute('aria-busy');
+  if(st.status==='err'){el.className='saved err';el.innerHTML='✕ 沒有儲存成功・<button class="link" id="retry">重試</button>';return}
+  el.innerHTML=`<button class="link" id="savedBtn">已儲存・v${curV()}</button>`;
+}
+function render(){
+  const v=st.viewing?versions.find(x=>x.v===st.viewing):null;
+  const role=$('#role').value;
+  $('#app').innerHTML=`<h1 tabindex="-1">測試計畫：購物網站訂閱流程改版</h1>
+  ${v?`<div class="banner warn" role="note">你在看 v${v.v}（唯讀）・<button class="link" id="backCur">回到目前版本</button></div>`:''}
+  <div class="layout"><div class="card">
+   <div class="field"><label for="succ">成功條件</label>
+   <textarea id="succ" ${v?'readonly':''}>${esc(v?v.text:st.draft)}</textarea></div>
+   ${v?'':`<div class="actions"><button class="primary" id="save" ${st.status==='dirty'||st.status==='err'?'':'disabled'}>儲存</button></div>`}
+  </div>
+  <aside class="card panel" aria-labelledby="pt"><h2 id="pt">${role}（AI）</h2>
+   <p class="tag ai">◇ AI 引導・只提建議，決定由人按</p>
+   <p class="muted" style="font-size:.9rem">角色名依頁面切換（研究大師／設計大師／開發大師）；名稱後加「（AI）」，避免被當成真人專家。能力與限制不因名稱改變。</p></aside></div>`;
+  savedView();bind();
+}
+function bind(){
+  $('#succ')?.addEventListener('input',e=>{if(st.viewing)return;st.draft=e.target.value;if(st.status!=='dirty'){st.status='dirty';savedView();announce('有未儲存的修改')}const b=$('#save');if(b)b.disabled=false});
+  $('#save')?.addEventListener('click',save);
+  $('#backCur')?.addEventListener('click',()=>{st.viewing=null;render();$('#app h1').focus()});
+  $('#savedBtn')?.addEventListener('click',openDrawer);
+  $('#retry')?.addEventListener('click',save);
+  $('#reload')?.addEventListener('click',reload);
+}
+function save(){const fail=$('#failNext').checked;$('#failNext').checked=false;st.status='saving';savedView();
+  setTimeout(()=>{if(fail){st.status='err';savedView();announce('沒有儲存成功，內容仍在畫面上');return}
+    versions.push({v:curV()+1,by:who(),at:'12-21 現在',src:'人工',text:st.draft,ref:''});st.status='saved';render();announce('已儲存 v'+curV())},400)}
+function reload(){
+  const go=()=>{versions.push({v:curV()+1,by:'PM 王',at:'12-21 剛剛',src:'人工',text:'受測者能在 30 秒內找到年繳入口並完成訂閱，且不需求助（含行動版）',ref:''});st.newer=false;st.status='saved';st.draft=versions.at(-1).text;render();announce('已載入 v'+curV())};
+  if(st.status==='dirty')confirmBox('放棄未儲存的修改？','重新載入會換成別人存的新版本，你目前未儲存的修改會消失。','放棄並重新載入',go,'#reload');else go();
+}
+function trap(root,e){if(e.key!=='Tab')return;const f=[...root.querySelectorAll('button:not([disabled]),input:not([disabled]),[tabindex="-1"]')].filter(x=>x.tagName!=='H2');const i=f.indexOf(document.activeElement);
+  if(e.shiftKey&&i<=0){e.preventDefault();f.at(-1).focus()}else if(!e.shiftKey&&i===f.length-1){e.preventDefault();f[0].focus()}}
+function confirmBox(title,body,okText,onOk,retSel){
+  const ret=document.activeElement;const w=document.createElement('div');w.className='dialog-back';
+  w.innerHTML=`<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="cT" aria-describedby="cB"><h2 id="cT">${esc(title)}</h2><p id="cB">${esc(body)}</p>
+   <div class="actions"><button class="primary" id="cOk">${esc(okText)}</button><button id="cNo">取消</button></div></div>`;
+  document.body.appendChild(w);const close=()=>{w.remove();(document.querySelector(retSel)||ret||$('#app h1')).focus()};
+  w.querySelector('#cNo').onclick=close;w.querySelector('#cOk').onclick=()=>{w.remove();onOk()};
+  w.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close()}trap(w,e)});w.querySelector('#cNo').focus();
+}
+// V1 版本紀錄抽屜
+function openDrawer(){
+  const ret=document.activeElement;history.replaceState(null,'','?versions=1');
+  const w=document.createElement('div');w.id='drawerWrap';
+  w.innerHTML=`<div class="drawer-back"></div><div class="drawer" role="dialog" aria-modal="true" aria-labelledby="dT">
+   <div style="display:flex;justify-content:space-between;align-items:center"><h2 id="dT" tabindex="-1" style="margin:0;font-size:1.2rem">版本紀錄：測試計畫</h2><button id="dClose">關閉</button></div>
+   <p class="muted" style="font-size:.9rem">唯讀；不能刪、不能改舊版。要回到舊內容，請以舊版為底另存新版本。</p>
+   <ol>${[...versions].reverse().map(x=>`<li>
+     <strong>v${x.v}</strong> ${x.v===curV()?'<span class="tag">目前</span>':''} <span class="muted">${esc(x.by)}・${esc(x.at)}</span><br>
+     <span class="tag ${x.src.startsWith('◇')?'ai':''}">${esc(x.src)}</span>${x.ref?` <span class="tag">被「${esc(x.ref)}」引用</span>`:''}
+     <div class="actions"><label><input type="checkbox" class="cmp" value="${x.v}"> 選 v${x.v} 比較</label>
+      <button data-view="${x.v}">檢視 v${x.v}</button>${x.v!==curV()?`<button data-restore="${x.v}">以 v${x.v} 為底另存新版本</button>`:''}</div></li>`).join('')}</ol>
+   <div class="actions"><button id="cmpBtn" disabled>比較選取的兩個版本</button></div><div id="diff" class="diff" aria-live="polite"></div></div>`;
+  document.body.appendChild(w);
+  const close=()=>{w.remove();history.replaceState(null,'',location.pathname);(ret&&document.contains(ret)?ret:$('#openVer')).focus()};
+  w.querySelector('#dClose').onclick=close;w.querySelector('.drawer-back').onclick=close;
+  w.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.dialog-back'))close();if(!document.querySelector('.dialog-back'))trap(w.querySelector('.drawer'),e)});
+  w.addEventListener('change',()=>{const c=[...w.querySelectorAll('.cmp:checked')];w.querySelector('#cmpBtn').disabled=c.length!==2});
+  w.querySelector('#cmpBtn').onclick=()=>{const [b,a]=[...w.querySelectorAll('.cmp:checked')].map(c=>versions.find(x=>x.v==c.value));
+    w.querySelector('#diff').innerHTML=`<h3 style="font-size:1rem">v${a.v} → v${b.v}：成功條件</h3><p>刪除：<del>${esc(a.text)}</del></p><p>新增：<ins>${esc(b.text)}</ins></p>`};
+  w.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{const v=+b.dataset.view;w.remove();history.replaceState(null,'',location.pathname);st.viewing=v===curV()?null:v;render();$('#app h1').focus();announce(st.viewing?`你在看 v${v}，唯讀`:'目前版本')});
+  w.querySelectorAll('[data-restore]').forEach(b=>b.onclick=()=>{const k=+b.dataset.restore;
+    confirmBox(`以 v${k} 為底另存新版本？`,`會產生 v${curV()+1}，內容與 v${k} 相同，標「由 v${k} 復原・${who()} 確認」。舊版不會被改。`,'另存新版本',()=>{
+      const src=versions.find(x=>x.v===k);versions.push({v:curV()+1,by:who(),at:'12-21 現在',src:`由 v${k} 復原・${who()} 確認`,text:src.text,ref:''});
+      st.draft=src.text;st.status='saved';w.remove();history.replaceState(null,'',location.pathname);render();$('#app h1').focus();announce('已另存 v'+curV())},`[data-restore="${k}"]`)});
+  w.querySelector('#dT').focus();
+}
+$('#openVer').onclick=openDrawer;
+$('#newer').onclick=()=>{st.newer=true;savedView();bind();announce('有人存了新版本')};
+$('#role').onchange=render;
+render();
+if(new URLSearchParams(location.search).get('versions')==='1')openDrawer();
+</script>
+</body>
+</html>
