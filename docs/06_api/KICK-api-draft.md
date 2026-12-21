@@ -7,7 +7,7 @@
 > **範圍**：KICK-1（FR-KICK-01~05）完整展開。KICK-2、KICK-3 只列名稱與待決點（§5）。
 >
 > **引用關係（避免重寫）**：
-> - 通用部分以 `docs/06_api/CORE-interface-draft.md` 為準（T02，分支 `docs/core-interface-draft`，尚未併入本分支）：權限（CORE §2.1）、版本寫入契約（§3.3.0）、建立專案（§3.13）、Repository 介面（§3.14）、錯誤格式與錯誤碼（§4.1、§4.2）。本檔只寫 KICK 專屬部分。
+> - 通用部分以 `docs/06_api/CORE-interface-draft.md` 為準（T02，分支 `docs/core-interface-draft`，尚未併入本分支）：權限（CORE §2.1）、版本寫入契約（§3.3.0）、建立判重鍵（§3.0）、建立專案與專案清單（§3.13）、Repository 介面（§3.14）、錯誤格式與錯誤碼（§4.1、§4.2）。本檔只寫 KICK 專屬部分。
 > - 欄位名以 [ADR-004 附錄 A](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)（T01，分支 `docs/adr-004-data-contract`）為權威，本檔不另定。
 > - 路徑風格比照 `PLAN-api-draft.md`（T08）：前綴 `/api/v1`（架構 §4.4）。CORE 草案本身不綁 URL，此處的路徑是**提議**，0→1 專用端點在架構 §4.4 目前不存在（SRS KICK §6.2 #4 的缺口）。
 
@@ -17,14 +17,14 @@
 
 | # | 假設 | 狀態 |
 | --- | --- | --- |
-| K1 | 建立專案歸 CORE（CORE §3.13，暫定）；KICK 在其上多一條「0→1 專案須無原型版本」的檢查 | 暫定；歸屬待使用者決定 |
-| K2 | 每個請求由 CORE 解出使用者與 `project_id`；權限只有 `read`、`write` 兩種（CORE §2.1）；「確認判定條件」需 `write` | 暫定；demo 是否分角色待使用者決定 |
+| K1 | 建立專案與專案清單歸 CORE（使用者決定 2026-12-21，Project 是共用實體；CORE §3.13）；KICK 在其上多一條「0→1 專案須無原型版本」的檢查 | 已決定 |
+| K2 | 每個請求由 CORE 解出使用者與 `project_id`；demo **不分角色**，同專案成員都能讀寫，只做專案隔離（使用者決定 2026-12-21；CORE §2.1）。「確認判定條件」只要求專案成員且為人 | 已決定 |
 | K3 | 研究設定七項 = `segment`、`problem`、`alternatives`、`need_hypotheses`、`business_hypotheses`、`method`、`decision_criteria`（附錄 A.3 KickoffSetup） | 依附錄 A |
 | K4 | 「材料足夠」的必填集合與筆數下限未定（Q-001）。demo 暫以「七項皆非空」為 `READY` 的必要條件，並以此計算資料缺口 | 暫定，待 Q-001 |
 | K5 | 「非空」＝去除前後空白後長度 > 0；清單欄位（`need_hypotheses`、`business_hypotheses`）至少一筆且各筆非空。與 PLAN-api-draft A6 同一規則 | 暫定 |
 | K6 | 一個專案只有一份 KickoffSetup（以版本演進）。重複建立的處理見 §3.1 | 暫定 |
-| K7 | 判定條件由人撰寫並確認；系統不產生、不補寫（FR-KICK-05）。確認者必須是人（`created_by` 不得為 `module:*`） | 依 SRS；「未確認不得 READY」暫定，已提交使用者決定 |
-| K8 | 草稿「原地更新」vs「每次儲存都產生新版」尚未決定（CORE §3.3.0、PLAN §6.2 #4，已提交使用者）。KICK-1 只做建立 v1 與確認，本檔**不假設**編輯行為 | 待決 |
+| K7 | 判定條件由人撰寫並確認；系統不產生、不補寫（FR-KICK-05）。確認者必須是人（`created_by` 不得為 `module:*`）。「判定條件未確認不得 READY」成立 | 已決定（使用者決定 2026-12-21）；SRS §2.2 與 FR-KICK-05 的不一致由 T14 修 |
+| K8 | 每次儲存都產生新版本，不允許原地更新草稿（使用者決定 2026-12-21；CORE §3.3.0）。KICK-1 仍只做建立 v1 與確認；編輯＝對設定寫新版（§5 KICK-3） | 已決定 |
 
 ---
 
@@ -63,7 +63,7 @@
 | `gaps` 為空，但判定條件尚未確認 | `draft` | **SRS 未命名這個狀態**（SRS 只有 `PARTIAL`＝有缺口）。本草案回 `awaiting_confirmation=true`，不給 `READY`；命名待確認（§6 Q2） |
 | `gaps` 為空且判定條件已確認 | `ready` | `READY` |
 
-- `READY` 的必要條件：沒有任何缺口（FR-KICK-09）。「且判定條件已確認」是 FR-KICK-05 的暫定拆解（SRS §6.2 #6，PRD 與 BDD 未明寫）。
+- `READY` 的必要條件：沒有任何缺口（FR-KICK-09）。「且判定條件已確認」依 FR-KICK-05，使用者已決定成立（2026-12-21）。PRD 與 BDD 沒有明寫，SRS §2.2 的 `READY` 條件尚未同步，由 T14 修。
 - 狀態是**由資料推得並隨版本持久化**，不是呼叫者傳入的欄位；呼叫者不能直接把專案設為 `ready`。
 
 ---
@@ -75,8 +75,8 @@
 `POST /api/v1/projects`（`path=zero_to_one`）
 
 - **對應**：FR-KICK-01、02、03、04、05；BDD `08-zero-to-one-kickoff.feature`／「登錄構想與研究設定」（Then 0→1 專案被建立）。
-- **權限**：已登入者建立專案（誰可建立待確認，CORE §3.13）；建立者成為該專案 `write` 成員。
-- **請求標頭**：`Idempotency-Key`（選填，暫定，見 §6 Q3）。
+- **權限**：已登入者建立專案；建立者成為該專案成員（demo 不分角色，CORE §2.1、§3.13）。專案建立本身屬 CORE，本節只寫 KICK 專屬的請求內容與檢查。
+- **請求標頭**：`Idempotency-Key`（建立操作的判重鍵，適用範圍與重複處理見 CORE §3.0；暫定，待架構師確認）。
 - **請求 body**：
 
 ```json
@@ -122,8 +122,8 @@
 | 專案已有原型版本卻要建為 0→1 | 409 | `KICK_PROJECT_HAS_PROTOTYPE` | SRS §3.3 標「行為待確認」；暫定拒絕，不自動轉 1→100 |
 | 儲存失敗（服務中斷等） | 5xx | `internal_server_error` | 不產生半份版本（專案與設定同一原子寫入）；使用者已輸入內容不得被靜默丟失，保留機制待確認（SRS §2.2 `ERROR`） |
 
-- **冪等**：寫入層鍵 `id`＋`version` 只能防「已有 `id` 後的重複寫入」。建立專案時還沒有 `id`，同一內容重複送出（SRS §3.3、NFR-02）無法靠它擋住，暫以 client 端 `Idempotency-Key` 補（§6 Q3）。同鍵同內容回傳原專案，`200`；同鍵不同內容回 `409 version_conflict`。
-- **一專案一份設定（K6）**：對已有 KickoffSetup 的專案再建立設定，暫定回 `409 invalid_state`；修改走編輯（§5，K8 待決）。
+- **冪等**：建立專案時還沒有 `id`，寫入層鍵 `id`＋`version` 判不出重複，改用 CORE §3.0 的建立判重鍵 `Idempotency-Key`（SRS §3.3、NFR-02）。同鍵同內容回傳原專案，`200`；同鍵不同內容回 `409 version_conflict`。未帶 `Idempotency-Key` 時的行為（拒絕或不判重）待確認（§6 Q3）。
+- **一專案一份設定（K6）**：對已有 KickoffSetup 的專案再建立設定，暫定回 `409 invalid_state`；修改走編輯（§5，K8：寫新版）。
 
 ### 3.2 讀取研究設定
 
@@ -145,8 +145,8 @@
 
 `POST /api/v1/projects/{project_id}/kickoff-setup/confirm-criteria`
 
-- **對應**：FR-KICK-05（判定條件由研究員撰寫並確認；人工把關點）；SRS §3.1 步驟 5。BDD 無對應 Scenario（SRS §6.2 #6、#7）。
-- **權限**：專案成員且具 `write`。操作者由介面層解出，**不接受 body 自填**；`module:*` 不得確認（K7）。
+- **對應**：FR-KICK-05（判定條件由研究員撰寫並確認；人工把關點）；SRS §3.1 步驟 5。BDD 無對應 Scenario（SRS §6.2 #7）。
+- **權限**：專案成員（demo 不分角色）。操作者由介面層解出，**不接受 body 自填**；`module:*` 不得確認（K7）。
 - **請求 body**：
 
 ```json
@@ -158,14 +158,14 @@
   1. 該版 `decision_criteria` 非空，否則不可確認。
   2. 寫入一個新版 KickoffSetup，帶 `criteria_confirmed_by`、`criteria_confirmed_at`（不改前版）；若新版 `gaps` 為空，同時寫入新版 Project，`status=ready`。
   3. 留操作紀錄：操作者、時間、對象版本、結果（CORE §3.12）。
-  4. 後續修改 `decision_criteria` 是否使確認失效、專案是否退回 `draft`：待確認（§6 Q5），隨 K8 一併決定。
+  4. 後續修改 `decision_criteria` 會寫新版（K8），新版不帶 `criteria_confirmed_*`，須對新版重新確認，專案退回 `draft`（確認只對被確認的版本有效）。此為暫定，待 PM 確認（§6 Q5）。
 - **成功回應**：`200`，body 同 §3.2，`setup.version` 為新版，`criteria_confirmed_*` 有值；有缺口時 `project.status` 仍為 `draft`，`gaps` 逐項列出（`PARTIAL`）。
 - **冪等**：對同一 `setup_version` 重複確認，回傳既有確認結果，不再寫新版。
 - **失敗回應**：
 
 | 情境 | 狀態碼（暫定） | 錯誤碼 | 備註 |
 | --- | --- | --- | --- |
-| 非成員或無 `write` | 403／404 | `permission_denied`／`not_found` | 成員身分不符回 404，同 §3.2；有成員身分但無 `write` 回 403 |
+| 非專案成員 | 404 | `not_found` | 與「專案不存在」回應相同，同 §3.2 |
 | `decision_criteria` 為空 | 422 | `validation_failed` | `param=decision_criteria` |
 | `setup_version` 不是最新版 | 409 | `stale_version` | 確認不得套在已被取代的版本（類比 FR-CORE-07） |
 | 操作者不是人 | 403 | `permission_denied` | K7 |
@@ -177,7 +177,7 @@
 - **對應**：FR-KICK-01 通過條件「可由專案清單查到」。
 - **權限**：已登入者；只回呼叫者所屬專案。
 - **成功回應**：`200`，`{ "items": [<專案摘要>] }`，摘要含 `id`、`name`、`path`、`status`、`awaiting_confirmation`、`gaps` 筆數。不含七項全文。
-- **歸屬**：專案清單屬 CORE（CORE §3.14 `list_by_project` 是物件層，專案層清單未定）；此處先列為 KICK 需要，**待架構師歸屬**（§6 Q1）。
+- **歸屬**：專案清單屬 CORE（使用者決定 2026-12-21，CORE §3.13），本節只列 KICK 的呼叫方式與篩選 `path=zero_to_one`；回應形狀以 CORE 為準。
 
 ---
 
@@ -192,7 +192,7 @@
 | 切片 | 端點（名稱，暫定） | 對應 FR／BDD | 待決點 |
 | --- | --- | --- | --- |
 | KICK-2 | `POST /projects/{project_id}/evidence-imports`（加入市場、競品、真人資料，註明來源）、`GET …/evidence/{id}` | FR-KICK-06、07；08 feature／「加入具來源的資料」 | ① 附錄 A 的 `Evidence.kind` 只有 `human`／`ai`／`onprem`，**沒有市場、競品**（SRS 資料類別三類；架構 §4.1 寫 `evidence_type=imported`）；② 「來源」用哪個欄位（附錄 A 只有 `source_uri`，是受控儲存參照，不等於來源說明）；③ 缺來源時擋下或存為缺口（SRS §6.2 #2）；④ 匯入資料 `sensitivity` 預設 `unknown`；⑤ 真人資料格式（Q-003，demo 只收文字逐字稿，D-003） |
-| KICK-3 | 草稿保存＝§3.1 的缺項分支；補齊缺口＝對設定寫新版 | FR-KICK-08、09；08 feature／「材料不足時存草稿並標示缺口」 | ① 補齊是新版還是原地更新（K8）；② 缺口判準與必填集合（Q-001）；③ `PARTIAL`／`awaiting_confirmation` 的命名（§6 Q2）；④ 補齊後缺口標記消失的驗收（版本間 `gaps` 的差異呈現） |
+| KICK-3 | 草稿保存＝§3.1 的缺項分支；補齊缺口＝對設定寫新版（K8 已決定，不原地更新） | FR-KICK-08、09；08 feature／「材料不足時存草稿並標示缺口」 | ① 缺口判準與必填集合（Q-001）；② `PARTIAL`／`awaiting_confirmation` 的命名（§6 Q2）；③ 補齊後缺口標記消失的驗收（版本間 `gaps` 的差異呈現） |
 
 ---
 
@@ -200,17 +200,16 @@
 
 | # | 問題 | 對象 | 卡住 |
 | --- | --- | --- | --- |
-| Q1 | 專案清單（§3.4）與建立專案（§3.1）歸 CORE 或 KICK | 架構師、使用者（經 PM） | KICK-1 |
 | Q2 | 「七項齊備但判定條件未確認」的狀態名稱；SRS §2.2 只有 `READY`／`PARTIAL`。附錄 A 的 `Project.status` 只有 `draft`／`ready`，與 SRS 狀態名的對照是本檔 §2.3 的提議 | PM（SRS §6.2 #6） | KICK-1 |
-| Q3 | 建立專案的重複送出怎麼防：client 端 `Idempotency-Key`，或建立前先有「專案草稿 ID」。與 PLAN-api-draft Q3、CORE 任務層冪等鍵同源問題 | 架構師 | KICK-1（NFR-02） |
+| Q3 | 建立判重鍵（CORE §3.0）：client 端 `Idempotency-Key` 的保留期限、未帶時的行為 | 架構師 | KICK-1（NFR-02） |
 | Q4 | `alternatives` 是 text 或 list（SRS「至少一筆」）；附錄 A 型別為 text | 架構師（ADR-004 D1） | KICK-1 |
-| Q5 | 判定條件確認後被修改：確認是否失效、專案是否退回 `draft` | PM；隨 K8 決定 | KICK-1 之後（編輯） |
-| Q6 | 對已有原型版本的專案要建 0→1：拒絕（本檔暫定）或轉 1→100 入口 | PM | KICK-1 |
+| Q5 | 判定條件確認後被修改：本檔暫定確認失效、專案退回 `draft`（§3.3 規則 4） | PM | KICK-1 之後（編輯） |
+| Q6 | 對已有原型版本的專案要建 0→1：拒絕（維持暫定，PM 指示）或轉 1→100 入口 | PM | KICK-1 |
 | Q7 | 「材料足夠」的必填集合與筆數下限（Q-001） | PM、UX、SA | KICK-1（`READY` 條件）、KICK-3 |
 | Q8 | 請求自帶 `gaps`／`status`／`criteria_confirmed_*` 時，忽略或拒絕 | 工程開發 | KICK-1 |
 
 ## 7. 發現的來源問題（回報 PM，未修改）
 
-- SRS KICK §3.4 的 FR-KICK-05 通過條件提到「未確認不得 `READY`」，但 §2.2 的 `READY` 條件只寫「七項皆已登錄且沒有缺口」，兩處條件不一致；且「七項齊備但未確認」沒有對應狀態（本檔 Q2）。
+- SRS KICK §3.4 的 FR-KICK-05 通過條件提到「未確認不得 `READY`」，但 §2.2 的 `READY` 條件只寫「七項皆已登錄且沒有缺口」，兩處條件不一致；且「七項齊備但未確認」沒有對應狀態（本檔 Q2）。已轉疑難排解（T14）修。
 - 附錄 A.2 的 `Project.status`（`draft`／`ready`）與 SRS KICK §2.2 的 `READY`／`PARTIAL` 不是同一組詞，需有人定對照；本檔 §2.3 先提一版。
 - 附錄 A 的 `Evidence.kind` 沒有市場、競品兩類（本檔 §5 KICK-2 ①）。
