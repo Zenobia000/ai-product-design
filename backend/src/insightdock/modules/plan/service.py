@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 from insightdock.core.access import AccessService
 from insightdock.core.contracts import PrototypeVersion, Ref, TestPlan
-from insightdock.core.errors import NotFound, ReferenceNotFound, ValidationFailed
+from insightdock.core.errors import NotFound, ValidationFailed
 from insightdock.core.versioning import ObjectService
 
 from . import rules
@@ -89,21 +89,12 @@ class PlanService:
         return values
 
     def _resolve_prototype(self, user_id: str, project_id: str, raw: Any) -> Ref:
-        """原型版本以引用參照；必須存在於同專案且確實是原型版本。"""
+        """原型版本以引用參照；必須存在於同專案且確實是原型版本（core 的 resolve_as 統一檢查）。"""
         try:
             ref = Ref.model_validate(raw)
         except ValidationError as exc:
             raise ValidationFailed(
                 "prototype_version_ref 格式須為 {id, version}", param=["prototype_version_ref"]
             ) from exc
-        try:
-            target = self._objects.get(user_id, project_id, ref.id, ref.version)
-        except NotFound as exc:
-            raise ReferenceNotFound(
-                f"引用的物件不存在：{ref.key()}", param=["prototype_version_ref"]
-            ) from exc
-        if not isinstance(target, PrototypeVersion):
-            raise ReferenceNotFound(
-                f"{ref.key()} 不是原型版本", param=["prototype_version_ref"]
-            )
+        self._objects.resolve_as(user_id, project_id, ref, PrototypeVersion)
         return ref

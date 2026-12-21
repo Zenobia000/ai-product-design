@@ -14,6 +14,7 @@ from pydantic import ValidationError
 
 from insightdock.core.access import AccessService
 from insightdock.core.contracts import (
+    Envelope,
     Evidence,
     EvidenceKind,
     Issue,
@@ -27,7 +28,6 @@ from insightdock.core.contracts import (
 from insightdock.core.errors import (
     NotFound,
     PermissionDenied,
-    ReferenceNotFound,
     ValidationFailed,
 )
 from insightdock.core.versioning import ObjectService
@@ -61,25 +61,24 @@ class TriaService:
     ) -> tuple[Evidence, bool]:
         """登錄一筆真人觀察（FR-TRIA-01~04）。回傳 (證據, reused)。"""
         self._require_human_member(user_id, project_id)
-        key = self._require_key(idempotency_key)
         self._reject_unknown(fields, rules.EVIDENCE_INPUT_FIELDS)
         missing = rules.missing_evidence_fields(fields)
         if missing:
             raise ValidationFailed("缺少必填欄位：" + "、".join(missing), param=missing)
         values = {k: v for k, v in fields.items() if v is not None}
-        values["question_or_task_ref"] = self._existing_ref(
-            user_id, project_id, values["question_or_task_ref"], "question_or_task_ref", None
-        )
-        values["round_ref"] = self._existing_ref(
-            user_id, project_id, values["round_ref"], "round_ref", Round
-        )
-        if "prototype_version_ref" in values:
-            values["prototype_version_ref"] = self._existing_ref(
-                user_id, project_id, values["prototype_version_ref"],
-                "prototype_version_ref", PrototypeVersion,
-            )
+        # 引用種類統一用 core 的 resolve_as 檢查；question_or_task_ref 指向哪種物件待確認（D9），
+        # 暫時只要求是本專案內存在的版本化物件
+        for name, model in (
+            ("question_or_task_ref", Envelope),
+            ("round_ref", Round),
+            ("prototype_version_ref", PrototypeVersion),
+        ):
+            if values.get(name) is not None:
+                ref = self._parse_ref(values[name], name)
+                self._objects.resolve_as(user_id, project_id, ref, model)
+                values[name] = ref
         evidence, reused = self._objects.create_v1(
-            user_id, Evidence, project_id, key,
+            user_id, Evidence, project_id, idempotency_key,
             kind=EvidenceKind.human_observation, usable=rules.is_usable(values), **values,
         )
         return evidence, reused  # type: ignore[return-value]
@@ -132,7 +131,7 @@ class TriaService:
         self._require_human_member(user_id, project_id)
         issue = self._get_issue(user_id, project_id, issue_id)
         ref = self._parse_ref(evidence_raw, "evidence_ref")
-        evidence = self._evidence_of(user_id, project_id, ref, "evidence_ref")
+        evidence = self._objects.resolve_as(user_id, project_id, ref, Evidence)
         problems = rules.evidence_problems([self._facts(evidence)], [ref])
         bad = [p for _, p in problems if p is not rules.EvidenceProblem.not_linked]
         if bad:
@@ -175,7 +174,6 @@ class TriaService:
     ) -> tuple[Judgment, bool]:
         """研究員對候選問題下判定（FR-TRIA-05、06、07、09）。不產生 Issue 新版本。"""
         self._require_human_member(user_id, project_id)
-        key = self._require_key(idempotency_key)
         self._reject_unknown(fields, rules.JUDGMENT_INPUT_FIELDS)
         issue = self._get_issue(user_id, project_id, issue_id)
         issue_ref = self._judged_issue_ref(user_id, project_id, issue, fields.get("issue_ref"))
@@ -185,7 +183,7 @@ class TriaService:
             raise ValidationFailed("理由不得為空", param=["reason"])
         refs = self._parse_ref_list(fields.get("evidence_ids"), "evidence_ids")
         facts = [
-            self._facts(self._evidence_of(user_id, project_id, r, "evidence_ids")) for r in refs
+            self._facts(self._objects.resolve_as(user_id, project_id, r, Evidence)) for r in refs
         ]
         problems = rules.evidence_problems(facts, issue.evidence_ids)
         if problems:
@@ -196,7 +194,7 @@ class TriaService:
         if rules.supported_lacks_human_evidence(verdict.value, refs):
             raise HumanEvidenceRequired("需先連結可回查的真人觀察")
         judgment, reused = self._objects.create_v1(
-            user_id, Judgment, project_id, key,
+            user_id, Judgment, project_id, idempotency_key,
             issue_ref=issue_ref, verdict=verdict, reason=reason, evidence_ids=refs,
         )
         return judgment, reused  # type: ignore[return-value]
@@ -208,13 +206,6 @@ class TriaService:
         return sorted(items, key=lambda j: (j.created_at, j.id), reverse=True)
 
     # ---- 內部 ----
-    @staticmethod
-    def _require_key(idempotency_key: str | None) -> str:
-        """建立 v1 一律必須帶 Idempotency-Key（PM 決定）。core 統一檢查後，這裡可移除。"""
-        if not idempotency_key:
-            raise ValidationFailed("缺少 Idempotency-Key", param=["Idempotency-Key"])
-        return idempotency_key
-
     def _require_human_member(self, user_id: str, project_id: str) -> None:
         self._access.require_member(user_id, project_id)
         if user_id.startswith("module:"):
@@ -239,28 +230,6 @@ class TriaService:
         if not isinstance(raw, list):
             raise ValidationFailed(f"{param} 須為清單", param=[param])
         return [self._parse_ref(item, param) for item in raw]
-
-    def _existing_ref(
-        self, user_id: str, project_id: str, raw: Any, param: str, kind: type | None
-    ) -> Ref:
-        """引用必須存在於同專案；有指定種類時必須是該種類。"""
-        ref = self._parse_ref(raw, param)
-        try:
-            target = self._objects.get(user_id, project_id, ref.id, ref.version)
-        except NotFound as exc:
-            raise ReferenceNotFound(f"引用的物件不存在：{ref.key()}", param=[param]) from exc
-        if kind is not None and not isinstance(target, kind):
-            raise ReferenceNotFound(f"{ref.key()} 不是 {kind.object_kind}", param=[param])
-        return ref
-
-    def _evidence_of(self, user_id: str, project_id: str, ref: Ref, param: str) -> Evidence:
-        try:
-            obj = self._objects.get(user_id, project_id, ref.id, ref.version)
-        except NotFound as exc:
-            raise ReferenceNotFound(f"引用的物件不存在：{ref.key()}", param=[param]) from exc
-        if not isinstance(obj, Evidence):
-            raise ReferenceNotFound(f"{ref.key()} 不是證據", param=[param])
-        return obj
 
     @staticmethod
     def _facts(evidence: Evidence) -> rules.EvidenceFacts:
@@ -287,7 +256,8 @@ class TriaService:
         ref = self._parse_ref(raw, "issue_ref")
         if ref.id != issue.id:
             raise ValidationFailed("issue_ref 與路徑的問題不一致", param=["issue_ref"])
-        return self._existing_ref(user_id, project_id, raw, "issue_ref", Issue)
+        self._objects.resolve_as(user_id, project_id, ref, Issue)
+        return ref
 
     @staticmethod
     def _parse_verdict(raw: Any) -> JudgedVerdict:
