@@ -259,7 +259,7 @@
 | `prototype_version_ref` | 對應產品版本 | ref<PrototypeVersion> | 條件：有版本時必填 | FR-TRIA-04 |
 | `source_uri` | 原始材料參照（受控儲存位置） | text | 否 | 本檔規則 2；ADR-005 |
 | `usable` | 是否可用（上列必要欄位齊全才可為 true） | bool | 是 | FR-CORE-03 |
-| `analysis_mode`、`analysis_source` | 分析方式（地端／外部／人工）與來源 | enum、text | 條件：`kind`=onprem 或模型產出時必填 | FR-ONPR-04、FR-CORE-11 (c)、FR-CORE-12 (c) |
+| `analysis_mode`、`analysis_source` | 分析方式（地端／外部／人工）與來源 | enum、text | 條件：由模型產出（`kind`=ai_observation，或任何經模型分析的證據）或人工研判取代模型時必填；值為 onprem／external／manual | FR-ONPR-04、FR-CORE-11 (c)、FR-CORE-12 (c) |
 | `retracted` | 已撤回（以新版本寫入） | bool | 是（預設 false） | FR-CORE-15；D2 |
 | `source_id` | 來源層級假名鍵（如同一受訪者），供評估切分；不得含可識別資訊 | text | 否 | 無 FR，AI 評估需要（AI科學家 T11）；**假設** |
 
