@@ -1,6 +1,6 @@
 # 前端架構 - InsightDock（demo）
 
-> **版本:** v0.1 | **更新:** 2026-12-21 | **狀態:** 草稿，`frontend/src` 尚未實作（Node 未安裝）
+> **版本:** v0.1 | **更新:** 2026-12-21 | **狀態:** 草稿；骨架與 PLAN-1（S1、S2、S5、S6）已實作（T41）
 >
 > 依據：[ADR-009](./04_adr/ADR-009-demo-tech-stack.md)（已接受）、[08 專案結構](./08_project_structure_guide.md)、畫面規格 `docs/design/*-screens-spec.md`、互動原型 `design/prototypes/*.html`、[ADR-004 附錄 A](./04_adr/ADR-004-data-contract-and-evidence-lineage.md)、CORE 介面草案 `docs/06_api/CORE-interface-draft.md`。
 > 範本：`VibeCoding_Workflow_Templates/12_frontend_architecture_specification.md`，只取路由、狀態、設計系統、無障礙、測試、前後端協作六部分；效能量化、i18n、監控在 demo 不做。
@@ -101,7 +101,7 @@ npm run gen:api   # openapi-typescript http://127.0.0.1:8000/openapi.json -o src
 
 1. **帳號**：每個請求加 `X-Demo-User: <目前帳號>`（後端 `core/api.py` 已實作）。
 2. **建立層冪等鍵**：建立新物件（v1）的 POST 帶 `Idempotency-Key`。鍵在**表單開啟時產生、存在表單狀態裡**，重試與重複點擊沿用同一把；表單關閉或送出成功後丟棄（ADR-004 規則 6 建立層）。
-3. **錯誤正規化**：把 `{code, message}`（CORE 草案 §4.2）轉成 `ApiError`；409 版本衝突、403 他案存取各有固定處理（重抓最新版／顯示無權限頁）。
+3. **錯誤正規化**：把 `{code, message}`（CORE 草案 §4.2）轉成 `ApiError`；409 版本衝突、他案存取各有固定處理（重抓最新版／顯示無權限頁）。**他案存取後端回 404 `not_found`**（與「不存在」相同，不洩漏存在性；PLAN 草案 A9），前端把 404 一律當成「找不到或無權限」處理。
 
 寫新版本（v2 起）的請求帶「預期前版」（附錄 A 寫入層），由呼叫端從目前查詢結果取得，不另帶冪等鍵。
 
@@ -114,10 +114,10 @@ npm run gen:api   # openapi-typescript http://127.0.0.1:8000/openapi.json -o src
 ## 4. demo 切換帳號（不做登入）
 
 - 頁首右側一個帳號選單（`AccountSwitcher`），列出 demo 帳號；選取即切換，無密碼。
-- 帳號清單來源：**後端提供 `GET /demo/accounts`**（讀 `configs/demo-accounts.yaml`），前端不重複維護。此端點尚未實作，**需請工程開發1 補**；補上前前端以常數暫代並標 `TODO`。
+- 帳號清單來源：**後端提供 `GET /demo/accounts`**（讀 `configs/demo-accounts.yaml`），前端不重複維護。此端點已實作（`backend/src/insightdock/demo.py`，不需身分）。
 - 切換時：寫入 `sessionStorage`、清空 TanStack Query 快取、導回 `/projects`——避免他案資料殘留在畫面上。
 - 選單旁固定顯示「示範帳號」字樣，避免展示時被誤認為正式登入。
-- 「未授權」示範：切到 `carol`（只屬專案乙）開專案甲網址，畫面顯示無權限頁（後端回 403）。
+- 「未授權」示範：切到 `carol`（只屬專案乙）開專案甲網址，畫面顯示無權限頁（後端回 404 `not_found`）。
 
 ---
 
@@ -177,7 +177,7 @@ src/features/<m>/
 
 | 要求 | 做法 | 驗證 |
 | :--- | :--- | :--- |
-| 鍵盤可達、焦點可見 | 全用原生 `button`／`a`／表單元素；保留原型的 `:focus-visible`（3px `#f0a500` 外框） | E2E 以 Tab 走完主旅程 |
+| 鍵盤可達、焦點可見 | 全用原生 `button`／`a`／表單元素；沿用原型的 `:focus-visible`：3px `var(--focus)`（`#1d1d1b`）外框加 2px 白色光暈（T36 修正；`#f0a500` 對背景只有 1.93:1，不合格） | E2E 以 Tab 走完主旅程 |
 | 換頁焦點 | 路由切換後焦點移到該頁 `h1`（`tabIndex={-1}`），`document.title` 同步更新 | Vitest＋E2E |
 | 動態內容播報 | Run 進度、送出結果、錯誤用 `aria-live="polite"`；阻擋性錯誤用 `role="alert"` | Vitest |
 | 對話框 | 見 `Dialog`；開啟時背景 `inert` | Vitest |
@@ -199,6 +199,7 @@ src/features/<m>/
 | 端到端 | Playwright，對 `docker compose` 起的完整環境，種子資料載入後執行 | 兩條主旅程各一條：0→1（S1→S3→S4→T1→T3→D1→H1→H2）、1→100（S1→S5→P1→P3→T3→R2→R3→C1→X2→X3）；他案帳號被擋；重複點擊送出只產生一筆；每個畫面跑 axe 無嚴重違規 | 逐欄位驗證（交給 Vitest）；模型輸出品質（交給 `evals/`） |
 
 - E2E 使用固定回應的模型替身（後端 `platform/memory` 模型替身），不依賴本機模型，結果可重現。
+- 實作備註（T41）：openapi-fetch 的 `fetch` 於呼叫時才取 `globalThis.fetch`，MSW 才攔得到；jsdom 的 `AbortSignal` 與 Node 的 `Request` 不相容，`src/test/setup.ts` 只在測試中拿掉 signal。Playwright 用本機 Chrome（`channel: "chrome"`），每次起全新的記憶體版後端（8010）與 dev server（5174）。
 - 測試檔位置：Vitest 放在元件旁；Playwright 在 `frontend/e2e/`，一條旅程一檔（`zero-to-one.spec.ts`、`one-to-hundred.spec.ts`、`access.spec.ts`）。
 - CI：Vitest 每次都跑；E2E 需要完整環境，合併前手動或夜間跑（08 §CI）。
 
@@ -275,7 +276,7 @@ export const api = createClient<paths>({ baseUrl: "" });
 
 1. `src/styles/tokens.css`、`base.css`：從 `design/prototypes/dirc-reds.html` 的 `<style>` 複製 `:root` 與全域樣式（§5.1）。
 2. `src/api/client.ts`：§3.3 的三個中介層。帳號從 `AccountProvider` 取得；`Idempotency-Key` 用 `crypto.randomUUID()`。
-3. `src/app/AccountProvider.tsx`、`AccountSwitcher`：帳號清單先用常數 `["alice","bob","carol"]`（取自 `configs/demo-accounts.yaml`），標 `TODO: GET /demo/accounts`。
+3. `src/app/AccountProvider.tsx`、`AccountSwitcher`：帳號清單取自 `GET /demo/accounts`。
 4. `src/app/AppShell.tsx`、`routes.tsx`、`main.tsx`：先只掛 `/projects` 與 `/projects/:pid/plan`、`/plan/view`。
 5. `src/features/project/`：S1 專案清單、S2 建立專案對話框（`POST /api/v1/projects`）。
 6. `src/features/plan/`：S5、S6，依 `docs/design/entry-screens-spec.md` §3 與 `entry-screens.html`。API 細節見 `docs/06_api/PLAN-api-draft.md`。
@@ -292,6 +293,7 @@ export const api = createClient<paths>({ baseUrl: "" });
 
 | 項目 | 說明 | 找誰 |
 | :--- | :--- | :--- |
-| `GET /demo/accounts` | 後端尚未提供，已轉派 | 工程開發1 |
+| 1→100 種子專案 | 種子中同專案成員都在的只有 0→1 的「專案甲」；PLAN-1 暫用它示範。「專案丙・訂閱流程改版」補上後加「路徑不符就導回」 | 工程開發1（T39） |
+| 原型版本列表端點 | CORE 尚無列表端點，S5 暫以「名稱＋連結」在送出時登錄原型版本；端點補上後改回下拉選單 | 工程開發1（T39） |
 | CORE 以外各模組 API | 目前只有 CORE、PLAN、KICK、TRIA 草案；路由表的 API 對應隨其餘草案補齊 | 工程開發1、2 |
 | 原型中的種子資料 | 原型裡寫死的示範內容是否等於 `backend/seed/` 的內容 | UIUX、AI科學家 |
