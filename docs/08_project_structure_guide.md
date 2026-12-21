@@ -1,229 +1,264 @@
 # 專案結構指南 - InsightDock
 
-> **版本:** v0.1 | **更新:** 2026-12-17 | **狀態:** 規劃草稿，結構尚未建立
+> **版本:** v0.2 | **更新:** 2026-12-21 | **狀態:** demo 結構定案草稿，目錄尚未建立
 >
-> 依據：[05 架構與設計文件](./05_architecture_and_design_document.md) §1.2–1.4（限界上下文、分層、技術選型）、[ADR 索引](./04_adr/README.md)、[PRD](./02_project_brief_and_prd.md)。
-> 語域：L3 工程語言。技術選型全為「提議中」，ADR 轉「已接受」後本文同步；來源沒有結論的項目標「待確認」。
+> 依據：[ADR-009 demo 技術棧](./04_adr/ADR-009-demo-tech-stack.md)（使用者 2026-12-21 核准）、[ADR-004 附錄 A 欄位清單](./04_adr/ADR-004-data-contract-and-evidence-lineage.md)、[SRS 索引](./18_srs/README.md)（模組代號與上下游）、[05 架構](./05_architecture_and_design_document.md)。
+> 語域：L3 工程語言。
 >
-> **本輪 demo 範圍（2026-12-19，PRD D-003）：** 本文標「MVP」的目錄在本輪只建 demo 需要的部分。**`infra/media/` 與 CLIP（影音片段）本輪延後**，首版只匯入文字逐字稿；「地端」以開發者本機小模型示範。目錄結構不重畫，仍為規劃草稿。來源：[srs-open-decisions](./archive/srs-open-decisions.md)。
+> **範圍：** 本文是**本輪 demo**（PRD D-003，14 個切片）的程式碼結構。v0.1 的正式版結構（LangGraph、Celery、地端 AI Worker、媒體管線、三份 Compose）依 ADR-009 延後，回到正式版時以 ADR-002、005~008 為準重新校準本文。
 
 ---
 
 ## 設計原則
 
-- **按功能組織**：以 05 §1.2.1 的限界上下文分目錄，不按「所有 router 放一起」分。
-- **依賴單向**：`domain` ← `app` ← `infra`。`domain/` 不 import 資料庫、Celery、LangGraph、模型 SDK（05 §1.3）。
-- **明確職責**：每個目錄單一職責。機敏資料邊界以目錄與進入點（entrypoint）落實，不靠口頭約定（ADR-003、ADR-008）。
-- **一致命名**：目錄 `kebab-case`（前端、部署）；Python 套件與檔案 `snake_case`；測試 `test_` 開頭。
-- **配置外部化**：模型路由、資料標籤規則、沙箱白名單放 `configs/`，不寫死在程式。
-- **根目錄簡潔**：後端 `src/insightdock/`，前端 `web/`，根目錄只放專案級檔案。
-
-> 與範本的差異：分層目錄名沿用 05 已寫的 `domain/`、`app/`、`infra/`（範本為 `domains/`、`application/`、`infrastructure/`），避免 05 與本文各一套名稱。文件目錄沿用現有編號（`04_adr/`、`03_bdd/`），不改成範本的 `adrs/`、`design/`。
+- **一個模組一個目錄**：後端以 SRS 模組代號分目錄（`core`、`plan`、`kick`、`tria`、`prec`、`dirc`、`reds`、`onpr`、`cmpr`、`dlvr`、`hndf`），一個切片的改動盡量落在一個目錄內，4 人可平行開工。
+- **契約集中、欄位唯一**：所有資料契約在 `core/contracts/`，欄位名稱以 ADR-004 附錄 A 為權威，模組不自定同名物件。
+- **依賴單向**：模組 → `core` → `platform`（介面）；具體實作在進入點組裝（見「相依規則」）。
+- **行為規則不因 demo 簡化**：不可變版本、冪等鍵、地端邊界、舊版核可阻擋都在 `core/` 落實並有測試（ADR-009 §3）。
+- **命名**：Python 套件與檔案 `snake_case`；前端目錄 `kebab-case`、元件 `PascalCase.tsx`；測試 `test_*.py`／`*.test.ts`。
+- **配置外部化、秘密不進版控**：模型路由與沙箱白名單放 `configs/`；連線字串走環境變數，`.env*` 排除於 `.gitignore`。
 
 ---
 
 ## 頂層結構
 
-標 ◆ 者為目前 repo 已存在；其餘為待建立。
+標 ◆ 者已存在；其餘待建立。
 
 ```plaintext
-insightdock/                      # repo 根目錄
-├── .claude/ ◆                    # Claude Code 開發配置（非產品）
-├── VibeCoding_Workflow_Templates/ ◆   # 文件範本（非產品）
-├── .github/                      # CI/CD（內容待確認，見下方「CI/CD」）
-├── configs/                      # 環境與路由配置
-├── deploy/                       # Dockerfile、Compose
-├── docs/ ◆                       # 需求、BDD、ADR、架構、本文
-├── migrations/                   # 資料庫結構與 RLS 政策（工具待確認）
-├── scripts/                      # 開發／運維腳本
-├── src/insightdock/              # 後端原始碼
-├── tests/                        # 測試
-├── web/                          # 前端（React + TypeScript）
+ai-product-design/
+├── .claude/ ◆                       # Claude Code 開發配置（非產品）
+├── VibeCoding_Workflow_Templates/ ◆ # 文件範本（非產品）
+├── docs/ ◆                          # 需求、BDD、ADR、架構、本文
+├── backend/                         # FastAPI 模組化單體＋Worker（同一套件）
+├── frontend/                        # React + TypeScript（Vite）
+├── evals/                           # AI 評估素材與檢查器（由 docs/ai 搬入，見下）
+├── configs/                         # 模型路由、沙箱白名單（不放秘密）
+├── docker-compose.yml               # db、api、worker、web
+├── .env.example                     # 環境變數範本（無真值）
 ├── .gitignore ◆
 ├── CLAUDE.md ◆
-├── pyproject.toml                # 後端依賴與工具設定（套件管理工具待確認）
 └── README.md ◆
 ```
 
-`.venv/` 不入版控（已在未追蹤清單）。`assets/`、`MCP_SETUP_GUIDE.md`、`PROJECT_STRUCTURE.md` 屬 harness，不在本文管轄內。
-
 ---
 
-## 後端原始碼結構（Clean Architecture）
+## 後端（`backend/`）
 
-### 一個程式碼庫，三種執行形態
+### 一個套件，兩個進入點
 
-ADR-001 決定「模組化單體 + 獨立 Worker」：同一個套件 `insightdock`，由三個進入點啟動不同角色。三者部署位置不同（05 §5.1.1），**地端 AI Worker 的重依賴與原始影音存取不得出現在其他兩者的 import 路徑上**。
-
-| 進入點 | 執行位置 | 載入的 infra |
+| 進入點 | 角色 | 啟動 |
 | :--- | :--- | :--- |
-| `main.py`（FastAPI） | 應用主機 | web、persistence、queue（只派送）、model_client |
-| `workers/general_worker.py`（Celery） | 應用主機 | queue、sandbox、model_client、persistence、media 的「衍生物」讀取 |
-| `workers/local_ai_worker.py`（Celery） | 受控地端環境 | queue、media、storage（raw 與 sanitized）、地端 LLM |
+| `insightdock/main.py` | FastAPI API | `uvicorn insightdock.main:app` |
+| `insightdock/worker.py` | 單一 Worker：輪詢資料庫任務表，執行預檢、地端分析等長任務（ADR-009 §2.5） | `python -m insightdock.worker` |
+
+兩者共用同一套模組；只在進入點組裝不同的 `platform` 實作。
 
 ### 目錄
 
 ```plaintext
-src/insightdock/
-├── main.py                          # API 進入點（FastAPI）
-├── workers/
-│   ├── general_worker.py            # 通用 Worker：預檢、分析、交付長任務
-│   └── local_ai_worker.py           # 地端 AI Worker：轉錄、去識別化、剪輯
-├── core/                            # 跨功能共享：設定載入、日誌、錯誤型別、冪等鍵工具
+backend/
+├── pyproject.toml                   # 依賴與工具設定（uv 管理，提議）
+├── alembic.ini
+├── migrations/                      # Alembic 遷移；(id, version) 唯一約束、冪等鍵唯一約束在此落地
+├── seed/                            # demo 種子資料（去識別化），由 scripts/load_seed.py 載入
+│   ├── zero_to_one/                 # 0→1 路徑一組完整資料
+│   └── one_to_hundred/              # 1→100 路徑一組完整資料
+├── scripts/
+│   └── load_seed.py
+├── src/insightdock/
+│   ├── main.py                      # API 進入點：掛 router、組裝依賴
+│   ├── worker.py                    # Worker 進入點
+│   ├── settings.py                  # 讀環境變數與 configs/
+│   │
+│   ├── core/                        # CORE：共用能力（SRS 00-CORE）
+│   │   ├── contracts/               # Pydantic 契約，一類物件一檔，對應 ADR-004 附錄 A
+│   │   │   ├── envelope.py          #   共同信封 A.1、Ref 型別 {"id","version"}
+│   │   │   ├── project.py           #   Project、ProjectMember、Round
+│   │   │   ├── plan.py              #   TestPlan、KickoffSetup、PrototypeVersion
+│   │   │   ├── evidence.py          #   Evidence、Issue、Judgment、EvidenceStance
+│   │   │   ├── decision.py          #   Decision、RedesignProposal、RedesignDraft、Comparison
+│   │   │   ├── delivery.py          #   Deliverable、RequirementItem、ExportRecord
+│   │   │   └── ops.py               #   Run、ModelCallRecord、RetractionRecord、DataRoutingAssignment
+│   │   ├── versioning.py            # 不可變寫入、預期前版檢查、舊版核可阻擋（FR-CORE-05、07）
+│   │   ├── idempotency.py           # 四層冪等鍵的計算（ADR-004 規則 6）
+│   │   ├── lineage.py               # 需求回查鏈走查（FR-CORE-04）
+│   │   ├── runs.py                  # Run 狀態機：RUNNING／AWAITING_HUMAN／DONE／PARTIAL／ERROR／BLOCKED_BUDGET（ADR-009 §2.3）
+│   │   ├── decisions.py             # record_decision（FR-CORE-06、14）
+│   │   ├── retraction.py            # 撤回與待複核（FR-CORE-15）
+│   │   ├── access.py                # 專案隔離與匯出授權（FR-CORE-01、02；demo 不分角色）
+│   │   ├── model_gateway.py         # 唯一的模型呼叫入口：依 sensitivity 路由、寫 ModelCallRecord、預算閘（FR-CORE-11~13）
+│   │   ├── ports.py                 # Protocol：Repository、JobQueue、ModelClient、Browser
+│   │   └── api.py                   # CORE 的 router：專案、原型版本、輪次、run 狀態（T02 介面）
+│   │
+│   ├── modules/                     # 業務模組，一個 SRS 模組一個目錄
+│   │   ├── plan/                    # 01-PLAN 測試計畫
+│   │   ├── kick/                    # 01-KICK 0→1 研究啟動
+│   │   ├── tria/                    # 02-TRIA 真人證據與判定
+│   │   ├── prec/                    # 02-PREC AI 預檢
+│   │   ├── dirc/                    # 03-DIRC 方向核可
+│   │   ├── reds/                    # 03-REDS 改版方案與核可
+│   │   ├── onpr/                    # 03-ONPR 地端機敏分析
+│   │   ├── cmpr/                    # 04-CMPR v1／v2 比較
+│   │   ├── dlvr/                    # 05-DLVR 交付與匯出
+│   │   └── hndf/                    # 05-HNDF 0→1 交接 1→100
+│   │       # 每個模組內固定四檔（不需要的可省略）：
+│   │       #   service.py   用例；模組對外唯一可被呼叫的介面
+│   │       #   rules.py     純邏輯（判定、比較、驗證），不做 I/O
+│   │       #   api.py       FastAPI router
+│   │       #   jobs.py      Worker 任務（只有 prec、onpr、dirc、reds、dlvr 有 AI 任務）
+│   │       #   prompts/     提示詞模板（有 AI 任務的模組）
+│   │
+│   └── platform/                    # 外部實作（ports 的具體類別）
+│       ├── db/                      # SQLAlchemy 模型、Repository 實作（PostgreSQL）
+│       ├── memory/                  # 記憶體版 Repository／JobQueue，給單元測試
+│       ├── jobs/                    # 資料庫任務表的派送與輪詢
+│       ├── llm/                     # LiteLLM SDK 客戶端（只被 core/model_gateway.py 使用）
+│       └── browser/                 # Playwright 驅動＋網域白名單檢查（ADR-007 白名單照做）
 │
-├── domain/                          # Domain Layer：不含框架與 I/O
-│   ├── contracts/                   # Pydantic 資料契約（ADR-004），schema_version 在此管理
-│   ├── shared/                      # Project、Prototype、Run、Evidence、Issue 等跨上下文實體
-│   ├── research_planning/           # 測試計畫、0→1 假設與問題（M04）
-│   ├── prototype_precheck/          # AI 觀察、候選問題（M05）
-│   ├── human_evidence/              # 真人觀察、同意範圍、去識別化狀態（M06）
-│   ├── analysis_decision/           # 證據比較、複測判定、決策紀錄、方向核可（M07、M08）
-│   └── delivery/                    # PRD 草稿、決策報告、片段（M09）
-│       # 每個上下文內：entities.py、aggregates.py、events.py、specifications.py、exceptions.py
-│
-├── app/                             # Application Layer：用例與編排
-│   ├── workflows/                   # LangGraph 圖、閘門、checkpoint 設定（ADR-002）
-│   ├── research_planning/           # use_cases.py、dtos.py、validators.py
-│   ├── prototype_precheck/
-│   ├── human_evidence/
-│   ├── analysis_decision/
-│   ├── delivery/
-│   └── ports/                       # 介面（Protocol）：Repository、ModelClient、Storage、Sandbox
-│
-└── infra/                           # Infrastructure Layer：外部實作
-    ├── web/                         # FastAPI routers、WebSocket、請求驗證（依上下文分檔）
-    ├── persistence/                 # ORM 模型、Repository 實作
-    ├── queue/                       # Celery app、任務註冊、冪等鍵落地（ADR-006）
-    ├── model_client/                # LiteLLM client、資料標籤→路由（ADR-003）
-    ├── sandbox/                     # Playwright 驅動與沙箱生命週期（ADR-007）
-    ├── storage/                     # 受控儲存 adapter：raw／sanitized 兩條路徑（ADR-005、008）
-    ├── media/                       # Whisper、pyannote、Presidio＋CKIP、FFmpeg（僅地端 Worker 載入；本輪 demo 延後）
-    └── design_adapter/              # 設計工具 adapter（後續；MVP 不建立，見 05 §3.3 M08）
+└── tests/                           # 見「測試結構」
 ```
 
-### 目錄與模組、ADR 對照
+`CLIP` 本輪延後，不建目錄。
 
-| 目錄 | 對應模組／上下文 | 主要 ADR | 階段 |
-| :--- | :--- | :--- | :--- |
-| `domain/contracts/` | 全部（資料契約） | ADR-004 | MVP |
-| `app/workflows/` | 流程狀態與人工閘門 | ADR-002 | MVP |
-| `*/research_planning/` | M04、0→1 入口 | ADR-004 | MVP |
-| `*/prototype_precheck/` + `infra/sandbox/` | M05 | ADR-007 | MVP（預檢為選用步驟） |
-| `*/human_evidence/` + `infra/media/` + `infra/storage/` | M06 | ADR-005、ADR-008 | MVP（`infra/media/` 本輪 demo 延後） |
-| `*/analysis_decision/` | M07、M08（登錄與草擬） | ADR-004 | MVP |
-| `*/delivery/` | M09 | ADR-004 | MVP |
-| `infra/model_client/` | 隱私與模型邊界 | ADR-003 | MVP |
-| `infra/queue/` | 非同步任務 | ADR-006 | MVP |
-| M01–M03（市場蒐集、痛點、角色與競品） | 研究 Worker | — | **後續**，不預建目錄；需要時新增 `app/discovery/` 與對應 domain |
-| `infra/design_adapter/` | M08 程式碼生成 | — | **後續** |
-| pgvector 檢索 | 跨專案檢索 | ADR-005 | **後續** |
+### 相依規則（可以 import 什麼）
 
-### 結構規則
+| 誰 | 可以 import | 不可以 import |
+| :--- | :--- | :--- |
+| `core/contracts/` | 標準庫、`pydantic` | 其他任何本專案程式 |
+| `core/`（其餘） | `core/contracts/`、`core/ports.py` | `modules/`、`platform/`、`litellm`、`playwright`、`sqlalchemy` |
+| `modules/<m>/rules.py` | `core/contracts/` | I/O、框架、其他模組 |
+| `modules/<m>/service.py`、`jobs.py` | `core/`（含 `model_gateway`、`ports`）、**上游模組的 `service.py`**（見下表） | 其他模組的 `rules.py`／`api.py`／`jobs.py`；`platform/`；`litellm` |
+| `modules/<m>/api.py` | 自己的 `service.py`、`core/` | 其他模組 |
+| `platform/` | `core/contracts/`、`core/ports.py`、第三方套件 | `modules/` |
+| `main.py`、`worker.py` | 全部（只做組裝） | — |
 
-1. `domain/` 不得 import `app/`、`infra/`、`fastapi`、`celery`、`langgraph`、`litellm`、`playwright`。以 import 規則檢查（工具待確認）。
-2. `app/` 只依賴 `domain/` 與 `app/ports/`；不直接 import `infra/`。具體實作由進入點組裝（依賴注入）。
-3. 應用程式碼**不得直連模型供應商**，一律走 `app/ports` 的 ModelClient，由 `infra/model_client/` 依資料標籤路由（ADR-003）。
-4. `infra/media/` 與 `infra/storage/` 的 raw 路徑只被 `workers/local_ai_worker.py` 載入；API 與通用 Worker 不得 import（05 §3.4.2、ADR-008）。
-5. LangGraph 節點有副作用時，必須套用 `core/` 的冪等鍵工具（ADR-004 規則 6 的分層表）。
-6. 跨上下文引用只經 `domain/shared/` 與 `domain/contracts/`，不互相 import 對方的 entities。
+上游模組（只列 demo 切片用到的；依 SRS README §2「上游」欄）：
+
+| 模組 | 可呼叫的上游 `service.py` |
+| :--- | :--- |
+| plan、kick | 無（只依賴 core） |
+| tria、prec | plan |
+| dirc | kick、tria |
+| reds、onpr | tria |
+| cmpr | reds、tria |
+| dlvr | cmpr、dirc |
+| hndf | dirc、plan、dlvr |
+
+硬性規則：
+
+1. **只有 `core/model_gateway.py` 能呼叫模型**；`platform/llm/` 只被它 import（FR-CORE-11 (d) 以 import 規則檢查證明）。
+2. 模組之間不得形成循環；新增上游關係須先改上表與 SRS。
+3. 跨模組只傳 `core/contracts` 物件或 Ref，不傳 ORM 物件。
+4. 規則 1~3 以 **import-linter** 在 CI 檢查（提議）。
 
 ---
 
-## 前端結構（React + TypeScript）
-
-PRD 驅動的畫面以兩條路徑分組。打包工具、狀態管理與元件庫**待確認**（05 §1.4 只標「保留」）。
+## 前端（`frontend/`）
 
 ```plaintext
-web/
+frontend/
+├── package.json                     # Vite + React + TypeScript；Vitest
 ├── src/
-│   ├── app/                  # 路由、全域 provider
-│   ├── features/             # 依使用者任務分，一個資料夾一個功能
-│   │   ├── project/          # 建案、成員、0→1／1→100 入口
-│   │   ├── test-plan/        # 原型與測試計畫（US-001）
-│   │   ├── precheck/         # AI 預檢進度與結果（US-002）
-│   │   ├── evidence/         # 真人觀察、證言定位、片段核可（US-003、US-010）
-│   │   ├── redesign/         # 改版方案與核可（US-004）
-│   │   ├── comparison/       # v1／v2 對照與決策（US-005）
-│   │   ├── direction/        # 0→1 方向核可與第一個方案（US-008、US-009、US-011）
-│   │   └── delivery/         # 報告、PRD、匯出（US-006）
-│   ├── shared/               # 共用元件、API client、WebSocket hook
-│   └── types/                # 與後端契約對應的型別（產生方式待確認）
-├── public/
-└── package.json
+│   ├── app/                         # 路由、全域 provider、帳號切換器（demo 不做登入畫面）
+│   ├── api/
+│   │   ├── client.ts                # fetch 包裝、Idempotency-Key 產生（建立層冪等）
+│   │   └── types.gen.ts             # 由後端 OpenAPI 產生，不手改（openapi-typescript，提議）
+│   ├── features/                    # 與後端模組同名，一個模組一個資料夾
+│   │   ├── project/                 # 建案、原型版本、輪次（core）
+│   │   ├── plan/  kick/  tria/  prec/  dirc/
+│   │   └── reds/  onpr/  cmpr/  dlvr/  hndf/
+│   └── shared/                      # 共用元件、狀態徽章（AI 觀察、待複核、地端）
+└── e2e/                             # Playwright E2E，兩條路徑各一條主旅程
 ```
 
----
-
-## 配置、部署與資料庫
-
-```plaintext
-configs/
-├── model-routing.yaml        # 資料標籤 → 地端／外部模型（ADR-003）；未知標籤視同機敏
-├── sandbox-allowlist.yaml    # 預檢可連線網域（ADR-007）；內容依專案核可
-└── env/                      # dev／staging／prod 範例（不放秘密）
-
-deploy/
-├── docker-compose.yml        # 應用主機：web、api、worker、redis、litellm
-├── docker-compose.sandbox.yml  # 隔離網路的 Playwright 沙箱
-├── docker-compose.local-ai.yml # 受控地端：local-ai-worker、儲存掛載
-└── docker/                   # 各映像 Dockerfile（api、worker、local-ai、web）
-
-migrations/                   # 結構與 RLS 政策；遷移工具、Supabase CLI 與否待確認
-```
-
-- 秘密（模型金鑰、資料庫連線）只走環境變數或秘密管理，不放進 `configs/`（`.gitignore` 需排除 `.env*`）。
-- `deploy/` 三個 Compose 檔對應 05 §5.1.1 的三個 Node；實際主機規格、地端 GPU 待確認。
-- Supabase 資料所在地未確認（ADR-005）。若退回自管 PostgreSQL，只動 `infra/persistence/`、`migrations/` 與 `deploy/`。
+畫面規格見 `docs/design/`；`features/<m>/` 不得 import 其他 feature 的內部元件，共用的上移到 `shared/`。
 
 ---
 
 ## 測試結構
 
 ```plaintext
-tests/
-├── conftest.py               # 全域 fixtures
-├── unit/                     # domain 與 app 純邏輯（不連資料庫、不呼叫模型）
-│   ├── domain/
-│   └── app/
-├── contract/                 # Pydantic 契約：schema 版本、不可變性、證據引用必填（ADR-004）
-├── integration/              # infra：Repository、Celery 冪等、LiteLLM 路由、沙箱白名單
-└── features/                 # BDD 步驟定義，對應 docs/03_bdd/features/*.feature
+backend/tests/
+├── conftest.py                      # 記憶體與 PostgreSQL 兩種 fixture
+├── unit/                            # core 與各模組 rules.py，用 platform/memory
+├── contract/                        # 契約：附錄 A 必填、不可變、Ref 形狀、冪等鍵
+├── integration/                     # PostgreSQL 唯一約束、任務表重啟、模型閘道路由、白名單
+└── bdd/
+    ├── conftest.py                  # 共用步驟（登入身分、建立專案、種子載入）
     └── steps/
+        └── test_<NN>_<feature>.py   # 一個 .feature 一檔，以 scenarios("<NN>-....feature") 綁定
 ```
 
-- `.feature` 檔本身維持在 `docs/03_bdd/features/`，不複製；步驟定義放 `tests/features/steps/`。BDD 執行器（pytest-bdd／behave 等）**待確認**。
-- NFR-01 的「機敏內容送至外部模型次數為 0」以 `integration/` 的路由測試與處理紀錄檢查驗收，不靠人工巡視。
-- 模型相關測試預設用固定回應的替身；真模型測試另標記，不進預設 CI。
+- **pytest-bdd 接法**：`backend/pyproject.toml` 設 `bdd_features_base_dir = "../docs/03_bdd/features"`。`.feature` 只存在 `docs/03_bdd/features/`，不複製。步驟檔名沿用 feature 編號（如 `test_02_ai_precheck.py`）。
+- 本輪只綁 14 個切片列出的 Scenario；未實作的 Scenario 不綁，避免假失敗。
+- 模型測試預設用固定回應替身；接本機模型的測試標 `@pytest.mark.local_model`，不進預設 CI。
+- 前端：Vitest 放元件旁（`*.test.tsx`）；E2E 在 `frontend/e2e/`，對 `docker compose` 起的環境跑。
+
+---
+
+## AI 評估素材（`evals/`）
+
+**決定：`docs/ai/seed/` 與 `docs/ai/checks/` 搬到頂層 `evals/`**，規格文件（`docs/ai/*-ai-output-spec.md`、`local-model-recommendation.md`）留在 `docs/ai/`。
+
+理由：seed 裡是「好／壞輸出」與研究員標註，用途是評估與檢查器測試，不是 demo 種子；檢查器是可執行程式，應進 CI，放在 `docs/` 不會被執行。demo 用的種子資料另放 `backend/seed/`，兩者不混用。
+
+```plaintext
+evals/
+├── data/                            # 原 docs/ai/seed/*.json
+├── checks/                          # 原 docs/ai/checks/*.py
+└── test_checks.py                   # 以 good／bad 資料驗證檢查器本身
+```
+
+搬遷在骨架建立時由 AI科學家執行（同一個 PR 更新 `docs/ai/*` 內的路徑連結）；在那之前路徑不變。
+
+---
+
+## 配置與部署
+
+```plaintext
+configs/
+├── model-routing.yaml               # demo 只有一條：任何 sensitivity → 地端本機模型；外部路由不設定（ADR-003）
+└── browser-allowlist.yaml           # 預檢可連線網域，只含 demo 種子原型
+
+docker-compose.yml
+  db       postgres:16，volume 保存資料（服務重啟後紀錄可查，NFR-02）
+  api      backend，uvicorn
+  worker   backend，python -m insightdock.worker（內含 Playwright Chromium）
+  web      frontend，vite dev
+  # Ollama 跑在展示機本機，容器以 host.docker.internal 連線（ADR-009 §2.9）
+```
+
+本機模型：Qwen3-VL 8B（**假設**，展示機未定；見 `docs/ai/local-model-recommendation.md`）。
 
 ---
 
 ## 文檔結構
 
-沿用現有編號，不改名：
-
 ```plaintext
 docs/
 ├── 01_business_requirements.md
 ├── 02_project_brief_and_prd.md
-├── 03_behavior_driven_development_guide.md   # BDD 索引
-├── 03_bdd/features/                          # 11 個 .feature
-├── 04_adr/                                   # ADR-001~008 與索引
+├── 03_behavior_driven_development_guide.md
+├── 03_bdd/features/                 # .feature，BDD 測試直接讀這裡
+├── 04_adr/                          # ADR-001~009 與索引
 ├── 05_architecture_and_design_document.md
-├── 08_project_structure_guide.md             # 本文
-├── prodcut_thinking.md、remand.md            # 原始評估稿（唯讀來源）
-└── images/                                   # 文件圖片（有需要時建立）
+├── 06_api/                          # 各模組 API 草案（CORE、PLAN、KICK、TRIA…）
+├── 08_project_structure_guide.md    # 本文
+├── 18_srs/                          # 各模組 SRS
+├── ai/                              # AI 輸出規格（評估素材搬到 evals/ 後只留規格）
+├── design/                          # 畫面規格
+├── archive/                         # 決策來源紀錄（唯讀）
+└── prodcut_thinking.md、remand.md   # 原始評估稿（唯讀，檔名勿改）
 ```
 
 ---
 
-## CI/CD
+## CI（提議）
 
-來源未載明，**待確認**。雛形期建議最小集合（假設，與 05 §5.2 一致）：
-
-1. Lint 與 import 規則檢查（驗證結構規則 1–4）
-2. `tests/unit` + `tests/contract`
-3. 容器映像建置
-4. `tests/integration`（需 Redis 與資料庫服務）與 `tests/features`
+1. `ruff` ＋ `import-linter`（相依規則 1~3）
+2. `pytest backend/tests/unit backend/tests/contract`、`pytest evals`
+3. `pytest backend/tests/integration backend/tests/bdd`（起 PostgreSQL 服務）
+4. `vitest`；E2E 只在合併前手動或夜間跑
 
 ---
 
@@ -231,17 +266,13 @@ docs/
 
 | 項目 | 說明 |
 | :--- | :--- |
-| 後端套件管理工具 | `pyproject.toml` 搭配 uv、Poetry 或 pip，來源未載明 |
-| 前端打包與狀態管理 | 05 §1.4 僅「React + TypeScript 保留」 |
-| 遷移工具 | Alembic、Supabase CLI 或其他，取決於 ADR-005 確認結果 |
-| BDD 執行器 | 見 03 指南待確認事項 |
-| 地端 AI Worker 的獨立依賴 | Whisper、pyannote 通常含大型依賴；是否獨立 `pyproject` 依賴群組或獨立映像，實作前確認 |
-| 前後端契約型別產生 | 是否由 Pydantic 產出 OpenAPI／TypeScript 型別，待確認 |
-| import 規則檢查工具 | 結構規則 1–4 的自動化方式 |
-| 是否拆 monorepo 套件 | ADR-001 重評觸發前不拆；此處維持單一 Python 套件 |
+| 套件管理 | 提議 uv；團隊若不熟可改 pip＋requirements |
+| 前端型別產生 | 提議 openapi-typescript；未定前手寫 `types.ts` 並標記 |
+| 本機模型 | Qwen3-VL 8B 為假設，展示機硬體未定 |
+| `evals/` 搬遷時機 | 骨架建立時，由 AI科學家執行 |
+| CI 平台 | GitHub Actions 為假設，未確認 |
 
 ## 演進原則
 
-- 本結構是起點，目錄在第一個垂直切片（建議以 US-001 到 US-005 的 1→100 路徑）落地時校準。
-- 頂層結構或分層目錄名變更需新增 ADR，並同步 05 §1.2.4、§1.3。
-- 新增上下文時同步三處：`domain/<ctx>/`、`app/<ctx>/`、`infra/web/` 對應 router，以及本文對照表。
+- 目錄在第一個切片（CORE-1）落地時校準；改動頂層結構或相依規則須同步本文與 ADR-009。
+- 回到正式版時：`core/runs.py` 換 LangGraph（ADR-002）、`platform/jobs/` 換 Celery（ADR-006）、`platform/db/` 換 Supabase（ADR-005）、`platform/browser/` 放進容器沙箱（ADR-007）；模組與契約不動。
