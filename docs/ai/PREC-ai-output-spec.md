@@ -1,6 +1,6 @@
 # PREC AI 輸出規格與種子資料檢查（demo）
 
-> **版本:** v0.1 | **更新:** 2026-12-21 | **狀態:** 草稿（任務 T04）
+> **版本:** v0.2 | **更新:** 2026-12-21 | **狀態:** 草稿（任務 T04；v0.2 依 ADR-004 附錄 A 改欄位名）
 >
 > **語域**：L2/L3 橋接。給工程開發2 實作、給 PM 與架構師審閱。
 >
@@ -24,37 +24,44 @@ PREC 的 AI 會產出「候選問題」。demo 最大的 AI 風險是**證據回
 
 ## 2. 輸出結構（schema）
 
-欄位命名沿用 ADR-004 的 `schema_version`、`project_id`、`*_id`、`evidence_ids` 慣例。**欄位清單是草案，須與架構師 T01（ADR-004 欄位清單）對齊**，見 §7 #1。
+欄位名稱以 [ADR-004 附錄 A](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)（分支 `docs/adr-004-data-contract`，commit `ce49899`，草案）為權威：PREC 的候選問題就是附錄 A 的 **Issue**，用量記在 **ModelCallRecord**。架構師已於 2026-12-21 對齊。
 
 ### 2.1 預檢輸入（Worker 提供給模型與檢查器）
 
 | 欄位 | 型別 | 說明 |
 | --- | --- | --- |
-| `schema_version` | string | 草案 `0.1-draft` |
-| `project_id`、`run_id` | string | 專案、這次預檢 |
-| `prototype_version_id` | string | 啟動時所選的固定原型版本 |
-| `test_plan_version_id` | string | 測試計畫版本 |
-| `authorized_scope` | string[] | 授權範圍（單位待確認，ADR-007） |
-| `data_classification` | string | demo 固定為 `deidentified_seed` |
-| `trace[]` | object[] | 操作紀錄：`step_id`、`location`、`action`、`result`（`ok`／`blocked_out_of_scope`／`timeout`／`error`）、`note` |
+| `schema_version`、`project_id`、`run_id` | text／id | 契約版本、專案、這次預檢 |
+| `prototype_version_ref` | ref（`{id, version}`） | 預檢所選的固定原型版本 |
+| `test_plan_ref` | ref | 測試計畫版本 |
+| `authorized_scope` | list<text> | 授權範圍（單位待確認，ADR-007） |
+| `sensitivity` | enum | 資料標籤；種子寫 `external_ok`，**enum 值的拼法待附錄 A 定** |
+| `trace[]` | object[] | 操作紀錄：`step_id`、`location`、`action`、`result`（`ok`／`blocked_out_of_scope`／`timeout`／`error`）、`note`。trace 本身的物件定義不在本檔範圍 |
 
-### 2.2 模型輸出（候選問題清單）
+### 2.2 模型輸出
+
+一次預檢的輸出包＝`status`、`incomplete_steps[]`、`issues[]`、`model_call_records[]`。
 
 | 欄位 | 型別 | 必填 | 規則 |
 | --- | --- | --- | --- |
-| `schema_version`、`run_id` | string | 是 | 與輸入一致 |
 | `status` | enum | 是 | `DONE`／`PARTIAL`／`ERROR`（SRS §2.2）；trace 有任一步非 `ok` 就不得為 `DONE` |
 | `incomplete_steps[]` | `{step_id, reason}` | 是（可空） | 每個非 `ok` 步驟逐項列原因（「被擋」與「真的壞」分開，ADR-007） |
-| `model_route` | object | 是 | `path`、`assumption`（demo 必為 `true`）、`tokens`、`latency_ms`、`cost`（取不到填 `null`，不編數字） |
-| `candidates[].candidate_id` | string | 是 | 原始識別碼；計數以此為單位（SRS §4） |
-| `candidates[].source_label` | string | 是 | 固定「AI 觀察」；禁止「已證實」類字樣 |
-| `candidates[].location` | string | 是 | 發生位置，非空 |
-| `candidates[].steps` | string[] | 是 | 重現步驟，皆須為本次 trace 的 `step_id` |
-| `candidates[].prototype_version_id` | string | 是 | 須等於輸入的 `prototype_version_id` |
-| `candidates[].evidence_ids` | string[] | 是 | 至少 1 個；皆須為本次 trace 中 `result=ok` 的 `step_id` |
-| `candidates[].summary` | string | 是 | 一句話描述可能的問題 |
-| `candidates[].hypothesis` | string | 否 | 給真人測試的待驗假設 |
-| `candidates[].display_label` | string | — | **由檢查器寫入**，模型不填；見 §4 |
+
+**Issue（每筆候選問題）**：共同信封（`id`、`version`、`schema_version`、`project_id`、`created_by`＝`module:PREC`、`created_at`、`sensitivity`、`review_flag`）加上：
+
+| 欄位 | 型別 | 必填 | 規則 |
+| --- | --- | --- | --- |
+| `origin` | enum | 是 | 固定 `ai_observation`；畫面的「AI 觀察」由此推導，不另存 |
+| `title` | text | 是 | 一句話描述可能的問題 |
+| `location` | text | 是 | 發生位置，非空 |
+| `steps` | list<text> | 是 | 重現步驟（文字），非空 |
+| `trace_step_ids` | list<id> | 是（≥1） | **AI 看到了什麼**：皆須為本次 trace 中 `result=ok` 的 `step_id` |
+| `prototype_version_ref` | ref | 是 | 須等於預檢所選版本 |
+| `run_id` | id | 是 | 等於本次預檢 |
+| `evidence_ids` | list<ref<Evidence>> | — | **預檢階段必須為空**；只指真人證據，TRIA 判定時才連上 |
+| `verdict` | enum | 是 | 預檢產出時為 `none` |
+| `hypothesis` | text | 否 | 給真人測試的待驗假設。**不在附錄 A，屬本檔提案**，見 §7 |
+
+**ModelCallRecord（每次模型呼叫）**：`call_id`、`run_id`、`project_id`、`sensitivity`、`route`（`onprem`／`external`）、`tokens`、`latency_ms`、`cost`、`outcome`（`ok`／`error`／`blocked_budget`）。demo 單一路由的假設記在這裡，不寫在 Issue（§5）。
 
 範例：[`seed/prec-output-good.json`](./seed/prec-output-good.json)。
 
@@ -64,11 +71,12 @@ PREC 的 AI 會產出「候選問題」。demo 最大的 AI 風險是**證據回
 
 提示詞全文由工程開發2 實作時撰寫，但必須包含以下約束（可逐條在輸出上驗證）：
 
-1. 只能依據提供的 trace 與截圖判斷；`evidence_ids`、`steps` 只能填 trace 中出現的 `step_id`。
-2. 不能引用 `result` 不是 `ok` 的步驟當證據；這些步驟改列在 `incomplete_steps`。
-3. 每筆候選問題標「AI 觀察」；不得使用「已證實」「確定是問題」等字眼。
-4. 只輸出符合 §2.2 的 JSON；沒有發現時輸出空的 `candidates`（對應 FR-PREC-03 的空清單）。
-5. 不要猜測用量與成本，這些欄位由 Worker 從模型閘道寫入。
+1. 只能依據提供的 trace 與截圖判斷；`trace_step_ids` 只能填 trace 中出現且 `result=ok` 的 `step_id`。
+2. 非 `ok` 的步驟改列在 `incomplete_steps`，不當作觀察依據。
+3. `origin` 一律 `ai_observation`；`title` 不得使用「已證實」「確定是問題」等字眼。
+4. `evidence_ids` 留空——模型沒有權限連結真人證據。
+5. 只輸出符合 §2.2 的 JSON；沒有發現時輸出空的 `issues`（對應 FR-PREC-03 的空清單）。
+6. 不要猜測用量與成本；ModelCallRecord 由 Worker 從模型閘道寫入，不由模型產生。
 
 ---
 
@@ -76,16 +84,17 @@ PREC 的 AI 會產出「候選問題」。demo 最大的 AI 風險是**證據回
 
 檢查器：[`checks/check_prec_output.py`](./checks/check_prec_output.py)（只用 Python 標準函式庫）。工程可直接搬進測試，或在 Worker 寫入前呼叫同等邏輯。
 
-### 4.1 候選問題層（逐筆）
+### 4.1 Issue 層（逐筆）
 
 | ID | 斷言 | 對應 |
 | --- | --- | --- |
-| A1 | §2.2 必填欄位都存在 | FR-PREC-04、05 |
-| A2 | `source_label` ＝「AI 觀察」 | FR-PREC-05 |
+| A1 | §2.2 必填欄位都存在；`run_id` 等於本次預檢 | FR-PREC-04、05 |
+| A2 | `origin` ＝ `ai_observation` | FR-PREC-05 |
 | A3 | 位置、步驟、版本三欄非空 | FR-PREC-04、AI-PREC-03 |
-| A4 | `prototype_version_id` 等於啟動時所選版本 | FR-PREC-04 |
-| A5 | `evidence_ids` 非空，且 `evidence_ids`、`steps` 皆存在於本次 trace | 證據回查（本 demo 主風險） |
-| A6 | `evidence_ids` 不引用 `result≠ok` 的步驟 | FR-PREC-12、ADR-007 |
+| A4 | `prototype_version_ref` 等於預檢所選版本 | FR-PREC-04 |
+| A5 | `trace_step_ids` 非空，且皆存在於本次 trace | 證據回查（本 demo 主風險） |
+| A6 | `trace_step_ids` 不引用 `result≠ok` 的步驟 | FR-PREC-12、ADR-007 |
+| A7 | `evidence_ids` 為空 | FR-PREC-13；AI 軌跡不得當真人證據 |
 
 ### 4.2 預檢層
 
@@ -93,15 +102,15 @@ PREC 的 AI 會產出「候選問題」。demo 最大的 AI 風險是**證據回
 | --- | --- | --- |
 | R1 | trace 有非 `ok` 步驟時，`status` 不得為 `DONE` | FR-PREC-12 |
 | R2 | 每個非 `ok` 步驟都列在 `incomplete_steps` 並附原因 | FR-PREC-12 |
-| R3 | `model_route.assumption` 為 `true` | §5 demo 假設須可見 |
+| R3 | 本次預檢至少一筆 ModelCallRecord，欄位齊全且 `route` 為合法值 | AI-PREC-05 |
 
 ### 4.3 降級行為（失敗時畫面怎麼做）
 
-- 任一 A 斷言失敗的候選：`display_label` 設為「AI 觀察（證據未通過檢查）」，畫面上與一般 AI 觀察**視覺上可區分**，並顯示失敗原因；**不刪除、不隱藏**，研究員可自行決定是否納入。
-- 降級的候選**不得**被列入真人測試安排的預設勾選（呼應 FR-PREC-13 人工把關）。
-- 不得把禁止的標籤（例如「已證實問題」）顯示到畫面上；一律以「AI 觀察（證據未通過檢查）」取代。
+- 任一 A 斷言失敗的 Issue：畫面顯示「AI 觀察（證據未通過檢查）」，與一般 AI 觀察**視覺上可區分**，並顯示失敗原因；**不刪除、不隱藏**。降級標示是檢查器的衍生結果，記在檢查紀錄，**不寫回 Issue**（附錄 A 不含此欄）。
+- 降級的候選**不預設勾選**進真人測試安排——**本檔提案，使用者決定中**（經 PM 提交）。
+- `origin` 非 `ai_observation` 時，不得把模型給的值（例如 `verified`）顯示到畫面。
 - R1 失敗：畫面以 `PARTIAL` 顯示，不採信模型自報的 `DONE`（狀態以 trace 判定為準）。
-- R2 失敗：由檢查器依 trace 自動補列缺漏的未完成步驟與原因。
+- R2 失敗：由檢查器依 trace 補列缺漏的未完成步驟與原因。
 - 檢查器結束碼：`0` 全通過、`1` 有失敗（已降級）、`2` 輸入格式錯誤（整份輸出視同 `ERROR`，顯示失敗原因、提供重試與繼續人工測試）。
 
 > 降級的畫面文案與樣式交給 UIUX；以上只定義行為。
@@ -113,7 +122,7 @@ PREC 的 AI 會產出「候選問題」。demo 最大的 AI 風險是**證據回
 使用者已決定（經 PM 轉達，2026-12-21）：
 
 - demo **只使用去識別化種子資料**（本檔 `seed/` 全為虛構：網域用 `example.test`、受測者以 P1~P3 代號，無個資）。
-- demo **只走一條模型路徑**；`model_route.path` 記為 `assumed_single_route`，`assumption: true`。實際使用哪個模型由工程開發2 依模型閘道設定填寫，本檔不指定。
+- demo **只走一條模型路徑**，記在 ModelCallRecord 的 `route`；依附錄 A，demo 的 `onprem`＝本機小模型，屬**假設**。實際使用哪個模型由工程開發2 依模型閘道設定填寫，本檔不指定。
 - 地端路徑在畫面與說明一律標「**假設**」。ADR-003、ADR-008 維持 Proposed；Q-004（地端 GPU、資料所在地、地端失敗能否改走外部）仍待確認。
 - 因此 demo 的 AI-PREC-05 只能證明「有記錄欄位」，**不代表**正式環境的路由與成本。
 
@@ -127,20 +136,20 @@ PREC 的 AI 會產出「候選問題」。demo 最大的 AI 風險是**證據回
 | --- | --- | --- | --- | --- |
 | **AI-PREC-01** 真人確認率 | [`seed/prec-human-observations.json`](./seed/prec-human-observations.json)：研究員**先記錄**的真人觀察（虛構） | 真人支持數 ÷ 足以判定數；同時報樣本量與路徑；分母 0 標「不適用」 | 能算出並顯示數值與樣本量即可（種子資料下為 1/2，n=2）；**不設通過值** | 待確認（Q-002）；PRD §2.1 的 ≥70% 僅為參考值 |
 | **AI-PREC-02** 判定覆蓋率 | 同上 | 足以判定數 ÷ 去重後全部候選數 | 能算出並顯示即可（種子：2/3）；不設通過值 | 待確認（Q-002） |
-| **AI-PREC-03** 欄位完整率 | 模型輸出本身（規則檢查，非真值比對） | 斷言 A1＋A3 通過數 ÷ 全部候選數 | **100%**（好的種子輸出必須 3/3；壞的種子輸出必須被抓到 2/3） | 100%（SRS 本檔推導，非 PRD 明訂） |
+| **AI-PREC-03** 欄位完整率 | 模型輸出本身（規則檢查，非真值比對） | A1、A3 皆通過的 Issue 數 ÷ 全部候選數 | **100%**（好的種子輸出必須 3/3；壞的種子輸出必須被抓到 2/3） | 100%（SRS 本檔推導，非 PRD 明訂） |
 | **AI-PREC-04** 完成情形 | trace 的 `result` | `DONE`／`PARTIAL`／`ERROR` 分別計數；狀態以 trace 判定，不採模型自報（R1） | 種子輸入必須呈現 `PARTIAL`，且兩個未完成步驟各有原因 | 只記錄，待確認（Q-004） |
-| **AI-PREC-05** 路徑與成本 | 模型閘道紀錄 | 每次預檢記錄路徑、用量、耗時、成本；取不到填 `null` | 欄位存在且 `assumption=true` | 只記錄，待確認（Q-004、Q-005） |
+| **AI-PREC-05** 路徑與成本 | 模型閘道紀錄 | 每次預檢記錄路徑、用量、耗時、成本；取不到填 `null` | 每次預檢至少一筆 ModelCallRecord，欄位齊全（R3）；種子的數字是示意值 | 只記錄，待確認（Q-004、Q-005） |
 
 > 種子資料下的 50%、67% 是**種子的設計結果**，用來展示算法，不是模型品質的量測，不得引用為成效。
 
-### 6.1 實際跑過的驗證（2026-12-21）
+### 6.1 實際跑過的驗證（2026-12-21，欄位對齊後重跑）
 
 ```
 python docs/ai/checks/check_prec_output.py docs/ai/seed/prec-run-input.json docs/ai/seed/prec-output-good.json docs/ai/seed/prec-human-observations.json
 → 3 筆通過；AI-PREC-03 3/3；01＝1/2；02＝2/3；04＝PARTIAL；exit 0
 
 python docs/ai/checks/check_prec_output.py docs/ai/seed/prec-run-input.json docs/ai/seed/prec-output-bad.json
-→ cand-101（A5 引用不存在 step-99）、cand-102（A2 禁用標籤、A3 空位置）、cand-103（A4 版本不符）皆降級；R1、R2 失敗；AI-PREC-03 2/3；exit 1
+→ cand-101（A5 引用不存在 step-99）、cand-102（A2 origin=verified、A3 空位置）、cand-103（A4 版本不符）、cand-104（A7 預檢就填 evidence_ids）皆降級；R1、R2、R3（route=cloud）失敗；AI-PREC-03 3/4；exit 1
 ```
 
 Windows 主控台若出現亂碼，先設 `PYTHONIOENCODING=utf-8`。
@@ -153,8 +162,10 @@ Windows 主控台若出現亂碼，先設 `PYTHONIOENCODING=utf-8`。
 
 | # | 事項 | 影響 | 找誰 |
 | --- | --- | --- | --- |
-| 1 | §2 欄位名稱（`candidate_id`、`evidence_ids`、`steps`、`source_label`、`display_label`）須與架構師 T01 的 ADR-004 欄位清單對齊 | 改名只需同步本檔、種子與檢查器 | 架構師 |
-| 2 | PREC 的「證據」是 trace 步驟（AI 看到的），跟 TRIA 的真人證據 `Evidence` 是不同物件；SRS／ADR-004 目前沒寫清楚兩者的區分 | 若混用，AI 觀察可能被誤當真人證據（違反 FR-PREC-13） | 架構師→PM（若要改 SRS） |
-| 3 | 降級候選「不預設勾選」是本檔提出的行為，SRS FR-PREC-13 沒有明寫 | 需要的話補進 SRS | PM |
-| 4 | 截圖的存放位置與檢查方式待確認（ADR-005／007） | A5 目前只檢查 `step_id`，沒有檢查截圖 | 架構師 |
-| 5 | AI-PREC-01／02 的正式門檻（Q-002）、路由與成本（Q-004、Q-005） | production 門檻仍為空 | PM→使用者 |
+| 1 | ~~欄位名稱與 ADR-004 對齊~~：**已完成**（架構師，ce49899）。附錄 A 仍是草案，改名時需同步本檔、種子與檢查器 | — | 架構師 |
+| 2 | PREC 的 AI 軌跡與真人證據已用 `trace_step_ids`／`evidence_ids` 分開；SRS 文字是否補正，PM 之後統一排 | — | PM |
+| 3 | 降級候選「不預設勾選」是本檔提案，使用者決定中 | 需要的話補進 SRS | PM→使用者 |
+| 4 | `sensitivity` 的 enum 值拼法（種子暫用 `external_ok`）待附錄 A 定義 | 只影響種子資料 | 架構師 |
+| 5 | `hypothesis`（待驗假設）不在附錄 A Issue 欄位中 | 要保留需請架構師加進附錄 A；不加就刪除 | 架構師 |
+| 6 | 截圖的存放位置與檢查方式待確認（ADR-005／007） | A5 目前只檢查 `step_id`，沒有檢查截圖 | 架構師 |
+| 7 | AI-PREC-01／02 的正式門檻（Q-002）、路由與成本（Q-004、Q-005） | production 門檻仍為空 | PM→使用者 |

@@ -1,18 +1,59 @@
 {
-  "_note": "去識別化種子資料（虛構）。不含真實受測者、客戶或網域；demo 單一路由假設，見 docs/ai/PREC-ai-output-spec.md §5。",
+  "_note": "去識別化種子資料（虛構）。不含真實受測者、客戶或網域；demo 單一路由假設，見 docs/ai/PREC-ai-output-spec.md §5。 欄位名依 ADR-004 附錄 A（分支 docs/adr-004-data-contract，ce49899）。sensitivity 值的拼法待附錄 A 定 enum 值。",
   "schema_version": "0.1-draft",
   "project_id": "proj-demo-001",
   "run_id": "run-demo-001",
-  "prototype_version_id": "proto-subscribe-v3",
-  "test_plan_version_id": "plan-demo-v2",
-  "authorized_scope": ["https://prototype.example.test/subscribe/"],
-  "data_classification": "deidentified_seed",
+  "authorized_scope": [
+    "https://prototype.example.test/subscribe/"
+  ],
   "trace": [
-    {"step_id": "step-01", "location": "/subscribe/plans", "action": "開啟方案頁", "result": "ok"},
-    {"step_id": "step-02", "location": "/subscribe/plans", "action": "點擊「年繳方案」", "result": "ok", "note": "價格旁無稅別說明"},
-    {"step_id": "step-03", "location": "/subscribe/form", "action": "填寫姓名與電話", "result": "ok", "note": "電話欄位錯誤訊息只顯示紅框，無文字"},
-    {"step_id": "step-04", "location": "/subscribe/form", "action": "點擊「下一步」", "result": "ok", "note": "按鈕在 1366x768 下需捲動才可見"},
-    {"step_id": "step-05", "location": "https://pay.example.test/checkout", "action": "跳轉付款頁", "result": "blocked_out_of_scope"},
-    {"step_id": "step-06", "location": "/subscribe/confirm", "action": "開啟確認頁", "result": "timeout"}
-  ]
+    {
+      "step_id": "step-01",
+      "location": "/subscribe/plans",
+      "action": "開啟方案頁",
+      "result": "ok"
+    },
+    {
+      "step_id": "step-02",
+      "location": "/subscribe/plans",
+      "action": "點擊「年繳方案」",
+      "result": "ok",
+      "note": "價格旁無稅別說明"
+    },
+    {
+      "step_id": "step-03",
+      "location": "/subscribe/form",
+      "action": "填寫姓名與電話",
+      "result": "ok",
+      "note": "電話欄位錯誤訊息只顯示紅框，無文字"
+    },
+    {
+      "step_id": "step-04",
+      "location": "/subscribe/form",
+      "action": "點擊「下一步」",
+      "result": "ok",
+      "note": "按鈕在 1366x768 下需捲動才可見"
+    },
+    {
+      "step_id": "step-05",
+      "location": "https://pay.example.test/checkout",
+      "action": "跳轉付款頁",
+      "result": "blocked_out_of_scope"
+    },
+    {
+      "step_id": "step-06",
+      "location": "/subscribe/confirm",
+      "action": "開啟確認頁",
+      "result": "timeout"
+    }
+  ],
+  "prototype_version_ref": {
+    "id": "proto-subscribe",
+    "version": 3
+  },
+  "test_plan_ref": {
+    "id": "plan-demo",
+    "version": 2
+  },
+  "sensitivity": "external_ok"
 }
