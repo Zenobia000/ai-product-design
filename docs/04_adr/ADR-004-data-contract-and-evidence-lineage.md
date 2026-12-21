@@ -189,14 +189,16 @@
 
 **系統欄位（2026-12-21 T43／T46）**：下列欄位只由系統計算或由系統事件改變，**只能經 core 的系統寫入路徑修改**；模組的一般建立／新版本與所有 API 請求都不得寫入，帶了就拒絕：信封欄位（`id`、`version`、`prev_version`、`schema_version`、`project_id`、`created_by`、`created_at`、`idempotency_key`）、`review_flag`，以及各物件宣告的系統欄位。`sensitivity` 是使用者可設的資料標籤，不在此列。
 
-系統欄位分兩類，寫入入口不同（**提議中**，T55；介面待工程開發1、2 對齊後定稿）：
+系統欄位分兩類，寫入入口不同（**已定**，依實作 `core/versioning.py`，T67）：
 
 | 類別 | 欄位 | 誰寫 | 入口 |
 | :--- | :--- | :--- | :--- |
-| 計算結果 | `Evidence.usable`（TRIA 依必填欄位算）、`Comparison.retest_rate`、`Comparison.delta`、`Comparison.result`、`Comparison.result_reasons`（CMPR 依事前標準算） | 擁有該物件的模組，以自己的 `rules` 純函式算出 | 建立／新版本時另帶 `computed={…}`（例：`create_v1(…, computed={"result": …})`）。core 只收該模型宣告的計算欄位，其他鍵拒絕；一般 `fields` 帶到任何系統欄位一律拒絕 |
-| 系統事件 | `Evidence.retracted`、`review_flag`、信封欄位 | 只有 core | core 內部的系統寫入（如撤回流程，FR-CORE-15），不對模組與 API 開放 |
+| 計算結果 | 各模型 `system_fields` 宣告的欄位：`Evidence.usable`；`Comparison.retest_rate`、`delta`、`result`、`result_reasons`；`KickoffSetup.gaps`、`criteria_confirmed_by`、`criteria_confirmed_at`；`Project.status`；`PrecheckReport.status`、`incomplete_steps`、`checks` | 擁有該物件的模組，以自己的規則算出 | `create_v1`／`create_v1_by_module`／`new_version` 的 `computed={…}`：一般欄位帶到 `system_fields` 一律拒絕；`computed` 只收該模型 `system_fields` 內的鍵 |
+| 系統事件 | `review_flag`、`Evidence.retracted`、信封欄位 | 只有 core | `ObjectService.system_version`（撤回流程，FR-CORE-15），不對模組與 API 開放 |
 
-物件以兩個類別屬性宣告：`computed_fields`（可經 `computed` 寫入）與 `system_fields`（只限 core）。API 請求一律不得帶任何一類。
+實作以單一類別屬性 `system_fields` 宣告計算結果（沒有另設 `computed_fields`）。API 請求一律不得帶任何一類。
+
+**已知落差（待修，T67）**：`Evidence.retracted` 目前列在 `Evidence.system_fields`，因此技術上模組可經 `computed` 寫入，與上表「只有 core」不符。應把它移出 `system_fields`、只留給 `system_version`。
 
 ### A.2 專案與輪次
 
@@ -299,6 +301,20 @@
 | `round_ref` | 問題被觀察到的輪次 | ref<Round> | 條件：`origin`=human 時必填；AI 觀察以 `prototype_version_ref`＋`run_id` 定位 | 工程開發2 TRIA D8；FR-TRIA-01 |
 | `evidence_ids` | 相關證據，**只能指 `kind`=human_observation 的 Evidence**；AI 預檢剛產生時為空，TRIA 登錄真人觀察時連上 | list<ref<Evidence>> | 否 | FR-REDS-01；限定真人為 TRIA D1 |
 | （`verdict`） | **不儲存**：讀取時取該 Issue 最新一筆 Judgment 的 `verdict`，無判定為 none（D6 衍生值原則；TRIA D4）。判定不產生新的 Issue 版本 | — | — | FR-TRIA-05 |
+
+**PrecheckReport（AI 預檢報告，PREC-1）**——版本化物件，每次預檢一份，寫入即固定。用途：Run 的 DONE 需要 `result_refs`，但預檢可能「未發現」任何候選問題；檢查器對 AI 候選的檢查結果不寫回 Issue，收在這裡（PREC 規格 §4.3；工程開發2 D1，T67 依實作補入）
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| 共同信封 | 見 A.1；`created_by`=`module:prec` | — | 是 | — |
+| `run_id` | 產生它的預檢 run | id | 是 | FR-PREC-01 |
+| `prototype_version_ref`、`test_plan_ref` | 預檢的原型版本與計畫版本 | ref<PrototypeVersion>、ref<TestPlan> | 是 | FR-PREC-01、04 |
+| `authorized_scope` | 授權可操作的網域 | list<text>（≥1） | 是 | FR-PREC-06、ADR-007 |
+| `trace` | 操作紀錄，每步 TraceStep{`step_id`、`location`、`action`、`result` enum{ok, blocked_out_of_scope, timeout, error}、`note`}；`step_id` 不得重複 | list<TraceStep>（≥1） | 是 | FR-PREC-04；Issue.`trace_step_ids` 指向此處 |
+| `issue_refs` | 本次產生的候選問題；空＝明示「未發現」 | list<ref<Issue>> | 是（可空） | FR-PREC-03 |
+| `status` | DONE／PARTIAL（**計算結果**：有任一步不是 ok 即 PARTIAL） | enum{DONE, PARTIAL} | 是 | FR-CORE-16 |
+| `incomplete_steps` | 未完成的步驟與原因，**必須逐項列出 `trace` 中所有非 ok 的步驟**（被擋與真的壞分開）（**計算結果**） | list<{step_id, reason}> | 是（可空） | ADR-007 |
+| `checks` | 每筆候選問題的檢查結果 `{issue_ref, failures}`，與 `issue_refs` 一一對應；失敗者降級顯示、不刪除（**計算結果**） | list<CandidateCheck> | 是（可空） | PREC 規格 R1、R2 |
 
 **Judgment（研究員判定）**——人工把關，只能由人寫入
 
@@ -448,10 +464,22 @@
 
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
-| `evidence_ref` | 被撤回的證據版本 | ref<Evidence> | 是 | FR-CORE-15 |
-| `affected_refs` | 因此被標「待複核」的結論 | list<ref> | 是（可為空） | FR-CORE-15 (a) |
+| `project_id` | 所屬專案 | id | 是 | FR-CORE-01；T67 依實作補 |
+| `evidence_ref` | 被撤回的證據版本（使用者撤回時看到的那一版） | ref<Evidence> | 是 | FR-CORE-15 |
+| `affected_refs` | 因此被標「待複核」的結論；**指向撤回時新寫入的那一版**（`review_flag`=pending_review，經 `system_version`） | list<ref> | 是（可為空） | FR-CORE-15 (a) |
 | `actor_id`、`at` | 操作者與時間 | id、ts | 是 | FR-CORE-15 (c) |
 | `reason` | 撤回原因 | text | 否 | 待確認（Q-005） |
+
+**AuditRecord（被拒請求紀錄，CORE-4）**——非版本化，只新增。**只存誰、何時、哪個操作、錯誤碼與出錯欄位名，不存請求內容與錯誤訊息**（NFR-CORE-03）
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `project_id`、`actor_id`、`at` | 專案、操作者、時間 | id、id、ts | 是 | NFR-CORE-05 |
+| `operation` | 被拒的操作（如 `POST /api/v1/projects/{project_id}/objects`） | text | 是 | NFR-02 |
+| `code` | 錯誤碼（not_found、validation_failed、stale_version…） | text | 是 | CORE 草案 §4.2 |
+| `params` | 出錯的欄位名（不含值） | list<text> | 否 | NFR-CORE-03 |
+
+**稽核時間序（AuditEntry，只在 API 回應出現，不儲存）**：`list_audit_records` 把被拒請求、Decision、ExportRecord、RetractionRecord 合併成一份時間序，每列 `{at, actor_id, kind enum{rejected_request, decision, export, retraction}, outcome, target_ref, code, detail}`，`detail` 只放欄位名或受影響引用的 key（NFR-CORE-05）。
 
 **DataRoutingAssignment（指定資料走地端，ONPR-1）**——demo：本專案任何成員都可指定、可發起地端分析，他案成員不行（由 FR-CORE-01 專案隔離擋）；分級 unknown 的資料不需指定，固定走地端（PM 暫定，2026-12-21）
 
