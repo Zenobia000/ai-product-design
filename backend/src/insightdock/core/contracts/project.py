@@ -24,6 +24,8 @@ class ProjectStatus(StrEnum):
 class Project(Envelope):
     object_kind: ClassVar[str] = "project"
     check_refs_in_project: ClassVar[bool] = False  # source_project_ref 可跨專案（HNDF）
+    # status 由各路徑的服務依內容計算（KICK 的 draft／awaiting_confirmation／ready），不得直接填
+    system_fields: ClassVar[frozenset[str]] = frozenset({"status"})
 
     path: ProjectPath
     name: str = Field(min_length=1)

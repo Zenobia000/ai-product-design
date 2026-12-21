@@ -121,7 +121,7 @@ backend/
 │       ├── db/ ◆                    # PostgreSQL 版 Repository（psycopg 3＋連線池，介面與 memory 相同；唯一性由資料庫約束保證）。不用 SQLAlchemy 模型：Repository 介面很薄，物件以 jsonb 存契約
 │       ├── memory/ ◆                # 記憶體版 Repository／JobQueue／模型替身；沒有 DATABASE_URL 時（單元測試、無 Docker 的本機）main.py 組裝的就是這一組
 │       ├── jobs/ ◆（空殼）           # 預留給 Celery 之類的替換；demo 的任務表佇列在 db/jobs.py
-│       ├── llm/ ◆（空殼）            # LiteLLM SDK 客戶端（只由進入點組裝）
+│       ├── llm/ ◆                   # LiteLLM SDK 客戶端（litellm_client.py；只由進入點依 configs/model-routing.yaml 的 model.client 組裝，fake 為預設）
 │       └── browser/ ◆（空殼）        # Playwright 驅動＋網域白名單檢查（ADR-007 白名單照做）
 │
 └── tests/                           # 見「測試結構」

@@ -9,7 +9,7 @@ from datetime import datetime
 from .access import AccessService
 from .decisions import DecisionService
 from .exports import ExportService
-from .model_gateway import ModelGateway, RoutingTable
+from .model_gateway import BudgetPolicy, ModelGateway, RoutingTable
 from .ports import JobQueue, ModelClient, Repository
 from .projects import ProjectService
 from .requirements import RequirementService
@@ -41,6 +41,7 @@ def build_core(
     routing: RoutingTable,
     clock: Callable[[], datetime],
     new_id: Callable[[str], str],
+    budget: BudgetPolicy | None = None,
 ) -> CoreServices:
     access = AccessService(repo)
     objects = ObjectService(repo, access, clock, new_id)
@@ -49,7 +50,7 @@ def build_core(
         projects=ProjectService(repo, access, clock, new_id),
         objects=objects,
         runs=RunService(repo, queue, access, clock, new_id),
-        gateway=ModelGateway(repo, model_client, routing, clock, new_id),
+        gateway=ModelGateway(repo, model_client, routing, clock, new_id, budget),
         decisions=DecisionService(repo, access, objects, clock),
         rounds=RoundService(repo, access, objects),
         requirements=RequirementService(access, objects),

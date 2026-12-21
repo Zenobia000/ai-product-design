@@ -27,4 +27,10 @@ curl localhost:8000/demo/accounts
 - **PostgreSQL 契約測試**：`TEST_DATABASE_URL=postgresql://insightdock:<密碼>@localhost:5432/insightdock_test pytest`
   （伺服器用 compose 的 db；測試每次重建 `insightdock_test` 並從頭跑 migrations）。沒設時 postgres 參數會跳過。
 
-LiteLLM（`platform/llm`）、Playwright（`platform/browser`）待環境就緒後落地；模型目前是替身。
+## 模型客戶端
+
+`configs/model-routing.yaml` 的 `model.client`：`fake`（替身，預設，測試一律用它）或 `litellm`（呼叫本機 Ollama）。
+環境變數 `INSIGHTDOCK_MODEL_CLIENT`、`OLLAMA_BASE_URL` 可覆寫。用 LiteLLM 要先 `pip install -e ".[llm]"`
+（Docker：`--build-arg INSTALL_LLM=1`）。真的打 Ollama 的測試：`RUN_LOCAL_MODEL=1 pytest -m local_model`。
+
+Playwright（`platform/browser`）待環境就緒後落地。

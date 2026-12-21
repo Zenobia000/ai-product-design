@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from .contracts import AnalysisMode, CallOutcome, ModelCallRecord, Route, Sensitivity
-from .errors import LocalModelUnavailable, PermissionDenied
+from .errors import BudgetExhausted, LocalModelUnavailable, PermissionDenied
 from .ports import ModelClient, Repository
 
 _RESTRICTED = {Sensitivity.sensitive, Sensitivity.unknown}
@@ -37,6 +37,17 @@ class RoutingTable:
 
 
 @dataclass(frozen=True)
+class BudgetPolicy:
+    """每案模型用量上限（成本單位）。None＝不設上限。
+
+    數值未定（Q-005，不編造）：預設不設；測試以測試用門檻驗證機制。
+    已花費＝該專案所有 outcome=ok 的呼叫的 cost 加總；達到或超過上限，之後的呼叫一律被擋。
+    """
+
+    project_cost_limit: float | None = None
+
+
+@dataclass(frozen=True)
 class ModelResult:
     text: str
     call_id: str
@@ -52,10 +63,12 @@ class ModelGateway:
         routing: RoutingTable,
         clock: Callable[[], datetime],
         new_id: Callable[[str], str],
+        budget: BudgetPolicy | None = None,
     ) -> None:
         self._repo = repo
         self._client = client
         self._routing = routing
+        self._budget = budget or BudgetPolicy()
         self._clock = clock
         self._new_id = new_id
 
@@ -67,6 +80,18 @@ class ModelGateway:
             raise PermissionDenied("機敏或未知資料不得送往外部模型")
         call_id = self._new_id("call")
         called_at = self._clock()
+        limit = self._budget.project_cost_limit
+        if limit is not None:
+            spent = sum(
+                c.cost for c in self._repo.list_model_calls(project_id=project_id)
+                if c.outcome == CallOutcome.ok
+            )
+            if spent >= limit:  # 達案預算：不呼叫模型，留一筆被擋的紀錄（FR-CORE-13 (b)）
+                self._repo.add_model_call(self._record(
+                    call_id, run_id, project_id, called_at, sensitivity, route, 0, 0, 0.0,
+                    CallOutcome.blocked_budget,
+                ))
+                raise BudgetExhausted(f"本案模型用量已達預算上限（{spent:g}／{limit:g}），已停止新增計費工作")
         try:
             resp = self._client.complete(route, prompt)
         except LocalModelUnavailable:

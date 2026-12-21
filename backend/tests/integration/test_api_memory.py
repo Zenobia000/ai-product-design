@@ -255,3 +255,78 @@ def test_h2_whitelisted_fields_are_accepted(client, two_projects):
     assert r.status_code == 201
     obj = r.json()["object"]
     assert obj["allowed_domains"] == ["demo.example"] and obj["sensitivity"] == "exportable"
+
+
+# ---- CORE-3：失敗後的選擇 ----
+def test_fallback_endpoint_and_available_actions(client, env, two_projects):
+    from insightdock.core.contracts import TaskType
+    from insightdock.core.errors import DomainError
+
+    pid = two_projects["甲"]
+    pv = _make_prototype(client, pid)
+    ref = {"id": pv["id"], "version": 1}
+    created = _post(client, f"/api/v1/projects/{pid}/runs", "alice", {"task_type": "precheck", "input_refs": [ref]})
+    run_id = created.json()["run"]["run_id"]
+    assert created.json()["run"]["available_actions"] == []  # RUNNING：沒有選項
+
+    def boom(_):
+        raise DomainError("預檢逾時")
+
+    env.core.runs.execute_next({TaskType.precheck: boom})
+    shown = client.get(f"/api/v1/runs/{run_id}", headers=h("bob")).json()
+    assert shown["status"] == "ERROR" and shown["error_reason"] == "預檢逾時"
+    assert shown["available_actions"] == ["retry", "manual"]  # 沒有「改走外部」
+    assert client.post(f"/api/v1/runs/{run_id}/fallback", headers=h("carol"), json={"fallback": "retry"}).status_code == 404
+    bad = client.post(f"/api/v1/runs/{run_id}/fallback", headers=h("alice"), json={"fallback": "external"})
+    assert bad.status_code == 422 and bad.json()["error"]["code"] == "validation_failed"
+    retried = client.post(f"/api/v1/runs/{run_id}/fallback", headers=h("alice"), json={"fallback": "retry"})
+    assert retried.status_code == 200
+    assert retried.json()["status"] == "RUNNING" and retried.json()["fallback"] == "retry"
+    env.core.runs.execute_next({TaskType.precheck: boom})
+    manual = client.post(f"/api/v1/runs/{run_id}/fallback", headers=h("bob"), json={"fallback": "manual"})
+    assert manual.json()["fallback"] == "manual" and manual.json()["available_actions"] == []
+    again = client.post(f"/api/v1/runs/{run_id}/fallback", headers=h("alice"), json={"fallback": "retry"})
+    assert again.status_code == 409 and again.json()["error"]["code"] == "invalid_state"
+
+
+# ---- response_model：OpenAPI 帶出型別，前端不必手寫（T52）----
+def test_openapi_declares_typed_responses_for_core_endpoints(client):
+    spec = client.get("/openapi.json").json()
+    schemas = spec["components"]["schemas"]
+    assert {"ProjectCreated", "ObjectCreated", "ProjectList", "PrototypeVersionList",
+            "PrototypeVersionOut", "RoundList"} <= set(schemas)
+    paths = spec["paths"]
+
+    def ref(path, method, code):
+        return paths[path][method]["responses"][code]["content"]["application/json"]["schema"]
+
+    assert ref("/api/v1/projects", "post", "201")["$ref"].endswith("/ProjectCreated")
+    assert "200" in paths["/api/v1/projects"]["post"]["responses"]  # 冪等重放也宣告了
+    assert ref("/api/v1/projects/{project_id}/objects", "post", "201")["$ref"].endswith("/ObjectCreated")
+    get_obj = ref("/api/v1/projects/{project_id}/objects/{obj_id}", "get", "200")
+    assert "anyOf" in get_obj and len(get_obj["anyOf"]) >= 6  # 各種契約
+    assert schemas["PrototypeVersionOut"]["properties"]["approval_status"]["$ref"].endswith("/ApprovalStatus")
+
+
+def test_get_object_returns_the_right_contract_for_each_kind(client, two_projects):
+    pid = two_projects["甲"]
+    pv = _make_prototype(client, pid)
+    shown = client.get(f"/api/v1/projects/{pid}/objects/{pv['id']}", headers=h("bob")).json()
+    assert shown["approval_status"] == "pending_approval" and shown["label"] == "v1"
+    rnd = client.post(
+        f"/api/v1/projects/{pid}/rounds", headers=h("alice", **{"Idempotency-Key": "r1"}), json={"round_no": 1}
+    ).json()["round"]
+    got = client.get(f"/api/v1/projects/{pid}/objects/{rnd['id']}", headers=h("alice")).json()
+    assert got["round_no"] == 1 and "approval_status" not in got  # 輪次不帶原型的推算欄位
+    assert client.get(f"/api/v1/projects/{pid}/objects/nope", headers=h("alice")).status_code == 404
+
+
+def test_create_responses_keep_their_status_codes_and_shape(client):
+    first = client.post("/api/v1/projects", headers=h("zoe", **{"Idempotency-Key": "k"}),
+                        json={"name": "新案", "path": "zero_to_one"})
+    again = client.post("/api/v1/projects", headers=h("zoe", **{"Idempotency-Key": "k"}),
+                        json={"name": "新案", "path": "zero_to_one"})
+    assert (first.status_code, again.status_code) == (201, 200)
+    assert set(first.json()) == {"project", "reused"}
+    assert first.json()["reused"] is False and again.json()["reused"] is True
+    assert first.json()["project"]["id"] == again.json()["project"]["id"]

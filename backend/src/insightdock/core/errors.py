@@ -44,6 +44,10 @@ class InvalidState(DomainError):
     code, error_type, http_status = "invalid_state", "state_error", 409
 
 
+class BudgetExhausted(InvalidState):
+    """案預算已達，新增計費的模型呼叫被擋（FR-CORE-13）。run 轉 BLOCKED_BUDGET；人工流程不受影響。"""
+
+
 class LocalModelUnavailable(DomainError):
     code, error_type, http_status = "local_model_unavailable", "state_error", 503
 
