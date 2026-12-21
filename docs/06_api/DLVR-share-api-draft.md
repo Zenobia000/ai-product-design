@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | H1 | **demo 不分角色**：同專案成員都能建立與撤銷分享連結；`created_by`／`revoked_by` 必須是人；他案成員 404。「PM 可停用」是資料欄位，不是權限 | 已決（使用者 2026-12-21） |
 | H2 | 連結綁定**一個交付物的一個版本**（`target_ref=Deliverable@版本`），建立後不可改；交付物有新版本時舊連結仍只顯示原版本，要分享新版須建立新連結 | A.12 第 3 點；SRS §3.2（是否跟隨最新版待確認） |
-| H3 | 只有**已核定**（可匯出）的交付可建立連結；草稿、未審核者 `409 deliverable_not_approved` | PRD US-028；SRS §6.2 #14 |
+| H3 | 只有**已核定**（可匯出）的交付可建立連結；草稿、未審核者 `409 approval_required`（`details.target_kind=deliverable`） | PRD US-028；SRS §6.2 #14 |
 | H4 | 原權杖（密碼學安全亂數）**只在建立回應出現一次**；資料庫只存雜湊；之後查不到、也不能重新顯示 | ADR-014 第 1 點 |
 | H5 | 外部端點**只認權杖**、只有 `GET`；與一般端點分開授權；失效、已撤銷、已到期、不存在回**同一種**回應 | ADR-014；FR-DLVR-21；NFR-01 |
 | H6 | 分享狀態（有效／暫停／已撤銷／已到期）是**推算**，不存；暫停＝交付內含**未遮蔽片段**（問 CLIP）或引用的證據被撤回（FR-DLVR-27，提議）；條件消失即**自動恢復**，不需人再按 | ADR-014 第 6 點；BDD 28；FR-DLVR-22 |
@@ -60,7 +60,7 @@
 - 請求：`{ "version": n, "expires_in_days"?: 7 }`；`version` 缺省不允許（必須明示綁哪一版）；`expires_in_days` 有上限，上限值待確認。
 - 前置：交付物該版已核定（H3）；非本專案 `404`。
 - 回應：`201 {link_id, url, token, expires_at, state, target_ref}`；**`token` 與含權杖的 `url` 只在這個回應出現**（H4）。同鍵同內容 `200`（回應**不含** `token`，只含 `link_id`，因為原權杖不再可得；使用者需要時建立新連結）；同鍵不同內容 `409 version_conflict`。
-- 失敗：`deliverable_not_approved`（409）、`validation_failed`（422）；失敗不留半成品，重試只一份（冪等）。
+- 失敗：`approval_required`（409，`details.target_kind=deliverable`）、`validation_failed`（422）；失敗不留半成品，重試只一份（冪等）。
 
 ### 3.2 連結清單
 

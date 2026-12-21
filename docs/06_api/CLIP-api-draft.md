@@ -110,7 +110,7 @@
 `POST …/transcripts/{id}/redaction-reviews/generate`（建立該逐字稿的 `RedactionReview` v1，`items` 皆 `pending`）
 
 - 回應：`202 run`（地端；規則層＋模型層；路由為地端，進 `local_gpu` 佇列）。
-- 規則層（Email、台灣手機、身分證格式）**現場跑**；模型層（姓名、地址、機構）demo 也現場跑，備援時為錄製建議。模型層失敗：只存規則層建議，run 為 `PARTIAL`，原因代碼 `model_layer_unavailable`；**不放行**（P7）。
+- 規則層（Email、台灣手機、身分證格式）**現場跑**；模型層（姓名、地址、機構）demo 也現場跑，備援時為錄製建議。模型層失敗：只存規則層建議，`Run` 以 `PARTIAL` 結束，`partial_reasons` 含 `model_layer_unavailable`（這是 partial_reasons 的值，**不是錯誤碼**，T101b）；**不放行**（P7）。
 - 路由：只走地端；`sensitivity=sensitive`。
 
 `GET …/redaction-reviews/{id}?include_span=`
@@ -200,9 +200,8 @@
 | --- | --- | --- |
 | `redaction_pending` | 對 `raw` 內容送分析、交付、匯出，或確認並送出時還有待確認的建議 | 409 |
 | `approval_required` | 對未核可的片段匯出 | 409 |
-| `model_layer_unavailable` | `Run` 的失敗原因代碼：遮蔽建議模型層不可用（非 HTTP） | — |
 
-其餘沿用 [CORE §4.2](./CORE-interface-draft.md)。
+`immutable_object`（409）已收進統一錯誤表（T101b）。遮蔽建議模型層失敗**不是錯誤碼**：Run 以 `PARTIAL` 結束，`partial_reasons` 含 `model_layer_unavailable`。其餘沿用 [CORE §4.2](./CORE-interface-draft.md)。
 
 ---
 
