@@ -138,7 +138,7 @@
 **採用**
 
 - D2：撤回證據時採「**新增狀態版本**」——原紀錄維持不可變，另寫一筆「待複核」狀態紀錄；不新增可變的狀態欄位。這與原「寫入即不可變」一致，視為上方第三項待確認（撤回如何並存）的 demo 預設答案。
-- **冪等鍵不動**：三層冪等鍵（流程節點層、任務層、寫入層）維持上方暫定寫法，demo 不調整。
+- **冪等鍵不動**：三層冪等鍵（流程節點層、任務層、寫入層）維持上方暫定寫法，demo 不調整。（**2026-12-21 已被取代**：PM 核定改為四層，新增建立層、任務層改用內容雜湊，現行寫法以 §3 規則 6 為準。）
 - 撤回政策本身（保存期限、撤回後已核可方案的處理）demo 不實作，只保留「撤回標記待複核」（B5）。
 
 **仍待確認**
@@ -170,7 +170,7 @@
 | `project_id` | 所屬專案，隔離邊界 | ref<Project> | 是 | FR-CORE-01 |
 | `created_by` | 建立者：人（使用者 ID）或模組（`module:<代號>`） | text | 是 | 本檔規則 1；FR-TRIA-07（區分人與系統） |
 | `created_at` | 建立時間 | ts | 是 | 本檔規則 1 |
-| `idempotency_key` | 寫入層冪等鍵，與 (`id`,`version`) 一併唯一 | text | 否（demo 以 `id`+`version` 唯一約束為準） | FR-CORE-08；鍵格式待確認（本檔規則 6） |
+| `idempotency_key` | **建立層**冪等鍵：建立 v1 時用戶端帶的 `Idempotency-Key`，以 `project_id`＋物件種類＋鍵唯一。寫新版本（v2 起）不帶鍵，由寫入層的 (`id`,`version`) 唯一約束與預期前版檢查負責 | text | 條件：`version`=1 時必填 | FR-CORE-08；本檔規則 6 |
 | `sensitivity` | 資料標籤：可外送／機敏／未知（未知視同機敏） | enum{exportable, sensitive, unknown} | 是（預設 unknown） | FR-CORE-11；三級分級見 ADR-003 demo 決定 |
 | `review_flag` | 撤回造成的「待複核」旗標；以新版本寫入，不原地改 | enum{none, pending_review} | 是（預設 none） | FR-CORE-15；D2（新增狀態版本） |
 
@@ -386,7 +386,7 @@
 | `format` | 格式 | enum{markdown, csv} | 是 | FR-DLVR-05、FR-CORE-02 |
 | `outcome` | 成功／拒絕（含原因：未授權、待複核阻擋） | enum{success, denied} | 是 | FR-CORE-02、FR-CORE-15 (b) |
 | `actor_id`、`at` | 操作者與時間 | id、ts | 是 | FR-DLVR-06 |
-| `idempotency_key` | 重複送出只一筆 | text | 是 | FR-DLVR-06；格式待確認 |
+| `idempotency_key` | 建立層冪等鍵（用戶端 `Idempotency-Key`），重複送出只一筆 | text | 是 | FR-DLVR-06；本檔規則 6 |
 
 ### A.7 執行與營運紀錄（非版本化，只新增）
 
