@@ -5,6 +5,7 @@ export const PROJECT_COPY = {
   empty: "還沒有專案。從一個構想或一個原型開始。",
   loading: "專案清單載入中",
   openPlan: "測試計畫",
+  openEvidence: "證據判定",
   dialogTitle: "建立專案",
   name: "專案名稱",
   pathQuestion: "這個專案目前有原型嗎？",

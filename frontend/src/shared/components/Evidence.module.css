@@ -1,0 +1,5 @@
+.human { border: 2px solid var(--human-line); }
+.ai { background: var(--ai-bg); border: 2px dashed var(--ai-line); }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .85rem; white-space: nowrap; background: var(--surface); }
+.badgeAi { color: var(--ai-text); border: 1px dashed var(--ai-line); }
+.badgeHuman { color: var(--text); border: 1px solid var(--human-line); font-weight: 600; }

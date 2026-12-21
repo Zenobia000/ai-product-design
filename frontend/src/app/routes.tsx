@@ -3,6 +3,8 @@
 import { Navigate, Outlet, type RouteObject } from "react-router-dom";
 import { planRoutes } from "../features/plan/routes";
 import { projectRoutes } from "../features/project/routes";
+import { redsRoutes } from "../features/reds/routes";
+import { triaRoutes } from "../features/tria/routes";
 import { AccountProvider } from "./AccountProvider";
 import { AppShell } from "./AppShell";
 
@@ -35,6 +37,8 @@ export const routes: RouteObject[] = [
       { index: true, element: <Navigate to="/projects" replace /> },
       ...projectRoutes,
       ...planRoutes,
+      ...triaRoutes,
+      ...redsRoutes,
       { path: "*", element: <NotFoundPage /> },
     ],
   },

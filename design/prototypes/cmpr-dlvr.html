@@ -72,7 +72,7 @@ pre{white-space:pre-wrap;background:#fff;border:1px solid var(--line);padding:12
 
 <script>
 // ===== 種子：接 T21 REDS（方案 v1 核可，新版原型 proto-subscribe v4）；全為虛構 =====
-const PLAN={ver:1,sample:'5 位，近 3 個月有購買',success:'30 秒內找到年繳入口並完成訂閱',threshold:'v2 完成數至少比 v1 多 2（假資料，Q-002）',need:2,min:5};
+const PLAN={ver:1,sample:'5 位，近 3 個月有購買',success:'30 秒內找到年繳入口並完成訂閱',threshold:'複測輪完成率大於 70%（完成數 ÷ 有效嘗試數；剛好 70% 不算）',rate:0.7,min:5};
 const EV={
  'ev-1':{text:'P1：在方案頁找了一分鐘才看到年繳選項',round:1,ok:false},
  'ev-4':{text:'P4：找不到年繳，最後選了月繳',round:1,ok:false},
@@ -114,10 +114,10 @@ function render(){
 // ===== C1／C2 =====
 function evCard(id){const e=EV[id];return `<div class="card human"><div class="row"><span>「${esc(e.text)}」</span><span class="tag src">● 真人證據</span></div><span class="muted">${id}・第 ${e.round} 輪${e.ok===undefined?'':e.ok?'・完成':'・未完成'}</span></div>`}
 function cmprView(){
-  const few=$('#optFew').checked, R=ROUNDS(few), diff=R[1].done-R[0].done;
+  const few=$('#optFew').checked, R=ROUNDS(few), diff=R[1].done-R[0].done, rate=R[1].done/R[1].valid, pct=Math.round(rate*100);
   const undet=R.some(r=>r.valid<PLAN.min);
   const verdict=undet?`<span class="tag warn">無法判定</span> v2 有效樣本不足（${R[1].valid}／最少 ${PLAN.min}）。`
-    :diff>=PLAN.need?`<span class="tag ok">達標</span> 完成數增加 ${diff}，達到複測門檻（+${PLAN.need}）。`:`<span class="tag warn">未達標</span> 完成數增加 ${diff}，未達複測門檻（+${PLAN.need}）。`;
+    :rate>PLAN.rate?`<span class="tag ok">達標</span> 複測完成率 ${pct}%（${R[1].done}／${R[1].valid}，門檻：大於 70%）。`:`<span class="tag warn">未達標</span> 複測完成率 ${pct}%（${R[1].done}／${R[1].valid}，門檻：大於 70%，剛好 70% 不算）。`;
   const d=S.decision;
   let h=`<h1>v1／v2 對照：找不到入口</h1><p class="muted">對照 cmp-01 v1｜第 1 輪 vs 第 2 輪（複測）</p>`;
   if(d)h+=decRecord(d);
@@ -127,7 +127,7 @@ function cmprView(){
    <table><caption class="sr">兩輪結果對照</caption><thead><tr><th scope="col">指標</th><th scope="col">第 1 輪（v1：${R[0].ver}）</th><th scope="col">第 2 輪（v2：${R[1].ver}）</th></tr></thead><tbody>
     <tr><th scope="row">有效樣本</th><td>${R[0].valid} 人</td><td>${R[1].valid} 人</td></tr>
     <tr><th scope="row">完成數／有效嘗試數</th><td>${R[0].done}／${R[0].valid}</td><td>${R[1].done}／${R[1].valid}</td></tr>
-    <tr><th scope="row">差值</th><td colspan="2">完成數${diff>=0?'增加':'減少'} ${Math.abs(diff)}（${R[0].done} → ${R[1].done}）<br><span class="hint">計算式：v2 完成數 − v1 完成數（待確認 Q-002）</span></td></tr>
+    <tr><th scope="row">差值（參考）</th><td colspan="2">完成數${diff>=0?'增加':'減少'} ${Math.abs(diff)}（${R[0].done} → ${R[1].done}）<br><span class="hint">差值只作參考；判定依複測完成率（使用者 2026-12-21 決定，Q-002）</span></td></tr>
     <tr><th scope="row">觀察</th><td>${R[0].obs.map(evCard).join('')}</td><td>${R[1].obs.map(evCard).join('')}</td></tr>
    </tbody></table>
    <h2>判定</h2><p id="verdict">${verdict}</p>`;

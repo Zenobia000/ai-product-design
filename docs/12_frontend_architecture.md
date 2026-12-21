@@ -1,6 +1,6 @@
 # 前端架構 - InsightDock（demo）
 
-> **版本:** v0.1 | **更新:** 2026-12-21 | **狀態:** 草稿；骨架與 PLAN-1（S1、S2、S5、S6）已實作（T41）
+> **版本:** v0.1 | **更新:** 2026-12-21 | **狀態:** 草稿；骨架、PLAN-1（S1、S2、S5、S6）、TRIA-1（T1~T3）、REDS-1（R1~R3）已實作（T41、T50）
 >
 > 依據：[ADR-009](./04_adr/ADR-009-demo-tech-stack.md)（已接受）、[08 專案結構](./08_project_structure_guide.md)、畫面規格 `docs/design/*-screens-spec.md`、互動原型 `design/prototypes/*.html`、[ADR-004 附錄 A](./04_adr/ADR-004-data-contract-and-evidence-lineage.md)、CORE 介面草案 `docs/06_api/CORE-interface-draft.md`。
 > 範本：`VibeCoding_Workflow_Templates/12_frontend_architecture_specification.md`，只取路由、狀態、設計系統、無障礙、測試、前後端協作六部分；效能量化、i18n、監控在 demo 不做。
@@ -199,6 +199,7 @@ src/features/<m>/
 | 端到端 | Playwright，對 `docker compose` 起的完整環境，種子資料載入後執行 | 兩條主旅程各一條：0→1（S1→S3→S4→T1→T3→D1→H1→H2）、1→100（S1→S5→P1→P3→T3→R2→R3→C1→X2→X3）；他案帳號被擋；重複點擊送出只產生一筆；每個畫面跑 axe 無嚴重違規 | 逐欄位驗證（交給 Vitest）；模型輸出品質（交給 `evals/`） |
 
 - E2E 使用固定回應的模型替身（後端 `platform/memory` 模型替身），不依賴本機模型，結果可重現。
+- 實作備註（T50）：1→100 專屬頁（測試計畫、改版方案）以 `RequirePath` 包住，開到 0→1 專案時導回 `/projects` 並說明；證據判定是共用頁，不擋路徑。S5 原型版本下拉列出每個原型物件的所有版本（可選舊版）並保留「登錄新的原型版本」。
 - 實作備註（T41）：openapi-fetch 的 `fetch` 於呼叫時才取 `globalThis.fetch`，MSW 才攔得到；jsdom 的 `AbortSignal` 與 Node 的 `Request` 不相容，`src/test/setup.ts` 只在測試中拿掉 signal。Playwright 用本機 Chrome（`channel: "chrome"`），每次起全新的記憶體版後端（8010）與 dev server（5174）。
 - 測試檔位置：Vitest 放在元件旁；Playwright 在 `frontend/e2e/`，一條旅程一檔（`zero-to-one.spec.ts`、`one-to-hundred.spec.ts`、`access.spec.ts`）。
 - CI：Vitest 每次都跑；E2E 需要完整環境，合併前手動或夜間跑（08 §CI）。
@@ -293,7 +294,6 @@ export const api = createClient<paths>({ baseUrl: "" });
 
 | 項目 | 說明 | 找誰 |
 | :--- | :--- | :--- |
-| 1→100 種子專案 | 種子中同專案成員都在的只有 0→1 的「專案甲」；PLAN-1 暫用它示範。「專案丙・訂閱流程改版」補上後加「路徑不符就導回」 | 工程開發1（T39） |
-| 原型版本列表端點 | CORE 尚無列表端點，S5 暫以「名稱＋連結」在送出時登錄原型版本；端點補上後改回下拉選單 | 工程開發1（T39） |
+| CORE 回應模型 | `GET …/rounds`、`…/prototype-versions`、`…/prototype-versions/{id}/versions` 與 POST `/projects`、`/objects` 的回應沒有 `response_model`，產生器只帶出 dict；前端在 `src/api/manual.ts` 手寫 Round、PrototypeVersion、Project（標 TODO(gen)）。補上後重產型別並刪除手寫定義 | 工程開發1 |
 | CORE 以外各模組 API | 目前只有 CORE、PLAN、KICK、TRIA 草案；路由表的 API 對應隨其餘草案補齊 | 工程開發1、2 |
 | 原型中的種子資料 | 原型裡寫死的示範內容是否等於 `backend/seed/` 的內容 | UIUX、AI科學家 |

@@ -14,11 +14,11 @@ export const FIELD_LABEL: Record<PlanField, string> = {
 export const FIELD_HINT: Record<PlanField, string> = {
   target_segment: "這一輪要找誰來測？",
   research_question: "這一輪想回答什麼問題？",
-  prototype_version_ref: "要測的原型；送出後會先登錄為原型版本（資料歸 CORE）",
+  prototype_version_ref: "要測的原型版本（資料歸 CORE 原型版本登錄）",
   core_tasks: "受測者要完成的任務；每項一筆",
   sample_criteria: "人數、篩選條件",
   success_criteria: "怎樣算任務成功",
-  retest_threshold: "複測要達到什麼程度（表達形式待確認，Q-002）",
+  retest_threshold: "複測要達到什麼程度（例：複測輪完成率大於 70%）",
 };
 
 export const PLAN_COPY = {
@@ -27,7 +27,10 @@ export const PLAN_COPY = {
   back: "← 返回專案清單",
   protoLabel: "原型版本名稱",
   protoUrl: "原型連結",
-  protoHalf: "請同時填寫原型版本名稱與連結，或兩個都留空。",
+  protoHalf: "登錄新的原型版本時，名稱與連結都要填。",
+  protoChoose: "請選擇（可先不選，存成草稿）",
+  protoNew: "＋ 登錄新的原型版本…",
+  protoNone: "這個專案還沒有原型版本，可以在下拉選單選「登錄新的原型版本」。",
   addTask: "＋ 新增一項任務",
   removeTask: (n: number) => `刪除第 ${n} 項任務`,
   taskLabel: (n: number) => `核心任務 第 ${n} 項`,
@@ -44,6 +47,7 @@ export const PLAN_COPY = {
   draft: "草稿",
   versionLine: (v: number, by: string, at: string) => `版本 ${v}｜建立者 ${by}｜${at}`,
   noPlan: "這個專案還沒有測試計畫。",
+  newPlan: "建立新的測試計畫",
   createPlan: "建立測試計畫",
   startRound: "開始第一輪",
   startRoundHint:

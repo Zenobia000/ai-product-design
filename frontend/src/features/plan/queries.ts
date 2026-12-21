@@ -50,16 +50,45 @@ export function usePrototypeVersion(projectId: string, ref: Ref | null | undefin
 
 export interface SavePlanInput {
   plan: Omit<TestPlanInput, "prototype_version_ref">;
-  /** 兩欄都有值才登錄原型版本；兩欄都空＝原型版本缺漏 */
+  /** 選「登錄新的原型版本」時才有值：送出時先走 CORE 登錄 */
   prototype: { label: string; url: string } | null;
-  /** 已在前一次嘗試登錄成功的原型版本（重試時不重複登錄） */
+  /** 下拉選到的既有原型版本 */
   prototypeRef: Ref | null;
   planKey: string;
   prototypeKey: string;
 }
 
-/** 儲存＝(1) 必要時先在 CORE 登錄原型版本 (2) 建立計畫 v1。兩步各帶自己的冪等鍵。
- *  暫行做法：CORE 尚無原型版本列表端點，表單無法做下拉選單（PM 同意，2026-12-21）。 */
+/** 儲存＝(1) 選「登錄新的原型版本」時先在 CORE 登錄 (2) 建立計畫 v1。兩步各帶自己的冪等鍵；
+ *  重試時同一把鍵拿回同一個原型版本，不會重複登錄。 */
+export interface PrototypeOption {
+  ref: Ref;
+  label: string;
+}
+
+/** 原型版本下拉的選項：每個原型物件的所有版本（新到舊）。
+ *  CORE：GET …/prototype-versions（各物件最新版）＋ GET …/prototype-versions/{id}/versions（該物件所有版本）。
+ *  兩個端點目前回 dict（沒有 response_model），型別先沿用 manual.ts 的 PrototypeVersion。TODO(gen) */
+export function usePrototypeOptions(projectId: string) {
+  return useQuery({
+    queryKey: ["projects", projectId, "prototype-options"],
+    queryFn: async (): Promise<PrototypeOption[]> => {
+      const { data } = await api.GET("/api/v1/projects/{project_id}/prototype-versions", {
+        params: { path: { project_id: projectId } },
+      });
+      const objects = ((data as { items?: PrototypeVersion[] } | undefined)?.items ?? []) as PrototypeVersion[];
+      const all = await Promise.all(
+        objects.map(async (o) => {
+          const { data: vs } = await api.GET("/api/v1/projects/{project_id}/prototype-versions/{obj_id}/versions", {
+            params: { path: { project_id: projectId, obj_id: o.id } },
+          });
+          return ((vs as { items?: PrototypeVersion[] } | undefined)?.items ?? []) as PrototypeVersion[];
+        }),
+      );
+      return all.flat().map((v) => ({ ref: { id: v.id, version: v.version }, label: `${v.label}（v${v.version}）` }));
+    },
+  });
+}
+
 export function useSavePlan(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
@@ -81,6 +110,9 @@ export function useSavePlan(projectId: string) {
       });
       return { plan: data as TestPlan, prototypeRef: ref };
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: planKeys.list(projectId) }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: planKeys.list(projectId) });
+      qc.invalidateQueries({ queryKey: ["projects", projectId, "prototype-options"] });
+    },
   });
 }

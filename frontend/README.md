@@ -2,7 +2,7 @@
 
 InsightDock demo 前端：Vite＋React＋TypeScript。架構與規則見 [`docs/12_frontend_architecture.md`](../docs/12_frontend_architecture.md)，畫面規格在 [`docs/design/`](../docs/design/)。
 
-目前完成：骨架（路由、tokens、API client、示範帳號選單）與 PLAN-1（S1 專案清單、S2 建立專案、S5 測試計畫表單、S6 查閱）。
+目前完成：骨架（路由、tokens、API client、示範帳號選單）、PLAN-1（S1 專案清單、S2 建立專案、S5 測試計畫表單、S6 查閱）、TRIA-1（T1 證據判定總覽、T2 登錄真人證據、T3 判定）、REDS-1（R1 方案入口、R2 提交方案、R3 方案詳情與核可）。
 
 ## 開發
 
@@ -31,9 +31,9 @@ npm run dev          # http://127.0.0.1:5173，/api 與 /demo 轉給 8000
 src/
 ├── app/        # 路由組合、AppShell、帳號
 ├── api/        # client（中介層）、errors、schema.gen.ts、manual.ts（產生器帶不出的手寫型別）
-├── features/   # 一個模組一個目錄：project、plan
+├── features/   # 一個模組一個目錄：project、plan、tria、reds
 ├── shared/     # 共用元件、文案、hooks
 ├── styles/     # tokens.css（唯一色彩來源）、base.css
 └── test/       # Vitest 設定與 MSW 假後端
-e2e/            # Playwright 旅程
+e2e/            # Playwright 旅程：plan-1、one-to-hundred（專案丙全程）、zero-to-one-evidence
 ```

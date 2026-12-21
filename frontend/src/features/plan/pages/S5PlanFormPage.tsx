@@ -12,7 +12,7 @@ import { NoAccess } from "../../../shared/components/Feedback";
 import { useIdempotencyKey } from "../../../shared/useIdempotencyKey";
 import { useProject } from "../../project/queries";
 import { FIELD_HINT, FIELD_LABEL, PLAN_COPY as C } from "../copy";
-import { useSavePlan } from "../queries";
+import { usePrototypeOptions, useSavePlan } from "../queries";
 import styles from "./plan.module.css";
 
 type TextField = "target_segment" | "research_question" | "sample_criteria" | "success_criteria" | "retest_threshold";
@@ -20,10 +20,14 @@ const TEXT_FIELDS: TextField[] = ["target_segment", "research_question", "sample
 
 interface FormState {
   text: Record<TextField, string>;
+  /** "" 未選／"new" 登錄新的原型版本／"id@version" 既有版本 */
+  protoChoice: string;
   protoLabel: string;
   protoUrl: string;
   tasks: string[];
 }
+
+const NEW_PROTO = "new";
 
 const blank = (s: string) => s.trim() === "";
 
@@ -31,7 +35,8 @@ export function filledMap(f: FormState): Record<PlanField, boolean> {
   return {
     target_segment: !blank(f.text.target_segment),
     research_question: !blank(f.text.research_question),
-    prototype_version_ref: !blank(f.protoLabel) && !blank(f.protoUrl),
+    prototype_version_ref:
+      f.protoChoice === NEW_PROTO ? !blank(f.protoLabel) && !blank(f.protoUrl) : f.protoChoice !== "",
     core_tasks: f.tasks.some((t) => !blank(t)),
     sample_criteria: !blank(f.text.sample_criteria),
     success_criteria: !blank(f.text.success_criteria),
@@ -49,10 +54,12 @@ export function S5PlanFormPage() {
   const [prototypeKey] = useIdempotencyKey();
   const [form, setForm] = useState<FormState>({
     text: { target_segment: "", research_question: "", sample_criteria: "", success_criteria: "", retest_threshold: "" },
+    protoChoice: "",
     protoLabel: "",
     protoUrl: "",
     tasks: [""],
   });
+  const protoOptions = usePrototypeOptions(pid);
   const [protoError, setProtoError] = useState(false);
   const filled = filledMap(form);
   const title = project ? C.formTitle(project.name) : C.formTitle("…");
@@ -85,7 +92,7 @@ export function S5PlanFormPage() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (save.isPending) return;
-    const half = blank(form.protoLabel) !== blank(form.protoUrl);
+    const half = form.protoChoice === NEW_PROTO && (blank(form.protoLabel) || blank(form.protoUrl));
     setProtoError(half);
     if (half) {
       document.getElementById(blank(form.protoLabel) ? "proto-label" : "proto-url")?.focus();
@@ -101,8 +108,11 @@ export function S5PlanFormPage() {
           success_criteria: form.text.success_criteria,
           retest_threshold: form.text.retest_threshold,
         },
-        prototype: filled.prototype_version_ref ? { label: form.protoLabel.trim(), url: form.protoUrl.trim() } : null,
-        prototypeRef: null,
+        prototype: form.protoChoice === NEW_PROTO ? { label: form.protoLabel.trim(), url: form.protoUrl.trim() } : null,
+        prototypeRef:
+          form.protoChoice && form.protoChoice !== NEW_PROTO
+            ? { id: form.protoChoice.split("@")[0], version: Number(form.protoChoice.split("@")[1]) }
+            : null,
         planKey,
         prototypeKey,
       });
@@ -134,41 +144,59 @@ export function S5PlanFormPage() {
             <TextArea key={k} name={k} value={form.text[k]} onChange={setText} invalid={errParam.has(k)} />
           ))}
 
-          <fieldset className="field">
-            <legend>{FIELD_LABEL.prototype_version_ref}</legend>
+          <div className="field">
+            <label htmlFor="proto-select">{FIELD_LABEL.prototype_version_ref}</label>
             <span className="hint" id="hint-proto">
               {FIELD_HINT.prototype_version_ref}
             </span>
-            <div className={styles.protoRow}>
-              <div>
-                <label htmlFor="proto-label">{C.protoLabel}</label>
-                <input
-                  id="proto-label"
-                  type="text"
-                  value={form.protoLabel}
-                  aria-describedby={protoError ? "hint-proto proto-err" : "hint-proto"}
-                  aria-invalid={protoError && blank(form.protoLabel) ? true : undefined}
-                  onChange={(e) => setForm((f) => ({ ...f, protoLabel: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label htmlFor="proto-url">{C.protoUrl}</label>
-                <input
-                  id="proto-url"
-                  type="url"
-                  value={form.protoUrl}
-                  aria-describedby={protoError ? "hint-proto proto-err" : "hint-proto"}
-                  aria-invalid={protoError && blank(form.protoUrl) ? true : undefined}
-                  onChange={(e) => setForm((f) => ({ ...f, protoUrl: e.target.value }))}
-                />
-              </div>
-            </div>
+            <select
+              id="proto-select"
+              value={form.protoChoice}
+              aria-describedby="hint-proto"
+              onChange={(e) => setForm((f) => ({ ...f, protoChoice: e.target.value }))}
+            >
+              <option value="">{C.protoChoose}</option>
+              {protoOptions.data?.map((o) => (
+                <option key={`${o.ref.id}@${o.ref.version}`} value={`${o.ref.id}@${o.ref.version}`}>
+                  {o.label}
+                </option>
+              ))}
+              <option value={NEW_PROTO}>{C.protoNew}</option>
+            </select>
+            {protoOptions.data?.length === 0 && <span className="hint">{C.protoNone}</span>}
+            {form.protoChoice === NEW_PROTO && (
+              <fieldset className={styles.protoRow} style={{ marginTop: 8 }}>
+                <legend className="sr-only">{C.protoNew}</legend>
+                <div>
+                  <label htmlFor="proto-label">{C.protoLabel}</label>
+                  <input
+                    id="proto-label"
+                    type="text"
+                    value={form.protoLabel}
+                    aria-describedby={protoError ? "proto-err" : undefined}
+                    aria-invalid={protoError && blank(form.protoLabel) ? true : undefined}
+                    onChange={(e) => setForm((f) => ({ ...f, protoLabel: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="proto-url">{C.protoUrl}</label>
+                  <input
+                    id="proto-url"
+                    type="url"
+                    value={form.protoUrl}
+                    aria-describedby={protoError ? "proto-err" : undefined}
+                    aria-invalid={protoError && blank(form.protoUrl) ? true : undefined}
+                    onChange={(e) => setForm((f) => ({ ...f, protoUrl: e.target.value }))}
+                  />
+                </div>
+              </fieldset>
+            )}
             {protoError && (
               <span className="errtxt" id="proto-err" role="alert">
                 {C.protoHalf}
               </span>
             )}
-          </fieldset>
+          </div>
 
           <fieldset className="field">
             <legend>{FIELD_LABEL.core_tasks}</legend>
