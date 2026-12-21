@@ -1,0 +1,27 @@
+{
+  "_note": "虛構的 UX 研究員獨立判定（先判定、未看 AI 輸出）。真值不取自任何模型。",
+  "recorded_before_comparison": true,
+  "labeled_by": "rev-A",
+  "labels": [
+    {
+      "evidence_id": "ev-01",
+      "stance": "support"
+    },
+    {
+      "evidence_id": "ev-02",
+      "stance": "support"
+    },
+    {
+      "evidence_id": "ev-03",
+      "stance": "oppose"
+    },
+    {
+      "evidence_id": "ev-04",
+      "stance": "unknown"
+    },
+    {
+      "evidence_id": "ev-05",
+      "stance": "unknown"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "_note": "種子輸出（虛構）。RedesignDraft 依 ADR-004 附錄 A（17b1dc3）。ModelCallRecord 數字為示意值。",
+  "schema_version": "0.1-draft",
+  "run_id": "run-reds-001",
+  "drafts": [
+    {
+      "id": "draft-01",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "created_by": "module:REDS",
+      "origin": "ai_draft",
+      "issue_ref": {
+        "id": "iss-01",
+        "version": 1
+      },
+      "cited_evidence_ids": [
+        {
+          "id": "ev-11",
+          "version": 1
+        },
+        {
+          "id": "ev-12",
+          "version": 1
+        }
+      ],
+      "change_summary": "在購物車頁顯示預估運費，並於商品頁標示免運門檻",
+      "expected_improvement": "減少在確認頁放棄結帳的情形（待真人複測驗證）",
+      "run_id": "run-reds-001"
+    }
+  ],
+  "model_call_records": [
+    {
+      "call_id": "call-reds-001",
+      "run_id": "run-reds-001",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "exportable",
+      "route": "onprem",
+      "tokens": 700,
+      "latency_ms": 1800,
+      "cost": 0,
+      "outcome": "ok"
+    }
+  ]
+}

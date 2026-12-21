@@ -1,0 +1,174 @@
+{
+  "_note": "去識別化虛構資料：1→100 專案「結帳流程」。受測者以 P1~P4 代號。欄位依 ADR-004 附錄 A（Issue、Evidence）。",
+  "schema_version": "0.1-draft",
+  "project_id": "proj-1to100-001",
+  "run_id": "run-reds-001",
+  "issues": [
+    {
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "id": "iss-01",
+      "origin": "human",
+      "title": "運費在最後一步才出現，受測者感到被騙",
+      "location": "/checkout/confirm",
+      "steps": [
+        "加入購物車",
+        "進入結帳",
+        "到確認頁看到運費"
+      ],
+      "evidence_ids": [
+        {
+          "id": "ev-11",
+          "version": 1
+        },
+        {
+          "id": "ev-12",
+          "version": 1
+        }
+      ],
+      "verdict": "supported"
+    },
+    {
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "id": "iss-02",
+      "origin": "human",
+      "title": "優惠碼欄位不明顯",
+      "location": "/checkout/cart",
+      "steps": [
+        "進入購物車"
+      ],
+      "evidence_ids": [
+        {
+          "id": "ev-13",
+          "version": 1
+        }
+      ],
+      "verdict": "insufficient"
+    }
+  ],
+  "evidence": [
+    {
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "id": "ev-11",
+      "kind": "human_observation",
+      "content": "P1：到最後才知道要運費 80 元，想放棄",
+      "question_or_task_ref": {
+        "id": "q-001",
+        "version": 1
+      },
+      "round_ref": {
+        "id": "round-1",
+        "version": 1
+      },
+      "consent_scope": "受訪同意：研究用途",
+      "reviewer_id": "rev-A",
+      "source_uri": "seed://P1",
+      "source_id": "P1",
+      "usable": true,
+      "retracted": false,
+      "prototype_version_ref": {
+        "id": "proto-checkout",
+        "version": 1
+      },
+      "privacy_status": "sanitized"
+    },
+    {
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "id": "ev-12",
+      "kind": "human_observation",
+      "content": "P3：運費應該早點講",
+      "question_or_task_ref": {
+        "id": "q-001",
+        "version": 1
+      },
+      "round_ref": {
+        "id": "round-1",
+        "version": 1
+      },
+      "consent_scope": "受訪同意：研究用途",
+      "reviewer_id": "rev-A",
+      "source_uri": "seed://P3",
+      "source_id": "P3",
+      "usable": true,
+      "retracted": false,
+      "prototype_version_ref": {
+        "id": "proto-checkout",
+        "version": 1
+      },
+      "privacy_status": "sanitized"
+    },
+    {
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "id": "ev-13",
+      "kind": "human_observation",
+      "content": "P2：沒看到優惠碼欄位",
+      "question_or_task_ref": {
+        "id": "q-001",
+        "version": 1
+      },
+      "round_ref": {
+        "id": "round-1",
+        "version": 1
+      },
+      "consent_scope": "受訪同意：研究用途",
+      "reviewer_id": "rev-A",
+      "source_uri": "seed://P2",
+      "source_id": "P2",
+      "usable": true,
+      "retracted": false,
+      "prototype_version_ref": {
+        "id": "proto-checkout",
+        "version": 1
+      },
+      "privacy_status": "sanitized"
+    },
+    {
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "id": "ev-14",
+      "kind": "human_observation",
+      "content": "P4：喜歡一頁式結帳",
+      "question_or_task_ref": {
+        "id": "q-001",
+        "version": 1
+      },
+      "round_ref": {
+        "id": "round-1",
+        "version": 1
+      },
+      "consent_scope": "受訪同意：研究用途",
+      "reviewer_id": "rev-A",
+      "source_uri": "seed://P4",
+      "source_id": "P4",
+      "usable": true,
+      "retracted": false,
+      "prototype_version_ref": {
+        "id": "proto-checkout",
+        "version": 1
+      },
+      "privacy_status": "sanitized"
+    }
+  ]
+}

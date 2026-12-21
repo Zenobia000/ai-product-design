@@ -1,0 +1,193 @@
+{
+  "_note": "去識別化虛構資料：0→1 專案「社區長者共餐預約」。受訪者以 I1~I6 代號；source_id 為來源（受訪者）層級，評估切分用。欄位依 ADR-004 附錄 A Evidence（af45a1a）；source_id 依附錄 A：選填、只放假名鍵、標「假設」。",
+  "schema_version": "0.1-draft",
+  "project_id": "proj-z2o-001",
+  "run_id": "run-dirc-001",
+  "evidence": [
+    {
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-z2o-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "id": "ev-01",
+      "kind": "human_observation",
+      "content": "I1：每週替母親打電話預約，常佔線，希望能線上訂",
+      "question_or_task_ref": {
+        "id": "q-001",
+        "version": 1
+      },
+      "round_ref": {
+        "id": "round-1",
+        "version": 1
+      },
+      "consent_scope": "受訪同意：研究用途",
+      "reviewer_id": "rev-A",
+      "source_uri": "seed://I1",
+      "source_id": "I1",
+      "usable": true,
+      "retracted": false,
+      "privacy_status": "sanitized"
+    },
+    {
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-z2o-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "id": "ev-02",
+      "kind": "human_observation",
+      "content": "I2：家裡長輩不用手機，但我會幫他訂",
+      "question_or_task_ref": {
+        "id": "q-001",
+        "version": 1
+      },
+      "round_ref": {
+        "id": "round-1",
+        "version": 1
+      },
+      "consent_scope": "受訪同意：研究用途",
+      "reviewer_id": "rev-A",
+      "source_uri": "seed://I2",
+      "source_id": "I2",
+      "usable": true,
+      "retracted": false,
+      "privacy_status": "sanitized"
+    },
+    {
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-z2o-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "id": "ev-03",
+      "kind": "human_observation",
+      "content": "I3：寧可直接到現場排隊，覺得線上很麻煩",
+      "question_or_task_ref": {
+        "id": "q-001",
+        "version": 1
+      },
+      "round_ref": {
+        "id": "round-1",
+        "version": 1
+      },
+      "consent_scope": "受訪同意：研究用途",
+      "reviewer_id": "rev-A",
+      "source_uri": "seed://I3",
+      "source_id": "I3",
+      "usable": true,
+      "retracted": false,
+      "privacy_status": "sanitized"
+    },
+    {
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-z2o-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "id": "ev-04",
+      "kind": "human_observation",
+      "content": "I4：不確定共餐據點是否接受代訂",
+      "question_or_task_ref": {
+        "id": "q-001",
+        "version": 1
+      },
+      "round_ref": {
+        "id": "round-1",
+        "version": 1
+      },
+      "consent_scope": "受訪同意：研究用途",
+      "reviewer_id": "rev-A",
+      "source_uri": "seed://I4",
+      "source_id": "I4",
+      "usable": true,
+      "retracted": false,
+      "privacy_status": "sanitized"
+    },
+    {
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-z2o-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "id": "ev-05",
+      "kind": "human_observation",
+      "content": "I5：已經用 LINE 群組跟據點聯絡，覺得夠用",
+      "question_or_task_ref": {
+        "id": "q-001",
+        "version": 1
+      },
+      "round_ref": {
+        "id": "round-1",
+        "version": 1
+      },
+      "consent_scope": "受訪同意：研究用途",
+      "reviewer_id": "rev-A",
+      "source_uri": "seed://I5",
+      "source_id": "I5",
+      "usable": true,
+      "retracted": false,
+      "privacy_status": "sanitized"
+    },
+    {
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-z2o-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "id": "ev-06",
+      "kind": "human_observation",
+      "content": "I6：希望看到菜單再決定，目前看不到",
+      "question_or_task_ref": {
+        "id": "q-001",
+        "version": 1
+      },
+      "round_ref": {
+        "id": "round-1",
+        "version": 1
+      },
+      "consent_scope": "受訪同意：研究用途",
+      "reviewer_id": "rev-A",
+      "source_uri": "seed://I6",
+      "source_id": "I6",
+      "usable": true,
+      "retracted": false,
+      "privacy_status": "sanitized"
+    },
+    {
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-z2o-001",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "id": "ev-07",
+      "kind": "human_observation",
+      "content": "I2：（已撤回）重複紀錄",
+      "question_or_task_ref": {
+        "id": "q-001",
+        "version": 1
+      },
+      "round_ref": {
+        "id": "round-1",
+        "version": 1
+      },
+      "consent_scope": "受訪同意：研究用途",
+      "reviewer_id": "rev-A",
+      "source_uri": "seed://I2",
+      "source_id": "I2",
+      "usable": true,
+      "retracted": true,
+      "privacy_status": "sanitized"
+    }
+  ],
+  "kickoff_ref": {
+    "id": "kick-001",
+    "version": 1
+  },
+  "kickoff_context": {
+    "need_hypotheses": [
+      "長者家屬願意用線上方式替長者預約社區共餐"
+    ],
+    "_note": "KickoffSetup 節錄，供模型判斷立場"
+  }
+}
