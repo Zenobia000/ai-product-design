@@ -653,9 +653,137 @@ direction（DIRC）、approval（REDS）、adoption（CMPR）、deliverable_revi
 | P3 | 可外送（exportable）資料能不能用地端分析（ONPR D7） | 可，指定後視同機敏／不可 | 可，指定後視同機敏 |
 | P4 | 缺項時能不能開新輪次（HNDF D10） | 允許並標 PARTIAL／擋下 | 允許並標 PARTIAL（缺項逐項列出） |
 
+### A.12 範圍擴大的新物件契約（T97，2026-12-21；**提議中（D-005 擴充）**）
+
+> 來源：使用者 2026-12-21 決定 D-005（範圍擴大）、D-006（demo 雲端路由）；規則依據 [ADR-011](./ADR-011-external-community-data-acquisition.md)～[ADR-015](./ADR-015-synthetic-persona-and-debate-contract.md)。**本節是提議，不屬於已接受的 demo 版**；上文 A.1～A.11 一字不改。本節與上文衝突時，以上文為準，並列入第 9 點待確認。
+>
+> **共通規則（全部沿用上文，不另立）**：版本化物件帶 A.1 共同信封、(`id`,`version`) 唯一、改動寫 `version+1`；v1 必帶 `Idempotency-Key`（建立層）；產生它的模型任務走 Run 與任務層冪等鍵（`project_id`＋`task_type`＋排序後 `input_refs` 的雜湊）；同一 run 內的節點重試走節點層鍵（`run_id`＋節點＋輪次）。系統欄位一律經 `computed={…}`；衍生狀態不存（D6）。`sensitivity` 依 ADR-003：取所有輸入參照中最高一級，未知視同機敏，D-006 下只有 `exportable` 可走雲端。
+
+**1. Evidence.kind 新增兩值**（A.4 的列舉擴充為 `{human_observation, ai_observation, market, competitor, public_post, survey_response}`）
+
+| 值 | 意義 | 額外規則 |
+| :--- | :--- | :--- |
+| `public_post` | 外部公開社群貼文（ADR-011） | 新增欄位 `source_platform`（enum{ptt, dcard, mobile01, other}）、`source_url`（text）、`posted_at`（ts）、`author_hash`（平台代號雜湊，**系統欄位**，由匯入器計算；不存原帳號）。`sensitivity` 預設 unknown。`round_ref` 在 0→1 指向收集用的輪次（**待確認**：0→1 外部來源是否要另立輪次，見第 9 點） |
+| `survey_response` | 外部填答者的問卷回覆（ADR-014） | 新增欄位 `access_link_ref`（ref<AccessLink>）、`respondent_label`（建立連結者填的代號，如「專家 A」）、`answers`（list<{question_id, value}>）。`created_by`=`module:survey`（填答者不是使用者）。`sensitivity` 預設 unknown |
+
+**不能當決策證據**：A.11 第 7 點的「可用證據」共用函式只收 `kind`=human_observation，**兩個新值都不計入**——DIRC 推進／轉向的門檻、TRIA 判支持的依據、Issue／Judgment 的 `evidence_ids` 都不接受它們。兩者可被 Hypothesis、痛點分群、概念書引用為來源。是否讓 `survey_response`（真人專家）計入可用證據：**待使用者決定**（第 9 點）。
+
+**2. PrototypeVersion 擴充（A.3 既有物件，ADR-012）**——既有欄位與核可推算不變，新增：
+
+| 欄位 | 業務意義 | 型別 | 必填 | 寫入 |
+| :--- | :--- | :--- | :--- | :--- |
+| `origin` | 人工提供／AI 產生 | enum Origin{human, ai_draft}（沿用既有列舉） | 是（既有資料視為 human） | 第一版決定，跨版本沿用 |
+| `bundle_ref` | 靜態檔組在原型存放區的位置與雜湊 `{path, sha256}` | object | 條件：`origin`=ai_draft | 系統欄位（產生原型的模組計算） |
+| `candidate_group` | 同一次「產 3 個提案」的群組 ID | id | 條件：視覺提案時必填 | 一般欄位 |
+| `stage` | 視覺提案／可互動版 | enum{visual_candidate, interactive} | 條件：`origin`=ai_draft | 一般欄位 |
+| `screens`、`hotspots` | 畫面清單、可點處清單（對應 HTML 的 `data-screen`、`data-hotspot`，檢查見 ADR-012 H1、H2） | list<{screen_id, name}>、list<{hotspot_id, screen_id, goes_to}> | 條件：`stage`=interactive | 一般欄位 |
+| `demo_data_marked` | 是否含示範資料標示 | bool | 條件：`stage`=interactive | 一般欄位 |
+| `coverage` | 概念書功能覆蓋表 `{feature_id, covered}`，未涵蓋者必須列出（H5） | list<object> | 否 | **系統欄位**（計算結果） |
+| `source_refs` | 產生時依據的概念書、設計提案版本 | list<ref> | 條件：`origin`=ai_draft | 一般欄位；構成任務層冪等鍵的 `input_refs` |
+
+- `url` 在 `origin`=ai_draft 時由系統依 `bundle_ref` 組出原型來源網址（系統欄位）；`allowed_domains` 自動含該來源（ADR-012 第 6 點）。
+- **「由人選定一個提案」不另立物件**：人在畫面選定後，以本人名義建立 `stage`=interactive 的新 PrototypeVersion，`based_on_ref` 指向被選的 candidate；`created_by`＝人。同一 `candidate_group` 中被引用者即「被選」（推算，不存）。
+
+**3. AccessLink（免註冊連結，ADR-014）**——非版本化營運紀錄，只新增；撤銷以 `revoked_at` 更新原紀錄（同 Run 的可更新規則，帶 `updated_at`）
+
+| 欄位 | 業務意義 | 型別 | 必填 | 寫入 |
+| :--- | :--- | :--- | :--- | :--- |
+| `link_id`、`project_id` | 連結 ID、所屬專案 | id | 是 | 系統 |
+| `purpose` | 用途 | enum{survey_response, prototype_session, deliverable_view} | 是 | 建立時 |
+| `target_ref` | 綁定的標的版本（問卷版本／PrototypeVersion／Deliverable） | ref | 是 | 建立時，之後不可改 |
+| `token_hash` | 權杖雜湊（原權杖只在建立回應出現一次） | text | 是 | 系統 |
+| `respondent_label` | 外部人代號 | text | 否 | 建立時 |
+| `expires_at` | 到期時間（demo 預設 7 天，**假設**） | ts | 是 | 建立時 |
+| `revoked_at`、`revoked_by` | 撤銷時間與操作者 | ts、text | 否 | 撤銷時 |
+| `created_by`、`created_at`、`idempotency_key` | 建立者（必須是人）、時間、建立層冪等鍵 | — | 是 | — |
+
+- （`active`）**不存**：未撤銷、未到期，且 `purpose`=deliverable_view 時標的無未遮蔽片段（ADR-014 第 6 點）。
+- 問卷本身（題目、版本）用哪個物件：**待補**——建議新增 `Survey`（版本化，`origin`=ai_draft 的題目草稿經人確認後發布為新版本），本輪未列入 T97 範圍（第 9 點）。
+
+**4. LiveSession（即時訪談場次，ADR-013）**——非版本化、可更新的流程狀態（同 Run 規則）；即時產物都是草稿，不是證據
+
+| 欄位 | 業務意義 | 型別 | 必填 | 寫入 |
+| :--- | :--- | :--- | :--- | :--- |
+| `session_id`、`project_id`、`round_ref` | 場次、專案、輪次 | id、id、ref<Round> | 是 | 建立時 |
+| `interviewer_id` | 主訪者（唯一可看原文逐字稿的人） | id | 是 | 建立時 |
+| `status` | 進行中／已結束／待審核／已審核 | enum{live, ended, pending_review, reviewed} | 是 | 系統 |
+| `raw_audio_uri`、`raw_transcript_uri` | 原始錄音與原文逐字稿在受控地端儲存的位置（**不存內容**） | text | 條件：`status`≠live | 系統；`privacy_status`=raw |
+| `masked_segments` | 遮蔽版逐字稿段落 `{seq, start_ms, end_ms, speaker, text}`；`(session_id, seq)` 唯一，重送同段不重複 | list<object>（追加） | 是（可空） | 系統（地端遮蔽後追加） |
+| `copilot_hints` | 離題提醒、接話建議 `{seq, kind, text}`，標「AI 建議」 | list<object>（追加） | 否 | 系統 |
+| `guide_progress` | 訪綱各題是否已問 | list<{question_id, covered}> | 否 | **計算結果** |
+| `consent_recorded_by` | 記錄受訪者同意錄音的人 | id | 是 | 人（**待確認**同意形式） |
+
+- `sensitivity` 固定 sensitive，不可改；所有模型呼叫只走地端。
+- 結束後經 ADR-008 人工審核，通過才建立 `Evidence`（`kind`=human_observation、`privacy_status`=sanitized、`source_uri` 指向審核後衍生物）；`masked_segments` 與 `copilot_hints` 本身不能被任何 `evidence_ids` 引用。
+
+**5. SyntheticPersona（AI 人設，ADR-015）**——版本化
+
+| 欄位 | 業務意義 | 型別 | 必填 | 寫入 |
+| :--- | :--- | :--- | :--- | :--- |
+| 共同信封 | `created_by`=`module:<產生模組>` 或人（匯入自有資料時） | — | 是 | — |
+| `purpose` | 辯論用／受測用 | enum{debate, usability_test} | 是 | 一般 |
+| `profile` | 名稱、背景、目標、痛點、用語風格 | object | 是 | 一般（AI 產出） |
+| `grounding_refs` | 依據的證據或痛點群（F09「出自哪些真人證據」） | list<ref> | 是（≥1） | 一般 |
+| `spot_checks` | 「像不像真人」抽查：指向 Judgment 類人工紀錄的參照 | list<ref> | 否 | 只由人加入（新版本） |
+| （`calibration`） | **不存**：`spot_checks` 達門檻為 calibrated，否則 uncalibrated（門檻**待確認**） | enum | — | 推算 |
+
+**6. DebateSession（辯論，ADR-015）**——版本化；每多一輪寫一個新版本
+
+| 欄位 | 業務意義 | 型別 | 必填 | 寫入 |
+| :--- | :--- | :--- | :--- | :--- |
+| `persona_refs` | 參與人設 | list<ref<SyntheticPersona>> | 是（≥2） | 一般 |
+| `topic_refs` | 辯論的痛點或主張來源 | list<ref> | 是 | 一般 |
+| `turns` | 發言 `{round, persona_ref, stance, text}` | list<object> | 是 | 系統（模組追加，寫成新版本） |
+| `stance_spectrum` | 立場光譜 | list<{persona_ref, position}> | 否 | **計算結果** |
+| `unresolved_points` | 沒談攏的點（候選，供人勾選） | list<{point_id, text}> | 否 | **計算結果** |
+| `max_rounds` | 輪數上限 | int | 是 | 一般（預設值**待確認**） |
+
+- 每一輪是一個 Run（`task_type`=debate_round），任務層 `input_refs`＝本 DebateSession 的目前版本，所以同一輪不會重跑兩次；寫入新版本時檢查預期前版。
+
+**7. SyntheticTestRun（AI 內測，ADR-015）**——版本化，寫入即固定（形態同 PrecheckReport）
+
+| 欄位 | 業務意義 | 型別 | 必填 | 寫入 |
+| :--- | :--- | :--- | :--- | :--- |
+| `run_id` | 產生它的 run（`task_type`=synthetic_test） | id | 是 | 系統 |
+| `persona_refs`、`prototype_version_ref`、`test_plan_ref` | 受測人設、原型版本、計畫版本 | list<ref>、ref、ref | 是 | 一般 |
+| `sessions` | 每個人設的路徑、點擊、停留、放聲思考 `{persona_ref, steps[]}` | list<object> | 是 | 系統 |
+| `heatmap`、`findings` | 卡點熱點、觀察 `{finding_id, location, text, confidence}` | object、list | 是（可空） | **計算結果** |
+| `reportable_finding_ids` | 達信心門檻、可進報告的觀察 | list<id> | 是（可空） | **計算結果**（門檻**待確認**） |
+
+- 觀察要進問題清單：以既有 `Issue`（`origin`=ai_observation，`trace_step_ids` 指向本物件 `sessions` 的步驟）建立，規則同 PREC。
+
+**8. Hypothesis（待驗證假設，ADR-015）**——版本化；**只能由人建立**（`created_by` 必須是使用者，`create_v1_by_module` 拒絕）
+
+| 欄位 | 業務意義 | 型別 | 必填 | 寫入 |
+| :--- | :--- | :--- | :--- | :--- |
+| `statement` | 假設內容 | text | 是 | 人 |
+| `source_refs` | 來源：DebateSession（含 `point_id`）、痛點群、Evidence | list<{ref, point_id?}> | 是（≥1） | 人勾選 |
+| `validation_plan` | 排進哪裡 | enum{survey, interview_guide, none} | 是 | 人 |
+| `status` | 未驗證／驗證中／已驗證／已否定 | enum | 是 | 人（新版本） |
+| `evidence_ids` | 驗證結果的證據，**只收「可用證據」共用函式通過者** | list<ref<Evidence>> | 條件：`status`∈{已驗證, 已否定} | 人 |
+
+**型別上不能當證據的物件（對照 ADR-015 第 2 點）**：`SyntheticPersona`、`DebateSession`、`SyntheticTestRun`、`LiveSession` 的任何欄位、`PrototypeVersion.coverage`、`Evidence`(`public_post`／`survey_response`)。所有 `evidence_ids`、`cited_evidence_ids` 欄位的寫入檢查一律只收 `ref<Evidence>` 且經「可用證據」函式；上述物件的參照放進去即拒絕（錯誤碼沿用 CORE 的引用類型錯誤）。
+
+**10. 模型路由相關欄位（D-006，AI科學家 T95 §7）**
+
+- `Run.error_code`（A.11）列舉加 `cloud_model_unavailable`：雲端模型連不上或供應商回錯，且依雙向不自動改走規則不改走地端（ADR-003、ADR-009 §6）。
+- `ModelCallRecord` 加 `model`（完整模型 ID，text，必填），成本依模型核算；`route` 沿用 enum{onprem, external}。
+- AI 產出物件的 `sensitivity` 為**計算結果**（取 `source_refs`／`grounding_refs`／`input_refs` 中最嚴一級，ADR-003 R3）；人工只能改來源資料的分級。
+
+**9. 本節待確認**
+
+1. `survey_response`、`public_post` 是否計入可用真人證據（待使用者；架構師推薦：都不計入，只支持「補證」與 Hypothesis 驗證）。
+2. 0→1 外部來源與問卷回覆的 `round_ref` 填法：沿用 0→1 既有輪次，或另立「收集」輪次。
+3. 尚未定義的物件：`Survey`（問卷與題目）、`PainPointCluster`（痛點群，ADR-011）、`ConceptBook`（概念書，F07）——下一輪補。
+4. 新 TaskType：`generate_prototype`、`debate_round`、`synthetic_test`、`media_transcribe`、`survey_draft`，加入 A.7 列舉；影音長任務與 300 秒卡住判定的衝突待 D2 決定。
+5. `SyntheticPersona.calibration` 門檻、`SyntheticTestRun` 信心門檻、`max_rounds` 預設值（AI科學家 T95）。
+6. `LiveSession` 受訪者同意的記錄形式。
+7. 命名：AI科學家 T95 規格用的暫名（PainCluster、Persona、DebateRound、PrototypeArtifact、AITestSession）以本節為準，對照為 Persona→`SyntheticPersona`、DebateRound→`DebateSession.turns`（一輪一版本）、PrototypeArtifact→`PrototypeVersion`（`origin`=ai_draft）、AITestSession→`SyntheticTestRun`；PainCluster 依 ADR-011 命名為 `PainPointCluster`，下一輪補。
+
 ---
 
 | 日期 | 審核人 | 備註 |
 | :--- | :--- | :--- |
 | 2026-12-17 | 待確認 | 初稿，狀態 Proposed，尚未審核 |
 | 2026-12-21 | 待確認 | 新增附錄 A demo 欄位清單草案（T01），狀態仍 Proposed |
+| 2026-12-21 | 待確認 | 新增附錄 A.12 範圍擴大新物件契約（T97），提議中（D-005 擴充） |
