@@ -1012,7 +1012,19 @@ flowchart TB
 | HNDF「下一輪」（D14） | **同一個 1→100 專案新增 `Round`**，`Round` 加系統欄位 `previous_round_ref`、`trigger_ref`（指向觸發的 OutcomeRecord，走 `computed`）；測試條件由人另存新版 TestPlan 帶入，**不複製**前一輪帶入項。FR-HNDF-02、03 的帶入規則只用於 0→1→1→100 交接 | 輪次內的帶入已由 TestPlan 版本表達，另立帶入清單是重複 |
 | 沒有前一輪就開下一輪（D18） | **不回 409**：沒有前一輪時建立第 1 輪，`previous_round_ref` 為空、`trigger_ref` 照填 | 既有產品首次上線成效可能發生在平台尚未記輪次時（HNDF-2 開案）；擋下沒有保護到任何規則 |
 | 決策紀錄清單是否含人工紀錄（CORE-8） | **只列 `Decision`** | 決策卡有統一的結果詞與凍結選項；PainSelection 等沒有結果詞，硬塞會混淆；可從決策的依據與血緣回查 |
-| 方向決策「推進」之前能否「送去測試」 | **照現有規則：要先有推進決策**（HNDF 交接檢查 `direction_not_approved`）。**待使用者確認**（PM 正在問） | 現有規則；T107 的 PROT 已改為產生原型不需方向決策，但「送去測試」走 HNDF 交接，仍受此限 |
+| 方向決策「推進」之前能否「送去測試」 | **已決（使用者 2026-12-22）**：第 9 頁按「送去測試」時，若尚無「推進」，先跳方向決策確認框（證據、理由，規則同 DIRC），確認後**同時**記錄推進並交接送測；已推進過就直接送測。寫入規則見下方「送去測試的合併寫入」 | 使用者定案 |
+
+**送去測試的合併寫入（T101c）**
+
+- **端點**：一支 `POST …/send-to-test`（PROT 頁呼叫，後端由 HNDF 執行），請求帶 `Idempotency-Key`、`prototype_version_ref`、`confirmation`；尚未推進時另帶 `direction{evidence_ids, reason}`。
+- **判斷**：伺服端取本專案最新一筆 `Decision(direction)`。是 proceed → 忽略 `direction`，直接交接。不是（或沒有）→ 必須帶 `direction`，否則 409 `direction_not_approved`（前端據此跳確認框）；`direction` 照 DIRC 規則檢查（至少 1 筆可用真人證據、理由必填），不符回 422。
+- **順序**：同一個資料庫交易內，**先寫 `Decision(decision_type=direction, outcome=proceed)`**（`created_by`＝按的人、`options_considered` 照常帶入），**再做 HNDF 交接**（建立 1→100 專案與 HandoffRecord，`source_decision_ref` 指向剛寫的決策）。
+- **失敗**：任一步失敗整筆回滾，推進與交接都不留；回應錯誤，人可重送。不會出現「推進了但沒交接」或「交接了但沒推進」。模型呼叫不在這個交易內（兩步都是資料寫入）。
+- **重送不重複推進**：
+  1. 同一個 `Idempotency-Key` 重送 → 建立層冪等直接回傳第一次的結果（決策與新專案），不再寫。
+  2. 換了鍵重送（例如重新整理後再按）→ 這時最新方向決策已是 proceed，走「直接送測」分支，不會再寫第二筆推進；是否再開一個 1→100 專案依 A.11 P1（同一決策可否開多個專案）處理，預覽畫面列出已由此決策開過的專案。
+  3. 兩個人同時按 → 寫入層的預期前版檢查讓第二筆失敗（409 `stale_version`），重送後走分支 2。
+- **二次確認**：一個確認框涵蓋兩件事，走 CORE `confirmation`（A.12 第 19.6 點）：`shown_evidence_refs`＝方向決策的證據（已推進時為原決策的證據）、`unverified_count` 照常重算；不符回 409 `confirmation_mismatch`。
 
 ---
 

@@ -999,6 +999,7 @@ A.7 `TaskType` 完整列舉（既有＋新增，去重後）：
 - `Issue.same_as_ref`（ref<Issue>，人工欄位，以新版本寫入）：兩輪其實是同一問題時，後者指向前者；CMPR 對照時視為同一題。
 - `Round` 加系統欄位 `previous_round_ref`、`trigger_ref`（HNDF 開下一輪；走 `computed`）。沒有前一輪時可建立第 1 輪，不回 409。
 - 決策紀錄清單只列 `Decision`。
+- **推進前送去測試（使用者 2026-12-22 已決）**：未推進時「送去測試」在同一交易內先寫 `Decision(direction, proceed)` 再交接，任一步失敗整筆回滾；重送靠建立層冪等與「最新方向決策已是 proceed」判斷，不會重複推進；一個 `confirmation` 涵蓋兩件事。細節見 05 §9.7。
 - CORE 錯誤碼（新增）：`confirmation_required`(422)、`confirmation_mismatch`(409)、`concept_book_missing`(422)、`prototype_not_testable`(422)、`prototype_not_confirmed`(422)、`redaction_pending`(409)、`approval_required`(409)；另收 `immutable_object`(409)；`deliverable_not_approved` 併入 `approval_required`；`model_layer_unavailable` 是 `Run.partial_reasons` 的值，不是錯誤碼（T101b）。說明見 05 §9.6。
 
 **9. 本節待確認**
