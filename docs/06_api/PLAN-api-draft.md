@@ -17,14 +17,15 @@
 
 | # | 假設 | 狀態 |
 | --- | --- | --- |
-| A1 | 建立專案、登錄原型版本歸 CORE（[CORE §3.13](./CORE-interface-draft.md)）。PLAN 只以 `prototype_version_ref` 參照 | 暫定；歸屬已提交使用者決定 |
+| A1 | 建立專案、登錄原型版本歸 CORE（[CORE §3.13](./CORE-interface-draft.md)）。PLAN 只以 `prototype_version_ref` 參照 | 已決定（使用者，2026-12-21）：原型版本、輪次、建立專案都歸 CORE |
 | A2 | 每個請求由介面層解出使用者與 `project_id`，不接受 payload 自填角色（CORE §1、§2.1） | 引用 CORE |
+| A2a | **demo 不分角色**：同專案成員都能讀寫；他案帳號一律拒絕 | 已決定（使用者，2026-12-21）；Q1 結案。CORE §2.1 的「研究員寫、成員讀」暫定寫法需 T02 改 |
 | A3 | 共同信封（`id`、`version`、`prev_version`、`schema_version`、`project_id`、`created_by`、`created_at`、`idempotency_key`、`sensitivity`、`review_flag`）由 CORE 契約提供（CORE §1.1，ADR-004 A.1） | 引用 CORE |
 | A4 | 版本寫入走 CORE §3.3.0「建立 v1」與「依 ID＋版本讀取」；寫入即不可變 | 引用 CORE |
 | A5 | 錯誤格式與錯誤碼用 CORE §4；PLAN 不另發明錯誤碼 | 引用 CORE |
 | A6 | 儲存用 CORE §3.14 的 Repository 介面，不綁資料庫 | 引用 CORE；儲存選型併入 T03 |
 | A7 | 七欄先用文字；「非空」＝去除前後空白後長度 > 0（`core_tasks` 見 §2.2） | 暫定（PM 同意）；Q-002 待確認 |
-| A8 | 草稿與完整都走「每次儲存產生新版」（CORE §3.3.0 選項 B）。PLAN-1 只寫 v1，不受影響 | 暫定；使用者尚未拍板（PLAN §6.2 #4） |
+| A8 | 每次儲存都產生新版（CORE §3.3.0 選項 B）。PLAN-1 只寫 v1，不受影響 | 已決定（使用者，2026-12-21；PLAN §6.2 #4 結案） |
 | A9 | 跨專案讀取回 `not_found`，與「不存在」回應相同（CORE §4.1、§6 #8） | 暫定，與 CORE 一致 |
 
 ---
@@ -71,7 +72,7 @@ CORE 草案只定操作，不定 HTTP。下面的路徑與動詞是 PLAN 的提�
 
 * **對應**：FR-PLAN-01、FR-PLAN-03（完整分支）；feature 01「記錄完整的原型與測試計畫」（Then 測試計畫被儲存）。
 * **CORE 操作**：[§3.3.0 建立 v1](./CORE-interface-draft.md)（`write_object_version`，`id` 缺省＝新建）。
-* **權限**：`write`（[CORE §2.1](./CORE-interface-draft.md)，暫定「研究員寫、成員讀」，demo 是否分角色待使用者確認）。
+* **權限**：專案成員即可（A2a，demo 不分角色）。非成員一律拒絕。
 * **請求 body**：
 
 ```json
@@ -94,7 +95,7 @@ CORE 草案只定操作，不定 HTTP。下面的路徑與動詞是 PLAN 的提�
 
 | 情境 | 狀態碼（提議） | CORE `code` | 備註 |
 | --- | --- | --- | --- |
-| 非專案成員，或只有 `read` 權限 | 403 | `permission_denied` | 不產生資料；他案成功次數須為 0（NFR-01） |
+| 非專案成員 | 403 | `permission_denied` | 不產生資料；他案成功次數須為 0（NFR-01） |
 | `project_id` 不存在，或他案 | 404 | `not_found` | 與「不存在」回應相同（A9） |
 | 欄位型別錯誤（例：`core_tasks` 不是清單） | 422 | `validation_failed` | `param` 列出全部不合格欄位 |
 | `prototype_version_ref` 指向不存在或不屬於本專案的物件 | 422 | `reference_not_found` | 取代 v0.1 草案的 `PLAN_PROTOTYPE_NOT_FOUND`。是否存成草稿屬 PLAN §6.2 #6，PM 同意先回 422 |
@@ -108,7 +109,7 @@ CORE 草案只定操作，不定 HTTP。下面的路徑與動詞是 PLAN 的提�
 
 * **對應**：FR-PLAN-02；feature 01「記錄完整的原型與測試計畫」（And 計畫可被團隊成員查閱）。
 * **CORE 操作**：[§3.4 `get_object`](./CORE-interface-draft.md)（`include_lineage` 不使用）。
-* **權限**：`read`。他案帳號成功次數為 0（FR-CORE-01、NFR-CORE-01）。
+* **權限**：專案成員即可（A2a）。他案帳號成功次數為 0（FR-CORE-01、NFR-CORE-01）。
 * **查詢參數**：`version`（選填，缺省取最新；PLAN-1 只有 v1）。
 * **成功回應**：`200`，同 §3.1 的物件形狀。
 * **失敗**：
@@ -126,7 +127,7 @@ CORE 草案只定操作，不定 HTTP。下面的路徑與動詞是 PLAN 的提�
 
 * **對應**：FR-PLAN-02（讓另一位成員找到計畫）。
 * **CORE 操作**：[§3.14 Repository `list_by_project`](./CORE-interface-draft.md)（`object_kind=TestPlan`）。
-* **權限**：`read`。
+* **權限**：專案成員即可（A2a）。
 * **查詢參數**：`limit`、`starting_after`（游標分頁，沿用 CORE §3.14）。
 * **成功回應**：`200`，`{ "items": [<摘要>] }`。摘要含 `id`、`version`（最新）、`completeness`、`missing_fields`、`created_by`、`created_at`，不含七欄全文。「最新版」的取法（`list_by_project` 回所有版本還是各物件最新版）CORE 未寫，見 D3。
 
@@ -144,7 +145,7 @@ PLAN-1 不需要「列出某計畫的所有版本」，那是 PLAN-4。
 
 | 切片 | 端點（名稱，暫定） | 對應 FR | 待決點 |
 | --- | --- | --- | --- |
-| PLAN-2 | 草稿補齊：新增版本（`POST …/test-plans/{id}/versions` 或 `PUT`） | FR-PLAN-03（不完整分支）、04、05 | 缺漏欄位的儲存行為（D1）；草稿原地更新 vs 每次新版（A8，使用者尚未拍板） |
+| PLAN-2 | 草稿補齊：新增版本（`POST …/test-plans/{id}/versions` 或 `PUT`） | FR-PLAN-03（不完整分支）、04、05 | 缺漏欄位的儲存行為（D1）；每次儲存都產生新版（A8，已決定） |
 | PLAN-3 | `POST …/test-plans/{id}/rounds`（開始第一輪） | FR-PLAN-06、07 | Round 歸 CORE 或 PLAN（CORE §3.3.0 預留 `test_plan_ref`，ADR-004 A.2 把 Round 列為共用物件）；草稿被拒的錯誤碼；開始操作的紀錄是否走 CORE `record_decision` |
 | PLAN-4 | `POST …/test-plans/{id}/versions`、`GET …/versions`、`GET …/rounds/{n}/plan` | FR-PLAN-08、09、10 | 哪些欄位算測試條件（PLAN §6.2 #3）；ADR-004 A.3 註記 `success_criteria` 為「事前門檻，開測後不可改」，與「改了另存新版」的關係待釐清；版本號規則 |
 
@@ -171,4 +172,4 @@ PLAN-1 不需要「列出某計畫的所有版本」，那是 PLAN-4。
 | `GET …/test-plans/{plan_id}` | FR-PLAN-02 | 記錄完整的原型與測試計畫（And 計畫可被團隊成員查閱） | PLAN-1 |
 | `GET …/test-plans` | FR-PLAN-02 | 同上 | PLAN-1 |
 
-PLAN-1 DoD 對應：帳號 A（`write`）呼叫 §3.1，回應 `completeness=complete`；同專案帳號 B（`read`）呼叫 §3.2，取得相同七欄；他案帳號 C 呼叫 §3.2，得到 `not_found`。重複送出：帳號 A 以相同 `idempotency_key` 與內容再送一次，只存在一份（依 D2 定案）。
+PLAN-1 DoD 對應：帳號 A 呼叫 §3.1，回應 `completeness=complete`；同專案帳號 B 呼叫 §3.2，取得相同七欄；他案帳號 C 呼叫 §3.2，得到 `not_found`。重複送出：帳號 A 以相同 `idempotency_key` 與內容再送一次，只存在一份（依 D2 定案）。
