@@ -222,7 +222,7 @@ function planView(){
   return `<p><button data-act="back">← 返回專案清單</button></p>
    <div class="row"><h1>1→100 測試計畫：${esc(p.name)}</h1><span class="tag ${st.cls}">${st.label}</span></div>
    ${screen.flash?`<div class="banner ${st.gaps?'warn':'ok'}">${screen.flash}</div>`:''}
-   <p class="muted">版本 ${p.version}｜最後儲存  ${esc(p.by)}｜${esc(p.at)}</p>
+   <p class="muted">版本 ${p.version}｜最後儲存 ${esc(p.by)}｜${esc(p.at)}</p>
    <div class="card"><dl>${rows}</dl></div>
    <div class="actions"><button data-act="edit">編輯</button>
     <button disabled aria-describedby="r1hint">開始第一輪</button></div>
