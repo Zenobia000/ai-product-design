@@ -165,7 +165,7 @@
   * `body`＝**只有章節標題的骨架**（例如決策報告：「## 決策結果」「## 依據」「## 風險與限制」「## 下一步」；標題清單與提示詞樣板的章節一致），**不帶任何 AI 內容**。
   * `requirements` 類契約要求至少一項，所以預先放**一個空殼項目**：`item_id=req-01`、`issue_ref`＝輸入的問題、`evidence_ids=[]`、`decision_ref`＝核可決策、`is_formal=false`；PM 之後經 §3.4 補 `evidence_ids` 與增減項目。
 * **回應 201**：`DeliveryOut`（同 §3.2；`run` 仍是 `ERROR`，`drafts` 為三份人工草稿，`missing_types=[]`）。run 的狀態不因此變成 `DONE`（它記錄的是 AI 產生失敗的事實）。
-* **錯誤**：非成員 404；缺 `Idempotency-Key` 422；run 不是 `generate_deliverables` 或不存在 404；run 不是 `ERROR`（或 `error_code` 不符前提）409 `invalid_state`；`module:*` 403。
+* **錯誤**：非成員 404；缺 `Idempotency-Key` 422；run 不是 `generate_deliverables` 或不存在 404；run 不是 `ERROR` 或 `BLOCKED_BUDGET` 時 409 `invalid_state`；`module:*` 403。
 
 **人工草稿的編輯與標示**
 
