@@ -37,13 +37,13 @@
 | --- | --- | --- | --- |
 | `queue` | `"local_gpu"`／`"cloud"` | 任務走的佇列（由受理時算出的路由決定；人按「改用地端重試」產生的新 run 因路由改為地端而進 `local_gpu`） | FR-CORE-20 |
 | `phase` | `"queued"`／`"executing"` | 推算：`RUNNING` 且 `started_at` 為空＝`queued`。其他狀態時為 `null` | SRS §2.2 |
-| `stalled` | bool | 推算：`RUNNING` 且 `now − last_heartbeat_at` > 容忍時間（待確認）。非 `RUNNING` 為 `false` | FR-CORE-18 |
+| `stalled` | bool | 推算：`RUNNING` 且 `now − last_heartbeat_at` > 容忍時間（15 秒×3＝45 秒，使用者接受，仍為假設（2026-12-21；ADR-006 §6））。非 `RUNNING` 為 `false` | FR-CORE-18 |
 | `no_progress` | bool | 推算：有心跳但 `now − progress_at` > 門檻（待確認）。只供提示，**不觸發任何自動動作** | FR-CORE-18(e) |
 | `started_at`、`last_heartbeat_at`、`progress_at` | ts／null | 可更新欄位（同 Run 的可更新規則，帶 `updated_at`） | A.7 補欄位（提議） |
 | `attempt` | int | 系統自動重排的次數（0＝沒重排過）；人按重試不計入此值，另記在 `retry_count` | FR-CORE-18(b)、(c) |
 | `retry_count` | int | 人按「重試」的次數 | FR-CORE-10 |
 | `resumed_from` | text／null | 最近一次續跑從哪個節點開始（節點代號，不含內容） | FR-CORE-17 |
-| `error_code` | enum | 既有值（A.11）＋新增 **`worker_lost`**（自動重排用盡仍無心跳）、**`cloud_model_unavailable`**（A.12 第 10 點）。`ERROR` 時必填 | FR-CORE-18(c)、21 |
+| `error_code` | enum | 既有值（A.11）＋新增 **`stalled`**（自動重排用盡仍無心跳，與 05 §9.6、A.12 第 14 點同名）、**`cloud_model_unavailable`**（A.12 第 10 點）。`ERROR` 時必填 | FR-CORE-18(c)、21 |
 | `available_actions` | list | 推算；`cloud_model_unavailable` 的 `ERROR` run 另有 **`retry_onprem`**（見 §4，是**另一支端點**，不是 `fallback` 的值） | FR-CORE-21 |
 
 > `progress`（文字）與 `error_reason` 的衛生規則不變：固定樣板加代碼，不放例外訊息或模型回覆（ADR-008「受限制內容」）。
@@ -60,7 +60,7 @@
 
 | 中斷原因 | 誰發起續跑 | 從哪裡接著跑 | 是否通知 |
 | --- | --- | --- | --- |
-| Worker 行程被終止、機器重開、服務重啟（偵測靠心跳／啟動檢查） | 系統自動（次數上限待確認） | 最後一個完成節點之後的節點（該節點若有部分副作用，靠節點層冪等鍵不重複） | 自動重排用盡轉 `ERROR`（`worker_lost`）才通知 |
+| Worker 行程被終止、機器重開、服務重啟（偵測靠心跳／啟動檢查） | 系統自動（重排上限 3 次，使用者接受，仍為假設（2026-12-21；ADR-006 §6）） | 最後一個完成節點之後的節點（該節點若有部分副作用，靠節點層冪等鍵不重複） | 自動重排用盡轉 `ERROR`（`stalled`）才通知 |
 | 節點執行失敗（模型錯誤、逾時、地端不可用） | 人按重試（`POST /runs/{id}/fallback` `retry`） | **失敗的那個節點**，不從第 1 節點 | 轉 `ERROR` 時通知 |
 | 人工把關點（`AWAITING_HUMAN`） | 人核可（`resume_run`） | 把關點之後 | 不通知（不是失敗） |
 
@@ -86,7 +86,7 @@
 | 前提 | run 為 `ERROR`，且 `error_code=cloud_model_unavailable`；否則 `409 invalid_state` |
 | `available_actions` | 前提成立時含 `"retry_onprem"`（另有 `retry`、`manual`）；機敏與未知分級的 run 本來就只走地端，**不出現** |
 | 動作 | **建立新 Run**：`route_override=onprem`、`created_by`＝操作者；從對應節點起以地端路由執行；原 run 保持 `ERROR` 可查；回應 `202 {run_id（新）, original_run_id}` |
-| 冪等 | 新 run 走任務層冪等（輸入相同、路由不同）；同一原 run 重複按只建立一個新 run |
+| 冪等 | 任務層鍵＝`hash(project_id, task_type, sorted input_refs, route_override, retry_of)`，`retry_of`＝被重試的原 run（`Run` 新欄位，ADR-004 A.12 第 20 點.6）；原 run 兩者皆空所以不同；連按兩次同一個重試回傳同一個新 run；對**失敗的重試 run** 再按一次，`retry_of` 不同，可再開一個 |
 | 保證 | 沒有這個動作，不會有任何呼叫自動改走地端（FR-CORE-21(b)）；地端失敗也不提供改走雲端（本輪不做，待確認） |
 | 結果標示 | 分析方式標「地端」；若地端能力不足導致品質差，畫面提示（內容由 AI科學家） |
 | 失敗 | 地端也不可用：新 run `ERROR`，`local_model_unavailable`；仍只剩 `retry`／`manual` |
@@ -102,9 +102,9 @@
 
 | 操作 | 輸入 | 效果 | 備註 |
 | --- | --- | --- | --- |
-| `heartbeat(run_id)` | run ID | 更新 `last_heartbeat_at`＝現在 | **由獨立計時器發出**（不依賴步驟完成），所以單一長步驟（例：影音轉錄）也持續回報；間隔待確認 |
+| `heartbeat(run_id)` | run ID | 更新 `last_heartbeat_at`＝現在 | **由獨立計時器發出**（不依賴步驟完成），所以單一長步驟（例：影音轉錄）也持續回報；間隔 15 秒（使用者接受，仍為假設，ADR-006 §6） |
 | `report_progress(run_id, text)` | run ID、固定樣板的進度文字 | 更新 `progress`、`progress_at` | 這才代表有進展 |
-| `reap_stalled()` | — | 找出 `RUNNING`、`stalled`、且未達重排上限的 run：`attempt += 1`，依檢查點重新排入原佇列；達上限者轉 `ERROR`（`worker_lost`）並寫通知 | 定期執行；執行本身冪等（以 `run_id`＋`attempt` 為鍵，不重複重排） |
+| `reap_stalled()` | — | 找出 `RUNNING`、`stalled`、且未達重排上限的 run：`attempt += 1`，依檢查點重新排入原佇列；達上限者轉 `ERROR`（`stalled`）並寫通知 | 定期執行；執行本身冪等（以 `run_id`＋`attempt` 為鍵，不重複重排） |
 
 - **限制（寫清楚，不假裝解決）**：行程活著但卡死（死鎖、無限迴圈）仍會持續心跳。這種情況只出現 `no_progress` 提示，不自動終止；是否需要「人工取消」動作待確認（SRS §6.2 #12）。
 - 測試：用可控時鐘模擬「終止 Worker→容忍時間後被判 `stalled`→自動重排→續跑完成，節點不重複」與「持續心跳的長任務不被誤判」（FR-CORE-18(d)）。
@@ -132,8 +132,8 @@
 | 欄位 | 型別 | 說明 |
 | --- | --- | --- |
 | `notification_id`、`project_id` | id | — |
-| `recipient_id` | id | 收件人：run 的發起人（`created_by`）。其他成員是否也收：待確認（SRS §6.2 #13） |
-| `kind` | enum{`run_failed`, `run_stalled_unrecovered`} | 失敗；自動重排用盡仍無心跳。`blocked_budget` 是否通知待確認 |
+| `recipient_id` | id | 收件人：run 的發起人（`created_by`）**與專案其他成員**，每人一筆（使用者 2026-12-21；ADR-006 §6.3） |
+| `kind` | enum{`run_failed`, `run_stalled_unrecovered`, `run_blocked_budget`, `run_partial`} | 失敗；自動重排用盡仍無心跳；預算已達；部分完成（ADR-006 §6.3：ERROR、BLOCKED_BUDGET、PARTIAL 都通知；與 ADR-004 A.12 第 15 點 `Notification` 對齊由架構師確認） |
 | `run_id`、`error_code` | id、enum | 只放代碼與 ID |
 | `dedupe_key` | text | `run_id`＋`kind`＋`attempt`；同一次失敗只一筆（重複轉換不重複通知） |
 | `created_at`、`read_at` | ts、ts／null | `read_at` 是可更新欄位 |
@@ -149,7 +149,7 @@
 
 - 通知由系統在 run 轉 `ERROR` 或自動重排用盡時寫入，**沒有建立端點**（不接受呼叫者建立）。
 - 發起人不在線也留存，下次登入可見（FR-CORE-19(d)）。
-- 對外管道（Email、聊天工具）：**待確認**，demo 只有站內；若加，只送代碼與連結，不送內容。
+- 對外管道：**不做 Email、Slack、Teams**（使用者 2026-12-21），只有平台內通知（頁首鈴鐺與數字、清單，點了到該 run 的重試或改走人工畫面）。
 
 ---
 
@@ -157,7 +157,7 @@
 
 | `code` | 情境 | HTTP | 對應 |
 | --- | --- | --- | --- |
-| `worker_lost` | `Run.error_code`，非 HTTP 錯誤：自動重排用盡仍無心跳 | — | FR-CORE-18(c) |
+| `stalled` | `Run.error_code`，非 HTTP 錯誤：自動重排用盡仍無心跳 | — | FR-CORE-18(c) |
 | `cloud_model_unavailable` | `Run.error_code`：雲端模型連不上或供應商回錯 | — | A.12 第 10 點；FR-CORE-21 |
 | `invalid_state` | 對非 `cloud_model_unavailable` 的 run 呼叫 `retry-onprem`；對 `manual` 終局的 run 重試 | 409 | CORE §4.2 |
 | `local_model_unavailable` | 沿用；`retry-onprem` 時地端也失敗 | — | FR-CORE-12 |
@@ -182,10 +182,10 @@
 
 | # | 項目 | 狀態 |
 | --- | --- | --- |
-| D1 | 心跳間隔、容忍時間、自動重排次數、`no_progress` 門檻、同時數量上限：無來源，不編數字 | 待確認（技術負責人） |
-| D2 | A.7 要補：`Run.started_at`、`last_heartbeat_at`、`progress_at`、`attempt`、`retry_count`、`resumed_from`、`queue`；`Run.route_override`（enum{onprem}，A.12 第 19.7 點已定）、`awaiting_kind`；`error_code` 加 `worker_lost`、`cloud_model_unavailable`；`TaskType` 以 A.12 第 19.8 點為準（`persona_generate`、`synthetic_test`、`media_transcribe`、`redaction_suggest`、`report_narrative` 等已列）；未列：`suggest_clip`、`clip_render`、`media_face_blur`（待架構師） | 提議，待架構師 T101 |
+| D1 | 心跳間隔 15 秒、連續 3 次無心跳（45 秒）、自動重排 3 次、`local_gpu` 1／`cloud` 4：使用者接受，仍為假設（2026-12-21；ADR-006 §6）；`no_progress` 門檻仍無來源，不編 | 已接受（假設值） |
+| D2 | A.7 要補：`Run.started_at`、`last_heartbeat_at`、`progress_at`、`attempt`、`retry_count`、`resumed_from`、`queue`；`Run.route_override`（enum{onprem}，A.12 第 19.7 點已定）、`awaiting_kind`；`error_code` 加 `stalled`、`cloud_model_unavailable`；`TaskType` 以 A.12 第 19.8 點為準（`persona_generate`、`synthetic_test`、`media_transcribe`、`redaction_suggest`、`report_narrative` 等已列）；未列：`suggest_clip`、`clip_render`、`media_face_blur`（待架構師） | 提議，待架構師 T101 |
 | D3 | 檢查點儲存位置與保留期（ADR-002）；LangGraph 與 Celery 狀態歸屬（本檔採 LangGraph 為準，假設） | 待架構師 |
-| D4 | 通知對象（只有發起人或全體成員）、管道、`blocked_budget` 是否通知 | 待確認（PM → 使用者） |
+| D4 | 通知：已決（使用者 2026-12-21）全專案成員、平台內、`BLOCKED_BUDGET` 與 `PARTIAL` 也通知，不做 Email、Slack | 已決 |
 | D5 | 「人工取消卡死任務」動作是否需要（心跳活著但無進展） | 待確認 |
 | D6 | BDD 缺口：續跑、心跳、通知、佇列、改用地端重試都沒有 Scenario；PRD、BDD 只有 T100 可改 | 缺口（回報 PM／T100） |
 | D7 | 已完成的 CORE-1、2、4 在應用層狀態機上完成；換軌是**重工風險**，工作量未估 | 風險（回報 PM） |

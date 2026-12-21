@@ -4,7 +4,7 @@
 >
 > **依據與權威**：
 > * 需求：[03-RPRT SRS](../18_srs/03-RPRT-first-test-report.md)（FR-RPRT-01～17）、[BDD 25](../03_bdd/features/25-first-test-report.feature)、PRD US-025。
-> * 物件：`Issue`、`Judgment`、`Evidence`（[ADR-004 附錄 A.4](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)）、`Round`（A.2）、`TestPlan`（A.3）；**`TestSession`、`ReportNarrative` 是 A.12 沒有的提議物件**（SRS §2.3），欄位待架構師 T101。
+> * 物件：`Issue`、`Judgment`、`Evidence`（[ADR-004 附錄 A.4](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)）、`Round`（A.2）、`TestPlan`（A.3）；**`TestSession`（歸 TRIA，只由研究員登錄，RPRT 與 CMPR 共用）、`ReportNarrative`（歸 RPRT，一輪一份）已定於 [ADR-004 A.12 第 20.1 點](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)**；欄位細節以本檔為草案。
 > * 共通能力：[CORE 介面草案](./CORE-interface-draft.md)、[CORE-3 編排草案](./CORE-3-orchestration-api-draft.md)；片段與「已遮蔽」查詢見 [CLIP-api-draft](./CLIP-api-draft.md) §3.9；AI 觀察見 [SYNT-api-draft](./SYNT-api-draft.md)。形式比照 [CMPR-api-draft](./CMPR-api-draft.md)。
 > * AI 輸出：[AI 規格 F13](../ai/scope-expansion-ai-specs.md)。
 >
@@ -19,8 +19,8 @@
 | R1 | **demo 不分角色**：同專案成員都能登錄與查看；他案一律 404 | 已決（使用者 2026-12-21） |
 | R2 | 報告的判定、卡住人數、排序、漏斗、熱點由程式在**讀取時**算，不存、不由人或 AI 改 | FR-RPRT-01；ADR-004 D6 |
 | R3 | **判定的事前標準＝該輪開測時固定的計畫版本**（`Round.test_plan_ref`）；開測後改計畫不影響已固定的輪次 | CMPR A3；FR-RPRT-02 |
-| R4 | 判定三態沿用 CMPR 命名：`met`／`not_met`／`undeterminable`；無法判定的原因 `result_reasons[]`：`insufficient_sample`（有效樣本不足）、`no_threshold`（未設門檻）。**用整數比較**（完成數×10 > 有效嘗試數×7），不用浮點數 | 沿用 CMPR；門檻假設見 §7 D2 |
-| R5 | 達標門檻：完成率嚴格大於 70%（剛好 70% 不算）、每輪至少 5 位有效樣本（**PM 假設**）。**Q-002 只決了複測**；初測沿用為假設 | SRS §1.2、§6.2 #3 |
+| R4 | 判定三態沿用 CMPR 命名：`met`／`not_met`／`undeterminable`；無法判定的原因 `result_reasons[]`：`insufficient_sample`（有效樣本不足 5 位；畫面與結果顯示「無法判定（人數不足）」，使用者 2026-12-21）、`no_threshold`（未設門檻）。**用整數比較**（完成數×10 > 有效嘗試數×7），不用浮點數 | 沿用 CMPR；門檻假設見 §7 D2 |
+| R5 | 達標門檻（**已決，使用者 2026-12-21**）：初測門檻＝複測門檻，完成率嚴格大於 70%（剛好 70% 不算）、每輪至少 5 位有效樣本（5 位為 **PM 假設**）；**不加結構化欄位**，沿用 Q-002 的規則 | 已決 |
 | R6 | `TestSession` 只能由人建立（`created_by`＝人），模組呼叫拒絕；AI 人設與內測**不能**登錄為場次、不計入有效嘗試 | FR-RPRT-15；FR-SYNT-05 |
 | R7 | 「卡住」只計**研究員確認**者；系統可提「候選」但不計入卡住人數；候選規則不訂數字 | SRS 名詞；§6.2 #7 |
 | R8 | 發現＝TRIA 判定為「支持」的問題；其他列 `pending_issues` | 畫面規格 Q1 |
@@ -36,7 +36,7 @@
 
 ## 2. 物件形狀
 
-### 2.1 TestSession（真人場次紀錄，**提議**，版本化）
+### 2.1 TestSession（真人場次紀錄，**歸 TRIA**，只由研究員登錄；版本化；本節與 §3.1 暫存於此草案，路由歸 TRIA 模組，TRIA-api-draft 日後引用）
 
 | 欄位 | 說明 | 寫入 |
 | --- | --- | --- |
@@ -54,12 +54,12 @@
 
 驗證：`feeling_score` 超出 1～5、負數、`completed` 且非 `valid` → `422 validation_failed`（`param` 指欄位）；`round_ref` 非本專案 → `reference_not_found`；引用 `SyntheticPersona`／`SyntheticTestRun` → `422`（R6）。
 
-### 2.2 ReportNarrative（AI 說明文字，**提議**，版本化，`origin=ai_draft`）
+### 2.2 ReportNarrative（AI 說明文字，歸 RPRT，**一輪一份**，取代 `ReportSection`，版本化，`origin=ai_draft`）
 
 | 欄位 | 說明 |
 | --- | --- |
 | `round_ref`、`input_refs[]` | 產生時的輸入版本（判定、證據、場次）；用於判斷是否過期 |
-| `narratives[]` | `{finding_id, text(≤120 字，含 [ev:ID@版本]), cited_ids[], key_moments[{clip_id, label, note}]}` |
+| `narratives[]` | `{finding_id, subject(human／ai_tester), text(≤120 字，含 [ev:ID@版本]), cited_ids[], key_moments[{clip_id, label, note}]}`；`subject=ai_tester` 的說明一律寫「AI 受測者」 |
 | `run_id` | 產生它的 run（`task_type=report_narrative`，新 TaskType 提議） |
 
 ---
@@ -89,7 +89,7 @@
 {
   "round_ref": {id, version},
   "threshold": {"test_plan_ref": {id, version}, "defined_by": "user_id", "defined_at": "ts",
-                 "rule": "rate_gt_0.70", "min_valid_samples": 5, "defined": true},
+                 "rule": "rate_gt_0.70", "min_valid_samples": 5, "defined": true   // defined=false 只在該輪沒有固定的計畫版本時},
   "result": "met" | "not_met" | "undeterminable",
   "result_reasons": ["insufficient_sample" | "no_threshold" ...],
   "counts": {"valid_attempts": m, "completed": k},          // 附人數，不只百分比
@@ -109,7 +109,7 @@
 }
 ```
 
-- **判定規則**（R4、R5）：`valid_attempts < 5` → `undeterminable`＋`insufficient_sample`；門檻未定 → `undeterminable`＋`no_threshold`；否則 `completed×10 > valid_attempts×7` 為 `met`，其餘 `not_met`。`valid_attempts` 與 `completed` 取自該輪 `TestSession`（只含真人）。
+- **判定規則**（R4、R5）：`valid_attempts < 5`（初測與複測都至少 5 位，使用者 2026-12-21，以 `TestSession` 的 `valid=true` 計） → `undeterminable`＋`insufficient_sample`；該輪沒有固定的計畫版本（事前標準缺漏）→ `undeterminable`＋`no_threshold`；否則 `completed×10 > valid_attempts×7` 為 `met`，其餘 `not_met`。`valid_attempts` 與 `completed` 取自該輪 `TestSession`（只含真人）。
 - `NOT_READY`：該輪沒有任何已判定的問題 → 回 `200` 與 `state=NOT_READY`（不是錯誤）。
 - 他案或不存在的輪次：`404 not_found`。
 - `findings[].clips[].playable=false` 時 `reason` 為 `session_unmasked`（來自 CLIP 查詢）；其餘照常（FR-RPRT-08）。
@@ -122,7 +122,7 @@
 | `GET …/rounds/{round_id}/report/heatmap?screen_id=&kind=stuck\|clicks` | `{screen_id, cells[{hotspot_id, name, stuck_n, stuck_m, click_count}], summary_text, table_rows[], total_sessions}`；`stuck` 只計已確認卡住；只計真人場次；`summary_text` 是**樣板產生**的中文摘要（≤3 句，不經模型）；`table_rows` 供資料表替代（區域、點擊次數、卡住人數 `n／m`、佔比、對應問題） |
 | `GET …/rounds/{round_id}/report/funnel` | `{steps[{screen_id, name, reached_n, reached_m}], summary_text, table_rows[]}`；各頁到達人數由 `events` 算 |
 
-原型的畫面與可點處（`screens`、`hotspots`）缺漏時 → `409 prototype_not_testable`，說明缺什麼（人工提供原型的缺口，SYNT §6.2 #1）。
+原型的畫面與可點處（`screens`、`hotspots`）缺漏時 → `422 prototype_not_testable`，說明缺什麼（人工提供原型的缺口，SYNT §6.2 #1）。
 
 ### 3.4 場次回看（FR-RPRT-08、10）
 
@@ -183,8 +183,8 @@
 
 | # | 項目 | 狀態 |
 | --- | --- | --- |
-| D1 | `TestSession`、`ReportNarrative`、新 TaskType `report_narrative`：A.12 沒有；`TestSession` 同時是 CMPR 擴充（F14）的資料來源 | 缺口，待架構師 T101 |
-| D2 | **初測門檻**：Q-002 只決複測；`TestPlan.success_criteria` 是文字欄，沒有結構化門檻可比對。本檔以 `rule="rate_gt_0.70"` 為**假設**，並以「計畫是否有 `success_criteria` 內容」判斷 `defined`；是否在測試計畫加結構化欄位屬 PLAN／T100 | 待確認／缺口 |
+| D1 | `TestSession` 歸 TRIA、`ReportNarrative` 一輪一份、`report_narrative` 已列：**已定**（A.12 第 20.1、19.8 點）；`TestSession` 同時是 CMPR 擴充的資料來源 | 已決 |
+| D2 | 初測門檻已決（使用者 2026-12-21）：沿用 Q-002 規則，不加結構化欄位；`no_threshold` 只表示事前標準缺漏 | 已決 |
 | D3 | 場次行為紀錄的來源（原型受測連結 `AccessLink` `prototype_session`、研究員手動登錄或種子匯入）；demo 暫以種子與手動，不宣稱自動蒐集 | 待確認 |
 | D4 | 原型畫面與可點處缺漏（人工提供原型）；熱點圖與漏斗的前置條件 | 缺口（同 SYNT D2） |
 | D5 | 「卡住」候選規則（重複點擊、停留）無來源，不訂數字 | 待確認 |
