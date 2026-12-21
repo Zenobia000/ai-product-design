@@ -2,6 +2,7 @@
 # 對應 PRD：US-013｜BR-01、BR-06｜NFR-01、NFR-02
 # 索引與標籤約定：../../03_behavior_driven_development_guide.md
 # 範圍擴大（使用者 2026-12-21，PRD D-005）；PRD §3.3 F01。
+# 補自 SRS BDD 缺口（T100b，使用者 2026-12-21 決定 D1-1 中斷後接續、d 改用地端重試、NFR-03 失敗主動通知）。
 
 @US-013 @BR-01 @BR-06
 Feature: 對話式建立專案
@@ -46,3 +47,23 @@ Feature: 對話式建立專案
     Given 成員有數個進行中的專案
     When 成員回到首頁
     Then 最近專案清單顯示每個專案目前所在的階段
+
+  @sad-path
+  Scenario: 未選路徑不能建立專案
+    Given 系統已整理出專案草稿，但成員還沒選擇路徑
+    When 成員確認草稿
+    Then 系統提示先選擇 0→1 或 1→100
+    And 專案尚未建立
+
+  @edge-case @NFR-02
+  Scenario: 重複按下確認只建立一個專案
+    Given 系統已整理出專案草稿
+    When 成員連續按了兩次確認
+    Then 只建立一個專案
+
+  @sad-path
+  Scenario: 雲端模型失敗時由人選擇改用地端重試
+    Given 整理專案草稿時雲端模型失敗
+    Then 系統顯示失敗原因，沒有自動改走其他路徑
+    When 成員按下「改用地端重試」
+    Then 系統改用地端模型重新執行，並記錄按下的人

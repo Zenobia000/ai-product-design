@@ -1,6 +1,6 @@
 # InsightDock｜BDD 行為驅動情境指南
 
-> **版本:** v0.5 | **更新:** 2026-12-21 | **狀態:** 規劃草稿，happy path 為主
+> **版本:** v0.6 | **更新:** 2026-12-21 | **狀態:** 規劃草稿，happy path 為主
 >
 > 對應文件：[PRD](./02_project_brief_and_prd.md)（US-001～US-029、NFR-01～03）、[BRD](./01_business_requirements.md)（BR-01～BR-08）。
 > 語域：本文屬 L2 橋接語言。場景以業務語言書寫，不寫畫面元素與實作細節；欄位、介面等工程細節留給 06 之後的文件。
@@ -60,12 +60,12 @@
 | 12 | [AI 管家與階段軌](./03_bdd/features/12-ai-guide.feature)（範圍變更，PRD D-004） | US-012 | BR-01、BR-03、BR-04、BR-06 | NFR-01、NFR-02 |
 | 13 | [對話式建立專案](./03_bdd/features/13-conversational-project-setup.feature)（範圍擴大，PRD D-005） | US-013 | BR-01、BR-06 | NFR-01、NFR-02 |
 | 14 | [AI 一次一題反問補齊需求草稿](./03_bdd/features/14-ai-guided-requirement-draft.feature)（範圍擴大，PRD D-005） | US-014 | BR-01、BR-06 | NFR-01、NFR-02 |
-| 15 | [社群痛點收集與分群](./03_bdd/features/15-community-pain-points.feature)（範圍擴大，PRD D-005） | US-015 | BR-01、BR-06 | NFR-02 |
-| 16 | [AI 人設正反辯論](./03_bdd/features/16-persona-debate.feature)（範圍擴大，PRD D-005） | US-016 | BR-06 | — |
-| 17 | [競品缺口與專家問卷](./03_bdd/features/17-competitor-gap-expert-survey.feature)（範圍擴大，PRD D-005） | US-017 | BR-01、BR-06 | NFR-01 |
-| 18 | [專家問卷結果統計與證言回查](./03_bdd/features/18-expert-survey-results.feature)（範圍擴大，PRD D-005） | US-018 | BR-01、BR-06 | — |
+| 15 | [社群痛點收集與分群](./03_bdd/features/15-community-pain-points.feature)（範圍擴大，PRD D-005） | US-015 | BR-01、BR-06 | NFR-01、NFR-02 |
+| 16 | [AI 人設正反辯論](./03_bdd/features/16-persona-debate.feature)（範圍擴大，PRD D-005） | US-016 | BR-06 | NFR-02 |
+| 17 | [競品缺口與專家問卷](./03_bdd/features/17-competitor-gap-expert-survey.feature)（範圍擴大，PRD D-005） | US-017 | BR-01、BR-06 | NFR-01、NFR-02 |
+| 18 | [專家問卷結果統計與證言回查](./03_bdd/features/18-expert-survey-results.feature)（範圍擴大，PRD D-005） | US-018 | BR-01、BR-06 | NFR-02 |
 | 19 | [產品概念書](./03_bdd/features/19-product-concept-brief.feature)（範圍擴大，PRD D-005） | US-019 | BR-03、BR-06 | NFR-02、NFR-03 |
-| 20 | [自動產生可互動原型](./03_bdd/features/20-auto-prototype.feature)（範圍擴大，PRD D-005） | US-020 | BR-03 | NFR-02 |
+| 20 | [自動產生可互動原型](./03_bdd/features/20-auto-prototype.feature)（範圍擴大，PRD D-005） | US-020 | BR-03 | NFR-02、NFR-03 |
 | 21 | [AI 受測人設](./03_bdd/features/21-ai-test-personas.feature)（範圍擴大，PRD D-005） | US-021 | BR-02 | NFR-01 |
 | 22 | [AI 內測視覺化](./03_bdd/features/22-ai-pretest-visualization.feature)（範圍擴大，PRD D-005） | US-022 | BR-02 | — |
 | 23 | [真人主訪的 AI 副手](./03_bdd/features/23-interview-ai-copilot.feature)（範圍擴大，PRD D-005） | US-023 | BR-04、BR-07 | NFR-01 |
@@ -103,8 +103,8 @@
 | 預檢失敗的重試上限 | 來源未規定次數 | 待確認 |
 | 進入 1→100 需要哪些 0→1 項目為必帶 | PRD 只列範例 | 待確認 |
 | AI 面板內的決策按鈕 | 可以放；按下後須二次確認，記錄者是按下的人（PRD Q-007）。場景見 Feature 12、17、29 | 已決（使用者 2026-12-21） |
-| AI 角色名 | 照設計稿採用研究大師、設計大師、開發大師（PRD Q-008）。場景見 Feature 29 | 已決（使用者 2026-12-21） |
-| 可用真人證據的範圍 | 專家問卷回覆算、公開社群貼文不算（PRD D-007、§4.2）。場景見 Feature 09、15、17、18；Feature 03（真人判定，已綁自動測試）未改，問卷回覆是否也適用於 1→100 的真人判定待確認 | 0→1 已決；Feature 03 待確認 |
+| AI 角色名 | 照設計稿採用研究大師、設計大師、開發大師，名稱後加「（AI）」（PRD Q-008）。場景見 Feature 29 | 已決（使用者 2026-12-21） |
+| 可用真人證據的範圍 | 專家問卷回覆算、公開社群貼文不算（PRD D-007、§4.2）。1→100 的真人判定也適用（使用者 2026-12-21）。場景見 Feature 03、09、15、17、18；Feature 03 新增的情境尚未綁定自動測試（已綁的三則未改動） | 已決（使用者 2026-12-21） |
 | 社群貼文取得 | 正式取得方式、服務條款與個資（PRD Q-009）；Feature 15 以已匯入的貼文為前提 | 待確認 |
 | 外部填答者 | 身分與資料保存（PRD Q-010）；Feature 17 只驗連結範圍 | 待確認 |
 | 自動產生原型的存放與執行隔離 | PRD Q-011、ADR-007；Feature 20 不寫存放與執行環境 | 待確認 |
