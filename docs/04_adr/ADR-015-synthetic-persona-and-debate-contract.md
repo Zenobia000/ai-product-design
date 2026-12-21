@@ -32,7 +32,7 @@
 **選擇 B。** 欄位見 ADR-004 附錄 A.12 第 5～8 點（提議中），本檔只定規則：
 
 1. **新物件**（皆版本化、不可變）：
-   - `SyntheticPersona`（AI 人設）：`grounding_refs`（產生它所依據的證據或痛點群參照，F09「出自哪些真人證據」）、`calibration`（`uncalibrated`／`calibrated`；由規則依「是否有真人抽查紀錄」推算，**不存**，照 ADR-004 衍生狀態不存原則）、`purpose`（`debate`／`usability_test`）。
+   - `SyntheticPersona`（AI 人設）：`grounding_refs`（產生它所依據的證據或痛點群參照，F09「出自哪些真人證據」）、`calibration`（`uncalibrated`／`calibrated`；**`grounding_refs` 中至少 1 筆通過可用證據函式即已校準**，由程式推算、不存；`grounding_refs` 可為空，空即未校準——ADR-004 A.12 第 20.4 點）、`purpose`（`debate`／`usability_test`）。
    - `DebateSession`（辯論）：參與人設、輪次、每則發言、立場光譜。整場一個物件，多輪以新版本累加。
    - `SyntheticTestRun`（AI 內測）：沿用 Run 與 PrecheckReport 的形態，產出的卡點、點擊、路徑存在其結果內；照 F10，低信心觀察**不進報告**（門檻**待確認**，AI科學家 T95）。
 2. **不能當證據**：決策（Decision）、核可、判定的證據欄位只接受 `Evidence`，型別上不接受上述三種物件。AI 內測發現若要進入問題清單，以既有 `Issue(origin=ai_observation)` 建立，照現行規則仍須真人驗證。
@@ -51,7 +51,7 @@
 
 ## 5. 待確認
 
-1. 「已校準」的條件（幾筆真人抽查、相似度門檻）——AI科學家。
+1. ~~「已校準」的條件~~：已定（T101）——有可用真人證據即已校準；「像不像真人」抽查只用於相似度報告，不屬校準。
 2. AI 內測低信心門檻。
 3. 辯論輪數上限與每輪模型呼叫數（影響成本與執行時間）。
 
