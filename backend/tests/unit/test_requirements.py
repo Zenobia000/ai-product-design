@@ -90,9 +90,10 @@ def test_marking_official_writes_a_new_version_and_traces_all_four(env, two_proj
 
 def test_broken_chain_is_reported_not_hidden(env, two_projects):
     pid = two_projects["甲"]
-    pv, _, ev, adoption, _ = _setup(env, pid)
+    pv, issue, ev, adoption, _ = _setup(env, pid)
     no_version_issue, _ = env.core.objects.create_v1(
-        "alice", Issue, pid, "i2", title="另一個問題", origin=IssueOrigin.human
+        "alice", Issue, pid, "i2", title="另一個問題", origin=IssueOrigin.human,
+        round_ref=issue.round_ref,
     )
     d = make_requirements_deliverable(
         env, "alice", pid, no_version_issue.ref, adoption.ref, item_ids=("R9",), key="deliv-2"

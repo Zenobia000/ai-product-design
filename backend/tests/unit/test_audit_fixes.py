@@ -198,9 +198,9 @@ def test_module_results_use_the_node_layer_key_not_a_client_key(env, two_project
         "round_ref": src.round_ref, "consent_scope": "無此項", "reviewer_id": "無此項",
         "analysis_mode": "onprem", "analysis_source": "gateway:onprem:x",
     }
-    a, r1 = env.core.objects.create_v1_by_module("t", Evidence, pid, run_id="r1", node_id="n", **kwargs)
-    b, r2 = env.core.objects.create_v1_by_module("t", Evidence, pid, run_id="r1", node_id="n", **kwargs)
-    c, r3 = env.core.objects.create_v1_by_module("t", Evidence, pid, run_id="r1", node_id="n2", **kwargs)
+    a, r1 = env.core.objects.create_v1_by_module("t", Evidence, pid, via_run="r1", node_id="n", **kwargs)
+    b, r2 = env.core.objects.create_v1_by_module("t", Evidence, pid, via_run="r1", node_id="n", **kwargs)
+    c, r3 = env.core.objects.create_v1_by_module("t", Evidence, pid, via_run="r1", node_id="n2", **kwargs)
     assert (r1, r2, r3) == (False, True, False) and a.id == b.id != c.id
 
 

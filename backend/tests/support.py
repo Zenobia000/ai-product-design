@@ -26,9 +26,15 @@ def make_round(env: Env, user: str, project_id: str, key: str = "round-1") -> Re
     return rnd.ref
 
 
-def make_issue(env: Env, user: str, project_id: str, key: str = "issue-1") -> Ref:
+def make_issue(
+    env: Env, user: str, project_id: str, key: str = "issue-1", round_ref: Ref | None = None
+) -> Ref:
+    """origin=human 的問題必須有 round_ref（ADR-004 A.4）；未給時建立一個輪次。"""
+    if round_ref is None:
+        round_ref = make_round(env, user, project_id, key=f"{key}-round")
     issue, _ = env.core.objects.create_v1(
-        user, Issue, project_id, key, title="找不到入口", origin=IssueOrigin.human
+        user, Issue, project_id, key, title="找不到入口", origin=IssueOrigin.human,
+        round_ref=round_ref,
     )
     return issue.ref
 
@@ -64,7 +70,7 @@ def onprem_analysis_handler(env: Env):
         assert isinstance(src, Evidence)
         # 被中斷後重跑：該節點已有結果就直接沿用，不再呼叫一次模型（節點層冪等）
         done = env.core.objects.node_result(
-            "onpr", Evidence, run.project_id, run_id=run.run_id, node_id="result"
+            "onpr", Evidence, run.project_id, via_run=run.run_id, node_id="result"
         )
         if done is not None:
             return [done.ref]
@@ -73,7 +79,7 @@ def onprem_analysis_handler(env: Env):
             sensitivity=src.sensitivity, prompt=src.content,
         )
         out, _ = env.core.objects.create_v1_by_module(
-            "onpr", Evidence, run.project_id, run_id=run.run_id, node_id="result",
+            "onpr", Evidence, run.project_id, via_run=run.run_id, node_id="result",
             kind=EvidenceKind.ai_observation, content=result.text,
             question_or_task_ref=src.question_or_task_ref, round_ref=src.round_ref,
             consent_scope=src.consent_scope, reviewer_id="無此項",  # AI 結果沒有審核人
@@ -91,10 +97,11 @@ from insightdock.core.contracts import (  # noqa: E402
     DecisionType,
     Deliverable,
     DocType,
+    JudgedVerdict,
+    Judgment,
     PrototypeVersion,
     RequirementItem,
     TestPlan,
-    Verdict,
 )
 
 
@@ -115,17 +122,21 @@ def make_complete_plan(env: Env, user: str, project_id: str, prototype: Prototyp
 
 
 def make_supported_issue(env: Env, user: str, project_id: str, prototype: PrototypeVersion):
-    """判定為「支持」的問題與其真人證據（Issue 帶原型版本）。"""
+    """被判定為「支持」的問題與其真人證據（Issue 帶原型版本；判定存成 Judgment，Issue 不存 verdict）。"""
     rnd = make_round(env, user, project_id)
-    placeholder = make_issue(env, user, project_id, key="issue-seed")
+    placeholder = make_issue(env, user, project_id, key="issue-seed", round_ref=rnd)
     ev = make_human_evidence(
         env, user, project_id, key="ev-supported", round_ref=rnd, question_ref=placeholder,
         prototype_version_ref=prototype.ref,
     )
     issue, _ = env.core.objects.create_v1(
         user, Issue, project_id, "issue-supported", title="找不到入口",
-        origin=IssueOrigin.human, prototype_version_ref=prototype.ref,
-        evidence_ids=[ev.ref], verdict=Verdict.supported,
+        origin=IssueOrigin.human, round_ref=rnd, prototype_version_ref=prototype.ref,
+        evidence_ids=[ev.ref],
+    )
+    env.core.objects.create_v1(
+        user, Judgment, project_id, "judgment-supported", issue_ref=issue.ref,
+        verdict=JudgedVerdict.supported, reason="多位受測者找不到入口", evidence_ids=[ev.ref],
     )
     return issue, ev
 

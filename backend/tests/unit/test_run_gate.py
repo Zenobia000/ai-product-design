@@ -21,7 +21,7 @@ def gate(env, two_projects):
         run = ctx.run
         # 把關點前的有副作用節點：恢復時會重跑，但靠節點層冪等鍵不會重複產生結果
         env.core.objects.create_v1_by_module(
-            "demo", Evidence, run.project_id, run_id=run.run_id, node_id="pre-gate",
+            "demo", Evidence, run.project_id, via_run=run.run_id, node_id="pre-gate",
             kind=EvidenceKind.human_observation, content="把關前的結果",
             question_or_task_ref=src.question_or_task_ref, round_ref=src.round_ref,
             consent_scope="無此項", reviewer_id="無此項",

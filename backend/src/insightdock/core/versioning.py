@@ -67,7 +67,7 @@ class ObjectService:
         model: type[T],
         project_id: str,
         *,
-        run_id: str,
+        via_run: str,
         node_id: str,
         round_no: int = 1,
         **fields: Any,
@@ -75,10 +75,10 @@ class ObjectService:
         """模組（Worker 任務）建立結果物件，created_by 為 module:<代號>。
 
         不經成員檢查（呼叫者是已受理的 run 的處理器），也不要求 client 鍵；
-        判重用「節點層」鍵 run_id＋node_id＋輪次（ADR-004 規則 6），不借用建立層。
+        判重用「節點層」鍵 via_run（產生它的 run）＋node_id＋輪次（ADR-004 規則 6），不借用建立層。
         處理器被中斷後重跑時，先用 node_result() 找既有結果，再決定要不要重新呼叫模型。
         """
-        key = node_key(run_id, node_id, round_no)
+        key = node_key(via_run, node_id, round_no)
         return self._create(f"module:{module}", model, project_id, key, fields)
 
     def node_result(
@@ -87,12 +87,12 @@ class ObjectService:
         model: type[T],
         project_id: str,
         *,
-        run_id: str,
+        via_run: str,
         node_id: str,
         round_no: int = 1,
     ) -> T | None:
         """該節點是否已有結果（中斷後重跑時用，避免重複呼叫模型與重複寫入）。"""
-        key = node_key(run_id, node_id, round_no)
+        key = node_key(via_run, node_id, round_no)
         scope = creation_scope(project_id, f"module:{module}", model.object_kind, key)
         found = self._repo.find_created(scope)
         return found if isinstance(found, model) else None
