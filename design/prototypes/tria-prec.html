@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>預檢準備｜InsightDock 原型</title>
+<!-- 低保真原型（T15）。規格：docs/design/tria-prec-screens-spec.md。虛構種子（訂閱流程，example.test），無後端。CSS 變數沿用 entry-screens，待 .pen 對齊。 -->
+<style>
+:root{
+  --bg:#f6f6f5; --surface:#fff; --text:#1d1d1b; --muted:#5c5c58; --line:#c9c9c4;
+  --accent:#1f4e79; --accent-text:#fff; --warn-bg:#fff4d6; --warn-text:#6b4a00;
+  --ok-bg:#e3f1e6; --ok-text:#1e5a2c; --err-bg:#fde7e7; --err-text:#8a1c1c;
+  --ai-bg:#f1f0fa; --ai-line:#6a63a8; --ai-text:#3f3a78; --human-line:#1d1d1b;
+  --radius:6px; --font:system-ui,"Microsoft JhengHei","PingFang TC",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 var(--font);background:var(--bg);color:var(--text)}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 24px;background:var(--surface);border-bottom:1px solid var(--line)}
+header .brand{font-weight:700}
+nav a{margin-left:16px;color:var(--accent)}
+nav a[aria-current=page]{font-weight:700;color:var(--text);text-decoration:none}
+main{max-width:1080px;margin:0 auto;padding:24px}
+h1{font-size:1.5rem;margin:0 0 16px} h1:focus{outline:none}
+h2{font-size:1.15rem;margin:24px 0 8px}
+button,select,textarea,input{font:inherit}
+button{border:1px solid var(--line);background:var(--surface);color:var(--text);padding:8px 16px;border-radius:var(--radius);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
+button:disabled{opacity:.55;cursor:not-allowed}
+:focus-visible{outline:3px solid #f0a500;outline-offset:2px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.85rem;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.tag.ok{background:var(--ok-bg);color:var(--ok-text);border-color:transparent}
+.tag.warn{background:var(--warn-bg);color:var(--warn-text);border-color:transparent}
+.muted{color:var(--muted)}
+.banner{padding:12px 16px;border-radius:var(--radius);margin-bottom:16px}
+.banner.err{background:var(--err-bg);color:var(--err-text)}
+.banner.ok{background:var(--ok-bg);color:var(--ok-text)}
+.banner.warn{background:var(--warn-bg);color:var(--warn-text)}
+/* D1：AI 觀察＝虛線框＋◇；真人證據＝實線粗框＋●；降級＝斜紋 */
+.ai{background:var(--ai-bg);border:2px dashed var(--ai-line)}
+.ai .src{color:var(--ai-text);border:1px dashed var(--ai-line);background:#fff}
+.ai.degraded{background:repeating-linear-gradient(135deg,var(--warn-bg) 0 10px,#fffaf0 10px 20px);border-color:var(--warn-text)}
+.ai.degraded .src{color:var(--warn-text);border-color:var(--warn-text)}
+.human{border:2px solid var(--human-line)}
+.human .src{color:var(--text);border:1px solid var(--human-line);background:#fff;font-weight:600}
+dl.meta{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;margin:8px 0 0} dl.meta dt{color:var(--muted)} dl.meta dd{margin:0}
+.progress{height:12px;background:#e3e3df;border-radius:6px;overflow:hidden} .progress>span{display:block;height:100%;background:var(--accent)}
+.field{margin-bottom:12px} .field label,.field legend{display:block;font-weight:600}
+textarea,select{width:100%;padding:8px;border:1px solid #8a8a85;border-radius:var(--radius);background:#fff;color:var(--text)}
+textarea{min-height:64px}
+[aria-invalid=true]{border-color:var(--err-text)}
+.errtxt{color:var(--err-text);font-size:.9rem}
+fieldset{border:0;padding:0;margin:0 0 12px}
+.dialog-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:40px 0}
+.dialog{background:var(--surface);border-radius:var(--radius);padding:24px;width:min(640px,94vw)}
+.demo-bar{font-size:.85rem;background:#eceae4;padding:6px 24px;color:var(--muted)}
+.demo-bar label{margin-right:12px} .demo-bar select{width:auto;padding:2px 4px}
+.actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+table{border-collapse:collapse;width:100%} th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+.sr{position:absolute;left:-9999px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="demo-bar" role="note">原型示範控制：
+  <label>目前身分 <select id="who"><option>研究員 A</option><option>成員 B</option></select></label>
+  <label><input type="checkbox" id="optPartial" checked> 部分步驟被擋／逾時</label>
+  <label><input type="checkbox" id="optBad"> 含未通過檢查的 AI 輸出</label>
+  <label><input type="checkbox" id="optFail"> 下次預檢失敗</label>
+  <button id="resetBtn" type="button">重設</button>
+</div>
+<header><span class="brand">InsightDock｜訂閱流程改版（1→100）</span>
+  <nav aria-label="主要"><a href="#" data-nav="prec">AI 預檢</a><a href="#" data-nav="tria">證據判定</a></nav></header>
+<main id="app" tabindex="-1"></main>
+<div id="sr" class="sr" role="status" aria-live="polite"></div>
+<div id="srA" class="sr" role="alert"></div>
+
+<script>
+// ===== 種子（對齊 docs/ai/PREC-ai-output-spec.md 的情境；文字為本原型改寫）=====
+const RUN={prototype:{id:'proto-subscribe',version:3},scope:'https://prototype.example.test/subscribe/'};
+function trace(partial){return [
+  {id:'step-01',loc:'/subscribe/plans',act:'開啟方案頁',res:'ok'},
+  {id:'step-02',loc:'/subscribe/plans',act:'點擊「年繳方案」',res:'ok'},
+  {id:'step-03',loc:'/subscribe/form',act:'填寫姓名與電話',res:'ok'},
+  {id:'step-04',loc:'/subscribe/form',act:'點擊「下一步」',res:'ok'},
+  partial?{id:'step-05',loc:'https://pay.example.test/checkout',act:'跳轉付款頁',res:'blocked_out_of_scope'}:{id:'step-05',loc:'/subscribe/pay',act:'開啟付款頁',res:'ok'},
+  partial?{id:'step-06',loc:'/subscribe/confirm',act:'開啟確認頁',res:'timeout'}:{id:'step-06',loc:'/subscribe/confirm',act:'開啟確認頁',res:'ok'},
+]}
+const GOOD=[
+  {id:'cand-001',origin:'ai_observation',title:'找不到入口',location:'/subscribe/plans',steps:['開啟方案頁','尋找年繳方案入口'],ver:{id:'proto-subscribe',version:3},trace_step_ids:['step-01','step-02'],evidence_ids:[]},
+  {id:'cand-002',origin:'ai_observation',title:'文案誤解',location:'/subscribe/plans',steps:['點擊「年繳方案」','閱讀價格說明'],ver:{id:'proto-subscribe',version:3},trace_step_ids:['step-02'],evidence_ids:[]},
+  {id:'cand-003',origin:'ai_observation',title:'流程過長',location:'/subscribe/form',steps:['填寫姓名與電話','點擊「下一步」'],ver:{id:'proto-subscribe',version:3},trace_step_ids:['step-03','step-04'],evidence_ids:[]},
+];
+const BAD=[
+  {id:'cand-101',origin:'ai_observation',title:'方案比較表難以閱讀',location:'/subscribe/plans',steps:['點擊「年繳方案」'],ver:{id:'proto-subscribe',version:3},trace_step_ids:['step-99'],evidence_ids:[]},
+  {id:'cand-102',origin:'verified',title:'表單欄位太多',location:'',steps:['填寫表單'],ver:{id:'proto-subscribe',version:3},trace_step_ids:['step-03'],evidence_ids:[]},
+  {id:'cand-103',origin:'ai_observation',title:'按鈕位置不明顯',location:'/subscribe/form',steps:['尋找下一步'],ver:{id:'proto-subscribe',version:2},trace_step_ids:['step-04'],evidence_ids:[]},
+  {id:'cand-104',origin:'ai_observation',title:'付款前缺少摘要',location:'/subscribe/form',steps:['點擊「下一步」'],ver:{id:'proto-subscribe',version:3},trace_step_ids:['step-06'],evidence_ids:[]},
+];
+// ===== 檢查器（A2~A7，對應 AI 輸出規格 §4.1）=====
+function check(c,tr){const f=[];const byId=Object.fromEntries(tr.map(s=>[s.id,s]));
+  if(c.origin!=='ai_observation')f.push('AI 回報的來源標示不正確，已改以 AI 觀察顯示（A2）');
+  if(!c.location)f.push('缺少發生位置（A3）');
+  if(!c.steps?.length)f.push('缺少重現步驟（A3）');
+  if(c.ver.id!==RUN.prototype.id||c.ver.version!==RUN.prototype.version)f.push(`版本 v${c.ver.version} 與預檢所選版本 v${RUN.prototype.version} 不同（A4）`);
+  const miss=c.trace_step_ids.filter(id=>!byId[id]);
+  if(!c.trace_step_ids.length||miss.length)f.push(`引用的步驟 ${miss.join('、')} 不在這次操作紀錄裡（A5）`);
+  const notok=c.trace_step_ids.filter(id=>byId[id]&&byId[id].res!=='ok');
+  if(notok.length)f.push(`引用了沒跑完的步驟 ${notok.join('、')}（A6）`);
+  if(c.evidence_ids.length)f.push('預檢階段不應連結證據（A7）');
+  return f;}
+
+const REASON={blocked_out_of_scope:'被擋：超出授權範圍',timeout:'沒跑完：逾時',error:'沒跑完：執行錯誤'};
+const TASKS=['任務：選擇年繳方案並完成訂閱'];
+const CONSENT=['限內部研究使用（假資料）','可用於交付物引用（假資料）'];
+
+let S,screen;
+function seed(){S={run:null,authorized:false,issues:[],evidence:[],judgments:{}};screen={name:'prec'};}
+seed();
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const who=()=>$('#who').value;
+const say=(t,alert)=>{const el=alert?$('#srA'):$('#sr');el.textContent='';setTimeout(()=>el.textContent=t,50)};
+function go(name,o={}){screen={name,...o};render();const h=$('#app h1');if(h){h.setAttribute('tabindex','-1');h.focus();document.title=h.textContent+'｜InsightDock 原型';}}
+
+function render(){
+  document.querySelectorAll('[data-nav]').forEach(a=>a.dataset.nav===screen.name?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  $('#app').innerHTML=screen.name==='prec'?precView():triaView();bind();}
+
+// ===== PREC =====
+function precView(){
+  const r=S.run;
+  let h=`<h1>AI 預檢</h1><p class="banner warn" style="margin-top:0">預檢結果是 AI 觀察，只用來決定真人測試要看哪裡，不是證據。</p>`;
+  if(!r||r.status==='IDLE'){
+    return h+`<div class="card"><h2 style="margin-top:0">前置條件</h2>
+     <table><tbody>
+      <tr><th scope="row">測試計畫</th><td>第 1 版 <span class="tag ok">完整</span></td></tr>
+      <tr><th scope="row">原型版本</th><td>${RUN.prototype.id} v${RUN.prototype.version}</td></tr>
+      <tr><th scope="row">授權範圍</th><td><code>${RUN.scope}</code></td></tr></tbody></table>
+     <div class="field" style="margin-top:12px"><label><input type="checkbox" id="auth" ${S.authorized?'checked':''}> 我授權 AI 只在上述範圍內操作原型</label></div>
+     <button class="primary" id="startBtn" ${S.authorized?'':'disabled'} aria-describedby="startHint">啟動預檢</button>
+     <span id="startHint" class="muted">${S.authorized?'':'請先勾選授權範圍。'}</span></div>`;
+  }
+  if(r.status==='QUEUED'||r.status==='RUNNING'){
+    const n=r.at,m=r.trace.length,cur=r.trace[Math.max(0,n-1)];
+    const txt=r.status==='QUEUED'?'等待執行':`步驟 ${n}／${m}：${cur.act}`;
+    return h+`<div class="card" aria-busy="true"><h2 style="margin-top:0">預檢進度</h2>
+      <p id="progTxt">${txt}</p><div class="progress" role="progressbar" aria-labelledby="progTxt" aria-valuemin="0" aria-valuemax="${m}" aria-valuenow="${r.status==='QUEUED'?0:n}" aria-valuetext="${txt}"><span style="width:${(r.status==='QUEUED'?0:n)/m*100}%"></span></div></div>`;
+  }
+  if(r.status==='ERROR'){
+    return h+`<div class="banner err" role="alert">預檢失敗：執行逾時。你可以重試，或直接繼續人工測試。</div>
+     <p>不做預檢也可以進行真人測試，專案不依賴預檢結果。</p>
+     <div class="actions"><button class="primary" data-act="retry">重試</button><button data-act="manual">繼續人工測試</button></div>`;
+  }
+  // DONE / PARTIAL
+  const inc=r.trace.filter(s=>s.res!=='ok');
+  const ok=r.cands.filter(c=>!c.fails.length), bad=r.cands.filter(c=>c.fails.length);
+  const sel=r.cands.filter(c=>c.include).length;
+  h+=`<div class="row"><h2 style="margin:0">候選問題清單</h2>${r.status==='DONE'?'<span class="tag ok">完成（DONE）</span>':'<span class="tag warn">部分完成（PARTIAL）</span>'}</div>
+     <p class="muted">原型版本 ${RUN.prototype.id} v${RUN.prototype.version}｜預檢 ${r.id}</p>`;
+  if(inc.length)h+=`<div class="banner warn"><strong>預檢部分完成：有 ${inc.length} 個步驟沒跑完，候選清單可能不完整。</strong><ul>${inc.map(s=>`<li>${s.id}・${esc(s.act)}：${REASON[s.res]}（${esc(s.loc)}）</li>`).join('')}</ul></div>`;
+  if(!r.cands.length)h+=`<div class="card"><p>這次預檢沒有找到候選問題。你仍可以直接進行真人測試。</p></div>`;
+  h+=ok.map(candCard).join('');
+  if(bad.length)h+=`<h3>未通過檢查（${bad.length}）</h3><p class="muted">這些 AI 觀察的回查資料有問題，預設不納入真人測試；仍保留在清單上，你可以自行決定。</p>`+bad.map(candCard).join('');
+  h+=`<div class="actions"><button class="primary" data-act="toTria" ${sel?'':'disabled'}>帶入證據判定（${sel} 筆）</button></div>`;
+  return h;
+}
+function candCard(c){
+  const d=c.fails.length;
+  return `<div class="card ai ${d?'degraded':''}" data-cand="${c.id}">
+   <div class="row"><strong>${esc(c.title)}</strong><span class="tag src">${d?'◇ AI 觀察（證據未通過檢查）':'◇ AI 觀察・不是證據'}</span></div>
+   ${d?`<ul class="errtxt" aria-label="未通過的檢查">${c.fails.map(f=>`<li>${esc(f)}</li>`).join('')}</ul>`:''}
+   <dl class="meta"><dt>位置</dt><dd>${c.location?esc(c.location):'（缺）'}</dd>
+    <dt>步驟</dt><dd>${c.steps.length?c.steps.map(esc).join(' → '):'（缺）'}</dd>
+    <dt>原型版本</dt><dd>${esc(c.ver.id)} v${c.ver.version}</dd>
+    <dt>AI 看到的步驟</dt><dd>${c.trace_step_ids.map(esc).join('、')}</dd></dl>
+   <label style="display:block;margin-top:8px"><input type="checkbox" data-inc="${c.id}" ${c.include?'checked':''}> 納入真人測試觀察點<span class="sr">：${esc(c.title)}</span></label></div>`;
+}
+function startRun(){
+  const fail=$('#optFail').checked; $('#optFail').checked=false;
+  const tr=trace($('#optPartial').checked);
+  const raw=[...GOOD,...($('#optBad').checked?BAD:[])];
+  const cands=raw.map(c=>{const fails=check(c,tr);return {...c,fails,include:!fails.length}});
+  S.run={id:'run-'+String(Date.now()).slice(-4),status:'QUEUED',at:0,trace:tr,cands};
+  go('prec');say('預檢已啟動，等待執行。');
+  const tick=()=>{const r=S.run;
+    if(r.status==='QUEUED'){r.status='RUNNING';r.at=1}
+    else if(fail&&r.at>=3){r.status='ERROR';render();say('預檢失敗：執行逾時。',true);return}
+    else if(r.at<r.trace.length)r.at++;
+    else{r.status=r.trace.every(s=>s.res==='ok')?'DONE':'PARTIAL';render();
+      say(r.status==='DONE'?`預檢完成，${r.cands.length} 筆候選問題。`:`預檢部分完成，${r.cands.length} 筆候選問題，${r.trace.filter(s=>s.res!=='ok').length} 個步驟沒跑完。`);return}
+    render();setTimeout(tick,350)};
+  setTimeout(tick,350);
+}
+
+// ===== TRIA =====
+const hum=id=>S.evidence.filter(e=>e.links.includes(id));
+function triaView(){
+  const iss=S.issues;
+  const judged=iss.filter(i=>S.judgments[i.id]);
+  let roundTxt='';
+  if(iss.length&&judged.length===iss.length){
+    const ins=iss.filter(i=>S.judgments[i.id].v==='證據不足');
+    roundTxt=ins.length?`<div class="banner warn" role="status">流程跑完但未達標（PARTIAL）：以下問題仍為證據不足——${ins.map(i=>esc(i.title)).join('、')}。</div>`
+      :`<div class="banner ok" role="status">本輪整理完成（DONE）。</div>`;
+  }
+  let h=`<h1>證據判定</h1>
+   <div class="row"><p class="muted" style="margin:0">第 1 輪｜原型 ${RUN.prototype.id} v${RUN.prototype.version}｜待判定 ${iss.length-judged.length}・已判定 ${judged.length}</p>
+   <button class="primary" data-act="addEv" id="addEvBtn">登錄真人觀察</button></div>${roundTxt}`;
+  if(screen.flash)h+=`<div class="banner ok">${esc(screen.flash)}</div>`;
+  h+=`<h2>候選問題</h2>`;
+  if(!iss.length)h+=`<div class="card"><p>還沒有候選問題。可以先登錄真人觀察；新增真人發現的問題屬下一個切片（TRIA-2）。</p></div>`;
+  else h+=`<table><thead><tr><th scope="col">問題</th><th scope="col">來源</th><th scope="col">● 真人證據</th><th scope="col">◇ AI 觀察</th><th scope="col">狀態</th><th scope="col"><span class="sr">操作</span></th></tr></thead><tbody>`+
+    iss.map(i=>{const j=S.judgments[i.id],n=hum(i.id).length;
+      const st=j?`<span class="tag ${j.v==='證據不足'?'warn':'ok'}">${j.v}</span>`:'<span class="tag">待判定</span>';
+      return `<tr><td>${esc(i.title)}</td><td>AI 預檢</td><td>${n}${n?'':'<br><span class="muted">尚無真人證據，無法判定。</span>'}</td><td>1</td><td>${st}${j?`<br><span class="muted">理由：${esc(j.reason)}<br>${esc(j.by)}・${j.at}</span>`:''}</td>
+      <td><button data-act="judge" data-id="${i.id}">判定<span class="sr">：${esc(i.title)}</span></button></td></tr>`}).join('')+`</tbody></table>`;
+  h+=`<h2>真人證據（${S.evidence.length}）</h2>`;
+  h+=S.evidence.length?S.evidence.map(evCard).join(''):`<p class="muted">尚未登錄真人觀察。</p>`;
+  return h;
+}
+function evCard(e){return `<div class="card human"><div class="row"><span>「${esc(e.text)}」</span><span class="tag src">● 真人證據</span></div>
+  <dl class="meta"><dt>研究問題或任務</dt><dd>${esc(e.task)}</dd><dt>輪次</dt><dd>${esc(e.round)}</dd><dt>同意範圍</dt><dd>${esc(e.consent)}</dd>
+  <dt>審核人</dt><dd>${esc(e.reviewer)}</dd><dt>版本</dt><dd>${esc(e.version)}</dd><dt>連結問題</dt><dd>${e.links.map(id=>esc(S.issues.find(i=>i.id===id)?.title)).join('、')||'無'}</dd></dl></div>`}
+
+function modal(html,onOpen){
+  const trigger=document.activeElement;const w=document.createElement('div');w.className='dialog-backdrop';w.innerHTML=html;document.body.appendChild(w);
+  const close=()=>{w.remove();trigger&&document.body.contains(trigger)&&trigger.focus()};
+  w.addEventListener('keydown',e=>{if(e.key==='Escape')close();
+    if(e.key==='Tab'){const f=[...w.querySelectorAll('input,select,textarea,button:not([disabled]),summary')];const i=f.indexOf(document.activeElement);
+      if(e.shiftKey&&i<=0){e.preventDefault();f[f.length-1].focus()}else if(!e.shiftKey&&i===f.length-1){e.preventDefault();f[0].focus()}}});
+  w.querySelector('[data-close]').onclick=close;onOpen(w,close);
+}
+const opts=(a,v)=>a.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('');
+function addEvidence(){
+  modal(`<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="evT"><h2 id="evT" style="margin-top:0">登錄真人觀察</h2>
+   <div id="evErr"></div>
+   <div class="field"><label for="e_text">觀察內容（事實或原話）</label><textarea id="e_text"></textarea></div>
+   <div class="field"><label for="e_task">研究問題或任務</label><select id="e_task"><option value="">請選擇</option>${opts(TASKS)}</select></div>
+   <div class="field"><label for="e_round">測試輪次</label><select id="e_round"><option value="">請選擇</option>${opts(['第 1 輪'])}</select></div>
+   <div class="field"><label for="e_consent">同意或授權範圍</label><select id="e_consent"><option value="">請選擇</option>${opts(CONSENT)}</select></div>
+   <div class="field"><label for="e_rev">審核人</label><select id="e_rev"><option value="">請選擇</option>${opts(['研究員 A','成員 B'])}</select></div>
+   <div class="field"><label for="e_ver">產品版本（選填）</label><select id="e_ver">${opts(['無',`${RUN.prototype.id} v${RUN.prototype.version}`],`${RUN.prototype.id} v${RUN.prototype.version}`)}</select></div>
+   <fieldset><legend>連結的候選問題</legend>${S.issues.map(i=>`<label style="display:block"><input type="checkbox" name="e_link" value="${i.id}"> ${esc(i.title)}</label>`).join('')||'<span class="muted">無候選問題</span>'}</fieldset>
+   <div class="actions"><button class="primary" id="evSave">儲存</button><button data-close>取消</button></div></div>`,(w,close)=>{
+    w.querySelector('#e_text').focus();
+    w.querySelector('#evSave').onclick=()=>{
+      const req=[['e_text','觀察內容'],['e_task','研究問題或任務'],['e_round','測試輪次'],['e_consent','同意或授權範圍'],['e_rev','審核人']];
+      w.querySelectorAll('.errtxt.f').forEach(x=>x.remove());
+      const bad=req.filter(([id])=>!w.querySelector('#'+id).value.trim());
+      req.forEach(([id])=>{const el=w.querySelector('#'+id);el.removeAttribute('aria-invalid');el.removeAttribute('aria-describedby')});
+      if(bad.length){bad.forEach(([id,l])=>{const el=w.querySelector('#'+id);el.setAttribute('aria-invalid','true');el.setAttribute('aria-describedby',id+'_err');el.insertAdjacentHTML('afterend',`<span class="errtxt f" id="${id}_err">請填寫${l}</span>`)});
+        w.querySelector('#evErr').innerHTML=`<div class="banner err" role="alert">還有 ${bad.length} 個必填欄位：${bad.map(b=>b[1]).join('、')}。</div>`;
+        w.querySelector('#'+bad[0][0]).focus();return;}
+      const v=id=>w.querySelector('#'+id).value;
+      S.evidence.push({id:'ev-'+(S.evidence.length+1),text:v('e_text').trim(),task:v('e_task'),round:v('e_round'),consent:v('e_consent'),reviewer:v('e_rev'),version:v('e_ver'),links:[...w.querySelectorAll('[name=e_link]:checked')].map(x=>x.value)});
+      close();go('tria',{flash:'已登錄真人觀察。'});say('已登錄真人觀察。');};
+  });
+}
+function judge(id){
+  const i=S.issues.find(x=>x.id===id),ev=hum(id),j=S.judgments[id];
+  modal(`<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="jT"><h2 id="jT" style="margin-top:0">判定：${esc(i.title)}</h2>
+   <div id="jErr"></div>
+   <h3>判定依據：● 真人證據（${ev.length}）</h3>
+   ${ev.length?ev.map(evCard).join(''):'<p class="muted">尚無真人證據，無法判定。</p>'}
+   <details><summary>◇ AI 觀察（參考，不是依據）</summary>${candCard({...i,include:false}).replace(/<label[\s\S]*<\/label>/,'')}</details>
+   <fieldset style="margin-top:12px"><legend>判定</legend>${['支持','反駁','證據不足'].map(v=>`<label style="display:inline-block;margin-right:16px"><input type="radio" name="jv" value="${v}" ${j?.v===v?'checked':''}> ${v}</label>`).join('')}</fieldset>
+   <div class="field"><label for="j_reason">理由</label><textarea id="j_reason">${esc(j?.reason||'')}</textarea></div>
+   <p class="muted">判定人：${esc(who())}（自動帶入）</p>
+   <div class="actions"><button class="primary" id="jSave">送出判定</button><button data-close>取消</button></div></div>`,(w,close)=>{
+    (w.querySelector('[name=jv]'))?.focus();
+    w.querySelector('#jSave').onclick=()=>{
+      const v=w.querySelector('[name=jv]:checked')?.value, reason=w.querySelector('#j_reason').value.trim(), err=w.querySelector('#jErr');
+      if(!v){err.innerHTML='<div class="banner err" role="alert">請選擇判定。</div>';return}
+      if(v!=='證據不足'&&!ev.length){err.innerHTML='<div class="banner err" role="alert">需先連結可回查的真人觀察。</div>';return}
+      if(!reason){err.innerHTML='<div class="banner err" role="alert">請填寫判定理由。</div>';w.querySelector('#j_reason').setAttribute('aria-invalid','true');w.querySelector('#j_reason').focus();return}
+      S.judgments[id]={v,reason,by:who(),at:'2026-12-21 '+new Date().toTimeString().slice(0,5)};
+      close();go('tria',{flash:`「${i.title}」已判定為${v}。`});say(`「${i.title}」已判定為${v}。`);};
+  });
+}
+
+function bind(){
+  const a=$('#auth');if(a)a.onchange=()=>{S.authorized=a.checked;render();$('#auth').focus()};
+  const s=$('#startBtn');if(s)s.onclick=()=>{s.disabled=true;startRun()};
+  document.querySelectorAll('[data-inc]').forEach(cb=>cb.onchange=()=>{S.run.cands.find(c=>c.id===cb.dataset.inc).include=cb.checked;const k=cb.dataset.inc;render();$(`[data-inc="${k}"]`).focus()});
+  document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{const t=b.dataset.act;
+    if(t==='retry')startRun();
+    if(t==='manual'){S.issues=[];go('tria')}
+    if(t==='toTria'){S.issues=S.run.cands.filter(c=>c.include).map(c=>({...c}));go('tria')}
+    if(t==='addEv')addEvidence();
+    if(t==='judge')judge(b.dataset.id);});
+}
+document.querySelectorAll('[data-nav]').forEach(a=>a.onclick=e=>{e.preventDefault();go(a.dataset.nav)});
+$('#resetBtn').onclick=()=>{seed();go('prec')};
+$('#who').onchange=()=>render();
+render();
+</script>
+</body>
+</html>
