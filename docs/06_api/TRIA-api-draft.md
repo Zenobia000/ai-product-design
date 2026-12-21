@@ -234,16 +234,16 @@ TRIA-1 不建立 AI 觀察問題（那是 PREC），只更新 `evidence_ids`，�
 
 ### 3.7 模組呼叫入口：以研究員名義登錄人工研判（ONPR 用，不是 HTTP 端點）
 
-> 依據：架構師 T81（`Evidence.source_refs`、通用 `POST /decisions` 唯讀）與 [ONPR 草案](./ONPR-api-draft.md) §3.5、D3。**程式期實作**；文件規劃期不動 `backend/`。
+> 依據：架構師 T81（`Evidence.derived_from`、通用 `POST /decisions` 唯讀）與 [ONPR 草案](./ONPR-api-draft.md) §3.5、D3。**程式期實作**；文件規劃期不動 `backend/`。
 
 ONPR 的「人工研判」與「研究員採用地端分析結果」最後都是一筆 `kind=human_observation` 的證據。為避免 ONPR 依賴 TRIA（模組互相獨立），做法分兩層：
 
 * **規則放 core**：`is_usable`（四項血緣欄位皆有值才可用，見 §2.1）搬到 `core/contracts`（比照 `core/contracts/plan.py` 的 `missing_plan_fields`）。TRIA 與 ONPR 都用同一個函式，**不新增 `onpr→tria` 的 import 邊**。程式期實作。
-* **登錄走 service 層**：TRIA 的證據登錄方法多開一組**只有程式呼叫端能給**的參數：`analysis_mode`（人工研判為 `manual`）、`analysis_source`（`{資料ID}#{段落號}`）、`source_refs`（原始資料的 Ref，以及被採用的 AI 結果 Ref；撤回沿它往上找，CORE-4）。
+* **登錄走 service 層**：TRIA 的證據登錄方法多開一組**只有程式呼叫端能給**的參數：`analysis_mode`（人工研判為 `manual`）、`analysis_source`（`{資料ID}#{段落號}`）、`derived_from`（`list<ref<Evidence>>`：原始資料與被採用的 AI 結果的 Ref；撤回沿它往上找，CORE-4）。`analysis_mode`、`analysis_source`、`derived_from` 在契約中都是**系統欄位**（走 `computed=`，公開 API 不收），不是一般欄位。
   * **HTTP 的 §3.1 端點不收這三個欄位**，多給回 `422 validation_failed`（`extra=forbid`），所以使用者不能在一般登錄時自填來源標記。
   * 登錄人＝**研究員本人**（`created_by`＝操作者，不是 `module:onpr`）；`kind`、`usable`（走 `computed=`）一樣由系統決定，ONPR 傳不進。
   * 其餘檢查與 §3.1 相同：四項血緣欄位缺一回 422、參照須屬本專案。
-* **防止重複採用**：建立層判重鍵＝（`analysis_source` 的資料ID、段落號、研究員）。同一研究員對同一段重複採用，不論 `Idempotency-Key` 是否相同，回既有那筆（`200`，不新增）；不同研究員各自一筆。
+* **防止重複採用**：建立層判重鍵＝（**來源證據版本**、段落號、研究員）。同一研究員對同一來源版本的同一段重複採用（來源有新版則是新的一筆），不論 `Idempotency-Key` 是否相同，回既有那筆（`200`，不新增）；不同研究員各自一筆。
 * **對 TRIA 其他部分的影響**：Issue、Judgment 仍只收 `human_observation` 且 `usable=true`，AI 觀察（`usable=false`）進不去；§3.2 清單的 `kind` 篩選與回應已含 `analysis_mode`、`analysis_source`，ONPR 的 AI 結果會出現在 `kind=ai_observation` 的清單，標「AI 觀察・待研究員判讀」。
 
 ## 4. 與 SRS 的對照（驗收追溯）
