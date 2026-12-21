@@ -38,7 +38,7 @@
 | --- | --- | --- |
 | `path` | `zero_to_one` | KICK 建立的專案固定為此值 |
 | `name` | text | 專案名稱（假設欄位，附錄 A.2） |
-| `status` | `draft` \| `ready` | 對應 SRS §2.2：`ready`＝`READY`；`draft`＝`PARTIAL`（有缺口）或尚待確認（見 §2.3） |
+| `status` | `draft` \| `awaiting_confirmation` \| `ready` | 架構師定案（ADR-004，採本草案命名）。對應 SRS §2.2：`ready`＝`READY`；`draft`＝`PARTIAL`（有缺口）；`awaiting_confirmation`＝七項齊備、等研究員確認判定條件（見 §2.3） |
 
 ### 2.2 KickoffSetup（研究設定，附錄 A.3）
 
@@ -60,11 +60,11 @@
 | 情況 | `Project.status` | 對外呈現（SRS 狀態） |
 | --- | --- | --- |
 | `gaps` 非空 | `draft` | `PARTIAL`：逐項列出缺的項目 |
-| `gaps` 為空，但判定條件尚未確認 | `draft` | **SRS 未命名這個狀態**（SRS 只有 `PARTIAL`＝有缺口）。本草案回 `awaiting_confirmation=true`，不給 `READY`；命名待確認（§6 Q2） |
+| `gaps` 為空，但判定條件尚未確認 | `awaiting_confirmation` | SRS 未命名此狀態（SRS §2.2 只有 `READY`／`PARTIAL`），由 T14 補；不得顯示為 `READY` |
 | `gaps` 為空且判定條件已確認 | `ready` | `READY` |
 
 - `READY` 的必要條件：沒有任何缺口（FR-KICK-09）。「且判定條件已確認」依 FR-KICK-05，使用者已決定成立（2026-12-21）。PRD 與 BDD 沒有明寫，SRS §2.2 的 `READY` 條件尚未同步，由 T14 修。
-- 狀態是**由資料推得並隨版本持久化**，不是呼叫者傳入的欄位；呼叫者不能直接把專案設為 `ready`。
+- `Project.status` 隨專案版本持久化，但**由設定內容推得**，不是呼叫者傳入的欄位；呼叫者不能直接把專案設為 `ready`。`gaps` 與 `awaiting_confirmation` 是推算值，API 計算後回傳，不寫進契約（架構師定案）。
 
 ---
 
@@ -76,7 +76,7 @@
 
 - **對應**：FR-KICK-01、02、03、04、05；BDD `08-zero-to-one-kickoff.feature`／「登錄構想與研究設定」（Then 0→1 專案被建立）。
 - **權限**：已登入者建立專案；建立者成為該專案成員（demo 不分角色，CORE §2.1、§3.13）。專案建立本身屬 CORE，本節只寫 KICK 專屬的請求內容與檢查。
-- **請求標頭**：`Idempotency-Key`（建立操作的判重鍵，適用範圍與重複處理見 CORE §3.0；暫定，待架構師確認）。
+- **請求標頭**：`Idempotency-Key`（建立層判重鍵：前端每次送出表單產生一個 UUID；規則見 CORE §3.0，架構師定案）。
 - **請求 body**：
 
 ```json
@@ -105,13 +105,12 @@
 
 ```json
 {
-  "project": { "id": "…", "version": 1, "path": "zero_to_one", "name": "…", "status": "draft" },
-  "setup": { "id": "…", "version": 1, "…七項…": "…", "gaps": [], "criteria_confirmed_by": null, "criteria_confirmed_at": null },
-  "awaiting_confirmation": true
+  "project": { "id": "…", "version": 1, "path": "zero_to_one", "name": "…", "status": "awaiting_confirmation" },
+  "setup": { "id": "…", "version": 1, "…七項…": "…", "gaps": [], "criteria_confirmed_by": null, "criteria_confirmed_at": null }
 }
 ```
 
-  七項皆有內容時 `gaps` 為 `[]`，但因判定條件尚未確認，`status` 為 `draft`（§2.3）。重新讀取（§3.2）七項內容須與輸入一致（FR-KICK-02~05 通過條件）。
+  七項皆有內容時 `gaps` 為 `[]`，但因判定條件尚未確認，`status` 為 `awaiting_confirmation`（§2.3）；有缺項時為 `draft`。重新讀取（§3.2）七項內容須與輸入一致（FR-KICK-02~05 通過條件）。
 - **失敗回應**（錯誤格式與碼見 CORE §4.1、§4.2）：
 
 | 情境 | 狀態碼（暫定） | 錯誤碼 | 備註 |
@@ -132,7 +131,7 @@
 - **對應**：FR-KICK-02~05（「儲存後重開專案可查回」）；SRS KICK-1 DoD（重開後七項設定可查回）；NFR-02。
 - **權限**：專案成員（`read`）。他案帳號讀取成功次數為 0（NFR-01）。
 - **查詢參數**：`version`（選填）。省略回最新版（CORE §3.3.0 的「依 ID＋版本讀取」）。
-- **成功回應**：`200`，body 同 §3.1 成功回應的 `project`＋`setup`＋`awaiting_confirmation`。
+- **成功回應**：`200`，body 同 §3.1 成功回應的 `project`＋`setup`。
 - **失敗回應**：
 
 | 情境 | 狀態碼（暫定） | 錯誤碼 | 備註 |
@@ -158,8 +157,8 @@
   1. 該版 `decision_criteria` 非空，否則不可確認。
   2. 寫入一個新版 KickoffSetup，帶 `criteria_confirmed_by`、`criteria_confirmed_at`（不改前版）；若新版 `gaps` 為空，同時寫入新版 Project，`status=ready`。
   3. 留操作紀錄：操作者、時間、對象版本、結果（CORE §3.12）。
-  4. 後續修改 `decision_criteria` 會寫新版（K8），新版不帶 `criteria_confirmed_*`，須對新版重新確認，專案退回 `draft`（確認只對被確認的版本有效）。此為暫定，待 PM 確認（§6 Q5）。
-- **成功回應**：`200`，body 同 §3.2，`setup.version` 為新版，`criteria_confirmed_*` 有值；有缺口時 `project.status` 仍為 `draft`，`gaps` 逐項列出（`PARTIAL`）。
+  4. 後續修改 `decision_criteria` 會寫新版（K8），新版不帶 `criteria_confirmed_*`，須對新版重新確認，專案狀態重新推算（有缺口為 `draft`，否則 `awaiting_confirmation`；確認只對被確認的版本有效）。此為暫定，待 PM 確認（§6 Q5）。
+- **成功回應**：`200`，body 同 §3.2，`setup.version` 為新版，`criteria_confirmed_*` 有值；有缺口時 `project.status` 為 `draft`，`gaps` 逐項列出（`PARTIAL`）。
 - **冪等**：對同一 `setup_version` 重複確認，回傳既有確認結果，不再寫新版。
 - **失敗回應**：
 
@@ -176,7 +175,7 @@
 
 - **對應**：FR-KICK-01 通過條件「可由專案清單查到」。
 - **權限**：已登入者；只回呼叫者所屬專案。
-- **成功回應**：`200`，`{ "items": [<專案摘要>] }`，摘要含 `id`、`name`、`path`、`status`、`awaiting_confirmation`、`gaps` 筆數。不含七項全文。
+- **成功回應**：`200`，`{ "items": [<專案摘要>] }`，摘要含 `id`、`name`、`path`、`status`、`gaps` 筆數。不含七項全文。
 - **歸屬**：專案清單屬 CORE（使用者決定 2026-12-21，CORE §3.13），本節只列 KICK 的呼叫方式與篩選 `path=zero_to_one`；回應形狀以 CORE 為準。
 
 ---
@@ -191,7 +190,7 @@
 
 | 切片 | 端點（名稱，暫定） | 對應 FR／BDD | 待決點 |
 | --- | --- | --- | --- |
-| KICK-2 | `POST /projects/{project_id}/evidence-imports`（加入市場、競品、真人資料，註明來源）、`GET …/evidence/{id}` | FR-KICK-06、07；08 feature／「加入具來源的資料」 | ① 附錄 A 的 `Evidence.kind` 只有 `human`／`ai`／`onprem`，**沒有市場、競品**（SRS 資料類別三類；架構 §4.1 寫 `evidence_type=imported`）；② 「來源」用哪個欄位（附錄 A 只有 `source_uri`，是受控儲存參照，不等於來源說明）；③ 缺來源時擋下或存為缺口（SRS §6.2 #2）；④ 匯入資料 `sensitivity` 預設 `unknown`；⑤ 真人資料格式（Q-003，demo 只收文字逐字稿，D-003） |
+| KICK-2 | `POST /projects/{project_id}/evidence-imports`（加入市場、競品、真人資料，註明來源）、`GET …/evidence/{id}` | FR-KICK-06、07；08 feature／「加入具來源的資料」 | ① `Evidence.kind` 已由架構師補為 `human_observation`／`ai_observation`／`market`／`competitor`（市場、競品、真人三類可對應；原缺口已解）；② 「來源」用哪個欄位（附錄 A 只有 `source_uri`，是受控儲存參照，不等於來源說明）；③ 缺來源時擋下或存為缺口（SRS §6.2 #2）；④ 匯入資料 `sensitivity` 預設 `unknown`；⑤ 真人資料格式（Q-003，demo 只收文字逐字稿，D-003） |
 | KICK-3 | 草稿保存＝§3.1 的缺項分支；補齊缺口＝對設定寫新版（K8 已決定，不原地更新） | FR-KICK-08、09；08 feature／「材料不足時存草稿並標示缺口」 | ① 缺口判準與必填集合（Q-001）；② `PARTIAL`／`awaiting_confirmation` 的命名（§6 Q2）；③ 補齊後缺口標記消失的驗收（版本間 `gaps` 的差異呈現） |
 
 ---
@@ -200,10 +199,10 @@
 
 | # | 問題 | 對象 | 卡住 |
 | --- | --- | --- | --- |
-| Q2 | 「七項齊備但判定條件未確認」的狀態名稱；SRS §2.2 只有 `READY`／`PARTIAL`。附錄 A 的 `Project.status` 只有 `draft`／`ready`，與 SRS 狀態名的對照是本檔 §2.3 的提議 | PM（SRS §6.2 #6） | KICK-1 |
+| Q2 | `Project.status` 已由架構師定為 `draft`／`awaiting_confirmation`／`ready`（採本草案命名）；SRS §2.2 仍只有 `READY`／`PARTIAL`，需 SRS 補 `awaiting_confirmation` 的對應 | 疑難排解（T14） | KICK-1 |
 | Q3 | 建立判重鍵（CORE §3.0）：client 端 `Idempotency-Key` 的保留期限、未帶時的行為 | 架構師 | KICK-1（NFR-02） |
 | Q4 | `alternatives` 是 text 或 list（SRS「至少一筆」）；附錄 A 型別為 text | 架構師（ADR-004 D1） | KICK-1 |
-| Q5 | 判定條件確認後被修改：本檔暫定確認失效、專案退回 `draft`（§3.3 規則 4） | PM | KICK-1 之後（編輯） |
+| Q5 | 判定條件確認後被修改：本檔暫定確認失效、專案狀態重新推算（§3.3 規則 4） | PM | KICK-1 之後（編輯） |
 | Q6 | 對已有原型版本的專案要建 0→1：拒絕（維持暫定，PM 指示）或轉 1→100 入口 | PM | KICK-1 |
 | Q7 | 「材料足夠」的必填集合與筆數下限（Q-001） | PM、UX、SA | KICK-1（`READY` 條件）、KICK-3 |
 | Q8 | 請求自帶 `gaps`／`status`／`criteria_confirmed_*` 時，忽略或拒絕 | 工程開發 | KICK-1 |
@@ -211,5 +210,5 @@
 ## 7. 發現的來源問題（回報 PM，未修改）
 
 - SRS KICK §3.4 的 FR-KICK-05 通過條件提到「未確認不得 `READY`」，但 §2.2 的 `READY` 條件只寫「七項皆已登錄且沒有缺口」，兩處條件不一致；且「七項齊備但未確認」沒有對應狀態（本檔 Q2）。已轉疑難排解（T14）修。
-- 附錄 A.2 的 `Project.status`（`draft`／`ready`）與 SRS KICK §2.2 的 `READY`／`PARTIAL` 不是同一組詞，需有人定對照；本檔 §2.3 先提一版。
-- 附錄 A 的 `Evidence.kind` 沒有市場、競品兩類（本檔 §5 KICK-2 ①）。
+- `Project.status`（`draft`／`awaiting_confirmation`／`ready`）與 SRS KICK §2.2 的 `READY`／`PARTIAL` 不是同一組詞，SRS 需補對照；本檔 §2.3 先提一版。
+- （已解）附錄 A 的 `Evidence.kind` 原本沒有市場、競品兩類，架構師已補。
