@@ -198,7 +198,7 @@
 
 實作以單一類別屬性 `system_fields` 宣告計算結果（沒有另設 `computed_fields`）。API 請求一律不得帶任何一類。
 
-**已知落差（待修，T67）**：`Evidence.retracted` 目前列在 `Evidence.system_fields`，因此技術上模組可經 `computed` 寫入，與上表「只有 core」不符。應把它移出 `system_fields`、只留給 `system_version`。
+**已修（T67 發現，T78 註記）**：`Evidence.retracted` 原本列在 `Evidence.system_fields`，模組可經 `computed` 寫入。工程開發1 已在 `3775a1a` 修正（只能經撤回流程／`system_version` 寫入，並有反向測試）；**該修正在 `feat/guide-backend`，截至 c286146 尚未整合**，整合前整合版仍有此落差。
 
 ### A.2 專案與輪次
 
