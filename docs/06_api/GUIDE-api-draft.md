@@ -58,7 +58,8 @@
   "summary": "目前在「改版方案」：方案已提交，等 PM 核可。",
   "waiting_for": {"who": "PM", "what": "核可改版方案"},
   "next_actions": [
-    {"action_id": "act-redesign-approve", "label": "前往核可改版方案", "route": "redesign", "detail": "方案「…」待核可"}
+    {"action_id": "act-redesign-approve", "label": "前往核可改版方案", "route": "redesign", "detail": "方案「…」待核可",
+     "target": {"kind": "redesign_proposal", "id": "redesign_proposal_…", "version": 1}}
   ],
   "ai": {"status": "available", "reason": null, "checked_at": "2026-12-21T05:00:00Z"}
 }
@@ -81,6 +82,10 @@
 | handoff | HNDF 已開新輪次（HNDF 未實作前一律未完成） |
 
 * **`ai.status`**：`available`／`unavailable`／`budget_exhausted`。**不主動探測模型**（探測也是一次呼叫），而是依這個專案最近一次 guide 的模型呼叫結果推算：最近一次失敗→`unavailable`（`reason` 寫原因）、被預算擋→`budget_exhausted`、否則（含從未呼叫）→`available`。所以「不可用」要等第一次失敗後才會顯示；之後成功一次就恢復。
+* **`next_actions[].target`（選填，N1，UIUX T75 §7.1）**：`{kind, id, version}`，指出「要做這件事的那個物件」，讓前端精準落到決策區（`route` 仍是頁面詞）。`kind` 用 §3.4 的列舉。**只指位置，不帶任何可執行動作**；判定、核可、決策仍由人在主內容按（能力層不變）。
+  * 由**規則**依專案現況挑，不由模型給；該動作沒有單一對象（例如「建立測試計畫」「登錄真人觀察」）、或對象不唯一時為 `null`。對象不唯一時挑**最早建立**的那一個，並在 `detail` 說「還有 N 個」；`version` 一律是該物件目前**最新版**。
+  * 對照：`act-triage-judge`→`issue`（最早一個未判定）、`act-redesign-approve`→`redesign_proposal`（最早一個待核可）、`act-adoption`→`comparison`、`act-kickoff-confirm`→`kickoff_setup`、`act-plan-complete`→`test_plan`、`act-deliver-export`→`deliverable`；其餘動作無 `target`。
+  * 要實作時 `modules/guide/stage.py` 的 `Snapshot` 要多帶這些 ref（現在只帶數量）。
 * **錯誤**：`401`（缺 `X-Demo-User`）、`404`（非成員）。
 
 ### 2.2 `GET /guide/messages` — 對話紀錄
@@ -130,7 +135,7 @@
 
   * `status`（assistant）：`DONE`／`PARTIAL`（有內容被剔除，`dropped` 逐項列出）／`REFUSED`／`UNAVAILABLE`／`BLOCKED_BUDGET`／`ERROR`。**這些是回覆的結果，HTTP 一律 201**（失敗的回覆也存下來，G12）；請求本身有問題才回 4xx。
   * `UNAVAILABLE`／`BLOCKED_BUDGET`／`ERROR` 時，assistant 訊息只有 `status`、`error`（原因），沒有內容、引用、建議；**沒有外部呼叫**。
-  * `REFUSED` 時 `refusal=true`、`redirect_route` 是允許的頁面之一（`evidence`／`redesign`／`direction`／`adoption`／`deliverables`），`next_actions` 與 `proposal` 一律為空。
+  * `REFUSED` 時 `refusal=true`、`redirect_route` 是允許的頁面之一（`evidence`／`redesign`／`direction`／`adoption`／`deliverables`），`next_actions` 與 `proposal` 一律為空。另帶選填 `redirect_target: {kind, id, version}`（N2）：由**規則**依 `redirect_route` 與專案現況挑（同 §2.1 `target` 的對象與規則），**不是模型回的**；挑不出單一對象時為 `null`，前端退回總覽頁。只指位置，不帶動作。
 * **錯誤**：
 
 | 情境 | HTTP | `code` | 備註 |
@@ -150,7 +155,7 @@
 {
   "id": "edit_proposal_…", "version": 1, "origin": "ai_draft",
   "target_ref": {"id": "test_plan_…", "version": 1},
-  "target_label": "測試計畫", "instruction_ref": {"id": "…", "version": 1},
+  "target_kind": "test_plan", "target_label": "測試計畫", "instruction_ref": {"id": "…", "version": 1},
   "edits": [
     {"field": "success_criteria", "field_label": "成功條件", "before": "30 秒內找到年繳入口",
      "after": "30 秒內完成年繳訂閱", "reason": "照你的指示改寫", "citations": []}
@@ -170,7 +175,7 @@
 * **標頭**：不需要 `Idempotency-Key`（寫入層：靠 `expected_prev_version`；同一建議只能套用一次，重複回既有結果）。
 * **請求** `{"expected_prev_version": 1}`：必填，使用者看到的目標版本。必須等於建議的 `target_ref.version`，**也必須是目標目前的最新版**。
 * **做的事**：交給擁有該物件的模組寫成新版本（KickoffSetup→kick、TestPlan→plan；Deliverable 待 DLVR-1）：帶 `expected_prev_version`、跑模組自己的規則（例如 TestPlan 重算完整度、KickoffSetup 重算缺口與專案狀態）、新版本的系統欄位 `source_proposal_ref` 指回這份建議、`created_by`＝按下套用的人。前版保留不變。
-* **回應 201**：`{"proposal": EditProposalOut(status=applied), "target": {"ref": {"id","version"}, "created_by", "created_at"}, "reused": false}`。
+* **回應 201**：`{"proposal": EditProposalOut(status=applied), "target": {"ref": {"id","version"}, "route": "plan", "created_by", "created_at"}, "reused": false}`。`target.route`（N5）是頁面詞（`plan`／`kickoff`／`deliverables`），由 `target_kind` 對照得出，前端用它導到修改後的頁面。
 * **同一建議再次套用**：`200`，`reused=true`，**不產生新版本**，回原結果。
 * **錯誤**：
 
@@ -193,13 +198,24 @@
 欄位依 A.10：`message_id`、`project_id`、`thread_id`、`role`、`mode`、`content`、`context_refs`、`citations`、`next_actions`、`refusal`、`redirect_route`、`proposal_ref`、`call_id`、`error`、`sensitivity`（恆為 `unknown`）、`created_by`（使用者 id 或 `module:guide`）、`created_at`；外加 §6 的 `status`、`dropped`、`notices`。
 
 * `citations[]`／`context_refs[]` 回應時帶 `{id, version, kind, label}`（`kind`、`label` 由伺服端依物件補，方便前端畫 chip；**儲存的只有 `{id, version}`**）。引用 AI 觀察（Issue 的 `origin=ai_observation`）時 `label` 前綴「AI 觀察・不是證據」（FR-GUIDE-09）。
-* `next_actions[]`＝`{action_id, label, route, reason, citations}`；`label`、`route` 由規則帶出。
+* `next_actions[]`＝`{action_id, label, route, reason, citations, target}`；`label`、`route`、`target` 由規則帶出（`target` 見 §2.1，選填）。
 * `dropped[]`＝`{kind: citation|action|field|decision_key, detail, reason}`，**只列名稱與原因，不含被剔除的內容**。
 * GuideMessage 只新增：沒有修改、刪除的端點。
 
 ### 3.2 `EditProposalOut`
 
+新增 `target_kind`（N4）：`kickoff_setup`／`test_plan`／`deliverable`，由 `target_ref` 指向的物件種類推得，**不靠解析 `target_label`**；`target_label` 只是顯示文字。
+
 見 §2.4。儲存的 EditProposal（ADR-004 A.10）：共同信封（`created_by=module:guide`）、`origin=ai_draft`、`target_ref`、`instruction_ref`、`edits[{field, after, reason, citations}]`；`before`、`status`、`applied` 都是讀取時推算。
+
+### 3.4 引用 `kind` 的列舉（N3）
+
+`citations[]`、`context_refs[]`、`target`、`redirect_target` 的 `kind` 只會是下列 11 個值（等於 core 的 `object_kind` 名稱）；伺服端依物件種類補，**儲存的只有 `{id, version}`**：
+
+`evidence`、`issue`、`test_plan`、`kickoff_setup`、`round`、`redesign_proposal`、`comparison`、`decision`、`deliverable`、`prototype_version`、`precheck_report`
+
+* 上下文只會放這 11 種；其他種類（`judgment`、`project`、`edit_proposal`、`guide_message` 等）不放進上下文、不能被引用。要新增種類須同步更新此表與 UIUX 的 chip 對照；前端遇到未知 `kind` 顯示為不可點的標籤。
+* `evidence` 再依 `Evidence.kind` 區分真人與 AI／市場／競品，前端 chip 樣式用另一個欄位 `evidence_kind`（引用 `evidence` 時帶，其他種類為 null）；AI 觀察（`Issue.origin=ai_observation`）仍依 FR-GUIDE 規則在 `label` 加前綴。
 
 ### 3.3 可修改欄位白名單
 
@@ -270,3 +286,5 @@ AI 回覆本身的失敗（`UNAVAILABLE` 等）不是 HTTP 錯誤，見 §4。
 | 6 | GuideMessage 保存期限、刪除、含機敏內容的保存規則（Q-005） | PM |
 | 7 | 上下文上限與逾時數字（G3、G10）補進 ADR-010 | 架構師 |
 | 8 | 1→100 階段名稱統一（SRS §6.2 #7，架構師 T67） | 架構師 |
+| 9 | **N1～N5 的判斷（UIUX T75 §7.1）**：N1、N2、N4、N5 照提議收下；調整三處。(a) N1／N2 的 `target` 由規則挑、不由模型給，對象不唯一時取最早建立者（UIUX 若要「列出全部待辦」要另開清單，不是 `target` 的事）；(b) N2 的 `redirect_target` 不是從使用者那句話推，因為意圖層分類只回 `redirect_route`，讓模型指物件會多一個可被誘導的輸出；(c) N3 的 11 個 `kind` 照收，但 `judgment` 不在其中（判定不是 AI 管家會引用的物件，引用它沒有決策區可落點），另加 `evidence_kind` 供 chip 樣式 | UIUX、PM |
+| 10 | 序列化相容：`target`、`redirect_target`、`target_kind`、`target.route`、`evidence_kind` 都是新增的選填欄位，不改既有欄位意義；`next_actions[].target` 為 `null` 與缺欄位兩者前端都要接受 | UIUX |
