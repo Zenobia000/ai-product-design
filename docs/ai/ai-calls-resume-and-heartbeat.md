@@ -46,9 +46,9 @@ call_key = hash(run_id, node_id, item_id, prompt_template_version, schema_versio
 | 項目 | 建議 |
 | --- | --- |
 | 呼叫方式 | 長輸出的任務（F07、F08 HTML）用**串流**接收；雲端與 Ollama 都支援串流。 |
-| 心跳內容 | 每 15 秒（**假設**）回報一次：`run_id`、`node_id`、`call_key`、階段（`waiting_first_token`／`streaming`）、已收到的輸出 token 數、已經過秒數。**不含任何模型輸出內容**（ADR-008：紀錄類只允許 ID、列舉、數量、耗時）。 |
+| 心跳內容 | 每 15 秒回報一次（架構師 T99b 定案）：`run_id`、`node_id`、`call_key`、階段（`waiting_first_token`／`streaming`）、已收到的輸出 token 數、已經過秒數。**不含任何模型輸出內容**（ADR-008：紀錄類只允許 ID、列舉、數量、耗時）。 |
 | 誰發心跳 | Celery 任務在等待模型時由另一個計時器發出，不靠模型有沒有回東西；所以「模型很慢」和「任務死掉」分得開。 |
-| 卡住判斷（兩層） | ① 任務層：連續 3 次（**假設**）沒有心跳 → 任務當作死掉，交給 D2-2 主動通知。② 呼叫層：有心跳但 `waiting_first_token` 超過 90 秒或串流中 60 秒沒有新 token（**假設**）→ 呼叫判為 `timeout`，依 §1 重跑規則處理。 |
+| 卡住判斷（兩層） | ① 任務層：每 15 秒一次心跳，連續 3 次沒有 → 任務當作死掉，交給 D2-2 主動通知。② 呼叫層：有心跳但等第一個 token 超過 90 秒，或串流中 60 秒沒有新 token → 呼叫判為 `timeout`，依 §1 重跑規則處理。 |
 | 地端冷啟動 | 第一次呼叫地端模型時會長時間停在 `waiting_first_token`（實測冷啟動多 30～40 秒），畫面顯示「地端模型載入中」，不要判成卡住。 |
 | 與原本的逾時 | 原本的整體逾時（120 秒、F07／F08 建議 300 秒）保留，作為最後一道上限。 |
 
@@ -58,11 +58,10 @@ call_key = hash(run_id, node_id, item_id, prompt_template_version, schema_versio
 
 | 佇列（建議名） | 放什麼 | 同時數量 | 理由 |
 | --- | --- | --- | --- |
-| `ai_onprem` | 所有走地端模型的呼叫（ONPR、F11、F12 模型層、機敏分支） | **1**（**假設**） | 本機只有一張 8GB 顯卡、只放得下一個模型（T45 實測 7.2 GiB 可用）。多個呼叫同時跑會互相拖慢；實際能開幾個要等 GPU 同時多任務的實測（PM 已說等使用者回覆後再派）。 |
-| `ai_cloud` | 走 Claude 的呼叫 | 4（**假設**） | 受 Anthropic 帳號的速率限制，實際值依帳號額度再調。 |
-| `media` | 轉錄、影片處理（D2-3 的重任務） | 1（**假設**） | demo 以錄製回放示範，此佇列只在程式期正式實作時使用。 |
+| `local_gpu` | 所有走地端模型的呼叫（ONPR、F11、F12 模型層、機敏分支）**加上**影音處理（轉錄、影片處理，D2-3 的重任務） | **1** | 本機只有一張 8GB 顯卡、只放得下一個模型（T45 實測 7.2 GiB 可用），地端模型與影音處理會搶同一張卡，所以合成一條、一次一件。**影音的優先序最低**，有地端模型任務等待時先跑模型任務。demo 的影音以錄製回放示範。 |
+| `cloud` | 走 Claude 的呼叫 | **4** | 受 Anthropic 帳號的速率限制；遇到限流（429）依 `cloud_model_unavailable` 處理。 |
 
-注意：地端模型與影音處理若在同一張顯卡上跑，會搶記憶體；`ai_onprem` 與 `media` 不要同時跑在同一台展示機的 GPU 上（**假設**，待 GPU 實測）。
+**來源**：使用者定案「能上雲的都上雲，機敏仍地端」，採用架構師（T99b）的兩條佇列。換到展示機（另一張顯卡）後，`local_gpu` 能否放寬到同時 2 件要依實測決定，見 [local-model-recommendation §6](./local-model-recommendation.md#6-展示機候選rtx-5060-ti待確認)。
 
 ---
 
@@ -94,4 +93,4 @@ call_key = hash(run_id, node_id, item_id, prompt_template_version, schema_versio
 
 1. ADR-002：確認「節點中間中斷時整個節點重跑」的前提；建議節點內的多項呼叫以 `call_key` 去重。
 2. ADR-004 A：ModelCallRecord 加 `call_key`（以及 T95 建議的 `model`）。
-3. ADR-006：佇列 `ai_onprem`（同時 1）、`ai_cloud`、`media`；心跳間隔與「連續幾次沒心跳算死掉」的數值目前為假設。
+3. ADR-006：佇列已由架構師（T99b）定為 `local_gpu`（同時 1，影音優先序最低）與 `cloud`（同時 4）；心跳兩層數值同 §2。本檔已對齊。

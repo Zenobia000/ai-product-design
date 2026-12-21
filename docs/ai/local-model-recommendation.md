@@ -78,6 +78,33 @@
 
 ---
 
+## 6. 展示機候選（RTX 5060 Ti，待確認）
+
+> 新增於 T105b（2026-12-21）。PM 告知：另一台裝 NVIDIA RTX 5060 Ti 的機器可以當 demo 錄影機。**我們碰不到那台機器**，以下只是驗證清單；VRAM、速度、能同時跑什麼全部**待確認**，不填數字。由能操作那台機器的人照做，結果回寫本節。
+
+**要驗證的事**：
+
+| # | 驗證項 | 怎麼驗 | 記錄什麼 | 通過的意思 |
+| --- | --- | --- | --- | --- |
+| V1 | 顯示卡與 VRAM | `nvidia-smi` | 型號、VRAM 總量、驅動版本 | 記下實際 VRAM（**待確認**）；不要用 Windows 工作管理員或 WMI 的數字（[ai-09](../lessons-learned/ai-09-wmi-vram-4gb-cap.md)） |
+| V2 | Ollama 用 CUDA | 安裝官方 Ollama，設 `OLLAMA_MODELS`（[ai-08](../lessons-learned/ai-08-ollama-models-env-not-picked-up.md)），`ollama serve` 的 log 看偵測到的 GPU 與後端；跑一次模型後 `ollama ps` | log 中的 GPU 後端、`ollama ps` 的 PROCESSOR 欄 | 後端是 CUDA，模型 100% 在 GPU |
+| V3 | 模型 | `ollama pull qwen3-vl:8b-instruct`（**不要**用預設 `qwen3-vl:8b`，那是思考版，[ai-01](../lessons-learned/ai-01-thinking-model-empty-output.md)） | 模型大小、載入後 VRAM 占用 | 能完整載入 |
+| V4 | 8B 速度 | 依 [`evals/README.md`](../../evals/README.md) §3 跑 PREC、DIRC、DLVR、GUIDE、ONPR 的 `--live`，冷啟動一次、暖機後各三次 | 每個模組的 `latency_ms`、冷啟動時間 | 只記錄，與本機（RX 5700 XT）的實測並列；不設門檻（使用者決定：只記實際值） |
+| V5 | 品質 | 同 V4 的輸出跑檢查器 | 檢查器結束碼、降級筆數、有無簡體字 | 與本機結果一致或更好 |
+| V6 | 同時跑什麼 | 模型載入後，再開第二個模型請求，或同時跑一個影音處理工作（若有工具） | 兩者並行時的 VRAM 峰值、各自耗時、有無記憶體不足錯誤 | 決定 `local_gpu` 佇列能否放寬到同時 2 件（見 [ai-calls-resume-and-heartbeat §3](./ai-calls-resume-and-heartbeat.md#3-分佇列與同時數量ai-呼叫相關部分)）；沒驗前維持 1 |
+| V7 | 錄影 | 錄影軟體與 Ollama 同時跑，重複 V4 一次 | 錄影期間的耗時變化 | 錄影不讓模型掉出 GPU |
+
+**F11、F12 錄製檔能不能在那台機器上重錄**：
+
+- 可以重錄的部分：F11 離題判斷與接話建議、F12 模型層遮蔽建議都只需要地端 `qwen3-vl:8b-instruct` 加種子逐字稿，不需要語音辨識或人臉偵測。V2～V5 通過後，照 [f11-f12-recording-plan](./f11-f12-recording-plan.md) §3 的案例重錄即可。
+- 重錄後錄製檔的 `_note` 要寫明機器（RTX 5060 Ti）與日期，`latency_ms` 會是那台的值；回放時的節奏跟著改變，demo 腳本提到的秒數要同步更新。
+- 同一個模型、同一份提示詞，換顯卡後輸出仍可能不同，**重錄後一定要重新人工核對**（f11-f12-recording-plan §5），不能沿用本機錄製的核對結果。
+- 不能重錄的部分：語音轉文字、人臉模糊。這兩項本來就不錄（逐字稿人工撰寫、人臉模糊放示範圖），換機器也不變。
+
+**待確認**：那台機器由誰操作驗證；是否只當錄影機，還是也當現場展示機（若當展示機，[demo runbook](../demo/runbook.md) 的開機與 Ollama 檢查步驟要改成 NVIDIA 版本）。
+
+---
+
 **搜尋來源**（第三方，2026；僅作候選參考）：
 [Best Vision Models You Can Run Locally（InsiderLLM）](https://insiderllm.com/guides/vision-models-locally/)、
 [PhotoPrism：Ollama models](https://docs.photoprism.app/user-guide/ai/ollama-models/)、
