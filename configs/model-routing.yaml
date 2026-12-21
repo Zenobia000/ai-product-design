@@ -5,3 +5,8 @@ routes:
   unknown: onprem
   exportable: onprem
 # 地端模型型號為假設（Qwen3-VL 8B，展示機未定；見 docs/ai/local-model-recommendation.md）
+
+# 每案模型用量上限（成本單位）。數值未定（Q-005，不編造）：null＝不設上限。
+# 達到上限後新增的模型呼叫會被擋（run 轉 BLOCKED_BUDGET），人工流程照常（FR-CORE-13）。
+budget:
+  per_project_cost: null

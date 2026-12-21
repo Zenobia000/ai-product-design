@@ -18,10 +18,12 @@ from .container import CoreServices
 from .contracts import (
     DecisionType,
     ExportFormat,
+    Fallback,
     ProjectPath,
     PrototypeVersion,
     Ref,
     Round,
+    RunStatus,
     Sensitivity,
     TaskType,
 )
@@ -65,6 +67,29 @@ class RecordDecisionBody(BaseModel):
     outcome: str
     reason: str | None = None
     evidence_ids: list[Ref] = Field(default_factory=list)
+
+
+class FallbackBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fallback: Fallback
+
+
+def available_actions(run) -> list[str]:
+    """推算值（不存進物件）：這個 run 現在還能選什麼。地端不可用時也沒有外部選項。"""
+    if run.fallback == Fallback.manual:
+        return []  # 改走人工是終局
+    if run.status == RunStatus.ERROR:
+        return ["retry", "manual"]
+    if run.status == RunStatus.BLOCKED_BUDGET:
+        return ["manual"]  # 預算已達：重試只會再被擋，人工流程照常
+    return []
+
+
+def run_out(run) -> dict:
+    out = run.model_dump(mode="json")
+    out["available_actions"] = available_actions(run)
+    return out
 
 
 class ResumeBody(BaseModel):
@@ -211,7 +236,7 @@ def build_router(core: CoreServices) -> APIRouter:
         )
         return JSONResponse(
             status_code=200 if reused else 202,
-            content={"run": run.model_dump(mode="json"), "reused": reused},
+            content={"run": run_out(run), "reused": reused},
         )
 
     @router.post("/projects/{project_id}/decisions")
@@ -280,7 +305,14 @@ def build_router(core: CoreServices) -> APIRouter:
 
     @router.get("/runs/{run_id}")
     def get_run(run_id: str, user: str = Depends(current_user)) -> dict:
-        return core.runs.get_run(user, run_id).model_dump(mode="json")
+        return run_out(core.runs.get_run(user, run_id))
+
+    @router.post("/runs/{run_id}/fallback")
+    def choose_fallback(
+        run_id: str, body: FallbackBody, user: str = Depends(current_user)
+    ) -> dict:
+        """失敗或預算已達後的選擇：retry（重試）或 manual（改走人工）。沒有「改走外部」。"""
+        return run_out(core.runs.choose_fallback(user, run_id, body.fallback))
 
     @router.post("/projects/{project_id}/exports")
     def request_export(

@@ -255,3 +255,35 @@ def test_h2_whitelisted_fields_are_accepted(client, two_projects):
     assert r.status_code == 201
     obj = r.json()["object"]
     assert obj["allowed_domains"] == ["demo.example"] and obj["sensitivity"] == "exportable"
+
+
+# ---- CORE-3：失敗後的選擇 ----
+def test_fallback_endpoint_and_available_actions(client, env, two_projects):
+    from insightdock.core.contracts import TaskType
+    from insightdock.core.errors import DomainError
+
+    pid = two_projects["甲"]
+    pv = _make_prototype(client, pid)
+    ref = {"id": pv["id"], "version": 1}
+    created = _post(client, f"/api/v1/projects/{pid}/runs", "alice", {"task_type": "precheck", "input_refs": [ref]})
+    run_id = created.json()["run"]["run_id"]
+    assert created.json()["run"]["available_actions"] == []  # RUNNING：沒有選項
+
+    def boom(_):
+        raise DomainError("預檢逾時")
+
+    env.core.runs.execute_next({TaskType.precheck: boom})
+    shown = client.get(f"/api/v1/runs/{run_id}", headers=h("bob")).json()
+    assert shown["status"] == "ERROR" and shown["error_reason"] == "預檢逾時"
+    assert shown["available_actions"] == ["retry", "manual"]  # 沒有「改走外部」
+    assert client.post(f"/api/v1/runs/{run_id}/fallback", headers=h("carol"), json={"fallback": "retry"}).status_code == 404
+    bad = client.post(f"/api/v1/runs/{run_id}/fallback", headers=h("alice"), json={"fallback": "external"})
+    assert bad.status_code == 422 and bad.json()["error"]["code"] == "validation_failed"
+    retried = client.post(f"/api/v1/runs/{run_id}/fallback", headers=h("alice"), json={"fallback": "retry"})
+    assert retried.status_code == 200
+    assert retried.json()["status"] == "RUNNING" and retried.json()["fallback"] == "retry"
+    env.core.runs.execute_next({TaskType.precheck: boom})
+    manual = client.post(f"/api/v1/runs/{run_id}/fallback", headers=h("bob"), json={"fallback": "manual"})
+    assert manual.json()["fallback"] == "manual" and manual.json()["available_actions"] == []
+    again = client.post(f"/api/v1/runs/{run_id}/fallback", headers=h("alice"), json={"fallback": "retry"})
+    assert again.status_code == 409 and again.json()["error"]["code"] == "invalid_state"

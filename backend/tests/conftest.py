@@ -16,7 +16,7 @@ os.environ.pop("DATABASE_URL", None)
 
 from insightdock.core.container import CoreServices, build_core
 from insightdock.core.contracts import ProjectMember, ProjectPath
-from insightdock.core.model_gateway import RoutingTable
+from insightdock.core.model_gateway import BudgetPolicy, RoutingTable
 from insightdock.platform.memory.jobs import InMemoryJobQueue
 from insightdock.platform.memory.model import FakeModelClient
 from insightdock.platform.memory.repository import InMemoryRepository
@@ -32,21 +32,26 @@ class Env:
     repo: InMemoryRepository
 
 
-@pytest.fixture
-def env() -> Env:
+def make_env(*, budget_limit: float | None = None, cost_per_call: float = 0.0) -> Env:
     counter = itertools.count(1)
     start = datetime(2026, 12, 21, 9, 0, tzinfo=UTC)
     repo, queue, model = InMemoryRepository(), InMemoryJobQueue(), FakeModelClient()
+    model.cost_per_call = cost_per_call
     core = build_core(
         repo=repo, queue=queue, model_client=model, routing=RoutingTable(ROUTES),
         clock=lambda: start + timedelta(seconds=next(counter)),
         new_id=lambda prefix: f"{prefix}_{next(counter):04d}",
+        budget=BudgetPolicy(budget_limit),
     )
     return Env(core=core, queue=queue, model=model, repo=repo)
 
 
 @pytest.fixture
-def two_projects(env: Env) -> dict[str, str]:
+def env() -> Env:
+    return make_env()
+
+
+def seed_two_projects(env: Env) -> dict[str, str]:
     """專案甲（alice、bob）、專案乙（carol）。回傳專案名→project_id。"""
     jia, _ = env.core.projects.create_project("alice", "專案甲", ProjectPath.zero_to_one, "k-jia")
     yi, _ = env.core.projects.create_project("carol", "專案乙", ProjectPath.one_to_hundred, "k-yi")
@@ -54,6 +59,11 @@ def two_projects(env: Env) -> dict[str, str]:
     env.repo.add_member(ProjectMember(project_id=jia.id, user_id="bob"))
     env.repo.add_member(ProjectMember(project_id=yi.id, user_id="carol"))
     return {"甲": jia.id, "乙": yi.id}
+
+
+@pytest.fixture
+def two_projects(env: Env) -> dict[str, str]:
+    return seed_two_projects(env)
 
 
 # ---- PostgreSQL（透過 docker compose 的 db）----

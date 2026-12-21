@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from insightdock import seed_loader, settings
 from insightdock.core.api import build_router, install_error_handlers
 from insightdock.core.container import CoreServices, build_core
-from insightdock.core.model_gateway import RoutingTable
+from insightdock.core.model_gateway import BudgetPolicy, RoutingTable
 from insightdock.demo import build_demo_router
 from insightdock.modules.plan.api import build_router as build_plan_router
 from insightdock.modules.plan.service import PlanService
@@ -52,6 +52,7 @@ def build_services() -> CoreServices:
         queue=queue,
         model_client=FakeModelClient(),  # Ollama 接上前的替身；不呼叫任何模型
         routing=RoutingTable(settings.load_routing()),
+        budget=BudgetPolicy(settings.load_budget_limit()),
         clock=_now,
         new_id=_new_id,
     )

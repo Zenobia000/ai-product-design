@@ -19,6 +19,13 @@ def load_routing() -> dict[str, str]:
     return dict(data["routes"])
 
 
+def load_budget_limit() -> float | None:
+    """每案模型用量上限。數值未定（Q-005，不編造）：設定檔沒寫就不設上限。"""
+    data = yaml.safe_load((configs_dir() / "model-routing.yaml").read_text(encoding="utf-8"))
+    limit = (data.get("budget") or {}).get("per_project_cost")
+    return float(limit) if limit is not None else None
+
+
 def load_demo_accounts() -> list[dict]:
     """demo 帳號（切換帳號示範，不做登入畫面）。"""
     path = configs_dir() / "demo-accounts.yaml"
