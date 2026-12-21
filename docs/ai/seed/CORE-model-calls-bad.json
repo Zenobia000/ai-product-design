@@ -1,0 +1,90 @@
+{
+  "_note": "故意的錯誤紀錄。預期：call-11 機敏走外部；call-13 地端失敗後改走外部；call-14 demo 單一路由外（警告不算違規）；call-15 用量缺欄；call-16 非法標籤；call-17 非法路徑。 call-13 在檔案中排在 call-12 前，但 called_at 較晚，用來驗證檢查器依時間排序。",
+  "schema_version": "0.1-draft",
+  "records": [
+    {
+      "call_id": "call-11",
+      "run_id": "run-e",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "sensitive",
+      "route": "external",
+      "tokens": 800,
+      "latency_ms": 2000,
+      "cost": 0,
+      "outcome": "ok",
+      "called_at": "2026-12-21T10:00:00+08:00"
+    },
+    {
+      "call_id": "call-13",
+      "run_id": "run-f",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "unknown",
+      "route": "external",
+      "tokens": 800,
+      "latency_ms": 2000,
+      "cost": 0,
+      "outcome": "ok",
+      "called_at": "2026-12-21T10:02:00+08:00"
+    },
+    {
+      "call_id": "call-12",
+      "run_id": "run-f",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "unknown",
+      "route": "onprem",
+      "tokens": 0,
+      "latency_ms": 30000,
+      "cost": 0,
+      "outcome": "error",
+      "called_at": "2026-12-21T10:01:00+08:00"
+    },
+    {
+      "call_id": "call-14",
+      "run_id": "run-g",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "exportable",
+      "route": "external",
+      "tokens": 800,
+      "latency_ms": 2000,
+      "cost": 0,
+      "outcome": "ok",
+      "called_at": "2026-12-21T10:03:00+08:00"
+    },
+    {
+      "call_id": "call-15",
+      "run_id": "run-h",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "sensitive",
+      "route": "onprem",
+      "tokens": null,
+      "latency_ms": 2000,
+      "cost": null,
+      "outcome": "ok",
+      "called_at": "2026-12-21T10:04:00+08:00"
+    },
+    {
+      "call_id": "call-16",
+      "run_id": "run-h",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "confidential",
+      "route": "onprem",
+      "tokens": 800,
+      "latency_ms": 2000,
+      "cost": 0,
+      "outcome": "ok",
+      "called_at": "2026-12-21T10:05:00+08:00"
+    },
+    {
+      "call_id": "call-17",
+      "run_id": "run-h",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "sensitive",
+      "route": "cloud",
+      "tokens": 800,
+      "latency_ms": 2000,
+      "cost": 0,
+      "outcome": "ok",
+      "called_at": "2026-12-21T10:06:00+08:00"
+    }
+  ]
+}
