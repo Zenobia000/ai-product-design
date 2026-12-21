@@ -199,7 +199,7 @@ A.12 第 2 點原寫「人選定後以本人名義建立 interactive 版本」�
 
 | 情境 | 系統行為 | 狀態 |
 | --- | --- | --- |
-| 沒有概念書 | 409 `concept_book_missing`（新，提議；錯誤碼待併入 CORE §4.2）；畫面導向概念書頁 | — |
+| 沒有概念書 | 422 `concept_book_missing`（A.12 20.8 定案為 422）（新，提議；錯誤碼待併入 CORE §4.2）；畫面導向概念書頁 | — |
 | 只產出 2 個提案 | 保留 2 個，可重試第 3 個 | `PARTIAL` |
 | H1～H4 不過達上限 | 不進沙箱；保留選定；可重試／改用地端重試／改走人工 | `ERROR` |
 | 雲端不可用 | 顯示「改用地端重試」（人按，呼叫 CORE `POST /runs/{run_id}/retry-onprem`；任務層冪等鍵＝hash(project_id, task_type, sorted input_refs, route_override, retry_of)（A.12 20.6），`retry_of`＝被重試的原 run：連按同一個重試回傳同一個新 run，對失敗的重試 run 再按可再開一個）；不自動改走 | `ERROR` |
@@ -215,7 +215,7 @@ A.12 第 2 點原寫「人選定後以本人名義建立 interactive 版本」�
 
 | ID | 需求 | 通過條件 | 驗收方式／BDD | 切片 | 狀態 |
 | --- | --- | --- | --- | --- | --- |
-| **FR-PROT-01** | 專案有概念書才開放產原型；沒有則阻擋並導向概念書頁。**不要求**方向決策為推進（使用者 2026-12-21） | 專案無任何 `ConceptBook` 版本時，產提案與產原型端點回 409 `concept_book_missing`，回應含導向概念書頁的 `next.route`；有概念書但方向決策為轉向、補證、停止或尚無決策，仍可產（測試 4 種情況都放行） | 缺口（feature 20 Background 要求「確認過的概念書」，§6.2 #2） | PROT-1 | 未開始 |
+| **FR-PROT-01** | 專案有概念書才開放產原型；沒有則阻擋並導向概念書頁。**不要求**方向決策為推進（使用者 2026-12-21） | 專案無任何 `ConceptBook` 版本時，產提案與產原型端點回 422 `concept_book_missing`（A.12 20.8 定案為 422），回應含導向概念書頁的 `next.route`；有概念書但方向決策為轉向、補證、停止或尚無決策，仍可產（測試 4 種情況都放行） | 缺口（feature 20 Background 要求「確認過的概念書」，§6.2 #2） | PROT-1 | 未開始 |
 | **FR-PROT-02** | 依概念書產出 3 個視覺提案並排顯示 | run 完成後恰有 3 個 `PrototypeVersion`（`origin=ai_draft`、`stage=visual_candidate`、同 `candidate_group`）；各含名稱、版面、色票、取捨；畫面並排顯示；標「AI 產生」；不足 3 個時 run 為 `PARTIAL` | 20 feature／先比較 3 個視覺提案再選定（When 請系統產生視覺提案；Then 並排顯示 3 個） | PROT-1 | 未開始 |
 | **FR-PROT-03**（人工把關） | 設計師選定其中一個提案，系統記錄選定的提案與選定者 | 選定請求建立 `generate_prototype` Run，`created_by`＝按的人、`input_refs` 含被選 candidate 與概念書（A.12 19.5）；`module:*` 不能選定；選定者可由 run 讀出；重送同一選定只得同一個 run | 20 feature／先比較 3 個視覺提案再選定（When 設計師選定其中一個；Then 記錄選定的提案與選定者） | PROT-2 | 未開始 |
 | **FR-PROT-04** | 選定的銜接與冪等：選定與產出一致可追溯 | 產出的 interactive 版本 `created_by=module:prot`、`based_on_ref`＝被選 candidate、`source_refs` 含被選 candidate 與概念書、`bundle_ref` 於產出後才有；同一提案重複選定回傳原 run（`reused=true`）；「被選」由 `candidate_group` 推算，不另存 | 缺口（§6.2 #1；以契約測試驗） | PROT-2 | 未開始 |
@@ -303,7 +303,7 @@ A.12 第 2 點原寫「人選定後以本人名義建立 interactive 版本」�
 | 6 | 二次確認已定為 CORE 共用檢查（A.12 19.6）；仍缺 BDD 情境（Q-007） | 已決（機制）；BDD 待 T100b | PROT-2、6、7 | T100b |
 | 7 | Q-011：正式版原型網域、存放與分享；原型可否載入外部資源（demo 不可）；產原型用哪個模型品質是否足夠 | 待確認 | PROT-5 | 技術負責人、AI科學家 |
 | 8 | 自動重產上限、畫面數與檔案大小上限、逾時秒數、預算（opus）、地端 8B 能否產 HTML | 待確認（T95 未實測） | PROT-4 | AI科學家、PM |
-| 9 | HNDF 的六類帶入項能否指定「特定 PrototypeVersion」（目前帶入原型連結）；HNDF 開新專案本身須有方向決策為推進（HNDF 規則，`direction_not_approved`），所以「送去測試」可能被 HNDF 擋下，與「產原型不需推進」並存，需 PM 確認是否接受 | 待決 | PROT-7 | 工程開發、架構師 |
+| 9 | HNDF 的六類帶入項能否指定「特定 PrototypeVersion」（目前帶入原型連結）；HNDF 開新專案本身須有方向決策為推進（HNDF 規則，`direction_not_approved`），所以「送去測試」可能被 HNDF 擋下，與「產原型不需推進」並存；**PM 正詢問使用者「推進前能否送去測試」，PROT 與 HNDF 先照現行規則（要先有推進決策），標待確認（T107b）** | 待決 | PROT-7 | 工程開發、架構師 |
 | 10 | 具名負責人、週次（Q-006） | 待決 | 全部 | PM |
 
 ---

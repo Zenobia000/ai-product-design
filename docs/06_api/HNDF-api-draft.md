@@ -44,7 +44,7 @@
 | O4 | 缺項**不擋儲存**：存草稿，缺的列入 `gaps`，狀態 `PARTIAL`，並標「待觀察」（`watch=pending_observation`，不等於未改善） | 已決（SRS §6.2 #5，archive C5） |
 | O5 | 找不到原決策（沒帶 `decision_ref`）：存成「未連結」（`gaps` 含 `decision`），`PARTIAL`；帶了但不存在或不是 `adoption` 決策才 422。**此為本檔提議，SRS §6.2 #5 仍待決** | 提議，待 PM、SA |
 | O6 | 兩方向同一組識別碼：`OutcomeRecord.decision_ref={id,version}` 指向決策；反查用同一組 `{id,version}`（§3.8），不靠標題猜測。`decision_ref` 由使用者在畫面選擇，**不自動推算**，由系統驗證類型與專案 | 已決（FR-HNDF-07） |
-| O7 | 「下一輪」＝**同一 1→100 專案**新增 `Round`（`round_no`＋1），不是新專案（與 HNDF-1 的 A2「0→1 交接開新專案」不同）。`Round` 增加兩個**系統欄位**（提議，A.2 未列）：`previous_round_ref`、`trigger_ref`（指向觸發它的 `OutcomeRecord`），一律走 `computed=`，請求不得自帶 | 提議，待 T101（SRS FR-HNDF-08 與 A2 的差異，見 §6 D14） |
+| O7 | 「下一輪」＝**同一 1→100 專案**新增 `Round`（`round_no`＋1），不是新專案（與 HNDF-1 的 A2「0→1 交接開新專案」不同）。`Round` 增加兩個**系統欄位**（提議，A.2 未列）：`previous_round_ref`、`trigger_ref`（指向觸發它的 `OutcomeRecord`），一律走 `computed=`，請求不得自帶 | 已決（A.12 第 20.8 點：`Round` 加 `previous_round_ref`、`trigger_ref`；同一專案新增 Round；SRS FR-HNDF-08 已同步改寫，見 §6 D14） |
 | O8 | 開啟下一輪是**人工把關**：人按、不自動；屬決策級端點，請求必帶 CORE 共用 `confirmation`（A.12 19.6；缺→422 `confirmation_required`，與重算不符→409 `confirmation_mismatch`）；依據＝觸發的 `OutcomeRecord` 與其原決策的證據，未驗證數＝`gaps` 數＋（HNDF-4 判定為不可比時）1 | 已決（A.12 19.6）；依據組成為提議 |
 | O9 | 可比性（`COMPARABLE`／`NOT_COMPARABLE`）屬 HNDF-4，**本檔不判定**；`comparability` 欄位保留為 `null`，HNDF-4 才寫（系統欄位，走 `computed=`）。「條件不可比」不阻擋開下一輪，只在確認視窗列為未驗證事項 | 提議 |
 | O10 | 全部是同步 API，**不用佇列、不呼叫模型**（SRS §4 無 AI） | 已決 |
@@ -292,7 +292,7 @@
 ```
 
 `test_plan_ref` 必填（1→100 的輪次必帶，CORE §3.13）；`prototype_version_ref` 選填；`expected_outcome_version` 必填，不是該紀錄最新版 → 409 `stale_version`（避免依舊成效開輪）。`confirmation` 走 **CORE 共用檢查**（O8）。
-* **帶入規則**：下一輪的測試條件由人在 PLAN 另存新版 `TestPlan`（FR-PLAN 變更測試條件須另存新版）後以 `test_plan_ref` 帶入；本端點**不複製**前一輪的帶入項。SRS FR-HNDF-08「沿用 FR-HNDF-02、03 的帶入與來源版本規則」在 1→100 內的解讀見 §6 D14。
+* **帶入規則**：下一輪的測試條件由人在 PLAN 另存新版 `TestPlan`（FR-PLAN 變更測試條件須另存新版）後以 `test_plan_ref` 帶入；本端點**不複製**前一輪的帶入項。SRS FR-HNDF-08 已依 D14 改寫（不沿用 FR-HNDF-02、03 的帶入規則）。
 * **成功回應**：`201 Created`，`RoundOut`：`round_ref`、`round_no`、`previous_round_ref`、`trigger_ref`（指向該 `OutcomeRecord` 與版本）、`created_by`、`created_at`。同鍵同內容重送回 `200` 與既有輪次（只有一輪）。
 * **失敗**：
 
@@ -302,7 +302,7 @@
 | 沒帶或沒勾 `confirmation` | 422 | `confirmation_required` | CORE 共用檢查 |
 | `confirmation` 與重算不符 | 409 | `confirmation_mismatch` | 畫面重新顯示確認框 |
 | `expected_outcome_version` 不是最新 | 409 | `stale_version` | |
-| 專案沒有任何前一輪（無 `previous_round_ref` 可標） | 409 | `invalid_state` | 成效只能接在已有輪次的專案之後 |
+| 專案沒有任何前一輪（無 `previous_round_ref` 可標） | 201（不是錯誤） | — | 直接建第 1 輪，`previous_round_ref` 為空，`trigger_ref` 照填（A.12 20.8：沒有前一輪時可建立第 1 輪，不回 409） |
 | `test_plan_ref` 不是本專案的 TestPlan | 422 | `reference_not_found` | |
 | `round_no` 衝突（不同鍵同時開輪） | 409 | `version_conflict` | CORE `round_no` 唯一 |
 | `module:*` 身分 | 403 | `permission_denied` | |
@@ -356,8 +356,8 @@ HNDF-1 DoD 對應：PM 對已核可方向預覽（§3.1）→ 開啟新輪次（
 | D10 | 待使用者決定（P4） | 缺項下是否允許開（A5）。架構師推薦允許並標 `PARTIAL`；若要擋，`blocked_reason` 要加 `incomplete_source` | PM |
 | D11 | **已知落差**（已決） | 證據撤回**不跨專案**：`references_to` 只掃同一專案，來源專案撤回證據後，新專案的 HandoffRecord 不會被標 `pending_review`，也不會阻擋新專案的匯出。demo 只在 `resolved` 顯示來源證據的撤回狀態。這與 PRD §4.2（撤回時標記相關結論待複核並阻擋受影響匯出）有落差，列為已知落差（SRS §6.2 #4，Q-005） | 架構師（已決） |
 | D13 | 提議（T107） | `OutcomeRecord` 不在 ADR-004 A.12（已查 T99 分支 A.12 全文，無此名稱；舊稿暫稱 `LaunchResult`）；欄位、`gaps`、`comparability`、`Round.previous_round_ref`／`trigger_ref` 都是本檔提議，待 T101 併入附錄；`gaps`、`comparability` 走 `computed=` | T101 |
-| D14 | 待決 | FR-HNDF-08「開啟下一輪」：本檔解讀為**同一 1→100 專案新增 `Round`**，輪次的測試條件由人另存新版 TestPlan 帶入，不複製前一輪帶入項；SRS 寫「沿用 FR-HNDF-02、03 的帶入與來源版本規則」（那是 0→1 交接的規則）。若要沿用 HandoffRecord 式的帶入清單（把上一輪結論與成效帶入新輪），需另立物件，待 PM、T101 | PM、T101 |
+| D14 | 已決（T107b） | FR-HNDF-08「開啟下一輪」＝**同一 1→100 專案新增 `Round`**；`Round` 加系統欄位 `previous_round_ref`、`trigger_ref`（A.12 第 20.8 點，走 `computed`）；新輪的測試條件由人另存新版 `TestPlan` 後以 `test_plan_ref` 帶入，**不複製**上一輪的帶入項，也不沿用 0→1 交接的 HandoffRecord 帶入規則（FR-HNDF-08 原寫「沿用 FR-HNDF-02、03」，SRS 已改寫）。若日後要把上一輪結論與成效帶入新輪，需另立物件（重新評估觸發） | 已同步 SRS |
 | D15 | 待決（SRS §6.2 #5 未決部分） | 找不到原決策時存「未連結」並標 `PARTIAL`（O5）是提議；上線前後數值是否為獨立欄位（`value_before`／`value_after`）待決 | PM、SA |
 | D16 | 已決（引用） | 與 F16 分享連結的關係：成效紀錄不經分享連結寫入；分享連結（`AccessLink` `purpose=deliverable_view`）是唯讀，只引用不展開，歸 F16 前半（DLVR／T103）。看連結的人不能新增或修改 `OutcomeRecord` | DLVR、T103 |
 | D17 | 待對齊 | 與決策紀錄回看（CORE-8，FR-CORE-23～26）：凍結決策卡片可顯示「已連到的成效紀錄」，由 §3.8 的反查提供，唯讀；決策不可改（FR-CORE-25）所以連結存在 `OutcomeRecord.decision_ref`，不寫回決策。「問 AI 當時為什麼選 A」只答決策本身，不含成效（GUIDE 另處理） | T103、GUIDE |
-| D18 | 待決 | CORE `create_round` 目前沒有 `previous_round_ref`／`trigger_ref`；1→100 專案「沒有任何前一輪」時的 409 規則（§3.9）是否合理（首輪上線成效可能發生在尚未用平台記輪次的既有產品，HNDF-2 開案）待 PM、T101 | PM、T101 |
+| D18 | 已決（T107b） | CORE `create_round` 要加 `previous_round_ref`／`trigger_ref`（A.12 20.8，程式期）；專案沒有任何前一輪時**不回 409，直接建第 1 輪**（既有產品開案 HNDF-2 的首輪上線成效可記，`previous_round_ref` 為空） | CORE 程式期 |

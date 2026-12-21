@@ -262,7 +262,7 @@ flowchart TD
 | 4 | 收斂用模型：T95 路由未指定，本檔提議 `claude-opus-5-5`；預算待確認 | 待決 | PERS-2 | AI科學家、PM |
 | 5 | BDD 缺口：阻擋、循環修改（再辯／改題目）、續跑、PARTIAL、冪等、路由與失敗、Hypothesis 排進問卷／訪綱、相似度報告；是否補進 feature 16（T100） | 待決 | PERS-2～5 | T100 |
 | 6 | 心跳（15 秒×3，假設）與失敗通知已由 ADR-006 §6.2 決定；CORE 程式尚無心跳欄位與通知能力，`recover_stalled` 目前仍用固定 300 秒 | 已決（ADR-006 §6.2）；實作待程式期 | PERS-2 | 架構師 |
-| 7 | 勾選待驗證假設（`Hypothesis`）、抽查（`PersonaSpotCheck`）是各自的人工紀錄物件；「再辯／結束」是 `human_input`、不產生 Decision；是否也列入決策紀錄清單（CORE-8 FR-CORE-23 目前只列 Decision）待 T103／T101（`record_human_action` 佔位已移除） | 待決（跨模組，範圍縮小） | PERS-2、5 | T103、T101 |
+| 7 | 勾選待驗證假設（`Hypothesis`）、抽查（`PersonaSpotCheck`）是各自的人工紀錄物件；「再辯／結束」是 `human_input`、不產生 Decision；不列入決策紀錄清單（A.12 20.8：清單只列 Decision，已決）（`record_human_action` 佔位已移除） | 已決（A.12 20.8） | PERS-2、5 | T103、T101 |
 | 8 | 雲端失敗後「改用地端重試」：地端 8B 的辯論能力未實測 | 待確認 | PERS-2 | AI科學家 |
 | 9 | 辯論題目由人訂或 AI 建議：A.12 無題目欄位，本檔放在 `DebateSession.topic_refs` 並加提議欄位 `topic_text` | 提議 | PERS-2 | 架構師 |
 

@@ -23,7 +23,7 @@
 | # | 規則 | 狀態 |
 | --- | --- | --- |
 | P1 | 專案隔離：非成員一律 404 `not_found`（與不存在相同）；demo 不分角色；**外部連結端點**與一般端點分開授權（只認權杖雜湊，不產生使用者） | 已決（CORE；ADR-014 §4） |
-| P2 | 前提：專案有概念書（任一版本）即可；**不要求方向決策為推進**（使用者 2026-12-21 T107）。沒有概念書 409 `concept_book_missing`（提議） | 已決（使用者）；碼名待 T101 |
+| P2 | 前提：專案有概念書（任一版本）即可；**不要求方向決策為推進**（使用者 2026-12-21 T107）。沒有概念書 422 `concept_book_missing`（A.12 20.8 定案為 422）（提議） | 已決（使用者）；碼名待 T101 |
 | P3 | 兩個 run、兩個 `TaskType`：`prototype_proposals`、`generate_prototype`（皆見 A.12 19.8）；佇列依路由（機敏或未知→`local_gpu`，可外送→`cloud`，ADR-006 §6.1）。任務層鍵＝`project_id`＋`task_type`＋排序後 `input_refs`；節點層鍵＝`run_id`＋節點＋輪次 | 已決（A.12、19.8） |
 | P4 | **選定提案流程（A.12 19.5 已定案）**：人按「選定」（二次確認）＝**人發起** `generate_prototype` run（`Run.created_by`＝人，`input_refs` 含被選 candidate 與概念書）；產出的 interactive `PrototypeVersion`：`created_by=module:prot`、`based_on_ref`＝被選 candidate、`source_refs`＝[被選 candidate、概念書]、`bundle_ref` 此時才有（系統欄位）；人 `confirm`（二次確認）＝由人寫新版本，`confirmed_by`、`confirmed_at` 由 API 依操作者填入（`computed`，請求不得自帶）；原型階段完成＝存在 `confirmed_at` 非空的 interactive 版本。「被選」＝同一 `candidate_group` 中被 `based_on_ref` 引用者（推算，不存）；選定者讀 `Run.created_by` | 已決（A.12 19.5） |
 | P5 | `PrototypeVersion` 不可變；改動寫 `version+1`；`bundle_ref`、`url`、`coverage`、`confirmed_by`、`confirmed_at` 是**系統欄位**（`computed=`），請求多給回 422 | 已決（A.12 §2、19.5） |
@@ -77,7 +77,7 @@
 
 回應：`{run_id, task_type:"prototype_proposals", status, progress, route, reused}`。
 
-錯誤：404 `not_found`；409 `concept_book_missing`（P2）；409 `invalid_state`（專案不是 0→1）；422 `validation_failed`（無概念書且無 `feature_list`）。`PARTIAL`（只出 2 個）由 `GET /runs/{id}` 回報。冪等：任務層。
+錯誤：404 `not_found`；422 `concept_book_missing`（A.12 20.8 定案為 422）（P2）；409 `invalid_state`（專案不是 0→1）；422 `validation_failed`（無概念書且無 `feature_list`）。`PARTIAL`（只出 2 個）由 `GET /runs/{id}` 回報。冪等：任務層。
 
 ### 3.2 讀視覺提案
 
@@ -91,7 +91,7 @@
 
 規則：操作者必須是人（`module:*` → 403）；`candidate_ref` 須屬該 `candidate_group` 且為本專案，否則 422 `reference_not_found`；建立 `generate_prototype` run，`input_refs`＝[選定提案、概念書最新版]。**同一提案重複選定回傳原 run**（任務層鍵）。回應：`{run_id, task_type:"generate_prototype", status, progress, selected_by, selected_at, reused}`（`selected_*` 讀 `Run`）。
 
-錯誤：409 `concept_book_missing`；422 `confirmation_required`；409 `confirmation_mismatch`；404。
+錯誤：422 `concept_book_missing`（A.12 20.8 定案為 422）；422 `confirmation_required`；409 `confirmation_mismatch`；404。
 
 ### 3.4 查 run 與進度
 
@@ -153,7 +153,7 @@ PLAN 影響（提議）：建立測試計畫時，`origin=ai_draft` 的版本須
 
 | FR | 端點／規則 |
 | --- | --- |
-| FR-PROT-01 | P2、§3.1 409 `concept_book_missing` |
+| FR-PROT-01 | P2、§3.1 422 `concept_book_missing`（A.12 20.8 定案為 422） |
 | FR-PROT-02 | §3.1、§3.2 |
 | FR-PROT-03、04 | §3.3、P4 |
 | FR-PROT-05、06、07、08 | §3.5、§2.1（`screens`、`hotspots`、`demo_data_marked`、`coverage`、`origin`） |

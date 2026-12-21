@@ -304,7 +304,7 @@ flowchart TD
 | 6 | `GapAnalysis`、`OpenAnswerCluster` 已列入 A.12 第 19.4 點；`ResearchAdoption` 已併入 `Decision`（A.12 20.2，已決）；`Survey` 名稱照 A.12 第 12 點。本檔欄位（題型 `rank`、`response_sensitivity`、`Survey.status`）若與 A.12 第 12 點不同，以 T101 併入時對照為準 | 名稱已決；欄位待 T101 | 全部 | 架構師 |
 | 7 | 心跳（15 秒×3，假設）與失敗通知已由 ADR-006 §6.2 決定，CORE 程式尚無欄位與通知；TaskType `survey_draft`、`gap_analyze`、`survey_cluster` 已列入 A.12 第 19.8 點（`survey_draft_graph` 只是圖名，不是任務種類） | 已決；實作待程式期 | 全部 Run 型 | — |
 | 8 | 題型 `rank` 不在 AI 規格 F05 的題型列舉；是否加入，或以「排序統計」代替 | 待決 | SURV-6 | AI科學家、UIUX |
-| 9 | 「採納研究結論」＝`Decision`（`research_adoption`），自然列入 CORE-8 決策紀錄清單（已決，A.12 20.2）；「寄出問卷」（發布、建立 `AccessLink`）是 `Survey` 版本與 `AccessLink` 的人工紀錄，不是 Decision，是否也列入決策紀錄清單待 T103（FR-CORE-23 目前只列 Decision） | 採納已決；寄出是否列清單待決 | SURV-4、8 | T103 |
+| 9 | 「採納研究結論」＝`Decision`（`research_adoption`），自然列入 CORE-8 決策紀錄清單（已決，A.12 20.2）；「寄出問卷」（發布、建立 `AccessLink`）是 `Survey` 版本與 `AccessLink` 的人工紀錄，不是 Decision，不列入決策紀錄清單（A.12 20.8：清單只列 Decision，已決） | 已決（A.12 20.2、20.8） | SURV-4、8 | T103 |
 | 10 | 雲端失敗「改用地端重試」：地端 8B 草擬題目與分群能力未實測 | 待確認 | SURV-2、7 | AI科學家 |
 | 11 | 外部端點的速率限制與防濫用（demo 不做）；連結外流風險已知 | 記錄 | SURV-5 | — |
 

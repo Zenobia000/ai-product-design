@@ -86,7 +86,7 @@
 | 痛點分群頁（N2）（Web UI） | 來源摘要與各來源則數、痛點群清單、詳情（引述 3 則、看原文、誰在抱怨）、核取方塊選痛點、「採納 n 個痛點」 |
 | 來源匯入器（`source_importer`，PAIN 模組內介面） | 只收 `{source_platform, text, source_url, posted_at, author_code}`；計算 `author_hash`；寫 `Evidence(public_post)`；demo 實作＝讀種子檔 |
 | 分群任務（Celery，依路由進 `cloud` 或 `local_gpu`，ADR-006 §6.1） | `pain_cluster`：呼叫模型分群、檢查器逐字比對引述、計數由程式算；寫 `PainPointCluster` |
-| 選定服務 | 寫 `PainSelection`（人工紀錄）；二次確認走 CORE 共用檢查；是否同列入決策紀錄清單待 T103／T101（§6.2 #5；不再用 `record_human_action` 佔位） |
+| 選定服務 | 寫 `PainSelection`（人工紀錄）；二次確認走 CORE 共用檢查；不列入決策紀錄清單（A.12 20.8：清單只列 `Decision`，已決）（§6.2 #5；不再用 `record_human_action` 佔位） |
 | 模型閘道（CORE） | 依貼文批次的最嚴 `sensitivity` 路由；`exportable` 才可走 `claude-sonnet-5-5`；失敗不自動改走 |
 
 ### 2.2 狀態
@@ -246,7 +246,7 @@
 | 2 | BDD 缺口：引述逐字、調整分群（合併、改名）、部分來源失敗、未分群顯示、模型失敗與地端／雲端路由 | 待決 | PAIN-2、PAIN-4 | SA、T100 |
 | 3 | 分級銜接：ADR-011 §3.4 預設 `unknown` vs 設計稿 N2「雲端處理（非機敏）」。本檔提議：demo 由資料負責人在匯入時整批改標 `exportable`（人工紀錄），其餘維持 `unknown`；PM 已採用，資料負責人＝任一專案成員（A.12 第 19.2 點），改標寫人工紀錄 | 已決（PM） | PAIN-1、2 | — |
 | 4 | CORE 的 Run 心跳欄位與失敗通知通道（D2-1、D2-2）：心跳 15 秒×3、重排上限 3 次為 ADR-006 §6 已接受的假設；欄位與通知通道仍待 CORE 落實 | 待決（依賴 T101 與 CORE） | PAIN-2 | 架構師、PM |
-| 5 | `PainSelection` 是 A.12 第 19.4 點的人工紀錄物件（只由人建立）；CORE-8 的決策紀錄清單目前只列 `Decision`（FR-CORE-23），`PainSelection` 是否也列入待 T103／T101。本檔已移除 `record_human_action` 佔位（A.12 第 20.2 點只把 `ResearchAdoption` 併入 Decision，不含 `PainSelection`） | 待決（跨模組，範圍縮小） | PAIN-3 | 架構師、T103 |
+| 5 | `PainSelection` 是 A.12 第 19.4 點的人工紀錄物件（只由人建立）；CORE-8 的決策紀錄清單目前只列 `Decision`（FR-CORE-23），`PainSelection` 不列入（A.12 20.8：決策紀錄清單只列 `Decision`）。本檔已移除 `record_human_action` 佔位（A.12 第 20.2 點只把 `ResearchAdoption` 併入 Decision，不含 `PainSelection`） | 已決（A.12 20.8） | PAIN-3 | 架構師、T103 |
 | 6 | `PainSelection` 已列 A.12 第 19.4 點、`pain_cluster` 已列第 19.8 點；`PainPointCluster` 的欄位（`clusters[]`、`unclustered_post_refs`）照本檔與 API 草案，已由 A.12 第 20.6 點確認（`unclustered_refs` 改名 `unclustered_post_refs`）；`Evidence.author_type`、`Evidence.import_batch_id` 也由第 20.6 點定案；可用證據定義見第 19.1 點 | 已決（A.12 第 19、20.6 點） | PAIN-1、2 | 架構師 |
 | 7 | Q-009：社群取得方式、服務條款、個資處理依據與保存期限；種子貼文來源、筆數、去識別化方式與整理者 | 待確認（使用者決定 f：維持待確認） | 正式版；demo 不卡 | 法務／資料負責人、PM |
 | 8 | 0→1 外部來源 `public_post` 的 `round_ref` 填法（沿用既有輪次或另立收集輪次）；A.12 §9.2 | 待決 | PAIN-1 | 架構師 |

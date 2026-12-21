@@ -130,7 +130,7 @@
 `GET /api/v1/intake/recent-projects?limit=…`
 
 * **對應**：FR-INTK-08；feature 13「首頁的最近專案顯示目前階段」。
-* **成功**：`200`，`items[]`＝`{project_id, name, path, stage: {key, label, waiting_on}, updated_at}`；`stage` 取自 `GuideService.stage`（GUIDE-1），INTK 不重算。專案階段計算失敗時該列 `stage=null` 並標 `PARTIAL`，其他列照常。只回發問者是成員、且 `status` 不是 `drafting` 的專案；沒有專案回 `items=[]`。
+* **成功**：`200`，`items[]`＝`{project_id, name, path, status, updated_at}`；**不含 `stage`**：階段由前端對每個專案呼叫 `GET /projects/{pid}/guide/stage`（GUIDE 擴充，見 [GUIDE-shell-api-draft](./GUIDE-shell-api-draft.md) §2.3）取得，INTK 後端不讀 GUIDE（05 §9.1 邊界規則 1；T107b）。逐專案呼叫的次數成本、是否提供批次階段端點，待 GUIDE／T101。只回發問者是成員、且 `status` 不是 `drafting` 的專案；沒有專案回 `items=[]`。
 * 與 KICK §3.5「列出專案」的關係：已決（A.12 20.6）——`GET /api/v1/projects` 預設排除 `drafting`；`?include=drafting` 只回本人建立的草稿；首頁最近專案用預設清單（SRS §6.2 #11）。
 
 ### 3.7 反問補齊（`clarify_graph`）
@@ -160,7 +160,7 @@
 | FR-INTK-05 | §3.3 | 整理後專案仍是 `drafting`；判定條件若由 AI 預擬則標 `ai_inferred` |
 | FR-INTK-06 | §3.5 | 確認才轉入正式流程；冪等 |
 | FR-INTK-18 | §2.1 I2、§3.2 `DELETE` | `drafting` 他人 404、首頁不列、放棄軟刪 |
-| FR-INTK-08 | §3.6 | `stage` 取自 GUIDE |
+| FR-INTK-08 | §3.6 | 階段由前端呼叫 GUIDE 端點；INTK 清單不含 `stage` |
 | FR-INTK-09、10、15、17 | §3.7 | 一次一題；`field_sources`；重啟接續；檢查器 |
 | FR-INTK-12、13 | §3.7 `finish` | 新版本、不寫 `criteria_confirmed_*` |
 | FR-INTK-14 | §3.3、I10（CORE `retry-onprem`） | 不自動改走；新 Run 記觸發者 |
@@ -184,4 +184,4 @@
 4. 設計稿 N1 預標 AI 推測的判定條件：使用者 2026-12-21（T107）決定允許；本檔採用，KICK K6 同步修訂（見 KICK-api-draft）。
 5. CORE 的 Run 心跳欄位與失敗通知（D2-1、D2-2；心跳 15 秒×3、重排上限 3 次為 ADR-006 §6 已接受的假設）；`Run.awaiting_kind` 與 `resume_payload` 由 A.12 第 19.7 點定案；狀態名沿用 CORE 現行（`RUNNING`、`AWAITING_HUMAN`、`ERROR`）。
 6. 附件類型與大小上限、網址擷取、預算、反問題數上限（假設）待確認。
-7. 與 [GUIDE-api-draft](./GUIDE-api-draft.md) 的關係：階段讀取用 `GuideService.stage`；「AI 面板決策按鈕＋二次確認」（Q-007）的 `confirmation` 已是 CORE 共用檢查（A.12 第 19.6 點）。本檔 `confirm`／`finish` 不屬決策級（不記錄判定、核可或決策），暫不要求；是否列入決策級清單待 PM 確認。
+7. 與 [GUIDE-api-draft](./GUIDE-api-draft.md) 的關係：階段由前端直接呼叫 GUIDE 端點，INTK 不依賴 GUIDE；「AI 面板決策按鈕＋二次確認」（Q-007）的 `confirmation` 已是 CORE 共用檢查（A.12 第 19.6 點）。本檔 `confirm`／`finish` 不屬決策級（不記錄判定、核可或決策），暫不要求；是否列入決策級清單待 PM 確認。

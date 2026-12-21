@@ -198,7 +198,7 @@
 1. `PainSelection`、`task_type=pain_cluster`、`/runs/{id}/retry-onprem` 已由 A.12 第 19.4、19.7、19.8 點定案；`PainPointCluster` 欄位（含 `unclustered_post_refs`）、`Evidence.author_type`、`Evidence.import_batch_id` 已由 A.12 第 20.6 點確認。
 2. 可用真人證據已由 A.12 第 19.1 點定案（`human_observation`＋`survey_response`；`public_post` 不算）。
 3. 分級銜接（SRS §6.2 #3）：靠匯入時人工整批改標銜接；資料負責人＝任一專案成員（PM 已決，A.12 第 19.2 點），改標寫人工紀錄。
-4. `PainSelection` 是否列入決策紀錄清單（CORE-8 FR-CORE-23 目前只列 `Decision`）待 T103／T101；`record_human_action` 佔位已移除；共用物件命名若分歧，以 A.12 為準。
+4. `PainSelection` 不列入決策紀錄清單（A.12 20.8：清單只列 `Decision`，已決）；`record_human_action` 佔位已移除；共用物件命名若分歧，以 A.12 為準。
 5. CORE 沒有 Run 心跳與失敗通知（D2-1、D2-2）；Run 狀態名沿用 CORE 現行（`RUNNING`、`AWAITING_HUMAN`、`ERROR`）。
 6. `confirmation`（P8）已是 CORE 共用檢查（A.12 第 19.6 點）；1→100 既有決策級端點程式期一次改齊（T101 清單）。
 7. 貼文筆數上限、分群逾時、預算、`round_ref` 填法（A.12 §9.2）待確認。
