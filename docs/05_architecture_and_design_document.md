@@ -214,6 +214,7 @@ flowchart TD
             m08["M08 改版設計"]
             m09["M09 結案交付"]
             m00["0→1 入口（精簡版，§3.5）"]
+            m10["M10 AI 管家（ADR-010，提議中）<br/>階段推算、對話、修改建議"]
         end
         subgraph domain["領域層"]
             contract["資料契約<br/>Pydantic 物件與版本規則"]
@@ -251,6 +252,11 @@ flowchart TD
     m07 -->|call| queue
     m08 -->|call| queue
     m09 -->|call| queue
+    rest -->|call| m10
+    m10 -->|讀取狀態、套用建議| m04
+    m10 -->|讀取狀態、套用建議| m09
+    m10 -->|import| contract
+    m10 -->|call，只走地端| llmclient
     wf -->|call| repo
     m06 -->|call| store
 ```
@@ -439,9 +445,49 @@ Clean Architecture 是邏輯分層；C4 Container 是物理 runtime，兩者不�
 | **M08 改版設計** | Issue[]、原型版本、設計限制 | LLM 草擬建議；登錄改版方案與版本（程式碼生成、Design Adapter 為後續） | RedesignProposal（登錄版本與 AI 草擬建議）；PrototypeCandidate[] 為後續 | MVP 為登錄與草擬；生成原型後續 | API 應用編排；AI 草擬走通用 Worker |
 | **M09 結案交付** | 核准方案、複測結果 | LLM、報告與圖表 | PRD、Report、Clips | MVP（Clips 影音片段本輪 demo 延後） | API 應用編排；長任務派給通用 Worker + FFmpeg |
 
+| **M10 AI 管家**（ADR-010，提議中；demo 代號 `guide`） | 專案狀態、使用者輸入、目前頁面 | 規則推算階段與下一步；地端 LLM 撰寫說明與修改建議 | GuideMessage、EditProposal；套用後由擁有模組寫入的新版本 | MVP（使用者 2026-12-21 納入） | API 應用（同步呼叫地端模型，不經 Worker） |
+
+> **M10 的界線：** AI 只產生建議；套用由人按、由擁有模組（M04 的 plan、kick，M09 的 dlvr）寫成新版本。判定、核可、決策不經 M10。階段軌不依賴模型，地端不可用時仍可顯示。詳見 [ADR-010](./04_adr/ADR-010-ai-guide-assistant.md)。
+
 > **與 PRD 的關係（待確認）：** PRD §4.4 將「自動生成可操作原型」排為後續，首版由設計師以既有工具製作原型。M08 在 MVP 的實際範圍因此是「登錄改版方案與版本、AI 草擬建議」，程式碼生成屬後續或選配。此處以 PRD 為準（上表 M08 列已按 MVP 範圍填寫）。
 
 ### 3.4 關鍵使用者旅程（Sequence）
+
+#### 3.4.0 AI 管家：修改建議與套用（US-012，ADR-010 提議中）
+
+```mermaid
+sequenceDiagram
+    actor U as 使用者
+    participant W as Web UI（右側面板）
+    participant G as M10 AI 管家（guide）
+    participant C as core（ObjectService、model_gateway）
+    participant L as 地端模型
+    participant M as 擁有模組（plan／kick／dlvr）
+
+    U->>W: 輸入「把樣本條件改成 6 人」
+    W->>G: POST 訊息（目前頁面、target_ref）
+    G->>C: 以使用者身分讀本專案相關物件最新版
+    G->>C: 呼叫模型（標籤 unknown → 只走地端）
+    C->>L: 推論
+    alt 地端不可用
+        C-->>G: LocalModelUnavailable
+        G-->>W: GuideMessage(error)：「AI 管家暫時無法使用」，不改走外部
+    else 成功
+        L-->>C: 回覆
+        C-->>G: 回覆＋ModelCallRecord
+        G->>G: 剔除不在上下文的引用、不可改欄位、決策類鍵
+        G->>C: 寫 EditProposal(v1, origin=ai_draft) 與 GuideMessage
+        G-->>W: 說明＋逐欄 before／after
+        U->>W: 按「套用」
+        W->>G: 套用（expected_prev_version）
+        G->>M: 套用 edits
+        M->>C: new_version（created_by=使用者，source_proposal_ref）
+        C-->>W: 新版本；建議狀態推算為 applied
+    end
+```
+
+階段軌與「下一步」清單由 M10 的規則從專案狀態推算（`GET …/guide/stage`），不呼叫模型。
+
 
 #### 3.4.1 AI 預檢（US-002，同步請求 + 非同步執行）
 

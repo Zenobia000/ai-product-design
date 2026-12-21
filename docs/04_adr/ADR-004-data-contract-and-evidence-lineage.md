@@ -476,6 +476,42 @@
 7. 一份 KickoffSetup 有多條 `need_hypotheses` 且要逐條分類時，EvidenceStance 需加假設索引或 ID（demo 只有一條，延後）。
 8. ~~任務層冪等鍵~~：PM 2026-12-21 核定選項 A，已改 §3 規則 6、ADR-006、05 §4.2（T13）。剩：雜湊演算法與鍵保存期限。
 9. Evidence `privacy_status` 在 demo 匯入預設 sanitized（待確認）。
+10. A.10：ADR-010 U1～U4 已由使用者 2026-12-21 決定；剩上下文上限、逾時秒數、GuideMessage 保存期限（Q-005）待確認。
+
+### A.10 AI 管家（ADR-010 已接受；欄位清單隨本附錄為草案，T60）
+
+**GuideMessage（對話訊息）**——非版本化，只新增；受專案隔離（與其他專案資料相同）。保存期限隨 Q-005，**待確認**（ADR-010 U1）
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| `message_id`、`project_id`、`thread_id` | 訊息、專案、對話串 | id | 是 | US-012 |
+| `role` | 誰說的：使用者／AI | enum{user, assistant} | 是 | US-012 |
+| `mode` | AI 回覆的類型：下一步引導／修改建議 | enum{guide, revise} | 條件：`role`=assistant 時必填 | ADR-010 §2.3、2.4 |
+| `content` | 訊息文字（使用者輸入，或 AI 給人看的說明） | text | 是 | US-012 |
+| `context_refs` | 組上下文時實際送給模型的物件 | list<ref> | 條件：assistant 必填 | ADR-010 §2.1 |
+| `citations` | 回答引用的物件；**只能是 `context_refs` 的子集**，其他由伺服端剔除 | list<ref> | 條件：assistant 且回答含事實陳述時至少一筆 | ADR-010 §2.1 |
+| `next_actions` | 下一步建議：每項 `{action_id, label, route, reason, citations}`；**`action_id` 必須來自規則推算的清單**（ADR-010 §2.4），`route` 隨之決定，模型不能自創 | list<object> | 條件：`mode`=guide | ADR-010 §2.4 |
+| `refusal`、`redirect_route` | 使用者要 AI 代為判定／核可／決策時拒絕，並指向該動作的頁面 | bool、text | 否（預設 false） | ADR-010 §2.8 |
+| `proposal_ref` | 這則 revise 回覆產生的修改建議 | ref<EditProposal> | 條件：`mode`=revise 且有建議 | ADR-010 §2.3 |
+| `call_id` | 對應的 ModelCallRecord | id | 條件：assistant 必填 | FR-CORE-13 |
+| `error` | 失敗原因（如地端不可用、預算已達）；有值時其他 AI 欄位為空 | text | 否 | ADR-010 §2.6 |
+| `sensitivity` | 使用者輸入一律 unknown；AI 回覆取上下文最高一級 | enum | 是 | ADR-003 |
+| `created_by`、`created_at` | 使用者 ID 或 `module:guide`；時間 | text、ts | 是 | — |
+
+**EditProposal（AI 修改建議）**——版本化物件但只有 v1，寫入後固定（`allow_new_version`=false）；`origin` 固定 ai_draft
+
+| 欄位 | 業務意義 | 型別 | 必填 | 來源 |
+| :--- | :--- | :--- | :--- | :--- |
+| 共同信封 | 見 A.1；`created_by`=`module:guide` | — | 是 | — |
+| `origin` | 固定 ai_draft | enum Origin{human, ai_draft} | 是 | ADR-010 §2.3 |
+| `target_ref` | 要修改的物件與版本；只能是 KickoffSetup、TestPlan、或 `review_status`=unreviewed 的 Deliverable | ref | 是 | ADR-010 §2.3（U2） |
+| `instruction_ref` | 使用者提出要求的那則訊息 | ref<GuideMessage>（以 `message_id`） | 是 | US-012 |
+| `edits` | 每項 `{field, after, reason, citations}`；`field` 只能是目標的使用者可填欄位；`before` 由伺服端依 `target_ref` 帶出，不存 | list<object> | 是（至少一項） | ADR-010 §2.3 |
+| （`status`） | **不儲存，讀取時推算**：目標任一版本的 `source_proposal_ref` 等於此建議→applied；目標最新版已不是 `target_ref`→stale；其餘→pending | enum{pending, applied, stale}（只在 API 回應出現） | — | T38 原則 |
+
+**套用後的新版本**：KickoffSetup、TestPlan、Deliverable 增加系統欄位 `source_proposal_ref`（ref<EditProposal>，選填）——由擁有模組在套用時經系統路徑寫入，使用者與 API 不能填；`created_by` 為按下套用的人（ADR-010 U3）。
+
+**禁止由模型產出的鍵**：`outcome`、`decision`、`verdict`、`approved`、`review_status`，以及所有系統欄位、計算結果；出現即剔除。
 
 ---
 

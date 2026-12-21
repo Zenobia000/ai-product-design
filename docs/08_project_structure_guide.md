@@ -109,7 +109,8 @@ backend/
 │   │   ├── onpr/                    # 03-ONPR 地端機敏分析
 │   │   ├── cmpr/                    # 04-CMPR v1／v2 比較
 │   │   ├── dlvr/                    # 05-DLVR 交付與匯出
-│   │   └── hndf/                    # 05-HNDF 0→1 交接 1→100
+│   │   ├── hndf/                    # 05-HNDF 0→1 交接 1→100
+│   │   └── guide/ ○                 # AI 管家（ADR-010，提議中）：stage.py（階段與下一步，純規則）、context.py（組上下文）、service.py、api.py、prompts/
 │   │       # 每個模組內固定四檔（不需要的可省略）：
 │   │       #   service.py   用例；模組對外唯一可被呼叫的介面
 │   │       #   rules.py     純邏輯（判定、比較、驗證），不做 I/O
@@ -152,6 +153,7 @@ backend/
 | cmpr | reds、tria |
 | dlvr | cmpr、dirc |
 | hndf | dirc、plan、dlvr |
+| guide（ADR-010，提議中） | **唯讀**：所有業務模組的查詢方法（推算階段與組上下文）；**寫入**：只經 plan、kick、dlvr 的套用方法。**任何模組都不得 import guide**（它是最下游的消費者）。import-linter 的 independence 允許清單需同步加入 `guide.* -> <m>.service` 各邊 |
 
 硬性規則：
 

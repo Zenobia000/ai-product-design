@@ -17,6 +17,7 @@
 | [ADR-007](./ADR-007-prototype-sandbox-and-ai-operation.md) | 原型操作沙箱與 Playwright 執行隔離 | 提議中 | Playwright 在容器沙箱執行，僅允許專案核可的網域，任務結束即銷毀。 |
 | [ADR-008](./ADR-008-privacy-pipeline-and-media-processing.md) | 訪談影音與去識別化管線 | 提議中 | 原始影音在受控地端以 Whisper、pyannote、Presidio＋CKIP、FFmpeg 處理，經人工遮蔽審核的衍生物才進共用儲存。Demo 範圍：影音管線本輪延後，首版只匯入文字逐字稿。 |
 | [ADR-009](./ADR-009-demo-tech-stack.md) | Demo 技術棧（期末展示範圍） | **已接受**（使用者 2026-12-21） | React+TS／FastAPI 模組化單體／本機 PostgreSQL；LangGraph、Celery、Supabase、沙箱容器在 demo 延後，換同介面輕量替代，行為規則不簡化。 |
+| [ADR-010](./ADR-010-ai-guide-assistant.md) | AI 管家（對話面板）與階段軌 | **已接受**（使用者 2026-12-21） | AI 只產生建議（EditProposal），人按套用後由擁有模組寫新版本；判定、核可、決策不經 AI；階段與下一步由規則推算、不靠模型；經 core 閘道只走地端，地端不可用不外送。 |
 
 ## 依賴關係
 
