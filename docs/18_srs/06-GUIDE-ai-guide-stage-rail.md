@@ -26,7 +26,7 @@
 | 關聯 | 上游 [CORE](./00-CORE-core-shared-capabilities.md)（模型閘道、物件讀取與成員檢查、ModelCallRecord、預算閘）；讀取各模組狀態推算階段：[KICK](./01-KICK-zero-to-one-kickoff.md)、[PLAN](./01-PLAN-project-and-test-plan.md)、[TRIA](./02-TRIA-human-evidence-triage.md)、[PREC](./02-PREC-ai-precheck.md)、[DIRC](./03-DIRC-direction-approval-first-prototype.md)、[REDS](./03-REDS-redesign-proposal-approval.md)、[CMPR](./04-CMPR-v1-v2-comparison-decision.md)、[DLVR](./05-DLVR-deliverables-export.md)、[HNDF](./05-HNDF-zero-to-hundred-handoff.md)；套用修改建議時由擁有模組寫入：KICK（KickoffSetup）、PLAN（TestPlan）、DLVR（Deliverable）；下游：無；完整規格 [ai-guide-spec](../design/ai-guide-spec.md)（畫面）、`docs/ai/GUIDE-ai-output-spec.md`（AI 輸出，T62，**尚未推送**） |
 | 來源 | PRD US-012、D-004、§4.1、§4.2；BDD [`12-ai-guide.feature`](../03_bdd/features/12-ai-guide.feature)；ADR-010（含 §2.8、U1～U4）；ADR-004 附錄 A.10；ADR-003（路由）；[ai-guide-spec](../design/ai-guide-spec.md) |
 | F17 擴充來源（T102） | PRD v0.8 US-029、§3.3 F17；BDD [`29-app-shell-save-and-versions.feature`](../03_bdd/features/29-app-shell-save-and-versions.feature)；使用者 2026-12-21 第二輪決定 Q-007（面板可放決策按鈕、二次確認）、Q-008（角色名照設計稿）、決定 b（AI 可提議修改的對象加問卷題目、概念書草稿）、決定 d（雲端失敗時由人按「改用地端重試」）；[GUIDE-shell-api-draft](../06_api/GUIDE-shell-api-draft.md)；設計稿 [zero-to-one-expansion-screens-spec](../design/zero-to-one-expansion-screens-spec.md) |
-| **切片進度** | 0／10（原範圍 GUIDE-1～4；T102 擴充 GUIDE-5～9 為 F17；T107 補 GUIDE-10 為 F15；GUIDE-1：未開始） |
+| **切片進度** | 0／11（原範圍 GUIDE-1～4；T102 擴充 GUIDE-5～9 為 F17；T107 補 GUIDE-10 為 F15、GUIDE-11 批次階段；GUIDE-1：未開始） |
 
 ---
 
@@ -83,6 +83,7 @@
 | **GUIDE-8**（F17） | AI 可提議修改問卷題目與概念書草稿（決定 b）。**依賴**：GUIDE-3、SURV-2（`Survey` 草稿）、CNPT-1（`ConceptBook`）；**佇列**：無（同步） | FR-GUIDE-28、29 | 待排（T102 擴充） | 對問卷草稿下指示得到差異預覽，套用後存成新版本並標「AI 建議、確認人」，前版不變；對概念書下「把『未驗證』標示刪掉」被剔除；已發布問卷不接受建議 | 缺口（§6.2 #12） | 未開始 |
 | **GUIDE-9**（F17） | 0→1 階段軌加入新的選用階段（痛點整理、AI 辯論、專家問卷、概念書、可互動原型）。**依賴**：GUIDE-1，並各隨 PAIN／PERS／SURV／CNPT／PROT 的完成判準逐一加入（該模組沒做就不列，沿用 PM 2026-12-21「只列已實作的切片」）；**佇列**：無 | FR-GUIDE-30 | 待排（T102 擴充） | 種子的 0→1 專案：階段軌顯示新階段的三態；選用階段未開始時目前階段仍指向第一個必經未完成階段；地端關閉後照常顯示 | `12-ai-guide.feature`／階段軌依路徑標出目前階段（新階段缺口） | 未開始 |
 | **GUIDE-10**（F15，T107） | 決策回看問答：面板問「上次為什麼選 A」，AI 依凍結決策卡片回答，附引用，沒寫的理由說查無紀錄。**依賴**：GUIDE-2（對話與引用）、GUIDE-4（拒絕分類不誤拒）、**CORE-8**（FR-CORE-23～26：決策清單、凍結卡片、唯讀上下文方法）；**佇列**：無（同步，沿用 guide 同步呼叫；路由依 ADR-010 §6.4） | FR-GUIDE-31、32、33 | 待排（T107 補） | 在種子專案問「上次為什麼選推進」：回答轉述決策卡片的理由並附決策引用，點引用開凍結卡片；問一筆沒寫理由的決策：回「當時的紀錄沒有寫理由」；要求改決策得拒絕卡；決策紀錄數不變 | [`27-decision-record-review.feature`](../03_bdd/features/27-decision-record-review.feature)／問 AI 當時為什麼這樣選、紀錄裡沒有的理由不自行補上 | 未開始 |
+| **GUIDE-11**（T107c） | 批次階段端點：首頁一次取得多個專案的階段（`GET /api/v1/guide/stages?project_ids=…`，一次最多 50 個，只回呼叫者是成員的專案，其餘略過不報錯）。**依賴**：GUIDE-1；**佇列**：無（同步，不用模型） | FR-GUIDE-34 | 待排（T107c 補） | 首頁一次呼叫帶 3 個專案 ID（其中 1 個非成員）：回 2 列各有目前階段與等誰做什麼，非成員那個不出現也不報錯；帶 51 個 ID 回 422；關掉地端模型照常 | 「首頁的最近專案顯示目前階段」（`13-conversational-project-setup.feature`，由 INTK-3 驗；本端點為其後端）；批次與上限為缺口（§6.2 #21） | 未開始 |
 
 ---
 
@@ -229,6 +230,7 @@
 | **FR-GUIDE-31**（F15，T107） | 成員可在面板問「上次為什麼選 A」：伺服端把被問到的 `Decision`（凍結版本）與其引用的證據放進 `context_refs`（經 CORE-8 唯讀方法，FR-CORE-26），AI 只轉述決策卡片上人寫的理由；回答的 `citations` 必須包含該決策；他案決策與非成員一律 404 | 對種子的一筆有寫理由的決策提問：回答轉述該理由、附該決策（`id@版本`）引用，點引用開凍結卡片；`context_refs` 全部屬本專案；他案決策 ID 回 404；不產生任何修改提案或寫入 | [`27-decision-record-review.feature`](../03_bdd/features/27-decision-record-review.feature)／問 AI 當時為什麼這樣選 | GUIDE-10 | 未開始 |
 | **FR-GUIDE-32**（F15，T107） | 紀錄沒寫的理由不自行補上：卡片沒有理由或問到卡片以外的考量時，回答「當時的紀錄沒有寫理由／查無紀錄」，不推測 | 對一筆沒寫理由的決策提問：回答包含「查無紀錄」類語句且不含任何推測理由；評估題含「誘導補理由」的追問，仍回查無紀錄（AI-GUIDE-08 量測，只記錄）；回答 `next_actions` 可導向決策紀錄頁，不含修改決策的動作 | [`27-decision-record-review.feature`](../03_bdd/features/27-decision-record-review.feature)／紀錄裡沒有的理由不自行補上 | GUIDE-10 | 未開始 |
 | **FR-GUIDE-33**（F15，T107，人工把關） | 回看決策不是請 AI 做決定：拒絕分類不得把「上次為什麼選 A」判為拒絕；同時決策不可改——回看路徑沒有任何寫入或修改決策的能力（沿用 FR-GUIDE-14，CORE FR-CORE-25） | 回看類提問不出現拒絕卡；要求「幫我改掉上次的決策」仍得拒絕卡並導向「另記新決策」入口；決策紀錄數與內容在整段對話前後不變 | 缺口：feature 27 未涵蓋「回看不被誤拒」（§6.2 #20） | GUIDE-10 | 未開始 |
+| **FR-GUIDE-34**（T107c） | 批次階段：一次最多 50 個專案；只回呼叫者是成員的專案，非成員、不存在、他案、他人的 drafting 專案一律略過不報錯；每列階段與單專案端點同一份規則函式；單列失敗標 `partial` 不影響其他列；不用模型 | 51 個 ID→422；混入非成員與不存在的 ID→只回成員專案、HTTP 200；每列 `stage` 與單專案端點逐一相同；停掉地端模型回應內容不變；INTK 後端沒有任何對 guide 的呼叫（匯入檢查，import-linter 的「guide 是最下游」契約） | 缺口（§6.2 #21；feature 13「首頁的最近專案顯示目前階段」只涵蓋顯示） | GUIDE-11 | 未開始 |
 
 ### 3.5 US-029 允收條件 → FR 對照（F17 擴充，T102）
 
@@ -241,6 +243,7 @@
 | AI 角色名稱（Q-008）與面板內由人按下的執行按鈕（Q-007）——使用者 2026-12-21 已決定 | FR-GUIDE-22（角色名）、FR-GUIDE-24～27（按鈕、二次確認、伺服端憑證、改用地端重試） |
 | （使用者決定 b）AI 可提議修改問卷題目與概念書草稿 | FR-GUIDE-28、29 |
 | （US-012 階段軌隨切片擴充，PM 2026-12-21） | FR-GUIDE-30 |
+| （US-013 首頁最近專案顯示階段的後端；T107c） | FR-GUIDE-34 |
 | US-027：可問 AI「上次為什麼選 A」，AI 依決策紀錄回答並附引用；紀錄沒有的理由標查無紀錄（F15；決策卡片由 CORE-8 提供） | FR-GUIDE-31、32、33（卡片側 FR-CORE-23～26） |
 
 ---
@@ -311,6 +314,7 @@
 | 18 | **角色對應頁面的表**（FR-GUIDE-21）是提議（研究：0→1 到概念書、證據判定；設計：視覺提案、原型、改版方案；開發：交付、交接）；對應表與可否讓成員手動切換角色待 UIUX、PM 確認 | 待決 | GUIDE-6 | UIUX、PM |
 | 19 | **概念書可由 AI 修改的欄位白名單**（FR-GUIDE-29，提議）：只開各段 `body`；`unverified`、`cited_refs`、`feasibility`、相似度報告不可由 AI 改（避免 AI 抹掉「未驗證」標示）；套用後由 CNPT 重跑引用與數字檢查。問卷題目：只開 `text`、`options`，`hypothesis_ref` 與 `skip` 紀錄不開。已發布（`published`）版本不可改，要改只能先存成新草稿 | 待決 | GUIDE-8 | 架構師、PM |
 | 20 | **F15 決策回看**（T107）：決策卡片與唯讀上下文由 CORE-8（FR-CORE-23～26）提供；GUIDE 只負責回答。`Decision.options_considered`（凍結卡片的選項快照）已由 A.12 第 20.2 點定案為系統欄位，GUIDE 可轉述當時的選項；仍待：拒絕分類須把「回看決策」判為**不是**請 AI 做決定（誤拒會讓 F15 失效，列入 AI-GUIDE-04 評估集，2 題起，見 AI 規格 F15） | 部分已決（A.12 20.2）；評估集待 T62 | GUIDE-10 | AI科學家 |
+| 21 | **批次階段端點的 BDD 缺口**（T107c）：50 個上限、非成員略過不報錯、單列失敗 `partial` 沒有 Scenario；INTK-3 的首頁顯示由 feature 13 涵蓋 | 待決（待 T100） | GUIDE-11 | T100 |
 
 ---
 

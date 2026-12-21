@@ -17,7 +17,7 @@
 >
 > **T102b 對齊（T99c 定案）**：二次確認＝CORE 共用檢查（19.6）；`retry-onprem` 統一為 CORE 通用端點（19.7）；面板輸入分級預設 sensitive（19.2）；概念書／問卷名稱照 A.12 第 12、13 點。
 >
-> **切片**：GUIDE-5 儲存狀態與版本紀錄 → GUIDE-6 三種角色 → GUIDE-7 決策按鈕與二次確認 → GUIDE-8 新增可修改對象 → GUIDE-9 階段軌新階段 → GUIDE-10 決策回看問答（F15，T107 補）。
+> **切片**：GUIDE-5 儲存狀態與版本紀錄 → GUIDE-6 三種角色 → GUIDE-7 決策按鈕與二次確認 → GUIDE-8 新增可修改對象 → GUIDE-9 階段軌新階段 → GUIDE-10 決策回看問答（F15，T107 補）→ GUIDE-11 批次階段端點（首頁，T107c）。
 
 ---
 
@@ -75,6 +75,18 @@ CORE `list_versions` 的通用 HTTP 入口（§1 S6）。`{kind}` 為版本化�
 | `next_actions[].decision` | 僅 `kind=decision_action`：`{endpoint: {method, path}, requires_confirmation: true, confirmation_summary_path}`；`path` 指向**擁有模組**的端點（例：`POST /projects/{pid}/pain-selections`），不是 guide 端點 |
 
 規則：`decision_action` 項目只在「該動作現在可做」時出現（例：有痛點群且尚無 `PainSelection`；問卷已確認但未發布）；出現條件由規則函式讀擁有模組狀態，不經模型。
+
+### 2.3b `GET /api/v1/guide/stages?project_ids=…` — 批次階段（首頁用，GUIDE-11，FR-GUIDE-34；T107c）
+
+首頁「最近專案」一次取得多個專案的階段（架構師 T101b，05 §9.1 邊界規則 1：INTK 不讀 GUIDE，前端直接呼叫本端點）。**不用模型**。
+
+| 項目 | 規則 |
+| --- | --- |
+| 請求 | `project_ids` 逗號分隔，**一次最多 50 個**；超過 → 422 `validation_failed`（`param=project_ids`）；空 → 422 |
+| 範圍 | 只回**呼叫者是成員**的專案；非成員、不存在、他案的 ID **一律略過、不報錯**（與「不存在」不可區分，不洩漏存在性）；`drafting` 專案只有建立者看得到，其他人略過 |
+| 回 200 | `items[]`＝`{project_id, path, stage: {key, label, waiting_on}, partial?}`，順序同請求中保留下來的 ID；單一專案階段計算失敗該列 `stage=null` 並標 `partial=true`，其他列照常 |
+| 與單專案端點 | 每列 `stage` 與 `GET /projects/{pid}/guide/stage` 的 `current`／`waiting_on` 同一份規則函式算出（不另寫一份） |
+| 成本 | 一次呼叫、規則推算，不呼叫模型；P95 指標沿用階段軌（NFR-03，非模型回覆） |
 
 ### 2.4 `GET /projects/{pid}/guide/actions/{action_id}/confirmation` — 二次確認內容（GUIDE-7，FR-GUIDE-25）
 
@@ -210,3 +222,4 @@ GUIDE 不新增端點，沿用各模組共用的通用端點（PAIN、SURV、CNP
 | FR-GUIDE-28、29 | §3.4 |
 | FR-GUIDE-30 | §2.3（`stages[].optional`） |
 | FR-GUIDE-31、32、33 | §2.6 |
+| FR-GUIDE-34 | §2.3b |

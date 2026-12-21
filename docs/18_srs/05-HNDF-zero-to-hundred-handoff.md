@@ -240,6 +240,7 @@ PM 手上有一個已核可的 0→1 方向，卻要在 1→100 重新輸入客�
 | 11 | 具名需求負責人、業務驗收人與首版發布時程未定，W10–W11、Sprint 5、M2 皆為規劃假設（Q-006） → 決定：具名負責人以組員分工取代，名字與發布日期之後補 | 已決（demo 預設，2026-12-19，archive A3） | 全部切片 | PM／排程確認前 |
 | 12 | HNDF-5（延後項）無 BDD 情境；重啟時須另立 FR 與 Scenario | 待決（延後） | HNDF-5 | PM／後續版本規劃時 |
 | 13 | 本模組依賴 DIRC、PLAN、DLVR（Sprint 3、1、5）；DLVR 與本模組同為 Sprint 5，排序上本模組的上線成效登錄須待 DLVR 的決策與交付紀錄可連結（規劃假設） | 待決 | HNDF-3 | PM、技術負責人／Sprint 5 開始前 |
+| 14 | **交接的推進前置可在送測時一起產生**（使用者 2026-12-21，T107c）：HNDF 交接仍要求本專案最新一筆方向決策為「推進」（`direction_not_approved`）；0→1 專案若尚未推進，PROT 頁的「送去測試」呼叫 HNDF 的合併寫入端點 `send-to-test`：帶 `direction{evidence_ids, reason}` 時在**同一交易**先寫 `Decision(direction, proceed)` 再交接，任一步失敗整筆回滾（見 [HNDF API §3.10](../06_api/HNDF-api-draft.md)，架構師 T101c）。HNDF 既有的檢查與 `direction_not_approved` 不變，只讀「現在有沒有」；沒推進也沒帶 `direction` 時回 409，前端據此跳確認框 | 已決 | HNDF-1 | — |
 
 ---
 

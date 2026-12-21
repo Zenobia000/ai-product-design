@@ -122,15 +122,14 @@
 
 PLAN 影響（提議）：建立測試計畫時，`origin=ai_draft` 的版本須有 `confirmed_at`，否則 422 `prototype_not_confirmed`（A.12 20.6 已定；PLAN 端實作待 PLAN 切片）。
 
-### 3.8 送去測試（人工把關）
+### 3.8 送去測試（人工把關；端點歸 HNDF）
 
-`POST /api/v1/projects/{pid}/prototype-versions/{id}/send-to-test`，標頭 `Idempotency-Key`
+PROT 頁的「送去測試」呼叫 **HNDF 的合併寫入端點**：`POST /api/v1/projects/{pid}/send-to-test`（定義見 [HNDF-api-draft §3.10](./HNDF-api-draft.md)；依據使用者 2026-12-22 決定與架構師 T101c，[05 §9.7](../05_architecture_and_design_document.md)）。PROT 不另設送測端點，也不自己呼叫 DIRC 與 HNDF。
 
-請求 `SendToTestRequest`：`name`（新 1→100 專案名稱）、`confirmation`（P7）。
-
-規則：只能送**已登錄**的版本（否則 422 `prototype_not_confirmed`）；伺服端取最新一筆 `proceed` 決策為 `decision_ref`，以**呼叫者身分**呼叫 HNDF 開新輪次（[HNDF §3.2](./HNDF-api-draft.md)；`module:*` 不得）；本模組不自建專案。`prototype_version_ref` 隨請求傳給 HNDF 當帶入項（HNDF 目前只帶入「原型連結」，能否指定特定版本待 HNDF，§6 #6）。回應：`201`，HNDF 的 `HandoffOut`＋`prototype_version_ref`；冪等沿用 HNDF（作用域＝呼叫者＋鍵）。
-
-錯誤：沿用 HNDF（`direction_not_approved`、`stale_version`、`version_conflict`…）；422 `prototype_not_confirmed`；422 `confirmation_required`。
+* 請求：`Idempotency-Key`、`name`、`prototype_version_ref`（本模組已登錄的版本）、`confirmation`（P7，一個確認框涵蓋推進與送測）；**尚未推進時另帶 `direction{kickoff_ref, reason, evidence_ids}`**。
+* **已推進**（最新方向決策是 `proceed`）：直接交接，`direction` 忽略。**尚未推進**：沒帶 `direction` → 409 `direction_not_approved`，畫面據此跳「方向決策確認框」（列可用真人證據、理由輸入、未驗證事項）；帶了就在**同一交易**先寫 `Decision(direction, proceed)`（記錄者是按的人）再交接，任一步失敗整筆回滾。
+* 本模組在這支端點上的責任：①只能送**已登錄**的版本（`origin=ai_draft` 須 `confirmed_at` 非空，否則 422 `prototype_not_confirmed`；A.12 20.6）；②送測後把版本標示「已送測於專案 {新專案}」（讀取時由血緣推算，不存）；③`prototype_version_ref` 作為帶入項（HNDF 能否指定特定版本待 HNDF，§6 #6）。
+* 冪等、重送、兩人同時按：全部依 HNDF §3.10（同鍵回傳第一次結果；換鍵走直接送測不重複推進；同時按第二筆 409 `stale_version`）。
 
 ### 3.9 原型靜態服務（獨立來源，非平台 API）
 
@@ -189,3 +188,4 @@ PLAN 影響（提議）：建立測試計畫時，`origin=ai_draft` 的版本須
 | 9 | 心跳、通知、逾時秒數、預算（opus）、自動重產上限、畫面數與檔案大小上限 | 待確認 |
 | 10 | 受測連結到期天數（假設 7 天）、外部人身分與資料保存（Q-010 同型） | 待確認 |
 | 11 | 決策紀錄物件（US-027，T103 定義）：選定、確認、送去測試是否另寫一筆決策紀錄；本檔只寫 `Run`／版本欄位 | 待決（與 T103 對名） |
+| 12 | T107c（使用者 2026-12-22）：送測時尚未推進→同時記錄推進；**端點形狀照架構師 T101c（05 §9.7）：一支 send-to-test、後端由 HNDF 在同一交易內先寫推進決策再交接**（取代我先前提的「PROT 依序呼叫 DIRC 再 HNDF」）。`direction_not_approved` 現在是前端跳確認框的訊號（409）；`direction_decision_required` 不再使用 | 已決 | — |

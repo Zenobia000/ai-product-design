@@ -130,7 +130,7 @@
 `GET /api/v1/intake/recent-projects?limit=…`
 
 * **對應**：FR-INTK-08；feature 13「首頁的最近專案顯示目前階段」。
-* **成功**：`200`，`items[]`＝`{project_id, name, path, status, updated_at}`；**不含 `stage`**：階段由前端對每個專案呼叫 `GET /projects/{pid}/guide/stage`（GUIDE 擴充，見 [GUIDE-shell-api-draft](./GUIDE-shell-api-draft.md) §2.3）取得，INTK 後端不讀 GUIDE（05 §9.1 邊界規則 1；T107b）。逐專案呼叫的次數成本、是否提供批次階段端點，待 GUIDE／T101。只回發問者是成員、且 `status` 不是 `drafting` 的專案；沒有專案回 `items=[]`。
+* **成功**：`200`，`items[]`＝`{project_id, name, path, status, updated_at}`；**不含 `stage`**：階段由前端以**一次批次呼叫** `GET /api/v1/guide/stages?project_ids=…`（一次最多 50 個，只回呼叫者是成員的專案；GUIDE-11，見 [GUIDE-shell-api-draft](./GUIDE-shell-api-draft.md) §2.3b）取得，INTK 後端不讀 GUIDE（05 §9.1 邊界規則 1；T107b、T107c）。只回發問者是成員、且 `status` 不是 `drafting` 的專案；沒有專案回 `items=[]`。
 * 與 KICK §3.5「列出專案」的關係：已決（A.12 20.6）——`GET /api/v1/projects` 預設排除 `drafting`；`?include=drafting` 只回本人建立的草稿；首頁最近專案用預設清單（SRS §6.2 #11）。
 
 ### 3.7 反問補齊（`clarify_graph`）

@@ -166,7 +166,7 @@
   2. 欄位齊全；`name` 非空白 → 否則 422。
   3. 來源專案是 0→1 → 否則 409 `invalid_state`。
   4. `decision_ref` 是本專案的 direction 決策 → 否則 422 `reference_not_found`。
-  5. **已核可**：該決策的 `outcome` 是 `proceed`，**且是本專案最新一筆 direction 決策** → 否則 409 `direction_not_approved`（新增錯誤碼，放 `modules/hndf/errors.py`，`state_error` 類，比照 REDS 的 `issue_not_supported`，D7）。
+  5. **已核可**（T107c：這筆 `proceed` 決策也可以由 §3.10「送去測試」在同一交易內先寫入再交接；本端點只檢查「現在有沒有」）：該決策的 `outcome` 是 `proceed`，**且是本專案最新一筆 direction 決策** → 否則 409 `direction_not_approved`（新增錯誤碼，放 `modules/hndf/errors.py`，`state_error` 類，比照 REDS 的 `issue_not_supported`，D7）。
   6. **舊版阻擋**：決策的 `target_ref`（研究設定）不是目前最新版 → 409 `stale_version`（NFR-02）。
   7. 組出六類帶入項與 `gaps`（§2.1）。
   8. 建立專案 → 建立 HandoffRecord v1 → 加入成員。任何一步失敗：回錯誤，且**同一個 `Idempotency-Key` 重送會補完缺的部分**，不會產生第二個專案（D8）。
@@ -309,6 +309,35 @@
 
 ---
 
+### 3.10 送去測試（合併寫入，T107c／T101c）
+
+`POST /api/v1/projects/{pid}/send-to-test`（PROT 頁「送去測試」呼叫，**後端由 HNDF 執行**；PROT 不自己呼叫 DIRC 與 HNDF，見 [PROT §3.8](./PROT-api-draft.md)）
+
+* **依據**：使用者 2026-12-22 決定「第 9 頁按送去測試時，尚無推進則跳方向決策確認框，確認後同時記錄推進並交接送測；已推進則直接送測」；端點形狀照架構師 T101c（05 §9.7「送去測試的合併寫入」）。
+* **對應**：FR-HNDF-01、02、03（交接）、FR-PROT-14、19；DIRC FR-DIRC-02、03（推進規則）。
+* **權限**：專案成員且是人；`module:*` 不得（A7）。
+* **請求標頭**：`Idempotency-Key`（必帶）。
+* **請求 body**：
+
+```json
+{
+  "name": "社區共餐預約・1→100",
+  "prototype_version_ref": {"id": "…", "version": 3},
+  "confirmation": {"acknowledged": true, "shown_evidence_refs": [{"id": "…", "version": 1}], "unverified_count": 2},
+  "direction": {"kickoff_ref": {"id": "…", "version": 1}, "reason": "六位受訪者中四位主動提到想要預約功能", "evidence_ids": [{"id": "…", "version": 1}]}
+}
+```
+
+`name`、`prototype_version_ref`、`confirmation` 必填；`direction` 只在尚未推進時需要（欄位語意與 [DIRC §3.3](./DIRC-api-draft.md) 相同，`outcome` 固定 `proceed`，不由請求帶）。
+* **判斷與順序**：
+  1. 成員且是人；`prototype_version_ref` 是本專案已登錄的版本（`origin=ai_draft` 須 `confirmed_at` 非空，否則 422 `prototype_not_confirmed`；人工原型不受限）；`confirmation` 走 **CORE 共用檢查**（一個確認框涵蓋推進與送測兩件事：`shown_evidence_refs`＝方向決策的證據，已推進時為原決策的證據；`unverified_count` 照常重算；不符 409 `confirmation_mismatch`）。
+  2. 取本專案**最新一筆** `Decision(direction)`：是 `proceed` → 忽略 `direction`，**直接交接**；不是或沒有 → 必須帶 `direction`，**沒帶回 409 `direction_not_approved`**（前端據此跳方向決策確認框）；帶了就照 DIRC 規則檢查（`proceed` 至少 1 筆可用真人證據——`human_observation`＋`survey_response`——加理由必填；舊版阻擋），**不符回 422**（DIRC 的錯誤碼）。
+  3. **同一個資料庫交易內**：先寫 `Decision(decision_type=direction, outcome=proceed)`（`created_by`＝按的人、`options_considered` 照常由 DIRC 帶入），再做 HNDF 交接（建立 1→100 專案與 `HandoffRecord`，`source_decision_ref` 指向剛寫的決策，`prototype_version_ref` 當帶入項）。**任一步失敗整筆回滾**，不會出現「推進了沒交接」或「交接了沒推進」。模型呼叫不在交易內（兩步都是資料寫入）。
+* **重送**：同一把 `Idempotency-Key`（建立層）→ 回傳第一次的結果（決策與新專案），不再寫；換鍵（例如重新整理再按）→ 此時最新決策已是 `proceed`，走直接送測，不寫第二筆推進，是否再開一個 1→100 專案依 A.11 P1 處理（預覽列出已由此決策開過的專案）；兩人同時按 → 寫入層預期前版檢查讓第二筆回 409 `stale_version`，重送後走換鍵那條。
+* **成功回應**：`201`，`HandoffOut`＋`prototype_version_ref`＋`direction_decision_ref`（本次寫入或既有的 `proceed` 決策）＋`direction_decision_applied`（本次是否同時記錄了推進）。
+* **錯誤**：409 `direction_not_approved`（沒推進也沒帶 `direction`）；422（`direction` 不合 DIRC 規則，沿用 DIRC 錯誤碼）；422 `prototype_not_confirmed`；422／409 `confirmation_required`／`confirmation_mismatch`；409 `stale_version`；403；404。
+* 與 §3.2 `POST /projects/{project_id}/handoffs` 的關係：§3.2 是「已有推進決策、從交接預覽頁開新輪次」；本端點是「從原型頁送測，必要時同時推進」。兩者建立的 `HandoffRecord` 相同，交接規則（六類帶入項、A4 核可檢查）共用。
+
 ## 4. 與 SRS 的對照（驗收追溯）
 
 | 端點 | FR | BDD Scenario（feature 11） | 切片 |
@@ -361,3 +390,4 @@ HNDF-1 DoD 對應：PM 對已核可方向預覽（§3.1）→ 開啟新輪次（
 | D16 | 已決（引用） | 與 F16 分享連結的關係：成效紀錄不經分享連結寫入；分享連結（`AccessLink` `purpose=deliverable_view`）是唯讀，只引用不展開，歸 F16 前半（DLVR／T103）。看連結的人不能新增或修改 `OutcomeRecord` | DLVR、T103 |
 | D17 | 待對齊 | 與決策紀錄回看（CORE-8，FR-CORE-23～26）：凍結決策卡片可顯示「已連到的成效紀錄」，由 §3.8 的反查提供，唯讀；決策不可改（FR-CORE-25）所以連結存在 `OutcomeRecord.decision_ref`，不寫回決策。「問 AI 當時為什麼選 A」只答決策本身，不含成效（GUIDE 另處理） | T103、GUIDE |
 | D18 | 已決（T107b） | CORE `create_round` 要加 `previous_round_ref`／`trigger_ref`（A.12 20.8，程式期）；專案沒有任何前一輪時**不回 409，直接建第 1 輪**（既有產品開案 HNDF-2 的首輪上線成效可記，`previous_round_ref` 為空） | CORE 程式期 |
+| D19 | 待決（T107c） | §3.10 的 `source_decision_ref` 欄位名與 A.11 `HandoffRecord` 現行欄位 `decision_ref` 的對照；同一決策是否可開多個專案（A.11 P1）影響「換鍵重送」是否再建專案。與 T101c 的 05 §9.7 對齊，以他為準 | 架構師 T101 |
