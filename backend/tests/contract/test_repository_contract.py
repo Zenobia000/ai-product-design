@@ -20,6 +20,7 @@ from insightdock.core.contracts import (
     ProjectMember,
     PrototypeVersion,
     Ref,
+    RetractionRecord,
     Round,
     Route,
     Run,
@@ -254,6 +255,42 @@ def test_add_export_once_is_scoped_hashed_and_lists_in_time_order(repo):
         ("alice", "success"), ("carol", "denied"),
     ]
     assert repo.list_exports("p2") == []
+
+
+# ---- 撤回紀錄 ----
+def _retraction(actor="alice", at=0, affected=()):
+    return RetractionRecord(
+        project_id="p1", evidence_ref=Ref(id="ev1", version=1), affected_refs=list(affected),
+        actor_id=actor, at=T0 + timedelta(seconds=at),
+    )
+
+
+def test_retraction_is_one_per_evidence_and_listed_in_time_order(repo):
+    a, r1 = repo.add_retraction_once("p1", "ev1", lambda: _retraction("alice", 1, [Ref(id="i", version=2)]))
+    b, r2 = repo.add_retraction_once("p1", "ev1", lambda: _retraction("bob", 9))
+    repo.add_retraction_once("p1", "ev2", lambda: _retraction("carol", 2))
+    assert (r1, r2) == (False, True) and b == a and b.actor_id == "alice"
+    assert [r.actor_id for r in repo.list_retractions("p1")] == ["alice", "carol"]
+    assert repo.list_retractions("p2") == []
+    assert repo.add_retraction_once("p2", "ev1", lambda: _retraction("dave"))[1] is False  # 他案同 id 不衝突
+
+
+def test_concurrent_retractions_of_the_same_evidence_store_one(repo):
+    out, errors = concurrently(8, lambda: repo.add_retraction_once("p1", "ev1", lambda: _retraction()))
+    assert not errors and sum(1 for _, reused in out if not reused) == 1
+    assert len(repo.list_retractions("p1")) == 1
+
+
+def test_a_round_keeps_its_number_across_state_versions(repo):
+    """輪次的狀態版本（同號 v2）不是重號；不同輪次同號才是。"""
+    repo.append_version(rnd("r1", 1))
+    v2 = Round(
+        id="r1", version=2, prev_version=1, project_id="p1", created_by="module:core", created_at=T0,
+        round_no=1, review_flag="pending_review",
+    )
+    repo.append_version(v2)
+    with pytest.raises(ValidationFailed):
+        repo.append_version(rnd("r2", 1))
 
 
 # ---- 模型呼叫紀錄 ----

@@ -94,3 +94,16 @@ class ModelCallRecord(BaseModel):
     latency_ms: int = Field(ge=0)
     cost: float = Field(ge=0)
     outcome: CallOutcome
+
+
+class RetractionRecord(BaseModel):
+    """撤回操作紀錄（A.7）：非版本化，只新增。保存期限與撤回政策 demo 不做（B5），行為本身要做。"""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    project_id: str
+    evidence_ref: Ref  # 被撤回的證據版本（使用者撤回時看到的那一版）
+    affected_refs: list[Ref] = Field(default_factory=list)  # 因此被標「待複核」的結論（新版本）
+    actor_id: str
+    at: datetime
+    reason: str | None = None

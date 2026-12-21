@@ -9,8 +9,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime
 
-from .contracts import ExportFormat, ExportOutcome, ExportRecord, Project, Ref
-from .errors import NotFound, ReferenceNotFound, ValidationFailed
+from .contracts import ExportFormat, ExportOutcome, ExportRecord, Project, Ref, ReviewFlag
+from .errors import ExportBlocked, NotFound, ReferenceNotFound, ValidationFailed
 from .idempotency import payload_hash
 from .ports import Repository
 
@@ -34,6 +34,8 @@ class ExportService:
         - 非成員永遠不會碰到別人的紀錄：寫一筆自己的 denied 紀錄後丟 NotFound（回應同「不存在」）。
         - 同一位成員同鍵同內容 → 回原紀錄；同鍵不同內容 → VersionConflict。
         - 成員對不存在的對象匯出 → 寫 denied（reason=reference_not_found）後丟 ReferenceNotFound。
+        - 匯出內容牽涉已撤回的證據或待複核的結論 → 寫 denied（reason=export_blocked_pending_review）
+          後丟 ExportBlocked（param 列出受影響的引用）。同鍵同內容重送回傳原紀錄，不重新檢查。
         """
         if not idempotency_key:
             raise ValidationFailed("缺少 Idempotency-Key", param=["Idempotency-Key"])
@@ -48,7 +50,11 @@ class ExportService:
         elif not target_exists:
             outcome, reason = ExportOutcome.denied, "reference_not_found"
         else:
-            outcome, reason = ExportOutcome.success, None
+            blocked = self._blocked_by(project_id, target_ref)
+            if blocked:
+                outcome, reason = ExportOutcome.denied, "export_blocked_pending_review"
+            else:
+                outcome, reason = ExportOutcome.success, None
         scope = f"{project_id}|{user_id}|{idempotency_key}"
         content = payload_hash({"target": target_ref.key(), "format": fmt.value})
         record, reused = self._repo.add_export_once(
@@ -59,10 +65,39 @@ class ExportService:
             ),
         )
         if record.outcome == ExportOutcome.denied:
+            if record.reason == "export_blocked_pending_review":
+                blocked = self._blocked_by(project_id, target_ref)
+                raise ExportBlocked(
+                    "匯出內容涉及已撤回的證據或待複核的結論，需複核後才能匯出：" + "、".join(blocked),
+                    param=blocked,
+                )
             if record.reason == "reference_not_found":
                 raise ReferenceNotFound(f"匯出對象不存在：{target_ref.key()}", param=["target_ref"])
             raise NotFound("找不到專案")
         return record, reused
+
+    def _blocked_by(self, project_id: str, target_ref: Ref, max_depth: int = 6) -> list[str]:
+        """匯出對象（含它沿引用鏈走到的物件，取各物件最新版）中，已撤回的證據或待複核的結論。
+
+        只看這份匯出自己的引用鏈：沒牽涉到的匯出不會被誤擋（FR-CORE-15 (d)）。
+        """
+        found: list[str] = []
+        seen: set[str] = set()
+        frontier = [target_ref.id]
+        for _ in range(max_depth):
+            nxt: list[str] = []
+            for obj_id in frontier:
+                if obj_id in seen:
+                    continue
+                seen.add(obj_id)
+                obj = self._repo.get(project_id, obj_id)
+                if obj is None:
+                    continue
+                if getattr(obj, "retracted", False) or obj.review_flag == ReviewFlag.pending_review:
+                    found.append(obj.ref.key())
+                nxt.extend(r.id for r in obj.refs())
+            frontier = nxt
+        return sorted(found)
 
     def list_exports(self, user_id: str, project_id: str) -> list[ExportRecord]:
         if self._repo.get_member(project_id, user_id) is None:

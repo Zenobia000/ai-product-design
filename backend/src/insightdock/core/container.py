@@ -13,6 +13,7 @@ from .model_gateway import BudgetPolicy, ModelGateway, RoutingTable
 from .ports import JobQueue, ModelClient, Repository
 from .projects import ProjectService
 from .requirements import RequirementService
+from .retraction import RetractionService
 from .rounds import RoundService
 from .runs import RunService
 from .versioning import ObjectService
@@ -31,6 +32,7 @@ class CoreServices:
     rounds: RoundService
     requirements: RequirementService
     exports: ExportService
+    retractions: RetractionService
 
 
 def build_core(
@@ -55,4 +57,5 @@ def build_core(
         rounds=RoundService(repo, access, objects),
         requirements=RequirementService(access, objects),
         exports=ExportService(repo, clock),
+        retractions=RetractionService(repo, access, objects, clock),
     )

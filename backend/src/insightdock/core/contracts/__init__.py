@@ -25,7 +25,16 @@ from .evidence import (
     Verdict,
 )
 from .kickoff import KICKOFF_SETUP_FIELDS, KickoffSetup, missing_kickoff_fields
-from .ops import CallOutcome, Fallback, ModelCallRecord, Route, Run, RunStatus, TaskType
+from .ops import (
+    CallOutcome,
+    Fallback,
+    ModelCallRecord,
+    RetractionRecord,
+    Route,
+    Run,
+    RunStatus,
+    TaskType,
+)
 from .plan import ApprovalStatus, Completeness, PrototypeVersion, TestPlan
 from .project import Project, ProjectMember, ProjectPath, ProjectStatus, Round
 from .redesign import RedesignProposal
@@ -77,6 +86,7 @@ __all__ = [
     "PrototypeVersion",
     "RedesignProposal",
     "Ref",
+    "RetractionRecord",
     "ReviewFlag",
     "Round",
     "RoundResult",

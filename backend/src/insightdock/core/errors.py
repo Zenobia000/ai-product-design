@@ -48,6 +48,12 @@ class BudgetExhausted(InvalidState):
     """案預算已達，新增計費的模型呼叫被擋（FR-CORE-13）。run 轉 BLOCKED_BUDGET；人工流程不受影響。"""
 
 
+class ExportBlocked(InvalidState):
+    """匯出涉及已撤回的證據或待複核的結論（FR-CORE-15 (b)）；param 列出受影響的引用。"""
+
+    code = "export_blocked_pending_review"
+
+
 class LocalModelUnavailable(DomainError):
     code, error_type, http_status = "local_model_unavailable", "state_error", 503
 

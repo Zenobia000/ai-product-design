@@ -27,6 +27,7 @@ from .contracts import (
     ProjectPath,
     PrototypeVersion,
     Ref,
+    RetractionRecord,
     Round,
     RunStatus,
     Sensitivity,
@@ -142,6 +143,22 @@ class ResumeBody(BaseModel):
 class ExportBody(BaseModel):
     target_ref: Ref
     format: ExportFormat
+
+
+class RetractionBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    evidence_ref: Ref  # 使用者看到的那一版
+    reason: str | None = None
+
+
+class RetractionOut(BaseModel):
+    retraction: RetractionRecord
+    reused: bool  # true＝這個證據早就撤回過，回傳的是既有紀錄
+
+
+class RetractionList(BaseModel):
+    items: list[RetractionRecord]
 
 
 class CreateRoundBody(BaseModel):
@@ -339,6 +356,29 @@ def build_router(core: CoreServices) -> APIRouter:
         ]
         rounds.sort(key=lambda r: r.round_no)
         return RoundList(items=rounds)
+
+    @router.post(
+        "/projects/{project_id}/retractions", response_model=RetractionOut, status_code=201,
+        responses=_REUSED,
+    )
+    def withdraw_evidence(
+        project_id: str, body: RetractionBody, response: Response,
+        user: str = Depends(current_user),
+    ) -> RetractionOut:
+        """撤回證據（FR-CORE-15）：證據標已撤回、引用它的結論標待複核、受影響的匯出被擋、留紀錄。
+
+        對已撤回的證據再撤回回 200（回傳既有紀錄）。撤回政策（誰可撤回、保存期限）demo 不做。
+        """
+        record, reused = core.retractions.withdraw(
+            user, project_id, body.evidence_ref, body.reason
+        )
+        if reused:
+            response.status_code = 200
+        return RetractionOut(retraction=record, reused=reused)
+
+    @router.get("/projects/{project_id}/retractions", response_model=RetractionList)
+    def list_retractions(project_id: str, user: str = Depends(current_user)) -> RetractionList:
+        return RetractionList(items=core.retractions.list_retractions(user, project_id))
 
     @router.post("/projects/{project_id}/deliverables/{deliverable_id}/requirements/{item_id}/mark-official")
     def mark_official(

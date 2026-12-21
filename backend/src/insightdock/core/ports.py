@@ -11,6 +11,7 @@ from .contracts import (
     ExportRecord,
     ModelCallRecord,
     ProjectMember,
+    RetractionRecord,
     Route,
     Run,
     TaskType,
@@ -95,6 +96,13 @@ class Repository(Protocol):
         ...
 
     def list_exports(self, project_id: str) -> list[ExportRecord]: ...
+
+    # 撤回紀錄：同一個證據物件只會有一筆（再撤回回傳既有）
+    def add_retraction_once(
+        self, project_id: str, evidence_id: str, build: Callable[[], RetractionRecord]
+    ) -> tuple[RetractionRecord, bool]: ...
+
+    def list_retractions(self, project_id: str) -> list[RetractionRecord]: ...
 
     # 模型呼叫紀錄（內容不入紀錄）
     def add_model_call(self, record: ModelCallRecord) -> None: ...
