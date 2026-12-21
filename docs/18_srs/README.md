@@ -49,7 +49,7 @@
 
 另有模組內的 NFR 量測項（`NFR-<代號>-NN`）共 16 條：CORE 7、CLIP 2，PREC、TRIA、DIRC、ONPR、CMPR、DLVR、GUIDE 各 1；KICK、PLAN、REDS、HNDF 無。
 
-**切片進度以各 SRS 檔頭「切片進度」與 §1.5 狀態為準**（2026-12-21 起已有切片標為已完成，例如 CORE-1、CORE-2、PLAN-1、TRIA-1、REDS-1、CMPR-1，均註明驗證範圍）。上表數字是完整規劃的盤點，本輪 demo 實際範圍見 §3.1。
+**切片進度以各 SRS 檔頭「切片進度」與 §1.5 狀態為準**（2026-12-21 起已有切片標為已完成，例如 CORE-1、CORE-2、CORE-4、PLAN-1、TRIA-1、PREC-1、REDS-1、CMPR-1，均註明驗證範圍）。上表數字是完整規劃的盤點，本輪 demo 實際範圍見 §3.1。
 
 ## 3. Sprint 路線
 
