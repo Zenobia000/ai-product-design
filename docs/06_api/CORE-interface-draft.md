@@ -391,7 +391,7 @@ error:
 
 **已由使用者決定（2026-12-21）**：原型版本登錄、Round、建立專案與專案清單歸 CORE（§3.13）；每次儲存都產生新版本（§3.3.0）；demo 不分角色（§2.1）。
 
-## 8. CORE-1 實作對照（T23，`backend/`）
+## 8. 實作對照（CORE-1：T23；CORE-2：T29；`backend/`）
 
 | 操作 | 實作 | 備註 |
 | :--- | :--- | :--- |
@@ -401,12 +401,24 @@ error:
 | `create_run`／`get_run` | `core/runs.py`；`POST /api/v1/projects/{pid}/runs`（202／重複 200）、`GET /api/v1/runs/{id}` | 任務層冪等鍵＝`core/idempotency.py::task_key` |
 | `invoke_model` | `core/model_gateway.py` | 路由表在建立時驗證：機敏與未知不得設成外部。預算閘、重試、改走人工屬 CORE-3，未做 |
 | `request_export`（授權檢查） | `core/access.py::require_export`；`POST …/exports/evidence-index/check` | 只驗專案成員；撤回阻擋屬 CORE-4，未做 |
+| `record_decision`／`list_audit_records`（決策部分） | `core/decisions.py`；`POST/GET /api/v1/projects/{pid}/decisions` | 決策寫入後固定（`allow_new_version=False`）；改判＝新增另一筆。對象不是最新版 → `stale_version`，不寫入。`outcome` 依 `decision_type` 驗證（ADR-004 A.5）；`decided_by` 由呼叫者身分填入，`module:*` 不得決策。冪等＝建立層 `Idempotency-Key`；`decided_at` 是系統時間，不納入「同鍵是否同內容」比對 |
+| 核可狀態查詢 | `DecisionService.approval_state(ref)` | 「某版本是否已被核可」由「是否存在對該版本、結果為 approved 的核可決策」推得，**不改被核可的物件**（改物件＝新版本，就不是被核可的那一版）。舊版核可只適用舊版；新版天然是待核可 |
+| `create_round` | `core/rounds.py`；`POST /api/v1/projects/{pid}/rounds` | 1→100 專案必須帶 `test_plan_ref`（指向 TestPlan 版本）；同專案 `round_no` 不可重複；輪次寫入後固定（FR-CORE-05 (c)）。通用 `POST …/objects` 不收 `round`／`decision`／`project` |
+| `mark_requirement_official` | `core/requirements.py`；`POST …/deliverables/{id}/requirements/{item_id}/mark-official` | 缺 `evidence_ids` 或 `decision_ref` 任一 → `validation_failed`，`param` 逐項列缺項，需求維持草稿；成功寫入交付草稿新版本（須帶 `expected_prev_version`） |
+| 需求回查（`get_object` 的 `include_lineage` 之需求面） | `RequirementService.trace`（尚無 HTTP） | 回傳問題、版本、測試證據、核可決策四類；取不到的列在 `broken`，不假裝完整 |
+| `resume_run` | `core/runs.py`；`POST /api/v1/runs/{run_id}/resume` | 處理器在把關點拋 `AwaitHuman(target_ref)` → run 轉 `AWAITING_HUMAN`（`awaiting_target_ref`）；`resume_run` 驗：run 在等待中、決策針對的正是等待中的版本、結果為放行類（approved／proceed／adopt／adjust／reviewed）。恢復後重新排入佇列，處理器從 `run.resume_decision_ref` 判斷已過把關點。把關點前的有副作用節點恢復時會重跑，靠節點層鍵（`idempotency.node_key`）不重複產生結果 |
+| 錯誤格式 | `core/api.py::install_error_handlers` | 請求本身格式錯（body 不是 JSON 物件、缺必填欄位）也回統一錯誤格式（`validation_failed`，`param` 列欄位名；整個 body 錯時為 `["body"]`），不回 FastAPI 預設的 `detail` 格式 |
 
 **身分**：`X-Demo-User` 標頭切換帳號（demo 不做登入畫面）。缺標頭回 401 `authentication_failed`。
-**實作時發現的不一致**：ADR-004 附錄 A.7 的 `Run` 標題寫「非版本化，只新增」，但 run 狀態必須更新；實作讓 `Run` 可更新狀態（只能走 `core/runs.py` 的轉移表），並依本檔 §3.2 加了 `result_refs`。**需架構師確認並同步附錄 A。**
+**Run**：ADR-004 附錄 A.7 已改為「可更新的流程狀態」並含 `created_at`、`updated_at`、`result_refs`；實作照辦（`DONE`／`PARTIAL` 時 `result_refs` 至少一筆）。CORE-2 另加一個附錄尚未列的欄位 `resume_decision_ref`（人工把關由哪一筆決策放行）——**待架構師確認是否納入附錄 A.7**。
 **依使用者決定移除匯出授權開關後的連動（需他人處理，本分支未改）**：ADR-004 附錄 A.2 的 `ProjectMember.can_export_evidence`（必填）已無用，實作已移除；SRS 00-CORE 的 FR-CORE-02（通過條件「無匯出授權者…」）、BDD 06「使用者沒有證據匯出授權」字面仍預設有授權開關，T23 的 BDD 步驟以「他案成員」實作該句。
 **Run 欄位**：實作依附錄 A.7 含 `status`、`progress`、`error_reason`、`fallback`、`partial_reasons`、`awaiting_role`、`awaiting_target_ref`，另有 `result_refs`（附錄尚未列）。`AWAITING_HUMAN` 必須有 `awaiting_target_ref`；`awaiting_role` demo 不分角色，可空。
-**未實作（CORE-2~4）**：`record_decision`、`resume_run`、`choose_fallback`、`withdraw_evidence`、`list_audit_records`、`mark_requirement_official`、預算閘、`Decision`／`RequirementItem` 契約。
+**CORE-2 實作時發現（需他人處理）**：
+1. `PrototypeVersion.approval_status`（A.3）與 `RedesignProposal.status`（A.5）是「存入」的核可狀態欄位，但核可決策不能改被核可的物件（不可變；改了就是新版，核可對象就不是它了）。實作以「是否存在核可決策」推得核可狀態，存入欄位恆為 `pending_approval`。**請架構師決定：這兩個欄位改成推算值（不存入），或明定由誰、何時寫入。**
+2. 需求項目的「工程驗收條件」（BDD 06「正式改版 PRD 的需求可逐項回查」的 And）在 A.6 `RequirementItem` 沒有欄位；CORE 無法驗，歸 DLVR。
+3. 通用 `POST …/objects` 不收 `decision`、`round`、`project`，因為這三類各有專屬的檢查與冪等規則。
+
+**未實作（CORE-3~4）**：`choose_fallback`、`withdraw_evidence`、預算閘、重試、改走人工、稽核紀錄的非決策部分（撤回操作紀錄等）。
 
 ## 7. 發現的來源問題（回報 PM，未修改）
 

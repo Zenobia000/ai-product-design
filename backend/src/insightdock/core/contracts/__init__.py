@@ -1,5 +1,7 @@
 """Pydantic 資料契約（ADR-004 附錄 A）。只依賴標準庫與 pydantic。"""
 
+from .decision import OUTCOMES, POSITIVE_OUTCOMES, Decision, DecisionType
+from .delivery import Deliverable, DocType, Origin, RequirementItem, ReviewStatus
 from .envelope import Envelope, Ref, ReviewFlag, Sensitivity, collect_refs
 from .evidence import (
     AnalysisMode,
@@ -16,11 +18,20 @@ from .project import Project, ProjectMember, ProjectPath, ProjectStatus, Round
 
 OBJECT_KINDS: dict[str, type[Envelope]] = {
     cls.object_kind: cls
-    for cls in (Project, Round, PrototypeVersion, TestPlan, Evidence, Issue)
+    for cls in (Project, Round, PrototypeVersion, TestPlan, Evidence, Issue, Decision, Deliverable)
 }
 
 __all__ = [
     "OBJECT_KINDS",
+    "OUTCOMES",
+    "POSITIVE_OUTCOMES",
+    "Decision",
+    "DecisionType",
+    "Deliverable",
+    "DocType",
+    "Origin",
+    "RequirementItem",
+    "ReviewStatus",
     "AnalysisMode",
     "CallOutcome",
     "Envelope",

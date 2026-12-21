@@ -49,7 +49,10 @@ class CarriedItem(BaseModel):
 
 
 class Round(Envelope):
+    """開始即固定（FR-CORE-05 (c)）：變更測試條件是另存測試計畫新版，輪次本身不再改。"""
+
     object_kind: ClassVar[str] = "round"
+    allow_new_version: ClassVar[bool] = False
 
     round_no: int = Field(ge=1)
     prototype_version_ref: Ref | None = None

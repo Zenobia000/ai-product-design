@@ -7,9 +7,12 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from .access import AccessService
+from .decisions import DecisionService
 from .model_gateway import ModelGateway, RoutingTable
 from .ports import JobQueue, ModelClient, Repository
 from .projects import ProjectService
+from .requirements import RequirementService
+from .rounds import RoundService
 from .runs import RunService
 from .versioning import ObjectService
 
@@ -22,6 +25,9 @@ class CoreServices:
     objects: ObjectService
     runs: RunService
     gateway: ModelGateway
+    decisions: DecisionService
+    rounds: RoundService
+    requirements: RequirementService
 
 
 def build_core(
@@ -34,11 +40,15 @@ def build_core(
     new_id: Callable[[str], str],
 ) -> CoreServices:
     access = AccessService(repo)
+    objects = ObjectService(repo, access, clock, new_id)
     return CoreServices(
         repo=repo,
         access=access,
         projects=ProjectService(repo, access, clock, new_id),
-        objects=ObjectService(repo, access, clock, new_id),
+        objects=objects,
         runs=RunService(repo, queue, access, clock, new_id),
         gateway=ModelGateway(repo, model_client, routing, clock, new_id),
+        decisions=DecisionService(repo, access, objects, clock),
+        rounds=RoundService(repo, access, objects),
+        requirements=RequirementService(repo, access, objects),
     )

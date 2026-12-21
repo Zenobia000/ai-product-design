@@ -10,12 +10,13 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from .container import CoreServices
-from .contracts import OBJECT_KINDS, ProjectPath, Ref, Sensitivity, TaskType
-from .errors import AuthenticationFailed, DomainError, NotFound, ValidationFailed
+from .contracts import OBJECT_KINDS, DecisionType, ProjectPath, Ref, Sensitivity, TaskType
+from .errors import AuthenticationFailed, DomainError, ValidationFailed
 
 
 class CreateProjectBody(BaseModel):
@@ -32,6 +33,30 @@ class CreateRunBody(BaseModel):
     task_type: TaskType
     input_refs: list[Ref]
     sensitivity: Sensitivity = Sensitivity.unknown
+
+
+class RecordDecisionBody(BaseModel):
+    decision_type: DecisionType
+    target_ref: Ref
+    outcome: str
+    reason: str | None = None
+    evidence_ids: list[Ref] = Field(default_factory=list)
+
+
+class ResumeBody(BaseModel):
+    decision_ref: Ref
+
+
+class CreateRoundBody(BaseModel):
+    round_no: int
+    prototype_version_ref: Ref | None = None
+    test_plan_ref: Ref | None = None
+
+
+class MarkOfficialBody(BaseModel):
+    expected_prev_version: int
+    evidence_ids: list[Ref] = Field(default_factory=list)
+    decision_ref: Ref | None = None
 
 
 def current_user(x_demo_user: str | None = Header(default=None)) -> str:
@@ -85,7 +110,8 @@ def build_router(core: CoreServices) -> APIRouter:
         idempotency_key: str | None = Header(default=None),
     ) -> JSONResponse:
         model = OBJECT_KINDS.get(body.kind)
-        if model is None or body.kind == "project":
+        if model is None or body.kind in ("project", "decision", "round"):
+            # project／decision／round 各有專屬操作（檢查與冪等規則不同）
             raise ValidationFailed(f"不支援的物件種類：{body.kind}", param=["kind"])
         obj, reused = core.objects.create_v1(
             user, model, project_id, idempotency_key, **body.fields
@@ -114,6 +140,60 @@ def build_router(core: CoreServices) -> APIRouter:
             content={"run": run.model_dump(mode="json"), "reused": reused},
         )
 
+    @router.post("/projects/{project_id}/decisions")
+    def record_decision(
+        project_id: str,
+        body: RecordDecisionBody,
+        user: str = Depends(current_user),
+        idempotency_key: str | None = Header(default=None),
+    ) -> JSONResponse:
+        decision, reused = core.decisions.record_decision(
+            user, project_id, body.decision_type, body.target_ref, body.outcome,
+            reason=body.reason, evidence_ids=body.evidence_ids, idempotency_key=idempotency_key,
+        )
+        return JSONResponse(
+            status_code=200 if reused else 201,
+            content={"decision": decision.model_dump(mode="json"), "reused": reused},
+        )
+
+    @router.get("/projects/{project_id}/decisions")
+    def list_decisions(
+        project_id: str, target_id: str | None = None, user: str = Depends(current_user)
+    ) -> dict:
+        items = core.decisions.list_decisions(user, project_id, target_id)
+        return {"items": [d.model_dump(mode="json") for d in items]}
+
+    @router.post("/projects/{project_id}/rounds")
+    def create_round(
+        project_id: str,
+        body: CreateRoundBody,
+        user: str = Depends(current_user),
+        idempotency_key: str | None = Header(default=None),
+    ) -> JSONResponse:
+        rnd, reused = core.rounds.create_round(
+            user, project_id, body.round_no, prototype_version_ref=body.prototype_version_ref,
+            test_plan_ref=body.test_plan_ref, idempotency_key=idempotency_key,
+        )
+        return JSONResponse(
+            status_code=200 if reused else 201,
+            content={"round": rnd.model_dump(mode="json"), "reused": reused},
+        )
+
+    @router.post("/projects/{project_id}/deliverables/{deliverable_id}/requirements/{item_id}/mark-official")
+    def mark_official(
+        project_id: str, deliverable_id: str, item_id: str, body: MarkOfficialBody,
+        user: str = Depends(current_user),
+    ) -> dict:
+        new = core.requirements.mark_official(
+            user, project_id, deliverable_id, body.expected_prev_version, item_id,
+            body.evidence_ids, body.decision_ref,
+        )
+        return new.model_dump(mode="json")
+
+    @router.post("/runs/{run_id}/resume")
+    def resume_run(run_id: str, body: ResumeBody, user: str = Depends(current_user)) -> dict:
+        return core.runs.resume_run(user, run_id, body.decision_ref).model_dump(mode="json")
+
     @router.get("/runs/{run_id}")
     def get_run(run_id: str, user: str = Depends(current_user)) -> dict:
         return core.runs.get_run(user, run_id).model_dump(mode="json")
@@ -132,6 +212,10 @@ def install_error_handlers(app: Any) -> None:
     async def _domain(_: Request, exc: DomainError) -> JSONResponse:
         return error_response(exc)
 
-    @app.exception_handler(NotFound)
-    async def _nf(_: Request, exc: NotFound) -> JSONResponse:
-        return error_response(exc)
+    @app.exception_handler(RequestValidationError)
+    async def _request_validation(_: Request, exc: RequestValidationError) -> JSONResponse:
+        """請求格式錯（例如 body 不是 JSON 物件、缺必填欄位）也回統一錯誤格式（CORE §4.1）。"""
+        params = sorted({
+            ".".join(str(p) for p in e["loc"] if p != "body") or "body" for e in exc.errors()
+        })
+        return error_response(ValidationFailed("請求格式不正確：" + "、".join(params), param=params))

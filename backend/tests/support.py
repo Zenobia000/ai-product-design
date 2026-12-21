@@ -78,3 +78,64 @@ def onprem_analysis_handler(env: Env):
         return [out.ref]
 
     return handle
+
+
+# ---- CORE-2 helpers ----
+from insightdock.core.contracts import (  # noqa: E402
+    DecisionType,
+    Deliverable,
+    DocType,
+    PrototypeVersion,
+    RequirementItem,
+    TestPlan,
+    Verdict,
+)
+
+
+def make_prototype(env: Env, user: str, project_id: str, key: str = "pv", url: str = "https://demo.example/v1") -> PrototypeVersion:
+    pv, _ = env.core.objects.create_v1(
+        user, PrototypeVersion, project_id, key, label="v1", url=url
+    )
+    return pv
+
+
+def make_complete_plan(env: Env, user: str, project_id: str, prototype: PrototypeVersion, key: str = "plan") -> TestPlan:
+    plan, _ = env.core.objects.create_v1(
+        user, TestPlan, project_id, key, target_segment="新手", research_question="找得到入口嗎",
+        prototype_version_ref=prototype.ref, core_tasks=["註冊"], sample_criteria="5 人",
+        success_criteria="成功率 80%", retest_threshold="低於 60%", completeness="complete",
+    )
+    return plan
+
+
+def make_supported_issue(env: Env, user: str, project_id: str, prototype: PrototypeVersion):
+    """判定為「支持」的問題與其真人證據（Issue 帶原型版本）。"""
+    rnd = make_round(env, user, project_id)
+    placeholder = make_issue(env, user, project_id, key="issue-seed")
+    ev = make_human_evidence(
+        env, user, project_id, key="ev-supported", round_ref=rnd, question_ref=placeholder,
+        prototype_version_ref=prototype.ref,
+    )
+    issue, _ = env.core.objects.create_v1(
+        user, Issue, project_id, "issue-supported", title="找不到入口",
+        origin=IssueOrigin.human, prototype_version_ref=prototype.ref,
+        evidence_ids=[ev.ref], verdict=Verdict.supported,
+    )
+    return issue, ev
+
+
+def make_adoption(env: Env, user: str, project_id: str, target: Ref, evidence: Ref, key: str = "adopt"):
+    decision, _ = env.core.decisions.record_decision(
+        user, project_id, DecisionType.adoption, target, "adopt",
+        reason="複測達標", evidence_ids=[evidence], idempotency_key=key,
+    )
+    return decision
+
+
+def make_requirements_deliverable(env: Env, user: str, project_id: str, issue: Ref, decision: Ref, item_ids=("R1", "R2"), key: str = "deliv") -> Deliverable:
+    d, _ = env.core.objects.create_v1(
+        user, Deliverable, project_id, key, doc_type=DocType.requirements,
+        source_decision_ref=decision, body="需求草稿",
+        requirements=[RequirementItem(item_id=i, issue_ref=issue) for i in item_ids],
+    )
+    return d

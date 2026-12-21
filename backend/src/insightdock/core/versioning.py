@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from .access import AccessService
 from .contracts import Envelope, Ref
-from .errors import NotFound, ReferenceNotFound, StaleVersion, ValidationFailed
+from .errors import InvalidState, NotFound, ReferenceNotFound, StaleVersion, ValidationFailed
 from .idempotency import creation_scope, payload_hash
 from .ports import Repository
 
@@ -81,7 +81,9 @@ class ObjectService:
             self._repo.append_version(candidate)
             return candidate, False
         scope = creation_scope(project_id, actor, model.object_kind, idempotency_key)
-        content = candidate.model_dump(mode="json", exclude=_GENERATED)
+        content = candidate.model_dump(
+            mode="json", exclude=_GENERATED | set(model.idempotency_exclude)
+        )
         stored, reused = self._repo.create_once(scope, payload_hash(content), lambda: candidate)
         return stored, reused  # type: ignore[return-value]
 
@@ -99,6 +101,8 @@ class ObjectService:
         latest = self._repo.get(project_id, obj_id)
         if latest is None:
             raise NotFound("找不到物件")
+        if not latest.allow_new_version:
+            raise InvalidState(f"{latest.object_kind} 寫入後固定，不可產生新版本")
         if latest.version != expected_prev_version:
             raise StaleVersion(
                 f"預期前版 {expected_prev_version} 不是最新版（目前為 {latest.version}）"

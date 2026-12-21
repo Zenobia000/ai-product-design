@@ -10,8 +10,14 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from .access import AccessService
-from .contracts import Ref, Run, RunStatus, Sensitivity, TaskType
-from .errors import DomainError, InvalidState, NotFound, ReferenceNotFound, ValidationFailed
+from .contracts import Decision, Ref, Run, RunStatus, Sensitivity, TaskType
+from .errors import (
+    DomainError,
+    InvalidState,
+    NotFound,
+    ReferenceNotFound,
+    ValidationFailed,
+)
 from .idempotency import task_key
 from .ports import JobQueue, Repository
 
@@ -30,6 +36,15 @@ TRANSITIONS: dict[RunStatus, set[RunStatus]] = {
     RunStatus.ERROR: set(),
     RunStatus.BLOCKED_BUDGET: set(),
 }
+
+
+class AwaitHuman(Exception):  # noqa: N818  控制流程用，不是錯誤
+    """處理器在人工把關點拋出：run 轉為 AWAITING_HUMAN，等指定對象版本被核可（FR-CORE-14）。"""
+
+    def __init__(self, target_ref: Ref, role: str | None = None) -> None:
+        super().__init__(f"等待核可 {target_ref.key()}")
+        self.target_ref = target_ref
+        self.role = role
 
 
 @dataclass(frozen=True)
@@ -91,6 +106,7 @@ class RunService:
                 run_id=self._new_id("run"), project_id=project_id, task_type=task_type,
                 input_refs=list(input_refs), idempotency_key=key, status=RunStatus.RUNNING,
                 progress="已受理，排隊中", created_by=user_id, created_at=self._clock(),
+                updated_at=self._clock(),
             )
 
         run, reused = self._repo.create_run_once(project_id, key, build)
@@ -111,6 +127,35 @@ class RunService:
         self._access.require_member(user_id, project_id)
         return self._repo.list_runs(project_id, task_type)
 
+    def resume_run(self, user_id: str, run_id: str, decision_ref: Ref) -> Run:
+        """人工把關點核可後恢復（FR-CORE-14）。
+
+        核可必須針對「當前等待的版本」，且結果為放行類（approved 等）；
+        被駁回或針對舊版的決策不恢復。恢復後重新排入佇列，由處理器從把關點之後繼續。
+        """
+        run = self.get_run(user_id, run_id)
+        if run.status != RunStatus.AWAITING_HUMAN:
+            raise InvalidState(f"run 目前是 {run.status}，不在等待人工核可")
+        decision = self._repo.get(run.project_id, decision_ref.id, decision_ref.version)
+        if not isinstance(decision, Decision):
+            raise ReferenceNotFound("找不到核可決策", param=["decision_ref"])
+        if decision.target_ref != run.awaiting_target_ref:
+            raise ValidationFailed(
+                f"此決策針對 {decision.target_ref.key()}，run 等待的是 "
+                f"{run.awaiting_target_ref.key() if run.awaiting_target_ref else '?'}",
+                param=["decision_ref"],
+            )
+        if not decision.positive:
+            raise InvalidState(f"決策結果為 {decision.outcome}，不恢復 run")
+        resumed = transition(
+            run, RunStatus.RUNNING, awaiting_target_ref=None, awaiting_role=None,
+            resume_decision_ref=decision.ref, progress="已核可，恢復中",
+            updated_at=self._clock(),
+        )
+        self._repo.save_run(resumed)
+        self._queue.enqueue(run_id)
+        return resumed
+
     # ---- Worker 端 ----
     def execute_next(self, handlers: dict[TaskType, Handler]) -> Run | None:
         """取一個 run 執行（單一 Worker 輪詢的一步）。無工作回傳 None。"""
@@ -120,18 +165,29 @@ class RunService:
         run = self._repo.get_run(run_id)
         if run is None or run.status != RunStatus.RUNNING:
             return run  # 重投：已處理過的 run 不重做（節點層冪等）
-        run = run.model_copy(update={"progress": "執行中"})
+        run = run.model_copy(update={"progress": "執行中", "updated_at": self._clock()})
         self._repo.save_run(run)
         try:
             result_refs = list(handlers[run.task_type](RunContext(run)))
+        except AwaitHuman as gate:
+            run = transition(
+                run, RunStatus.AWAITING_HUMAN, awaiting_target_ref=gate.target_ref,
+                awaiting_role=gate.role, progress="等待人工核可", updated_at=self._clock(),
+            )
         except DomainError as exc:
-            run = transition(run, RunStatus.ERROR, error_reason=exc.message, progress="失敗")
+            run = transition(
+                run, RunStatus.ERROR, error_reason=exc.message, progress="失敗",
+                updated_at=self._clock(),
+            )
         except Exception as exc:  # noqa: BLE001  未預期錯誤也必須有原因，不得停在 RUNNING
             run = transition(
                 run, RunStatus.ERROR, error_reason=f"未預期錯誤：{type(exc).__name__}",
-                progress="失敗",
+                progress="失敗", updated_at=self._clock(),
             )
         else:
-            run = transition(run, RunStatus.DONE, result_refs=result_refs, progress="完成")
+            run = transition(
+                run, RunStatus.DONE, result_refs=result_refs, progress="完成",
+                updated_at=self._clock(),
+            )
         self._repo.save_run(run)
         return run
