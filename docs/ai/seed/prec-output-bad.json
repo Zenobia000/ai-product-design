@@ -1,0 +1,13 @@
+{
+  "_note": "故意的錯誤輸出：用來驗證檢查與降級標示。預期 cand-101 引用不存在的證據、cand-102 缺欄位與標籤、cand-103 版本不符、status 宣稱 DONE 但有未完成步驟。",
+  "schema_version": "0.1-draft",
+  "run_id": "run-demo-001",
+  "status": "DONE",
+  "model_route": {"path": "assumed_single_route", "assumption": true},
+  "incomplete_steps": [],
+  "candidates": [
+    {"candidate_id": "cand-101", "source_label": "AI 觀察", "location": "/subscribe/plans", "steps": ["step-02"], "prototype_version_id": "proto-subscribe-v3", "evidence_ids": ["step-99"], "summary": "方案比較表難以閱讀"},
+    {"candidate_id": "cand-102", "source_label": "已證實問題", "location": "", "steps": ["step-03"], "prototype_version_id": "proto-subscribe-v3", "evidence_ids": ["step-03"], "summary": "表單太長"},
+    {"candidate_id": "cand-103", "source_label": "AI 觀察", "location": "/subscribe/form", "steps": ["step-04"], "prototype_version_id": "proto-subscribe-v2", "evidence_ids": ["step-04"], "summary": "按鈕位置不明顯"}
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "schema_version": "0.1-draft",
+  "run_id": "run-demo-001",
+  "status": "PARTIAL",
+  "model_route": {"path": "assumed_single_route", "assumption": true, "tokens": null, "latency_ms": null, "cost": null},
+  "incomplete_steps": [
+    {"step_id": "step-05", "reason": "blocked_out_of_scope"},
+    {"step_id": "step-06", "reason": "timeout"}
+  ],
+  "candidates": [
+    {"candidate_id": "cand-001", "source_label": "AI 觀察", "location": "/subscribe/plans", "steps": ["step-01", "step-02"], "prototype_version_id": "proto-subscribe-v3", "evidence_ids": ["step-02"], "summary": "年繳價格未說明是否含稅，可能造成價格誤解", "hypothesis": "受測者會詢問最終付款金額"},
+    {"candidate_id": "cand-002", "source_label": "AI 觀察", "location": "/subscribe/form", "steps": ["step-03"], "prototype_version_id": "proto-subscribe-v3", "evidence_ids": ["step-03"], "summary": "電話欄位錯誤只有紅框無文字，使用者可能不知如何修正", "hypothesis": "受測者會重複送出或卡住"},
+    {"candidate_id": "cand-003", "source_label": "AI 觀察", "location": "/subscribe/form", "steps": ["step-04"], "prototype_version_id": "proto-subscribe-v3", "evidence_ids": ["step-04"], "summary": "「下一步」在小螢幕需捲動才看得到", "hypothesis": "受測者會找不到下一步"}
+  ]
+}
