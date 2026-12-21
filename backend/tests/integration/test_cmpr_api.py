@@ -342,3 +342,18 @@ def test_openapi_declares_typed_models_for_cmpr(client):
     assert "decision" not in schemas["ComparisonInput"]["properties"]
     op = spec["paths"]["/api/v1/projects/{project_id}/comparisons"]["post"]
     assert "201" in op["responses"] and "200" in op["responses"]
+
+
+# ---- 系統欄位只能走 computed（core 強制，ADR-004 A.1）----
+def test_comparison_results_cannot_be_written_as_plain_fields(env, world):
+    from insightdock.core.errors import ValidationFailed
+
+    fields = {
+        "baseline_round_ref": world.baseline_round.ref, "retest_round_ref": world.retest_round.ref,
+        "rounds": world.draft().rounds,
+    }
+    with pytest.raises(ValidationFailed) as exc:
+        env.core.objects.create_v1(
+            "alice", Comparison, world.pid, "direct", delta=9, result="met", **fields
+        )
+    assert set(exc.value.param) == {"delta", "result"}

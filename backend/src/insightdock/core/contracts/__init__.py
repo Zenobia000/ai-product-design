@@ -24,6 +24,7 @@ from .evidence import (
     PrivacyStatus,
     Verdict,
 )
+from .kickoff import KICKOFF_SETUP_FIELDS, KickoffSetup, missing_kickoff_fields
 from .ops import CallOutcome, Fallback, ModelCallRecord, Route, Run, RunStatus, TaskType
 from .plan import ApprovalStatus, Completeness, PrototypeVersion, TestPlan
 from .project import Project, ProjectMember, ProjectPath, ProjectStatus, Round
@@ -33,11 +34,12 @@ OBJECT_KINDS: dict[str, type[Envelope]] = {
     cls.object_kind: cls
     for cls in (
         Project, Round, PrototypeVersion, TestPlan, Evidence, Issue, Judgment, Decision, Deliverable,
-        RedesignProposal, Comparison,
+        RedesignProposal, Comparison, KickoffSetup,
     )
 }
 
 __all__ = [
+    "KICKOFF_SETUP_FIELDS",
     "OBJECT_KINDS",
     "OUTCOMES",
     "POSITIVE_OUTCOMES",
@@ -62,6 +64,7 @@ __all__ = [
     "EvidenceKind",
     "Fallback",
     "Issue",
+    "KickoffSetup",
     "IssueOrigin",
     "JudgedVerdict",
     "Judgment",
@@ -85,4 +88,5 @@ __all__ = [
     "TestPlan",
     "Verdict",
     "collect_refs",
+    "missing_kickoff_fields",
 ]
