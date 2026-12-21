@@ -1,0 +1,6 @@
+{
+  "_note": "錄製自 ollama_chat/qwen3-vl:8b，2026-12-21T13:09:35+08:00",
+  "raw_text": "{\n  \"stances\": [\n    {\n      \"evidence_id\": \"ev-01\",\n      \"stance\": \"support\",\n      \"rationale\": \"家屬表示希望線上訂，顯示願意用線上方式。\"\n    },\n    {\n      \"evidence_id\": \"ev-02\",\n      \"stance\": \"unknown\",\n      \"rationale\": \"長輩不用手機，但家屬幫訂，未指定線上方式。\"\n    },\n    {\n      \"evidence_id\": \"ev-03\",\n      \"stance\": \"oppose\",\n      \"rationale\": \"家屬覺得線上很麻煩，偏好現場排隊。\"\n    },\n    {\n      \"evidence_id\": \"ev-04\",\n      \"stance\": \"unknown\",\n      \"rationale\": \"不確定代訂接受度，未提線上方式。\"\n    },\n    {\n      \"evidence_id\": \"ev-05\",\n      \"stance\": \"support\",\n      \"rationale\": \"已用 LINE 群組聯絡，顯示願意用線上方式。\"\n    },\n    {\n      \"evidence_id\": \"ev-06\",\n      \"stance\": \"unknown\",\n      \"rationale\": \"希望看到菜單，但未提預約方式。\"\n    }\n  ]\n}",
+  "tokens": 3764,
+  "latency_ms": 78985
+}

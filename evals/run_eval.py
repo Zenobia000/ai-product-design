@@ -37,7 +37,7 @@ SEED, CHECKS, OUT = EVALS / "data", EVALS / "checks", EVALS / "out"
 PROMPTS = ROOT / "docs" / "ai" / "prompts"   # 提示詞是規格，留在 docs
 TZ = timezone(timedelta(hours=8))
 SCHEMA_VERSION = "0.1-draft"
-SIMPLIFIED = set("这们为说时个来发现问题关应进实后动对与没还经样过页显运费结帐选择单优惠码确认")
+SIMPLIFIED = set("这们为说时个来发现问题关应进实后动对与没还经样过页显运费结帐选择单优惠码确认犹虑获购买钮转换数据")  # T45 實測補「犹」
 
 
 # ---------------- 共用 ----------------
@@ -76,6 +76,8 @@ def validate(x, s, path="$"):
     if t == "array":
         if len(x) < s.get("minItems", 0):
             errs.append(f"{path} 至少 {s['minItems']} 項")
+        if "maxItems" in s and len(x) > s["maxItems"]:
+            errs.append(f"{path} 最多 {s['maxItems']} 項")
         for i, v in enumerate(x):
             errs += validate(v, s.get("items", {}), f"{path}[{i}]")
     if t == "object":
@@ -155,14 +157,20 @@ def dirc_assemble(inp, raw, mcr):
 def dlvr_prepare(inp):
     live = [e for e in inp["evidence"] if e["usable"] and not e["retracted"]]
     d = inp["adoption_decision"]
-    issues = "\n".join(f"- {i['id']}：{i['title']}（證據：{'、'.join(e['id'] for e in i['evidence_ids'])}）"
+    live_ids = {e["id"] for e in live}
+    # 只列可用、未撤回的證據 ID（T45 實測：列出已撤回的 ID 會被模型照抄進草稿）
+    issues = "\n".join(f"- {i['id']}：{i['title']}（證據：{'、'.join(e['id'] for e in i['evidence_ids'] if e['id'] in live_ids)}）"
                        for i in inp["issues"])
     ev = "\n".join(f"- {e['id']}：{e['content']}" for e in live)
     msgs = render("DLVR", decision_outcome=d["outcome"], decision_reason=d.get("reason", ""), issues=issues, evidence=ev)
+    # maxItems 防止小模型在陣列裡無限重複同一個 ID（T45 實測：ev-12 重複到撐爆 4096 context）
+    # 需求項只能引用「問題本身」的可用證據（T45 實測：模型會把新版複測證據塞進需求項，觸發 L8）
+    own = sorted({e["id"] for i in inp["issues"] for e in i["evidence_ids"] if e["id"] in live_ids})
     req = obj({"issue_id": {"type": "string", "enum": [i["id"] for i in inp["issues"]]},
-               "evidence_ids": {"type": "array", "minItems": 1, "items": {"type": "string", "enum": [e["id"] for e in live]}}})
+               "evidence_ids": {"type": "array", "minItems": 1, "maxItems": len(own),
+                                "items": {"type": "string", "enum": own}}})
     return msgs, obj({"exec_summary": STR, "decision_report": STR, "requirements_body": STR,
-                      "requirements": {"type": "array", "minItems": 1, "items": req}})
+                      "requirements": {"type": "array", "minItems": 1, "maxItems": len(inp["issues"]), "items": req}})
 
 
 def dlvr_assemble(inp, raw, mcr):
@@ -171,6 +179,8 @@ def dlvr_assemble(inp, raw, mcr):
     d, appr = inp["adoption_decision"], inp["approval_decision"]
 
     def cite(body):  # 已知 ID 補上版本；未知 ID 原樣保留，交給檢查器 L5 抓
+        # T45 實測：模型常寫成 [ev-21]；只對輸入中存在的 ID 正規化成 [ev:ev-21]，其他寫法不動
+        body = re.sub(r"\[(ev-[^\]:@\s]+)\]", lambda m: f"[ev:{m[1]}]" if m[1] in ver else m[0], body)
         return re.sub(r"\[ev:([^\]@]+)\]", lambda m: f"[ev:{m[1]}@{ver[m[1]]}]" if m[1] in ver else m[0], body)
 
     def deliv(id_, t, body):
@@ -229,7 +239,7 @@ def main():
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--replay", help="錄製輸出目錄（乾跑）")
     g.add_argument("--live", action="store_true", help="經 LiteLLM 呼叫真模型")
-    ap.add_argument("--model", default="ollama_chat/qwen3-vl:8b", help="LiteLLM 模型字串（預設為假設型號）")
+    ap.add_argument("--model", default="ollama_chat/qwen3-vl:8b-instruct", help="LiteLLM 模型字串（T45 實測推薦；Thinking 版 qwen3-vl:8b 不建議）")
     ap.add_argument("--api-base", default=os.environ.get("OLLAMA_API_BASE", "http://localhost:11434"))
     ap.add_argument("--record", help="--live 時把原始輸出存到此目錄，之後可 --replay")
     ap.add_argument("--modules", default="PREC,DIRC,DLVR")

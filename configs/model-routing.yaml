@@ -4,4 +4,7 @@ routes:
   sensitive: onprem
   unknown: onprem
   exportable: onprem
-# 地端模型型號為假設（Qwen3-VL 8B，展示機未定；見 docs/ai/local-model-recommendation.md）
+# 地端模型：Qwen3-VL 8B Instruct（不思考版），T45 在本機（RX 5700 XT，Vulkan）實測後推薦；見 docs/ai/local-model-recommendation.md。
+# 預設標籤 qwen3-vl:8b 是 Thinking 版，思考 token 會吃光 4096 context，PREC／DLVR 回空白，不要用。
+# 展示機仍未定案；換機器時照 evals/README.md §3 重跑實測。後端目前只讀 routes，下列鍵供模型閘道接線時使用。
+onprem_model: ollama_chat/qwen3-vl:8b-instruct

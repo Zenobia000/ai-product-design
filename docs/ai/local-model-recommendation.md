@@ -1,6 +1,8 @@
 # 本機小模型建議（demo）
 
-> **版本:** v0.1 | **更新:** 2026-12-21 | **狀態:** 建議（任務 T17）——**須等使用者核准技術棧（ADR-009）後才生效**
+> **版本:** v0.2 | **更新:** 2026-12-21 | **狀態:** 建議（T17 建立；**T45 在本機實測後更新推薦**）
+>
+> **T45 結論（先看這段）**：推薦 **`qwen3-vl:8b-instruct`**（不思考版）。預設標籤 `qwen3-vl:8b` 是 Thinking 版，思考 token 會吃光 4096 context，PREC／DLVR 回空白，**不要用**。本機（RX 5700 XT 8 GB，Vulkan）100% GPU：一輪 PREC＋DIRC＋DLVR 約 31 秒，3 輪檢查器全過。詳細數字見 [`evals/README.md` §2.5](../../evals/README.md)。
 >
 > **上游**：ADR-009 §2.6（分支 `docs/adr-tech-stack-proposal`，提議中）：應用內模型閘道＋LiteLLM SDK＋本機小模型（Ollama，假設），型號與硬體待 AI科學家定；ADR-003（Proposed）；Q-004（demo 部分）。
 >
@@ -40,7 +42,9 @@
 
 ## 3. 推薦
 
-**推薦 A：Qwen3-VL 8B**，B（Gemma 3 12B）為第一備案。
+**推薦 A：Qwen3-VL 8B 的 Instruct 版（Ollama 標籤 `qwen3-vl:8b-instruct`）**，B（Gemma 3 12B）為第一備案。
+
+> T45 實測補充：同為 Qwen3-VL 8B，Ollama 預設標籤 `qwen3-vl:8b` 是 Thinking 版（`renderer qwen3-vl-thinking`），而且關不掉思考；Instruct 版（`renderer qwen3-vl-instruct`）速度約快 10 倍，DIRC 一致率也較高（4/5 vs 3/5）。在本機 8 GB VRAM 上，12B 放不下，所以這次沒有實測 B。
 
 理由：一個模型同時處理截圖與中文，符合 demo 單一路由；硬體門檻最低的「夠用」選項；schema 穩定性靠 Ollama 格式限制加各模組檢查器兩層把關，不單靠模型本身。
 
@@ -67,9 +71,10 @@
 
 | # | 事項 | 找誰 |
 | --- | --- | --- |
-| 1 | 展示機硬體（GPU、VRAM 或統一記憶體大小、作業系統） | PM→使用者 |
-| 2 | 技術棧（ADR-009）是否核准；未核准前本檔不生效 | PM→使用者 |
-| 3 | 實測由誰做、何時做 | PM |
+| 1 | 展示機是否就用這台（T45 已實測：可用，100% GPU）；換機器要重跑 `evals/README.md` §3 | PM→使用者 |
+| 2 | DLVR 單次耗時可接受門檻（實測 8～17 秒，首次載入多 30～40 秒） | PM→使用者 |
+| 3 | ~~實測由誰做~~：AI科學家，T45 已完成 | — |
+| 4 | Thinking 版 `qwen3-vl:8b` 已下載在 D 槽（6.2 GB），不再使用；要不要刪除 | PM→使用者 |
 
 ---
 
