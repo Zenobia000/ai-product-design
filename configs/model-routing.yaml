@@ -4,17 +4,20 @@ routes:
   sensitive: onprem
   unknown: onprem
   exportable: onprem
-# 地端模型型號為假設（Qwen3-VL 8B，展示機未定；見 docs/ai/local-model-recommendation.md）
 
 # 每案模型用量上限（成本單位）。數值未定（Q-005，不編造）：null＝不設上限。
 # 達到上限後新增的模型呼叫會被擋（run 轉 BLOCKED_BUDGET），人工流程照常（FR-CORE-13）。
 budget:
   per_project_cost: null
 
+# 地端模型：Qwen3-VL 8B Instruct（不思考版），T45 在本機（RX 5700 XT，Vulkan）實測後推薦；見 docs/ai/local-model-recommendation.md。
+# 預設標籤 qwen3-vl:8b 是 Thinking 版，思考 token 會吃光 4096 context，PREC／DLVR 回空白，不要用。
+# 展示機仍未定案；換機器時照 evals/README.md §3 重跑實測。
 # 模型客戶端：fake＝替身（預設；測試與展示機沒開 Ollama 時用）｜litellm＝LiteLLM 呼叫本機 Ollama。
-# 環境變數 INSIGHTDOCK_MODEL_CLIENT、OLLAMA_BASE_URL 可覆寫。型號是假設（AI科學家 T45 實測中）。
+# 環境變數 INSIGHTDOCK_MODEL_CLIENT、OLLAMA_BASE_URL 可覆寫。
+# ollama_chat/ 前綴：T45 實測確認 LiteLLM 會把 response_format 轉成 Ollama 的結構化輸出 format。
 model:
   client: fake
-  model: ollama/qwen3-vl:8b
+  model: ollama_chat/qwen3-vl:8b-instruct
   api_base: http://localhost:11434
   timeout: 120

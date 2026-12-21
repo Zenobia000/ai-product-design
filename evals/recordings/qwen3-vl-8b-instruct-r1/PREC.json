@@ -1,0 +1,6 @@
+{
+  "_note": "錄製自 ollama_chat/qwen3-vl:8b-instruct，2026-12-21T13:27:09+08:00",
+  "raw_text": "{\n  \"issues\": [\n    {\n      \"title\": \"使用者在填寫電話欄位時可能因無文字錯誤訊息而忽略錯誤\",\n      \"location\": \"/subscribe/form\",\n      \"steps\": [\n        \"點擊電話欄位並輸入錯誤格式的電話號碼\",\n        \"觀察錯誤訊息是否僅顯示紅框而無文字說明\"\n      ],\n      \"trace_step_ids\": [\"step-03\"]\n    },\n    {\n      \"title\": \"使用者在填寫完表單後可能因按鈕位置過低而無法立即點擊\",\n      \"location\": \"/subscribe/form\",\n      \"steps\": [\n        \"在 1366x768 瀏覽器視窗中完成表單填寫\",\n        \"確認「下一步」按鈕是否需捲動才能看見\"\n      ],\n      \"trace_step_ids\": [\"step-04\"]\n    }\n  ]\n}",
+  "tokens": 732,
+  "latency_ms": 9476
+}

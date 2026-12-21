@@ -46,6 +46,8 @@ CASES += [
     ("run_eval-replay-good", [RUN, "--replay", str(EVALS / "recordings" / "good")], 0),
     ("run_eval-replay-bad", [RUN, "--replay", str(EVALS / "recordings" / "bad")], 2),
     ("run_eval-replay-subscribe", [RUN, "--seed-set", "subscribe", "--replay", str(EVALS / "recordings" / "subscribe-good")], 0),
+    # T45 真模型錄製（qwen3-vl:8b-instruct）回歸：組裝邏輯或檢查器改動後，真輸出仍應通過
+    ("run_eval-replay-instruct-real", [RUN, "--replay", str(EVALS / "recordings" / "qwen3-vl-8b-instruct-r1")], 0),
 ]
 
 
