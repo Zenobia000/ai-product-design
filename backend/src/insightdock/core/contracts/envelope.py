@@ -57,6 +57,12 @@ class Envelope(BaseModel):
     object_kind: ClassVar[str] = ""
     # 引用是否須在同一專案內可解析（Project 的跨專案來源引用除外）
     check_refs_in_project: ClassVar[bool] = True
+    # 是否允許產生新版本（Decision 與 Round 寫入後固定；改判／修改另建新物件或改其來源物件）
+    allow_new_version: ClassVar[bool] = True
+    # 系統產生、不納入「同冪等鍵是否同內容」比對的額外欄位（例：Decision.decided_at）
+    idempotency_exclude: ClassVar[frozenset[str]] = frozenset()
+    # 只能由服務計算、不得由 API 呼叫者直接填的欄位（例：Evidence.usable、retracted）
+    system_fields: ClassVar[frozenset[str]] = frozenset()
 
     schema_version: str = "1"
     id: str = Field(min_length=1)

@@ -8,6 +8,7 @@ from typing import Protocol
 
 from .contracts import (
     Envelope,
+    ExportRecord,
     ModelCallRecord,
     ProjectMember,
     Route,
@@ -57,6 +58,10 @@ class Repository(Protocol):
         """建立層冪等：同 scope 同 hash 回傳既有物件（reused=True）；不同 hash 丟 VersionConflict。"""
         ...
 
+    def find_created(self, scope: str) -> Envelope | None:
+        """依建立層／節點層鍵找已建立的物件（不存在回 None）。"""
+        ...
+
     def get(self, project_id: str, obj_id: str, version: int | None = None) -> Envelope | None: ...
 
     def list_latest(self, project_id: str, kind: str | None = None) -> list[Envelope]: ...
@@ -73,6 +78,13 @@ class Repository(Protocol):
     def save_run(self, run: Run) -> None: ...
 
     def list_runs(self, project_id: str, task_type: TaskType | None = None) -> list[Run]: ...
+
+    # 匯出紀錄（含被拒的嘗試）
+    def add_export_once(
+        self, project_id: str, key: str, build: Callable[[], ExportRecord]
+    ) -> tuple[ExportRecord, bool]: ...
+
+    def list_exports(self, project_id: str) -> list[ExportRecord]: ...
 
     # 模型呼叫紀錄（內容不入紀錄）
     def add_model_call(self, record: ModelCallRecord) -> None: ...

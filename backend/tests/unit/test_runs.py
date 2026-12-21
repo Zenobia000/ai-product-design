@@ -93,14 +93,19 @@ def test_other_project_member_cannot_read_run(env, two_projects):
 def test_transition_table_and_error_needs_reason(env, two_projects):
     pid = two_projects["甲"]
     run, _ = env.core.runs.create_run("alice", pid, TaskType.precheck, [_input(env, pid)])
-    done = transition(run, RunStatus.DONE)
+    done = transition(run, RunStatus.DONE, result_refs=[_input(env, pid)])
     with pytest.raises(InvalidState):
         transition(done, RunStatus.RUNNING)
     with pytest.raises(ValueError):
         transition(run, RunStatus.ERROR)  # 沒原因
     with pytest.raises(ValueError):
         transition(run, RunStatus.PARTIAL)  # 沒未達項
-    assert transition(run, RunStatus.PARTIAL, partial_reasons=["樣本不足"]).status == RunStatus.PARTIAL
+    with pytest.raises(ValueError):
+        transition(run, RunStatus.DONE)  # DONE 至少一筆 result_refs（ADR-004 A.7）
+    partial = transition(
+        run, RunStatus.PARTIAL, partial_reasons=["樣本不足"], result_refs=[_input(env, pid)]
+    )
+    assert partial.status == RunStatus.PARTIAL
 
 
 def test_awaiting_human_needs_target_ref_and_fallback_defaults_to_none(env, two_projects):

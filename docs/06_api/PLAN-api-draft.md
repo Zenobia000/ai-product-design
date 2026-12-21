@@ -90,18 +90,18 @@ CORE 草案只定操作，不定 HTTP。下面的路徑與動詞是 PLAN 的提�
 
 七個內容欄位皆可省略（缺漏分支屬 PLAN-2）。共同信封的 `id`、`version`、`created_by`、`created_at` 由系統產生，不接受輸入。`sensitivity` 缺省為 `unknown`（CORE §1.1）。
 
-* **請求標頭**：`Idempotency-Key`（UUID，前端每次送出表單產生一個，重複送出時重用同一個）。建立層判重：唯一性是 `project_id`＋物件種類＋該鍵（ADR-004 規則 6、CORE §3.0）。未帶鍵時拒絕還是不判重，CORE §3.0 標待確認，本檔先當「必帶」。
+* **請求標頭**：`Idempotency-Key`（UUID，前端每次送出表單產生一個，重複送出時重用同一個）。建立層判重：唯一性是 `project_id`＋物件種類＋該鍵（ADR-004 規則 6、CORE §3.0）。**建立 v1 一律必須帶此標頭**（PM 決定），沒帶回 422 `validation_failed`、`param=["Idempotency-Key"]`。檢查放在 core 的 `ObjectService`（工程開發1 排程中）；在那之前 PLAN-1 實作仍是「不帶就不判重」，core 補上後測試 `test_without_key_nothing_is_deduplicated` 要改成驗 422。
 
 * **成功回應**：`201 Created`，body 為共同信封加 §2.1 欄位，另附 `missing_fields`。PLAN-1 示範：`version=1`、`prev_version` 為空、`completeness=complete`、`missing_fields=[]`。重新讀取時七欄與輸入一致。
 * **失敗**（錯誤格式與 `code` 引用 [CORE §4](./CORE-interface-draft.md)；狀態碼為提議）：
 
 | 情境 | 狀態碼（提議） | CORE `code` | 備註 |
 | --- | --- | --- | --- |
-| 非專案成員 | 403 | `permission_denied` | 不產生資料；他案成功次數須為 0（NFR-01） |
+| 非專案成員 | 404 | `not_found` | 與「專案不存在」回應相同（A9）；不產生資料；他案成功次數須為 0（NFR-01）。先驗成員，再驗欄位，非成員探測不到欄位驗證結果 |
 | `project_id` 不存在，或他案 | 404 | `not_found` | 與「不存在」回應相同（A9） |
-| 欄位型別錯誤（例：`core_tasks` 不是清單） | 422 | `validation_failed` | `param` 列出全部不合格欄位 |
-| `prototype_version_ref` 指向不存在或不屬於本專案的物件 | 422 | `reference_not_found` | 取代 v0.1 草案的 `PLAN_PROTOTYPE_NOT_FOUND`。是否存成草稿屬 PLAN §6.2 #6，PM 同意先回 422 |
-| 同 `Idempotency-Key` 同內容重複送出 | 200 或 201 | — | 回傳既有物件，不建立第二份（CORE §3.0 建立層；NFR-02） |
+| 欄位型別錯誤（例：`core_tasks` 不是清單）；body 含非七欄的鍵（`completeness`、`id`、`version`、`created_by` 等） | 422 | `validation_failed` | `param` 列出全部不合格欄位；`completeness` 由系統推得，不接受輸入 |
+| `prototype_version_ref` 指向不存在、不屬於本專案、或不是原型版本的物件 | 422 | `reference_not_found` | 取代 v0.1 草案的 `PLAN_PROTOTYPE_NOT_FOUND`。形狀不是 `{id, version}` 時回 `validation_failed`（`param=prototype_version_ref`）。是否存成草稿屬 PLAN §6.2 #6，PM 同意先回 422 |
+| 同 `Idempotency-Key` 同內容重複送出 | 200 | — | 回傳既有物件，不建立第二份（CORE §3.0 建立層；NFR-02） |
 | 同 `Idempotency-Key` 不同內容 | 409 | `version_conflict` | 不覆寫 |
 | 儲存失敗 | 5xx | 由 CORE 定義 | 不產生半份版本 |
 
@@ -121,7 +121,7 @@ CORE 草案只定操作，不定 HTTP。下面的路徑與動詞是 PLAN 的提�
 | 非專案成員 | 404 | `not_found`（不洩漏存在性，A9） |
 | `plan_id` 或 `version` 不存在 | 404 | `not_found` |
 
-被拒絕的請求不產生任何資料變更，並寫操作紀錄（CORE §4.1）。
+被拒絕的請求不產生任何資料變更。「拒絕時寫操作紀錄」（CORE §4.1）目前沒有實作，屬 CORE 的稽核紀錄能力，PLAN-1 不做。`plan_id` 若是其他種類物件（例如輪次）的 ID，同樣回 `not_found`。
 
 ### 3.3 列出專案內的計畫
 

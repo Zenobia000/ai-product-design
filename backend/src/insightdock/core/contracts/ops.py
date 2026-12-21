@@ -33,11 +33,7 @@ class Fallback(StrEnum):
 
 
 class Run(BaseModel):
-    """run 狀態會變（只能走 core/runs.py 的轉移表）。
-
-    附錄 A.7 標題寫「非版本化，只新增」，但 run 狀態必然更新；以此為準的不一致已回報。
-    result_refs 為 CORE 草案 §3.2 的欄位，附錄 A 尚未列入。
-    """
+    """可更新的流程狀態，不是研究物件（ADR-004 附錄 A.7）：只能走 core/runs.py 的轉移表。"""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -53,9 +49,11 @@ class Run(BaseModel):
     partial_reasons: list[str] = Field(default_factory=list)
     awaiting_role: str | None = None  # demo 不分角色，可空（待確認）
     awaiting_target_ref: Ref | None = None
+    # 人工把關恢復時由哪一筆決策放行（附錄 A.7 尚未列，待架構師確認；CORE-2 新增）
+    resume_decision_ref: Ref | None = None
     result_refs: list[Ref] = Field(default_factory=list)
-    created_by: str
     created_at: datetime
+    updated_at: datetime  # 最後更新時間（ADR-004 附錄 A.7：Run 是可更新的流程狀態）
 
     @model_validator(mode="after")
     def _error_needs_reason(self) -> Run:
@@ -63,6 +61,8 @@ class Run(BaseModel):
             raise ValueError("ERROR 時 error_reason 不可為空")
         if self.status == RunStatus.PARTIAL and not self.partial_reasons:
             raise ValueError("PARTIAL 時 partial_reasons 不可為空")
+        if self.status in (RunStatus.DONE, RunStatus.PARTIAL) and not self.result_refs:
+            raise ValueError("DONE／PARTIAL 時 result_refs 至少一筆")
         if self.status == RunStatus.AWAITING_HUMAN and self.awaiting_target_ref is None:
             raise ValueError("AWAITING_HUMAN 時 awaiting_target_ref 不可為空")
         return self

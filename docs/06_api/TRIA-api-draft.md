@@ -75,11 +75,11 @@ TRIA-1 不建立 AI 觀察問題（那是 PREC），只更新 `evidence_ids`，�
 
 | 欄位 | 業務意義 | 型別 | 必填 | 對應 FR |
 | --- | --- | --- | --- | --- |
-| `issue_ref` | 判定對象問題與版本 | ref&lt;Issue&gt; | 是 | FR-TRIA-05 |
+| `issue_ref` | 判定對象問題與版本 | ref&lt;Issue&gt; | 請求可省略（省略時取該問題最新版）；有給時 `id` 必須等於路徑的問題 | FR-TRIA-05 |
 | `verdict` | 支持／反駁／證據不足 | enum{`supported`, `refuted`, `insufficient`} | 是 | FR-TRIA-05 |
 | `reason` | 理由，不得為空（空＝去除前後空白後長度為 0） | text | 是 | FR-TRIA-06 |
 | `evidence_ids` | 判定依據的證據；有填時每筆都必須是 `human_observation` | list&lt;ref&lt;Evidence&gt;&gt; | `verdict=supported` 時至少一筆；`refuted`、`insufficient` 可為空（使用者決定，2026-12-21） | FR-TRIA-05、09 |
-| `judged_by`、`judged_at` | 判定人與時間，由介面層寫入，必為人 | id、ts | 系統設定 | FR-TRIA-07 |
+| `judged_by`、`judged_at` | 判定人與時間，由介面層寫入，必為人。契約上就是 `created_by`／`created_at`，不另存一份；API 回應另列 `judged_by`／`judged_at` | id、ts | 系統設定 | FR-TRIA-07 |
 
 ---
 
@@ -92,7 +92,7 @@ TRIA-1 不建立 AI 觀察問題（那是 PREC），只更新 `evidence_ids`，�
 * **對應**：FR-TRIA-01、02、03、04；feature 03「登錄可回查的真人證據」。
 * **CORE 操作**：[§3.3 `write_object_version`](./CORE-interface-draft.md)（`id` 缺省＝新建，建立層判重，A10）。
 * **權限**：專案成員即可（A1）。
-* **請求標頭**：`Idempotency-Key`（UUID，必帶，A10；未帶鍵的行為 CORE §3.0 標待確認，本檔先當必帶）。
+* **請求標頭**：`Idempotency-Key`（UUID，必帶，A10；PM 決定建立 v1 一律必須帶鍵，沒帶回 422 `validation_failed`、`param=["Idempotency-Key"]`）。目前由 TRIA service 檢查；core 統一檢查（工程開發1 排程中）後移除這份。
 * **請求 body**：
 
 ```json
@@ -115,11 +115,11 @@ TRIA-1 不建立 AI 觀察問題（那是 PREC），只更新 `evidence_ids`，�
 
 | 情境 | 狀態碼（提議） | CORE `code` | 備註 |
 | --- | --- | --- | --- |
-| 非專案成員 | 403 | `permission_denied` | 不產生資料；成功次數須為 0（NFR-01） |
+| 非專案成員 | 404 | `not_found` | 與「專案不存在」回應相同（A9）；不產生資料；成功次數須為 0（NFR-01）。先驗成員，再驗欄位 |
 | 專案不存在，或他案 | 404 | `not_found` | A9 |
 | 缺 `content`、`question_or_task_ref`、`round_ref`、`consent_scope`、`reviewer_id` 任一項 | 422 | `validation_failed` | `param` 列出**全部**缺項；不寫入。SRS §3.3 說「不視為可用證據、已填內容保留」，本檔解讀為「不寫入，內容保留在前端」。落差見 D2 |
 | `round_ref`、`question_or_task_ref`、`prototype_version_ref` 指向不存在或不屬本專案的物件 | 422 | `reference_not_found` | |
-| 請求以 `module:*` 身分送出 | 403 | `permission_denied` | A8 |
+| 請求以 `module:*` 身分送出（且是專案成員） | 403 | `permission_denied` | A8 |
 | 同 `Idempotency-Key` 同內容重複送出 | 200 | — | 回傳既有物件，不建立第二份（CORE §3.0 建立層；NFR-02） |
 | 同 `Idempotency-Key` 不同內容 | 409 | `version_conflict` | 不覆寫 |
 
@@ -160,7 +160,7 @@ TRIA-1 不建立 AI 觀察問題（那是 PREC），只更新 `evidence_ids`，�
 
 | 情境 | 狀態碼（提議） | CORE `code` |
 | --- | --- | --- |
-| 非專案成員 | 403 | `permission_denied` |
+| 非專案成員 | 404 | `not_found` |
 | `issue_id` 或 `evidence_ref` 不存在、他案 | 404／422 | `not_found`／`reference_not_found` |
 | 證據 `kind` 不是 `human_observation`，或 `usable=false` | 422 | `validation_failed`（`param=evidence_ref`） |
 | `expected_prev_version` 不是最新版 | 409 | `stale_version` |
@@ -208,12 +208,12 @@ TRIA-1 不建立 AI 觀察問題（那是 PREC），只更新 `evidence_ids`，�
 
 | 情境 | 狀態碼（提議） | CORE `code` | 備註 |
 | --- | --- | --- | --- |
-| 非專案成員 | 403 | `permission_denied` | |
+| 非專案成員 | 404 | `not_found` | 與專案不存在回應相同 |
 | 問題不存在、他案 | 404 | `not_found` | |
 | `reason` 留空、`verdict` 不在列舉內 | 422 | `validation_failed` | SRS §3.3 說這是規劃假設，BDD 無情境，見 §5 |
 | 判「支持」但 `evidence_ids` 為空（只有 AI 觀察，或沒有任何證據） | 409（提議） | `human_evidence_required`（**提議新增**，CORE §4.2 沒有） | 對應 SRS `BLOCKED`；回應 message 為繁體中文「需先連結可回查的真人觀察」；問題 `verdict` 維持原樣，不寫入判定 |
-| `evidence_ids` 含非 `human_observation` 或不可用的證據 | 422 | `validation_failed`（`param=evidence_ids`） | A7 |
-| `issue_ref` 不是該問題的最新版 | 待決 | `stale_version`（若要擋） | 判定不產生 Issue 版本，是否仍要求 `issue_ref` 為最新版，見 D7 |
+| `evidence_ids` 含非 `human_observation`、不可用、已撤回、或沒有連結在該問題上的證據 | 422 | `validation_failed`（`param=evidence_ids`） | A7。證據不存在或不是證據：422 `reference_not_found` |
+| `issue_ref` 與路徑的問題不是同一個 | 422 | `validation_failed`（`param=issue_ref`） | `issue_ref` 不是最新版時**不擋**：判定不產生 Issue 版本，記錄判定當時所見的版本（D7 暫定做法，待架構師確認） |
 | 同 `Idempotency-Key` 同內容重複送出 | 200 | — | 回傳既有 Judgment，不建立第二份（NFR-02） |
 | 同 `Idempotency-Key` 不同內容 | 409 | `version_conflict` | |
 
@@ -243,7 +243,7 @@ TRIA-1 不建立 AI 觀察問題（那是 PREC），只更新 `evidence_ids`，�
 
 TRIA-1 DoD 對應：研究員登錄一筆真人觀察（§3.1），開啟時四個血緣欄位逐項可見（§3.2）；連結到「找不到入口」（§3.3）；判定為支持並填理由（§3.5）；問題狀態顯示「支持」，重新載入後理由仍在（§3.4、§3.6）。
 
-**種子資料**：TRIA-1 的候選問題用種子資料，沿用 BDD 的三個範例（找不到入口、文案誤解、流程過長），與 UIUX T15 原型對齊（PM 決定，2026-12-21）。
+**種子資料**：TRIA-1 的候選問題用種子資料，沿用 BDD 的三個範例（找不到入口、文案誤解、流程過長），與 UIUX T15 原型對齊（PM 決定，2026-12-21）。種子檔 `backend/seed/one_to_hundred/tria-candidate-issues.json`，載入函式 `modules/tria/seed.py::seed_candidate_issues`（以 `seed_key` 當建立層冪等鍵，重複載入不會多建；問題 `origin=ai_observation`，視同 PREC 預檢產生，由 `module:prec` 寫入）。尚未接進 `main.py` 的 `seed_demo`（共用檔，且它目前只建 `zero_to_one` 專案），由 PM 決定接線時機。
 
 ---
 
@@ -267,11 +267,11 @@ TRIA-1 DoD 對應：研究員登錄一筆真人觀察（§3.1），開啟時四�
 | --- | --- | --- | --- |
 | D1 | 已決 | `evidence_ids` 只指真人證據：`Evidence.kind` 列舉改為 `human_observation`／`ai_observation`／`market`／`competitor`，「地端」記在 `analysis_mode`；Issue 與 Judgment 的 `evidence_ids` 限 `human_observation` | ADR-004 附錄 A.4（fa74ebc）；架構師還會補一個 commit，以最終版為準 |
 | D2 | 待決 | 缺必填欄位的證據：SRS 說「不視為可用證據、已填內容保留」，ADR 有 `usable` 欄位（暗示可存不可用的證據）。本檔解讀為「不寫入，回 422」，沒有存成 `usable=false` | PM、SA |
-| D3 | 待決 | CORE §4.2 沒有「缺真人證據」的錯誤碼。提議新增 `human_evidence_required` | CORE（工程開發1） |
+| D3 | 暫定 | CORE §4.2 沒有「缺真人證據」的錯誤碼。目前實作放在 `modules/tria/errors.py::HumanEvidenceRequired`（code=`human_evidence_required`，409，類別 `state_error`）；CORE 想收進去再搬 | CORE（工程開發1） |
 | D4 | 已決 | `Issue.verdict` 不儲存，讀取時取最新一筆 Judgment 推算；判定不產生新的 Issue 版本 | ADR-004 附錄 A.4（架構師 D4，fa74ebc） |
 | D5 | 已決 | 建立證據、判定、人工問題的重複送出：建立層判重鍵，請求標頭 `Idempotency-Key`；唯一性＝`project_id`＋物件種類＋鍵。仍待確認：鍵的保留期限、未帶鍵的行為 | ADR-004 規則 6、CORE §3.0 |
 | D6 | 已決 | Round 歸 CORE，操作 `create_round`；查輪次用 `get_object`，列輪次用 `list_by_project`（`object_kind=Round`） | CORE §3.13 |
-| D7 | 待決 | 判定不產生 Issue 版本後，`issue_ref` 是否仍要求為最新版（`stale_version`）。§3.3 連結證據會產生 Issue 新版，畫面持有舊版時，規則 3「已連結在該問題上」以最新版為準，與舊版 `issue_ref` 可能不一致 | 架構師、SA |
+| D7 | 暫定 | 判定不產生 Issue 版本後，`issue_ref` 是否仍要求為最新版（`stale_version`）。§3.3 連結證據會產生 Issue 新版，畫面持有舊版時，規則 3「已連結在該問題上」以最新版為準，與舊版 `issue_ref` 可能不一致 | 架構師、SA |
 | D8 | 已決 | `Issue` 加 `round_ref`，`origin=human` 時必填；AI 觀察以 `prototype_version_ref`＋`run_id` 定位。AI 觀察問題怎麼歸輪仍待確認（§5） | ADR-004 附錄 A.4（fa74ebc） |
 | D9 | 待決 | `question_or_task_ref` 在 ADR-004 A.4 型別只寫 `ref`，沒說指向哪種物件（Issue？PLAN 的 `core_tasks`？KICK 的 `method`？） | 架構師 |
 | D10 | 已決 | 候選問題清單 TRIA-1 用種子資料，沿用 BDD 三個範例；清單長期由誰產出（PLAN／PREC）仍待決（SRS §6.2 #1） | PM（2026-12-21） |

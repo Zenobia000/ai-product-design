@@ -25,6 +25,11 @@ def creation_scope(project_id: str | None, user_id: str, kind: str, client_key: 
     return f"{owner}|{kind}|{client_key}"
 
 
+def node_key(run_id: str, node_id: str, round_no: int = 1) -> str:
+    """流程節點層：run_id＋節點 ID＋輪次。恢復時重跑的節點靠它不重複產生副作用。"""
+    return f"{run_id}|{node_id}|{round_no}"
+
+
 def payload_hash(content: dict) -> str:
     """同鍵不同內容要能偵測（回 version_conflict）。"""
     return hashlib.sha256(

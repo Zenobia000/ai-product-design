@@ -41,7 +41,7 @@
 | `review_flag` | `none`／`pending_review`，預設 `none`；改動一律寫成新版本 | 附錄 A.1（D2） |
 | `idempotency_key` | 寫入層冪等鍵，可選（demo 以 `id`＋`version` 唯一約束為準） | 附錄 A.1 |
 
-> **欄位名權威**：[ADR-004 附錄 A](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)（架構師 T01，分支 `docs/adr-004-data-contract`，尚未併入本分支）。引用一律用 `*_ref`（內容為「ID＋版本」）；清單型引用保留 `evidence_ids`。本檔不另定欄位，只引用。
+> **欄位名權威**：[ADR-004 附錄 A](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)（架構師；以整合分支上的最新版為準）。引用一律用 `*_ref`（內容為「ID＋版本」）；清單型引用保留 `evidence_ids`。本檔不另定欄位，只引用。
 
 ### 1.2 enum 與引用形狀（草案）
 
@@ -104,7 +104,8 @@ NFR-CORE-01 的測試帳號至少：同專案兩個成員、他案成員。「�
 - 為何建立層用 client 鍵、不用內容雜湊：使用者合理地會用相同內容建立兩個不同物件（例如兩個同名專案），內容雜湊會誤判成重複；client 鍵在「同一次提交」內重用，才能區分「重複送出」與「刻意再建一個」。
 - 為何任務層不用 client 鍵：任務重複觸發（Worker 重投、頁面重新整理）時前端不一定持有同一個鍵，且同輸入同任務本來就該只有一份結果（FR-CORE-08）。
 - 單一請求只適用一層。
-- **待確認**：建立層鍵的保留期限（範本 06 為 24 小時）；未帶鍵時拒絕或不判重；`create_project` 的作用域。
+- **已決定（PM，M3）**：建立新物件（v1）時**一律要帶 `Idempotency-Key`**，沒帶回 `validation_failed`（`param=["Idempotency-Key"]`），與 ADR-004 A.1 一致。module（Worker 任務）建立的結果不要求 client 鍵，走節點層鍵。
+- **待確認**：建立層鍵的保留期限（範本 06 為 24 小時）；`create_project` 的作用域（目前＝呼叫者＋鍵）。
 
 ### 3.1 `create_run` — 建立 run（受理）
 
@@ -282,7 +283,7 @@ NFR-CORE-01 的測試帳號至少：同專案兩個成員、他案成員。「�
 - **`create_project`**：輸入 `name`、`path`（`zero_to_one`／`one_to_hundred`）與模組專屬初始內容（例：KICK 的研究設定）；輸出 `project_id` 與 v1。建立者由介面層解出，成為專案成員。建立判重鍵見 §3.0（建立層）。專案成員管理與資料負責人指定（Q-004）demo 不展開。
   - 本操作只做共用部分；各路徑的專屬檢查由消費模組寫（例：KICK 的「0→1 專案須無原型版本」，見 `KICK-api-draft.md`）。
 - **`list_projects`**：輸入可選篩選 `path`、游標分頁；輸出呼叫者所屬專案的摘要清單（`id`、`name`、`path`、`status`、最新 `version`）。只回傳呼叫者所屬專案；他案專案不出現。摘要不含各模組專屬內容全文。
-- **`register_prototype_version`**：輸入 `project_id`、`label`、`url`（附錄 A.3 PrototypeVersion；`allowed_domains` 於要跑預檢時才必填）；輸出該原型版本的 `id`＋`version`，之後被計畫、輪次等物件以 `prototype_version_ref` 引用。本質是 §3.3.0 的「建立 v1」。`approval_status` 初始為 `pending_approval`。原型內容與沙箱屬 ADR-007，不在 CORE。
+- **`register_prototype_version`**：輸入 `project_id`、`label`、`url`（附錄 A.3 PrototypeVersion；`allowed_domains` 於要跑預檢時才必填）；輸出該原型版本的 `id`＋`version`，之後被計畫、輪次等物件以 `prototype_version_ref` 引用。本質是 §3.3.0 的「建立 v1」。核可狀態不存進物件，由 `approval_state` 推算（見 §8）。原型內容與沙箱屬 ADR-007，不在 CORE。
 - **`create_round`**：輸入 `project_id`、`round_no`、`prototype_version_ref`（0→1 可無）、`test_plan_ref`（1→100 必填）、`carried_items`（HNDF 新輪次才有）；輸出 Round 的 `id`＋`version`。Round 開始後內容固定；變更測試條件須另存新版（FR-CORE-05(c)）。
 - 權限：專案成員（`create_project` 對已登入者開放，誰可建立專案待確認）。
 - 失敗：`validation_failed`（缺必填、`round_no` 與同專案既有輪次衝突）、`reference_not_found`（引用的原型或計畫不存在或屬他案）。
@@ -338,11 +339,13 @@ error:
 | `parameter_invalid`／`parameter_missing` | 同 `validation_failed` 的細分，**暫保留**，待確認是否合併 | — |
 | `reference_not_found` | 引用的 ID 不存在 | ADR-004 引用完整性 |
 | `version_conflict` | 同鍵不同內容的重複寫入 | FR-CORE-05 |
-| `stale_version` | 對已被新版取代的版本核可 | FR-CORE-07 |
-| `missing_fields` | 正式需求缺 `evidence_ids`／`decision_ref` | FR-CORE-04 |
+| `stale_version` | 對已被新版取代的版本核可；新增版本時預期前版不是最新（含同時存檔撞到同版本） | FR-CORE-07、05 |
+| （`validation_failed` 的 `param`） | 正式需求缺 `evidence_ids`／`decision_ref`：回 `validation_failed`，`param` 逐項列缺項（沒有獨立的 `missing_fields` 錯誤碼） | FR-CORE-04 |
 | `invalid_state` | 對不適用狀態的 run 操作 | FR-CORE-09、10、14 |
 | `export_blocked_pending_review` | 匯出涉及待複核證據 | FR-CORE-15 |
 | `local_model_unavailable` | 地端不可用，且不改走外部 | FR-CORE-12 |
+| `authentication_failed` | 缺 `X-Demo-User` 標頭（demo 帳號切換）；HTTP 401，`type=authentication_error` | 範本 06 §3 |
+| `internal_server_error` | 未預期的伺服器錯誤；HTTP 500，`type=internal_error` | 範本 06 §3 |
 
 **規則**：被拒絕的請求不產生任何資料變更（FR-CORE-01(b)）；錯誤訊息不得含受限制內容（NFR-CORE-03）。
 
@@ -391,22 +394,35 @@ error:
 
 **已由使用者決定（2026-12-21）**：原型版本登錄、Round、建立專案與專案清單歸 CORE（§3.13）；每次儲存都產生新版本（§3.3.0）；demo 不分角色（§2.1）。
 
-## 8. CORE-1 實作對照（T23，`backend/`）
+## 8. 實作對照（CORE-1：T23；CORE-2：T29；`backend/`）
 
 | 操作 | 實作 | 備註 |
 | :--- | :--- | :--- |
 | `create_project`／`list_projects` | `core/projects.py`；`POST/GET /api/v1/projects` | `Idempotency-Key` 標頭；作用域＝呼叫者＋鍵 |
-| `write_object_version` 建立 v1／新版 | `core/versioning.py`（`create_v1`、`new_version`）；`POST /api/v1/projects/{pid}/objects` | HTTP 只開放建立 v1；新版端點待 PLAN／KICK 需要時加。模組（Worker）建立結果用 `create_v1_by_module`，`created_by=module:<代號>`，必帶冪等鍵 |
+| `write_object_version` 建立 v1／新版 | `core/versioning.py`（`create_v1`、`new_version`）；`POST /api/v1/projects/{pid}/objects` | 通用端點**只收 CORE 自己擁有的種類（`prototype_version`）**，其他種類回 422，由各模組自己的路由建立（避免繞過模組規則，例如七欄空白卻標 complete 的 TestPlan）；系統欄位（信封欄位、`usable`、`retracted`…）不得由呼叫者填。`new_version` 的 `changes` 同樣不得含信封欄位，且重送同一個儲存回傳既有新版本、不回 `stale_version`；寫入撞到同版本一律轉 `stale_version`。模組（Worker）建立結果用 `create_v1_by_module(via_run=…, node_id=…)`（`created_by=module:<代號>`，節點層鍵 `via_run＋node_id＋輪次`），重跑前用 `node_result()` 找既有結果，避免中斷重跑時多呼叫一次模型。模組取引用物件用 `resolve_as(user, pid, ref, Model, predicate=None)`（型別、專案、條件不符一律 `reference_not_found`） |
 | `get_object` | `GET /api/v1/projects/{pid}/objects/{id}?version=` | 血緣走查目前是「依 Ref 逐步 `resolve`」，一次回傳整條鏈（`include_lineage`）未做 |
 | `create_run`／`get_run` | `core/runs.py`；`POST /api/v1/projects/{pid}/runs`（202／重複 200）、`GET /api/v1/runs/{id}` | 任務層冪等鍵＝`core/idempotency.py::task_key` |
 | `invoke_model` | `core/model_gateway.py` | 路由表在建立時驗證：機敏與未知不得設成外部。預算閘、重試、改走人工屬 CORE-3，未做 |
 | `request_export`（授權檢查） | `core/access.py::require_export`；`POST …/exports/evidence-index/check` | 只驗專案成員；撤回阻擋屬 CORE-4，未做 |
+| `record_decision`／`list_audit_records`（決策部分） | `core/decisions.py`；`POST/GET /api/v1/projects/{pid}/decisions` | 決策寫入後固定（`allow_new_version=False`）；改判＝新增另一筆。對象不是最新版 → `stale_version`，不寫入。`outcome` 依 `decision_type` 驗證（ADR-004 A.5）；`decided_by` 由呼叫者身分填入，`module:*` 不得決策。冪等＝建立層 `Idempotency-Key`；`decided_at` 是系統時間，不納入「同鍵是否同內容」比對 |
+| 核可狀態查詢 | `DecisionService.approval_state(ref)` | 核可狀態是**推算值**（ADR-004 T38）：取 `decision_type=approval` 且 `target_ref` 等於該 (id, version) 的**最新一筆**決策——approved→已核可、rejected→已退回、沒有→待核可（先核可、後退回回傳已退回）。**不改被核可的物件**。舊版核可只適用舊版；新版天然是待核可。`PrototypeVersion` 已不存 `approval_status`，`GET …/objects/{id}` 對 prototype_version 在回應裡附上推算值 |
+| `create_round` | `core/rounds.py`；`POST /api/v1/projects/{pid}/rounds` | 1→100 專案必須帶 `test_plan_ref`（指向 TestPlan 版本）；同專案 `round_no` 不可重複；輪次寫入後固定（FR-CORE-05 (c)）。通用 `POST …/objects` 不收 `round`／`decision`／`project` |
+| `mark_requirement_official` | `core/requirements.py`；`POST …/deliverables/{id}/requirements/{item_id}/mark-official` | 缺 `evidence_ids` 或 `decision_ref` 任一 → `validation_failed`，`param` 逐項列缺項，需求維持草稿；成功寫入交付草稿新版本（須帶 `expected_prev_version`） |
+| 需求回查（`get_object` 的 `include_lineage` 之需求面） | `RequirementService.trace`（尚無 HTTP） | 回傳問題、版本、測試證據、核可決策四類；取不到的列在 `broken`，不假裝完整 |
+| `resume_run` | `core/runs.py`；`POST /api/v1/runs/{run_id}/resume` | 處理器在把關點拋 `AwaitHuman(target_ref)` → run 轉 `AWAITING_HUMAN`（`awaiting_target_ref`）；`resume_run` 驗：run 在等待中、決策針對的正是等待中的版本、結果為放行類（approved／proceed／adopt／adjust／reviewed）。恢復後重新排入佇列，處理器從 `run.resume_decision_ref` 判斷已過把關點。把關點前的有副作用節點恢復時會重跑，靠節點層鍵（`idempotency.node_key`）不重複產生結果 |
+| demo 帳號清單 | `insightdock/demo.py`；`GET /demo/accounts`（不需身分） | 資料來自 `configs/demo-accounts.yaml`，回 `{accounts:[{user_id, projects:[專案名]}]}`；供前端頁首帳號選單用。身分只從 `X-Demo-User` 標頭讀（`core/api.py::current_user`），沒有其他來源（`Authorization` 無效） |
+| 錯誤格式 | `core/api.py::install_error_handlers` | 請求本身格式錯（body 不是 JSON 物件、缺必填欄位）也回統一錯誤格式（`validation_failed`，`param` 列欄位名；整個 body 錯時為 `["body"]`），不回 FastAPI 預設的 `detail` 格式 |
 
 **身分**：`X-Demo-User` 標頭切換帳號（demo 不做登入畫面）。缺標頭回 401 `authentication_failed`。
-**實作時發現的不一致**：ADR-004 附錄 A.7 的 `Run` 標題寫「非版本化，只新增」，但 run 狀態必須更新；實作讓 `Run` 可更新狀態（只能走 `core/runs.py` 的轉移表），並依本檔 §3.2 加了 `result_refs`。**需架構師確認並同步附錄 A。**
-**依使用者決定移除匯出授權開關後的連動（需他人處理，本分支未改）**：ADR-004 附錄 A.2 的 `ProjectMember.can_export_evidence`（必填）已無用，實作已移除；SRS 00-CORE 的 FR-CORE-02（通過條件「無匯出授權者…」）、BDD 06「使用者沒有證據匯出授權」字面仍預設有授權開關，T23 的 BDD 步驟以「他案成員」實作該句。
-**Run 欄位**：實作依附錄 A.7 含 `status`、`progress`、`error_reason`、`fallback`、`partial_reasons`、`awaiting_role`、`awaiting_target_ref`，另有 `result_refs`（附錄尚未列）。`AWAITING_HUMAN` 必須有 `awaiting_target_ref`；`awaiting_role` demo 不分角色，可空。
-**未實作（CORE-2~4）**：`record_decision`、`resume_run`、`choose_fallback`、`withdraw_evidence`、`list_audit_records`、`mark_requirement_official`、預算閘、`Decision`／`RequirementItem` 契約。
+**Run**：照 ADR-004 附錄 A.7（可更新的流程狀態；`created_at`、`updated_at`（每次狀態轉移都更新）、`result_refs`（`DONE`／`PARTIAL` 時至少一筆；處理器回傳空結果＝`ERROR`，不會停在 RUNNING 或讓 worker 崩潰）；沒有 `created_by`）。`resume_decision_ref`（人工把關由哪一筆決策放行）已由 T38 納入。
+**匯出紀錄**：`core/exports.py`；`POST /api/v1/projects/{pid}/exports`（body：`target_ref`、`format`；標頭 `Idempotency-Key` 必帶）。成員成功寫一筆 `ExportRecord(success)`；**非成員的嘗試也寫一筆 `denied`（`reason=not_member`）**後回 404（同「不存在」）；專案不存在則不寫紀錄（沒有可歸屬的專案）。BDD 06「使用者沒有證據匯出授權」以他案成員實作。
+**Run 欄位**：實作依附錄 A.7 含 `status`、`progress`、`error_reason`、`fallback`、`partial_reasons`、`awaiting_role`、`awaiting_target_ref`，另有 `result_refs`、`updated_at`（已在附錄 A.7）。`AWAITING_HUMAN` 必須有 `awaiting_target_ref`；`awaiting_role` demo 不分角色，可空。
+**CORE-2 實作時發現（需他人處理）**：
+1. （已解，T38）核可狀態改為推算值，不存進 `PrototypeVersion`／`RedesignProposal`。
+2. 需求項目的「工程驗收條件」（BDD 06「正式改版 PRD 的需求可逐項回查」的 And）在 A.6 `RequirementItem` 沒有欄位；CORE 無法驗，歸 DLVR。
+3. 通用 `POST …/objects` 只收 `prototype_version`；`test_plan`、`evidence`、`issue`、`judgment`、`decision`、`round`、`project` 各有專屬路由與規則。
+
+**未實作（CORE-3~4）**：`choose_fallback`、`withdraw_evidence`、預算閘、重試、改走人工、稽核紀錄的非決策部分（撤回操作紀錄等）。
 
 ## 7. 發現的來源問題（回報 PM，未修改）
 

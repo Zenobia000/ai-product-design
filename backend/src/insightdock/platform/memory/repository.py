@@ -7,6 +7,7 @@ from collections.abc import Callable
 
 from insightdock.core.contracts import (
     Envelope,
+    ExportRecord,
     ModelCallRecord,
     ProjectMember,
     Run,
@@ -24,6 +25,7 @@ class InMemoryRepository:
         self._runs: dict[str, Run] = {}
         self._run_keys: dict[tuple[str, str], str] = {}  # (project_id, key) -> run_id
         self._calls: list[ModelCallRecord] = []
+        self._exports: dict[tuple[str, str], ExportRecord] = {}
 
     # 成員
     def add_member(self, member: ProjectMember) -> None:
@@ -57,6 +59,11 @@ class InMemoryRepository:
             self.append_version(obj)
             self._creations[scope] = (payload_hash, obj.id, obj.version)
             return obj, False
+
+    def find_created(self, scope: str) -> Envelope | None:
+        with self._lock:
+            hit = self._creations.get(scope)
+            return self._objects[(hit[1], hit[2])] if hit else None
 
     def get(self, project_id: str, obj_id: str, version: int | None = None) -> Envelope | None:
         with self._lock:
@@ -112,6 +119,21 @@ class InMemoryRepository:
             r for r in self._runs.values()
             if r.project_id == project_id and (task_type is None or r.task_type == task_type)
         ]
+
+    # 匯出紀錄
+    def add_export_once(
+        self, project_id: str, key: str, build: Callable[[], ExportRecord]
+    ) -> tuple[ExportRecord, bool]:
+        with self._lock:
+            existing = self._exports.get((project_id, key))
+            if existing is not None:
+                return existing, True
+            rec = build()
+            self._exports[(project_id, key)] = rec
+            return rec, False
+
+    def list_exports(self, project_id: str) -> list[ExportRecord]:
+        return [r for (pid, _), r in self._exports.items() if pid == project_id]
 
     # 模型呼叫
     def add_model_call(self, record: ModelCallRecord) -> None:

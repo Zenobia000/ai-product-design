@@ -7,21 +7,30 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from .access import AccessService
+from .decisions import DecisionService
+from .exports import ExportService
 from .model_gateway import ModelGateway, RoutingTable
 from .ports import JobQueue, ModelClient, Repository
 from .projects import ProjectService
+from .requirements import RequirementService
+from .rounds import RoundService
 from .runs import RunService
 from .versioning import ObjectService
 
 
 @dataclass(frozen=True)
 class CoreServices:
-    repo: Repository
+    """模組只拿 service，不拿 repo（docs/08 規則 4；tests/unit/test_audit_fixes.py::test_core_services_do_not_expose_the_repository 擋）。"""
+
     access: AccessService
     projects: ProjectService
     objects: ObjectService
     runs: RunService
     gateway: ModelGateway
+    decisions: DecisionService
+    rounds: RoundService
+    requirements: RequirementService
+    exports: ExportService
 
 
 def build_core(
@@ -34,11 +43,15 @@ def build_core(
     new_id: Callable[[str], str],
 ) -> CoreServices:
     access = AccessService(repo)
+    objects = ObjectService(repo, access, clock, new_id)
     return CoreServices(
-        repo=repo,
         access=access,
         projects=ProjectService(repo, access, clock, new_id),
-        objects=ObjectService(repo, access, clock, new_id),
+        objects=objects,
         runs=RunService(repo, queue, access, clock, new_id),
         gateway=ModelGateway(repo, model_client, routing, clock, new_id),
+        decisions=DecisionService(repo, access, objects, clock),
+        rounds=RoundService(repo, access, objects),
+        requirements=RequirementService(access, objects),
+        exports=ExportService(repo, clock),
     )

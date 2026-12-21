@@ -75,6 +75,25 @@ source_modules = ["insightdock.platform"]
 forbidden_modules = ["insightdock.modules"]
 
 [[tool.importlinter.contracts]]
+name = "platform 只能用 core 的 contracts／ports／errors"
+type = "forbidden"
+source_modules = ["insightdock.platform"]
+forbidden_modules = [
+  "insightdock.core.access",
+  "insightdock.core.versioning",
+  "insightdock.core.runs",
+  "insightdock.core.decisions",
+  "insightdock.core.rounds",
+  "insightdock.core.requirements",
+  "insightdock.core.projects",
+  "insightdock.core.exports",
+  "insightdock.core.model_gateway",
+  "insightdock.core.container",
+  "insightdock.core.api",
+  "insightdock.core.idempotency",
+]
+
+[[tool.importlinter.contracts]]
 name = "modules 不得直接依賴 platform 或模型客戶端（只能經 core.model_gateway）"
 type = "forbidden"
 source_modules = ["insightdock.modules"]
