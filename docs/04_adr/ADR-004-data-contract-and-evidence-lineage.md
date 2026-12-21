@@ -273,14 +273,14 @@
 | `usable` | 是否可用（上列必要欄位齊全才可為 true）。**系統欄位**，由系統計算 | bool | 是 | FR-CORE-03 |
 | `analysis_mode`、`analysis_source` | 分析方式（地端／外部／人工）與來源 | enum、text | 條件：由模型產出（`kind`=ai_observation，或任何經模型分析的證據）或人工研判取代模型時必填；值為 onprem／external／manual | FR-ONPR-04、FR-CORE-11 (c)、FR-CORE-12 (c) |
 | `retracted` | 已撤回（以新版本寫入）。**系統欄位**，只經撤回流程寫入 | bool | 是（預設 false） | FR-CORE-15；D2 |
-| `source_id` | 來源層級假名鍵（如同一受訪者），供評估切分；不得含可識別資訊 | text | 否 | 無 FR，AI 評估需要（AI科學家 T11）；**假設** |
+| `source_id` | 來源層級假名鍵（如同一受訪者），供評估切分；不得含可識別資訊。**demo 只出現在評估資料（`evals/data`），程式契約不實作** | text | 否 | 無 FR，AI 評估需要（AI科學家 T11）；**假設**；T42 |
 
 **Issue（候選問題）**
 
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
 | `title` | 問題描述 | text | 是 | FR-PREC-03、FR-TRIA-05 |
-| `origin` | 來源：AI 觀察／人工提出（共用列舉 Origin＝{human, ai_observation, ai_draft}，Issue 只用前兩值） | enum | 是 | FR-PREC-05 |
+| `origin` | 來源：AI 觀察／人工提出 | enum IssueOrigin{human, ai_observation} | 是 | FR-PREC-05；**依物件分列舉**（T42）：Issue 用 IssueOrigin，Deliverable 與 RedesignDraft 用 Origin{human, ai_draft}，EvidenceStance 固定 ai_observation——各物件只能出現自己合法的值，不共用一個大列舉 |
 | `location` | 發生位置 | text | 條件：`origin`=ai_observation 時必填 | FR-PREC-04 |
 | `steps` | 重現步驟 | list<text> | 條件：`origin`=ai_observation 時必填 | FR-PREC-04 |
 | `trace_step_ids` | 預檢操作紀錄的步驟 ID（AI 操作軌跡，**不是** Evidence） | list<id> | 條件：AI 觀察時至少一筆 | FR-PREC-04；與 `evidence_ids` 刻意分開，避免 AI 軌跡被當成真人證據 |
@@ -345,7 +345,7 @@
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
 | 共同信封 | 見 A.1 | — | 是 | — |
-| `origin` | 固定 ai_observation | enum Origin | 是 | FR-PREC-05 同原則 |
+| `origin` | 固定 ai_observation | enum IssueOrigin（只用 ai_observation） | 是 | FR-PREC-05 同原則 |
 | `run_id` | 產生它的 run | id | 是 | FR-CORE-09 |
 | `kickoff_ref` | 分類所針對的 0→1 設定版本（其中待驗的需求假設） | ref<KickoffSetup> | 是 | FR-DIRC-01；AI科學家已確認對象 |
 | `evidence_ref` | 被分類的證據 | ref<Evidence> | 是 | FR-DIRC-01 |
@@ -357,7 +357,7 @@
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
 | 共同信封 | 見 A.1 | — | 是 | — |
-| `origin` | 固定 ai_draft | enum Origin | 是 | T11 |
+| `origin` | 固定 ai_draft | enum Origin{human, ai_draft} | 是 | T11 |
 | `run_id` | 產生它的 run | id | 是 | FR-CORE-09 |
 | `issue_ref` | 針對的問題 | ref<Issue> | 是 | FR-REDS-01 |
 | `cited_evidence_ids` | 引用證據，只能是該 Issue 自己的 `evidence_ids` 子集 | list<ref<Evidence>> | 是 | FR-REDS-01；子集限制為寫入檢查 |
@@ -394,9 +394,11 @@
 
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
+| `project_id` | 所屬專案（被拒的匯出也記，供稽核） | id | 是 | FR-CORE-01、02；T42 |
 | `target_ref` | 匯出的物件與版本 | ref | 是 | FR-DLVR-06 |
 | `format` | 格式 | enum{markdown, csv} | 是 | FR-DLVR-05、FR-CORE-02 |
 | `outcome` | 成功／拒絕（含原因：未授權、待複核阻擋） | enum{success, denied} | 是 | FR-CORE-02、FR-CORE-15 (b) |
+| `reason` | 拒絕原因（如 not_member、pending_review） | text | 條件：`outcome`=denied 時填 | FR-CORE-02、FR-CORE-15 (b)；T42 |
 | `actor_id`、`at` | 操作者與時間 | id、ts | 是 | FR-DLVR-06 |
 | `idempotency_key` | 建立層冪等鍵（用戶端 `Idempotency-Key`），重複送出只一筆 | text | 是 | FR-DLVR-06；本檔規則 6 |
 
@@ -417,7 +419,8 @@
 | `error_reason` | 失敗原因 | text | 條件：ERROR 時必填 | FR-CORE-09 (d) |
 | `fallback` | 失敗後選擇：重試／人工 | enum{retry, manual, none} | 否 | FR-CORE-10、12 |
 | `partial_reasons` | 未達項原因 | list<text> | 條件：PARTIAL 時必填 | FR-CORE-16 |
-| `awaiting_role`、`awaiting_target_ref` | 等哪個角色核可哪個版本 | enum、ref | 條件：AWAITING_HUMAN 時必填 | FR-CORE-14 |
+| `awaiting_target_ref` | 等待核可的對象版本 | ref | 條件：AWAITING_HUMAN 時必填 | FR-CORE-14 |
+| `awaiting_role` | 等哪個角色核可 | text | **demo 選填（不分角色）**；真案 AWAITING_HUMAN 時必填 | FR-CORE-14；T42 |
 | `resume_decision_ref` | 把關點被哪一筆決策放行（離開 AWAITING_HUMAN 時寫入；決策的 `target_ref` 必須等於當時的 `awaiting_target_ref`，且為放行類結果） | ref<Decision> | 條件：曾經從 AWAITING_HUMAN 恢復時必填 | FR-CORE-14 (c)；工程開發1 CORE-2；T38 |
 
 **ModelCallRecord（模型呼叫與用量）**——內容不含受限制資料
