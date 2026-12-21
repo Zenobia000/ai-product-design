@@ -41,8 +41,8 @@ flowchart LR
 | 看什麼 | 去哪裡 |
 | :--- | :--- |
 | 各層測試怎麼分工、什麼算過 | [測試策略](./test-strategy.md) |
-| 整合測試（SIT）情境與結果 | SIT 文件（**尚未建立**） |
-| 展示當天的操作腳本 | [demo runbook](./demo/runbook.md)（另有獨立 demo 腳本的話以 runbook 連結為準） |
+| 整合測試（SIT）紀錄與手動案例 | [SIT 紀錄](./sit/README.md)、[手動案例](./sit/manual-cases/) |
+| 展示當天的操作腳本 | [demo 腳本](./design/demo-script.md)；出狀況時的處理見 [demo runbook](./demo/runbook.md) |
 | 每條需求做到哪、有沒有測試 | [元件盤點與覆蓋對照](./integration/component-coverage.md) |
 
 驗收的三條底線：機敏資料送外部模型的次數為 0；重複送出只產生一份；舊版的核可不能套用到新版。
