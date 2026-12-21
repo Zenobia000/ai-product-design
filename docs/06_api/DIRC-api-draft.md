@@ -1,6 +1,8 @@
 # DIRC 方向決策端點草案（DIRC-1）
 
-> **版本:** v0.1 草稿 | **任務:** T73 | **語域:** L3（工程）
+> **版本:** v0.2 草稿（依架構師 T81 決定修訂）| **任務:** T73 | **語域:** L3（工程）
+>
+> **v0.2 改動**（ADR-004 A.11，提議中）：direction 只有 `proceed`、`pivot` 必附證據，`need_evidence`、`stop` 可不附（§2.2、§3.3 檢查 6）；通用 `POST /decisions` 不再收任何決策種類（D2 已決）；決策回應加推算的 `basis_retracted`（§3.4）；`TaskType` 與 EvidenceStance 契約列為待實作。
 >
 > **依據與權威**：
 > * 欄位名：[ADR-004 附錄 A](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) A.5 的 `Decision`（`decision_type=direction`、`DirectionOutcome`）與 `EvidenceStance`。
@@ -61,7 +63,7 @@
 | `target_ref` | 研究設定的版本（A7） | FR-DIRC-03、06 |
 | `outcome` | `proceed`／`pivot`／`need_evidence`／`stop` | FR-DIRC-02、04 |
 | `reason` | 必填，非空白 | FR-DIRC-02 |
-| `evidence_ids` | PM 決策時看到的證據（含版本） | FR-DIRC-03、06 |
+| `evidence_ids` | PM 決策時看到的證據（含版本）。**`proceed`、`pivot` 必填；`need_evidence`、`stop` 可為空**（A.11 第 2 點：沒有證據正是需要補證或停止的情境）。契約條件：`decision_type=direction` 且 `outcome∈{proceed, pivot}`，或 `decision_type=adoption` 時必填 | FR-DIRC-03、06 |
 | `decided_by`、`decided_at` | 由介面層解出與系統寫入，**不接受輸入** | FR-DIRC-03、NFR-02 |
 
 `decided_at` 不納入判重比對（`idempotency_exclude`，core 已有）。`Decision` 沒有系統欄位，DIRC 不用 `computed=`。
@@ -166,14 +168,14 @@ def build_handlers(core: CoreServices) -> dict[TaskType, Handler]:
 }
 ```
 
-`kickoff_ref`、`outcome`、`reason`、`evidence_ids` 必填；`evidence_ids` 是 PM 畫面上看到的 `evidence_basis`。`decided_by`、`decided_at`、`decision_type`、`state` 等不接受輸入（多給回 422）。
+`kickoff_ref`、`outcome`、`reason` 必填；`evidence_ids` 是 PM 畫面上看到的 `evidence_basis`（`proceed`、`pivot` 必填；`need_evidence`、`stop` 可省略或送空陣列，送了仍會做第 5 步比對）。`decided_by`、`decided_at`、`decision_type`、`state` 等不接受輸入（多給回 422）。
 * **檢查順序**（任一不過就不寫入；被拒請求只進稽核紀錄，不留決策）：
   1. 成員且是人（`module:*`→403）。
   2. 欄位齊全且型別正確；`outcome` 屬 DirectionOutcome；`reason` 非空白 → 否則 422。
   3. `kickoff_ref` 是本專案的 KickoffSetup 且存在 → 否則 422 `reference_not_found`。
   4. **舊版阻擋**：`kickoff_ref` 不是研究設定最新版 → 409 `stale_version`（core，FR-CORE-07）。
-  5. **證據比對**：`evidence_ids` 必須**等於**目前 `evidence_basis`（集合相同、每筆版本都是最新）。證據有新版、新增或被撤回 → 409 `stale_version`，message 指出差異（不洩漏內容）；FR-DIRC-06（D3 說明暫定範圍）。
-  6. **無證據**：沒有任何可用證據時，`proceed` 回 409 `invalid_state`（「沒有可比較的證據，不能推進」，SRS §3.3 假設行為）；其他三種見 D1。
+  5. **證據比對**：`outcome` 為 `proceed`、`pivot`，或請求有帶 `evidence_ids` 時，`evidence_ids` 必須**等於**目前 `evidence_basis`（集合相同、每筆版本都是最新）。證據有新版、新增或被撤回 → 409 `stale_version`，message 指出差異（不洩漏內容）；FR-DIRC-06（D3 說明暫定範圍）。`need_evidence`、`stop` 且沒帶 `evidence_ids`：略過比對（沒有看過證據就沒有「看過的版本」可過期）。
+  6. **證據要求**：`proceed`、`pivot` 的 `evidence_ids` 不得為空：缺→422 `validation_failed`（`param=["evidence_ids"]`）。專案**沒有任何可用證據**時 `proceed` 回 409 `invalid_state`（「沒有可比較的證據，不能推進」，SRS §3.3 假設行為）；`pivot`、`need_evidence`、`stop` 不受此限（A.11 第 2 點）。
   7. 寫入 Decision（建立層判重）。
 * **成功回應**：`201 Created`，body 為 `DirectionDecisionOut`：決策本體（`id`、`version`、`outcome`、`reason`、`decided_by`、`decided_at`、`target_ref`、`evidence_ids`）加推算的 `state`（`DECIDED`／`AWAITING_EVIDENCE`／`CLOSED_OUT`）。同鍵同內容重複送出回 `200` 與既有決策。
 * **只新增一筆決策**：這個端點不寫任何其他物件。測試以「寫入前後 `Judgment`、`KickoffSetup`、`Issue`、`Evidence`、`Project` 的版本與數量全同」驗證（FR-DIRC-07、08；A8）。「補證」不自動建立任何東西，缺口清單由前端依 `latest_decision.state` 顯示；「轉向」後新方向由 KICK 的新版端點登錄（D6）。
@@ -188,7 +190,8 @@ def build_handlers(core: CoreServices) -> dict[TaskType, Handler]:
 | 沒帶 `Idempotency-Key` | 422 | `validation_failed` | `param=["Idempotency-Key"]` |
 | `kickoff_ref` 不存在或不是研究設定 | 422 | `reference_not_found` | |
 | `kickoff_ref` 或任一證據已被新版取代、證據集有增減 | 409 | `stale_version` | 決策不寫入、決策數不增加（FR-DIRC-06） |
-| 沒有可用證據卻選推進 | 409 | `invalid_state` | |
+| 沒有可用證據卻選推進 | 409 | `invalid_state` | `need_evidence`、`stop` 不擋（A.11） |
+| `proceed`／`pivot` 沒附證據 | 422 | `validation_failed` | `param=["evidence_ids"]` |
 | 同鍵同內容重複送出 | 200 | — | 只有一份決策（FR-DIRC-05） |
 | 同鍵不同內容 | 409 | `version_conflict` | |
 | `module:*` 身分 | 403 | `permission_denied` | A3 |
@@ -200,7 +203,7 @@ def build_handlers(core: CoreServices) -> dict[TaskType, Handler]:
 
 * **對應**：FR-DIRC-03（Then 方向決策與理由被記錄；重新載入可查回結果、理由、操作者、時間、對象證據版本）；UIUX D2 決策歷史。
 * **權限**：專案成員即可。
-* **成功回應**：`200`，`DirectionDecisionList`（`items[]`）或單筆 `DirectionDecisionOut`。每筆含 `id`、`outcome`、`reason`、`decided_by`、`decided_at`、`target_ref`、`evidence_ids`、`state`（以該決策本身推算：`proceed`→`DECIDED` 等）、`current`（是否適用目前研究設定最新版：對象版本等於最新版為 `true`，舊版決策為 `false`，只用於標示）。
+* **成功回應**：`200`，`DirectionDecisionList`（`items[]`）或單筆 `DirectionDecisionOut`。每筆含 `id`、`outcome`、`reason`、`decided_by`、`decided_at`、`target_ref`、`evidence_ids`、`state`（以該決策本身推算：`proceed`→`DECIDED` 等）、`current`（是否適用目前研究設定最新版：對象版本等於最新版為 `true`，舊版決策為 `false`，只用於標示）、`basis_retracted`（**讀取時推算，不存**：`evidence_ids` 中任一筆證據目前已撤回為 `true`；Decision 寫入後固定、撤回流程**不為 Decision 寫狀態版本**，A.11 第 4 點；`evidence_ids` 為空時為 `false`）。`basis_retracted=true` 時畫面標示「決策依據的證據已撤回，請複核」，決策本身不變。
 * **失敗**：他案、不存在，或 `decision_id` 不是 direction 決策 → 404 `not_found`。
 
 ---
@@ -238,12 +241,12 @@ DIRC-1 DoD 對應：PM 開啟方向決策頁（§3.1）→ 看到三欄各自的
 
 | # | 狀態 | 差異或問題 | 出處或處理者 |
 | --- | --- | --- | --- |
-| D1 | 待決（影響 DIRC-2） | **`Decision` 契約對所有 direction 結果都要求 `evidence_ids` 非空**（`core/contracts/decision.py`；ADR-004 A.5「direction、adoption 必填」），但 SRS §3.3 只禁止「沒有證據時推進」，隱含「補證」「停止」仍可記錄；而「沒有證據」正是需要補證的情境，契約讓它無法記錄。建議：契約改成只有 `proceed`、`pivot` 必填證據，`need_evidence`、`stop` 可空；改契約與 ADR-004 A.5 需一起動。本檔在決定前採契約現況（所有結果都要證據），§3.3 檢查 6 的非推進分支依決定補 | 架構師、PM、CORE（工程開發1） |
-| D2 | 待決 | core 的通用 `POST /projects/{id}/decisions` 目前**也接受 `decision_type=direction`**，且沒有 §3.3 檢查 5 的證據比對，可繞過 FR-DIRC-06。建議：通用端點拒絕 `direction`（回 422），一律走 DIRC 端點；或把證據比對下放到 core。這是 core API 的改動 | CORE（工程開發1） |
+| D1 | **已決**（v0.2） | 原「契約對所有 direction 結果都要證據」：A.11 第 2 點改為只有 `proceed`、`pivot` 必填，`need_evidence`、`stop` 可空（`adoption` 照舊必填）。仍待實作：`core/contracts/decision.py` 的 validator 與 ADR-004 A.5 一起改 | 架構師（已決）；CORE，程式期 |
+| D2 | **已決**（v0.2） | 通用 `POST /projects/{id}/decisions` **不收任何 `decision_type`**，只保留 `GET /decisions` 讀取（A.11 第 3 點）。寫入一律經各模組端點（direction→DIRC，approval→REDS，adoption→CMPR，deliverable_review→DLVR），由模組呼叫 core 的 `record_decision`。要改 `core/api.py` 與 [CORE 介面草案](./CORE-interface-draft.md) §3.6（本分支已同步改文件） | 架構師（已決）；CORE，程式期 |
 | D3 | 暫定 | SRS 說核可只對「對象證據版本」有效，ADR-004 A.5 的 `Decision.target_ref` 是**單一**物件版本；UIUX D1 又寫「證據集 第 1 版（6 筆可用）」，資料層**沒有「證據集」物件**。本檔暫定：`target_ref`＝研究設定版本，證據用 `evidence_ids` 整份送回比對（集合不同＝過期）；「證據集第 N 版」要由前端以決策序號或不顯示。若要做真正的證據集版本，需新增物件與 ADR-004 欄位 | PM、UIUX、架構師 |
 | D4 | 待補 | 缺口：`EvidenceStance` 契約與 `TaskType.direction_classify` 都還不存在（`core/contracts/ops.py` 的 `TaskType` 只有 `precheck`、`onprem_analysis`）。需 CORE 加列舉值與契約檔、註冊 `OBJECT_KINDS` | CORE（工程開發1） |
 | D5 | 已決 | SRS §3.4 寫「決策權限限 PM 角色」；demo 不分角色（A1）。真案角色限制保留，待重啟角色時再定 | PM |
 | D6 | 待決 | 「轉向」後新方向如何重新進入 KICK（SRS §6.2 #9 已決：回到 KICK 建立新假設）。KICK 草案有 `POST …/kickoff-setup/versions`，但 DIRC 決策與新研究設定版本之間沒有連結欄位（新版不知道自己是「轉向」造成）。是否要在 KickoffSetup 新版記 `source_decision_ref`，目前沒有 FR 要求，先不做 | SA、KICK |
 | D7 | 延後 | 一份研究設定有多條需求假設時，分類要不要逐條（ADR-004 A.9 第 7 項已延後）。本檔 EvidenceStance 只有 `kickoff_ref`，一筆證據一個立場；demo 種子只有一條需求假設 | 架構師 |
-| D8 | 待決 | 證據被撤回時方向決策的處置：SRS §6.2 #8 已決「只保留撤回標記待複核」。撤回後既有決策不改（不可變），`GET …/direction/decisions` 的 `current` 不反映撤回；是否要在決策上標待複核，要看 core 的撤回是否也標到 Decision（`RetractionService.withdraw` 對 `references_to` 找到的所有引用者寫 `pending_review` 狀態版本，Decision 的 `evidence_ids` 預期在內，**未實測**，且 Decision 宣告 `allow_new_version=False`，狀態版本是否允許要驗證）。若會標，§3.4 要回傳 `review_flag` | CORE |
+| D8 | **已決**（v0.2） | 證據撤回後的決策：Decision 固定，撤回流程不為它寫狀態版本；回應以推算的 `basis_retracted` 標示（A.11 第 4 點，§3.4）。`RetractionService.withdraw` 掃 `references_to` 時要**排除 Decision**（現行會對引用者寫 `pending_review`，Decision `allow_new_version=False`，程式期要驗證並排除） | 架構師（已決）；CORE，程式期 |
 | D9 | 待決 | 理由長度上限（SRS §3.2 待確認）、AI-DIRC-01、02 的正式門檻（Q-001）。本檔不設上限，沿用 core 通用的文字上限 | PM→使用者 |

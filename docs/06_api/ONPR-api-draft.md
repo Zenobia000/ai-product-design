@@ -1,9 +1,11 @@
 # ONPR 地端機敏分析端點草案（ONPR-1）
 
-> **版本:** v0.1 草稿 | **任務:** T73 | **語域:** L3（工程）
+> **版本:** v0.2 草稿（依架構師 T81 決定修訂）| **任務:** T73 | **語域:** L3（工程）
+>
+> **v0.2 改動**（ADR-004 A.11，提議中）：`Evidence.derived_from`（系統欄位）取代原提議的 `source_refs`；`analysis_mode`、`analysis_source` 也列系統欄位；段落以換行切分；DataRoutingAssignment 版本化不可修改；每份資料一次呼叫；`Run.error_code`；人工研判改走 TRIA 模組呼叫入口；受限制內容比對 6 字；逾時分兩個設定鍵。
 >
 > **依據與權威**：
-> * 欄位名：[ADR-004 附錄 A](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) A.4 的 `Evidence`（`analysis_mode`、`analysis_source`）、A.7 的 `DataRoutingAssignment`、`Run`、`ModelCallRecord`。
+> * 欄位名：[ADR-004 附錄 A](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) A.4 的 `Evidence`（`analysis_mode`、`analysis_source`、**A.11 的 `derived_from`**）、A.7 的 `DataRoutingAssignment`、`Run`、`ModelCallRecord`。
 > * 共通能力：[CORE 對外介面草案](./CORE-interface-draft.md)。run（§3.1）、模型閘道與路由（§3.9）、失敗後重試或人工（§3.8）、判重鍵（§3.0）、錯誤格式（§4）引用它，本檔不重寫。
 > * 需求：[03-ONPR SRS](../18_srs/03-ONPR-onprem-sensitive-analysis.md)、[feature 07](../03_bdd/features/07-onprem-sensitive-analysis.feature)、[UIUX 畫面規格](../design/onpr-hndf-screens-spec.md) §2、§5、[ONPR AI 輸出規格](../ai/ONPR-ai-output-spec.md)、[TRIA-api-draft](./TRIA-api-draft.md)（證據與審核流程）。格式比照 [REDS-api-draft](./REDS-api-draft.md)。
 >
@@ -36,7 +38,7 @@
 
 ### 2.1 DataRoutingAssignment（指定走地端，儲存，ADR-004 A.7）
 
-契約目前**還沒有**（D2）。建議做成帶共同信封的版本化物件、`allow_new_version=False`（比照 `Decision`），沿用既有 repository 與建立層判重，不需要新資料表；A.7 把它列在「非版本化」區是描述性分類，不是實作限制。
+契約目前**還沒有**，要加在 `core/contracts/`。**決定（A.11）**：做成帶共同信封的版本化物件、`allow_new_version=False`（只有指定、沒有取消，比照 `Decision`），沿用既有 repository 與建立層判重，不需要新資料表；A.7 的「非版本化」分類改為此說明。
 
 | 欄位 | 業務意義 | 型別 | 必填 | 對應 FR |
 | --- | --- | --- | --- | --- |
@@ -44,7 +46,7 @@
 | `route` | 指定路徑，demo 只有 `onprem` | enum{`onprem`} | 是，固定值 | FR-ONPR-01 |
 | `assigned_by`、`assigned_at` | 指定人與時間，**不接受輸入**；`assigned_at` 列入 `idempotency_exclude` | id、ts | 是 | FR-ONPR-01 |
 
-指定針對**資料 ID**（對該證據的所有版本有效，D3）。沒有「取消指定」：契約的 `route` 只有 `onprem`，取消等於讓機敏資料可外送，demo 不提供（D5）。**沒有系統欄位，不用 `computed=`。**
+指定針對**資料 ID**（對該證據的所有版本有效）。沒有「取消指定」：契約的 `route` 只有 `onprem`，取消等於讓機敏資料可外送，demo 不提供（D5）。**沒有系統欄位，不用 `computed=`。**
 
 ### 2.2 分析結果＝Evidence（儲存，ADR-004 A.4）
 
@@ -54,23 +56,26 @@
 | --- | --- | --- |
 | `kind` | `ai_observation` | 一般欄位（處理器設定） |
 | `content` | 模型的一句發現 | 一般欄位 |
-| `analysis_mode` | `onprem` | 一般欄位；`Evidence` 契約要求 AI 觀察必填 |
-| `analysis_source` | `{資料ID}#{段落號}`，例如 `T-07#3` | 一般欄位；必填 |
+| `analysis_mode` | `onprem` | **系統欄位，走 `computed=`**（A.11：只有 ONPR 能寫；`Evidence` 契約要求 AI 觀察必填） |
+| `analysis_source` | `{資料ID}#{段落號}`，例如 `T-07#3`（人看得懂的定位文字） | **系統欄位，走 `computed=`** |
+| `derived_from` | 被分析的逐字稿證據版本（`[{id, version}]`，至少一筆） | **系統欄位，走 `computed=`**（A.11；取代原草案的 `source_refs`，保證來源版本可回查） |
 | `sensitivity` | **沿用來源資料**，不得降級（AI 規格 O4） | 信封欄位，處理器設定 |
-| `question_or_task_ref`、`round_ref`、`consent_scope`、`reviewer_id` | 沿用來源資料（`Evidence` 契約這四項必填，D2） | 一般欄位 |
+| `question_or_task_ref`、`round_ref`、`consent_scope`、`reviewer_id` | 沿用來源資料（`Evidence` 契約這四項必填） | 一般欄位 |
 | `usable` | `false`（研究員判讀前不可用） | **系統欄位，走 `computed={"usable": False}`**（`Evidence.system_fields`，core 強制，ADR-004 A.1） |
+
+因此 ONPR 的 `create_v1_by_module` 一次 `computed` 帶 `usable`、`analysis_mode`、`analysis_source`、`derived_from` 四個鍵；TRIA 公開登錄端點與通用 `POST /objects` 帶這些鍵一律 422（避免真人證據自填來源標記）。`retracted`、`review_flag` 屬 `system_only_fields`／信封欄位，只有 core 撤回流程寫（名稱與實作 `core/versioning.py` 一致）。
 | `retracted`、`review_flag` | 預設值 | 只有 core 的撤回流程可寫（`system_only_fields`），ONPR 不碰 |
 
 節點層鍵：`via_run=run_id`＋`node_id=result:{資料ID}#{段落號}`＋輪次：Worker 重投、重試不會多出第二份（FR-CORE-08）。
 
-人工研判結果（§3.5）：`kind=human_observation`、`analysis_mode=manual`、`analysis_source` 同上格式、`created_by`＝操作者；`usable` 由 TRIA 的規則算（`computed`，四項血緣欄位皆有才為 true），ONPR 呼叫 TRIA service 的登錄方法，不自己算（A5；上游邊 `onpr→tria.service`，需補進 08 的上游表，D8）。
+人工研判結果（§3.5）：`kind=human_observation`、`created_by`＝操作者；`analysis_mode=manual`、`analysis_source`（同格式）、`derived_from`（被分析的逐字稿版本；採用某筆 AI 結果時再加上該 AI 結果）與 `usable` 都是系統欄位，由 ONPR 經 `computed` 帶入，`usable` 依 TRIA 的規則算（四項血緣欄位皆有才為 true）。ONPR 呼叫的是 **TRIA 的「模組呼叫用」登錄入口**（由工程開發2 在 TRIA 開，**不是 HTTP 端點、API 不對外開放**；上游邊 `onpr→tria.service` 在 08 的上游表已有，不需另補，D8）。
 
 ### 2.3 讀取時推算的欄位（不儲存）
 
 | 欄位 | 規則 | 對應 FR |
 | --- | --- | --- |
 | `path`（資料列的分析路徑） | `unknown` 分級→`onprem_fixed`（固定走地端）；`sensitive` 且有指定紀錄→`onprem_assigned`；`sensitive` 無指定紀錄→`not_assigned`；`exportable`→`not_applicable` | FR-ONPR-01、09 |
-| `state`（分析狀態） | 由 run 與其模型呼叫紀錄推算：`RUNNING`→`RUNNING`；`DONE`→`DONE`；`PARTIAL`→`PARTIAL`；`BLOCKED_BUDGET`→`BUDGET_STOPPED`；`ERROR` 且該 run 有失敗的地端呼叫紀錄→`UNAVAILABLE`；其他 `ERROR`→`ERROR` | SRS §2.2；D4 |
+| `state`（分析狀態） | 由 run 與其模型呼叫紀錄推算：`RUNNING`→`RUNNING`；`DONE`→`DONE`；`PARTIAL`→`PARTIAL`；`BLOCKED_BUDGET`→`BUDGET_STOPPED`；`ERROR` 且 `Run.error_code=local_model_unavailable`→`UNAVAILABLE`；其他 `ERROR`→`ERROR`（`error_code` 為 `budget_exceeded` 時對應 `BUDGET_STOPPED`） | SRS §2.2；ADR-004 A.11 第 7 點 |
 | `fallback_options` | `UNAVAILABLE`、`PARTIAL`、`ERROR` 時恰為 `["retry","manual"]`；`BUDGET_STOPPED` 時為 `["manual"]`（重試只會再被擋）；`RUNNING`、`DONE` 為 `[]`。**永遠不含 `external`** | FR-ONPR-07、10 |
 | `unanalyzed[]` | 該次指定的資料中沒有結果的項目與原因（「地端失敗」「預算已達」） | FR-ONPR-11 |
 | `external_calls` | 該專案 `route=external` 且 `sensitivity` 為 `sensitive`／`unknown` 的 `ModelCallRecord` 筆數；**合格驗收＝0** | FR-ONPR-05；AI-ONPR-01、05 |
@@ -85,7 +90,7 @@
 
 * **對應**：FR-ONPR-01、09；UIUX O1（資料表）。
 * **權限**：專案成員即可（A1）。
-* **成功回應**：`200`，`OnpremDataList.items[]`，每筆 `OnpremDataOut`：`id`、`version`、`name`（取內容第一行前 20 字，D2）、`type`（固定「文字」）、`sensitivity`、`path`（§2.3）、`assigned_by`、`assigned_at`、`paragraph_count`。只列 `sensitivity` 為 `sensitive`／`unknown` 的證據，加上已有指定紀錄的證據；`exportable` 且未指定者不列。**不回傳內容本文**（要看內容走 TRIA 的證據端點）。
+* **成功回應**：`200`，`OnpremDataList.items[]`，每筆 `OnpremDataOut`：`id`、`version`、`name`（取內容第一行前 20 字，顯示用，不存）、`type`（固定「文字」）、`sensitivity`、`path`（§2.3）、`assigned_by`、`assigned_at`、`paragraph_count`。只列 `sensitivity` 為 `sensitive`／`unknown` 的證據，加上已有指定紀錄的證據；`exportable` 且未指定者不列。**不回傳內容本文**（要看內容走 TRIA 的證據端點）。
 * **失敗**：非成員、不存在 → 404 `not_found`。
 
 ### 3.2 指定資料走地端
@@ -156,7 +161,7 @@ def build_handlers(core: CoreServices) -> dict[TaskType, Handler]:
 | 欄位 | 說明 |
 | --- | --- |
 | `run_id`、`state`、`progress`、`error_reason`、`partial_reasons` | §2.3；`error_reason` 在 `ERROR` 時非空 |
-| `results[]` | 每筆：Evidence 的 `id`、`version`、`content`、`analysis_mode`（`onprem`）、`analysis_source`（`T-07#3`）、`source`（`{data_id, version, paragraph}`，由 `analysis_source` 與 `question_or_task_ref` 的來源推得，D2）、`sensitivity`、`review_status="pending_interpretation"`（待研究員判讀）、`analysis_mode_label="地端"`、`usable=false`。**100% 地端結果的分析方式＝地端且來源非空**（FR-ONPR-04） |
+| `results[]` | 每筆：Evidence 的 `id`、`version`、`content`、`analysis_mode`（`onprem`）、`analysis_source`（`T-07#3`）、`source`（`{data_id, version, paragraph}`：`data_id` 與 `version` 取自 `derived_from`，`paragraph` 取自 `analysis_source`）、`sensitivity`、`review_status="pending_interpretation"`（待研究員判讀）、`analysis_mode_label="地端"`、`usable=false`。**100% 地端結果的分析方式＝地端且來源非空**（FR-ONPR-04） |
 | `unanalyzed[]` | 沒有結果的資料：`data_id`、`reason`（FR-ONPR-11） |
 | `fallback_options` | §2.3，恰為 `["retry","manual"]` 或 `["manual"]` 或 `[]`，不含 `external` |
 | `external_calls` | §2.3；畫面常駐「外部模型呼叫：0」 |
@@ -169,11 +174,11 @@ def build_handlers(core: CoreServices) -> dict[TaskType, Handler]:
 `POST /api/v1/projects/{project_id}/onprem/manual-findings`
 
 * **對應**：FR-ONPR-08、10（人工流程可繼續）；feature 07「地端不可用時改用人工研判」（Then 人工研判的結果標明分析方式為「人工」）；UIUX 人工研判表單。
-* **CORE／TRIA 操作**：呼叫 TRIA 的證據登錄（[TRIA-api-draft §3.1](./TRIA-api-draft.md)，`kind=human_observation`，帶 `analysis_mode=manual`、`analysis_source`）。不經模型閘道，所以**預算已達與地端不可用都不影響**。
+* **CORE／TRIA 操作**：呼叫 **TRIA 的「模組呼叫用」登錄入口**（工程開發2 在 TRIA 開；不是 HTTP 端點，API 不對外開放，A.11）。ONPR 經 `computed` 帶入 `analysis_mode=manual`、`analysis_source`、`derived_from`（依請求的 `data_id` 帶入被分析的逐字稿版本）與 `usable`；公開的 TRIA 證據端點拒收這些鍵。不經模型閘道，所以**預算已達與地端不可用都不影響**。
 * **權限**：專案成員即可（A1）；`module:*` 不得登錄。
 * **請求標頭**：`Idempotency-Key`（必帶，A6）。
 * **請求 body**：`{ "data_id": "T-07", "paragraph": 3, "content": "…" }`，三項必填。研判人由介面層解出；`kind`、`analysis_mode`、`analysis_source`、`usable`、`created_by` 不接受輸入（由伺服器填）。
-* **檢查順序**：成員且是人 → `data_id` 是本專案證據 → `paragraph` 在該資料的段落範圍（1～`paragraph_count`）→ `content` 非空白 → 寫入（`question_or_task_ref`、`round_ref`、`consent_scope`、`reviewer_id` 沿用來源資料，D2）。
+* **檢查順序**：成員且是人 → `data_id` 是本專案證據 → `paragraph` 在該資料的段落範圍（1～`paragraph_count`）→ `content` 非空白 → 寫入（`question_or_task_ref`、`round_ref`、`consent_scope`、`reviewer_id` 沿用來源資料）。
 * **成功回應**：`201 Created`，`ManualFindingOut`：Evidence 本體加 `analysis_mode_label="人工"`、`review_status="pending_interpretation"`。同鍵同內容重複送出回 `200`。人工結果與地端結果出現在**同一個審核佇列**（FR-ONPR-08；佇列是 TRIA 的證據清單，D3）。
 * **失敗**：
 
@@ -192,7 +197,7 @@ def build_handlers(core: CoreServices) -> dict[TaskType, Handler]:
 
 * **對應**：FR-ONPR-05、06；AI-ONPR-01、04、05；UIUX O6（側欄「外部模型呼叫：0」與處理紀錄）。
 * **權限**：專案成員即可。
-* **成功回應**：`200`，`OnpremStatusOut`：`external_calls`（§2.3）、`onprem_calls`、`processing_log[]`。每筆 `processing_log`：`call_id`、`run_id`、`route`、`outcome`（`ok`／`error`／`blocked_budget`）、`called_at`、`latency_ms`、`cost`、`result_count`（該 run 已寫入的結果筆數）。**不含任何內容、不含 prompt**（A7；驗收：連續 8 字比對為 0，AI 規格 R3）。資料來源就是 `ModelCallRecord` 加 run 的結果筆數；run 的狀態轉換歷程 demo 不保存（ADR-004 A.7），所以沒有「事件」欄（D9）。
+* **成功回應**：`200`，`OnpremStatusOut`：`external_calls`（§2.3）、`onprem_calls`、`processing_log[]`。每筆 `processing_log`：`call_id`、`run_id`、`route`、`outcome`（`ok`／`error`／`blocked_budget`）、`called_at`、`latency_ms`、`cost`、`result_count`（該 run 已寫入的結果筆數）。**不含任何內容、不含 prompt**（A7；驗收：連續 6 字比對為 0，依 ADR-008；AI 規格 R3 原寫 8 字，待同步）。資料來源就是 `ModelCallRecord` 加 run 的結果筆數；run 的狀態轉換歷程 demo 不保存（ADR-004 A.7），所以沒有「事件」欄（D9）。
 * **失敗**：非成員 404。
 
 ---
@@ -220,7 +225,7 @@ ONPR-1 DoD 對應：成員指定一份機敏文字走地端（§3.2）→ 發起
 
 | 切片 | 內容 | 待決點 |
 | --- | --- | --- |
-| ONPR-2~4 | 邊界、失敗、預算 | 端點已含在 §3.3～§3.6；差在 BDD 缺口（SRS §6.2 #4、#5）與 D4、D6 的決定 |
+| ONPR-2~4 | 邊界、失敗、預算 | 端點已含在 §3.3～§3.6；差在 BDD 缺口（SRS §6.2 #4、#5） |
 | ONPR-5（延後） | 多案件、非桌面；受控外部環境第二路徑；「可外送」資料地端失敗後改走外部（demo 已決不改） | Q-004 |
 | 其他資料類型 | 原型、操作紀錄、影音（影音須先經 ADR-008 遮蔽審核） | 隨 CLIP 延後；本草案只有文字 |
 
@@ -231,13 +236,13 @@ ONPR-1 DoD 對應：成員指定一份機敏文字走地端（§3.2）→ 發起
 | # | 狀態 | 差異或問題 | 出處或處理者 |
 | --- | --- | --- | --- |
 | D1 | 已決（備註） | SRS 寫「資料負責人指定、授權研究員分析」，demo 不分角色（A1）。真案要重啟角色模型，屆時 §3.2、§3.3 的權限檢查才有內容 | PM |
-| D2 | 待決（契約缺口） | AI 規格與 UIUX 假設的欄位，`Evidence` 契約沒有：`source_refs`（來源資料）、`review_queue`、資料 `name`／`type`、`paragraphs`。契約目前只有單一 `content`，且 `question_or_task_ref`、`round_ref`、`consent_scope`、`reviewer_id` 必填。本檔暫定：段落以 `content` 依換行切分（第 1 行＝第 1 段）；結果的 `analysis_source=資料ID#段落號`，來源版本由結果沿用的 `question_or_task_ref` 與建立當下的資料版本推得（**版本會丟失**，要保證可回查建議在 `Evidence` 加 `source_refs`）；`name` 取內容首行前 20 字；四個血緣欄位沿用來源資料。此外 `DataRoutingAssignment` 契約也不存在，要加在 `core/contracts/`。若採 `source_refs`，是 CORE 與 ADR-004 A.4 一起改 | 架構師、CORE（工程開發1） |
-| D3 | 待決（阻擋 FR-ONPR-03） | 「結果進入與一般案件相同的審核佇列」目前**沒有可依附的機制**：TRIA 的 Issue 與 Judgment 只收 `human_observation` 且 `usable=true` 的證據（TRIA D1、A7），而地端結果是 `ai_observation`、`usable=false`；SRS 的「審核」（研究員判讀為可採用，AI-ONPR-03）沒有對應端點。建議：(a) 佇列＝TRIA 證據清單加上 `analysis_mode`、`analysis_source` 欄位與 `kind=ai_observation` 篩選（TRIA 草案的清單回應要加兩欄，屬工程開發2 的 TRIA）；(b) 研究員「判讀可採用」＝以自己的名義用 §3.5 的端點登錄人工研判（引用該 AI 結果的段落），AI 結果本身維持 `usable=false`、不被改寫。若不採，需 SA 定義「審核」動作 | PM、SA、TRIA 負責人 |
-| D4 | 待決 | SRS 的狀態 `UNAVAILABLE`、`BUDGET_STOPPED` 在 core 的 `RunStatus`（RUNNING／AWAITING_HUMAN／DONE／PARTIAL／ERROR／BLOCKED_BUDGET）裡沒有對應值；`Run` 只有文字 `error_reason`，沒有機器可讀的原因碼。本檔以「`ERROR` ＋ 該 run 有失敗的地端呼叫紀錄」推算 `UNAVAILABLE`。更穩的做法是 `Run` 加 `error_code`（例如 `local_model_unavailable`）。是 core 改動 | CORE（工程開發1） |
-| D5 | 待決 | UIUX 的「走地端」是可開可關的開關；契約的 `route` 只有 `onprem`，沒有取消。取消＝讓機敏資料可能外送，也沒有 FR 要求。本檔只支援「開」，UIUX 開關開啟後應停用（或標「已指定，不可取消」） | UIUX、PM |
-| D6 | 待決 | 呼叫粒度：AI 規格實測用**一次呼叫**處理兩份資料（T-07、T-08 共 9 段）；為了讓 FR-ONPR-11（部分資料失敗＝PARTIAL）可驗，本檔改成**每份資料一次呼叫**。代價：呼叫數與耗時隨資料數增加（地端暖機 11 秒左右，AI 規格 §6）。若維持一次呼叫，則一次呼叫失敗＝全部失敗，PARTIAL 只會來自「某份資料沒有任何發現」（不算失敗） | AI科學家、PM |
-| D7 | 暫定 | SRS 沒說 `exportable`（可外送）資料能否用 ONPR 分析。本檔暫定：可指定走地端（指定後視同機敏）；未指定的 `exportable` 資料不列在 §3.1，發起分析回 422。理由：避免把可外送的資料標成機敏而不留紀錄 | PM |
-| D8 | 待補 | ONPR 要呼叫 TRIA 的證據登錄，需把 `onpr→tria.service` 加進 [08 專案結構指南](../08_project_structure_guide.md) 的上游表與 import-linter 的允許邊；同樣需要 `Project`／`Evidence` 讀取只經 core service | 工程開發1、架構師 |
-| D9 | 已知落差 | AI 規格的 `processing_log` 有「事件」欄，demo 不保存 run 狀態轉換歷程（ADR-004 A.7），所以本檔的紀錄只有呼叫層資訊（§3.6）。要不要保存事件，看 Q-005（保存政策） | 架構師、PM |
+| D2 | **已決**（v0.2） | 原「Evidence 缺來源欄位」：A.11 新增 `Evidence.derived_from`（list&lt;ref&lt;Evidence&gt;&gt;，系統欄位，只由 ONPR 經 `computed` 寫），`analysis_mode`、`analysis_source` 也列系統欄位；段落以換行切分、資料名稱取首行前 20 字（顯示用，不存）。仍待實作：`Evidence.system_fields` 加三個欄位並讓 TRIA 公開端點拒收；`DataRoutingAssignment` 契約新增（版本化、`allow_new_version=False`）。AI 規格與 UIUX 提到的 `source_refs`、`review_queue` 以 `derived_from` 與「TRIA 清單篩選」取代，需同步改字 | ADR-004 A.11；CORE、AI科學家、UIUX |
+| D3 | **已決**（v0.2，實作依賴 TRIA） | 「進入同一審核佇列」＝TRIA 證據清單（回應加 `analysis_mode`、`analysis_source`，可依 `kind=ai_observation` 篩選）；研究員「判讀可採用」＝以自己名義登錄一筆人工研判，AI 結果維持 `usable=false` 不被改寫（A.11 第 5 點）。TRIA 清單加欄位與篩選、以及「模組呼叫用」登錄入口，都由工程開發2 在 TRIA 實作 | 工程開發2（TRIA） |
+| D4 | **已決**（v0.2） | `UNAVAILABLE`／`BUDGET_STOPPED` 由 `Run.error_code`（enum：`local_model_unavailable`、`budget_exceeded`、`model_output_invalid`、`timeout`、`internal`；`ERROR` 時必填）推得，不再掃模型呼叫紀錄（A.11 第 7 點）。程式期 core 加欄位；`model_output_invalid` 升為 core 共用錯誤碼 | CORE（工程開發1），程式期 |
+| D5 | 待決 | UIUX 的「走地端」是可開可關的開關；契約只有 `onprem`、沒有取消（A.11 確認不可修改）。本檔只支援「開」，UIUX 開關開啟後應停用（或標「已指定，不可取消」） | UIUX、PM |
+| D6 | **已決**（v0.2） | 呼叫粒度：**每份資料一次模型呼叫**（A.11），讓 FR-ONPR-11（部分資料失敗＝PARTIAL）可驗；AI 規格實測是一次呼叫處理兩份，耗時隨資料數增加，demo 可接受 | 架構師（已決） |
+| D7 | 待使用者決定（P3） | `exportable`（可外送）資料能否用地端分析：架構師推薦「可，指定後視同機敏」，本檔暫依此（§3.1 不列未指定的 `exportable`，發起分析回 422） | PM |
+| D8 | **已決**（v0.2） | `onpr→tria.service` 的依賴邊在 08 的上游表已有，不需另補；ONPR 呼叫的是 TRIA 的模組呼叫用入口（不是 HTTP） | 工程開發1 |
+| D9 | 已知落差 | AI 規格的 `processing_log` 有「事件」欄，demo 不保存 run 狀態轉換歷程（ADR-004 A.7），所以本檔的紀錄只有呼叫層資訊（§3.6）。要不要保存事件，看 Q-005 | 架構師、PM |
 | D10 | 已決（備註） | SRS §3.3「他案成員要求發起分析」寫狀態 `ERROR`；API 一律 404（core 的做法）並記稽核。畫面文案由前端處理 | CORE |
-| D11 | 待決 | 地端分析逾時門檻（SRS §6.2 #8 已決 demo 取小值）：目前 `configs/model-routing.yaml` 的 `model.timeout` 是 120 秒（`LiteLLMClient` 預設同），逾時算地端不可用。實測冷啟動 57 秒（AI 規格 §6），在 120 秒內；GUIDE 規定的 60 秒逾時是另一個模組的規則，若共用同一個設定值，冷啟動會被判不可用。ONPR 是否要自己的逾時值、數值寫進量測紀錄，待定 | 技術負責人、AI科學家 |
+| D11 | **已決**（v0.2） | 逾時分兩個設定鍵、不共用（A.11 第 6 點）：AI 管家（同步）60 秒；Worker 長任務（預檢、地端分析、方向分類、產生交付）`model.timeout` 120 秒。ONPR 屬後者：實測冷啟動 57 秒在 120 秒內。設定檔要新增管家專用的鍵（目前只有 `model.timeout: 120`），數值寫進量測紀錄 | 架構師（已決）；CORE、GUIDE（程式期） |

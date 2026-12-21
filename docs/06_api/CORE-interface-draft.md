@@ -206,6 +206,7 @@ NFR-CORE-01 的測試帳號至少：同專案兩個成員、他案成員。「�
 - **輸出**：決策紀錄 `decision_ref`（Decision 為單一物件，以 `decision_type` 區分），含操作者（`decided_by`）、時間（`decided_at`）、對象版本（`target_ref`）、結果（`outcome`）四欄皆非空，可由 ID 查回（FR-CORE-06）。
 - **舊版阻擋（FR-CORE-07）**：`target_ref` 的版本不是該物件**當前最新版**時，拒絕（`stale_version`），不寫入核可；舊版原有核可紀錄仍可查；新版狀態為待核可。
 - **權限**：操作者須為專案成員且為人（demo 不分角色，§2.1），否則 `permission_denied`／`not_found`。進真案後的指定角色檢查不在 demo 範圍。
+- **對外入口（ADR-004 A.11 第 3 點，T73 同步）**：通用 `POST /api/v1/projects/{pid}/decisions` **不再收任何 `decision_type`**（direction、approval、adoption、deliverable_review 一律回 422），只保留 `GET /decisions` 讀取。決策只能經各模組端點寫入（direction→DIRC、approval→REDS、adoption→CMPR、deliverable_review→DLVR），由模組呼叫本操作；理由是各模組有自己的檢查（證據集比對、核可版本、判定結果、逐項審核），通用端點會繞過。`evidence_ids` 的必填條件：`decision_type=direction` 且 `outcome∈{proceed, pivot}`，或 `decision_type=adoption`。**文件規劃期，程式（`core/api.py`、`decision.py`）尚未改。**
 - **冪等**：建立 Decision 屬建立層，以 `Idempotency-Key` 判重（§3.0）；**不以「同操作者＋同 `target_ref`」判重**，否則會擋掉正當的改判（先核可、後駁回）。改判＝新增另一筆 Decision，前筆不改；同一版本是否允許多筆不同結果的規則待確認（§6 #9）。
 
 ### 3.7 `resume_run` — 把關點核可後恢復
@@ -403,7 +404,7 @@ error:
 | `create_run`／`get_run` | `core/runs.py`；`POST /api/v1/projects/{pid}/runs`（202／重複 200）、`GET /api/v1/runs/{id}` | 任務層冪等鍵＝`core/idempotency.py::task_key` |
 | `invoke_model` | `core/model_gateway.py` | 路由表在建立時驗證：機敏與未知不得設成外部。預算閘、重試、改走人工屬 CORE-3，未做 |
 | `request_export`（匯出前檢查） | `core/exports.py`；`POST /api/v1/projects/{pid}/exports`（見下方「匯出紀錄」） | 只驗專案成員；撤回阻擋屬 CORE-4，未做 |
-| `record_decision`／`list_audit_records`（決策部分） | `core/decisions.py`；`POST/GET /api/v1/projects/{pid}/decisions` | 決策寫入後固定（`allow_new_version=False`）；改判＝新增另一筆。對象不是最新版 → `stale_version`，不寫入。`outcome` 依 `decision_type` 驗證（ADR-004 A.5）；`decided_by` 由呼叫者身分填入，`module:*` 不得決策。冪等＝建立層 `Idempotency-Key`；`decided_at` 是系統時間，不納入「同鍵是否同內容」比對 |
+| `record_decision`／`list_audit_records`（決策部分） | `core/decisions.py`；`GET /api/v1/projects/{pid}/decisions`（現況另有 `POST`，依 A.11 程式期改為不收任何決策種類，§3.6） | 決策寫入後固定（`allow_new_version=False`）；改判＝新增另一筆。對象不是最新版 → `stale_version`，不寫入。`outcome` 依 `decision_type` 驗證（ADR-004 A.5）；`decided_by` 由呼叫者身分填入，`module:*` 不得決策。冪等＝建立層 `Idempotency-Key`；`decided_at` 是系統時間，不納入「同鍵是否同內容」比對 |
 | 核可狀態查詢 | `DecisionService.approval_state(ref)` | 核可狀態是**推算值**（ADR-004 T38）：取 `decision_type=approval` 且 `target_ref` 等於該 (id, version) 的**最新一筆**決策——approved→已核可、rejected→已退回、沒有→待核可（先核可、後退回回傳已退回）。**不改被核可的物件**。舊版核可只適用舊版；新版天然是待核可。`PrototypeVersion` 已不存 `approval_status`，`GET …/objects/{id}` 對 prototype_version 在回應裡附上推算值 |
 | 原型版本列表 | `GET /api/v1/projects/{pid}/prototype-versions` | 各原型物件的**最新版**＋推算核可狀態（`approval_status`：pending_approval／approved／rejected，不存進物件）；他案 404、缺標頭 401（T39，給 PLAN 表單下拉用） |
 | 單一原型物件的所有版本 | `GET /api/v1/projects/{pid}/prototype-versions/{id}/versions` | 新到舊，每版附推算核可狀態（對應 §3.14 `list_versions`）；`{id}` 不是原型物件／不存在／他案一律 404。種子的「專案丙」把原型 v1~v4 做成**同一物件的四個版本**，選 v3 要走這支 |
