@@ -10,7 +10,7 @@
   --bg:#f6f6f5; --surface:#fff; --text:#1d1d1b; --muted:#5c5c58; --line:#c9c9c4;
   --accent:#1f4e79; --accent-text:#fff; --warn-bg:#fff4d6; --warn-text:#6b4a00;
   --ok-bg:#e3f1e6; --ok-text:#1e5a2c; --err-bg:#fde7e7; --err-text:#8a1c1c;
-  --radius:6px; --font:system-ui,"Microsoft JhengHei","PingFang TC",sans-serif;
+  --focus:#1d1d1b; --control-line:#767672; --radius:6px; --font:system-ui,"Microsoft JhengHei","PingFang TC",sans-serif;
 }
 *{box-sizing:border-box}
 body{margin:0;font:16px/1.6 var(--font);background:var(--bg);color:var(--text)}
@@ -20,10 +20,10 @@ main{max-width:1080px;margin:0 auto;padding:24px}
 h1{font-size:1.5rem;margin:0 0 16px}
 h1:focus{outline:none}
 button,select,textarea,input{font:inherit}
-button{border:1px solid var(--line);background:var(--surface);color:var(--text);padding:8px 16px;border-radius:var(--radius);cursor:pointer}
+button{border:1px solid var(--control-line);background:var(--surface);color:var(--text);padding:8px 16px;border-radius:var(--radius);cursor:pointer}
 button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
 button:disabled{opacity:.55;cursor:not-allowed}
-:focus-visible{outline:3px solid #f0a500;outline-offset:2px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 2px #fff}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:12px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.85rem;border:1px solid var(--line);color:var(--muted)}
@@ -89,7 +89,7 @@ const show=v=>Array.isArray(v)?'<ul style="margin:0;padding-left:20px">'+v.filte
 
 let state, screen={name:'list'};
 function seed(){
-  state={projects:[{id:'p0',name:'示範：既有改版專案',path:'plan',data:{audience:'既有付費用戶',problem:'結帳流程放棄率高',prototype:'v1',task:'完成一次結帳',sample:'5 位，近 3 個月有購買',success:'5 分鐘內完成',threshold:''},confirmed:false,version:1,by:'研究員 A',at:'2026-12-20 10:00'}],loading:false};
+  state={projects:[{id:'p0',name:'示範：既有改版專案',path:'plan',data:{audience:'既有付費用戶',problem:'結帳流程放棄率高',prototype:'proto-subscribe v2',task:'完成一次結帳',sample:'5 位，近 3 個月有購買',success:'5 分鐘內完成',threshold:''},confirmed:false,version:1,by:'研究員 A',at:'2026-12-20 10:00'}],loading:false};
 }
 seed();
 
@@ -179,7 +179,7 @@ function formView(kind){
         <ul id="altList" style="list-style:none;padding:0;margin:0">${list.map((v,i)=>altRow(v,i)).join('')}</ul>
         <button type="button" data-act="addAlt">＋ 新增一種做法</button></fieldset>`}
     const ctl=k==='prototype'
-      ?`<select id="f_${k}" aria-describedby="h_${k}"><option value="">請選擇</option>${['v1','v2'].map(v=>`<option ${d[k]===v?'selected':''}>${v}</option>`).join('')}</select>`
+      ?`<select id="f_${k}" aria-describedby="h_${k}"><option value="">請選擇</option>${['proto-subscribe v2','proto-subscribe v3'].map(v=>`<option ${d[k]===v?'selected':''}>${v}</option>`).join('')}</select>`
       :`<textarea id="f_${k}" aria-describedby="h_${k}">${esc(d[k])}</textarea>`;
     return `<div class="field"><label for="f_${k}">${l}</label><span class="hint" id="h_${k}">${h}</span>${ctl}</div>`}).join('');
   const confirm=kind==='kick'?`<div class="field"><label><input type="checkbox" id="f_confirm" ${conf?'checked':''}> 我已確認以上內容與判定條件</label><span class="hint">判定條件由研究員撰寫，系統不代擬（人工把關點：未確認前不會標為齊備）</span></div>`:'';

@@ -11,7 +11,7 @@
   --accent:#1f4e79; --accent-text:#fff; --warn-bg:#fff4d6; --warn-text:#6b4a00;
   --ok-bg:#e3f1e6; --ok-text:#1e5a2c; --err-bg:#fde7e7; --err-text:#8a1c1c;
   --ai-bg:#f1f0fa; --ai-line:#6a63a8; --ai-text:#3f3a78; --human-line:#1d1d1b;
-  --radius:6px; --font:system-ui,"Microsoft JhengHei","PingFang TC",sans-serif;
+  --focus:#1d1d1b; --control-line:#767672; --radius:6px; --font:system-ui,"Microsoft JhengHei","PingFang TC",sans-serif;
 }
 *{box-sizing:border-box}
 body{margin:0;font:16px/1.6 var(--font);background:var(--bg);color:var(--text)}
@@ -22,10 +22,10 @@ main{max-width:1180px;margin:0 auto;padding:24px}
 h1{font-size:1.5rem;margin:0 0 8px} h1:focus{outline:none}
 h2{font-size:1.15rem;margin:20px 0 8px}
 button,select,textarea,input{font:inherit}
-button{border:1px solid var(--line);background:var(--surface);color:var(--text);padding:8px 16px;border-radius:var(--radius);cursor:pointer}
+button{border:1px solid var(--control-line);background:var(--surface);color:var(--text);padding:8px 16px;border-radius:var(--radius);cursor:pointer}
 button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
 button:disabled{opacity:.55;cursor:not-allowed}
-:focus-visible{outline:3px solid #f0a500;outline-offset:2px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 2px #fff}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;margin-bottom:12px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.85rem;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
@@ -53,7 +53,7 @@ textarea,input[type=text]{width:100%;padding:8px;border:1px solid #8a8a85;border
 </head>
 <body>
 <div class="demo-bar" role="note">原型示範控制：
-  <label>目前身分 <select id="who"><option>資料負責人 小王</option><option>研究員 A</option><option>PM 小林</option></select></label>
+  <label>目前身分 <select id="who"><option>資料負責人 小王</option><option>研究員 A</option><option>PM 小林</option><option>他案成員 小周</option></select></label>
   <label>ONPR 地端狀況 <select id="optLocal"><option value="ok">正常</option><option value="down">地端不可用</option><option value="partial">一筆逾時</option></select></label>
   <label><input type="checkbox" id="optNoProto"> HNDF：0→1 缺原型連結</label>
   <button id="resetBtn" type="button">重設</button>
@@ -99,8 +99,9 @@ function render(){
   $('#app').innerHTML=screen.name==='onpr'?onprView():hndfView();bind();}
 
 // ===== ONPR =====
-const isOwner=()=>who().startsWith('資料負責人');
-const canAnalyze=()=>!who().startsWith('PM');
+// PM 暫定 2026-12-21：demo 不分角色，本專案成員都能指定走地端、發起分析；他案成員不行
+const isMember=()=>!who().startsWith('他案');
+const isOwner=isMember, canAnalyze=isMember;
 function onprView(){
   const r=S.run;
   let h=`<h1>地端機敏分析：訂閱流程改版</h1>
@@ -113,9 +114,9 @@ function onprView(){
      <td>${d.id} ${esc(d.name)}<br><span class="hint">${d.type}</span></td>
      <td>${d.grade==='未知'?'<span class="tag warn">分級未知</span><br><span class="hint">視同機敏，只走地端</span>':`<span class="tag">${d.grade}</span>`}</td>
      <td><label><input type="checkbox" role="switch" data-local="${d.id}" ${d.local?'checked':''} ${isOwner()&&d.grade!=='未知'?'':'disabled'} aria-describedby="why-${d.id}"> 走${LOCAL}</label>
-       <br><span class="hint" id="why-${d.id}">${d.grade==='未知'?'分級未知時固定走地端':isOwner()?'你是資料負責人，可以變更':'只有資料負責人能變更（SRS FR-ONPR-01）'}</span></td>
+       <br><span class="hint" id="why-${d.id}">${d.grade==='未知'?'分級未知時固定走地端':isOwner()?'本專案成員可以變更（demo 不分角色，PM 暫定）':'你不是本專案成員，不能變更'}</span></td>
      <td>${esc(d.by)}</td></tr>`).join('')}</tbody></table>
-   <p class="muted">${canAnalyze()?`${esc(who())}：已授權分析本專案機敏資料。`:`${esc(who())}：未獲授權分析機敏資料（SRS FR-ONPR-02；與 demo 不分角色的衝突待確認）。`}</p>
+   <p class="muted">${canAnalyze()?`${esc(who())}：本專案成員，可以分析本專案機敏資料。`:`${esc(who())}：不是本專案成員，不能分析本專案的機敏資料。`}</p>
    <button class="primary" id="runBtn" ${canAnalyze()&&!(r&&r.status==='RUNNING')?'':'disabled'}>發起地端分析（${Object.values(S.sel).filter(Boolean).length} 筆）</button>`;
   if(r)h+=runView(r);
   h+=`<h2>審核佇列（與一般案件相同）</h2><table><thead><tr><th scope="col">項目</th><th scope="col">來源</th><th scope="col">分析方式</th><th scope="col">狀態</th></tr></thead><tbody>
@@ -171,7 +172,7 @@ function startRun(ids){
 // ===== HNDF =====
 function hndfView(){
   const d=SRC.decision;
-  let h=`<h1>${S.round?'1→100 新輪次：'+S.round.id:'0→1 交接：社區長者共餐預約'}</h1>`;
+  let h=`<h1>${S.round?'1→100 新專案：'+S.round.project:'0→1 交接：社區長者共餐預約'}</h1>`;
   if(screen.flash)h+=`<div class="banner ${S.round?.partial?'warn':'ok'}" role="status">${esc(screen.flash)}</div>`;
   if(!S.round){
     const prev=carry($('#optNoProto').checked);
@@ -180,11 +181,12 @@ function hndfView(){
       <h2>將帶入的內容</h2><table><thead><tr><th scope="col">類別</th><th scope="col">筆數</th><th scope="col">來源版本</th></tr></thead><tbody>
       ${prev.map(c=>`<tr><td>${c.k}</td><td>${c.items.length}</td><td>${c.missing?`<span class="tag warn">來源缺漏</span> ${esc(c.missing)}`:[...new Set(c.items.map(i=>i.from.split('・')[0]))].join('、')}</td></tr>`).join('')}</tbody></table>
       <div class="actions"><button class="primary" id="openBtn" ${d.dec==='推進'?'':'disabled'}>開啟 1→100 新輪次</button></div>
+      <p class="hint">會建立一個新的 1→100 專案並指回這個 0→1 專案（ADR-004 Project.source_project_ref）。帶入的內容以引用保存，0→1 原文不會被改。</p>
       <p class="hint">系統不會自動開新輪次，需由你開啟。只有決策為「推進」的方向可以開啟。</p>`;
     return h;
   }
   const R=S.round;
-  h+=`<div class="row"><p class="muted" style="margin:0">建立者 ${esc(R.by)}・${R.at}｜來源：${SRC.project}，方向決策 ${d.id} v${d.ver}（推進）</p>${R.partial?'<span class="tag warn">部分帶入（PARTIAL）</span>':'<span class="tag ok">帶入完整</span>'}</div>`;
+  h+=`<div class="row"><p class="muted" style="margin:0">第 1 輪 ${R.id}｜建立者 ${esc(R.by)}・${R.at}｜來源 0→1 專案：${SRC.project}，方向決策 ${d.id} v${d.ver}（推進）</p>${R.partial?'<span class="tag warn">部分帶入（PARTIAL）</span>':'<span class="tag ok">帶入完整</span>'}</div>`;
   for(const c of R.cats){
     h+=`<h2>${c.k}</h2>`;
     if(c.missing){h+=`<div class="card missing">來源缺漏：${esc(c.missing)}</div>`;continue}
@@ -203,9 +205,9 @@ function hndfView(){
 function openRound(){
   const b=$('#openBtn');b.disabled=true;b.textContent='建立中…';
   setTimeout(()=>{const cats=carry($('#optNoProto').checked).map(c=>({...c,items:c.items.map(i=>({...i,ver:1,orig:i.t}))}));
-    S.round={id:'round-1to100-01',by:who(),at:now(),cats,partial:cats.some(c=>c.missing)};
-    go('hndf',{flash:S.round.partial?'已建立新輪次，但有類別來源缺漏：'+cats.filter(c=>c.missing).map(c=>c.k).join('、')+'。':'已建立新輪次，六類內容都已帶入並保留來源版本。'});
-    say('已建立新輪次。');},400);
+    S.round={id:'round-1to100-01',project:'proj-1to100-002',by:who(),at:now(),cats,partial:cats.some(c=>c.missing)};
+    go('hndf',{flash:S.round.partial?'已建立 1→100 新專案與第 1 輪，但有類別來源缺漏：'+cats.filter(c=>c.missing).map(c=>c.k).join('、')+'。':'已建立 1→100 新專案與第 1 輪，六類內容都以引用帶入並保留來源版本。'});
+    say('已建立 1→100 新專案。');},400);
 }
 
 function bind(){
@@ -213,7 +215,7 @@ function bind(){
   document.querySelectorAll('[data-local]').forEach(c=>c.onchange=()=>{const d=S.data.find(x=>x.id===c.dataset.local);d.local=c.checked;d.by=who();render();$(`[data-local="${d.id}"]`).focus()});
   const rb=$('#runBtn');if(rb)rb.onclick=()=>{
     const bad=Object.keys(S.sel).filter(k=>S.sel[k]&&!S.data.find(d=>d.id===k).local);
-    if(bad.length){go('onpr',{flash:null});$('#app').insertAdjacentHTML('afterbegin',`<div class="banner err" role="alert">${bad.join('、')} 未指定走地端。資料負責人指定前不能分析。</div>`);return}
+    if(bad.length){go('onpr',{flash:null});$('#app').insertAdjacentHTML('afterbegin',`<div class="banner err" role="alert">${bad.join('、')} 未指定走地端。指定前不能分析。</div>`);return}
     if(!Object.values(S.sel).some(Boolean))return;startRun()};
   const ob=$('#openBtn');if(ob)ob.onclick=openRound;
   document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{const a=b.dataset.act;
