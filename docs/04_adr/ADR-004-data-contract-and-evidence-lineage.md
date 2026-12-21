@@ -262,10 +262,12 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `title` | 問題描述 | text | 是 | FR-PREC-03、FR-TRIA-05 |
 | `origin` | 來源：AI 觀察／人工提出 | enum{ai_observation, human} | 是 | FR-PREC-05 |
-| `location`、`step` | 發生位置、步驟 | text | 條件：`origin`=ai_observation 時必填 | FR-PREC-04 |
+| `location` | 發生位置 | text | 條件：`origin`=ai_observation 時必填 | FR-PREC-04 |
+| `steps` | 重現步驟 | list<text> | 條件：`origin`=ai_observation 時必填 | FR-PREC-04 |
+| `trace_step_ids` | 預檢操作紀錄的步驟 ID（AI 操作軌跡，**不是** Evidence） | list<id> | 條件：AI 觀察時至少一筆 | FR-PREC-04；與 `evidence_ids` 刻意分開，避免 AI 軌跡被當成真人證據 |
 | `prototype_version_ref` | 對應版本 | ref<PrototypeVersion> | 條件：AI 觀察時必填，且等於預檢所選版本 | FR-PREC-04 |
 | `run_id` | 產生它的預檢 run | id | 條件：AI 觀察時必填 | FR-PREC-01 |
-| `evidence_ids` | 相關證據 | list<ref<Evidence>> | 否 | FR-REDS-01 |
+| `evidence_ids` | 相關證據（只指 Evidence 物件；AI 預檢剛產生時為空，TRIA 判定時連上） | list<ref<Evidence>> | 否 | FR-REDS-01 |
 | `verdict` | 最新判定（衍生自 Judgment，便於顯示） | enum{supported, refuted, insufficient, none} | 是（預設 none） | FR-TRIA-05 |
 
 **Judgment（研究員判定）**——人工把關，只能由人寫入
