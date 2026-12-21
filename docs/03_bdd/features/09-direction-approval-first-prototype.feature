@@ -9,14 +9,14 @@ Feature: PM 核可方向與首個原型/試用結果登錄
   Background:
     Given 0→1 專案已有市場、競品與真人資料
 
-  @happy-path
+  @happy-path @NFR-02
   Scenario: 檢視證據並記錄方向決策
     When PM 開啟方向決策
     Then 畫面呈現支持、反對與未知
     When PM 選擇「推進」並填寫理由
     Then 方向決策與理由被記錄
 
-  @happy-path
+  @happy-path @NFR-02
   Scenario Outline: 其他方向決策
     When PM 選擇 "<決策>" 並填寫理由
     Then 專案記錄 "<決策>"

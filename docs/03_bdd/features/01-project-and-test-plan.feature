@@ -1,5 +1,5 @@
 # Feature 01：建立原型與測試計畫
-# 對應 PRD：US-001｜BR-01、BR-02
+# 對應 PRD：US-001｜BR-01、BR-02｜NFR-02
 # 索引與標籤約定：../../03_behavior_driven_development_guide.md
 
 @US-001 @BR-01 @BR-02
@@ -22,13 +22,13 @@ Feature: 建立原型與測試計畫
     Then 計畫以草稿狀態保存
     And 缺漏的項目被標示
 
-  @happy-path
+  @happy-path @NFR-02
   Scenario: 開始測試時保留當輪版本
     Given 測試計畫已完整
     When 研究員開始第一輪測試
     Then 該輪使用的計畫內容被固定保存
 
-  @edge-case
+  @edge-case @NFR-02
   Scenario: 變更測試條件須另存新版
     Given 第一輪測試已開始
     When 研究員修改樣本條件

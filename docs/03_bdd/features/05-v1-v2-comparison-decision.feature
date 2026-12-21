@@ -9,7 +9,7 @@ Feature: v1/v2 對照與採用判定
   Background:
     Given 事前已定義有效樣本、成功條件與門檻
 
-  @happy-path
+  @happy-path @NFR-02
   Scenario: 兩輪結果對照並判定達標
     Given v1 與 v2 兩輪都有足夠的有效樣本
     When 研究員開啟對照
@@ -35,13 +35,13 @@ Feature: v1/v2 對照與採用判定
     When 研究員登錄一輪補測
     Then 補測被納入對照並重新判定
 
-  @happy-path
+  @happy-path @NFR-02
   Scenario: 未改善時決策報告保留結果與限制
     Given v2 未達事前門檻
     When PM 記錄不採用
     Then 決策報告保留兩輪結果與限制
 
-  @edge-case
+  @edge-case @NFR-02
   Scenario: v2 出現新問題時決策報告一併記錄
     Given v2 改善了原問題但出現新問題
     When PM 記錄決策

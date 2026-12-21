@@ -2,7 +2,7 @@
 # 對應 PRD：US-007｜BR-01、BR-04｜NFR-01、NFR-03
 # 索引與標籤約定：../../03_behavior_driven_development_guide.md
 
-@US-007 @BR-01 @BR-04 @NFR-01
+@US-007 @BR-01 @BR-04
 Feature: 機敏資料地端分析與人工研判降級
   授權研究員在地端模型分析機敏資料，審查流程與一般案件相同。
 
@@ -22,7 +22,7 @@ Feature: 機敏資料地端分析與人工研判降級
     Then 機敏內容未被送往外部模型
     And 處理紀錄不含受限制內容
 
-  @sad-path
+  @sad-path @NFR-01
   Scenario: 地端不可用時改用人工研判
     Given 地端模型目前不可用
     When 研究員要求分析

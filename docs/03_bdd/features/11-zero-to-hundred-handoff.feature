@@ -6,7 +6,7 @@
 Feature: 0→1 接 1→100 與上線後迭代
   PM 把核可的 0→1 方向接到 1→100，並開啟後續迭代。
 
-  @happy-path
+  @happy-path @NFR-02
   Scenario: 帶入 0→1 成果開啟新輪次
     Given 0→1 方向已核可
     When PM 開啟 1→100 的新輪次
@@ -19,7 +19,7 @@ Feature: 0→1 接 1→100 與上線後迭代
     When 團隊以既有產品建立 1→100 專案
     Then 專案可直接進入基準版本與任務登錄
 
-  @happy-path
+  @happy-path @NFR-02
   Scenario: 上線後登錄成效並開啟下一輪
     Given 改版已上線
     When PM 登錄版本、一項指標、觀察期間與回饋來源

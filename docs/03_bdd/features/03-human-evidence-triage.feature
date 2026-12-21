@@ -10,7 +10,7 @@ Feature: 整理真人觀察與證據判定
     Given 專案已有候選問題清單
     And 研究員已確認參與者的同意或授權範圍
 
-  @happy-path
+  @happy-path @NFR-01
   Scenario: 登錄可回查的真人證據
     When 研究員登錄一筆真人觀察
     Then 該證據可回查研究問題或任務、測試輪次、同意或授權範圍與審核人
