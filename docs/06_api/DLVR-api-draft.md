@@ -151,6 +151,34 @@
 | 內文引用已撤回的證據，或決策依據的證據已撤回 | 409 | `export_blocked_pending_review`（`param` 列證據 ID；**沒有成功紀錄**） |
 | 非成員 | 404 | `not_found` |
 
+### 3.6 `POST /deliveries/{run_id}/manual-drafts` — 地端不可用時改為人工撰寫
+
+> 依據：使用者決定（2026-12-21，經 PM）：地端模型不能用時，給 PM 一份帶章節標題的空白草稿讓他自己寫；**不改送外部**。實作屬程式期；DLVR-1 WIP 尚未有此端點。
+
+* **對應**：FR-DLVR-04 的人工路徑；CORE 的 run 失敗出口 `manual`（CORE §3.8，`POST /runs/{id}/fallback`）。
+* **前提（與 `Run.error_code` 的關係）**：該 run 是 `generate_deliverables`，狀態為 `ERROR`，且 `Run.error_code=UNAVAILABLE`（地端模型連不上或逾時；`error_code` 為架構師 T81 新增）。
+  * 其他 `ERROR`（例如 `model_output_invalid`）與 `BLOCKED_BUDGET` 是否也開放人工撰寫：**待 PM 確認**；暫定同樣開放，因為兩者都是「這次產不出來、人要能繼續」，且人工撰寫不呼叫模型。
+  * `RUNNING`／`DONE`／`PARTIAL`（已有三份）時回 `409 invalid_state`。
+  * 畫面在 `UNAVAILABLE` 時固定顯示：**「地端模型暫時無法使用，不會改送外部」**，並提供「改為人工撰寫」與「重試」兩個出口（`available_actions=["retry","manual"]`）；文字由前端依 `error_code` 決定，不由伺服器回傳。
+* **權限**：專案成員（人）。**冪等層級**：建立層，`Idempotency-Key` 必填（建立 v1）；同 run 同 `doc_type` 已建立過，回 `200` 與既有草稿，不新增。
+* **請求** `ManualDraftInput`（`extra=forbid`）：`{"doc_types": ["exec_summary","decision_report","requirements"]}`；省略＝三份全建。可只建其中幾份（例如 AI 已失敗前就沒有任何一份，所以通常三份）。
+* **做的事（不呼叫模型）**：依該 run 的 `input_refs` 還原輸入，為每個 `doc_type` 建一份 v1：
+  * `origin=human`、`review_status=unreviewed`、`source_decision_ref`＝該 run 的採用決策、`created_by`＝操作者（不是 `module:dlvr`）。
+  * `body`＝**只有章節標題的骨架**（例如決策報告：「## 決策結果」「## 依據」「## 風險與限制」「## 下一步」；標題清單與提示詞樣板的章節一致），**不帶任何 AI 內容**。
+  * `requirements` 類契約要求至少一項，所以預先放**一個空殼項目**：`item_id=req-01`、`issue_ref`＝輸入的問題、`evidence_ids=[]`、`decision_ref`＝核可決策、`is_formal=false`；PM 之後經 §3.4 補 `evidence_ids` 與增減項目。
+* **回應 201**：`DeliveryOut`（同 §3.2；`run` 仍是 `ERROR`，`drafts` 為三份人工草稿，`missing_types=[]`）。run 的狀態不因此變成 `DONE`（它記錄的是 AI 產生失敗的事實）。
+* **錯誤**：非成員 404；缺 `Idempotency-Key` 422；run 不是 `generate_deliverables` 或不存在 404；run 不是 `ERROR`（或 `error_code` 不符前提）409 `invalid_state`；`module:*` 403。
+
+**人工草稿的編輯與標示**
+
+* 編輯沿用 §3.4：新版本、`origin` 保持 `human`、`review_status` 保持 `unreviewed`。`label` 固定 `人工撰寫・未審核`（`origin=human` 時；不顯示「PM 已編輯」，因為整份本來就是人寫的）。
+* **`origin` 值**：契約的 `Origin` 列舉本來就有 `human`（`Deliverable.origin` 預設即 `human`），所以**不用新增值**。但「`human` 代表 PM 在 AI 失敗後自行撰寫」是否與 ADR-004 A.6 對 `origin` 的語意一致：**待架構師確認**；確認前不依賴其他語意。
+* **引用規則**：與 AI 草稿**相同格式**：`[ev:ID@版本]`，匯出時同樣轉註腳。PM 可在 `body` 內任意處插入；插入的是**證據 ID 與版本**，不是證據內容。
+  * 引用的證據必須存在於本專案、`usable=true`、未撤回；否則存檔仍允許（人可以先寫後補），但該草稿 `degraded`、`failures` 列 L5，匯出被擋（同 §3.5）。
+  * 沒帶版本的引用視同缺版本（L5）；伺服器**不替人補版本**。人工草稿沒有模型的「照抄數字」問題，所以**不跑 L10**（數字照抄屬 AI 草稿的檢查）；L5（引用有效）、`blocked_by`（已撤回）照跑。
+  * 畫面提供「插入證據引用」選單（列本案可用證據，插入時帶目前最新版本）；選單由前端用 TRIA 的證據清單組出，不是 DLVR 端點。
+* **匯出**：人工撰寫的決策報告可匯出（同 §3.5，紀錄與註腳規則一樣）；匯出內容不標「AI 草擬」。
+
 ---
 
 ## 4. 與 AI 管家（GUIDE）的介面
@@ -211,4 +239,5 @@ GUIDE 把「未審核（`review_status=unreviewed`）的 Deliverable」列為可
 | 7 | 暫定 | `model_output_invalid` 不在 CORE §4.2；PREC 也有同名同碼的一份（模組之間不互相 import）。是否升到 core | 工程開發1、架構師 |
 | 8 | 暫定 | 真模型實測：偶爾把兩筆引用寫成 `[ev:a, ev:b]`，已加確定性正規化（拆成各自帶版本的引用）。L10 是啟發式，抓不到整句沒標引用與語意誇大，需研究員審 | AI科學家 |
 | 9 | 待確認 | 同一版本再匯出的「沿用」是依 `target_ref`＋markdown＋成功去找，不是 CORE 的鍵判重；若 CORE 之後改成版本層判重，這段可移除 | 工程開發1 |
+| 11 | 待確認 | 人工撰寫的路徑（§3.6）：`BLOCKED_BUDGET` 與非 `UNAVAILABLE` 的 `ERROR` 是否同樣開放；`origin=human` 的語意（待架構師） | PM、架構師 |
 | 10 | 待決 | 非採用決策的交付（DLVR-3）、PRD（DLVR-2）、CSV（DLVR-4）、撤回後的複核流程（DLVR-5）尚未設計 | PM |
