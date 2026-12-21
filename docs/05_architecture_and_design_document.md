@@ -288,7 +288,7 @@ flowchart TD
 | :--- | :--- |
 | 證據（Evidence） | 有來源、版本與同意範圍、可被引用的一筆研究材料 |
 | 真人驗證 | 由研究員判讀的真人觀察；AI 觀察不等於真人驗證（PRD §4.2「真人與 AI 證據」；BRD BR-02、BR-06） |
-| 去識別化狀態（`privacy_status`） | `raw`（原始）／`sanitized`（遮蔽並經人工審核）；只有 `sanitized` 可進入分析與交付（ADR-008） |
+| 去識別化狀態（`privacy_status`） | `raw`（原始）／`sanitized`（遮蔽並經人工審核）；外送外部模型與對外交付只能用 `sanitized`，核准地端環境內的分析可用 `raw`（ADR-008；demo 匯入預設 `sanitized`，待確認） |
 | 驗證狀態（`validation_status`） | 區分 AI 推測、AI 觀察、真人確認（PRD §4.2；BRD BR-02、BR-06） |
 | 問題（Issue） | 由證據支持的產品問題，帶嚴重度、證據 ID 與驗收條件 |
 | 閘門（Gate） | 需人工核可才繼續的工作流節點 |
@@ -360,19 +360,19 @@ Clean Architecture 是邏輯分層；C4 Container 是物理 runtime，兩者不�
 
 ### 1.4 技術選型
 
-| 分類 | 選用技術 | 選擇理由 | 備選方案 | ADR |
-| :--- | :--- | :--- | :--- | :--- |
-| 整體形態 | 模組化單體 + 獨立 Worker | 九模組先當邏輯模組，不拆微服務 | 微服務、純單體 | [ADR-001](./04_adr/ADR-001-modular-monolith-vs-microservices.md) |
-| 工作流 | LangGraph | 內建暫停恢復與人工審核 | 自寫狀態機、純 Celery chain | [ADR-002](./04_adr/ADR-002-langgraph-workflow-orchestration.md) |
-| 模型路由 | LiteLLM + Privacy Gateway | 程式層強制資料邊界 | 直連供應商、全地端 | [ADR-003](./04_adr/ADR-003-model-routing-and-data-boundary.md) |
-| 資料契約 | Pydantic + ID 引用 + 不可變版本 | 可驗證、可回溯 | 自由文字、事件溯源 | [ADR-004](./04_adr/ADR-004-data-contract-and-evidence-lineage.md) |
-| 資料庫與儲存 | Supabase（Auth、PostgreSQL、RLS）+ 受控儲存 | 開發速度，原始影音留在受控環境 | 自管 PostgreSQL、MinIO | [ADR-005](./04_adr/ADR-005-database-and-storage.md) |
-| 非同步佇列 | Redis + Celery | 與拓撲一致，重試逾時現成 | LangGraph 內建背景、Postgres 佇列 | [ADR-006](./04_adr/ADR-006-async-task-queue.md) |
-| 原型操作 | Playwright + 容器沙箱 + 網域白名單 | 最小必要隔離 | 與 Worker 同程序 | [ADR-007](./04_adr/ADR-007-prototype-sandbox-and-ai-operation.md) |
-| 影音與去識別化 | Whisper、pyannote、Presidio＋CKIP、FFmpeg，地端處理 | 機敏不外送，遮蔽審核後才交付 | 先外送再遮蔽 | [ADR-008](./04_adr/ADR-008-privacy-pipeline-and-media-processing.md) |
-| 前端 | React + TypeScript | 來源「保留」 | 待確認 | 無 |
-| 向量檢索 | pgvector | 延後（跨專案語意檢索非 MVP） | 無 | 無 |
-| 可觀測性、CI/CD | 待確認 | 來源未載明 | 無 | 無 |
+| 分類 | 選用技術 | 選擇理由 | 備選方案 | ADR | 狀態 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 整體形態 | 模組化單體 + 獨立 Worker | 九模組先當邏輯模組，不拆微服務 | 微服務、純單體 | [ADR-001](./04_adr/ADR-001-modular-monolith-vs-microservices.md) | 提議中 |
+| 工作流 | LangGraph | 內建暫停恢復與人工審核 | 自寫狀態機、純 Celery chain | [ADR-002](./04_adr/ADR-002-langgraph-workflow-orchestration.md) | 提議中 |
+| 模型路由 | LiteLLM + Privacy Gateway | 程式層強制資料邊界 | 直連供應商、全地端 | [ADR-003](./04_adr/ADR-003-model-routing-and-data-boundary.md) | 提議中 |
+| 資料契約 | Pydantic + ID 引用 + 不可變版本 | 可驗證、可回溯 | 自由文字、事件溯源 | [ADR-004](./04_adr/ADR-004-data-contract-and-evidence-lineage.md) | 提議中 |
+| 資料庫與儲存 | Supabase（Auth、PostgreSQL、RLS）+ 受控儲存 | 開發速度，原始影音留在受控環境 | 自管 PostgreSQL、MinIO | [ADR-005](./04_adr/ADR-005-database-and-storage.md) | 提議中 |
+| 非同步佇列 | Redis + Celery | 與拓撲一致，重試逾時現成 | LangGraph 內建背景、Postgres 佇列 | [ADR-006](./04_adr/ADR-006-async-task-queue.md) | 提議中 |
+| 原型操作 | Playwright + 容器沙箱 + 網域白名單 | 最小必要隔離 | 與 Worker 同程序 | [ADR-007](./04_adr/ADR-007-prototype-sandbox-and-ai-operation.md) | 提議中 |
+| 影音與去識別化 | Whisper、pyannote、Presidio＋CKIP、FFmpeg，地端處理 | 機敏不外送，遮蔽審核後才交付 | 先外送再遮蔽 | [ADR-008](./04_adr/ADR-008-privacy-pipeline-and-media-processing.md) | 提議中 |
+| 前端 | React + TypeScript | 來源「保留」 | 待確認 | 無 | 待確認 |
+| 向量檢索 | pgvector | 延後（跨專案語意檢索非 MVP） | 無 | 無 | 延後 |
+| 可觀測性、CI/CD | 待確認 | 來源未載明 | 無 | 無 | 待確認 |
 
 > **來源標注的未驗證項：** Open Design、diagram-design 尚無確切 Repository 與版本，API 與相容性未驗證；MiroFish 為 AGPL-3.0，商業整合前需評估授權義務（prodcut_thinking §6.1），皆不納入 MVP。
 
@@ -603,7 +603,8 @@ erDiagram
         string decision_id
         string target_version
         string decided_by
-        string result "proceed_adopt | adjust | defer | pivot | evidence_needed | stop_end"
+        string decision_type "direction | adoption | approval | deliverable_review"
+        string outcome "依 decision_type：見下方對照"
     }
     MEDIA_ASSET {
         string asset_id
@@ -612,7 +613,7 @@ erDiagram
     }
 ```
 
-> **決策結果詞彙對照：** 0→1（US-009）為推進／轉向／補證／停止，對應 `proceed_adopt`／`pivot`／`evidence_needed`／`stop_end`；1→100（BRD BR-02、PRD §3.1）為採用／調整／暫緩／結束，對應 `proceed_adopt`／`adjust`／`defer`／`stop_end`。列舉為草案，待確認。
+> **決策結果詞彙對照：** 兩條路徑用不同列舉，由 `decision_type` 區分，不共用值。0→1（US-009，`direction`）推進／轉向／補證／停止＝`proceed`／`pivot`／`need_evidence`／`stop`；1→100（BRD BR-02、PRD §3.1，`adoption`）採用／調整／暫緩／結束＝`adopt`／`adjust`／`defer`／`end`，「不採用」一律記為 `defer`（使用者 2026-12-21）。欄位權威見 [ADR-004 附錄 A](./04_adr/ADR-004-data-contract-and-evidence-lineage.md)。
 
 > **待確認（ADR-004）：** 完整物件清單與欄位表、版本號規則、撤回證據時「標記待複核」是新增版本或狀態欄位，皆尚無結論；上圖欄位為草案，以 prodcut_thinking §5.5 的 Issue 範例為骨架，其餘為本文推論。0→1 物件（ResearchQuestion、Hypothesis、ApprovedConcept）沿用同一規則，欄位待補。
 
@@ -620,7 +621,7 @@ erDiagram
 
 - **強一致：** 決策紀錄與版本比對（核可時檢查對象版本未被取代）；冪等鍵的唯一約束。
 - **最終一致：** 進度事件推送、報告與圖表生成、Celery 結果回寫與 LangGraph 狀態的同步（以誰為準：建議 LangGraph 管流程、Celery 管單任務，假設，見 ADR-006）。
-- **冪等：** LangGraph 恢復時節點可能重跑，冪等鍵分三層（暫定，待確認）：流程節點層 `run_id` + 節點 ID + 輪次（ADR-002）、任務層 `run_id` + 任務種類 + 輸入版本（ADR-006）、寫入層 物件 ID + 版本（ADR-004 規則 6，分層說明以該處為準）。
+- **冪等：** 冪等鍵分四層（ADR-004 規則 6，分層說明以該處為準）：流程節點層 `run_id` + 節點 ID + 輪次（ADR-002）；任務層 `project_id` + 任務種類 + 排序後輸入版本取雜湊，受理前可算出、不含 `run_id`（ADR-006）；建立層 用戶端 `Idempotency-Key`（建立新物件 v1）；寫入層 物件 ID + 版本唯一約束。
 
 ### 4.3 資料分類與合規
 
