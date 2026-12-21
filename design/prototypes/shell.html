@@ -48,6 +48,9 @@ textarea[readonly]{background:#f0f0ee}
 .dialog{background:var(--surface);border-radius:var(--radius);padding:24px;width:min(480px,92vw)}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .demo-bar{font-size:.85rem;background:#eceae4;padding:6px 24px;color:var(--muted)}
+.badge{display:inline-block;min-width:1.4em;margin-left:6px;padding:0 6px;border-radius:999px;background:var(--err-text);color:#fff;font-size:.8rem}
+.notif{position:absolute;right:0;top:44px;width:min(400px,92vw);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;z-index:5;box-shadow:0 4px 16px rgba(0,0,0,.15)}
+.notif ul{list-style:none;margin:0;padding:0}.notif li{border-bottom:1px solid var(--line);padding:10px 0}
 .sr{position:absolute;left:-9999px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -57,6 +60,8 @@ textarea[readonly]{background:#f0f0ee}
   <label>目前身分 <select id="who"><option>研究員 A</option><option>PM 王</option></select></label>
   <label><input type="checkbox" id="failNext"> 下次儲存模擬失敗</label>
   <button type="button" id="newer">模擬：別人存了新版</button>
+  <button type="button" id="newFail">模擬：任務失敗通知</button>
+  <label><input type="checkbox" id="retryFail"> 重試也失敗</label>
   <label>AI 面板所在頁 <select id="role"><option value="研究大師">測試計畫（研究）</option><option value="設計大師">複測對照（設計）</option><option value="開發大師">交付物（開發）</option></select></label>
 </section>
 <header>
@@ -64,6 +69,7 @@ textarea[readonly]{background:#f0f0ee}
   <span style="display:flex;gap:12px;align-items:center">
     <span id="saved" class="saved" role="status"></span>
     <button type="button" id="openVer">版本紀錄</button>
+    <span style="position:relative"><button type="button" id="bell" aria-haspopup="dialog" aria-expanded="false"></button></span>
   </span>
 </header>
 <main id="app" tabindex="-1"></main>
@@ -159,6 +165,35 @@ function openDrawer(){
 $('#openVer').onclick=openDrawer;
 $('#newer').onclick=()=>{st.newer=true;savedView();bind();announce('有人存了新版本')};
 $('#role').onchange=render;
+
+// 失敗主動通知（shell-expansion-spec §3.4）
+let notes=[{id:1,task:'AI 內測',reason:'雲端 AI 這次沒有回應（逾時 60 秒）',project:'購物網站訂閱流程改版',step:'AI 預檢・AI 內測結果',at:'12-21 09:40',by:'研究員 A',cloud:true,read:false,st:''}];
+let nid=2;
+const unread=()=>notes.filter(n=>!n.read).length;
+function bellView(){const b=$('#bell'),n=unread();b.innerHTML='通知'+(n?`<span class="badge" aria-hidden="true">${n}</span>`:'');b.setAttribute('aria-label',n?`通知，${n} 則未讀`:'通知，沒有未讀')}
+function noteItem(n){return `<li id="note-${n.id}"><h3 tabindex="-1" style="font-size:1rem;margin:0">${n.read?'○ 已讀':'● 未讀'}・${esc(n.task)}失敗</h3>
+ <p style="margin:2px 0">原因：${esc(n.reason)}</p><p class="muted" style="margin:0;font-size:.9rem">專案：${esc(n.project)}・步驟：${esc(n.step)}・${n.at}・發起人 ${esc(n.by)}</p>
+ ${n.st?`<p role="status" style="margin:4px 0">${esc(n.st)}</p>`:''}
+ <div class="actions"><button data-n="retry" data-id="${n.id}">重試<span class="sr">：${esc(n.task)}</span></button>${n.cloud?`<button data-n="local" data-id="${n.id}">改用地端重試<span class="sr">：${esc(n.task)}</span></button>`:''}<button data-n="go" data-id="${n.id}">前往<span class="sr">：${esc(n.step)}</span></button>${n.read?'':`<button data-n="read" data-id="${n.id}">標為已讀<span class="sr">：${esc(n.task)}</span></button>`}</div></li>`}
+function closeNotif(){const w=$('#notif');if(!w)return;w.remove();$('#bell').setAttribute('aria-expanded','false');$('#bell').focus()}
+function openNotif(focusId){
+  let w=$('#notif');if(w)w.remove();w=document.createElement('div');w.id='notif';w.className='notif';w.setAttribute('role','dialog');w.setAttribute('aria-labelledby','nT');
+  w.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="nT" tabindex="-1" style="margin:0;font-size:1.1rem">通知</h2>${unread()?'<button data-n="all">全部標為已讀</button>':''}</div>
+   <p class="muted" style="font-size:.85rem;margin:4px 0">只在平台內通知（不寄 Email）。發給發起人與本專案成員。</p>
+   ${notes.length?`<ul>${notes.map(noteItem).join('')}</ul>`:'<p>目前沒有通知。</p>'}`;
+  $('#bell').parentNode.appendChild(w);$('#bell').setAttribute('aria-expanded','true');
+  w.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();closeNotif()}trap(w,e)});
+  w.addEventListener('click',e=>{const b=e.target.closest('[data-n]');if(!b)return;const n=notes.find(x=>x.id==b.dataset.id),a=b.dataset.n;
+    if(a==='all'){notes.forEach(x=>x.read=true);bellView();openNotif();announce('全部標為已讀');return}
+    if(a==='read'){n.read=true;bellView();openNotif(n.id);announce('已標為已讀');return}
+    if(a==='go'){n.read=true;bellView();w.remove();$('#bell').setAttribute('aria-expanded','false');$('#app h1').focus();announce('前往：'+n.step+'（原型只回到本頁）');return}
+    n.st=a==='local'?'地端重試中…':'重試中…';openNotif(n.id);
+    setTimeout(()=>{const fail=$('#retryFail').checked;if(fail){n.st='';n.reason=(a==='local'?'地端模型沒有回應':n.reason);n.at='12-21 剛剛';announce('重試仍失敗')}else{n.st=a==='local'?'已改用地端重試成功（地端處理）':'已重試成功';n.read=true;announce(n.st)}bellView();if($('#notif'))openNotif(n.id)},500)});
+  if(focusId)w.querySelector(`#note-${focusId} h3`).focus();else w.querySelector('#nT').focus();
+}
+$('#bell').onclick=()=>$('#notif')?closeNotif():openNotif();
+$('#newFail').onclick=()=>{notes.unshift({id:nid,task:'問卷統計',reason:'統計任務沒有在預期時間內回報進度（心跳中斷）',project:'購物網站訂閱流程改版',step:'複測對照・指標統計',at:'12-21 剛剛',by:who(),cloud:false,read:false,st:''});nid++;bellView();announce('新通知：問卷統計失敗（購物網站訂閱流程改版）');if($('#notif'))openNotif(null)};
+bellView();
 render();
 if(new URLSearchParams(location.search).get('versions')==='1')openDrawer();
 </script>
