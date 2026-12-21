@@ -22,6 +22,8 @@ from insightdock.modules.kick.api import build_router as build_kick_router
 from insightdock.modules.kick.service import KickService
 from insightdock.modules.plan.api import build_router as build_plan_router
 from insightdock.modules.plan.service import PlanService
+from insightdock.modules.prec.api import build_router as build_prec_router
+from insightdock.modules.prec.service import PrecheckService
 from insightdock.modules.reds.api import build_router as build_reds_router
 from insightdock.modules.reds.service import RedsService
 from insightdock.modules.tria.api import build_router as build_tria_router
@@ -94,6 +96,7 @@ def create_app() -> FastAPI:
     app.include_router(
         build_kick_router(KickService(core.objects, core.access, core.projects, _now))
     )
+    app.include_router(build_prec_router(PrecheckService(core.objects, core.access, core.runs)))
     tria = TriaService(core.objects, core.access)
     app.include_router(build_tria_router(tria))
     reds = RedsService(core.objects, core.access, core.decisions, tria)

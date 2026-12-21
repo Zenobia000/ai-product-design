@@ -1,23 +1,27 @@
 {
   "_note": "1→100 訂閱流程故事線種子（虛構）：對齊 evals/data 的 subscribe 資料與 docs/design/demo-script.md。真人證據與判定「不」預先建立，留給 TRIA 示範現場登錄。候選問題見 tria-candidate-issues.json。",
   "prototype": {
-    "_note": "同一個原型物件的四個版本；v3 為初測（第 1 輪），v4 為複測（第 2 輪，PM 核可）。版本號對齊 evals 的 proto-subscribe v3／v4。",
+    "_note": "同一個原型物件的四個版本（每個版本都授權預檢範圍 demo.example，PREC 啟動前檢查 allowed_domains 非空）；v3 為初測（第 1 輪），v4 為複測（第 2 輪，PM 核可）。版本號對齊 evals 的 proto-subscribe v3／v4。",
     "versions": [
       {
         "label": "訂閱流程原型 v1",
-        "url": "https://demo.example/subscribe/v1"
+        "url": "https://demo.example/subscribe/v1",
+        "allowed_domains": ["demo.example"]
       },
       {
         "label": "訂閱流程原型 v2",
-        "url": "https://demo.example/subscribe/v2"
+        "url": "https://demo.example/subscribe/v2",
+        "allowed_domains": ["demo.example"]
       },
       {
         "label": "訂閱流程原型 v3（初測）",
-        "url": "https://demo.example/subscribe/v3"
+        "url": "https://demo.example/subscribe/v3",
+        "allowed_domains": ["demo.example"]
       },
       {
         "label": "訂閱流程原型 v4（複測）",
-        "url": "https://demo.example/subscribe/v4"
+        "url": "https://demo.example/subscribe/v4",
+        "allowed_domains": ["demo.example"]
       }
     ]
   },
