@@ -25,7 +25,7 @@
 | `beat` | `backend/Dockerfile` | Celery beat：每 15 秒心跳掃描、checkpoint 清理（ADR-006 §6.2、ADR-002 §6） | — | 規劃 |
 | `web` | `node:20` | 前端（Vite） | 5173 | 現有 |
 | `prototype` | 靜態檔伺服器（如 `nginx`） | 自動產生的原型，**獨立來源**；帶 CSP、禁止對外連線（ADR-012） | 8100（假設） | 規劃 |
-| `asr` | 地端 ASR 映像（**選型中**，AI科學家 T105d） | 常駐串流語音辨識，開機預留固定 VRAM；**只接內部網路 `asr_internal`（`internal: true`），對外連線 0**；模型檔事先放 volume `asrmodels`，執行時不下載，關遙測（ADR-013） | 不對外 | 規劃 |
+| `asr` | 地端 ASR 映像（**推薦** Breeze-ASR-25＋faster-whisper，備案 Whisper large-v3-turbo；`docs/ai/local-asr-selection.md`，待 S0～S8 驗證） | 常駐串流語音辨識，開機預留固定 VRAM；**只接內部網路 `asr_internal`（`internal: true`），對外連線 0**；模型檔事先放 volume `asrmodels`，執行時不下載，關遙測（ADR-013） | 不對外 | 規劃 |
 | Ollama（本機，非容器） | 展示機安裝 | 地端模型；容器以 `host.docker.internal:11434` 連線 | 11434 | 現有 |
 
 - 網路：`api`、`worker-gpu` 同時接預設網路與 `asr_internal`；`asr` 只接 `asr_internal`。`worker-cloud` 才需要對外連到 Anthropic。
@@ -153,7 +153,7 @@ demo 證明的是業務行為（ADR-009 §4）。2026-12-21 起流程編排與�
 | 項目 | 說明 |
 | :--- | :--- |
 | 展示機記憶體、磁碟、作業系統 | GPU 已確認（RTX 5060 Ti 16GB），其餘待確認 |
-| ASR 選型與埠 | AI科學家 T105d；預留 VRAM 量待實測 |
+| ASR 確認與埠 | 推薦 Breeze-ASR-25＋faster-whisper（T105d），待 S0～S8 驗證；埠與預留 VRAM 量待實測 |
 | `local_gpu` 同時數量 | 先取 1，16GB 實測後調整 |
 | 預算上限 | 雲端費用上限待使用者決定 |
 | `prototype` 埠 | 8100 為假設 |
