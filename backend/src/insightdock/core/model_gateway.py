@@ -72,6 +72,14 @@ class ModelGateway:
         self._clock = clock
         self._new_id = new_id
 
+    def latest_call(self, project_id: str, run_id: str) -> ModelCallRecord | None:
+        """某個 run（或呼叫者自訂的分組，例如 guide:{project}）最近一次呼叫的紀錄。
+
+        給「AI 現在可不可用」這類顯示用：不主動探測模型（探測也是一次呼叫），看最近一次的結果。
+        """
+        calls = self._repo.list_model_calls(project_id=project_id, run_id=run_id)
+        return calls[-1] if calls else None
+
     def complete(
         self,
         *,

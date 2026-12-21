@@ -18,6 +18,8 @@ from insightdock.core.model_gateway import BudgetPolicy, RoutingTable
 from insightdock.demo import build_demo_router
 from insightdock.modules.cmpr.api import build_router as build_cmpr_router
 from insightdock.modules.cmpr.service import ComparisonService
+from insightdock.modules.guide.api import build_router as build_guide_router
+from insightdock.modules.guide.service import GuideService
 from insightdock.modules.kick.api import build_router as build_kick_router
 from insightdock.modules.kick.service import KickService
 from insightdock.modules.plan.api import build_router as build_plan_router
@@ -106,6 +108,10 @@ def create_app() -> FastAPI:
             ComparisonService(core.objects, core.access, core.decisions, reds, tria)
         )
     )
+    guide = GuideService(
+        core.objects, core.access, core.decisions, core.runs, core.exports, core.gateway, _now
+    )
+    app.include_router(build_guide_router(guide))
     return app
 
 

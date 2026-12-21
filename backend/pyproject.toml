@@ -116,6 +116,25 @@ forbidden_modules = ["insightdock.platform.llm", "litellm"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
+name = "guide 是最下游：core、platform、其他模組都不得依賴它"
+type = "forbidden"
+source_modules = [
+  "insightdock.core",
+  "insightdock.platform",
+  "insightdock.modules.plan",
+  "insightdock.modules.kick",
+  "insightdock.modules.tria",
+  "insightdock.modules.prec",
+  "insightdock.modules.dirc",
+  "insightdock.modules.reds",
+  "insightdock.modules.onpr",
+  "insightdock.modules.cmpr",
+  "insightdock.modules.dlvr",
+  "insightdock.modules.hndf",
+]
+forbidden_modules = ["insightdock.modules.guide"]
+
+[[tool.importlinter.contracts]]
 name = "modules 彼此獨立，只允許上游 service 邊（08 上游表）"
 type = "independence"
 # 模組目前是空殼，允許邊尚不存在；模組落地後改回預設（error）以抓過期的允許項
