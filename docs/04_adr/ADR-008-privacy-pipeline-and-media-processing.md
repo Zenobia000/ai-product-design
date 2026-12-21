@@ -57,7 +57,7 @@
 2. 地端 Worker：Whisper 轉錄 → pyannote 說話者分離 → 逐字稿帶時間碼。
 3. Presidio＋CKIP 標記疑似個資；FFmpeg 對音訊／畫面做遮蔽與剪輯。
 4. 研究員人工遮蔽審核（遮蔽不保證完整，審核為必經閘門）。
-5. 通過後寫入 Sanitized Storage，`privacy_status=sanitized`，才能被 M07 分析、M09 交付取用。
+5. 通過後寫入 Sanitized Storage，`privacy_status=sanitized`。**外送外部模型與對外交付（M09）只能取用 `sanitized`；在核准地端環境內的分析可使用 `raw`**（US-007 地端分析機敏原始資料；2026-12-21 依稽核 H2 收窄）。demo 只匯入去識別化文字逐字稿，匯入預設 `sanitized`（**待確認**，見 ADR-004 附錄 A）。
 
 **明確不由本檔決定**:
 

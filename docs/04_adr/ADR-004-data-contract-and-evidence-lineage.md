@@ -83,15 +83,16 @@
 3. 寫入即不可變；修改產生新版本，保留前版指標。
 4. 人工決策為獨立紀錄，記操作者、時間、對象版本與結果；對「已被新版取代的版本」的核可須被阻擋（NFR-02、US-004）。
 5. 正式需求（PRD 項目）必須帶 `evidence_ids` 與決策紀錄 ID，缺任一則不得標為正式（US-006）。
-6. 冪等鍵分三層，各層鍵不同、互不取代（**暫定，待確認**；ADR-002、ADR-006 與 05 §4.2 皆引用本段）：
+6. 冪等鍵分四層，各層鍵不同、互不取代（任務層與建立層於 2026-12-21 經 PM 核定為選項 A，仍屬 Proposed；ADR-002、ADR-006 與 05 §4.2 皆引用本段）：
 
    | 層 | 管什麼 | 冪等鍵（暫定） | 定義於 |
    | :--- | :--- | :--- | :--- |
    | 流程節點層 | LangGraph 節點恢復時重跑，副作用不重複 | `run_id` + 節點 ID + 輪次 | ADR-002 |
-   | 任務層 | 重複送出或 Celery 重投，同一任務只執行一次、回傳既有 run | `run_id` + 任務種類 + 輸入版本 | ADR-006 |
-   | 寫入層 | 資料庫寫入，重複寫入只建立一份版本 | 物件 ID + 版本（唯一約束） | 本檔 |
+   | 任務層 | 重複送出或 Worker 重投，同一任務只執行一次、回傳既有 run | `project_id` + `task_type` + 排序後 `input_refs`（`id@version`）取雜湊；受理前即可算出，**不含 `run_id`** | ADR-006 |
+   | 建立層 | 建立新物件（v1）時重複送出只建立一個物件 | 用戶端每次「送出表單」產生一個 `Idempotency-Key`（UUID），以 `project_id` + 物件種類 + 該鍵唯一；命中時回傳既有物件 | 本檔 |
+   | 寫入層 | 對既有物件寫新版本，重複寫入只建立一份版本 | 物件 ID + 版本（唯一約束）；寫入時帶「預期前版」，前版已不是最新即拒絕 | 本檔 |
 
-   上層鍵負責擋住重複觸發，寫入層鍵是最後一道防線；最終鍵格式待確認。
+   **適用分工**：有輸入物件、由系統執行的工作（預檢、地端分析）用任務層鍵——內容相同即同一任務，不論從哪個畫面送出。使用者直接建立新物件（專案、證據、計畫 v1）沒有可比對的輸入版本，用建立層的用戶端鍵。修改既有物件不需另帶鍵，寫入層的 (`id`,`version`) 唯一約束即足夠。雜湊演算法與鍵的保存期限待確認。
 
 **待確認事項（因此狀態維持 Proposed）**:
 - 來源只給出方向與一個 Issue 範例，**沒有**完整物件清單、欄位表與版本號規則；§5.5 範例中的欄位視為草案。
@@ -152,6 +153,10 @@
 >
 > **讀法：** 欄位名稱是工程識別字（snake_case），中文欄是業務意義。型別為邏輯型別（`id`＝字串 ID、`ref<X>`＝引用 X 的 ID 與版本、`enum`、`text`、`int`、`ts`＝含時區時間、`list<…>`），不綁定資料庫型別（ADR-005 未定）。必填：**是**／否／條件（寫明條件）。來源欄寫 SRS FR；無 FR 直接支撐者標「待確認」或「假設」。
 >
+> **ref 的 JSON 形狀（D5）：** `{"id": "<物件 ID>", "version": <int>}`；清單型為此物件的陣列。不帶物件種類，種子與 API 由欄位名稱決定型別。
+>
+> **衍生狀態不進契約（D6）：** 業務狀態（如 `completeness`、`approval_status`、`Project.status`）是欄位，隨版本保存。`missing_fields`、「已鎖定」（LOCKED：已被某 Round 的 `test_plan_ref` 引用）、「已被取代」（SUPERSEDED：存在更高版本）皆由現有資料推得，**不儲存**；API 可在回應中計算回傳。
+>
 > **命名權威：** 本附錄是欄位名稱的權威來源，CORE 介面草案（T02）引用本表；改名須先改本表。
 
 ### A.1 共同信封（所有版本化研究物件都帶）
@@ -179,7 +184,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `path` | 路徑：0→1 或 1→100 | enum{zero_to_one, one_to_hundred} | 是 | FR-KICK-01；FR-HNDF-01 |
 | `name` | 專案名稱 | text | 是 | 假設（FR 未寫，清單顯示所需） |
-| `status` | 0→1 設定狀態：草稿／就緒 | enum{draft, ready} | 是 | FR-KICK-05；`ready` 須判定條件經確認（待 PM 確認，KICK §6.2 #6） |
+| `status` | 0→1 設定狀態：草稿／待確認判定條件（必要項齊備但判定條件未經研究員確認）／就緒 | enum{draft, awaiting_confirmation, ready} | 是 | FR-KICK-05（使用者 2026-12-21 確認「未確認不得就緒」成立） |
 | `source_project_ref` | 1→100 新輪次的來源 0→1 專案與版本 | ref<Project> | 條件：由 HNDF 開啟時必填 | FR-HNDF-03 |
 
 **ProjectMember（成員與角色）**——非版本化
@@ -187,7 +192,7 @@
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
 | `project_id`、`user_id` | 誰屬於哪個專案 | id | 是 | FR-CORE-01、FR-PLAN-02 |
-| `role` | 角色：PM／研究員／設計師／資料負責人 | enum | 是 | FR-TRIA-07、FR-REDS-04、FR-ONPR-01；角色清單為**假設** |
+| `role` | 角色：PM／研究員／設計師／資料負責人 | enum | 否（demo 不分角色，同專案成員皆可讀寫，使用者 2026-12-21 決定；欄位保留供真案） | FR-TRIA-07、FR-REDS-04、FR-ONPR-01 |
 | `can_export_evidence` | 證據匯出授權 | bool | 是 | FR-CORE-02 |
 
 **Round（測試或訪談輪次）**
@@ -202,7 +207,7 @@
 
 ### A.3 計畫與設定
 
-**TestPlan（1→100 測試計畫，PLAN-1）**——七欄都是必填文字
+**TestPlan（1→100 測試計畫，PLAN-1）**——缺欄可存為草稿；七欄「必填」指 `completeness`=complete 時必填（工程開發2 D1）。每次儲存都產生新版本（使用者決定，2026-12-21）
 
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -213,7 +218,7 @@
 | `sample_criteria` | 樣本條件 | text | 是 | FR-PLAN-01 |
 | `success_criteria` | 成功條件（事前門檻，開測後不可改） | text | 是 | FR-PLAN-01、FR-CMPR-04；結構化計算式待確認（Q-002） |
 | `retest_threshold` | 複測門檻 | text | 是 | FR-PLAN-01 |
-| `completeness` | 完整／不完整 | enum{complete, incomplete} | 是 | PLAN-1 DoD；FR-PREC-01 前置 |
+| `completeness` | 完整／不完整；七欄齊備才可為 complete | enum{complete, incomplete} | 是 | PLAN-1 DoD；FR-PREC-01 前置 |
 
 **KickoffSetup（0→1 研究設定，KICK-1）**
 
@@ -221,7 +226,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `segment` | 客群 | text | 否（缺則記缺口） | FR-KICK-02 |
 | `problem` | 問題 | text | 否（缺則記缺口） | FR-KICK-02 |
-| `alternatives` | 現有替代方案 | text | 否（缺則記缺口） | FR-KICK-03 |
+| `alternatives` | 現有替代方案，每項一筆 | list<text> | 否（空清單即記缺口） | FR-KICK-03 |
 | `need_hypotheses` | 需求假設 | list<text> | 否 | FR-KICK-04（與商業假設分開） |
 | `business_hypotheses` | 商業假設 | list<text> | 否 | FR-KICK-04 |
 | `method` | 研究方法 | text | 否 | FR-KICK-05 |
@@ -244,7 +249,8 @@
 
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
-| `kind` | 真人觀察／AI 觀察／地端分析結果 | enum{human, ai, onprem} | 是 | FR-PREC-05、FR-ONPR-04 |
+| `kind` | 證據來源類型：真人觀察／AI 觀察／市場資料／競品資料。「地端」不是類型，改記在 `analysis_mode` | enum{human_observation, ai_observation, market, competitor} | 是 | FR-PREC-05、FR-KICK（KICK-2 具來源資料）；market／competitor 為依 KICK-2 補入 |
+| `privacy_status` | 去識別化狀態：原始／已去識別化並經人工審核 | enum{raw, sanitized} | 是（demo 匯入逐字稿預設 sanitized，因 demo 只用去識別化種子資料；**待確認**） | ADR-008（規則見該檔收窄後版本） |
 | `content` | 觀察內容（demo 只收去識別化文字） | text | 是 | FR-TRIA-01；D-003 |
 | `question_or_task_ref` | 對應研究問題或任務 | ref | 是 | FR-TRIA-01、FR-CORE-03 |
 | `round_ref` | 測試或訪談輪次 | ref<Round> | 是 | FR-TRIA-01 |
@@ -289,7 +295,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `decision_type` | 方向決策／方案核可／採用決策／交付審核 | enum{direction, approval, adoption, deliverable_review} | 是 | FR-DIRC-03、FR-REDS-05、FR-CMPR-05、FR-DLVR-04 |
 | `target_ref` | 對象物件與**版本**（核可只對此版本有效） | ref | 是 | FR-CORE-06、07 |
-| `outcome` | 結果。direction：推進／轉向／補證／停止；adoption：採用／調整／暫緩／結束；approval：核可／退回 | enum（依 type） | 是 | FR-DIRC-02、FR-CMPR-05、FR-REDS-04；PRD 決策詞 |
+| `outcome` | 結果，**依 `decision_type` 用不同列舉，路徑由類型決定，不共用值**：direction（0→1）＝DirectionOutcome{proceed, pivot, need_evidence, stop}（推進／轉向／補證／停止）；adoption（1→100）＝AdoptionOutcome{adopt, adjust, defer, end}（採用／調整／暫緩／結束，「不採用」一律記為 defer，使用者 2026-12-21 決定）；approval＝{approved, rejected}；deliverable_review＝{reviewed} | enum（依 type） | 是 | FR-DIRC-02、FR-CMPR-05、FR-REDS-04；PRD 決策詞 |
 | `reason` | 理由 | text | 條件：direction 必填；其他類型為**假設**選填 | FR-DIRC-02 |
 | `evidence_ids` | 決策時看到的證據 | list<ref<Evidence>> | 條件：direction、adoption 必填 | FR-DIRC-01、03 |
 | `decided_by`、`decided_at` | 操作者與時間 | id、ts | 是 | FR-CORE-06、NFR-02 |
@@ -387,7 +393,7 @@
 | `run_id`、`project_id` | 任務 ID、所屬專案 | id | 是 | FR-CORE-09 |
 | `task_type` | 任務種類（如預檢、地端分析） | enum | 是 | FR-CORE-08 |
 | `input_refs` | 輸入物件與版本（構成冪等鍵） | list<ref> | 是 | FR-CORE-08；本檔規則 6 任務層 |
-| `idempotency_key` | 任務層冪等鍵，受理前即可算出（不含 `run_id`） | text | 是 | FR-CORE-08；提議格式見 A.9 第 8 項，待確認 |
+| `idempotency_key` | 任務層冪等鍵，受理前即可算出（不含 `run_id`） | text | 是 | FR-CORE-08；格式見 §3 規則 6 |
 | `status` | RUNNING／AWAITING_HUMAN／DONE／PARTIAL／ERROR／BLOCKED_BUDGET | enum | 是 | FR-CORE-09、14、16；名稱為 CORE §2.2 **假設** |
 | `progress` | 進度：目前步驟名稱（不估百分比，LLM 任務無法誠實估算） | text | 是 | FR-CORE-09 (c)、FR-PREC-02；與 T02 對齊 |
 | `error_reason` | 失敗原因 | text | 條件：ERROR 時必填 | FR-CORE-09 (d) |
@@ -431,11 +437,12 @@
 1. 版本號採遞增整數（假設）；`idempotency_key` 各層格式（本檔規則 6）。
 2. `Decision` 統一單一物件、以 `decision_type` 區分——若 T02 偏好分表，需在此先改。
 3. `Run.status` 名稱與 05 §4.4 草案、LangGraph 內部狀態的對應（ADR-002）。
-4. 角色清單與「資料負責人才可指定」的權限細節（FR-ONPR-01）。
+4. demo 不分角色（使用者 2026-12-21），FR-ONPR-01「只有資料負責人可指定」與 FR-TRIA-07 等角色限制在 demo 不強制；真案前須補角色模型。
 5. `success_criteria`／`delta` 的結構化計算式（Q-002）；`reason` 在非方向決策是否必填。
-6. KICK `ready` 須判定條件經確認（KICK §6.2 #6，待 PM）。
+6. ~~KICK `ready` 須判定條件經確認~~：使用者 2026-12-21 確認成立，已反映於 `Project.status`。
 7. 一份 KickoffSetup 有多條 `need_hypotheses` 且要逐條分類時，EvidenceStance 需加假設索引或 ID（demo 只有一條，延後）。
-8. 任務層冪等鍵：§3 規則 6 暫定「`run_id` + 任務種類 + 輸入版本」，但受理前沒有 `run_id`，無法用來查重。提議改為 `project_id` + `task_type` + 排序後的 `input_refs`（`id@version`）雜湊，命中時回傳既有 `run_id`。此改動牽動 ADR-006、05 §4.2，**未改規則 6 本文**，待 PM 確認後同批修改。
+8. ~~任務層冪等鍵~~：PM 2026-12-21 核定選項 A，已改 §3 規則 6、ADR-006、05 §4.2（T13）。剩：雜湊演算法與鍵保存期限。
+9. Evidence `privacy_status` 在 demo 匯入預設 sanitized（待確認）。
 
 ---
 
