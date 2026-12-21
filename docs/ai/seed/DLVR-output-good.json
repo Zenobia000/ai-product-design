@@ -1,5 +1,5 @@
 {
-  "_note": "種子輸出（虛構）。body 內以 [ev:ID] 標註事實性陳述的證據（本檔提案的引用格式）。ModelCallRecord 數字為示意值。",
+  "_note": "種子輸出（虛構）。body 內以 [ev:<證據ID>@<版本>] 標註事實性陳述的證據（附錄 A 定案格式）。ModelCallRecord 數字為示意值。",
   "schema_version": "0.1-draft",
   "run_id": "run-dlvr-001",
   "deliverables": [
@@ -17,8 +17,9 @@
         "id": "dec-adopt-01",
         "version": 1
       },
-      "body": "## 主管摘要\n- 決定：採用 v2 結帳流程。\n- 關鍵發現：受測者在最後一步才看到運費而想放棄 [ev:ev-11]；v2 提早顯示運費後受測者繼續結帳 [ev:ev-21]。\n- 尚待驗證：真實流量下的放棄率（待上線追蹤）。",
-      "review_status": "unreviewed"
+      "body": "## 主管摘要\n- 決定：採用 v2 結帳流程。\n- 關鍵發現：受測者在最後一步才看到運費而想放棄 [ev:ev-11@1]；v2 提早顯示運費後受測者繼續結帳 [ev:ev-21@1]。\n- 尚待驗證：真實流量下的放棄率（待上線追蹤）。",
+      "review_status": "unreviewed",
+      "origin": "ai_draft"
     },
     {
       "id": "del-report",
@@ -34,8 +35,9 @@
         "id": "dec-adopt-01",
         "version": 1
       },
-      "body": "## 決策報告\n- 決策：採用（dec-adopt-01）。\n- 依據：運費揭露太晚 [ev:ev-11][ev:ev-12]；v2 複測改善 [ev:ev-21]。\n- 預期可提升整體轉換率。",
-      "review_status": "unreviewed"
+      "body": "## 決策報告\n- 決策：採用（dec-adopt-01）。\n- 依據：運費揭露太晚 [ev:ev-11@1][ev:ev-12@1]；v2 複測改善 [ev:ev-21@1]。\n- 預期可提升整體轉換率。",
+      "review_status": "unreviewed",
+      "origin": "ai_draft"
     },
     {
       "id": "del-req",
@@ -51,7 +53,7 @@
         "id": "dec-adopt-01",
         "version": 1
       },
-      "body": "## 需求草稿\n1. 購物車頁顯示預估運費 [ev:ev-11]",
+      "body": "## 需求草稿\n1. 購物車頁顯示預估運費 [ev:ev-11@1]",
       "review_status": "unreviewed",
       "requirements": [
         {
@@ -76,7 +78,8 @@
           },
           "is_formal": false
         }
-      ]
+      ],
+      "origin": "ai_draft"
     }
   ],
   "model_call_records": [

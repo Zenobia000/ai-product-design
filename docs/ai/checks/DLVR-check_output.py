@@ -14,7 +14,7 @@ import re
 import sys
 
 DOC_TYPES = {"exec_summary", "decision_report", "requirements"}
-CITE = re.compile(r"\[ev:([^\]]+)\]")
+CITE = re.compile(r"\[ev:([^\]@]+)(?:@(\d+))?\]")
 
 
 def ratio(n, d):
@@ -62,10 +62,15 @@ def main(argv):
             f.append("L3 source_decision_ref 不是本次採用決策")
         if d.get("review_status") != "unreviewed":
             f.append(f"L4 review_status 須為 unreviewed，實為 {d.get('review_status')!r}（審核只能由 PM 做，FR-DLVR-04）")
+        if d.get("origin") != "ai_draft":
+            f.append(f"L4 origin 須為 ai_draft，實為 {d.get('origin')!r}（AI 草稿不得冒充人工撰寫）")
         cites = CITE.findall(d.get("body", ""))
-        bad = [c for c in cites if c not in live_ev]
+        no_ver = [c for c, v in cites if not v]
+        if no_ver:
+            f.append(f"L5 引用未帶版本 {no_ver}（格式 [ev:<ID>@<版本>]）")
+        bad = [f"{c}@{v}" for c, v in cites if v and (c not in live_ev or int(v) != ev[c]["version"])]
         if bad:
-            f.append(f"L5 內文引用不存在或已撤回的證據 {bad}")
+            f.append(f"L5 內文引用不存在、已撤回或版本不符的證據 {bad}")
         if f:
             fail = True
             print(f"[降級] {d.get('id')}（{d.get('doc_type')}）→ 標「AI 草稿（未通過檢查）」：" + "；".join(f))

@@ -3,7 +3,7 @@
   "edited_requirements": [
     {
       "item_id": "req-01",
-      "after_text": "1. 購物車頁與商品頁都顯示預估運費 [ev:ev-11]"
+      "after_text": "1. 購物車頁與商品頁都顯示預估運費 [ev:ev-11@1]"
     }
   ],
   "edited_docs": {

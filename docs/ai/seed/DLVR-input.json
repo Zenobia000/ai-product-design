@@ -1,5 +1,5 @@
 {
-  "_note": "去識別化虛構資料：延續 REDS 種子的「結帳流程」專案（受測者 P1~P4）。欄位依 ADR-004 附錄 A（e69a0f5）。ev-15 已撤回，用來測撤回證據不得被引用。",
+  "_note": "去識別化虛構資料：延續 REDS 種子的「結帳流程」專案（受測者 P1~P4）。欄位依 ADR-004 附錄 A（分支 docs/adr-contract-and-privacy-fixes，284de76）。ev-15 已撤回，用來測撤回證據不得被引用。",
   "schema_version": "0.1-draft",
   "project_id": "proj-1to100-001",
   "run_id": "run-dlvr-001",
@@ -89,14 +89,15 @@
       "project_id": "proj-1to100-001",
       "sensitivity": "exportable",
       "review_flag": "none",
-      "kind": "human",
+      "kind": "human_observation",
       "content": "P1：到最後才知道要運費，想放棄",
       "retracted": false,
       "usable": true,
       "prototype_version_ref": {
         "id": "proto-checkout",
         "version": 1
-      }
+      },
+      "privacy_status": "sanitized"
     },
     {
       "id": "ev-12",
@@ -105,14 +106,15 @@
       "project_id": "proj-1to100-001",
       "sensitivity": "exportable",
       "review_flag": "none",
-      "kind": "human",
+      "kind": "human_observation",
       "content": "P3：運費應該早點講",
       "retracted": false,
       "usable": true,
       "prototype_version_ref": {
         "id": "proto-checkout",
         "version": 1
-      }
+      },
+      "privacy_status": "sanitized"
     },
     {
       "id": "ev-15",
@@ -121,14 +123,15 @@
       "project_id": "proj-1to100-001",
       "sensitivity": "exportable",
       "review_flag": "none",
-      "kind": "human",
+      "kind": "human_observation",
       "content": "P4：（已撤回）",
       "retracted": true,
       "usable": true,
       "prototype_version_ref": {
         "id": "proto-checkout",
         "version": 1
-      }
+      },
+      "privacy_status": "sanitized"
     },
     {
       "id": "ev-21",
@@ -137,14 +140,15 @@
       "project_id": "proj-1to100-001",
       "sensitivity": "exportable",
       "review_flag": "none",
-      "kind": "human",
+      "kind": "human_observation",
       "content": "v2 複測：P2、P4 在購物車頁看到運費後繼續結帳",
       "retracted": false,
       "usable": true,
       "prototype_version_ref": {
         "id": "proto-checkout",
         "version": 2
-      }
+      },
+      "privacy_status": "sanitized"
     }
   ],
   "prototype_versions": [

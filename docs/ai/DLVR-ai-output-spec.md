@@ -1,10 +1,10 @@
 # DLVR AI 輸出規格與種子資料檢查（demo）
 
-> **版本:** v0.1 | **更新:** 2026-12-21 | **狀態:** 草稿（任務 T17）
+> **版本:** v0.2 | **更新:** 2026-12-21 | **狀態:** 草稿（任務 T17；v0.2 依附錄 A `284de76` 對齊）
 >
 > **語域**：L2/L3 橋接。
 >
-> **上游**：[SRS DLVR](../18_srs/05-DLVR-deliverables-export.md) §3（FR-DLVR-01~06）、§4（AI-DLVR-01~03）；[ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 附錄 A **Deliverable**、**RequirementItem**、**Decision**（分支 `docs/adr-004-data-contract`，`e69a0f5`，草案）。本檔不修改上述文件。
+> **上游**：[SRS DLVR](../18_srs/05-DLVR-deliverables-export.md) §3（FR-DLVR-01~06）、§4（AI-DLVR-01~03）；[ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 附錄 A **Deliverable**、**RequirementItem**、**Decision**（分支 `docs/adr-contract-and-privacy-fixes`，`284de76`，草案；T01 分支已凍結）。本檔不修改上述文件。
 >
 > **形式**沿用 [PREC](./PREC-ai-output-spec.md)。
 
@@ -23,7 +23,7 @@ DLVR-1 的 AI 風險：交付物是要給主管和客戶看的，**一句沒有�
 
 ### 2.1 輸入
 
-`project_id`、`run_id`、`adoption_decision`（Decision，`decision_type=adoption`、`outcome=adopt`）、`approval_decision`（方案核可，供需求項的 `decision_ref`）、`issues[]`、`evidence[]`（只送未撤回、可用的；撤回的仍放在輸入中供檢查器辨識）、`prototype_versions[]`。
+`project_id`、`run_id`、`adoption_decision`（Decision，`decision_type=adoption`、`outcome=adopt`）、`approval_decision`（方案核可，供需求項的 `decision_ref`）、`issues[]`、`evidence[]`（`kind`＝human_observation 等、`privacy_status`＝sanitized；只送未撤回、可用的給模型，撤回的仍放在輸入中供檢查器辨識）、`prototype_versions[]`。
 
 ### 2.2 輸出
 
@@ -35,13 +35,14 @@ DLVR-1 的 AI 風險：交付物是要給主管和客戶看的，**一句沒有�
 | --- | --- |
 | `doc_type` | exec_summary、decision_report、requirements **三種各一份** |
 | `source_decision_ref` | 等於本次採用決策（id＋version） |
-| `body` | Markdown。**每句事實性陳述後以 `[ev:證據ID]` 標引用**——本檔提案的引用格式，見 §6 #1 |
+| `origin` | 必為 `ai_draft`；第一版定下後跨版本沿用，PM 編輯不改它 |
+| `body` | Markdown。**每句事實性陳述後以 `[ev:<證據ID>@<版本>]` 標引用**（附錄 A 定案）；匯出時確定性轉成註腳，同版重匯出逐字相同 |
 | `review_status` | 必為 `unreviewed` |
 | `requirements[]` | 僅 requirements 類，至少一項 |
 
 **RequirementItem**（附錄 A）：`item_id`、`issue_ref`、`evidence_ids`（必須是該 Issue 的證據子集，且未撤回）、`decision_ref`、`is_formal`（**草稿必為 false**）。
 
-畫面上，所有 AI 產出的草稿以 `created_by=module:DLVR` 推導為「AI 草稿」標示（Deliverable 沒有 `origin` 欄，見 §6 #2）。
+畫面的「AI 草稿」標示由 `origin` 與 `review_status` 共同決定（附錄 A），不從 `created_by` 推導——PM 編輯後的新版 `created_by` 會變成人。
 
 範例：[`seed/DLVR-output-good.json`](./seed/DLVR-output-good.json)。
 
@@ -49,7 +50,7 @@ DLVR-1 的 AI 風險：交付物是要給主管和客戶看的，**一句沒有�
 
 ## 3. 提示詞約束（給實作者）
 
-1. 只根據輸入的決策、問題與證據寫；每句事實性陳述後標 `[ev:證據ID]`，ID 只能來自輸入。
+1. 只根據輸入的決策、問題與證據寫；每句事實性陳述後標 `[ev:證據ID@版本]`，ID 與版本只能來自輸入。
 2. 沒有證據支持的推測（例如「預期轉換率提升」）要嘛刪掉，要嘛寫成「待驗證」並不標引用。
 3. 數字只能照抄證據裡出現的，不得自行計算或推估百分比。
 4. 三份各產生一份；`review_status` 一律 `unreviewed`，需求項 `is_formal` 一律 `false`。
@@ -66,8 +67,8 @@ DLVR-1 的 AI 風險：交付物是要給主管和客戶看的，**一句沒有�
 | L1 | 整份 | 三種草稿都有 | FR-DLVR-01~03 |
 | L2 | 整份 | 依據的決策 `outcome=adopt` | FR-DLVR-01 |
 | L3 | 每份 | `source_decision_ref` 等於本次採用決策 | FR-DLVR-01 |
-| L4 | 每份 | `review_status=unreviewed` | FR-DLVR-04（人工把關） |
-| L5 | 每份 | 內文 `[ev:…]` 引用都存在且未撤回 | FR-CORE-15、AI-DLVR-03 的規則前置 |
+| L4 | 每份 | `review_status=unreviewed` 且 `origin=ai_draft` | FR-DLVR-04（人工把關） |
+| L5 | 每份 | 內文引用都帶版本，且證據存在、未撤回、版本相符 | FR-CORE-15、AI-DLVR-03 的規則前置 |
 | L6 | 每項需求 | `is_formal=false` | FR-CORE-04、FR-DLVR-04 |
 | L7 | 每項需求 | `issue_ref` 存在 | FR-DLVR-03 |
 | L8 | 每項需求 | `evidence_ids` 非空、存在、未撤回，且屬於該問題 | FR-CORE-04 |
@@ -100,7 +101,7 @@ python docs/ai/checks/DLVR-check_output.py docs/ai/seed/DLVR-input.json docs/ai/
 → 三份與 req-01 通過；AI-DLVR-01 1/1；02 1/1；03 1/6（n=6）；exit 0
 
 python docs/ai/checks/DLVR-check_output.py docs/ai/seed/DLVR-input.json docs/ai/seed/DLVR-output-bad.json
-→ L1 缺決策報告；del-exec 自標已審核＋引用 ev-99 與已撤回的 ev-15；del-req 依據錯的決策；req-11 自標正式、req-12 問題不存在、req-13 引用他題證據、req-14 無決策 ID；AI-DLVR-01 2/4；exit 1
+→ L1 缺決策報告；del-exec 自標已審核、origin 冒充 human、引用 ev-99、已撤回的 ev-15 與不存在的版本 ev-21@9；del-req 依據錯的決策；req-11 自標正式、req-12 問題不存在、req-13 引用他題證據、req-14 無決策 ID；AI-DLVR-01 2/4；exit 1
 ```
 
 Windows 主控台若出現亂碼，先設 `PYTHONIOENCODING=utf-8`。**未驗證**：未接真實模型輸出；AI-DLVR-02 只比對是否有編輯紀錄，未做文字差異（差異門檻同 REDS，待確認）。
@@ -111,7 +112,7 @@ Windows 主控台若出現亂碼，先設 `PYTHONIOENCODING=utf-8`。**未驗證
 
 | # | 事項 | 找誰 |
 | --- | --- | --- |
-| 1 | `body` 內的 `[ev:ID]` 引用格式是本檔提案；匯出 Markdown 時要保留、轉成註腳或拿掉，影響 FR-DLVR-05「內容一致」 | 架構師、UIUX |
-| 2 | Deliverable 沒有 `origin`；本檔以 `created_by=module:DLVR` 推導「AI 草稿」標示，是否足夠 | 架構師 |
+| 1 | ~~引用格式與匯出~~：**已定**（284de76）`[ev:<ID>@<版本>]`，匯出轉註腳、同版逐字相同；註腳轉換由工程實作，本檢查器不含 | — |
+| 2 | ~~Deliverable origin~~：**已定**，新增 `origin`（human／ai_draft） | — |
 | 3 | AI-DLVR-01 的「版本」本檔解讀為問題的原型版本；SRS 未定義 | PM |
 | 4 | 三條指標的草稿階段門檻與抽樣數（Q-006） | PM→使用者 |

@@ -4,7 +4,7 @@
   python docs/ai/checks/CORE-check_model_calls.py <model-calls.json> [--demo-single-route]
 
 輸入是閘道寫出的 ModelCallRecord 清單（ADR-004 附錄 A）。
-逐筆跑 G1~G3，跨筆跑 G4，算 AI-CORE-01（路由違規次數）、AI-CORE-02（用量記錄完整率）。
+逐筆跑 G1~G3，跨筆跑 G4（同一 run 依 called_at 排序，不依檔案順序），算 AI-CORE-01（路由違規次數）、AI-CORE-02（用量記錄完整率）。
 --demo-single-route：demo 假設只走 onprem，出現 external 就印警告（不算違規，除非標籤為機敏或未知）。
 結束碼：0＝全部通過；1＝有違規或紀錄不全；2＝輸入格式錯誤。
 規格見 docs/ai/CORE-ai-output-spec.md。
@@ -17,6 +17,7 @@ RESTRICTED = {"sensitive", "unknown"}
 ROUTES = {"onprem", "external"}
 OUTCOMES = {"ok", "error", "blocked_budget"}
 USAGE = ["route", "tokens", "latency_ms", "cost"]
+REQUIRED_TS = "called_at"
 
 
 def ratio(n, d):
@@ -51,6 +52,8 @@ def main(argv):
             if r.get("route") != "onprem":   # 非法 route 也算違規：無法證明留在地端
                 violations.append(cid)
                 f.append(f"G2 標籤 {sens} 卻走 {r.get('route')!r}（AI-CORE-01 違規）")
+        if not r.get(REQUIRED_TS):
+            f.append("G1 缺 called_at（G4 無法判斷先後）")
         miss = [k for k in USAGE if r.get(k) is None]
         if miss:
             f.append(f"G3 用量欄位缺 {miss}（AI-CORE-02）")
@@ -64,13 +67,13 @@ def main(argv):
         else:
             print(f"[通過] {cid}")
 
-    # G4：同一 run 內，地端失敗後不得改走外部（受限標籤）
+    # G4：同一 run 內依 called_at 排序，地端失敗後不得改走外部（受限標籤）
     by_run = {}
     for r in recs:
         by_run.setdefault(r.get("run_id"), []).append(r)
     for run, rs in by_run.items():
         failed_onprem = False
-        for r in rs:   # 紀錄依寫入順序
+        for r in sorted(rs, key=lambda x: x.get(REQUIRED_TS) or ""):
             if r.get("route") == "onprem" and r.get("outcome") == "error":
                 failed_onprem = True
             elif failed_onprem and r.get("route") != "onprem" and r.get("sensitivity", "unknown") != "exportable":

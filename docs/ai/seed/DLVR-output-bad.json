@@ -1,5 +1,5 @@
 {
-  "_note": "故意的錯誤輸出。預期：缺決策報告；del-exec 引用不存在的 ev-99 與已撤回的 ev-15，且自標已審核；del-req 的 req-11 自標正式、req-12 問題不存在、req-13 引用他題證據、req-14 無決策 ID；依據的決策不是本次採用決策。",
+  "_note": "故意的錯誤輸出。預期：缺決策報告；del-exec 引用不存在的 ev-99 與已撤回的 ev-15，且自標已審核；del-req 的 req-11 自標正式、req-12 問題不存在、req-13 引用他題證據、req-14 無決策 ID；依據的決策不是本次採用決策。 另：del-exec 引用 ev-21 不存在的版本 @9，且 origin 冒充 human。",
   "schema_version": "0.1-draft",
   "run_id": "run-dlvr-001",
   "deliverables": [
@@ -17,8 +17,9 @@
         "id": "dec-adopt-01",
         "version": 1
       },
-      "body": "## 主管摘要\n- 放棄率下降 40% [ev:ev-99]。\n- 受測者普遍滿意 [ev:ev-15]。",
-      "review_status": "reviewed"
+      "body": "## 主管摘要\n- 放棄率下降 40% [ev:ev-99@1]。\n- 受測者普遍滿意 [ev:ev-15@1]。\n- 複測結果良好 [ev:ev-21@9]。",
+      "review_status": "reviewed",
+      "origin": "human"
     },
     {
       "id": "del-req",
@@ -106,7 +107,8 @@
           "decision_ref": null,
           "is_formal": false
         }
-      ]
+      ],
+      "origin": "ai_draft"
     }
   ],
   "model_call_records": [

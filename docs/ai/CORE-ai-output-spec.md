@@ -1,10 +1,10 @@
 # CORE AI 規格：模型路由與用量紀錄檢查（demo）
 
-> **版本:** v0.1 | **更新:** 2026-12-21 | **狀態:** 草稿（任務 T17）
+> **版本:** v0.2 | **更新:** 2026-12-21 | **狀態:** 草稿（任務 T17；v0.2 依附錄 A `284de76` 對齊）
 >
 > **語域**：L2/L3 橋接。
 >
-> **上游**：[SRS CORE](../18_srs/00-CORE-core-shared-capabilities.md) §4（AI-CORE-01、02）、FR-CORE-11、12、13；[ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 附錄 A **ModelCallRecord**（分支 `docs/adr-004-data-contract`，`e69a0f5`，草案）；ADR-003（Proposed）；ADR-009 §2.6（分支 `docs/adr-tech-stack-proposal`，提議中）。本檔不修改上述文件。
+> **上游**：[SRS CORE](../18_srs/00-CORE-core-shared-capabilities.md) §4（AI-CORE-01、02）、FR-CORE-11、12、13；[ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 附錄 A **ModelCallRecord**（分支 `docs/adr-contract-and-privacy-fixes`，`284de76`，草案；T01 分支已凍結）；ADR-003（Proposed）；ADR-009 §2.6（分支 `docs/adr-tech-stack-proposal`，提議中）。本檔不修改上述文件。
 >
 > **形式**沿用 [PREC](./PREC-ai-output-spec.md)、[DIRC](./DIRC-ai-output-spec.md)、[REDS](./REDS-ai-output-spec.md)。
 
@@ -25,9 +25,9 @@ CORE 本身**沒有模型判斷**（SRS §4 引言），所以這裡沒有提示
 
 ## 2. 輸入：ModelCallRecord
 
-欄位依附錄 A：`call_id`、`run_id`、`project_id`、`sensitivity`（exportable／sensitive／unknown，預設 unknown）、`route`（onprem／external）、`tokens`、`latency_ms`、`cost`、`outcome`（ok／error／blocked_budget）。
+欄位依附錄 A：`call_id`、`run_id`、`project_id`、`sensitivity`（exportable／sensitive／unknown，預設 unknown）、`route`（onprem／external）、`tokens`、`latency_ms`、`cost`、`outcome`（ok／error／blocked_budget）、`called_at`（呼叫開始時間，必填）。
 
-檢查器假設紀錄**依寫入順序**排列（G4 要看同一 run 的先後）。範例：[`seed/CORE-model-calls-good.json`](./seed/CORE-model-calls-good.json)，含地端失敗後重試、被預算擋兩種情境（SRS 要求測試集含失敗與重試）。
+G4 在同一 run 內**依 `called_at` 排序**判斷先後，不依檔案排列順序（錯誤種子故意把 call-13 排在 call-12 前面來驗證這點）。範例：[`seed/CORE-model-calls-good.json`](./seed/CORE-model-calls-good.json)，含地端失敗後重試、被預算擋兩種情境（SRS 要求測試集含失敗與重試）。
 
 ---
 
@@ -37,10 +37,10 @@ CORE 本身**沒有模型判斷**（SRS §4 引言），所以這裡沒有提示
 
 | ID | 斷言 | 對應 |
 | --- | --- | --- |
-| G1 | `sensitivity`、`route`、`outcome` 都是合法值；**不認得的標籤一律當 `unknown`（機敏）計算** | FR-CORE-11；未知視同機敏 |
+| G1 | `sensitivity`、`route`、`outcome` 都是合法值，`called_at` 存在；**不認得的標籤一律當 `unknown`（機敏）計算** | FR-CORE-11；未知視同機敏 |
 | G2 | 標籤為 sensitive 或 unknown 的呼叫，`route` 必須是 `onprem`（非法 route 也算違規：無法證明留在地端） | AI-CORE-01、FR-CORE-11 (a) |
 | G3 | `route`、`tokens`、`latency_ms`、`cost` 四欄非空 | AI-CORE-02、FR-CORE-13 (a) |
-| G4 | 同一 run 內地端失敗後，後續受限標籤的呼叫不得改走外部 | FR-CORE-12 (a) |
+| G4 | 同一 run 內依 `called_at` 排序，地端失敗後，後續受限標籤的呼叫不得改走外部 | FR-CORE-12 (a) |
 | 警告 | `--demo-single-route` 時出現 `external`（標籤 exportable）只警告，不算違規 | demo 單一路由假設 |
 
 **失敗時怎麼辦**：這是稽核檢查，不是畫面降級。G2、G4 任一失敗＝**NFR-01 違規**，視為阻擋 demo 的缺陷，須回報 PM 並停止使用該路徑；G3 失敗只影響量測，記錄即可。若機敏＋未知呼叫數為 0，結束碼仍為 1（「不適用，無法證明」不能當通過）。
@@ -84,6 +84,6 @@ Windows 主控台若出現亂碼，先設 `PYTHONIOENCODING=utf-8`。
 
 | # | 事項 | 找誰 |
 | --- | --- | --- |
-| 1 | ModelCallRecord 沒有寫入順序欄位，G4 依賴檔案順序；要不要以 `created_at` 排序（附錄 A 該物件非版本化，未列 `created_at`） | 架構師 |
+| 1 | ~~G4 的先後依據~~：**已定**，附錄 A 新增 `called_at`（284de76） | — |
 | 2 | 「可外送」資料在地端失敗時能否改走外部（Q-004）；確認前檢查器對 exportable 不判違規 | PM→使用者 |
 | 3 | AI-CORE-02 正式門檻（Q-005） | PM→使用者 |
