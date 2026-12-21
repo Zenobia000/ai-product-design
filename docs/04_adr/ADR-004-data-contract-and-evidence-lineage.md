@@ -198,7 +198,7 @@
 
 實作以單一類別屬性 `system_fields` 宣告計算結果（沒有另設 `computed_fields`）。API 請求一律不得帶任何一類。
 
-**已知落差（待修，T67）**：`Evidence.retracted` 目前列在 `Evidence.system_fields`，因此技術上模組可經 `computed` 寫入，與上表「只有 core」不符。應把它移出 `system_fields`、只留給 `system_version`。
+**已修（T67 發現，T78 註記）**：`Evidence.retracted` 原本列在 `Evidence.system_fields`，模組可經 `computed` 寫入。工程開發1 已在 `3775a1a` 修正（只能經撤回流程／`system_version` 寫入，並有反向測試）；**該修正在 `feat/guide-backend`，截至 c286146 尚未整合**，整合前整合版仍有此落差。
 
 ### A.2 專案與輪次
 
@@ -437,7 +437,7 @@
 | `run_id`、`project_id` | 任務 ID、所屬專案 | id | 是 | FR-CORE-09 |
 | `created_at`、`updated_at` | 受理時間、最後更新時間 | ts | 是 | FR-CORE-09 |
 | `result_refs` | 本 run 產出的研究物件（如 Evidence、Issue）與版本 | list<ref> | 條件：DONE／PARTIAL 時至少一筆 | FR-CORE-09、CORE-1 DoD（T23 實作回饋） |
-| `task_type` | 任務種類（如預檢、地端分析） | enum | 是 | FR-CORE-08 |
+| `task_type` | 任務種類 | enum TaskType{precheck（AI 預檢）, onprem_analysis（地端分析）, generate_deliverables（產生交付草稿，DLVR）} | 是 | FR-CORE-08；generate_deliverables 由工程開發2 在 DLVR API 草案 T74 新增（尚未進程式） |
 | `input_refs` | 輸入物件與版本（構成冪等鍵） | list<ref> | 是 | FR-CORE-08；本檔規則 6 任務層 |
 | `idempotency_key` | 任務層冪等鍵，受理前即可算出（不含 `run_id`） | text | 是 | FR-CORE-08；格式見 §3 規則 6 |
 | `status` | RUNNING／AWAITING_HUMAN／DONE／PARTIAL／ERROR／BLOCKED_BUDGET | enum | 是 | FR-CORE-09、14、16；名稱為 CORE §2.2 **假設** |
@@ -537,7 +537,15 @@
 | `edits` | 每項 `{field, after, reason, citations}`；`field` 只能是目標的使用者可填欄位；`before` 由伺服端依 `target_ref` 帶出，不存 | list<object> | 是（至少一項） | ADR-010 §2.3 |
 | （`status`） | **不儲存，讀取時推算**：目標任一版本的 `source_proposal_ref` 等於此建議→applied；目標最新版已不是 `target_ref`→stale；其餘→pending | enum{pending, applied, stale}（只在 API 回應出現） | — | T38 原則 |
 
-**套用後的新版本**：KickoffSetup、TestPlan、Deliverable 增加系統欄位 `source_proposal_ref`（ref<EditProposal>，選填）——由擁有模組在套用時經系統路徑寫入，使用者與 API 不能填；`created_by` 為按下套用的人（ADR-010 U3）。
+**套用後的新版本（定案，T78；回答工程開發2 T74 與 GUIDE 草案 §6 #3）**：
+
+| 欄位 | 業務意義 | 型別 | 必填 | 寫入方式 | 加在哪些物件 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `source_proposal_ref` | 這一版是套用哪一份 AI 修改建議產生的；畫面據此顯示「AI 建議、某人確認」 | ref<EditProposal> \| null | 否（預設 null） | **系統欄位（計算結果類）**：列入該模型 `system_fields`，由擁有模組（kick、plan、dlvr）在套用時經 `new_version(…, computed={"source_proposal_ref": …})` 寫入；使用者與 API 不能填 | KickoffSetup、TestPlan、Deliverable（只有這三種可被 AI 建議修改，ADR-010 U2） |
+
+- **不沿用到後續版本**：只描述「這一版」的來源。之後使用者手動再存一版時，新版本的值回到 null（`new_version` 由前版複製欄位時，模組須以 `computed={"source_proposal_ref": None}` 覆寫，或 core 對此欄位不複製——實作二選一，結果須一致）。
+- `created_by` 為按下套用的人（ADR-010 U3）；與 Deliverable 既有的 `origin` 無關，`origin` 不因套用而改變。
+- 套用前檢查：EditProposal 的 `target_ref` 必須等於目標目前最新版，否則 StaleVersion（建議已過期）。
 
 **禁止由模型產出的鍵**：`outcome`、`decision`、`verdict`、`approved`、`review_status`，以及所有系統欄位、計算結果；出現即剔除。
 
