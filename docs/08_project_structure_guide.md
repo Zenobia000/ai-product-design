@@ -169,19 +169,26 @@ backend/
 frontend/
 ├── package.json                     # Vite + React + TypeScript；Vitest
 ├── src/
-│   ├── app/                         # 路由、全域 provider、帳號切換器（demo 不做登入畫面）
+│   ├── app/                         # routes.tsx（組合各功能的 route）、AccountProvider、AppShell
 │   ├── api/
-│   │   ├── client.ts                # fetch 包裝、Idempotency-Key 產生（建立層冪等）
-│   │   └── types.gen.ts             # 由後端 OpenAPI 產生，不手改（openapi-typescript，PM 2026-12-21 核准）
+│   │   ├── client.ts                # openapi-fetch 實例：X-Demo-User、建立層 Idempotency-Key、錯誤正規化
+│   │   ├── schema.gen.ts            # 由後端 OpenAPI 產生，不手改（openapi-typescript，PM 2026-12-21 核准）
+│   │   └── manual.ts                # 產生器可用前的暫代型別，標 TODO(gen)，之後刪除
+│   ├── styles/
+│   │   ├── tokens.css               # 設計令牌，唯一來源，取自 design/prototypes 的 :root
+│   │   └── base.css                 # 原型的全域樣式（focus-visible、button、card）
 │   ├── features/                    # 與後端模組同名，一個模組一個資料夾
-│   │   ├── project/                 # 建案、原型版本、輪次（core）
+│   │   ├── project/                 # 建案、專案清單（core）
 │   │   ├── plan/  kick/  tria/  prec/  dirc/
 │   │   └── reds/  onpr/  cmpr/  dlvr/  hndf/
-│   └── shared/                      # 共用元件、狀態徽章（AI 觀察、待複核、地端）
-└── e2e/                             # Playwright E2E，兩條路徑各一條主旅程
+│   │       # 每個內部：routes.tsx、pages/（以規格畫面編號命名）、components/、queries.ts、copy.ts
+│   └── shared/
+│       ├── components/              # SourceBadge、StatusBadge、DecisionForm、RunProgress、Dialog…
+│       └── copy.ts                  # 決策詞、狀態詞等共用文案
+└── e2e/                             # Playwright＋axe：zero-to-one、one-to-hundred、access 三條旅程
 ```
 
-畫面規格見 `docs/design/`；`features/<m>/` 不得 import 其他 feature 的內部元件，共用的上移到 `shared/`。
+細節（路由表、狀態管理、帳號切換、元件對應、無障礙、測試分工）見 [12 前端架構](./12_frontend_architecture.md)；畫面規格見 `docs/design/`。`features/<m>/` 不得 import 其他 feature，共用的上移到 `shared/`；只有 `queries.ts` 能呼叫 `api/client.ts`。
 
 ---
 
@@ -259,6 +266,7 @@ docs/
 ├── 05_architecture_and_design_document.md
 ├── 06_api/                          # 各模組 API 草案（CORE、PLAN、KICK、TRIA…）
 ├── 08_project_structure_guide.md    # 本文
+├── 12_frontend_architecture.md     # 前端架構
 ├── 18_srs/                          # 各模組 SRS
 ├── ai/                              # AI 輸出規格（評估素材搬到 evals/ 後只留規格）
 ├── design/                          # 畫面規格
@@ -281,8 +289,8 @@ docs/
 
 | 項目 | 說明 |
 | :--- | :--- |
-| 套件管理 | 提議 uv；開發機目前沒有 uv，T23 以 venv＋pip（`pip install -e ".[dev]"`），pyproject 與 uv 相容，之後可直接換 |
-| 前端型別產生 | 提議 openapi-typescript；未定前手寫 `types.ts` 並標記 |
+| 套件管理 | **已定 uv**（PM 2026-12-21 核准）。開發機裝好 uv 前沿用 venv＋pip（`pip install -e ".[dev]"`，T23），pyproject 與 uv 相容，不需改檔；剩餘待確認的只有安裝時程 |
+| 前端型別產生 | **已定 openapi-typescript**（PM 2026-12-21 核准），輸出 `src/api/schema.gen.ts`；Node 裝好前以 `src/api/manual.ts` 暫代並標 `TODO(gen)`（見 12 §3.2）；其餘前端套件亦已核准（見 12 §1） |
 | 本機模型 | Qwen3-VL 8B 為假設，展示機硬體未定 |
 | CI 平台 | GitHub Actions 為假設，未確認 |
 
