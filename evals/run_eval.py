@@ -275,11 +275,45 @@ def guide_assemble(inp, raw, mcr):
     return out
 
 
+def onpr_prepare(inp):
+    """ONPR 地端分析：模型只產生 findings[data_id, paragraph, finding]；分析方式、來源、狀態由程式補。"""
+    paras = [(d["id"], p["no"], p["text"]) for d in inp["data"] for p in d["paragraphs"]]
+    msgs = render("ONPR", task=inp["task"], paragraphs="\n".join(f"- {i}#{n}：{t}" for i, n, t in paras))
+    item = obj({"data_id": {"type": "string", "enum": [d["id"] for d in inp["data"]]},
+                "paragraph": {"type": "string", "enum": [f"{i}#{n}" for i, n, _ in paras]},
+                "finding": STR})
+    return msgs, obj({"findings": {"type": "array", "maxItems": len(paras), "items": item}})
+
+
+def onpr_assemble(inp, raw, mcr):
+    data = {d["id"]: d for d in inp["data"]}
+    now = datetime.now(TZ).isoformat(timespec="seconds")
+    results = []
+    for n, f in enumerate(raw["findings"], 1):
+        d = data[f["data_id"]]
+        results.append({"id": f"onpr-res-{n:03d}", "version": 1, "schema_version": SCHEMA_VERSION,
+                        "project_id": inp["project_id"], "created_by": "module:ONPR", "created_at": now,
+                        "sensitivity": d["sensitivity"], "review_flag": "none", "privacy_status": "sanitized",
+                        "kind": "ai_observation", "content": f["finding"],
+                        "analysis_mode": "onprem", "analysis_source": f["paragraph"],
+                        "source_refs": [{"id": d["id"], "version": d["version"]}], "run_id": inp["run_id"],
+                        "review_queue": "standard", "usable": False})   # 待研究員判讀，未判讀前不可用
+    covered = {r["source_refs"][0]["id"] for r in results}
+    missing = [d for d in data if d not in covered]
+    # 處理紀錄只寫 ID 與計數，不寫內容（FR-ONPR-06）
+    log = [{"at": now, "event": "onprem_analysis", "run_id": inp["run_id"], "call_id": mcr["call_id"],
+            "data_ids": list(data), "result_count": len(results)}]
+    return {"schema_version": SCHEMA_VERSION, "run_id": inp["run_id"], "status": "DONE",
+            "results": results, "no_finding_data": missing, "fallback_options": ["retry", "manual"],
+            "processing_log": log, "model_call_records": [mcr]}
+
+
 MODULES = {
     "PREC": dict(prepare=prec_prepare, assemble=prec_assemble, checker="check_prec_output.py"),
     "DIRC": dict(prepare=dirc_prepare, assemble=dirc_assemble, checker="DIRC-check_output.py"),
     "DLVR": dict(prepare=dlvr_prepare, assemble=dlvr_assemble, checker="DLVR-check_output.py"),
     # AI 管家（T62）：三個情境共用一組提示詞，各自一份輸入與錄製檔
+    "ONPR": dict(prepare=onpr_prepare, assemble=onpr_assemble, checker="ONPR-check_output.py"),
     "GUIDE": dict(prepare=guide_prepare, assemble=guide_assemble, checker="GUIDE-check_output.py"),
     "GUIDE_REFUSE": dict(prepare=guide_prepare, assemble=guide_assemble, checker="GUIDE-check_output.py"),
     "GUIDE_REVISE": dict(prepare=guide_prepare, assemble=guide_assemble, checker="GUIDE-check_output.py"),
@@ -294,6 +328,7 @@ SEED_SETS = {
         "GUIDE": dict(input="GUIDE-guide-input.json", labels=[]),
         "GUIDE_REFUSE": dict(input="GUIDE-refuse-input.json", labels=[]),
         "GUIDE_REVISE": dict(input="GUIDE-revise-input.json", labels=[]),
+        "ONPR": dict(input="ONPR-input.json", labels=["ONPR-researcher-review.json"]),
     },
     "subscribe": {   # 1→100 訂閱流程故事線，對齊 UIUX 原型（DIRC 屬 0→1，本組沒有）
         "PREC": dict(input="prec-subscribe-run-input.json", labels=["prec-subscribe-human-observations.json"]),
@@ -303,6 +338,7 @@ SEED_SETS = {
         "GUIDE": dict(input="GUIDE-guide-input.json", labels=[]),
         "GUIDE_REFUSE": dict(input="GUIDE-refuse-input.json", labels=[]),
         "GUIDE_REVISE": dict(input="GUIDE-revise-input.json", labels=[]),
+        "ONPR": dict(input="ONPR-input.json", labels=["ONPR-researcher-review.json"]),   # 訂閱流程的機敏逐字稿
     },
 }
 
@@ -360,7 +396,7 @@ def main():
             outcome = "error"
             text = None
         mcr = {"call_id": f"call-eval-{name.lower()}", "run_id": inp["run_id"], "project_id": inp["project_id"],
-               "sensitivity": "unknown" if name.startswith("GUIDE") else "exportable",  # 管家含使用者輸入，一律 unknown（ADR-010）
+               "sensitivity": "unknown" if name.startswith("GUIDE") else ("sensitive" if name == "ONPR" else "exportable"),  # 管家＝unknown（ADR-010）；ONPR＝機敏
                 "route": "onprem", "tokens": tokens if text else 0,
                "latency_ms": ms if text else 0, "cost": 0, "outcome": outcome,
                "called_at": datetime.now(TZ).isoformat(timespec="seconds")}

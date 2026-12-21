@@ -1,0 +1,6 @@
+{
+  "_note": "錄製自 ollama_chat/qwen3-vl:8b-instruct，2026-12-21T14:21:36+08:00",
+  "raw_text": "{\n  \"findings\": [\n    {\n      \"data_id\": \"T-07\",\n      \"paragraph\": \"T-07#3\",\n      \"finding\": \"受訪者付款前多次確認年繳能否退費，但頁面未明確說明。\"\n    },\n    {\n      \"data_id\": \"T-07\",\n      \"paragraph\": \"T-07#2\",\n      \"finding\": \"受訪者看到年繳方案時，第一反應是尋找試用期。\"\n    },\n    {\n      \"data_id\": \"T-07\",\n      \"paragraph\": \"T-07#6\",\n      \"finding\": \"受訪者想裝 App 管理，但公司裝置無法自行安裝。\"\n    },\n    {\n      \"data_id\": \"T-08\",\n      \"paragraph\": \"T-08#2\",\n      \"finding\": \"受訪者誤以為年繳會自動續約且無法取消，因而猶豫。\"\n    },\n    {\n      \"data_id\": \"T-08\",\n      \"paragraph\": \"T-08#3\",\n      \"finding\": \"受訪者因擔心續約問題，最終選擇月繳方案。\"\n    }\n  ]\n}",
+  "tokens": 829,
+  "latency_ms": 56932
+}
