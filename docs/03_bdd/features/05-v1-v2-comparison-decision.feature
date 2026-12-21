@@ -38,7 +38,7 @@ Feature: v1/v2 對照與採用判定
   @happy-path @NFR-02
   Scenario: 未改善時決策報告保留結果與限制
     Given v2 未達事前門檻
-    When PM 記錄不採用
+    When PM 記錄暫緩
     Then 決策報告保留兩輪結果與限制
 
   @edge-case @NFR-02
