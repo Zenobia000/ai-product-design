@@ -891,7 +891,7 @@ flowchart TB
 
 收斂時定的邊界規則：
 
-1. **GUIDE 是最下游**：任何模組都不 import guide。INTK 首頁「最近專案的階段」改由 GUIDE 的端點提供，前端直接呼叫，INTK 不讀 GUIDE（SRS 的「讀 GUIDE 階段推算」以此解讀）。
+1. **GUIDE 是最下游**：任何模組都不 import guide。INTK 首頁「最近專案的階段」改由 GUIDE 的端點提供，前端直接呼叫，INTK 不讀 GUIDE（SRS 的「讀 GUIDE 階段推算」以此解讀）。GUIDE 提供**批次端點** `GET /api/v1/guide/stages?project_ids=…`（一次最多 50 個；只回呼叫者是成員的專案，其餘略過不報錯），首頁一次呼叫取得全部階段。
 2. **`persona_generate` 兩個模組共用任務種類，不共用程式**：PERS 與 SYNT 各自建立自己用途的 SyntheticPersona（`purpose` 不同），校準規則同一份（A.12 第 20.4 點，放 `core/contracts`）。
 3. **Decision 只由 CORE 寫**：各模組呼叫 `record_decision`；二次確認（9.4）也在 CORE。
 4. **AccessLink 只在 CORE**：SURV（填答）、PROT／PLAN（原型受測）、DLVR（唯讀分享）只呼叫 `core.links`。
@@ -997,6 +997,11 @@ flowchart TB
 | `redaction_pending` | 409 | 遮蔽審核尚有未處理項，卻要送分析或核可片段 | CLIP、ADR-008 |
 | `approval_required` | 409 | 需要的核可 Decision 不存在（例：未核可的片段要匯出） | CLIP、DLVR |
 | `cloud_model_unavailable`、`stalled` | （Run.error_code） | 雲端失敗；心跳停住超過重排上限 | A.12 第 10、14 點 |
+| `immutable_object` | 409 | 對寫入後固定的物件（Decision、Judgment、EditProposal 等 `allow_new_version`=false）送修改 | 工程開發2；收入（T101b） |
+
+不另立的碼（T101b）：
+- `deliverable_not_approved`：**不收**，改用 `approval_required`（409），`details.target_kind`=deliverable。理由：意思相同（缺核可），一種情況一個碼，前端只要處理一次。
+- `model_layer_unavailable`：**不是錯誤碼**。遮蔽建議模型層失敗時 Run 以 `PARTIAL` 結束（只有規則層建議），寫進 `partial_reasons`（值 `model_layer_unavailable`），不改 `error_code`、不自動放行（ADR-008）。
 
 ### 9.7 本輪收斂的小題
 
