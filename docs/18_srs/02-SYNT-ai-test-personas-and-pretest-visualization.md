@@ -85,8 +85,8 @@
 | 元件 | 職責 |
 | --- | --- |
 | 人設工作區（前端 A1） | 顯示人設卡、依據、校準狀態；匯入自有資料；「開始內測」（由人按下並記錄操作者） |
-| 人設服務（後端） | 依測試計畫版本建立人設（任務 `generate_personas`，一般佇列）；推算校準；寫入新版本時檢查預期前版 |
-| 內測執行（LangGraph 流程＋Celery 一般佇列） | 每個人設是一個節點：看畫面→選熱區→放聲思考，到 `done`／`give_up`／步數上限；節點完成寫檢查點，失敗從該節點續跑（FR-CORE-17） |
+| 人設服務（後端） | 依測試計畫版本建立人設（任務 `persona_generate`，`cloud`／`local_gpu` 佇列）；推算校準；寫入新版本時檢查預期前版 |
+| 內測執行（LangGraph 流程＋Celery `cloud`／`local_gpu` 佇列（依路由）） | 每個人設是一個節點：看畫面→選熱區→放聲思考，到 `done`／`give_up`／步數上限；節點完成寫檢查點，失敗從該節點續跑（FR-CORE-17） |
 | 統計與視覺化資料（後端，不經模型） | 熱點圖、點擊圖、路徑、卡住次數、完成率由步驟紀錄計算；檢查器重算驗證 |
 | 觀察表服務（後端） | 把問題轉成觀察表項目；記錄操作者 |
 | 模型閘道（CORE） | 依來源最嚴分級路由；失敗不自動改走另一路（FR-CORE-12、21） |
@@ -111,7 +111,7 @@
 * **本檔提議的新物件**（A.12 沒有，待架構師 T101 決定名稱與欄位，§6.2 #4）：
   * `ObservationTable`（觀察表，版本化）：`test_plan_ref`、`items`（每項 `issue_ref`、`source`＝`ai_synthetic`／`ai_precheck`／`human`、`added_by`、`added_at`、`confidence`）；`created_by` 必須是人。它同時解掉 PREC §6.2 #14（「檢視後勾選納入真人測試」的後端缺口）。
   * 原型版本的 `screens`／`hotspots` 對 `origin=human` 的原型也要允許（§6.2 #1）。
-  * 新 TaskType `generate_personas`（與 0→1 的人設建立共用名稱，需與 T102 對齊；A.12 第 9 點只列 `synthetic_test`）。
+  * 新 TaskType `persona_generate`（與 0→1 的人設建立共用名稱，需與 T102 對齊；A.12 第 9 點只列 `synthetic_test`）。
 
 ---
 
@@ -223,7 +223,7 @@
 | 1 | **人工提供的原型（`origin=human`，例 `proto-subscribe`）沒有 `screens`／`hotspots`**：A.12 第 2 點只在 `stage=interactive` 時有；AI 內測需要。建議允許 `origin=human` 的版本也可選填，demo 種子資料預先提供 | 缺口（回報架構師） | SYNT-3 | 架構師 T101 |
 | 2 | A.12 第 5 點要求 `grounding_refs` ≥1，但畫面規格 A1、AI 規格 F09 允許沒有真人資料時仍建立（未校準）。本檔提議：允許放入測試計畫版本作「族群描述來源」，它不算校準依據 | 分歧（回報） | SYNT-1 | 架構師、AI科學家 |
 | 3 | **校準規則三種寫法**：BDD 21／畫面規格＝依據含 ≥1 筆可用真人證據；AI 規格 F09＝`grounded_on` 非空；A.12 第 5 點／ADR-015＝`spot_checks`（人工抽查）達門檻。本檔暫採第一種；`spot_checks` 主要用於辯論人設的「像不像真人」 | 分歧，待 AI科學家 | SYNT-1 | AI科學家（T95）、架構師 |
-| 4 | 新物件 `ObservationTable`、新 TaskType `generate_personas`、`prototype_not_testable` 錯誤碼：A.12 未列 | 缺口 | SYNT-1、SYNT-4 | 架構師 T101 |
+| 4 | 新物件 `ObservationTable`、新 TaskType `persona_generate`、`prototype_not_testable` 錯誤碼：A.12 未列 | 缺口 | SYNT-1、SYNT-4 | 架構師 T101 |
 | 5 | 低信心規則：AI 規格 F10（兩項）與畫面規格 E2（含未校準）不完全一致，本檔取聯集；重跑次數 3、人設數 6、步數 15 皆為假設 | 分歧／假設 | SYNT-4 | AI科學家 |
 | 6 | BDD 缺口：FR-SYNT-06 冪等、07、11 及 §3.3 多列沒有 Scenario；PRD、BDD 這一輪只有 T100 可改 | 缺口（回報 PM／T100） | SYNT-3、4 | PM、SA |
 | 7 | 量測紀錄範本尚未建立；內測耗時無來源 | 待決 | SYNT-3 | AI科學家、技術負責人 |

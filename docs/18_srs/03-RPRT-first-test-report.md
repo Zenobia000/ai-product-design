@@ -85,7 +85,7 @@
 | 報告頁（前端 Q1） | 判定卡、分頁（洞察／場次／分析／旅程）、熱點圖、漏斗、發現清單、場次回看、關鍵時刻 |
 | 場次登錄（前端＋API） | 研究員登錄或匯入真人場次紀錄；確認卡住與關鍵時刻 |
 | 報告計算（後端，不經模型） | 完成率、卡住人數、排序、漏斗、熱點、門檻比對；讀取時算，不存 |
-| 說明文字任務（LangGraph＋一般佇列；含機敏資料時只走地端） | 每個發現一段說明（每段一次呼叫）；失敗只缺說明 |
+| 說明文字任務（LangGraph＋`cloud`／`local_gpu` 佇列（依路由）；含機敏資料時只走地端） | 每個發現一段說明（每段一次呼叫）；失敗只缺說明 |
 | 片段查詢（CLIP） | `FR-CLIP-18`：回傳報告引用的片段中未遮蔽的清單 |
 
 ### 2.2 狀態
@@ -108,7 +108,7 @@
 * **本檔提議的新物件**（A.12 沒有，待架構師 T101，§6.2 #1）：
   * **`TestSession`（場次紀錄，版本化，`created_by` 必須是人）**：`round_ref`、`participant_label`（代號，不存真實身分）、`task_ref`（計畫的核心任務）、`valid`（是否有效嘗試）、`completed`、`duration_s`（int，可空）、`help_count`（int）、`feeling_score`（1～5，可空）、`events`（`{t_ms, kind, screen_id, hotspot_id?, x?, y?}`，筆數上限待確認；過大改放受控儲存只存參照）、`stuck_marks`（`{screen_id, hotspot_id?, at_ms, source=rule|human, confirmed_by}`，只計已確認者）、`stuck_issue_refs`（`list<ref<Issue>>`）、`key_moments`（`{kind, at_ms, note, origin=rule|human|ai_suggested, confirmed_by?}`）、`media_ref`、`transcript_ref`、`live_session_ref`。分級與 `privacy_status` 取自媒體與逐字稿（機敏）。CMPR 擴充（F14）共用本物件。
   * **`ReportNarrative`**：`round_ref`、`narratives`（`{finding_id, text, cited_ids, key_moments[]}`）、`input_refs`（用來判斷說明是否過期）；`origin=ai_draft`。
-  * 新 TaskType `generate_report_narrative`（名稱提議）。
+  * 新 TaskType `report_narrative`（名稱提議）。
 
 ---
 
@@ -231,7 +231,7 @@
 | 6 | 量測紀錄範本尚未建立 | 待決 | RPRT-5 | AI科學家 |
 | 7 | 「卡住」的候選規則（例如同處重複點擊次數、停留時間）無來源，本檔不訂數字；只有研究員確認的才計入 | 待確認 | RPRT-3 | UX、AI科學家 |
 | 8 | 地端寫長報告能力**未實測**；含機敏資料時 demo 以錄製回放（路由規劃 §5） | 風險 | RPRT-5 | AI科學家 |
-| 9 | 新物件 `ReportNarrative` 與新 TaskType `generate_report_narrative` A.12 未列 | 缺口 | RPRT-5 | 架構師 T101 |
+| 9 | 新物件 `ReportNarrative` 與新 TaskType `report_narrative` A.12 未列 | 缺口 | RPRT-5 | 架構師 T101 |
 
 ---
 
