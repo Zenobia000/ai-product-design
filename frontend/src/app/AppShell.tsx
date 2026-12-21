@@ -1,6 +1,7 @@
 /** 頁首、主內容區、全站 live region、換頁焦點（docs/12_frontend_architecture.md §5.2、§6）。 */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { Link, Outlet, useLocation, useMatch } from "react-router-dom";
+import { ProjectNav } from "../shared/components/ProjectNav";
 import { AccountSwitcher } from "./AccountSwitcher";
 import styles from "./AppShell.module.css";
 
@@ -38,6 +39,8 @@ export function AppShell({ children }: { children?: ReactNode }) {
     window.setTimeout(() => setMessage(m), 30);
   }, []);
   useRouteFocus();
+  // 專案內的頁面：左側專案導覽（.pen「页面 1」Project Nav）
+  const projectId = useMatch("/projects/:pid/*")?.params.pid;
 
   return (
     <AnnounceContext.Provider value={{ announce }}>
@@ -47,11 +50,15 @@ export function AppShell({ children }: { children?: ReactNode }) {
         </p>
         <header className={styles.header}>
           <Link to="/projects" className={styles.brand}>
+            <span className={styles.brandMark} aria-hidden="true" />
             {APP_NAME}
           </Link>
           <AccountSwitcher />
         </header>
-        <main>{children ?? <Outlet />}</main>
+        <div className={styles.body}>
+          {projectId && <ProjectNav projectId={projectId} />}
+          <main className={styles.main}>{children ?? <Outlet />}</main>
+        </div>
       </div>
       <div role="status" aria-live="polite" className="sr-only" data-testid="live-region">
         {message}

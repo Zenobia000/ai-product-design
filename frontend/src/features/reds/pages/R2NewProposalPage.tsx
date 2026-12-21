@@ -7,7 +7,6 @@ import { useAccount } from "../../../app/AccountProvider";
 import { useAnnounce } from "../../../app/AppShell";
 import { HumanEvidenceCard } from "../../../shared/components/Evidence";
 import { LoadingRows, NoAccess } from "../../../shared/components/Feedback";
-import { ProjectNav } from "../../../shared/components/ProjectNav";
 import { COPY } from "../../../shared/copy";
 import { useIdempotencyKey } from "../../../shared/useIdempotencyKey";
 import { REDS_COPY as C } from "../copy";
@@ -93,7 +92,6 @@ export function R2NewProposalPage() {
 
   return (
     <>
-      <ProjectNav projectId={pid} />
       <p>
         <Link to={`/projects/${pid}/redesign`}>{C.back}</Link>
       </p>

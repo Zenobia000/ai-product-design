@@ -35,6 +35,7 @@ export const REDS_COPY = {
   retest: "可進入複測",
   retestYes: "是",
   retestNo: "否：需 PM 核可最新版本",
+  waiting: "等 PM 決定：核可這個版本嗎？",
   approve: (v: number) => `核可這個版本（v${v}）`,
   approving: "核可中…",
   approver: (who: string) => `核可人：${who}（自動帶入）。「不核可」列為後續切片。`,

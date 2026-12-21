@@ -4,7 +4,6 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import { useAnnounce } from "../../../app/AppShell";
 import { HumanEvidenceCard } from "../../../shared/components/Evidence";
 import { LoadingRows, NoAccess, QueryError } from "../../../shared/components/Feedback";
-import { ProjectNav } from "../../../shared/components/ProjectNav";
 import { COPY } from "../../../shared/copy";
 import { formatTime } from "../../../shared/time";
 import { useProjectName } from "../../../shared/useProjectName";
@@ -37,7 +36,6 @@ export function T1EvidencePage() {
 
   return (
     <>
-      <ProjectNav projectId={pid} />
       <div className="row">
         <h1>{C.title(name)}</h1>
         <button type="button" className="primary" onClick={() => setOpen(true)}>

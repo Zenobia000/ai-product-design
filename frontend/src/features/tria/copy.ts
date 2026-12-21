@@ -46,6 +46,7 @@ export const TRIA_COPY = {
   basis: (n: number) => `判定依據：● 真人證據（${n}）`,
   basisHint: "勾選這次判定依據的證據。",
   aiRef: "◇ AI 觀察（參考，不是依據）",
+  waiting: "等研究員判定：這個問題成立嗎？",
   verdictLegend: "判定",
   reason: "理由",
   judgeBy: (who: string) => `判定人：${who}（自動帶入）`,
