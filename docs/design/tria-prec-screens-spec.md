@@ -19,7 +19,7 @@
 
 | 來源 | 用途 |
 | --- | --- |
-| [02-PREC SRS](../18_srs/02-PREC-ai-precheck.md) §1.4、§2.2、§3.4 | 狀態 `QUEUED／RUNNING／DONE／PARTIAL／ERROR`；FR-PREC-01~06、12、13 |
+| [02-PREC SRS](../18_srs/02-PREC-ai-precheck.md) §1.4、§2.2、§3.4 | 狀態依 ADR-004 A.7 `Run.status`：`RUNNING／DONE／PARTIAL／ERROR`（`AWAITING_HUMAN`、`BLOCKED_BUDGET` 不在本切片）；進度依 `Run.progress`（目前步驟名稱，文字）；FR-PREC-01~06、12、13、14 |
 | [02-TRIA SRS](../18_srs/02-TRIA-human-evidence-triage.md) §1.4、§2.2、§3.4 | 狀態 `PENDING／JUDGED／INSUFFICIENT／BLOCKED`、整輪 `PARTIAL／DONE`；FR-TRIA-01~07、09、10 |
 | `docs/ai/PREC-ai-output-spec.md`（分支 `docs/prec-ai-output-spec`，AI科學家） | 斷言 A1~A7、R1~R2；§4.3 降級行為；種子情境（訂閱流程、`proto-subscribe` v3、step-05 被擋、step-06 逾時） |
 | `02-ai-precheck.feature` | 「啟動預檢並取得候選問題」（S1）；「預檢失敗後重試」「預檢失敗後改走人工測試」 |
@@ -46,7 +46,7 @@ PM 指定的重點：畫面上不能讓人把 AI 觀察當成證據。規則如�
 
 ```mermaid
 flowchart TD
-  A[P1 預檢準備：計畫、原型版本、授權範圍] -->|確認授權並啟動| B[P2 預檢進度 QUEUED→RUNNING]
+  A[P1 預檢準備：計畫、原型版本、授權範圍] -->|確認授權並啟動| B[P2 預檢進度 RUNNING：顯示目前步驟]
   B --> C{trace 全部 ok?}
   C -->|是| D[P3 候選清單 DONE]
   C -->|有被擋或逾時| E[P3 候選清單 PARTIAL＋逐項原因]
@@ -81,8 +81,7 @@ flowchart TD
 
 | 狀態 | 畫面 | 對應 |
 | --- | --- | --- |
-| 載入（`QUEUED`） | 「等待執行」 | FR-PREC-02 |
-| 載入（`RUNNING`） | 進度條＋目前步驟（「步驟 3／6：填寫姓名與電話」）；`role="progressbar"` 帶 `aria-valuenow` | FR-PREC-02 |
+| 載入（`RUNNING`） | 以文字顯示目前步驟（`Run.progress`）：「執行中：填寫姓名與電話」；不顯示步驟數、百分比或進度條（LLM 任務無法誠實估算，ADR-004 A.7） | FR-PREC-02 |
 | 錯誤（`ERROR`） | 「預檢失敗：執行逾時。」＋「重試」＋「繼續人工測試」；說明「不做預檢也可以進行真人測試。」 | FR-PREC-08、10、11 |
 
 ### P3 候選問題清單
@@ -92,7 +91,7 @@ flowchart TD
 | 狀態列：「完成（DONE）」或「部分完成（PARTIAL）」 | 狀態依 trace 判定，不採模型自報 | FR-PREC-12；R1 |
 | 未完成步驟清單（只在 PARTIAL） | 每步一列，原因分兩種用字：「被擋：超出授權範圍」與「沒跑完：逾時」 | FR-PREC-12；ADR-007「被擋與真的壞分開」 |
 | 候選卡（每筆） | 標籤「◇ AI 觀察・不是證據」、標題、**位置**、**步驟**、**原型版本**、「AI 看到的步驟：step-02」 | FR-PREC-04、05；A3、A5 |
-| 勾選框「納入真人測試觀察點」 | 通過檢查的候選預設勾選；**降級候選預設不勾選** | FR-PREC-13；PM 轉使用者規則 |
+| 勾選框「納入真人測試觀察點」 | 通過檢查的候選預設勾選；**降級候選預設不勾選** | FR-PREC-13、FR-PREC-14（已決，已寫入 SRS） |
 | 空狀態 | 「這次預檢沒有找到候選問題。你仍可以直接進行真人測試。」 | FR-PREC-03（空清單不是錯誤） |
 | 「帶入證據判定（N 筆）」 | 只帶勾選的候選 | FR-PREC-13 |
 
@@ -157,7 +156,7 @@ TRIA 的「支持／反駁／證據不足」是**對單一候選問題**的證�
 | 降級標籤 | ◇ AI 觀察（證據未通過檢查） |
 | 真人標籤 | ● 真人證據 |
 | P1 說明 | 預檢結果是 AI 觀察，只用來決定真人測試要看哪裡，不是證據。 |
-| 進度 | 步驟 N／M：{動作} |
+| 進度 | 執行中：{目前步驟名稱} |
 | 被擋 | 被擋：超出授權範圍（{位置}） |
 | 逾時 | 沒跑完：逾時（{位置}） |
 | PARTIAL | 預檢部分完成：有 N 個步驟沒跑完，候選清單可能不完整。 |
@@ -176,7 +175,7 @@ TRIA 的「支持／反駁／證據不足」是**對單一候選問題**的證�
 | 項目 | 規格 |
 | --- | --- |
 | 非顏色區分 | AI／真人／降級三種卡以「框線樣式＋符號＋文字標籤」區分（1.4.1） |
-| 進度 | `role="progressbar"`、`aria-valuemin/max/now`、`aria-valuetext`＝「步驟 3／6：填寫姓名與電話」；完成或失敗以 `role="status"`／`role="alert"` 播報 |
+| 進度 | 目前步驟文字放在 `role="status"`（`aria-live="polite"`）區域，步驟改變時播報；不用 `progressbar`（沒有可誠實估算的數值）；完成或失敗以 `role="status"`／`role="alert"` 播報 |
 | 卡片勾選 | 勾選框的可及名稱包含候選標題（「納入真人測試觀察點：找不到入口」） |
 | 對話框 | 同 entry-screens：焦點進入、Tab 鎖定、Esc 關閉並還原焦點 |
 | 表單錯誤 | 文字錯誤訊息以 `aria-describedby` 連到欄位；`aria-invalid="true"` |
@@ -189,7 +188,7 @@ TRIA 的「支持／反駁／證據不足」是**對單一候選問題**的證�
 
 | # | 項目 | 原型暫定 | 來源 |
 | --- | --- | --- | --- |
-| 1 | 降級候選「不預設勾選」寫進 SRS 的時機 | 已照 PM 轉達的規則實作 | AI 輸出規格 §7 #3 |
+| 1 | 降級候選「不預設勾選」 | **已決**：已寫入 SRS（FR-PREC-14） | FR-PREC-14；AI 輸出規格 §7 #3 |
 | 2 | 沒有真人證據時可判定哪些值 | **已決（使用者，2026-12-21）**：只擋「支持」；「反駁」「證據不足」可以沒有真人證據 | FR-TRIA-09；BDD「沒有真人觀察不可作真人判定」 |
 | 3 | 同意或授權範圍的選項 | 兩個假資料選項 | Q-005 |
 | 4 | 預檢結果帶入 TRIA 的入口位置（PREC 清單按鈕，或 TRIA 主動匯入） | PREC 清單上的「帶入證據判定」 | FR-PREC-13；SRS 未定 |

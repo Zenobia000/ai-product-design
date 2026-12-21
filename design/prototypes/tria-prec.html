@@ -142,11 +142,11 @@ function precView(){
      <button class="primary" id="startBtn" ${S.authorized?'':'disabled'} aria-describedby="startHint">啟動預檢</button>
      <span id="startHint" class="muted">${S.authorized?'':'請先勾選授權範圍。'}</span></div>`;
   }
-  if(r.status==='QUEUED'||r.status==='RUNNING'){
-    const n=r.at,m=r.trace.length,cur=r.trace[Math.max(0,n-1)];
-    const txt=r.status==='QUEUED'?'等待執行':`步驟 ${n}／${m}：${cur.act}`;
+  if(r.status==='RUNNING'){
+    // ADR-004 A.7：Run.progress＝目前步驟名稱（文字），不估百分比
+    const txt=r.at?`執行中：${r.trace[r.at-1].act}`:'執行中：準備原型環境';
     return h+`<div class="card" aria-busy="true"><h2 style="margin-top:0">預檢進度</h2>
-      <p id="progTxt">${txt}</p><div class="progress" role="progressbar" aria-labelledby="progTxt" aria-valuemin="0" aria-valuemax="${m}" aria-valuenow="${r.status==='QUEUED'?0:n}" aria-valuetext="${txt}"><span style="width:${(r.status==='QUEUED'?0:n)/m*100}%"></span></div></div>`;
+      <p id="progTxt" role="status" aria-live="polite">${txt}</p><p class="muted">預檢需要幾分鐘，完成後會通知你。</p></div>`;
   }
   if(r.status==='ERROR'){
     return h+`<div class="banner err" role="alert">預檢失敗：執行逾時。你可以重試，或直接繼續人工測試。</div>
@@ -182,11 +182,10 @@ function startRun(){
   const tr=trace($('#optPartial').checked);
   const raw=[...GOOD,...($('#optBad').checked?BAD:[])];
   const cands=raw.map(c=>{const fails=check(c,tr);return {...c,fails,include:!fails.length}});
-  S.run={id:'run-'+String(Date.now()).slice(-4),status:'QUEUED',at:0,trace:tr,cands};
-  go('prec');say('預檢已啟動，等待執行。');
+  S.run={id:'run-'+String(Date.now()).slice(-4),status:'RUNNING',at:0,trace:tr,cands};
+  go('prec');say('預檢已啟動。');
   const tick=()=>{const r=S.run;
-    if(r.status==='QUEUED'){r.status='RUNNING';r.at=1}
-    else if(fail&&r.at>=3){r.status='ERROR';render();say('預檢失敗：執行逾時。',true);return}
+    if(fail&&r.at>=3){r.status='ERROR';render();say('預檢失敗：執行逾時。',true);return}
     else if(r.at<r.trace.length)r.at++;
     else{r.status=r.trace.every(s=>s.res==='ok')?'DONE':'PARTIAL';render();
       say(r.status==='DONE'?`預檢完成，${r.cands.length} 筆候選問題。`:`預檢部分完成，${r.cands.length} 筆候選問題，${r.trace.filter(s=>s.res!=='ok').length} 個步驟沒跑完。`);return}
