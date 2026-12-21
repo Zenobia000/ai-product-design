@@ -151,12 +151,12 @@
 
 - 選項 A 的管線（地端轉錄 → 說話者分離 → 個資標記 → 遮蔽建議**逐筆由人確認** → 影片人臉模糊 → 確認後才送分析）本輪實作，連同 CLIP（US-010）。對應 F12。
 - 文字逐字稿匯入保留，作為影音管線之外的第二入口。
-- **demo 用錄製回放（使用者 2026-12-21）**：轉錄結果是人工撰寫的示範逐字稿（`transcript_source`=authored，畫面標「示範逐字稿」）；模型層遮蔽建議是本機模型事先真跑一次、人工核對後回放（`replay_source`=recorded，畫面標「錄製回放」）；regex 規則層現場跑。欄位見 ADR-004 A.12 第 10 點。
+- **demo 現場跑＋錄製備援（使用者 2026-12-21 選 C）**：轉錄在展示機以地端 ASR（選型中）現場跑（`transcript_source`=asr）；遮蔽建議的 regex 規則層與模型層也現場跑（`replay_source`=live）。錄製回放只當備援（`transcript_source`=authored 或錄製結果、`replay_source`=recorded，畫面標「示範逐字稿」「錄製回放」）。ASR 服務的位置、無對外連線與 GPU 協調見 [ADR-013 Demo 範圍](./ADR-013-live-interview-copilot.md)。欄位見 ADR-004 A.12 第 10 點。
 - **人臉模糊（PM 2026-12-21 決定）**：demo 不做即時模糊，只放事先處理好的示範圖，標「錄製示範」。
 - Raw／Sanitized 兩個儲存區：demo 以本機兩個目錄（權限分開）代替受控儲存，資料庫只存參照（ADR-005、ADR-009 簡化方式）。
 - 全程地端，不看資料標籤；D-006 的雲端路由**不適用**影音與其逐字稿，直到人工審核通過成為 `sanitized` 且資料負責人標「可外送」為止。
 - 即時前段（訪談中的即時轉錄與當場遮蔽）見 [ADR-013](./ADR-013-live-interview-copilot.md)；本管線是它結束後的必經閘門。
-- 影音處理是長任務、需 GPU：以 `media_transcribe` 任務在 `local_gpu` 佇列執行（與地端模型共用一張卡、同時 1 件、優先序最低）（[ADR-006 §6.1](./ADR-006-async-task-queue.md)）；demo 用錄製回放，不安裝地端語音辨識與人臉偵測（使用者 2026-12-21）。
+- 影音處理是長任務、需 GPU：以 `media_transcribe` 任務在 `local_gpu` 佇列執行（與地端模型共用一張卡、同時 1 件、優先序最低）（[ADR-006 §6.1](./ADR-006-async-task-queue.md)），呼叫地端 `asr` 服務；demo 安裝地端 ASR、不安裝人臉偵測（使用者 2026-12-21）。
 
 **仍待確認**
 

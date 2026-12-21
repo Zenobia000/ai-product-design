@@ -114,7 +114,7 @@
 
 **推薦**：單一 `docker compose up` 起 PostgreSQL、API、Worker、前端；Ollama 裝在展示機本機（假設）。不做雲端部署。（服務清單已由 §7 更新。）
 
-**Demo 展示機（使用者 2026-12-21 確認）**：NVIDIA RTX 5060 Ti **16GB**（CUDA），兼作錄影機，錄製 F11、F12 等回放素材並跑地端模型。`local_gpu` 同時 1 件的假設先不改，等 AI科學家實測（ADR-006 §6.1）。
+**Demo 展示機（使用者 2026-12-21 確認）**：NVIDIA RTX 5060 Ti **16GB**（CUDA），兼作錄影機。執行地端模型與**地端 ASR（選型中，AI科學家 T105d）**，F11、F12 現場跑，錄製回放作備援（使用者 2026-12-21 選 C）。`local_gpu` 同時 1 件的假設先不改，等 AI科學家實測（ADR-006 §6.1）。
 
 ## 3. 決策
 
@@ -175,10 +175,11 @@
 | 非同步任務 | 資料庫任務表＋單一 Worker；RUNNING 超過 300 秒重排 | Celery＋Redis；`local_gpu`／`cloud` 兩個佇列依資源分開限量；心跳判斷卡住；失敗主動通知 | [ADR-006 §6](./ADR-006-async-task-queue.md)（已接受） |
 
 - **300 秒規則取消**：`INSIGHTDOCK_STALL_SECONDS` 與 ADR-006 檔頭的「demo 恢復規則」由心跳取代。
-- **docker compose（只寫文件，本輪不改檔）**：服務改為 `db`、`redis`（AOF、掛 volume）、`migrate`、`api`、`worker-gpu`、`worker-cloud`、`beat`（心跳掃描與 checkpoint 清理排程）、`web`，加上 ADR-012 的原型靜態服務（暫名 `prototype`）。細節由 docs/14 下一輪落。
+- **docker compose（只寫文件，本輪不改檔）**：服務改為 `db`、`redis`（AOF、掛 volume）、`migrate`、`api`、`worker-gpu`、`worker-cloud`、`beat`（心跳掃描與 checkpoint 清理排程）、`asr`（地端語音辨識，選型中）、`web`，加上 ADR-012 的原型靜態服務（暫名 `prototype`）。細節由 docs/14 下一輪落。
 - **外部服務**：§3「外部服務只剩 PostgreSQL 與本機模型」改為 PostgreSQL、Redis、本機模型，以及 D-006 的 Claude（§6）。
 - **§4 後果的修正**：「LangGraph 恢復、Celery 重投都未驗證」不再成立，這兩項改由 demo 實際示範；Supabase RLS 與容器隔離仍未驗證。
-- **影音**：F11／F12 demo 用錄製回放（使用者決定），不安裝地端語音辨識與人臉偵測；佇列與流程照常走。
+- **影音**：F11／F12 demo 現場跑（使用者 2026-12-21 選 C），錄製回放為備援；人臉模糊維持示範圖。
+- **地端 ASR**：compose **另加一個服務 `asr`**（理由：要 GPU、要獨立的無對外網路設定、API 與 Worker 都要呼叫，放進 api 或 worker 會讓兩邊都綁 GPU 與音訊依賴）。只在內部網路、對外連線 0、關遙測，見 ADR-013 Demo 範圍。
 
 ### 雲端失敗時的「改用地端重試」（使用者決定 d）
 

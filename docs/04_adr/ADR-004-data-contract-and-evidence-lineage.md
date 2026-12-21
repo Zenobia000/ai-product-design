@@ -769,7 +769,7 @@ direction（DIRC）、approval（REDS）、adoption（CMPR）、deliverable_revi
 - `Run.error_code`（A.11）列舉加 `cloud_model_unavailable`：雲端模型連不上或供應商回錯，且依雙向不自動改走規則不改走地端（ADR-003、ADR-009 §6）。
 - `ModelCallRecord` 加 `model`（完整模型 ID，text，必填），成本依模型核算；`route` 沿用 enum{onprem, external}。
 - `ModelCallRecord` 加 `call_key`（text，必填；算法見 ADR-002 §6），續跑時據此判斷可否重用（T99b）。只存雜湊，不存輸入內容。
-- **回放標示（demo）**：以錄製回放產生的結果（F11、F12、runbook 方案 B 備援）在其結果物件或 LiveSession 帶 `replay_source`（enum{live, recorded}，預設 live）與 `route`（錄製時的實際路由）；逐字稿另帶 `transcript_source`（enum{asr, authored}；`authored`＝人工撰寫的示範逐字稿）。畫面依此標「錄製回放」「示範逐字稿」。欄位名與 `docs/ai/f11-f12-recording-plan.md` §4 一致。
+- **回放標示（demo）**：demo 主路徑是現場跑（`replay_source`=live、`transcript_source`=asr，使用者 2026-12-21 選 C）；`authored` 與 `recorded` 只用在備援。以錄製回放產生的結果（F11、F12 備援、runbook 方案 B）在其結果物件或 LiveSession 帶 `replay_source`（enum{live, recorded}，預設 live）與 `route`（錄製時的實際路由）；逐字稿另帶 `transcript_source`（enum{asr, authored}；`authored`＝人工撰寫的示範逐字稿）。畫面依此標「錄製回放」「示範逐字稿」。欄位名與 `docs/ai/f11-f12-recording-plan.md` §4 一致。
 - AI 產出物件的 `sensitivity` 為**計算結果**（取 `source_refs`／`grounding_refs`／`input_refs` 中最嚴一級，ADR-003 R3）；人工只能改來源資料的分級。
 
 **11. 第二輪決定（使用者 2026-12-21）對上文的修訂**
