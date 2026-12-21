@@ -38,7 +38,7 @@
 | --- | --- | --- |
 | 共同信封 | `id`、`version`、`project_id`、`created_by`（`module:synt` 或人）、`created_at`、`sensitivity`（計算結果）、`origin=ai_draft`（人手動建立者 `human`） | A.1、A.12 |
 | `purpose` | 固定 `usability_test`（辯論用 `debate` 屬 0→1） | A.12 |
-| `test_plan_ref` | 依據的測試計畫版本（本檔補；A.12 未列此欄，是否為正式欄位待架構師） | SYNT 提議 |
+| `test_plan_ref` | 依據的測試計畫版本（**正式欄位**，`purpose=usability_test` 時**必填**；ADR-004 A.12 第 20.8 點） | A.12 第 20.8 點 |
 | `profile` | `{name, background, goals[], pain_points[], style}`；`name` 是描述性稱呼，不用真人姓名 | A.12；畫面規格 A1 |
 | `grounding_refs` | 依據：`ref<Evidence>`（真人證據）或痛點群等非證據來源；**必填但可為空**（沒有真人資料仍可建立，標「未校準（沒有真人資料）」）；非證據來源不讓人設變成已校準 | ADR-004 A.12 第 20 點.4 |
 | `spot_checks` | 人工抽查紀錄參照（只由人加入新版本）；SYNT 暫不使用，保留給辯論人設 | A.12 |
@@ -182,7 +182,7 @@
 
 | # | 項目 | 狀態 |
 | --- | --- | --- |
-| D1 | `ObservationTable` 歸 PLAN、`persona_generate` 已列（ADR-004 A.12 第 20 點.1、20.3）；`SyntheticPersona.test_plan_ref` 是否為正式欄位待架構師 | 大致已決 |
+| D1 | `ObservationTable` 歸 PLAN、`persona_generate` 已列（ADR-004 A.12 第 20 點.1、20.3）；`SyntheticPersona.test_plan_ref` 已定為正式欄位（usability_test 必填） | 大致已決 |
 | D2 | 人工原型缺 `screens`／`hotspots`：**已定**，422 `prototype_not_testable`＋研究員標註＋種子預附（ADR-004 A.12 第 20 點.5） | 已決 |
 | D3 | 校準規則：**已定**（ADR-004 A.12 第 20 點.4） | 已決 |
 | D4 | `grounding_refs` 必填可為空：**已定**（ADR-004 A.12 第 20 點.4） | 已決 |

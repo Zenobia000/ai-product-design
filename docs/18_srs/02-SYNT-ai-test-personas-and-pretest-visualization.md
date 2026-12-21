@@ -223,7 +223,7 @@
 | 1 | **人工提供的原型沒有 `screens`／`hotspots`**：**已定（ADR-004 A.12 第 20 點.5）**：回 422 `prototype_not_testable`，由研究員手動標註；種子 `proto-subscribe` 預先附標註 | 已決 | SYNT-3 | — |
 | 2 | `grounding_refs`：**已定（ADR-004 A.12 第 20 點.4）**必填但可為空；沒有真人資料仍可建立，標未校準 | 已決 | SYNT-1 | — |
 | 3 | 校準規則：**已定（ADR-004 A.12 第 20 點.4）**：至少 1 筆可用真人證據；`spot_checks`／`PersonaSpotCheck` 不屬校準 | 已決 | SYNT-1 | — |
-| 4 | 新物件與 TaskType：**已定（ADR-004 A.12 第 20 點.1、20.3）**：`ObservationTable` 歸 PLAN；`persona_generate` 已列；`prototype_not_testable` 為 422（ADR-004 A.12 第 20 點.5）。尚待確認：`SyntheticPersona.test_plan_ref` 是否為正式欄位 | 大致已決 | SYNT-1、4 | 架構師 |
+| 4 | 新物件與 TaskType：**已定（ADR-004 A.12 第 20 點.1、20.3）**：`ObservationTable` 歸 PLAN；`persona_generate` 已列；`prototype_not_testable` 為 422（ADR-004 A.12 第 20 點.5）。`SyntheticPersona.test_plan_ref` **已定為正式欄位，`purpose=usability_test` 時必填**（ADR-004 A.12 第 20.8 點） | 大致已決 | SYNT-1、4 | 架構師 |
 | 5 | 低信心規則：AI 規格 F10（兩項）與畫面規格 E2（含未校準）不完全一致，本檔取聯集；重跑次數 3、人設數 6、步數 15 皆為假設 | 分歧／假設 | SYNT-4 | AI科學家 |
 | 6 | BDD 缺口：FR-SYNT-06 冪等、07、11 及 §3.3 多列沒有 Scenario；PRD、BDD 這一輪只有 T100 可改 | 缺口（回報 PM／T100） | SYNT-3、4 | PM、SA |
 | 7 | 量測紀錄範本尚未建立；內測耗時無來源 | 待決 | SYNT-3 | AI科學家、技術負責人 |

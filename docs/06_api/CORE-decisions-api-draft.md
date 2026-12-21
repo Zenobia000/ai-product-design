@@ -78,7 +78,7 @@
 - **對應**：FR-CORE-23。
 - **回應**：`200 {"items":[DecisionSummary]}`，新到舊；`type`、`outcome` 篩選；游標分頁沿用 CORE §3.14（`limit`／`starting_after`）；demo 規模（單案 20 筆）可不實作分頁，待確認。
 - **權限**：專案成員；他案 404。
-- **注意**：這是既有 `GET /decisions` 的擴充（加 `outcome_label`、`evidence_count`、`later_count` 等推算欄位），**不改變既有欄位**。`Judgment`（TRIA 判定）是否同列：待確認（FR-CORE-23(d)）。
+- **注意**：這是既有 `GET /decisions` 的擴充（加 `outcome_label`、`evidence_count`、`later_count` 等推算欄位），**不改變既有欄位**。**只列 `Decision`**（ADR-004 A.12 第 20.8 點）；`Judgment`、`PainSelection`、`Hypothesis`、`PersonaSpotCheck` 不列，從決策的血緣回查。
 
 ### 3.2 決策卡片
 
@@ -146,7 +146,7 @@
 | # | 項目 | 狀態 |
 | --- | --- | --- |
 | D1 | `options_considered`：**已定（ADR-004 A.12 第 20 點.2）**推翻先前 (C) 案；各擁有模組（DIRC、REDS、CMPR、DLVR）建立決策時須帶入快照，已完成的 CMPR、REDS 要補 | 已決（有補工） |
-| D2 | `Judgment`（TRIA 判定）與核可是否同列、是否也有「卡片」：畫面規格 L1 寫「核可、判定另列類型」 | 待確認 |
+| D2 | 決策紀錄清單只列 `Decision`：**已定**（ADR-004 A.12 第 20.8 點）；`Judgment` 等人工紀錄不同列 | 已決 |
 | D3 | `unverified`（還沒驗證）的資料來源：本檔的推算規則是假設；ADR-004 沒有「AI 推測的項目」的集中欄位 | 待確認 |
 | D4 | `later[]` 的規則 (c)「本決策核可的方案之後建立的新原型版本」需要方案→新版本的反向查詢，A.5 無此索引；先不實作也不影響其他欄位 | 待確認 |
 | D5 | 證據 `summary` 的長度與遮蔽規則（機敏證據在決策卡片上顯示多少） | 待確認（資料負責人） |
