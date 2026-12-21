@@ -57,7 +57,7 @@ ai-product-design/
 
 ```plaintext
 backend/
-├── pyproject.toml                   # 依賴與工具設定（uv 管理，提議）
+├── pyproject.toml                   # 依賴與工具設定（uv 管理，PM 2026-12-21 核准）
 ├── alembic.ini
 ├── migrations/                      # Alembic 遷移；(id, version) 唯一約束、冪等鍵唯一約束在此落地
 ├── seed/                            # demo 種子資料（去識別化），由 scripts/load_seed.py 載入
@@ -149,7 +149,7 @@ backend/
 1. **只有 `core/model_gateway.py` 能呼叫模型**；`platform/llm/` 只被它 import（FR-CORE-11 (d) 以 import 規則檢查證明）。
 2. 模組之間不得形成循環；新增上游關係須先改上表與 SRS。
 3. 跨模組只傳 `core/contracts` 物件或 Ref，不傳 ORM 物件。
-4. 規則 1~3 以 **import-linter** 在 CI 檢查（提議）。
+4. 規則 1~3 以 **import-linter** 在 CI 檢查（PM 2026-12-21 核准）。
 
 ---
 
@@ -162,7 +162,7 @@ frontend/
 │   ├── app/                         # 路由、全域 provider、帳號切換器（demo 不做登入畫面）
 │   ├── api/
 │   │   ├── client.ts                # fetch 包裝、Idempotency-Key 產生（建立層冪等）
-│   │   └── types.gen.ts             # 由後端 OpenAPI 產生，不手改（openapi-typescript，提議）
+│   │   └── types.gen.ts             # 由後端 OpenAPI 產生，不手改（openapi-typescript，PM 2026-12-21 核准）
 │   ├── features/                    # 與後端模組同名，一個模組一個資料夾
 │   │   ├── project/                 # 建案、原型版本、輪次（core）
 │   │   ├── plan/  kick/  tria/  prec/  dirc/
@@ -253,7 +253,7 @@ docs/
 
 ---
 
-## CI（提議）
+## CI（GitHub Actions，PM 2026-12-21 核准）
 
 1. `ruff` ＋ `import-linter`（相依規則 1~3）
 2. `pytest backend/tests/unit backend/tests/contract`、`pytest evals`
