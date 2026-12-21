@@ -193,7 +193,7 @@
 
 | 類別 | 欄位 | 誰寫 | 入口 |
 | :--- | :--- | :--- | :--- |
-| 計算結果 | `Evidence.usable`（TRIA 依必填欄位算）、`Comparison.delta`、`Comparison.result`、`Comparison.result_reasons`（CMPR 依事前標準算） | 擁有該物件的模組，以自己的 `rules` 純函式算出 | 建立／新版本時另帶 `computed={…}`（例：`create_v1(…, computed={"result": …})`）。core 只收該模型宣告的計算欄位，其他鍵拒絕；一般 `fields` 帶到任何系統欄位一律拒絕 |
+| 計算結果 | `Evidence.usable`（TRIA 依必填欄位算）、`Comparison.retest_rate`、`Comparison.delta`、`Comparison.result`、`Comparison.result_reasons`（CMPR 依事前標準算） | 擁有該物件的模組，以自己的 `rules` 純函式算出 | 建立／新版本時另帶 `computed={…}`（例：`create_v1(…, computed={"result": …})`）。core 只收該模型宣告的計算欄位，其他鍵拒絕；一般 `fields` 帶到任何系統欄位一律拒絕 |
 | 系統事件 | `Evidence.retracted`、`review_flag`、信封欄位 | 只有 core | core 內部的系統寫入（如撤回流程，FR-CORE-15），不對模組與 API 開放 |
 
 物件以兩個類別屬性宣告：`computed_fields`（可經 `computed` 寫入）與 `system_fields`（只限 core）。API 請求一律不得帶任何一類。
@@ -237,7 +237,7 @@
 | `prototype_version_ref` | 原型版本 | ref<PrototypeVersion> | 是 | FR-PLAN-01 |
 | `core_tasks` | 核心任務 | list<text> | 是 | FR-PLAN-01 |
 | `sample_criteria` | 樣本條件 | text | 是 | FR-PLAN-01 |
-| `success_criteria` | 成功條件（事前門檻，開測後不可改） | text | 是 | FR-PLAN-01、FR-CMPR-04；結構化計算式待確認（Q-002） |
+| `success_criteria` | 成功條件（事前門檻，開測後不可改） | text | 是 | FR-PLAN-01、FR-CMPR-04；Q-002 已決（使用者 2026-12-21）：demo 的達標門檻固定為複測完成比例 > 70%（見 A.5 Comparison.result），本欄維持文字，供人閱讀 |
 | `retest_threshold` | 複測門檻 | text | 是 | FR-PLAN-01 |
 | `completeness` | 完整／不完整；七欄齊備才可為 complete | enum{complete, incomplete} | 是 | PLAN-1 DoD；FR-PREC-01 前置 |
 
@@ -342,10 +342,11 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `baseline_round_ref`、`retest_round_ref` | 初測輪、複測輪 | ref<Round> | 是 | FR-CMPR-01 |
 | `rounds` | 兩輪結果，**剛好兩筆**（初測、複測各一，不得重複、不得同一輪）；每筆為 RoundResult{`round_ref` ref<Round>、`valid_samples` int≥0、`completed` int≥0、`valid_attempts` int≥0，且 `completed` ≤ `valid_attempts`}，完成與嘗試並列，不合併成比率 | list<RoundResult> | 是 | FR-CMPR-01、02；CMPR-1 實作 |
-| `delta` | 差值（**計算結果**，使用者不得填）；demo＝複測完成數 − 初測完成數 | int | 是 | FR-CMPR-03；計算式待確認（Q-002） |
+| `retest_rate` | 複測輪完成比例＝`completed` ÷ `valid_attempts`（**計算結果**），供顯示與紀錄；`valid_attempts`=0 時為 null | number（0～1）\| null | 是 | FR-CMPR-03、04；Q-002 已決（使用者 2026-12-21） |
+| `delta` | 差值，**僅供參考，不參與判定**（**計算結果**）；＝複測完成數 − 初測完成數 | int | 是 | FR-CMPR-03；Q-002 已決（使用者 2026-12-21） |
 | `observation` | 觀察 | text | 否 | FR-CMPR-03 |
 | `threshold_ref` | 判定用的事前門檻（指向初測輪開測時固定的計畫版本） | ref<TestPlan> | 條件：`result` 為 met／not_met 時必填；undeterminable 可空（事前標準缺漏時沒有計畫版本可指） | FR-CMPR-04；CMPR D2 |
-| `result` | 達標／未達標／無法判定（**計算結果**） | enum{met, not_met, undeterminable} | 是 | FR-CMPR-04；FR-CORE-16 |
+| `result` | 達標／未達標／無法判定（**計算結果**）。**判定規則（Q-002 已決，使用者 2026-12-21）**：先檢查無法判定的條件（事前標準缺漏、樣本不足、測試條件不可比、複測輪無有效嘗試），任一成立即 undeterminable；否則複測輪完成比例 **> 70%**（剛好 70% 不算）為 met，其餘為 not_met。程式以整數比較 `completed`×10 > `valid_attempts`×7，不用浮點數 | enum{met, not_met, undeterminable} | 是 | FR-CMPR-04；FR-CORE-16 |
 | `result_reasons` | 無法判定或未達的原因（**計算結果**） | list<text> | 條件：result≠met 時必填 | FR-CORE-16 (b) |
 | （`decision_ref`） | **不儲存，讀取時推算**：取 `decision_type`=adoption 且 `target_ref` 等於此 (`id`,`version`) 的最新一筆 Decision。API 另回 `decision_status`：blocked（無法判定，不能記錄決策）／pending（判定完成，決策未記錄）／decided | — | — | FR-CMPR-11；CMPR D1（同 T38 原則） |
 
@@ -470,7 +471,7 @@
 2. `Decision` 統一單一物件、以 `decision_type` 區分——若 T02 偏好分表，需在此先改。
 3. `Run.status` 名稱與 05 §4.4 草案、LangGraph 內部狀態的對應（ADR-002）。
 4. demo 不分角色（使用者 2026-12-21），FR-ONPR-01「只有資料負責人可指定」與 FR-TRIA-07 等角色限制在 demo 不強制；真案前須補角色模型。
-5. `success_criteria`／`delta` 的結構化計算式（Q-002）；`reason` 在非方向決策是否必填。
+5. ~~`success_criteria`／`delta` 的結構化計算式（Q-002）~~：已決（使用者 2026-12-21），複測完成比例 > 70% 為達標，`delta` 只當參考。剩：`reason` 在非方向決策是否必填。
 6. ~~KICK `ready` 須判定條件經確認~~：使用者 2026-12-21 確認成立，已反映於 `Project.status`。
 7. 一份 KickoffSetup 有多條 `need_hypotheses` 且要逐條分類時，EvidenceStance 需加假設索引或 ID（demo 只有一條，延後）。
 8. ~~任務層冪等鍵~~：PM 2026-12-21 核定選項 A，已改 §3 規則 6、ADR-006、05 §4.2（T13）。剩：雜湊演算法與鍵保存期限。
