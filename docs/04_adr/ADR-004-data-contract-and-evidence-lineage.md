@@ -1,6 +1,8 @@
 # ADR-004: Pydantic 資料契約與證據血緣
 
-> **狀態:** 提議中（Proposed） | **日期:** 2026-12-17 | **決策者:** 待確認（建議由 SA／架構負責人與 PM 共同核定）
+> **狀態:** 已接受（Accepted，demo 版，使用者 2026-12-21；真案前再審） | **日期:** 2026-12-17（demo 版核定 2026-12-21） | **決策者:** 使用者（demo 版）；真案前由 SA／架構負責人與 PM 重審
+>
+> **範圍說明:** 核定的是本檔與附錄 A（含 A.11）作為 demo 版契約；文中仍標「提議中」「待確認」「待使用者決定」的個別項目（如 A.11 的 P1～P4）不因此視為已決。
 
 > **語域:** L2 橋接。每個工程名詞旁附對應業務詞。
 
@@ -508,14 +510,24 @@
 
 ### A.10 AI 管家（ADR-010 已接受；欄位清單隨本附錄為草案，T60）
 
-**GuideMessage（對話訊息）**——非版本化，只新增；受專案隔離（與其他專案資料相同）。保存期限隨 Q-005，**待確認**（ADR-010 U1）
+**GuideMessage（對話訊息）**——非版本化；受專案隔離。**對話串屬於發起它的使用者，只有本人看得到、刪得掉**（使用者 2026-12-21 改為可刪除，ADR-010 U1）。保存期限隨 Q-005，**待確認**
+
+**刪除規則（T81）**：
+- **誰能刪**：只能刪自己的對話串（`thread_id` 的第一則訊息 `created_by`＝本人）；以整串為單位，不逐則刪。
+- **方式：軟刪＋清除內容**。該串每則訊息的 `content`、`context_refs`、`citations`、`next_actions` 實際清空，加上 `deleted_at`、`deleted_by`；只留下 `message_id`、`thread_id`、`role`、`mode`、`proposal_ref`、`call_id`、時間等中繼資料。**內容真的不再存在於資料庫**（不是只隱藏）。選軟刪不選硬刪，是因為 EditProposal 與已套用版本要能回指（見下）。
+- **EditProposal**：未套用的建議（status 為 pending 或 stale）一併清除 `edits` 內容並標 withdrawn，不能再套用；**已套用的建議保留原樣**，因為它是已套用版本的來源依據。
+- **已套用的版本不受影響**：`source_proposal_ref` 照舊指向該 EditProposal，畫面仍顯示「AI 建議、某人確認」；回指到的對話訊息只剩中繼資料。
+- **操作紀錄**：寫一筆稽核（AuditEntry `kind`=guide_thread_deleted），只記操作者、時間、`thread_id`、訊息數，不記內容。
+- ModelCallRecord 本來就不含內容，不受影響。
+
 
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
 | `message_id`、`project_id`、`thread_id` | 訊息、專案、對話串 | id | 是 | US-012 |
 | `role` | 誰說的：使用者／AI | enum{user, assistant} | 是 | US-012 |
 | `mode` | AI 回覆的類型：下一步引導／修改建議 | enum{guide, revise} | 條件：`role`=assistant 時必填 | ADR-010 §2.3、2.4 |
-| `content` | 訊息文字（使用者輸入，或 AI 給人看的說明） | text | 是 | US-012 |
+| `content` | 訊息文字（使用者輸入，或 AI 給人看的說明）；對話串刪除後清空 | text | 是（刪除後為空） | US-012 |
+| `deleted_at`、`deleted_by` | 對話串刪除的時間與操作者（只能是本人） | ts、id | 否 | 使用者 2026-12-21 |
 | `context_refs` | 組上下文時實際送給模型的物件 | list<ref> | 條件：assistant 必填 | ADR-010 §2.1 |
 | `citations` | 回答引用的物件；**只能是 `context_refs` 的子集**，其他由伺服端剔除 | list<ref> | 條件：assistant 且回答含事實陳述時至少一筆 | ADR-010 §2.1 |
 | `next_actions` | 下一步建議：每項 `{action_id, label, route, reason, citations}`；**`action_id` 必須來自規則推算的清單**（ADR-010 §2.4），`route` 隨之決定，模型不能自創 | list<object> | 條件：`mode`=guide | ADR-010 §2.4 |
@@ -541,11 +553,11 @@
 
 **禁止由模型產出的鍵**：`outcome`、`decision`、`verdict`、`approved`、`review_status`，以及所有系統欄位、計算結果；出現即剔除。
 
-### A.11 DIRC、ONPR、HNDF、DLVR 草案提出的契約決定（**提議中**，T81，2026-12-21）
+### A.11 DIRC、ONPR、HNDF、DLVR 草案提出的契約決定（T81，2026-12-21；demo 版已核定，P1～P4 仍提議中）
 
 > 來源：工程開發1 T73（DIRC、ONPR、HNDF API 草案）、工程開發2 T74（DLVR）。本節是架構師的決定與提議；標「待使用者決定」者另列 PM。**文件規劃期：程式尚未改動**，下列契約變更等使用者說「開始開發程式碼」後實作。本節若與上文衝突，以本節為準，下次整理時併回各節。
 
-**1. HNDF 帶入項的位置（HNDF D1，阻擋 HNDF-1）——決定採 B：新物件 HandoffRecord，Round 不動**
+**1. HNDF 帶入項的位置（HNDF D1，阻擋 HNDF-1）——決定採 B：新物件 HandoffRecord，Round 不動**（使用者 2026-12-21 確認：交接時另開 1→100 新專案；**取代 archive C6**）
 
 理由：Round 的意義是「第 N 輪使用計畫版本 V，開始即固定」，CMPR 的事前標準依賴這個不變量（FR-CORE-05 (c)）。交接發生在測試計畫之前，帶入的是新專案的起點，不是一輪測試；把它塞進 Round 會同時破壞「1→100 輪次必有計畫」與「輪次固定」兩條。A 案（放寬 Round）因此不採用。A.2 的 `Round.carried_items`、`Round.gaps` **移除**，改放這裡；`Project.source_project_ref` 保留。
 
@@ -566,9 +578,17 @@
 - **跨專案讀取的範圍（HNDF D3，定案）**：`resolve_as` 與專案隔離**不放寬**。唯一例外是 HandoffRecord 本身可以存跨專案的 Ref（`check_refs_in_project`=false，只影響寫入時的引用檢查）。解析帶入項內容（`resolved`）時，core 提供專用的唯讀方法，**以呼叫者身分**檢查他是否為來源專案成員：是才回內容，否則回 `access`=source_project_no_access 與空內容。因此不存在「透過新專案讀到來源專案」的路徑（FR-CORE-01）。
 - **已知落差（HNDF D11）**：撤回不跨專案。來源 0→1 專案的證據被撤回時，新專案的 HandoffRecord 不會被標待複核；`resolved` 讀取時會顯示該證據已撤回，但新專案的匯出閘不會因此擋下。demo 接受，真案需設計跨專案撤回通知。
 
-**2. Decision（direction）的證據要求（DIRC D1）——決定：只有 `proceed`、`pivot` 必填 `evidence_ids`**
+**2. Decision（direction）的證據要求（DIRC D1）——使用者 2026-12-21 確認**
 
-`need_evidence`、`stop` 可為空（「沒有證據」正是需要補證或停止的情境）。`adoption` 照舊必填（CMPR 由系統帶入兩輪證據）。A.5 Decision 的 `evidence_ids` 必填條件改為：`decision_type`=direction 且 `outcome`∈{proceed, pivot}，或 `decision_type`=adoption。
+- `proceed`、`pivot`：`evidence_ids` **至少 1 筆可用真人證據**（依第 7 點「可用證據」共用定義），且理由必填。
+- `need_evidence`、`stop` 可為空（「沒有證據」正是需要補證或停止的情境）。
+- 方向決策頁的 AI 分類（EvidenceStance）**只供參考**；核可條件由 PM 依證據自行判斷，**不設硬性門檻**（例如不以支持比例自動判斷）。
+
+`adoption` 照舊必填（CMPR 由系統帶入兩輪證據）。A.5 Decision 的 `evidence_ids` 必填條件改為：`decision_type`=direction 且 `outcome`∈{proceed, pivot}，或 `decision_type`=adoption。
+
+**2b. 交付物在地端不可用時（使用者 2026-12-21）**
+
+產生交付物的 run 失敗、PM 選「改走人工」時，DLVR 建立三份**空白草稿**：`origin`=human（Origin 列舉已有 human，不需新增）、`review_status`=unreviewed、`source_decision_ref` 同採用決策、`body` 只含各類文件的章節標題樣板；畫面標「人工撰寫」。PM 之後的編輯照一般編輯（新版本）。不呼叫模型，所以地端與預算狀態都不影響。
 
 **3. 通用決策端點（DIRC D2）——決定：通用 `POST /decisions` 不收任何 `decision_type`**
 
