@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>專案清單｜InsightDock 原型</title>
+<!-- 低保真原型（T05）。規格：docs/design/entry-screens-spec.md。假資料，無後端。視覺變數待 .pen 對齊。 -->
+<style>
+:root{
+  --bg:#f6f6f5; --surface:#fff; --text:#1d1d1b; --muted:#5c5c58; --line:#c9c9c4;
+  --accent:#1f4e79; --accent-text:#fff; --warn-bg:#fff4d6; --warn-text:#6b4a00;
+  --ok-bg:#e3f1e6; --ok-text:#1e5a2c; --err-bg:#fde7e7; --err-text:#8a1c1c;
+  --radius:6px; --font:system-ui,"Microsoft JhengHei","PingFang TC",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 var(--font);background:var(--bg);color:var(--text)}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 24px;background:var(--surface);border-bottom:1px solid var(--line)}
+header .brand{font-weight:700}
+main{max-width:1080px;margin:0 auto;padding:24px}
+h1{font-size:1.5rem;margin:0 0 16px}
+h1:focus{outline:none}
+button,select,textarea,input{font:inherit}
+button{border:1px solid var(--line);background:var(--surface);color:var(--text);padding:8px 16px;border-radius:var(--radius);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
+button:disabled{opacity:.55;cursor:not-allowed}
+:focus-visible{outline:3px solid #f0a500;outline-offset:2px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.85rem;border:1px solid var(--line);color:var(--muted)}
+.tag.ok{background:var(--ok-bg);color:var(--ok-text);border-color:transparent}
+.tag.warn{background:var(--warn-bg);color:var(--warn-text);border-color:transparent}
+.muted{color:var(--muted)}
+.layout{display:grid;grid-template-columns:1fr 260px;gap:24px;align-items:start}
+.field{margin-bottom:16px}
+.field label{display:block;font-weight:600}
+.field .hint{display:block;color:var(--muted);font-size:.9rem;margin-bottom:4px}
+textarea,select,input[type=text]{width:100%;padding:8px;border:1px solid #8a8a85;border-radius:var(--radius);background:#fff;color:var(--text)}
+textarea{min-height:64px;resize:vertical}
+aside ul{list-style:none;padding:0;margin:0}
+aside li{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px dashed var(--line)}
+.banner{padding:12px 16px;border-radius:var(--radius);margin-bottom:16px}
+.banner.err{background:var(--err-bg);color:var(--err-text)}
+.banner.ok{background:var(--ok-bg);color:var(--ok-text)}
+.banner.warn{background:var(--warn-bg);color:var(--warn-text)}
+dl{margin:0} dt{font-weight:600;margin-top:12px} dd{margin:4px 0 0;white-space:pre-wrap}
+.skeleton{height:56px;background:linear-gradient(90deg,#eee,#f6f6f6,#eee);border-radius:var(--radius);margin-bottom:12px}
+.dialog-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center}
+.dialog{background:var(--surface);border-radius:var(--radius);padding:24px;width:min(520px,92vw)}
+fieldset{border:0;padding:0;margin:0 0 16px}
+legend{font-weight:600;margin-bottom:8px}
+.radio{display:block;padding:8px;border:1px solid var(--line);border-radius:var(--radius);margin-bottom:8px}
+.demo-bar{font-size:.85rem;background:#eceae4;padding:6px 24px;color:var(--muted)}
+.actions{display:flex;gap:8px;margin-top:16px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="demo-bar" role="note">原型示範控制：
+  <label>目前身分 <select id="who"><option value="A">研究員 A</option><option value="B">成員 B（同專案）</option></select></label>
+  <label><input type="checkbox" id="failNext"> 下次儲存模擬失敗</label>
+  <button id="resetBtn" type="button">重設假資料</button>
+</div>
+<header><span class="brand">InsightDock</span><span class="muted" id="whoLabel"></span></header>
+<main id="app" tabindex="-1"></main>
+<div id="sr" role="status" aria-live="polite" style="position:absolute;left:-9999px"></div>
+
+<script>
+// 欄位定義：KICK SRS §1.4（七項研究設定）、PLAN SRS §1.4（七欄）
+const KICK_FIELDS=[
+  ['audience','客群','誰有這個問題？'],
+  ['problem','問題','他們遇到什麼困難？'],
+  ['alternatives','現有替代方案','他們現在怎麼解決？至少寫一種做法'],
+  ['needHyp','需求假設','我們相信客群確實有這個需求，因為…'],
+  ['bizHyp','商業假設','我們相信客群願意付出行為或金額，因為…'],
+  ['method','研究方法','打算怎麼驗證？'],
+  ['criteria','判定條件','事前寫下：看到什麼結果就算假設成立'],
+];
+const PLAN_FIELDS=[
+  ['audience','目標族群','這一輪要找誰來測？'],
+  ['problem','問題','這一輪想回答什麼問題？'],
+  ['prototype','原型版本','選擇要測的原型版本（登錄入口待確認）'],
+  ['task','核心任務','受測者要完成的任務'],
+  ['sample','樣本條件','人數、篩選條件'],
+  ['success','成功條件','怎樣算任務成功'],
+  ['threshold','複測門檻','複測要達到什麼程度（表達形式待確認，Q-002）'],
+];
+const filled=v=>typeof v==='string'&&v.trim()!=='';
+
+let state, screen={name:'list'};
+function seed(){
+  state={projects:[{id:'p0',name:'示範：既有改版專案',path:'plan',data:{audience:'既有付費用戶',problem:'結帳流程放棄率高',prototype:'v1',task:'完成一次結帳',sample:'5 位，近 3 個月有購買',success:'5 分鐘內完成',threshold:''},confirmed:false,version:1,by:'研究員 A',at:'2026-12-20 10:00'}],loading:false};
+}
+seed();
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const who=()=>$('#who').value;
+function announce(t){$('#sr').textContent='';setTimeout(()=>$('#sr').textContent=t,50)}
+
+function status(p){
+  if(p.path==='kick'){
+    const gaps=KICK_FIELDS.filter(([k])=>!filled(p.data[k])).length+(p.confirmed?0:1);
+    return gaps?{label:'草稿',cls:'warn',gaps}:{label:'研究設定齊備',cls:'ok',gaps:0};
+  }
+  const gaps=PLAN_FIELDS.filter(([k])=>!filled(p.data[k])).length;
+  return gaps?{label:'草稿',cls:'warn',gaps}:{label:'完整',cls:'ok',gaps:0};
+}
+
+function go(name,opts={}){screen={name,...opts};render();
+  const h=$('#app h1'); if(h){h.setAttribute('tabindex','-1');h.focus();document.title=h.textContent+'｜InsightDock 原型';}}
+
+function render(){
+  $('#whoLabel').textContent='目前身分：'+(who()==='A'?'研究員 A':'成員 B');
+  const app=$('#app'); const s=screen;
+  if(s.name==='list') app.innerHTML=listView();
+  if(s.name==='kickForm') app.innerHTML=formView('kick');
+  if(s.name==='planForm') app.innerHTML=formView('plan');
+  if(s.name==='kickView') app.innerHTML=kickView();
+  if(s.name==='planView') app.innerHTML=planView();
+  bind();
+}
+
+// S1 專案清單
+function listView(){
+  if(state.loading) return `<h1>專案</h1><div aria-busy="true" aria-label="載入中">${'<div class="skeleton"></div>'.repeat(3)}</div>`;
+  if(state.listError) return `<h1>專案</h1><div class="banner err" role="alert">專案清單載入失敗，請稍後重試。</div><button data-act="retryList">重試</button>`;
+  const head=`<div class="row"><h1>專案</h1>${who()==='A'?'<button class="primary" data-act="openCreate" id="createBtn">建立專案</button>':''}</div>`;
+  if(!state.projects.length) return head+`<div class="card"><p>還沒有專案。從一個構想或一個原型開始。</p></div>`;
+  return head+state.projects.map(p=>{const st=status(p);return `<div class="card row">
+    <div><strong>${esc(p.name)}</strong> <span class="tag">${p.path==='kick'?'0→1 探索':'1→100 改版'}</span></div>
+    <div><span class="tag ${st.cls}">${st.label}</span> <button data-act="open" data-id="${p.id}">開啟<span style="position:absolute;left:-9999px">${esc(p.name)}</span></button></div></div>`}).join('')
+    +`<p class="muted"><button data-act="demoLoad">示範：載入狀態</button> <button data-act="demoErr">示範：載入失敗</button></p>`;
+}
+
+// S2 建立專案對話框
+function openCreate(){
+  const trigger=document.activeElement;
+  const wrap=document.createElement('div');wrap.className='dialog-backdrop';
+  wrap.innerHTML=`<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+   <h2 id="dlgTitle">建立專案</h2>
+   <div class="field"><label for="pname">專案名稱</label><input type="text" id="pname" autocomplete="off"></div>
+   <fieldset><legend>這個專案目前有原型嗎？</legend>
+    <label class="radio"><input type="radio" name="path" value="kick"> 尚無原型：從構想或問題開始探索（0→1）</label>
+    <label class="radio"><input type="radio" name="path" value="plan"> 已有原型：以真人測試持續改版（1→100）</label>
+   </fieldset>
+   <div class="actions"><button class="primary" id="dlgOk" disabled>建立</button><button id="dlgCancel">取消</button></div></div>`;
+  document.body.appendChild(wrap);
+  const close=()=>{wrap.remove();trigger&&trigger.focus()};
+  const ok=wrap.querySelector('#dlgOk');
+  const check=()=>{ok.disabled=!(filled(wrap.querySelector('#pname').value)&&wrap.querySelector('input[name=path]:checked'))};
+  wrap.addEventListener('input',check);
+  wrap.querySelector('#dlgCancel').onclick=close;
+  wrap.addEventListener('keydown',e=>{
+    if(e.key==='Escape')close();
+    if(e.key==='Tab'){const f=[...wrap.querySelectorAll('input,button:not([disabled])')];const i=f.indexOf(document.activeElement);
+      if(e.shiftKey&&i<=0){e.preventDefault();f[f.length-1].focus()} else if(!e.shiftKey&&i===f.length-1){e.preventDefault();f[0].focus()}}
+  });
+  ok.onclick=()=>{ok.disabled=true;ok.textContent='建立中…';
+    setTimeout(()=>{const path=wrap.querySelector('input[name=path]:checked').value;
+      const p={id:'p'+Date.now(),name:wrap.querySelector('#pname').value.trim(),path,data:{},confirmed:false,version:0,by:'研究員 A',at:''};
+      state.projects.push(p);wrap.remove();go(path==='kick'?'kickForm':'planForm',{id:p.id});},400)};
+  wrap.querySelector('#pname').focus();
+}
+
+const cur=()=>state.projects.find(p=>p.id===screen.id);
+
+// S3／S5 表單
+function formView(kind){
+  const p=cur(), F=kind==='kick'?KICK_FIELDS:PLAN_FIELDS, d=screen.draft||p.data, conf=screen.draft?screen.conf:p.confirmed;
+  const gapWord=kind==='kick'?'資料缺口':'缺漏';
+  const fields=F.map(([k,l,h])=>{
+    const ctl=k==='prototype'
+      ?`<select id="f_${k}" aria-describedby="h_${k}"><option value="">請選擇</option>${['v1','v2'].map(v=>`<option ${d[k]===v?'selected':''}>${v}</option>`).join('')}</select>`
+      :`<textarea id="f_${k}" aria-describedby="h_${k}">${esc(d[k])}</textarea>`;
+    return `<div class="field"><label for="f_${k}">${l}</label><span class="hint" id="h_${k}">${h}</span>${ctl}</div>`}).join('');
+  const confirm=kind==='kick'?`<div class="field"><label><input type="checkbox" id="f_confirm" ${conf?'checked':''}> 我已確認以上內容與判定條件</label><span class="hint">判定條件由研究員撰寫，系統不代擬（人工把關點，待 PM 確認是否為齊備必要條件）</span></div>`:'';
+  const items=F.map(([k,l])=>`<li><span>${l}</span><span class="tag ${filled(d[k])?'ok':'warn'}">${filled(d[k])?'已填':gapWord}</span></li>`).join('')
+    +(kind==='kick'?`<li><span>研究員確認</span><span class="tag ${conf?'ok':'warn'}">${conf?'已確認':'未確認'}</span></li>`:'');
+  return `<p><button data-act="back">← 返回專案清單</button></p>
+   <h1>${kind==='kick'?'0→1 研究設定':'1→100 測試計畫'}：${esc(p.name)}</h1>
+   ${screen.error?`<div class="banner err" role="alert">儲存失敗：無法連線，內容未保存。你輸入的內容仍在畫面上，請重試。</div>`:''}
+   <div class="layout"><form id="form" novalidate>${fields}${confirm}
+     <div class="actions"><button class="primary" type="submit" id="saveBtn" ${screen.saving?'disabled':''}>${screen.saving?'儲存中…':'儲存'}</button></div></form>
+   <aside class="card" aria-labelledby="progT"><h2 id="progT" style="font-size:1rem;margin-top:0">完成度</h2><ul id="prog">${items}</ul>
+   <p class="muted" style="font-size:.85rem">缺項仍可儲存為草稿。</p></aside></div>`;
+}
+function readForm(kind){const F=kind==='kick'?KICK_FIELDS:PLAN_FIELDS;const d={};F.forEach(([k])=>d[k]=$('#f_'+k).value);
+  return {d,conf:kind==='kick'?$('#f_confirm').checked:false}}
+
+function save(kind){
+  const {d,conf}=readForm(kind);
+  screen={...screen,draft:d,conf,saving:true,error:false};render();
+  setTimeout(()=>{
+    if($('#failNext').checked){$('#failNext').checked=false;screen={...screen,saving:false,error:true};render();$('#saveBtn').focus();return;}
+    const p=cur();p.data=d;p.confirmed=conf;p.version=(p.version||0)+1;p.by='研究員 A';p.at='2026-12-21 '+new Date().toTimeString().slice(0,5);
+    const st=status(p);
+    const msg=kind==='kick'
+      ?(st.gaps?`已存為草稿。還有 ${st.gaps} 項資料缺口。`:'已儲存。研究設定齊備。')
+      :(st.gaps?`已存為草稿。還有 ${st.gaps} 個欄位缺漏。`:'已儲存。測試計畫完整，團隊成員可以查閱。');
+    go(kind==='kick'?'kickView':'planView',{id:p.id,flash:msg});announce(msg);
+  },600);
+}
+
+// S4 0→1 總覽
+function kickView(){
+  const p=cur(),st=status(p);
+  const rows=KICK_FIELDS.map(([k,l])=>`<dt>${l}</dt><dd>${filled(p.data[k])?esc(p.data[k]):'<span class="tag warn">資料缺口</span>'}</dd>`).join('');
+  return `<p><button data-act="back">← 返回專案清單</button></p>
+   <div class="row"><h1>0→1 研究設定：${esc(p.name)}</h1><span class="tag ${st.cls}">${st.label}</span></div>
+   ${screen.flash?`<div class="banner ${st.gaps?'warn':'ok'}">${screen.flash}</div>`:''}
+   <p>${st.gaps?'已存為草稿，以下項目仍是資料缺口。':'研究設定齊備，可交由 PM 進行方向核可。'}</p>
+   <div class="card"><dl>${rows}<dt>研究員確認</dt><dd>${p.confirmed?'已確認':'<span class="tag warn">未確認</span>'}</dd></dl></div>
+   ${who()==='A'?'<button data-act="edit">編輯</button>':''}
+   <p class="muted">下一步（不在本切片）：PM 以「推進／轉向／補證／停止」做方向核可。</p>`;
+}
+
+// S6 1→100 查閱
+function planView(){
+  const p=cur(),st=status(p),ro=who()!=='A';
+  const rows=PLAN_FIELDS.map(([k,l])=>`<dt>${l}</dt><dd>${filled(p.data[k])?esc(p.data[k]):'<span class="tag warn">缺漏</span>'}</dd>`).join('');
+  return `<p><button data-act="back">← 返回專案清單</button></p>
+   <div class="row"><h1>1→100 測試計畫：${esc(p.name)}</h1><span class="tag ${st.cls}">${st.label}</span></div>
+   ${screen.flash&&!ro?`<div class="banner ${st.gaps?'warn':'ok'}">${screen.flash}</div>`:''}
+   ${ro?'<div class="banner warn" role="note">你可以查閱這份計畫；修改請洽研究員。</div>':''}
+   <p class="muted">版本 ${p.version}｜建立者 ${esc(p.by)}｜${esc(p.at)}</p>
+   <div class="card"><dl>${rows}</dl></div>
+   <div class="actions">${ro?'':'<button data-act="edit">編輯</button>'}
+    <button disabled aria-describedby="r1hint">開始第一輪</button></div>
+   <p class="muted" id="r1hint">開始第一輪屬下一個切片（PLAN-3），本原型未開放。之後比較 v1／v2 時，PM 以「採用／調整／暫緩／結束」做決定。</p>`;
+}
+
+function bind(){
+  document.querySelectorAll('[data-act]').forEach(b=>b.onclick=e=>{
+    const a=b.dataset.act;
+    if(a==='openCreate')openCreate();
+    if(a==='back')go('list');
+    if(a==='open'){const p=state.projects.find(x=>x.id===b.dataset.id);go(p.path==='kick'?'kickView':'planView',{id:p.id});}
+    if(a==='edit')go(cur().path==='kick'?'kickForm':'planForm',{id:screen.id});
+    if(a==='demoLoad'){state.loading=true;render();setTimeout(()=>{state.loading=false;go('list')},1200)}
+    if(a==='demoErr'){state.listError=true;go('list')}
+    if(a==='retryList'){state.listError=false;go('list')}
+  });
+  const f=$('#form');
+  if(f){const kind=screen.name==='kickForm'?'kick':'plan';
+    f.onsubmit=e=>{e.preventDefault();save(kind)};
+    f.oninput=()=>{const {d,conf}=readForm(kind);const F=kind==='kick'?KICK_FIELDS:PLAN_FIELDS,gw=kind==='kick'?'資料缺口':'缺漏';
+      $('#prog').innerHTML=F.map(([k,l])=>`<li><span>${l}</span><span class="tag ${filled(d[k])?'ok':'warn'}">${filled(d[k])?'已填':gw}</span></li>`).join('')
+       +(kind==='kick'?`<li><span>研究員確認</span><span class="tag ${conf?'ok':'warn'}">${conf?'已確認':'未確認'}</span></li>`:'');};
+  }
+}
+$('#who').onchange=()=>{ if(['kickForm','planForm'].includes(screen.name)&&who()==='B') go(screen.name==='kickForm'?'kickView':'planView',{id:screen.id}); else render(); };
+$('#resetBtn').onclick=()=>{seed();go('list')};
+render();
+</script>
+</body>
+</html>
