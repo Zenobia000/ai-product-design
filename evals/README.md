@@ -134,6 +134,8 @@ DLVR 單次耗時（Instruct，本機 GPU）：預設種子組 **8～11 秒**，
 
 ## 2.6 展示備援：現場切換到錄製輸出（T62）
 
+> 展示當天的完整操作（開機、暖機、切換、重設、故障處理）見 [`docs/demo/runbook.md`](../docs/demo/runbook.md)；人工核對的做法見 [`docs/ai/human-review-procedure.md`](../docs/ai/human-review-procedure.md)。
+
 使用者決定 demo 現場跑真模型，並準備一份**經人工檢查**的錄製輸出當備援：[`recordings/demo-backup/`](./recordings/demo-backup/)。
 
 - **內容**：PREC、DLVR、GUIDE（引導、拒絕、修改建議）、ONPR（T71）用訂閱流程故事線，DIRC 用社區共餐。都是 qwen3-vl:8b-instruct 的真輸出，AI科學家逐句看過。每份的 `fixes` 欄列出人工修正了什麼：例如把「樣本數僅 7 人」改成「每輪 5 人」，刪掉把複測秒數寫成需求的句子，補上模型漏掉的「找不到入口」。原始輸出保留在 `recordings/qwen3-vl-8b-instruct-demo-raw/`。
