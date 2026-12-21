@@ -264,7 +264,7 @@
 | `kind` | 證據來源類型：真人觀察／AI 觀察／市場資料／競品資料。「地端」不是類型，改記在 `analysis_mode` | enum{human_observation, ai_observation, market, competitor} | 是 | FR-PREC-05、FR-KICK（KICK-2 具來源資料）；market／competitor 為依 KICK-2 補入 |
 | `privacy_status` | 去識別化狀態：原始／已去識別化並經人工審核 | enum{raw, sanitized} | 是（demo 匯入逐字稿預設 sanitized，因 demo 只用去識別化種子資料；**待確認**） | ADR-008（規則見該檔收窄後版本） |
 | `content` | 觀察內容（demo 只收去識別化文字） | text | 是 | FR-TRIA-01；D-003 |
-| `question_or_task_ref` | 對應研究問題或任務 | ref | 是 | FR-TRIA-01、FR-CORE-03 |
+| `question_or_task_ref` | 對應研究問題或任務。**只能指向** TestPlan（1→100：研究問題與核心任務在計畫內）或 KickoffSetup（0→1）；其他種類拒絕（D9，2026-12-21） | ref<TestPlan \| KickoffSetup> | 是 | FR-TRIA-01、FR-CORE-03；T40 審查 |
 | `round_ref` | 測試或訪談輪次 | ref<Round> | 是 | FR-TRIA-01 |
 | `consent_scope` | 同意／授權範圍 | text | 是（無則填「無此項」） | FR-TRIA-02、FR-CORE-03 |
 | `reviewer_id` | 審核人 | id | 是（無則填「無此項」） | FR-TRIA-03、FR-CORE-03 |
