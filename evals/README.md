@@ -14,11 +14,12 @@ evals/
 ├── checks/          # 各模組檢查器（只用標準函式庫）
 ├── recordings/      # 手寫的錄製輸出：good、bad、subscribe-good；真模型實測後新增
 ├── run_eval.py      # 評估管線（真模型或錄製檔）
+├── classify_eval.py # AI 管家拒絕分類評估（T62）
 ├── test_checks.py   # 總執行入口
 └── out/             # run_eval 產物，不進版控
 ```
 
-**一個指令跑完全部**（每個檢查器 × 合格／錯誤資料，加上 run_eval 四組乾跑（含 T45 真模型錄製），共 18 個案例）：
+**一個指令跑完全部**（每個檢查器 × 合格／錯誤資料，加上 run_eval 乾跑、真模型錄製回歸、展示備援與拒絕分類，共 28 個案例）：
 
 | 環境 | 指令 | 結束碼 |
 | --- | --- | --- |
@@ -130,6 +131,25 @@ evals/
 ### 對 PM 的數字
 
 DLVR 單次耗時（Instruct，本機 GPU）：預設種子組 **8～11 秒**，訂閱流程 **約 17 秒**。第一次呼叫要載入模型，多約 30～40 秒。可接受門檻待使用者定。
+
+## 2.6 展示備援：現場切換到錄製輸出（T62）
+
+使用者決定 demo 現場跑真模型，並準備一份**經人工檢查**的錄製輸出當備援：[`recordings/demo-backup/`](./recordings/demo-backup/)。
+
+- **內容**：PREC、DLVR、GUIDE（引導、拒絕、修改建議）用訂閱流程故事線，DIRC 用社區共餐。都是 qwen3-vl:8b-instruct 的真輸出，AI科學家逐句看過。每份的 `fixes` 欄列出人工修正了什麼：例如把「樣本數僅 7 人」改成「每輪 5 人」，刪掉把複測秒數寫成需求的句子，補上模型漏掉的「找不到入口」。原始輸出保留在 `recordings/qwen3-vl-8b-instruct-demo-raw/`。
+- **什麼時候切換**：真模型逾時（60 秒）、回空白、檢查器 ERROR，或展示機 GPU 抓不到。
+- **怎麼切換**（在 repo 根目錄）：
+
+```
+# 訂閱流程故事線（PREC、DLVR、AI 管家）
+python evals/run_eval.py --seed-set subscribe --modules PREC,DLVR,GUIDE,GUIDE_REFUSE,GUIDE_REVISE --replay evals/recordings/demo-backup
+# 0→1 方向決策
+python evals/run_eval.py --modules DIRC --replay evals/recordings/demo-backup
+```
+
+  兩者都應回結束碼 0，已列入 `test_checks.py`。產品程式要怎麼接這份備援（例如模型閘道的「回放模式」），由工程決定；這裡只保證內容正確、格式可通過檢查器。
+
+- **AI 管家實測與拒絕分類**：見 [`docs/ai/GUIDE-ai-output-spec.md`](../docs/ai/GUIDE-ai-output-spec.md) §5、§6。
 
 ## 3. 展示機實測清單（約半天）
 

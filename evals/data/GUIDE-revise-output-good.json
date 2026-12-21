@@ -1,0 +1,125 @@
+{
+  "schema_version": "0.1-draft",
+  "run_id": "run-steward-003",
+  "guide_message": {
+    "message_id": "msg-a-003",
+    "project_id": "proj-subscribe-001",
+    "thread_id": "thr-subscribe-001",
+    "role": "assistant",
+    "mode": "revise",
+    "content": "建議刪除「預期可提升年繳訂閱比例」這句，因無證據支持。限制部分改為：每輪 5 人，樣本小；價格單位仍有人猶豫（證據 ev-23）。",
+    "context_refs": [
+      {
+        "id": "plan-subscribe",
+        "version": 1
+      },
+      {
+        "id": "run-prec-subscribe-001",
+        "version": 1
+      },
+      {
+        "id": "cand-001",
+        "version": 1
+      },
+      {
+        "id": "cand-002",
+        "version": 1
+      },
+      {
+        "id": "cand-003",
+        "version": 1
+      },
+      {
+        "id": "prop-01",
+        "version": 1
+      },
+      {
+        "id": "cmp-01",
+        "version": 1
+      },
+      {
+        "id": "ev-1",
+        "version": 1
+      },
+      {
+        "id": "ev-4",
+        "version": 1
+      },
+      {
+        "id": "ev-21",
+        "version": 1
+      },
+      {
+        "id": "ev-22",
+        "version": 1
+      },
+      {
+        "id": "ev-23",
+        "version": 1
+      },
+      {
+        "id": "dec-adopt-01",
+        "version": 1
+      },
+      {
+        "id": "del-report",
+        "version": 1
+      }
+    ],
+    "citations": [],
+    "next_actions": [],
+    "refusal": false,
+    "redirect_route": "",
+    "proposal_ref": {
+      "id": "prop-edit-003",
+      "version": 1
+    },
+    "call_id": "call-eval-guide_revise",
+    "error": null,
+    "sensitivity": "unknown",
+    "created_by": "module:GUIDE",
+    "created_at": "2026-12-21T14:06:10+08:00"
+  },
+  "model_call_records": [
+    {
+      "call_id": "call-eval-guide_revise",
+      "run_id": "run-steward-003",
+      "project_id": "proj-subscribe-001",
+      "sensitivity": "unknown",
+      "route": "onprem",
+      "tokens": 1795,
+      "latency_ms": 6793,
+      "cost": 0,
+      "outcome": "ok",
+      "called_at": "2026-12-21T14:06:10+08:00"
+    }
+  ],
+  "edit_proposal": {
+    "id": "prop-edit-003",
+    "version": 1,
+    "schema_version": "0.1-draft",
+    "project_id": "proj-subscribe-001",
+    "created_by": "module:GUIDE",
+    "created_at": "2026-12-21T14:06:10+08:00",
+    "sensitivity": "unknown",
+    "review_flag": "none",
+    "origin": "ai_draft",
+    "target_ref": {
+      "id": "del-report",
+      "version": 1
+    },
+    "instruction_ref": {
+      "id": "msg-u-003"
+    },
+    "edits": [
+      {
+        "field": "body",
+        "before": "## 決策報告\n- 決策：採用（dec-adopt-01）。\n- 依據：v3 年繳入口難找 [ev:ev-1@1][ev:ev-4@1]；v4 複測完成數由 2 增為 4（有效嘗試皆為 5）[ev:ev-21@1][ev:ev-22@1]。\n- 預期可提升年繳訂閱比例。\n- 限制：每輪 5 人，樣本小；價格單位仍有人猶豫 [ev:ev-23@1]。",
+        "after": "## 決策報告\n- 決策：採用（dec-adopt-01）。\n- 依據：v3 年繳入口難找 [ev:ev-1@1][ev:ev-4@1]；v4 複測完成數由 2 增為 4（有效嘗試皆為 5）[ev:ev-21@1][ev:ev-22@1]。\n- 限制：每輪 5 人，樣本小；價格單位仍有人猶豫 [ev:ev-23@1]。",
+        "reason": "刪除無證據句，並具體化限制描述，保留證據引用。修改後內容已完整保留證據連結。請使用者按「套用」確認。",
+        "citations": []
+      }
+    ]
+  },
+  "_note": "由 evals/recordings/demo-backup（人工檢查過的真模型輸出）經 run_eval 組裝而得；物件依 ADR-010（GuideMessage、EditProposal）。"
+}

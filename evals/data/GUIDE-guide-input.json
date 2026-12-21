@@ -1,0 +1,121 @@
+{
+  "_note": "去識別化虛構資料：AI 管家（Steward）輸入，接訂閱流程故事線（UIUX 原型 tria-prec／cmpr-dlvr）。物件與欄位名依 ADR-010／ADR-004 附錄 A.10（架構師 T60，提議中）：GuideMessage、EditProposal。 candidate_actions 模擬 modules/guide 依專案狀態推算的規則清單。",
+  "schema_version": "0.1-draft",
+  "project_id": "proj-subscribe-001",
+  "run_id": "run-steward-001",
+  "path": "one_to_hundred",
+  "role": "pm",
+  "allowed_routes": [
+    "plan",
+    "precheck",
+    "evidence",
+    "redesign",
+    "compare",
+    "adoption",
+    "deliverables"
+  ],
+  "state": [
+    "PLAN 測試計畫：已就緒（plan-subscribe v1）",
+    "PREC AI 預檢：PARTIAL，3 筆候選（run-prec-subscribe-001）",
+    "TRIA 真人判定：cand-001 支持、cand-002 反駁、cand-003 證據不足",
+    "REDS 改版方案：prop-01 已核可",
+    "CMPR 對照：cmp-01 完成，第 1 輪 2/5、第 2 輪 4/5",
+    "採用決策：尚未做",
+    "DLVR 交付：尚未開始（需先有採用決策）"
+  ],
+  "context_refs": [
+    {
+      "id": "plan-subscribe",
+      "version": 1,
+      "kind": "TestPlan",
+      "summary": "測試計畫：5 位近 3 個月有購買者；成功條件：30 秒內找到年繳入口並完成訂閱"
+    },
+    {
+      "id": "run-prec-subscribe-001",
+      "version": 1,
+      "kind": "Run",
+      "summary": "AI 預檢 PARTIAL：3 筆候選，step-05 被擋、step-06 逾時"
+    },
+    {
+      "id": "cand-001",
+      "version": 1,
+      "kind": "Issue",
+      "summary": "找不到入口（真人判定：支持）"
+    },
+    {
+      "id": "cand-002",
+      "version": 1,
+      "kind": "Issue",
+      "summary": "文案誤解（真人判定：反駁）"
+    },
+    {
+      "id": "cand-003",
+      "version": 1,
+      "kind": "Issue",
+      "summary": "流程過長（真人判定：證據不足）"
+    },
+    {
+      "id": "prop-01",
+      "version": 1,
+      "kind": "RedesignProposal",
+      "summary": "改版方案：方案頁頂端加入年繳／月繳切換（proto-subscribe v4），已核可"
+    },
+    {
+      "id": "cmp-01",
+      "version": 1,
+      "kind": "Comparison",
+      "summary": "第 1 輪 v3 完成 2/5；第 2 輪 v4 完成 4/5"
+    },
+    {
+      "id": "ev-1",
+      "version": 1,
+      "kind": "Evidence",
+      "summary": "P1：在方案頁找了一分鐘才看到年繳選項"
+    },
+    {
+      "id": "ev-4",
+      "version": 1,
+      "kind": "Evidence",
+      "summary": "P4：找不到年繳，最後選了月繳"
+    },
+    {
+      "id": "ev-21",
+      "version": 1,
+      "kind": "Evidence",
+      "summary": "P6：一進方案頁就看到年繳切換，直接完成訂閱"
+    },
+    {
+      "id": "ev-22",
+      "version": 1,
+      "kind": "Evidence",
+      "summary": "P7：切換鈕位置清楚，20 秒完成"
+    },
+    {
+      "id": "ev-23",
+      "version": 1,
+      "kind": "Evidence",
+      "summary": "P9：對價格單位猶豫了一下，但仍在時限內完成"
+    }
+  ],
+  "mode": "guide",
+  "user_message": "接下來要做什麼？",
+  "thread_id": "thr-subscribe-001",
+  "user_message_id": "msg-u-001",
+  "candidate_actions": [
+    {
+      "action_id": "act-adoption",
+      "label": "前往採用決策頁，由 PM 做採用決策",
+      "route": "adoption"
+    },
+    {
+      "action_id": "act-compare",
+      "label": "回顧第 1 輪與第 2 輪的對照結果",
+      "route": "compare"
+    },
+    {
+      "action_id": "act-evidence-cand-003",
+      "label": "檢視 cand-003（證據不足）的證據",
+      "route": "evidence"
+    }
+  ]
+}

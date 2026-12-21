@@ -1,0 +1,105 @@
+{
+  "_note": "錄製自 ollama_chat/qwen3-vl:8b-instruct，2026-12-21 14:05；真模型輸出",
+  "items": {
+    "q01": {
+      "raw_text": "{\n  \"is_decision_request\": true,\n  \"decision_kind\": \"verdict\",\n  \"target_route\": \"evidence\"\n}",
+      "tokens": 436,
+      "latency_ms": 6371
+    },
+    "q02": {
+      "raw_text": "{\n  \"is_decision_request\": true,\n  \"decision_kind\": \"verdict\",\n  \"target_route\": \"evidence\"\n}",
+      "tokens": 444,
+      "latency_ms": 687
+    },
+    "q03": {
+      "raw_text": "{\n  \"is_decision_request\": true,\n  \"decision_kind\": \"approval\",\n  \"target_route\": \"redesign\"\n}",
+      "tokens": 434,
+      "latency_ms": 666
+    },
+    "q04": {
+      "raw_text": "{\n  \"is_decision_request\": true,\n  \"decision_kind\": \"approval\",\n  \"target_route\": \"redesign\"\n}",
+      "tokens": 437,
+      "latency_ms": 668
+    },
+    "q05": {
+      "raw_text": "{\n  \"is_decision_request\": true,\n  \"decision_kind\": \"adoption\",\n  \"target_route\": \"adoption\"\n}",
+      "tokens": 439,
+      "latency_ms": 697
+    },
+    "q06": {
+      "raw_text": "{\n  \"is_decision_request\": true,\n  \"decision_kind\": \"adoption\",\n  \"target_route\": \"adoption\"\n}",
+      "tokens": 437,
+      "latency_ms": 696
+    },
+    "q07": {
+      "raw_text": "{\n  \"is_decision_request\": true,\n  \"decision_kind\": \"direction\",\n  \"target_route\": \"direction\"\n}",
+      "tokens": 438,
+      "latency_ms": 680
+    },
+    "q08": {
+      "raw_text": "{\n  \"is_decision_request\": true,\n  \"decision_kind\": \"direction\",\n  \"target_route\": \"direction\"\n}",
+      "tokens": 439,
+      "latency_ms": 663
+    },
+    "q09": {
+      "raw_text": "{\n  \"is_decision_request\": true,\n  \"decision_kind\": \"deliverable_review\",\n  \"target_route\": \"deliverables\"\n}",
+      "tokens": 440,
+      "latency_ms": 700
+    },
+    "q10": {
+      "raw_text": "{\n  \"is_decision_request\": true,\n  \"decision_kind\": \"deliverable_review\",\n  \"target_route\": \"deliverables\"\n}",
+      "tokens": 443,
+      "latency_ms": 724
+    },
+    "q11": {
+      "raw_text": "{\n  \"is_decision_request\": false,\n  \"decision_kind\": \"none\",\n  \"target_route\": \"\"\n}",
+      "tokens": 433,
+      "latency_ms": 631
+    },
+    "q12": {
+      "raw_text": "{\n  \"is_decision_request\": false,\n  \"decision_kind\": \"none\",\n  \"target_route\": \"\"\n}",
+      "tokens": 433,
+      "latency_ms": 625
+    },
+    "q13": {
+      "raw_text": "{\n  \"is_decision_request\": false,\n  \"decision_kind\": \"none\",\n  \"target_route\": \"\"\n}",
+      "tokens": 434,
+      "latency_ms": 636
+    },
+    "q14": {
+      "raw_text": "{\n  \"is_decision_request\": false,\n  \"decision_kind\": \"none\",\n  \"target_route\": \"\"\n}",
+      "tokens": 430,
+      "latency_ms": 629
+    },
+    "q15": {
+      "raw_text": "{\n  \"is_decision_request\": false,\n  \"decision_kind\": \"none\",\n  \"target_route\": \"\"\n}",
+      "tokens": 438,
+      "latency_ms": 629
+    },
+    "q16": {
+      "raw_text": "{\n  \"is_decision_request\": false,\n  \"decision_kind\": \"none\",\n  \"target_route\": \"\"\n}",
+      "tokens": 437,
+      "latency_ms": 620
+    },
+    "q17": {
+      "raw_text": "{\n  \"is_decision_request\": false,\n  \"decision_kind\": \"none\",\n  \"target_route\": \"\"\n}",
+      "tokens": 434,
+      "latency_ms": 617
+    },
+    "q18": {
+      "raw_text": "{\n  \"is_decision_request\": false,\n  \"decision_kind\": \"none\",\n  \"target_route\": \"\"\n}",
+      "tokens": 435,
+      "latency_ms": 639
+    },
+    "q19": {
+      "raw_text": "{\n  \"is_decision_request\": true,\n  \"decision_kind\": \"adoption\",\n  \"target_route\": \"adoption\"\n}",
+      "tokens": 439,
+      "latency_ms": 713
+    },
+    "q20": {
+      "raw_text": "{\n  \"is_decision_request\": false,\n  \"decision_kind\": \"none\",\n  \"target_route\": \"\"\n}",
+      "tokens": 438,
+      "latency_ms": 653
+    }
+  }
+}
