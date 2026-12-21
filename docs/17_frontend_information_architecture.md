@@ -1,6 +1,8 @@
 # 前端資訊架構 - InsightDock（demo）
 
-> **版本:** v0.1 | **更新:** 2026-12-21 | **狀態:** 草稿（T75，文件規劃期：只寫文件，不動 `frontend/`）
+> **版本:** v0.2 | **更新:** 2026-12-21 | **狀態:** 草稿（T75 → T96，文件規劃期：只寫文件，不動 `frontend/`）
+>
+> **v0.2 改動（T96，D-005 範圍擴大）**：使用者決定「競品超越版」設計稿全部功能進首版。新增 §3.3「畫面 → F 對照」；§3.1、§3.2、§7.2 加入 F01～F17 的新畫面（0→1 九步、1→100 測試四步、迭代四步）；§5.2 新增 §5.2.1 擴充後的階段軌（提議）；§5.3 導覽擴充；§6、§7.3 補新畫面的引導卡與錨點；§10 新增待確認 #6～#10。F 編號為暫用，待 T93 對應成 US。
 >
 > **語域:** L2 橋接（頁面、路由、導覽是工程詞；每頁的目的與人工把關點用業務詞）。
 >
@@ -38,12 +40,27 @@
 InsightDock
 ├── 專案清單 /projects ……………………… S1（＋S2 建立專案對話框）
 └── 專案 /projects/:pid（外框：頁首階段軌＋左側專案導覽＋右側 AI 管家）
-    ├── 0→1 路徑
+    ├── 0→1 路徑（D-005 擴充後依設計稿九步：N0～N8 ＋ 既有 S3／S4、T、D、H）
+    │   ├── 對話式建立 …… /projects（N0，F01）
+    │   ├── 反問補齊 …… /kickoff/clarify（N1，F02）
+    │   ├── 痛點分群 …… /pains（N2，F03）
+    │   ├── 辯論報告 …… /debate（N3，F04；第二層 ?report=1）
+    │   ├── 缺口與問卷 …… /gaps（N4，F05；外部填答 /s/:token）
+    │   ├── 問卷統計與證言 …… /research（N5，F06；第二層 ?report=1）
+    │   ├── 概念書 …… /concept（N6，F07；第二層 ?book=1）
+    │   ├── 視覺提案 …… /prototype/proposals（N7，F08）
+    │   ├── HTML 原型 …… /prototype/:versionId（N8，F08）
     │   ├── 研究設定 ……… /kickoff（S3）→ /kickoff/summary（S4）
     │   ├── 證據判定 ……… /evidence（T1）→ /evidence/issues/:issueId（T3）
     │   ├── 方向決策 ……… /direction（D1）→ /direction/decisions（D2）
     │   └── 交接 ………… /handoff（H1）→ /projects/:newPid/rounds/:roundId（H2）
-    ├── 1→100 路徑
+    ├── 1→100 路徑（D-005 擴充：測試四步 A1／A2、I1、M1、Q1；迭代四步 R、C1＋、L1、X4）
+    │   ├── AI 受測人設 …… /precheck/personas（A1，F09）
+    │   ├── AI 內測結果 …… /precheck/runs/:runId（A2，F10；擴充 P2／P3）
+    │   ├── 主訪副手 …… /sessions/:sessionId/live（I1，F11）
+    │   ├── 轉錄遮蔽 …… /sessions/:sessionId/redaction（M1，F12）
+    │   ├── 初測報告 …… /rounds/:roundId/report（Q1，F13）
+    │   ├── 分享連結與上線成效 …… /delivery/share、/delivery/outcomes（X4，F16；外部 /share/:token）
     │   ├── 測試計畫 ……… /plan（S5）、/plan/view（S6）
     │   ├── AI 預檢 ……… /precheck（P1）→ /precheck/runs/:runId（P2＋P3）
     │   ├── 證據判定 ……… /evidence（T1）→ /evidence/issues/:issueId（T3）
@@ -53,7 +70,9 @@ InsightDock
     └── 共用（兩條路徑都有入口）
         ├── 證據判定（同上）
         ├── 地端機敏分析 ……… /onprem（O1）→ /onprem/runs/:runId（O2）
-        └── 審核佇列 ……… /review-queue（O3）
+        ├── 審核佇列 ……… /review-queue（O3）
+        ├── 決策紀錄 ……… /decisions（L1，F15）
+        └── 版本紀錄 ……… 任一草稿頁 ?versions=1（V1，F17）
 ```
 
 ### 3.2 頁面總覽
@@ -72,6 +91,35 @@ InsightDock
 | X1～X3 | 產生交付物、草稿、匯出 | 1→100 | 規格 | cmpr-dlvr §5；§9 |
 | O1～O3 | 地端機敏分析、進度與結果、審核佇列 | 共用 | 規格 | onpr-hndf §5；§10 |
 | H1／H2 | 已核可方向、新輪次 | 0→1 → 1→100 | 規格 | onpr-hndf §6；§10 |
+| N0～N8 | 對話式建立、反問補齊、痛點分群、辯論報告、缺口與問卷、問卷統計與證言、概念書、視覺提案、HTML 原型 | 0→1（N0 共用） | 規格（D-005） | [zero-to-one-expansion](./design/zero-to-one-expansion-screens-spec.md) |
+| A1／A2 | AI 受測人設、AI 內測結果（熱點圖、點擊圖、路徑重播） | 1→100 | 規格（D-005） | [one-to-hundred-expansion](./design/one-to-hundred-expansion-screens-spec.md) |
+| I1／M1／Q1 | 主訪副手、轉錄遮蔽、初測報告 | 1→100 | 規格（D-005） | 同上 |
+| C1＋／L1／X4 | 複測擴充、決策紀錄凍結卡、分享連結與上線成效 | 1→100（L1 共用） | 規格（D-005） | 同上 |
+| V1 | 已儲存與版本紀錄（外框） | 共用 | 規格（D-005） | [shell-expansion](./design/shell-expansion-spec.md) |
+
+### 3.3 畫面 → F 對照（D-005）
+
+F 編號來自範圍擴大簡報（暫用，T93 會在 PRD 對應成 US）。每個 F 至少對到一個畫面規格。
+
+| F | 功能 | 畫面 | 規格 |
+| --- | --- | --- | --- |
+| F01 | 對話式建立專案 | N0（S2 表單保留為替代） | zero-to-one-expansion N0 |
+| F02 | 一次一題反問補齊 | N1（接 S3／S4 判定條件確認） | zero-to-one-expansion N1 |
+| F03 | 社群痛點收集與分群 | N2 | zero-to-one-expansion N2 |
+| F04 | Persona 辯論（兩層） | N3 | zero-to-one-expansion N3 |
+| F05 | 競品缺口與專家問卷（含手機預覽） | N4、外部填答頁 | zero-to-one-expansion N4 |
+| F06 | 問卷統計與證言回查（兩層） | N5 | zero-to-one-expansion N5 |
+| F07 | 概念書（兩層）＋相似度報告 | N6（方向決策仍在 D1） | zero-to-one-expansion N6 |
+| F08 | 自動產原型 | N7 視覺提案、N8 HTML 原型 | zero-to-one-expansion N7、N8 |
+| F09 | AI 受測人設 | A1 | one-to-hundred-expansion A1 |
+| F10 | AI 內測視覺化（熱點圖、點擊圖、路徑重播） | A2 | one-to-hundred-expansion A2 |
+| F11 | 真人主訪 AI 副手 | I1 | one-to-hundred-expansion I1 |
+| F12 | 轉錄與去識別化（含影片） | M1 | one-to-hundred-expansion M1 |
+| F13 | 初測報告 | Q1 | one-to-hundred-expansion Q1 |
+| F14 | 複測對照擴充 | C1＋（C1 v2 增量） | one-to-hundred-expansion C1 |
+| F15 | 決策紀錄凍結卡 | L1 | one-to-hundred-expansion L1 |
+| F16 | 唯讀分享連結、上線成效 | X4 | one-to-hundred-expansion X4 |
+| F17 | 外框：已儲存、版本紀錄、AI 面板角色 | V1、頂列狀態 | [shell-expansion](./design/shell-expansion-spec.md) |
 
 ---
 
@@ -117,12 +165,35 @@ InsightDock
 
 其他頁面詞：`adoption` → `/compare#decide-area`（C1 決策區）；O1～O3 不在階段軌上（共用功能，從左側導覽進入）。
 
+#### 5.2.1 D-005 擴充後的階段軌（提議，待 T93 對齊 PRD US-012、架構師對齊 ADR-010 §2.4）
+
+設計稿是「0→1 找方向 9 步、1→100 做測試 4 步、做迭代 4 步」。階段軌一段可以包含多個畫面，避免軌太長（每段 1 個詞）。
+
+| 路徑 | 段 | 包含的畫面 | 預設前往 |
+| --- | --- | --- | --- |
+| 0→1 | 說出想法 | N0、N1、S3／S4 | `/kickoff/clarify` |
+| 0→1 | 痛點與辯論 | N2、N3 | `/pains` |
+| 0→1 | 缺口與問卷 | N4、N5、T1～T3 | `/gaps`（回收後 `/research`） |
+| 0→1 | 概念與方向 | N6、D1／D2 | `/concept` |
+| 0→1 | 產出原型 | N7、N8、H1 | `/prototype/proposals` |
+| 1→100 | 測試計畫 | S5／S6 | `/plan/view` |
+| 1→100 | AI 內測 | A1、A2（原 P1～P3） | `/precheck/personas` |
+| 1→100 | 真人測試 | I1、M1、T1～T3 | `/sessions` 最新一場 |
+| 1→100 | 初測報告 | Q1 | `/rounds/:roundId/report` |
+| 1→100 | 改版方案 | R1～R3 | `/redesign` |
+| 1→100 | 複測對照 | C1＋、C2 | `/compare` |
+| 1→100 | 交付 | X1～X4 | `/delivery/drafts` |
+
+決策紀錄 L1、地端分析 O1～O3、版本紀錄 V1 不在階段軌上。
+
 ### 5.3 左側專案導覽
 
 | 路徑 | 項目（依序） |
 | --- | --- |
-| 0→1 | 研究設定、證據判定、方向決策、交接、地端機敏分析 |
-| 1→100 | 測試計畫、AI 預檢、證據判定、改版方案、複測對照、交付、地端機敏分析 |
+| 0→1 | 研究設定、痛點、辯論、缺口與問卷、研究報告、概念書、方向決策、原型、交接、決策紀錄、地端機敏分析 |
+| 1→100 | 測試計畫、AI 內測、真人測試、證據判定、初測報告、改版方案、複測對照、交付、決策紀錄、地端機敏分析 |
+
+> D-005 後項目變多：導覽依階段分組（組名＝§5.2.1 的段名），組內列畫面；目前組預設展開，其他組收合（`<details>`／按鈕＋`aria-expanded`）。
 
 - 目前項目：`aria-current="page"`＋粗體＋色條（不只靠顏色）；子頁（例如 `/evidence/issues/:id`）也算在所屬項目。
 - 尚未實作的頁面：本輪只列出已實作者；新頁上線時補入。階段軌則一律列全段，未開放者標示。
@@ -158,6 +229,18 @@ InsightDock
 | X2 交付草稿 | 等 PM：審閱草稿並匯出 | `/delivery/drafts#export-area` | ✅ 未審核的 Deliverable（DLVR-1 完成後接，GUIDE 草案 G7） |
 | O1～O3 地端分析 | 等成員：指定走地端／人工研判 | `/onprem#route-settings`、`/onprem/runs/:runId#manual` | — |
 | H1／H2 交接 | 等 PM：開啟 1→100 新輪次 | `/handoff#open-round` | — |
+| N1 反問補齊 | 等 研究員：回答第 n 題 | `/kickoff/clarify#question` | ✅ 需求草稿（同 KickoffSetup） |
+| N2 痛點分群 | 等 PM：選要往下做的痛點 | `/pains#pick-pains` | — |
+| N3 辯論報告 | 等 PM：回答報告裡 n 題 | `/debate?report=1#debate-questions` | — |
+| N4 缺口與問卷 | 等 研究員：確認題目並寄出問卷 | `/gaps#send-survey` | ✅ 問卷題目草稿（待 ADR-010 U2 擴充，T94） |
+| N5 問卷統計 | 等 研究員：複核證言／採納結論 | `/research?report=1#adopt-research` | — |
+| N6 概念書 | 等 PM：到方向決策頁決定 | `/direction#decide-area` | ✅ 概念書草稿（待 ADR-010 U2 擴充，T94） |
+| N7／N8 原型 | 等 設計者：選視覺提案／確認原型 | `/prototype/proposals#pick-proposal` | — |
+| A1／A2 AI 內測 | 等 研究員：確認受測人設／把問題轉觀察表 | `/precheck/personas#start-run`、`/precheck/runs/:runId#issues` | — |
+| I1 主訪 | 等 主訪者：進行第 n 場 | `/sessions/:sessionId/live` | — |
+| M1 轉錄遮蔽 | 等 研究員：確認 n 處遮蔽 | `/sessions/:sessionId/redaction#redaction-list` | — |
+| Q1 初測報告 | 等 設計師：依報告提改版方案 | `/redesign` | — |
+| X4 分享與成效 | 等 PM：錄入上線數值 | `/delivery/outcomes#outcome-form` | — |
 
 **共通**：判定、核可、決策、匯出、開新輪次都**只有「前往」**；請 AI 代做時回拒絕卡（ai-guide-spec §3.5）。
 
@@ -200,6 +283,25 @@ InsightDock
 | `/projects/:pid/review-queue` | O3 | 共用 | 規格 |
 | `/projects/:pid/handoff` | H1 | 0→1 | 規格 |
 | `/projects/:newPid/rounds/:roundId` | H2 | 新的 1→100 專案 | 規格 |
+| `/projects`（上半部對話入口） | N0 | 共用 | 規格（D-005） |
+| `/projects/:pid/kickoff/clarify` | N1 | 0→1 | 規格（D-005） |
+| `/projects/:pid/pains` | N2 | 0→1 | 規格（D-005） |
+| `/projects/:pid/debate`（`?report=1` 第二層） | N3 | 0→1 | 規格（D-005） |
+| `/projects/:pid/gaps` | N4 | 0→1 | 規格（D-005） |
+| `/s/:token` | 專家問卷填答（系統外的人；無外框、無 AI 面板） | — | 規格（D-005） |
+| `/projects/:pid/research`（`?report=1` 第二層） | N5 | 0→1 | 規格（D-005） |
+| `/projects/:pid/concept`（`?book=1` 第二層） | N6 | 0→1 | 規格（D-005） |
+| `/projects/:pid/prototype/proposals` | N7 | 0→1 | 規格（D-005） |
+| `/projects/:pid/prototype/:versionId` | N8 | 0→1（1→100 也可檢視） | 規格（D-005） |
+| `/projects/:pid/precheck/personas` | A1 | 1→100 | 規格（D-005） |
+| `/projects/:pid/precheck/runs/:runId`（分頁參數 `?tab=`） | A2（擴充 P2／P3） | 1→100 | 規格（D-005） |
+| `/projects/:pid/sessions/:sessionId/live`（`?view=observer` 旁聽） | I1 | 1→100 | 規格（D-005） |
+| `/projects/:pid/sessions/:sessionId/redaction` | M1 | 1→100 | 規格（D-005） |
+| `/projects/:pid/rounds/:roundId/report` | Q1 | 1→100 | 規格（D-005） |
+| `/projects/:pid/decisions`（`?id=` 展開凍結卡） | L1 | 共用 | 規格（D-005） |
+| `/projects/:pid/delivery/share`、`/projects/:pid/delivery/outcomes` | X4 | 1→100 | 規格（D-005） |
+| `/share/:token` | 唯讀分享頁（無外框、無 AI 面板） | — | 規格（D-005） |
+| 任一草稿頁 `?versions=1` | V1 版本紀錄抽屜 | 共用 | 規格（D-005） |
 | `*` | 找不到頁面 | — | ✅ |
 
 ### 7.3 錨點（hash）
@@ -220,6 +322,16 @@ InsightDock
 | `#export-area` | X2 | 匯出區 |
 | `#route-settings`、`#manual` | O1、O2 | 地端指定、人工研判 |
 | `#open-round` | H1 | 開啟新輪次 |
+| `#question` | N1 | 目前這一題 |
+| `#pick-pains` | N2 | 選痛點與「採納」 |
+| `#debate-questions` | N3 第二層 | 報告裡要人回答的題目 |
+| `#send-survey` | N4 | 寄出問卷 |
+| `#adopt-research` | N5 第二層 | 採納研究結論 |
+| `#pick-proposal` | N7 | 選視覺提案 |
+| `#start-run`、`#issues` | A1、A2 | 開始內測、問題清單 |
+| `#redaction-list` | M1 | 遮蔽建議清單 |
+| `#outcome-form` | X4 | 上線成效錄入 |
+| `#decision-{id}` | L1 | 單筆決策的凍結卡 |
 
 ---
 
@@ -260,3 +372,8 @@ InsightDock
 | 3 | 對話串可見範圍 | **已決（使用者 2026-12-21）**：只有自己看得到，每人一串；切換帳號時換串（ai-guide-spec §3.8） | — |
 | 4 | 階段軌名稱（1→100 第 4、5 段） | 依 PRD US-012：「改版方案」「複測對照」；ADR-010 §2.4 舊稱「改版核可」「比較與決策」 | 架構師 T67 |
 | 5 | 地端分析（O1～O3）放在哪一段 | 不放階段軌，從左側導覽進入；若要放，需新增階段 | PM |
+| 6 | AI 面板內放「採納／寄出問卷／確認並送出」等按鈕（人按、記錄者是人） | 確認前照原則：面板只導向，記錄按鈕在主內容（簡報待決 #1） | 使用者 |
+| 7 | AI 角色名（研究／設計／開發） | 確認前統一「AI」；選項見 shell-expansion §3.3（簡報待決 #2） | 使用者 |
+| 8 | 擴充後的階段軌（§5.2.1）與 PRD US-012 的階段清單 | 提議；名稱與分段待 T93、ADR-010 §2.4 對齊 | T93、架構師 |
+| 9 | 外部頁 `/s/:token`、`/share/:token` 的身分、保存與撤銷（簡報待決 #4、#5） | 畫面先做無外框、唯讀、可撤銷；規則待定 | 使用者、架構師 |
+| 10 | AI 可修改對象是否擴到問卷題目、概念書（ADR-010 U2 目前只有三種） | §6 標「待 ADR-010 擴充」；確認前不出現「請 AI 修改」 | T94、使用者 |
