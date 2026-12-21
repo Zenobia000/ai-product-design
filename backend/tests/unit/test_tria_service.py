@@ -34,4 +34,4 @@ def test_seed_loader_is_idempotent_and_matches_bdd_examples(env, two_projects):
     second = seed_candidate_issues(env.core.objects, pid, pv.ref)
     assert [i.title for i in first] == ["找不到入口", "文案誤解", "流程過長"]
     assert [i.id for i in first] == [i.id for i in second]
-    assert all(i.origin.value == "ai_observation" and i.created_by == "module:prec" for i in first)
+    assert all(i.origin.value == "ai_observation" and i.created_by == "module:seed" for i in first)

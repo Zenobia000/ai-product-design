@@ -1,6 +1,6 @@
 # 專案結構指南 - InsightDock
 
-> **版本:** v0.3 | **更新:** 2026-12-21 | **狀態:** demo 結構定案草稿；骨架與 CORE-1 已落地（T23），其餘模組仍為空殼
+> **版本:** v0.3 | **更新:** 2026-12-21 | **狀態:** demo 結構定案草稿；骨架、CORE-1~2、PostgreSQL 版持久層與種子載入已落地（T23、T29、T39），其餘模組見各自切片
 >
 > 依據：[ADR-009 demo 技術棧](./04_adr/ADR-009-demo-tech-stack.md)（使用者 2026-12-21 核准）、[ADR-004 附錄 A 欄位清單](./04_adr/ADR-004-data-contract-and-evidence-lineage.md)、[SRS 索引](./18_srs/README.md)（模組代號與上下游）、[05 架構](./05_architecture_and_design_document.md)。
 > 語域：L3 工程語言。
@@ -34,7 +34,7 @@ ai-product-design/
 ├── frontend/ ◆                      # React + TypeScript（Vite）；目前只有設定檔
 ├── evals/ ◆                         # AI 評估素材與檢查器（搬遷已完成，見下）
 ├── configs/ ◆                       # 模型路由、沙箱白名單、demo 帳號（不放秘密）
-├── docker-compose.yml ◆             # db、api、worker、web（Docker 未安裝，尚未實跑）
+├── docker-compose.yml ◆             # db、migrate、api、worker 已實跑（T39）；web 待前端（T41）
 ├── .env.example ◆                   # 環境變數範本（無真值）
 ├── .gitignore ◆
 ├── CLAUDE.md ◆
@@ -60,18 +60,19 @@ ai-product-design/
 ```plaintext
 backend/
 ├── pyproject.toml ◆                 # 依賴、pytest、ruff、import-linter 設定（uv 管理，PM 2026-12-21 核准）
-├── README.md ◆                      # 本機無 Docker 的安裝、測試、啟動指令
-├── Dockerfile ◆                     # api 與 worker 共用映像（Docker 未安裝，尚未實跑）
-├── alembic.ini ○
-├── migrations/ ◆（空）               # Alembic 遷移；(id, version) 唯一約束、冪等鍵唯一約束在此落地
-├── seed/ ◆                          # demo 種子資料（去識別化）；目前只有 one_to_hundred/tria-candidate-issues.json（由 tria 自行載入），統一載入（scripts/load_seed.py）為**規劃中**（T39）
+├── README.md ◆                      # 本機安裝、測試、PostgreSQL（compose）指令
+├── Dockerfile ◆                     # migrate、api、worker 共用映像（build context 是 repo 根目錄，T39 已實跑）
+├── alembic.ini ◆                    # 連線字串走環境變數 DATABASE_URL，不放帳密
+├── migrations/ ◆                    # Alembic（純 SQL）：0001 建表與四條唯一約束（objects (id,version)、creations scope＋hash、uq_round_no、uq_runs_task_key）＋exports scope
+├── seed/ ◆                          # demo 種子資料（虛構、去識別化）；由 insightdock/seed_loader.py 載入，冪等
 │   ├── zero_to_one/                 # 0→1 路徑一組完整資料
 │   └── one_to_hundred/              # 1→100 路徑一組完整資料
 ├── scripts/ ◆（空）
-│   └── load_seed.py ○
+│   └── load_seed.py ◆               # 手動重載種子並印出各帳號的專案 id（api 啟動時本來就會載一次）
 ├── src/insightdock/
-│   ├── main.py ◆                    # API 進入點：掛 router、組裝依賴。**目前 demo 帳號與兩個專案的種子寫死在這裡（main.py:43-58）**，seed/ 建好後搬出
-│   ├── worker.py ◆                  # Worker 進入點
+│   ├── main.py ◆                    # API 進入點：掛 router、組裝依賴。有 `DATABASE_URL` 用 PostgreSQL、否則記憶體；種子由 `seed_loader.py` 載入（帳號與專案定義在 configs/demo-accounts.yaml）
+│   ├── seed_loader.py ◆             # 種子載入：專案、成員、種子內容，全經 core service；AI 產出以 module:seed 寫入
+│   ├── worker.py ◆                  # Worker 進入點：輪詢任務表；尚無任務處理器，取到的 run 標 ERROR「沒有處理器」
 │   ├── settings.py ◆                # 讀環境變數與 configs/
 │   │
 │   ├── core/                        # CORE：共用能力（SRS 00-CORE）
@@ -117,9 +118,9 @@ backend/
 │   │       #   prompts/     提示詞模板（有 AI 任務的模組）
 │   │
 │   └── platform/                    # 外部實作（ports 的具體類別）
-│       ├── db/ ◆（空殼）             # SQLAlchemy 模型、Repository 實作（PostgreSQL）
-│       ├── memory/ ◆                # 記憶體版 Repository／JobQueue／模型替身；目前 main.py 組裝的就是這一組
-│       ├── jobs/ ◆（空殼）           # 資料庫任務表的派送與輪詢
+│       ├── db/ ◆                    # PostgreSQL 版 Repository（psycopg 3＋連線池，介面與 memory 相同；唯一性由資料庫約束保證）。不用 SQLAlchemy 模型：Repository 介面很薄，物件以 jsonb 存契約
+│       ├── memory/ ◆                # 記憶體版 Repository／JobQueue／模型替身；沒有 DATABASE_URL 時（單元測試、無 Docker 的本機）main.py 組裝的就是這一組
+│       ├── jobs/ ◆（空殼）           # 預留給 Celery 之類的替換；demo 的任務表佇列在 db/jobs.py
 │       ├── llm/ ◆（空殼）            # LiteLLM SDK 客戶端（只由進入點組裝）
 │       └── browser/ ◆（空殼）        # Playwright 驅動＋網域白名單檢查（ADR-007 白名單照做）
 │

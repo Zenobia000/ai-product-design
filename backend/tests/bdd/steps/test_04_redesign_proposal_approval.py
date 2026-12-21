@@ -1,4 +1,6 @@
-"""04-redesign-proposal-approval.feature：CORE-2 綁定核可相關兩則 Scenario。
+"""04-redesign-proposal-approval.feature：CORE-2 只綁「修改已核可版本須重審」（核可與舊版核可不適用新版是 core 的契約）。
+
+「PM 核可複測版本」由 REDS-1 用真正的 RedesignProposal 綁定（feat/reds-1），這裡不重複綁。
 
 RedesignProposal 契約與提交流程屬 REDS，CORE-2 尚未建；這裡以 PrototypeVersion（新版原型）
 代替「待核可的方案」，驗 CORE 的決策紀錄與舊版核可阻擋（FR-CORE-06、07）。
@@ -14,11 +16,6 @@ from insightdock.core.errors import StaleVersion
 from ...support import make_prototype, make_supported_issue
 
 FEATURE = "04-redesign-proposal-approval.feature"
-
-
-@scenario(FEATURE, "PM 核可複測版本")
-def test_pm_approves_the_retest_version():
-    pass
 
 
 @scenario(FEATURE, "修改已核可版本須重審")
@@ -46,29 +43,6 @@ def _pm_approves(env, ctx):
         "bob", ctx["pid"], DecisionType.approval, ctx["proposal"].ref, "approved",
         idempotency_key="pm-approval",
     )
-
-
-@given("改版方案待核可")
-def _proposal_pending(env, ctx):
-    _pending_proposal(env, ctx)
-
-
-@when("PM 核可該方案")
-def _approve(env, ctx):
-    _pm_approves(env, ctx)
-
-
-@then("該版本成為可進入複測的版本")
-def _retest_ready(env, ctx):
-    state = env.core.decisions.approval_state("alice", ctx["pid"], ctx["proposal"].ref)
-    assert state.approved and state.decision_ref == ctx["decision"].ref
-
-
-@then("核可者與時間被記錄")
-def _who_and_when(env, ctx):
-    d = env.core.objects.get("alice", ctx["pid"], ctx["decision"].id)
-    assert d.decided_by == "bob" and d.decided_at is not None
-    assert d.target_ref == ctx["proposal"].ref and d.outcome == "approved"
 
 
 @given("方案已被核可")

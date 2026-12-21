@@ -35,10 +35,8 @@ class RoundService:
             raise NotFound("找不到專案")
         if project.path == ProjectPath.one_to_hundred and test_plan_ref is None:
             raise ValidationFailed("1→100 的輪次必須指定測試計畫版本", param=["test_plan_ref"])
-        if test_plan_ref is not None:
-            plan = self._repo.get(project_id, test_plan_ref.id, test_plan_ref.version)
-            if not isinstance(plan, TestPlan):
-                raise ValidationFailed("test_plan_ref 必須指向測試計畫版本", param=["test_plan_ref"])
+        if test_plan_ref is not None:  # 不存在或型別不符一律 reference_not_found
+            self._objects.resolve_as(user_id, project_id, test_plan_ref, TestPlan)
         # 順序：先查冪等（同鍵重送回傳既有輪次），再查重號（不同鍵撞到既有 round_no 一律拒絕）
         if idempotency_key and self._objects.existing_by_key(
             user_id, Round, project_id, idempotency_key

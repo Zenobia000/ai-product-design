@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from .access import AccessService
 from .contracts import Decision, Ref, Run, RunStatus, Sensitivity, TaskType
@@ -156,6 +156,23 @@ class RunService:
         self._queue.enqueue(run_id)
         return resumed
 
+    def recover_stalled(self, stale_after: timedelta) -> list[str]:
+        """把卡住的 RUNNING run 重新排入佇列，回傳被重排的 run_id（NFR-02：重啟後不留殭屍 run）。
+
+        條件：狀態是 RUNNING、`updated_at` 早於 now - stale_after、而且佇列裡沒有對應的 job。
+        兩種成因都涵蓋：Worker 取走 job 後當機；API 寫了 run 卻在排入 job 之前當機。
+        重投是安全的：execute_next 只處理 RUNNING 的 run，處理器靠節點層鍵不重複產生結果。
+        門檻 5 分鐘是暫定（待確認，ADR-006 demo 註記），由設定提供。
+        """
+        cutoff = self._clock() - stale_after
+        pending = self._queue.pending_run_ids()
+        requeued = []
+        for run in self._repo.list_running_runs():
+            if run.updated_at < cutoff and run.run_id not in pending:
+                self._queue.enqueue(run.run_id)
+                requeued.append(run.run_id)
+        return requeued
+
     # ---- Worker 端 ----
     def execute_next(self, handlers: dict[TaskType, Handler]) -> Run | None:
         """取一個 run 執行（單一 Worker 輪詢的一步）。無工作回傳 None。"""
@@ -167,8 +184,16 @@ class RunService:
             return run  # 重投：已處理過的 run 不重做（節點層冪等）
         run = run.model_copy(update={"progress": "執行中", "updated_at": self._clock()})
         self._repo.save_run(run)
+        handler = handlers.get(run.task_type)
+        if handler is None:  # 還沒有這種任務的處理器（例如 PREC／ONPR 尚未實作）：明確失敗，不假裝成功
+            run = transition(
+                run, RunStatus.ERROR, error_reason=f"目前沒有「{run.task_type}」的處理器",
+                progress="失敗", updated_at=self._clock(),
+            )
+            self._repo.save_run(run)
+            return run
         try:
-            result_refs = list(handlers[run.task_type](RunContext(run)))
+            result_refs = list(handler(RunContext(run)))
         except AwaitHuman as gate:
             run = transition(
                 run, RunStatus.AWAITING_HUMAN, awaiting_target_ref=gate.target_ref,
