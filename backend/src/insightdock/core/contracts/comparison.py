@@ -1,6 +1,6 @@
 """v1／v2 比較（ADR-004 附錄 A.5 Comparison，CMPR-1）。
 
-`result`、`delta` 是系統依事前標準與兩輪結果算出來的，使用者不能填；每次重新判定（補測）是新版本。
+`result`、`delta`、`retest_rate` 是系統依事前標準與兩輪結果算出來的，使用者不能填；每次重新判定（補測）是新版本。
 採用決策是獨立的 Decision（decision_type=adoption，target_ref 指向這個版本），不存回這裡：
 讀取時取該版本最新一筆採用決策推算（與 RedesignProposal 的核可狀態同一個原則）。
 """
@@ -40,12 +40,16 @@ class RoundResult(BaseModel):
 
 class Comparison(Envelope):
     object_kind: ClassVar[str] = "comparison"
-    system_fields: ClassVar[frozenset[str]] = frozenset({"delta", "result", "result_reasons"})
+    system_fields: ClassVar[frozenset[str]] = frozenset(
+        {"delta", "retest_rate", "result", "result_reasons"}
+    )
 
     baseline_round_ref: Ref  # 初測輪（v1）
     retest_round_ref: Ref  # 複測輪（v2）
     rounds: list[RoundResult] = Field(min_length=2)
-    delta: int  # 差值；計算式待確認（Q-002），demo＝複測完成數 − 初測完成數
+    delta: int  # 差值＝複測完成數 − 初測完成數；參考資訊，不參與判定（使用者 2026-12-21）
+    # 複測完成比例＝複測輪完成數 ÷ 有效嘗試數（0～1），只供顯示與紀錄；有效嘗試數為 0 時為 None
+    retest_rate: float | None = Field(default=None, ge=0, le=1)
     observation: str | None = None
     threshold_ref: Ref | None = None  # 判定所用的事前標準（初測輪開測時固定的計畫版本）
     result: ComparisonResult

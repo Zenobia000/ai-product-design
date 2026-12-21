@@ -30,7 +30,7 @@ def test_registered_and_decision_is_not_stored_on_the_comparison():
 
 
 def test_system_computed_fields_are_marked():
-    assert {"delta", "result", "result_reasons"} <= Comparison.system_fields
+    assert {"delta", "retest_rate", "result", "result_reasons"} <= Comparison.system_fields
 
 
 def test_completed_cannot_exceed_valid_attempts():
@@ -63,3 +63,11 @@ def test_a_determined_result_must_point_to_its_standard():
         threshold_ref=None, result=ComparisonResult.undeterminable, result_reasons=["事前標準缺漏"]
     )
     assert ok.threshold_ref is None  # 標準缺漏時沒有可指向的計畫版本
+
+
+def test_retest_rate_is_between_zero_and_one_or_none():
+    assert comparison(retest_rate=0.8).retest_rate == 0.8
+    assert comparison(retest_rate=None).retest_rate is None
+    for bad in (-0.1, 1.1):
+        with pytest.raises(ValidationError):
+            comparison(retest_rate=bad)

@@ -27,7 +27,7 @@
 | A8 | 達標不等於採用：判定後、決策前狀態是「判定完成，決策未記錄」（`decision_status=pending`），採用一定由人記錄 | 已決（FR-CMPR-11） |
 | A9 | 哪個判定結果可記錄哪些決策：無法判定→全部擋下；未達標→不能採用，可調整、暫緩、結束；達標→四種都可以 | 暫定，見 D4 |
 | A10 | 建立 v1（對照）與決策一律必須帶 `Idempotency-Key`，沒帶回 422（core 統一檢查） | 已決（PM） |
-| A11 | 差值與門檻的算法**待確認（Q-002）**。demo 照 UIUX 種子：差值＝複測完成數 − 初測完成數、達標＝差值 ≥ 2、有效樣本最少 5。全部集中在 `modules/cmpr/rules.py` 的常數與單一函式 `compute_delta`，之後換算法只改那裡 | 待確認（Q-002） |
+| A11 | **達標門檻（使用者 2026-12-21 決定，Q-002）**：複測輪的任務完成比例（完成數 ÷ 有效嘗試數）**嚴格大於 70%** 才算達標，剛好 70% 不算。差值（複測完成數 − 初測完成數）照算、照顯示，當**參考資訊**，不參與判定。用分數比較，不用浮點數。每輪最少 5 位有效樣本是 PM 假設，標「待確認」。全部集中在 `modules/cmpr/rules.py`（`REQUIRED_RATE`、`MIN_VALID_SAMPLES`、`COMPARABLE_FIELDS`），之後換只改那裡 | 達標門檻已決；最小樣本數與可比欄位待確認 |
 
 路徑前綴：`/api/v1/projects/{project_id}/comparisons`。CMPR 端點在架構 §4.4 目前不存在，屬缺口。
 
@@ -46,7 +46,8 @@
 | `baseline_round_ref`、`retest_round_ref` | 初測輪（v1）、複測輪（v2） | ref&lt;Round&gt; | 使用者填 | FR-CMPR-01 |
 | `rounds[]` | 每輪結果：`round_ref`、`valid_samples`、`completed`、`valid_attempts`；完成數不得大於有效嘗試數；剛好兩筆（初測、複測各一） | list&lt;RoundResult&gt; | 使用者填 | FR-CMPR-01、02 |
 | `observation` | 觀察 | text，可空 | 使用者填 | FR-CMPR-03 |
-| `delta` | 差值 | int（Q-002 待確認；ADR 寫 number） | **系統算** | FR-CMPR-03 |
+| `delta` | 差值＝複測完成數 − 初測完成數；**參考值**，不參與判定 | int | **系統算** | FR-CMPR-03 |
+| `retest_rate` | 複測完成比例＝複測輪完成數 ÷ 有效嘗試數（0～1）；只供顯示與紀錄，判定不比這個浮點數；有效嘗試數為 0 時為 `null` | number \| null | **系統算** | FR-CMPR-03、04 |
 | `threshold_ref` | 判定用的事前標準：初測輪開測時固定的計畫版本 | ref&lt;TestPlan&gt;；事前標準缺漏時為空 | **系統帶入** | FR-CMPR-04 |
 | `result` | 達標／未達標／無法判定 | enum{`met`, `not_met`, `undeterminable`} | **系統算** | FR-CMPR-04 |
 | `result_reasons` | 未達標或無法判定的原因（人讀的中文，含數字） | list&lt;text&gt;；`result≠met` 時至少一項 | **系統算** | FR-CORE-16 |
@@ -91,16 +92,17 @@
 }
 ```
 
-`delta`、`result`、`result_reasons`、`threshold_ref` 不接受輸入（多給回 422）。
+`delta`、`retest_rate`、`result`、`result_reasons`、`threshold_ref` 不接受輸入（多給回 422）。
 
 * **檢查順序**：成員且是人 → 兩輪都是本專案的 `Round` → 兩輪不同且複測輪晚於初測輪 → `rounds` 剛好是這兩輪各一筆 → 複測輪的原型版本已核可（A4）→ 讀取兩輪固定的計畫版本 → 判定 → 寫入。
 * **判定**（`rules.judge`，A11）：
   1. 任一輪沒有固定的計畫版本，或版本不完整 → 原因「事前標準缺漏」。
   2. 任一輪有效樣本 &lt; 5 → 原因「樣本不足：v1／v2 有效樣本 n／最少 5」，兩輪都不足會兩條都列。
   3. 兩份計畫版本在受測族群、核心任務、樣本條件、成功條件、複測門檻上不完全相同 → 原因「測試條件不可比：…不一致」，不一致的欄位一次列出。
-  4. 以上都沒有：差值 ≥ 2 → `met`；否則 `not_met`，原因「完成數增加 n，未達複測門檻（需增加 2）」。
-  任何一條成立就是 `undeterminable`，差值仍照算並儲存，但畫面不應顯示達標或未達標。
-* **成功回應**：`201 Created`，body 為 `ComparisonOut`。示範：兩輪皆足量且可比、差值 2 → `result=met`、`decision=null`、`decision_status=pending`。
+  4. 複測輪有效嘗試數為 0 → 原因「複測輪沒有有效嘗試」，`retest_rate` 為 `null`。
+  5. 以上都沒有：複測完成比例 &gt; 70%（以分數比較，剛好 70% 不算）→ `met`；否則 `not_met`，原因「複測完成比例 X%（完成／有效嘗試），未超過 70%」。
+  1～4 任何一條成立就是 `undeterminable`，差值與比例仍照算並儲存，但畫面不應顯示達標或未達標。**初測輪的完成數不參與判定**（只進差值）。
+* **成功回應**：`201 Created`，body 為 `ComparisonOut`。示範：兩輪皆足量且可比、複測 4／5＝80% &gt; 70%、差值 2（參考）→ `result=met`、`retest_rate=0.8`、`decision=null`、`decision_status=pending`。
 * **失敗**：
 
 | 情境 | 狀態碼（提議） | `code` | 備註 |
@@ -182,7 +184,7 @@
 | D2 | 待決 | ADR 的 `threshold_ref` 必填；事前標準缺漏時沒有計畫版本可指。改成「已判定時必填、無法判定可空」 | 架構師 |
 | D3 | 暫定 | CORE §4.2 沒有「複測版本尚未核可」的錯誤碼。目前放 `modules/cmpr/errors.py::RetestVersionNotApproved`（`retest_version_not_approved`，409） | 工程開發1 |
 | D4 | 待決 | A9 的「未達標不能採用」依 PRD §4.2「採用改版須達到預先設定的真人複測標準」推出，SRS 與 BDD 沒有明寫；若 PM 想讓未達標也能採用，改 `rules.adoption_block` 一處 | PM |
-| D5 | 待決 | Q-002：差值算法、門檻、最小有效樣本數、條件可比的欄位清單（A11）。demo 值都是假設 | UX、SA、PM |
+| D5 | 部分已決 | Q-002：達標門檻已由使用者決定（2026-12-21，複測完成比例 > 70%，A11）。仍待確認：最小有效樣本數（現為 PM 假設 5）、條件可比的欄位清單（現為受測族群、核心任務、樣本條件、成功條件、複測門檻） | PM、UX、SA |
 | D6 | 待決 | 兩輪的有效樣本、完成數、有效嘗試數由研究員填，系統目前不與 TRIA 證據交叉驗證。ADR 的 Evidence 沒有「受測者」或「任務是否完成」欄位（`source_id` 只在附錄草案），無從核對。SRS FR-CMPR-01「與各輪來源證據的有效數一致」暫時靠人工 | 架構師、SA |
 | D7 | 待決 | 條件可比的檢查只比較兩輪固定的計畫版本內容。「兩輪的受測族群、任務實際一致」沒有別的資料來源 | SA |
 | D8 | 待決 | 決策證據帶入規則：兩輪所有可用真人證據，不篩選。證據很多時是否要限定，待確認 | PM |

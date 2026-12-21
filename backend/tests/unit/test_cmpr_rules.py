@@ -1,4 +1,4 @@
-"""CMPR 判定規則（Q-002 待確認；demo：差值＝完成數相減、門檻 +2、最少 5 個有效樣本）。"""
+"""CMPR 判定規則（使用者 2026-12-21 決定：複測完成比例嚴格大於 70% 才達標；每輪至少 5 位有效樣本屬 PM 假設）。"""
 
 from datetime import UTC, datetime
 
@@ -41,20 +41,49 @@ def test_delta_is_retest_completed_minus_baseline_completed():
     assert rules.compute_delta(counts(completed=4), counts(completed=1, rid="r2")) == -3
 
 
-def test_met_when_delta_reaches_the_threshold():
-    j = judge()
-    assert (j.result, j.reasons, j.delta) == (ComparisonResult.met, [], 2)
+def test_four_of_five_is_met_and_three_of_five_is_not():
+    met = judge()
+    assert (met.result, met.reasons, met.delta) == (ComparisonResult.met, [], 2)
+    assert met.rate == 0.8
+    short = judge(retest=counts(completed=3, rid="r2"))
+    assert short.result is ComparisonResult.not_met and short.rate == 0.6
+    assert short.reasons == ["複測完成比例 60%（3／5），未超過 70%"]
 
 
-def test_not_met_just_below_the_threshold_with_a_reason():
-    j = judge(retest=counts(completed=3, rid="r2"))
-    assert j.result is ComparisonResult.not_met and j.delta == 1
-    assert "未達複測門檻" in j.reasons[0]
+def test_exactly_seventy_percent_is_not_met_but_just_above_is():
+    seven_of_ten = judge(retest=counts(samples=10, completed=7, attempts=10, rid="r2"))
+    assert seven_of_ten.result is ComparisonResult.not_met  # 剛好 70% 不算
+    assert seven_of_ten.rate == 0.7
+    above = judge(retest=counts(samples=100, completed=71, attempts=100, rid="r2"))
+    assert above.result is ComparisonResult.met  # 71% 達標
+    just_above = judge(retest=counts(samples=1000, completed=701, attempts=1000, rid="r2"))
+    assert just_above.result is ComparisonResult.met
 
 
-def test_boundary_exactly_at_threshold_is_met_and_one_below_is_not():
-    assert judge(retest=counts(completed=4, rid="r2")).result is ComparisonResult.met
-    assert judge(retest=counts(completed=3, rid="r2")).result is ComparisonResult.not_met
+@pytest.mark.parametrize(("completed", "attempts"), [(7, 10), (14, 20), (21, 30), (70, 100)])
+def test_every_exactly_seventy_percent_fraction_is_not_met(completed, attempts):
+    """用分數比較，不被浮點誤差影響（0.1+0.2 式的問題）。"""
+    j = judge(retest=counts(samples=attempts, completed=completed, attempts=attempts, rid="r2"))
+    assert j.result is ComparisonResult.not_met
+
+
+def test_baseline_completion_no_longer_decides_the_result():
+    """差值只是參考：初測完成數再高、複測 4/5 一樣達標；初測再低、複測 3/5 一樣不達標。"""
+    high_base = judge(base=counts(completed=5), retest=counts(completed=4, rid="r2"))
+    assert high_base.result is ComparisonResult.met and high_base.delta == -1
+    low_base = judge(base=counts(completed=0), retest=counts(completed=3, rid="r2"))
+    assert low_base.result is ComparisonResult.not_met and low_base.delta == 3
+
+
+def test_delta_is_still_computed_for_reference():
+    assert judge().delta == 2
+    assert judge(retest=counts(completed=3, rid="r2")).delta == 1
+
+
+def test_zero_valid_attempts_is_undeterminable_with_no_rate():
+    j = judge(retest=counts(samples=5, completed=0, attempts=0, rid="r2"))
+    assert j.result is ComparisonResult.undeterminable and j.rate is None
+    assert "複測輪沒有有效嘗試" in j.reasons
 
 
 def test_boundary_min_valid_samples():

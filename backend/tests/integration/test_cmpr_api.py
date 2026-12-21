@@ -84,6 +84,7 @@ def test_comparison_shows_samples_counts_delta_observation_and_met(client, world
     assert (base["valid_samples"], base["completed"], base["valid_attempts"]) == (5, 2, 5)
     assert (retest["valid_samples"], retest["completed"], retest["valid_attempts"]) == (5, 4, 5)
     assert c["delta"] == 2 and c["observation"] == "v2 入口更好找"
+    assert c["retest_rate"] == 0.8  # 複測 4／5＝80% > 70%，達標（使用者 2026-12-21）
     assert c["result"] == "met" and c["result_reasons"] == []
     assert c["threshold_ref"] == ref_dict(world.plan.ref)  # 判定用的事前標準，不是事後的版本
 
@@ -95,20 +96,38 @@ def test_threshold_is_the_plan_version_pinned_to_the_baseline_round(env, world, 
     assert c["threshold_ref"] == ref_dict(world.plan.ref) and c["result"] == "met"
 
 
-def test_not_met_below_the_threshold(client, world):
+def test_not_met_when_the_retest_rate_does_not_exceed_seventy_percent(client, world):
     c = compare(client, world, retest=(5, 3, 5)).json()
-    assert c["result"] == "not_met" and c["delta"] == 1
-    assert "未達複測門檻" in c["result_reasons"][0]
+    assert c["result"] == "not_met" and c["delta"] == 1 and c["retest_rate"] == 0.6
+    assert c["result_reasons"] == ["複測完成比例 60%（3／5），未超過 70%"]
     assert c["decision_status"] == "pending"
+
+
+def test_exactly_seventy_percent_is_not_met_through_the_api(client, world):
+    c = compare(client, world, baseline=(10, 2, 10), retest=(10, 7, 10)).json()
+    assert c["result"] == "not_met" and c["retest_rate"] == 0.7
+    over = compare(client, world, key="cmp-2", baseline=(100, 2, 100), retest=(100, 71, 100)).json()
+    assert over["result"] == "met"
+
+
+def test_zero_attempts_is_undeterminable_with_a_null_rate(client, world):
+    c = compare(client, world, retest=(5, 0, 0)).json()
+    assert c["result"] == "undeterminable" and c["retest_rate"] is None
+    assert "複測輪沒有有效嘗試" in c["result_reasons"]
 
 
 def test_result_and_delta_cannot_be_supplied(client, world):
     r = client.post(
         url(world), headers=h("alice", "k"),
-        json=body(world, result="met", delta=99, result_reasons=[], threshold_ref=ref_dict(world.plan.ref)),
+        json=body(
+            world, result="met", delta=99, retest_rate=1, result_reasons=[],
+            threshold_ref=ref_dict(world.plan.ref),
+        ),
     )
     assert r.status_code == 422
-    assert r.json()["error"]["param"] == ["delta", "result", "result_reasons", "threshold_ref"]
+    assert r.json()["error"]["param"] == [
+        "delta", "result", "result_reasons", "retest_rate", "threshold_ref"
+    ]
 
 
 def test_completed_above_attempts_is_rejected(client, world):

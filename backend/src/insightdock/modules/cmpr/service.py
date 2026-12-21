@@ -119,6 +119,7 @@ class ComparisonService:
             retest_round_ref=draft.retest_round_ref,
             rounds=draft.rounds,
             delta=verdict.delta,
+            retest_rate=verdict.rate,
             observation=draft.observation,
             threshold_ref=baseline.test_plan_ref if baseline_plan is not None else None,
             result=verdict.result,
