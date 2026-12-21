@@ -8,7 +8,7 @@ from enum import StrEnum
 from typing import Any
 
 from insightdock.core.contracts import EvidenceKind, Judgment, Ref, Verdict
-from insightdock.core.contracts.plan import is_blank  # 「空」的定義全專案共用一份
+from insightdock.core.contracts.text import is_blank  # 「空」的定義全專案共用一份
 
 # 使用者登錄真人證據時可輸入的欄位（ADR-004 A.4）。其餘（kind、usable、retracted…）由系統設定。
 EVIDENCE_INPUT_FIELDS: tuple[str, ...] = (

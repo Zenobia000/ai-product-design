@@ -26,11 +26,13 @@ from .evidence import (
 from .ops import CallOutcome, Fallback, ModelCallRecord, Route, Run, RunStatus, TaskType
 from .plan import ApprovalStatus, Completeness, PrototypeVersion, TestPlan
 from .project import Project, ProjectMember, ProjectPath, ProjectStatus, Round
+from .redesign import RedesignProposal
 
 OBJECT_KINDS: dict[str, type[Envelope]] = {
     cls.object_kind: cls
     for cls in (
-        Project, Round, PrototypeVersion, TestPlan, Evidence, Issue, Judgment, Decision, Deliverable
+        Project, Round, PrototypeVersion, TestPlan, Evidence, Issue, Judgment, Decision, Deliverable,
+        RedesignProposal,
     )
 }
 
@@ -67,6 +69,7 @@ __all__ = [
     "ProjectPath",
     "ProjectStatus",
     "PrototypeVersion",
+    "RedesignProposal",
     "Ref",
     "ReviewFlag",
     "Round",

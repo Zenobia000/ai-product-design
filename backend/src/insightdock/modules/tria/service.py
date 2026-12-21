@@ -14,7 +14,6 @@ from pydantic import ValidationError
 
 from insightdock.core.access import AccessService
 from insightdock.core.contracts import (
-    Envelope,
     Evidence,
     EvidenceKind,
     Issue,
@@ -23,6 +22,7 @@ from insightdock.core.contracts import (
     PrototypeVersion,
     Ref,
     Round,
+    TestPlan,
     Verdict,
 )
 from insightdock.core.errors import (
@@ -66,10 +66,11 @@ class TriaService:
         if missing:
             raise ValidationFailed("缺少必填欄位：" + "、".join(missing), param=missing)
         values = {k: v for k, v in fields.items() if v is not None}
-        # 引用種類統一用 core 的 resolve_as 檢查；question_or_task_ref 指向哪種物件待確認（D9），
-        # 暫時只要求是本專案內存在的版本化物件
+        # 引用種類統一用 core 的 resolve_as 檢查。question_or_task_ref 限定為 TestPlan（1→100，
+        # 研究問題與核心任務都在計畫裡；架構師 T43 決定 D9）。
+        # TODO(KICK)：KickoffSetup 進契約後改成 TestPlan 或 KickoffSetup（0→1）。
         for name, model in (
-            ("question_or_task_ref", Envelope),
+            ("question_or_task_ref", TestPlan),
             ("round_ref", Round),
             ("prototype_version_ref", PrototypeVersion),
         ):

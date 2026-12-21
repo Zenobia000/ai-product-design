@@ -92,7 +92,7 @@ CORE 草案只定操作，不定 HTTP。下面的路徑與動詞是 PLAN 的提�
 
 七個內容欄位皆可省略（缺漏分支屬 PLAN-2）。共同信封的 `id`、`version`、`created_by`、`created_at` 由系統產生，不接受輸入。`sensitivity` 缺省為 `unknown`（CORE §1.1）。
 
-* **請求標頭**：`Idempotency-Key`（UUID，前端每次送出表單產生一個，重複送出時重用同一個）。建立層判重：唯一性是 `project_id`＋物件種類＋該鍵（ADR-004 規則 6、CORE §3.0）。**建立 v1 一律必須帶此標頭**（PM 決定），沒帶回 422 `validation_failed`、`param=["Idempotency-Key"]`。檢查放在 core 的 `ObjectService`（工程開發1 排程中）；在那之前 PLAN-1 實作仍是「不帶就不判重」，core 補上後測試 `test_without_key_nothing_is_deduplicated` 要改成驗 422。
+* **請求標頭**：`Idempotency-Key`（UUID，前端每次送出表單產生一個，重複送出時重用同一個）。建立層判重：唯一性是 `project_id`＋物件種類＋該鍵（ADR-004 規則 6、CORE §3.0）。**建立 v1 一律必須帶此標頭**（PM 決定，已決），沒帶回 422 `validation_failed`、`param=["Idempotency-Key"]`。檢查在 core 的 `ObjectService.create_v1`，PLAN 不另寫（T40 已對齊）。
 
 * **成功回應**：`201 Created`，body 為共同信封加 §2.1 欄位，另附 `missing_fields`。PLAN-1 示範：`version=1`、`prev_version` 為空、`completeness=complete`、`missing_fields=[]`。重新讀取時七欄與輸入一致。
 * **失敗**（錯誤格式與 `code` 引用 [CORE §4](./CORE-interface-draft.md)；狀態碼為提議）：
@@ -132,7 +132,7 @@ CORE 草案只定操作，不定 HTTP。下面的路徑與動詞是 PLAN 的提�
 * **對應**：FR-PLAN-02（讓另一位成員找到計畫）。
 * **CORE 操作**：[§3.14 Repository `list_by_project`](./CORE-interface-draft.md)（`object_kind=TestPlan`）。
 * **權限**：專案成員即可（A2a）。
-* **查詢參數**：`limit`、`starting_after`（游標分頁，沿用 CORE §3.14）。
+* **查詢參數**：無。CORE §3.14 的游標分頁（`limit`／`starting_after`）**demo 不實作**，清單一次回全部（單案規模小，NFR-03 暫定 20 筆量級）。
 * **成功回應**：`200`，`{ "items": [<摘要>] }`。摘要含 `id`、`version`（最新）、`completeness`、`missing_fields`、`created_by`、`created_at`，不含七欄全文。「最新版」的取法（`list_by_project` 回所有版本還是各物件最新版）CORE §3.14 已明定：`list_by_project` 回各物件最新版，歷史版本用 `list_versions`（見 D3）。
 
 ---

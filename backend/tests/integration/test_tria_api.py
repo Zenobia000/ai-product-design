@@ -15,6 +15,7 @@ from insightdock.core.contracts import (
     Issue,
     PrototypeVersion,
     Round,
+    TestPlan,
 )
 from insightdock.modules.tria.api import build_router as build_tria_router
 from insightdock.modules.tria.seed import seed_candidate_issues
@@ -29,8 +30,11 @@ def world(env, two_projects):
         "alice", PrototypeVersion, pid, "pv", label="v3", url="https://demo.example/subscribe"
     )
     rnd, _ = env.core.objects.create_v1("alice", Round, pid, "round-1", round_no=1)
+    plan, _ = env.core.objects.create_v1(
+        "alice", TestPlan, pid, "plan-1", research_question="新手能否在 30 秒內找到入口？"
+    )
     issues = seed_candidate_issues(env.core.objects, pid, pv.ref)
-    return {"pid": pid, "prototype": pv, "round": rnd, "issues": issues}
+    return {"pid": pid, "prototype": pv, "round": rnd, "plan": plan, "issues": issues}
 
 
 @pytest.fixture
@@ -62,7 +66,7 @@ def ref(obj) -> dict:
 def evidence_body(world, **over) -> dict:
     body = {
         "content": "P1、P2 在方案頁找了 30 秒才看到年繳入口",
-        "question_or_task_ref": ref(world["issues"][0]),
+        "question_or_task_ref": ref(world["plan"]),  # 限定為 TestPlan（D9）
         "round_ref": ref(world["round"]),
         "consent_scope": "已簽署同意書",
         "reviewer_id": "reviewer_1",
@@ -113,7 +117,7 @@ def test_register_evidence_is_traceable_and_usable(client, world):
         f"{base(world['pid'])}/evidence/{ev['id']}?include_lineage=true", headers=h("bob")
     ).json()
     assert got["lineage"]["round_ref"]["id"] == world["round"].id
-    assert got["lineage"]["question_or_task_ref"]["title"] == "找不到入口"
+    assert got["lineage"]["question_or_task_ref"]["research_question"].startswith("新手能否")
     assert got["lineage"]["prototype_version_ref"]["label"] == "v3"
 
 
@@ -428,3 +432,17 @@ def test_missing_link_fields_use_the_unified_error_format(client, world):
     )
     assert r.status_code == 422
     assert r.json()["error"]["param"] == ["evidence_ref", "expected_prev_version"]
+
+
+def test_question_or_task_ref_must_be_a_test_plan(client, world):
+    """D9（架構師 T43）：demo 的研究問題或任務只能指向 TestPlan，不能是問題、證據、輪次。"""
+    for wrong in (world["issues"][0], world["round"], world["prototype"]):
+        r = client.post(
+            f"{base(world['pid'])}/evidence", headers=h("alice", f"q-{wrong.id}"),
+            json=evidence_body(world, question_or_task_ref=ref(wrong)),
+        )
+        assert r.status_code == 422 and r.json()["error"]["code"] == "reference_not_found"
+    ok = client.post(
+        f"{base(world['pid'])}/evidence", headers=h("alice", "q-ok"), json=evidence_body(world)
+    )
+    assert ok.status_code == 201
