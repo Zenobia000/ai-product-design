@@ -73,6 +73,8 @@ aside.panel{position:sticky;top:12px}
   <label>目前身分 <select id="who"><option value="PM 小林">PM 小林</option><option value="研究員 A">研究員 A</option><option value="設計師 B">設計師 B</option></select></label>
   <label><input type="checkbox" id="failCloud"> 下次雲端 AI 模擬失敗</label>
   <label>示範狀態 <select id="demoState"><option value="normal">正常</option><option value="empty">空</option><option value="loading">載入</option><option value="error">錯誤</option><option value="partial">部分</option></select></label>
+  <label>I1／M1 執行方式 <select id="runMode"><option value="live">現場跑（地端）</option><option value="backup">備援：錄製回放</option></select></label>
+  <button id="addLine" type="button">模擬：新字幕一句</button>
   <button id="resetBtn" type="button">重設假資料</button>
 </aside>
 <header><span class="brand">InsightDock・訂閱流程改版（1→100）</span><span class="muted" id="whoLabel"></span></header>
@@ -92,6 +94,8 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const who=()=>$('#who').value;
 const ds=()=>$('#demoState').value;
+const runMode=()=>$('#runMode').value;
+let capMute=false,capLines=[],capPending=0;
 function announce(t){$('#sr').textContent='';setTimeout(()=>$('#sr').textContent=t,50)}
 const AIOBS='<span class="tag">◇ AI 觀察・待真人確認</span>';
 
@@ -133,7 +137,7 @@ function go(name){screen={name};render();
 function render(){
   $('#whoLabel').textContent='目前身分：'+who();
   $('#navList').innerHTML=SCREENS.map(([k,t])=>`<li><a href="#${k}" data-nav="${k}" ${screen.name===k?'aria-current="page"':''}>${k} ${t}</a></li>`).join('');
-  $('#recBar').innerHTML=(screen.name==='I1'||screen.name==='M1')?`<div class="rec" role="note">● 錄製示範（非即時）：這段是事先錄好的回放，示範不安裝地端語音辨識與人臉偵測工具。</div>`:'';
+  $('#recBar').innerHTML=(screen.name==='I1'||screen.name==='M1')&&runMode()==='backup'?`<div class="rec" role="note">● 錄製示範（備援）：現場地端處理沒有跑起來，改用事先錄好的回放。</div>`:'';
   const v={A1,A2,Q1,C1,I1,M1,L1,X4}[screen.name];
   $('#app').innerHTML=v(); renderPanel(); bind();
 }
@@ -255,7 +259,7 @@ function C1(){
 function I1(){
   if(state.observer)return `<h1>第 2 場訪談（旁聽）</h1><div class="banner warn" role="note">你看到的是遮蔽版。</div><section aria-labelledby="tT"><h2 id="tT">逐字稿（遮蔽版）</h2>${trans()}</section><button data-act="observer">回到主訪檢視</button>`;
   return `<h1>第 2 場訪談</h1><p class="muted">受訪者 2・任務「選擇年繳方案並完成訂閱」・原型 v3</p>
-  <p><span class="tag err">● 錄影中 12:40</span> <span class="tag sec">機敏・地端</span> 已遮蔽 2 處・旁聽 1 人 <button data-act="observer">切換旁聽檢視</button></p>
+  <p>${runMode()==='live'?'<span class="tag err">● 錄影中 12:40</span> <span class="tag sec">資料路徑：地端（現場轉錄）</span>':'<span class="tag">▶ 回放中 12:40</span> <span class="tag sec">機敏・地端</span>'} 已遮蔽 2 處・旁聽 1 人 <button data-act="observer">切換旁聽檢視</button></p>
   <section aria-labelledby="gT" class="card"><h2 id="gT">訪綱</h2><p>已問 3／7 題</p><ol class="steps">
    <li>✓ 問完了：A 平常怎麼訂閱</li><li>✓ 問完了：B 月繳的經驗</li><li aria-current="step">▶ 正在問：C 找年繳切換（這題還剩 3 分鐘）</li><li>○ 還沒問：D 自動續訂的感受（她先講到了：「我怕忘記取消」・09:12）</li></ol></section>
   <section aria-labelledby="aT" class="card ai"><h2 id="aT">AI 副手</h2><p class="tag">◇ AI 建議・要不要用由你決定</p>
@@ -263,7 +267,8 @@ function I1(){
   <section aria-labelledby="tT" class="card"><h2 id="tT">逐字稿</h2>${trans()}</section>
   <button data-act="endInterview">結束訪談</button>`;
 }
-function trans(){return `<div role="log" aria-label="逐字稿" style="max-height:180px;overflow:auto" tabindex="0"><p>12:01 受訪：我叫［姓名］，平常都用手機。</p><p>12:15 你：你會去哪裡找年繳？</p><p>12:20 受訪：應該在上面搜尋吧…（停頓 5 秒）</p></div>`}
+function capCtl(){return state.observer?'':`<p><button id="capMute" aria-pressed="${capMute}">${capMute?'恢復播報新字幕':'暫停播報新字幕'}</button> <span class="muted" style="font-size:.9rem">新字幕只播報摘要（每 3 句一次），焦點不會移動</span></p>`}
+function trans(){return capCtl()+`<div role="log" id="capLog" aria-live="off" aria-label="逐字稿" style="max-height:180px;overflow:auto" tabindex="0"><p>12:01 受訪：我叫［姓名］，平常都用手機。</p><p>12:15 你：你會去哪裡找年繳？</p><p>12:20 受訪：應該在上面搜尋吧…（停頓 5 秒）</p>${capLines.map(l=>`<p>${esc(l)}</p>`).join('')}</div>`}
 
 /* ---------- M1 ---------- */
 function M1(){
@@ -271,6 +276,7 @@ function M1(){
   const r=state.redactions,c=r.filter(x=>x.done).length,left=r.length-c;
   if(state.redSent)return `<h1>轉錄與去識別化</h1><div class="banner ok" role="status">已送去分析，送出的是遮蔽後的版本。確認人：${esc(state.redSent)}・遮蔽 ${r.filter(x=>x.done==='遮蔽').length} 處</div>`;
   return `<h1>轉錄與去識別化</h1><p class="muted">第 2 場・共 ${r.length} 處建議・已確認 ${c} 處</p>
+  <p><span class="tag sec">${runMode()==='live'?'資料路徑：地端（現場轉錄與遮蔽）':'▶ 回放：預錄的轉錄與遮蔽建議'}</span></p>
   <ol><li>地端轉錄：2 場完成</li><li aria-current="step"><strong>地端遮蔽：等你確認 ${left} 處</strong></li><li>送去分析：遮蔽確認後才送</li></ol>
   <p><span class="tag sec">機敏・地端</span> 還沒外送</p>
   <figure class="card" style="margin:12px 0"><figcaption><strong>人臉模糊：示範圖</strong>（▶ 錄製示範・預先做好的圖，不是即時模糊）</figcaption>
@@ -411,6 +417,14 @@ function act(a,b){
 $('#who').onchange=render;$('#demoState').onchange=render;
 $('#resetBtn').onclick=()=>{seed();aiReply='';$('#demoState').value='normal';go('A1')};
 const h=location.hash.slice(1);go(SCREENS.some(s=>s[0]===h)?h:'A1');
+
+$('#runMode').onchange=()=>{const f=document.activeElement;render();f&&document.contains(f)&&f.focus();
+  announce(runMode()==='backup'?'已切換到備援：錄製回放。資料仍在地端，沒有外送。':'已切換回現場：地端即時處理。')};
+const LINES=['12:41 受訪：年繳的按鈕我剛剛沒看到。','12:43 你：你原本預期它在哪裡？','12:44 受訪：應該在方案比較那邊吧。','12:46 受訪：［地點］的同事也這樣說。'];let li=0;
+$('#addLine').onclick=()=>{const l=LINES[li++%LINES.length];capLines.push(l);const log=$('#capLog');
+  if(log){const p=document.createElement('p');p.textContent=l;log.appendChild(p);log.scrollTop=log.scrollHeight}
+  capPending++;if(!capMute&&capPending>=3){announce(`新增 ${capPending} 句逐字稿`);capPending=0}};
+document.addEventListener('click',e=>{if(e.target.id!=='capMute')return;capMute=!capMute;e.target.setAttribute('aria-pressed',capMute);e.target.textContent=capMute?'恢復播報新字幕':'暫停播報新字幕';announce(capMute?'已暫停播報新字幕':'已恢復播報新字幕')});
 </script>
 </body>
 </html>
