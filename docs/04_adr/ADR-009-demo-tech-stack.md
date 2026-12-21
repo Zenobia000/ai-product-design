@@ -4,6 +4,8 @@
 >
 > **核准附註:** demo 不做登入畫面，改以切換種子帳號示範（回答 §5 第 3 項）。本機模型暫定 Qwen3-VL 8B（**假設**，展示機未定）。
 >
+> **修訂（2026-12-21，使用者 D1、D2）:** 流程編排改 LangGraph、任務佇列改 Celery＋Redis，demo 不再簡化這兩層，見 §7。§2.3、§2.5 的推薦 B 以 §7 為準。
+>
 > **修訂（2026-12-21，使用者 D-006）:** 模型接入由「只有地端」改為「非機敏走 Claude 雲端、機敏與未知只走地端」，見 §6。§2.6、§3 中「單一路由」「只有地端」的字句以 §6 為準。
 
 > **語域:** L2 橋接。每項先寫業務影響，工程名詞附在選項內。
@@ -110,11 +112,13 @@
 
 ### 2.9 部署形態
 
-**推薦**：單一 `docker compose up` 起 PostgreSQL、API、Worker、前端；Ollama 裝在展示機本機（假設）。不做雲端部署。
+**推薦**：單一 `docker compose up` 起 PostgreSQL、API、Worker、前端；Ollama 裝在展示機本機（假設）。不做雲端部署。（服務清單已由 §7 更新。）
+
+**Demo 展示機（使用者 2026-12-21 確認）**：NVIDIA RTX 5060 Ti **16GB**（CUDA），兼作錄影機。執行地端模型與**地端 ASR（選型中，AI科學家 T105d）**，F11、F12 現場跑，錄製回放作備援（使用者 2026-12-21 選 C）。`local_gpu` 同時 1 件的假設先不改，等 AI科學家實測（ADR-006 §6.1）。
 
 ## 3. 決策
 
-**選擇（使用者 2026-12-21 核准）**：React+TS（Vite）／FastAPI+Pydantic 模組化單體／應用層狀態機／本機 PostgreSQL＋Repository／資料庫任務表＋單一 Worker／應用內閘道＋LiteLLM SDK＋本機小模型／Playwright 在 Worker 內＋白名單／pytest-bdd＋Playwright＋Vitest／docker compose。
+**選擇（使用者 2026-12-21 核准；編排與佇列兩層已由 §7 修訂為 LangGraph、Celery＋Redis）**：React+TS（Vite）／FastAPI+Pydantic 模組化單體／~~應用層狀態機~~／本機 PostgreSQL＋Repository／~~資料庫任務表＋單一 Worker~~／應用內閘道＋LiteLLM SDK＋本機小模型／Playwright 在 Worker 內＋白名單／pytest-bdd＋Playwright＋Vitest／docker compose。
 
 **理由**：ADR-001、003、004 照做；ADR-002、005、006、007 的基礎設施在 demo 延後，換成同介面的輕量替代，外部服務只剩 PostgreSQL 與本機模型。資料契約、不可變版本、冪等鍵、地端邊界等**行為規則不簡化**——正式版只換基礎設施，不改業務規則。
 
@@ -134,7 +138,7 @@
 ## 5. 待確認
 
 1. 團隊對 Python／React 的熟悉度（假設）。
-2. 本機小模型型號與展示機硬體（AI科學家；Q-004 demo 部分）。
+2. 本機小模型型號與展示機硬體（AI科學家；Q-004 demo 部分）。展示機已確認：RTX 5060 Ti 16GB（§2.9）；模型型號與同時數量待實測。
 3. ~~demo 要真的登入畫面~~：使用者決定不做，以切換種子帳號示範。
 
 ## 6. 修訂：demo 模型路由改為「非機敏雲端、機敏地端」（2026-12-21，使用者 D-006）
@@ -150,7 +154,7 @@
 | 產出繼承（R3） | AI 產出的 `sensitivity` 取其來源中最嚴的一級，並隨引用往下游傳遞；人不可把 AI 產出調得比來源寬（改標只能針對來源資料，由資料負責人做） |
 | 唯一出口 | 仍只經 `core/model_gateway.py`＋LiteLLM SDK；**不直連 Anthropic SDK**，閘道外的程式碼不得出現供應商名稱或金鑰（FR-CORE-11 (d)） |
 | 外送前檢查 | 閘道在送出前再驗一次標籤；任何輸入缺標籤即視為 `unknown` 改走地端。每次呼叫照常寫 ModelCallRecord，記實際路由（地端／外部） |
-| 失敗（雙向不自動改走） | 地端失敗不改走雲端；雲端失敗也不改走地端。Run 以 `error_code`=local_model_unavailable 或 cloud_model_unavailable 結束，由人重試。理由：邊界之外還要路由可預期、結果可重現。是否提供「改用地端重試」按鈕（由人按、記錄者是人）：**待使用者決定** |
+| 失敗（雙向不自動改走） | 地端失敗不改走雲端；雲端失敗也不改走地端。Run 以 `error_code`=local_model_unavailable 或 cloud_model_unavailable 結束，由人重試。理由：邊界之外還要路由可預期、結果可重現。「改用地端重試」按鈕：**已決（使用者 d）**，見 §7 |
 | 金鑰 | Anthropic API 金鑰只放本機 `.env`（變數名稱由 docs/14 下一輪定），不進 repo、不進記錄檔、不進 ModelCallRecord |
 | 預算 | 每案與 demo 總額上限：**待使用者決定**；超過即 `blocked_budget`，不改走地端 |
 | 紀錄 | ModelCallRecord 記 `route` 與完整模型 ID `model`（ADR-004 A.12 第 10 點），成本依模型核算 |
@@ -160,6 +164,26 @@
 **示範重點**：同一個畫面，可外送資料走雲端、機敏資料走地端，ModelCallRecord 能證明機敏與未知資料外送 0 次。
 
 **仍待確認**：雲端費用上限；Claude 型號；雲端失敗是否可改走地端；正式版改回能力足夠的地端模型（Q-004）。
+
+## 7. 修訂：編排與佇列在 demo 不再簡化（2026-12-21，使用者 D1、D2）
+
+> 來源：使用者 2026-12-21 決定 D1-1、D1-2、D2、D2-1～D2-3。本節修訂 §2.3（流程編排）與 §2.5（非同步任務）的推薦 B；其餘決策不變，本 ADR 狀態維持已接受。
+
+| 層 | 原 demo 選擇（§2.3、§2.5） | 改為 | 依據 |
+| :--- | :--- | :--- | :--- |
+| 流程編排 | 應用層狀態機 | LangGraph，checkpoint 存同一個 PostgreSQL（獨立 schema），中斷後接著跑 | [ADR-002 §6](./ADR-002-langgraph-workflow-orchestration.md)（已接受） |
+| 非同步任務 | 資料庫任務表＋單一 Worker；RUNNING 超過 300 秒重排 | Celery＋Redis；`local_gpu`／`cloud` 兩個佇列依資源分開限量；心跳判斷卡住；失敗主動通知 | [ADR-006 §6](./ADR-006-async-task-queue.md)（已接受） |
+
+- **300 秒規則取消**：`INSIGHTDOCK_STALL_SECONDS` 與 ADR-006 檔頭的「demo 恢復規則」由心跳取代。
+- **docker compose（只寫文件，本輪不改檔）**：服務改為 `db`、`redis`（AOF、掛 volume）、`migrate`、`api`、`worker-gpu`、`worker-cloud`、`beat`（心跳掃描與 checkpoint 清理排程）、`asr`（地端語音辨識，選型中）、`web`，加上 ADR-012 的原型靜態服務（暫名 `prototype`）。細節由 docs/14 下一輪落。
+- **外部服務**：§3「外部服務只剩 PostgreSQL 與本機模型」改為 PostgreSQL、Redis、本機模型，以及 D-006 的 Claude（§6）。
+- **§4 後果的修正**：「LangGraph 恢復、Celery 重投都未驗證」不再成立，這兩項改由 demo 實際示範；Supabase RLS 與容器隔離仍未驗證。
+- **影音**：F11／F12 demo 現場跑（使用者 2026-12-21 選 C），錄製回放為備援；人臉模糊維持示範圖。
+- **地端 ASR**：compose **另加一個服務 `asr`**（理由：要 GPU、要獨立的無對外網路設定、API 與 Worker 都要呼叫，放進 api 或 worker 會讓兩邊都綁 GPU 與音訊依賴）。只在內部網路、對外連線 0、關遙測，見 ADR-013 Demo 範圍。
+
+### 雲端失敗時的「改用地端重試」（使用者決定 d）
+
+§6「失敗（雙向不自動改走）」補一句：可外送資料的 run 因 `cloud_model_unavailable` 失敗時，畫面提供「**改用地端重試**」按鈕。**由人按下**，系統建立一個新 run（新的任務層冪等鍵，`input_refs` 相同但多一個路由覆寫 `route_override`=onprem），記錄者是按的人；原 run 保留 ERROR。系統仍然**不自動**改走。方向只有「雲端 → 地端」：分級更嚴的方向，不影響資料邊界；地端失敗**不**提供改走雲端的按鈕。
 
 ---
 
