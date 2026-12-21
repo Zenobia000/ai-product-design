@@ -1,0 +1,214 @@
+# 前端架構 - InsightDock（demo）
+
+> **版本:** v0.1 | **更新:** 2026-12-21 | **狀態:** 草稿，`frontend/src` 尚未實作（Node 未安裝）
+>
+> 依據：[ADR-009](./04_adr/ADR-009-demo-tech-stack.md)（已接受）、[08 專案結構](./08_project_structure_guide.md)、畫面規格 `docs/design/*-screens-spec.md`、互動原型 `design/prototypes/*.html`、[ADR-004 附錄 A](./04_adr/ADR-004-data-contract-and-evidence-lineage.md)、CORE 介面草案 `docs/06_api/CORE-interface-draft.md`。
+> 範本：`VibeCoding_Workflow_Templates/12_frontend_architecture_specification.md`，只取路由、狀態、設計系統、無障礙、測試、前後端協作六部分；效能量化、i18n、監控在 demo 不做。
+> 語域：L3。標「提議」者為本文新引入、尚未經 PM 核准的套件。
+
+---
+
+## 1. 技術組成
+
+| 層 | 選用 | 狀態 |
+| :--- | :--- | :--- |
+| 建置 | Vite 5 + React 18 + TypeScript 5（`frontend/package.json` 已有） | ADR-009 已接受 |
+| 路由 | React Router 6（data router） | 提議 |
+| 伺服器狀態 | TanStack Query 5 | 提議 |
+| API 型別 | openapi-typescript（由 FastAPI `/openapi.json` 產生） | PM 已核准 |
+| API 呼叫 | openapi-fetch（以產生的型別約束路徑與 body） | 提議 |
+| 樣式 | CSS Modules ＋ 全域 `tokens.css`（直接沿用原型的 CSS 變數，不引入 UI 套件） | 提議 |
+| 單元／元件測試 | Vitest ＋ Testing Library ＋ MSW | Vitest 已核准；其餘提議 |
+| E2E | Playwright ＋ @axe-core/playwright | Playwright 已核准；axe 提議 |
+
+**不採用：** 全域狀態庫（Redux、Zustand）——demo 除「目前帳號」外沒有跨頁的用戶端狀態，伺服器資料交給 TanStack Query；UI 元件庫——原型已定義全部樣式，套元件庫反而要覆寫。
+
+---
+
+## 2. 路由
+
+所有頁面在 `/projects/:pid` 底下，`:pid` 是專案 ID。專案的路徑（0→1／1→100）決定側邊導覽顯示哪一組；直接開啟另一條路徑的網址時導回該專案首頁。
+
+### 2.1 共用
+
+| 路由 | 畫面 | 功能目錄 | 規格 |
+| :--- | :--- | :--- | :--- |
+| `/` | 導向 `/projects` | — | — |
+| `/projects` | S1 專案清單；S2 建立專案為對話框 | `project` | entry §3 |
+| `/projects/:pid/evidence` | T1 證據判定總覽；T2 登錄真人證據為對話框 | `tria` | tria-prec §4 |
+| `/projects/:pid/evidence/issues/:issueId` | T3 判定面板 | `tria` | tria-prec §4 |
+| `/projects/:pid/onprem` | O1 機敏資料與路徑指定 | `onpr` | onpr-hndf §5 |
+| `/projects/:pid/onprem/runs/:runId` | O2 分析進度與結果 | `onpr` | onpr-hndf §5 |
+| `/projects/:pid/review-queue` | O3 審核佇列 | `onpr` | onpr-hndf §5 |
+
+### 2.2 0→1 路徑（KICK → TRIA → DIRC → HNDF）
+
+| 路由 | 畫面 | 功能目錄 |
+| :--- | :--- | :--- |
+| `/projects/:pid/kickoff` | S3 研究設定表單 | `kick` |
+| `/projects/:pid/kickoff/summary` | S4 研究設定總覽 | `kick` |
+| `/projects/:pid/direction` | D1 方向決策 | `dirc` |
+| `/projects/:pid/direction/decisions` | D2 決策紀錄 | `dirc` |
+| `/projects/:pid/handoff` | H1 已核可方向（開啟 1→100 新輪次） | `hndf` |
+| `/projects/:newPid/rounds/:roundId` | H2 新輪次（帶入項與來源版本） | `hndf` |
+
+### 2.3 1→100 路徑（PLAN → PREC → TRIA → REDS → CMPR → DLVR）
+
+| 路由 | 畫面 | 功能目錄 |
+| :--- | :--- | :--- |
+| `/projects/:pid/plan` | S5 測試計畫表單 | `plan` |
+| `/projects/:pid/plan/view` | S6 測試計畫查閱 | `plan` |
+| `/projects/:pid/precheck` | P1 預檢準備 | `prec` |
+| `/projects/:pid/precheck/runs/:runId` | P2 進度 → 完成後同頁顯示 P3 候選問題清單 | `prec` |
+| `/projects/:pid/redesign` | R1 判定結果（方案入口） | `reds` |
+| `/projects/:pid/redesign/new?issue=:issueId` | R2 提交改版方案 | `reds` |
+| `/projects/:pid/redesign/:proposalId` | R3 方案詳情與核可 | `reds` |
+| `/projects/:pid/compare` | C1 v1／v2 對照 | `cmpr` |
+| `/projects/:pid/compare/decisions` | C2 決策紀錄 | `cmpr` |
+| `/projects/:pid/delivery` | X1 產生交付物 | `dlvr` |
+| `/projects/:pid/delivery/drafts` | X2 三份草稿 | `dlvr` |
+| `/projects/:pid/delivery/exports` | X3 匯出結果與紀錄 | `dlvr` |
+
+路由表集中在 `src/app/routes.tsx`；每個功能目錄匯出自己的 route 物件，`routes.tsx` 只負責組合。路由以 `lazy` 載入功能目錄。
+
+---
+
+## 3. 狀態管理與 API client
+
+### 3.1 三種狀態，各有固定位置
+
+| 狀態 | 放哪裡 | 例 |
+| :--- | :--- | :--- |
+| 伺服器資料 | TanStack Query 快取 | 專案、證據、Run、決策 |
+| 目前帳號 | React Context（`AccountProvider`），存 `sessionStorage` | `alice` |
+| 表單與畫面暫態 | 元件內 `useState`／`useReducer` | 未送出的表單、對話框開關 |
+
+**規則：** 伺服器資料不得複製進 `useState` 再修改；畫面上看到的版本一律來自查詢結果，送出寫入後以 `invalidateQueries` 重抓，不做樂觀更新（不可變版本下，畫面必須顯示伺服器實際寫入的版本號）。
+
+### 3.2 型別產生
+
+```plaintext
+npm run gen:api   # openapi-typescript http://localhost:8000/openapi.json -o src/api/schema.gen.ts
+```
+
+- `schema.gen.ts` 進版控、不手改；後端改了 API，同一個 PR 重新產生。
+- 在 Node 與後端都能跑之前，功能目錄可先手寫型別放 `src/api/manual.ts`，每個型別標 `// TODO(gen)`；產生器可用後刪除該檔。
+- 欄位名稱與附錄 A 一致（產生器會直接帶出），前端不另取別名。
+
+### 3.3 API client（`src/api/client.ts`）
+
+一個 openapi-fetch 實例，掛三個中介層：
+
+1. **帳號**：每個請求加 `X-Demo-User: <目前帳號>`（後端 `core/api.py` 已實作）。
+2. **建立層冪等鍵**：建立新物件（v1）的 POST 帶 `Idempotency-Key`。鍵在**表單開啟時產生、存在表單狀態裡**，重試與重複點擊沿用同一把；表單關閉或送出成功後丟棄（ADR-004 規則 6 建立層）。
+3. **錯誤正規化**：把 `{code, message}`（CORE 草案 §4.2）轉成 `ApiError`；409 版本衝突、403 他案存取各有固定處理（重抓最新版／顯示無權限頁）。
+
+寫新版本（v2 起）的請求帶「預期前版」（附錄 A 寫入層），由呼叫端從目前查詢結果取得，不另帶冪等鍵。
+
+### 3.4 長任務（預檢、地端分析）
+
+送出後取得 `run_id`，導向 `/runs/:runId` 頁；以 TanStack Query `refetchInterval` 每 2 秒輪詢 `GET /runs/{run_id}`，狀態離開 `RUNNING` 即停止。demo 不用 WebSocket（ADR-009 單一 Worker）。`progress` 是步驟名稱文字，直接顯示，不畫百分比條。
+
+---
+
+## 4. demo 切換帳號（不做登入）
+
+- 頁首右側一個帳號選單（`AccountSwitcher`），列出 demo 帳號；選取即切換，無密碼。
+- 帳號清單來源：**後端提供 `GET /demo/accounts`**（讀 `configs/demo-accounts.yaml`），前端不重複維護。此端點尚未實作，**需請工程開發1 補**；補上前前端以常數暫代並標 `TODO`。
+- 切換時：寫入 `sessionStorage`、清空 TanStack Query 快取、導回 `/projects`——避免他案資料殘留在畫面上。
+- 選單旁固定顯示「示範帳號」字樣，避免展示時被誤認為正式登入。
+- 「未授權」示範：切到 `carol`（只屬專案乙）開專案甲網址，畫面顯示無權限頁（後端回 403）。
+
+---
+
+## 5. 元件與原型對應
+
+### 5.1 設計令牌
+
+五份原型的 `:root` 變數名稱與值一致（`entry-screens.html` 沒有 AI／真人四個變數，因為入口畫面不需要）。前端以 **`src/styles/tokens.css` 為唯一來源**，內容逐字取自 `design/prototypes/dirc-reds.html` 的 `:root`：
+
+| 用途 | 變數 |
+| :--- | :--- |
+| 版面 | `--bg` `--surface` `--text` `--muted` `--line` `--radius` `--font` |
+| 主要動作 | `--accent` `--accent-text` |
+| 狀態 | `--ok-bg/--ok-text`、`--warn-bg/--warn-text`、`--err-bg/--err-text` |
+| AI 與真人區分 | `--ai-bg` `--ai-line` `--ai-text` `--human-line` |
+
+規則：元件 CSS 只能用變數，不寫色碼；原型的全域樣式（`body`、`button`、`:focus-visible`、`.card`、`.row`）搬進 `src/styles/base.css`。UIUX 改色只改 `tokens.css` 一處。
+
+### 5.2 共用元件（`src/shared/components/`）
+
+由原型中重複出現的區塊抽出；畫面專屬的部分留在各功能目錄。
+
+| 元件 | 原型中的對應 | 職責與規則 |
+| :--- | :--- | :--- |
+| `AppShell` | `header`、`nav`、`main` | 頁首（品牌、帳號選單）、依路徑切換的導覽、主內容區 |
+| `SourceBadge` | AI 觀察／真人／地端／AI 草稿標籤 | 依 `origin`、`kind`、`analysis_mode` 顯示；**文字＋框線，不只靠顏色** |
+| `StatusBadge` | 待核可、已核可、已退回、待複核、未審核、PARTIAL | 依附錄 A 列舉顯示中文；未知值顯示原值並在開發模式警告 |
+| `VersionTag` | 「v3」標記 | 顯示 `version`；非最新版加「已被新版取代」 |
+| `EvidenceRef` | 證據引用連結 | 吃 Ref `{id, version}`，連到證據並顯示版本 |
+| `RunProgress` | P2、O2 進度區 | 輪詢、`aria-live` 播報步驟、ERROR 時顯示原因與「重試／改走人工」 |
+| `DecisionForm` | D1、C2 決策表單 | **依 `decision_type` 只顯示該路徑的選項**（0→1：推進／轉向／補證／停止；1→100：採用／調整／暫緩／結束），兩組不得同時出現 |
+| `Dialog` | S2、T2 對話框 | 焦點鎖定、Esc 關閉、關閉後焦點回到觸發按鈕 |
+| `FormField`、`FieldError` | 各表單欄位 | label 綁定、錯誤以 `aria-describedby` 連結 |
+| `EmptyState`、`GapNotice` | 空清單、資料缺口提示 | 缺口不靜默略過（FR-KICK-09、FR-HNDF-02） |
+
+文案取自各規格的「文案表」，放 `src/features/<m>/copy.ts`；共用詞（決策詞、狀態詞）放 `src/shared/copy.ts`，不散落在元件內。
+
+### 5.3 功能目錄內部
+
+```plaintext
+src/features/<m>/
+├── routes.tsx        # 本模組的 route 物件
+├── pages/            # 一個畫面一個檔，名稱用規格編號（如 T3JudgmentPage.tsx）
+├── components/       # 只給本模組用的元件
+├── queries.ts        # 本模組的 TanStack Query hooks（唯一呼叫 api client 的地方）
+├── copy.ts           # 文案
+└── *.test.tsx
+```
+
+功能目錄之間不得互相 import；兩個以上模組要用的元件上移到 `shared/`。
+
+---
+
+## 6. 可存取性（WCAG 2.1 AA）
+
+各畫面規格 §7 已列出逐畫面要求；本節是全站共通做法，實作時兩者都要滿足。
+
+| 要求 | 做法 | 驗證 |
+| :--- | :--- | :--- |
+| 鍵盤可達、焦點可見 | 全用原生 `button`／`a`／表單元素；保留原型的 `:focus-visible`（3px `#f0a500` 外框） | E2E 以 Tab 走完主旅程 |
+| 換頁焦點 | 路由切換後焦點移到該頁 `h1`（`tabIndex={-1}`），`document.title` 同步更新 | Vitest＋E2E |
+| 動態內容播報 | Run 進度、送出結果、錯誤用 `aria-live="polite"`；阻擋性錯誤用 `role="alert"` | Vitest |
+| 對話框 | 見 `Dialog`；開啟時背景 `inert` | Vitest |
+| 不只靠顏色 | AI／真人／地端、狀態都有文字；圖示一律附文字 | 檢查表 |
+| 對比 | 文字與背景對比 ≥ 4.5:1、大字與 UI 元件 ≥ 3:1；改 `tokens.css` 時重新驗 | axe（E2E）；UIUX 改色時人工複核 |
+| 表單 | 每個欄位有 `label`；必填同時用文字標示；錯誤訊息說明如何修正 | Vitest |
+| 減少動態 | 沿用原型的 `prefers-reduced-motion` 規則 | 檢查表 |
+| 語言 | `<html lang="zh-Hant-TW">` | 靜態 |
+
+自動化檢查（axe）只抓得到部分問題；每個切片完成時由 UIUX 依該畫面規格 §7 手動走一次，結果記在 PR。
+
+---
+
+## 7. 前端測試
+
+| 層 | 工具 | 覆蓋什麼 | 不覆蓋什麼 |
+| :--- | :--- | :--- | :--- |
+| 元件與規則 | Vitest＋Testing Library；API 以 MSW 依產生的型別模擬 | `DecisionForm` 只出現該路徑選項；`SourceBadge`／`StatusBadge` 對每個列舉值的文字；冪等鍵在重試時沿用；表單必填與錯誤顯示；換頁焦點；`aria-live` 內容 | 後端規則（不可變、舊版核可阻擋）——那是後端 pytest／BDD 的責任 |
+| 端到端 | Playwright，對 `docker compose` 起的完整環境，種子資料載入後執行 | 兩條主旅程各一條：0→1（S1→S3→S4→T1→T3→D1→H1→H2）、1→100（S1→S5→P1→P3→T3→R2→R3→C1→X2→X3）；他案帳號被擋；重複點擊送出只產生一筆；每個畫面跑 axe 無嚴重違規 | 逐欄位驗證（交給 Vitest）；模型輸出品質（交給 `evals/`） |
+
+- E2E 使用固定回應的模型替身（後端 `platform/memory` 模型替身），不依賴本機模型，結果可重現。
+- 測試檔位置：Vitest 放在元件旁；Playwright 在 `frontend/e2e/`，一條旅程一檔（`zero-to-one.spec.ts`、`one-to-hundred.spec.ts`、`access.spec.ts`）。
+- CI：Vitest 每次都跑；E2E 需要完整環境，合併前手動或夜間跑（08 §CI）。
+
+---
+
+## 8. 待確認
+
+| 項目 | 說明 | 找誰 |
+| :--- | :--- | :--- |
+| 新引入套件 | React Router、TanStack Query、openapi-fetch、Testing Library、MSW、@axe-core/playwright、CSS Modules 做法 | PM 核准 |
+| `GET /demo/accounts` | 後端尚未提供 | 工程開發1 |
+| CORE 以外各模組 API | 目前只有 CORE、PLAN、KICK、TRIA 草案；路由表的 API 對應隨其餘草案補齊 | 工程開發1、2 |
+| 原型中的種子資料 | 原型裡寫死的示範內容是否等於 `backend/seed/` 的內容 | UIUX、AI科學家 |
