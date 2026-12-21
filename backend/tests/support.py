@@ -22,7 +22,12 @@ from .conftest import Env
 
 
 def make_round(env: Env, user: str, project_id: str, key: str = "round-1") -> Ref:
-    rnd, _ = env.core.objects.create_v1(user, Round, project_id, key, round_no=1)
+    """輪次號碼在同專案內不得重複（DB 約束 uq_round_no），所以依現有輪次數往後編。"""
+    again = env.core.objects.existing_by_key(user, Round, project_id, key)
+    if again is not None:  # 同一個 key 重複呼叫＝同一個輪次
+        return again.ref
+    taken = len(env.repo.list_latest(project_id, "round"))
+    rnd, _ = env.core.objects.create_v1(user, Round, project_id, key, round_no=taken + 1)
     return rnd.ref
 
 

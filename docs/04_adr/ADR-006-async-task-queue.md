@@ -2,7 +2,7 @@
 
 > **狀態:** 提議中（Proposed） | **日期:** 2026-12-17 | **決策者:** 待確認（專案技術負責人）
 >
-> **Demo 簡化（[ADR-009](./ADR-009-demo-tech-stack.md)，已接受）:** 本 ADR 的 Redis＋Celery 在 demo 以資料庫任務表＋單一 Worker 代替；冪等鍵規則不變。本 ADR 的正式版決定不變，仍為 Proposed。
+> **Demo 簡化（[ADR-009](./ADR-009-demo-tech-stack.md)，已接受）:** 本 ADR 的 Redis＋Celery 在 demo 以資料庫任務表＋單一 Worker 代替；冪等鍵規則不變。**demo 恢復規則**（T51）：任務表取出即刪，Worker 當機或「寫 run 與排入任務」之間中斷時，run 會停在 RUNNING 而無任務。Worker 啟動時（之後每次輪詢空閒時亦可）找出 `status`=RUNNING、`updated_at` 超過逾時門檻、且任務表中沒有該 `run_id` 的 run，重新排入；重投安全，因為執行前以 run 狀態去重（節點層冪等）。逾時門檻暫定 5 分鐘（**待確認**）。本 ADR 的正式版決定不變，仍為 Proposed。
 
 > **狀態說明:** `docs/prodcut_thinking.md` §6.1 把「Redis + Celery」列為「新增」、§6.2 拓撲圖含 Redis Job Queue 與 Celery Worker，但來源**沒有**與 LangGraph 內建背景執行、Postgres 佇列、FastAPI BackgroundTasks 的比較，也沒有規模與容量數據。因此本 ADR 的推薦屬於「來源方向＋本文取捨推論」，需技術負責人確認後才升為「已接受」。
 

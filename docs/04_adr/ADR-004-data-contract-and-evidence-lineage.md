@@ -246,13 +246,14 @@
 | `criteria_confirmed_by`、`criteria_confirmed_at` | 判定條件確認人與時間 | id、ts | 條件：`Project.status`=ready 時必填 | FR-KICK-05（待 PM 確認） |
 | `gaps` | 資料缺口 | list<text> | 否 | FR-KICK-09 |
 
-**PrototypeVersion（原型版本）**
+**PrototypeVersion（原型版本）**——**版本鏈與新物件的分工**（T51）：同一份設計的修改（例如修正文案、補畫面）在同一物件上產生新版本；另一份替代方案（例如 REDS 針對某問題提出的改版）建立**新的** PrototypeVersion 物件，並以 `based_on_ref` 指回出發的那一版。核可狀態依 (`id`,`version`) 推算，所以各方案互不影響、不會因另一方案改版而讓已核可的版本失效（FR-CORE-07）
 
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
 | `label` | 版本名稱（如 v1、v2） | text | 是 | FR-PLAN-01、FR-CMPR-01 |
 | `url` | 原型連結（同時是預檢授權範圍） | text | 是 | FR-PREC-06、FR-HNDF-02 |
 | `allowed_domains` | AI 可操作的網域 | list<text> | 條件：要跑預檢時必填 | FR-PREC-06；ADR-007 |
+| `based_on_ref` | 這份方案從哪一個原型版本改出來；保留 v1→v2 的來源關係，供 CMPR 對照與 HNDF 交接顯示 | ref<PrototypeVersion> | 否（替代方案建議填；版本鏈內的新版本不填，前版由 `prev_version` 表達） | REDS D3；T51 |
 | （`approval_status`） | **不儲存，讀取時推算**：取 `decision_type`=approval 且 `target_ref` 等於此 (`id`,`version`) 的最新一筆 Decision；無→pending_approval，outcome=approved→approved，rejected→rejected。舊版的核可不延續到新版 | enum{pending_approval, approved, rejected}（只在 API 回應出現） | — | FR-REDS-03、04、FR-CORE-07；T38 |
 
 ### A.4 證據與問題

@@ -23,3 +23,23 @@ def load_demo_accounts() -> list[dict]:
     """demo 帳號（切換帳號示範，不做登入畫面）。"""
     path = configs_dir() / "demo-accounts.yaml"
     return list(yaml.safe_load(path.read_text(encoding="utf-8"))["accounts"])
+
+
+def load_demo_projects() -> list[dict]:
+    """種子專案定義（名稱、路徑、種子目錄）。"""
+    path = configs_dir() / "demo-accounts.yaml"
+    return list(yaml.safe_load(path.read_text(encoding="utf-8")).get("projects", []))
+
+
+def seed_dir() -> Path:
+    return Path(os.environ.get("INSIGHTDOCK_SEED", REPO_ROOT / "backend" / "seed"))
+
+
+def stall_after_seconds() -> int:
+    """RUNNING 超過多久沒更新、又沒有對應 job，就視為卡住（暫定 300 秒＝5 分鐘，待確認）。"""
+    return int(os.environ.get("INSIGHTDOCK_STALL_SECONDS", "300"))
+
+
+def database_url() -> str | None:
+    """有設定就用 PostgreSQL，沒有就用記憶體（單元測試與無 Docker 的本機開發）。"""
+    return os.environ.get("DATABASE_URL") or None
