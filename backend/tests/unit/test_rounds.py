@@ -3,7 +3,7 @@ import itertools
 import pytest
 
 from insightdock.core.contracts import ProjectPath, Round
-from insightdock.core.errors import InvalidState, ValidationFailed
+from insightdock.core.errors import InvalidState, ReferenceNotFound, ValidationFailed
 
 from ..support import make_complete_plan, make_prototype
 
@@ -39,14 +39,14 @@ def test_zero_to_one_round_may_have_no_plan(env, two_projects):
 def test_plan_ref_must_point_at_a_test_plan(env, two_projects):
     pid = two_projects["甲"]
     pv = make_prototype(env, "alice", pid)
-    with pytest.raises(ValidationFailed):
+    with pytest.raises(ReferenceNotFound):
         _round(env, "alice", pid, 1, test_plan_ref=pv.ref)
 
 
 def test_dangling_plan_ref_is_rejected(env, two_projects):
     from insightdock.core.contracts import Ref
 
-    with pytest.raises(ValidationFailed):
+    with pytest.raises(ReferenceNotFound):
         _round(env, "alice", two_projects["甲"], 1, test_plan_ref=Ref(id="x", version=1))
 
 

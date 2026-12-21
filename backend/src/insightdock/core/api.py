@@ -12,7 +12,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .container import CoreServices
 from .contracts import (
@@ -32,9 +32,24 @@ class CreateProjectBody(BaseModel):
     path: ProjectPath
 
 
+class PrototypeFields(BaseModel):
+    """原型版本可由使用者填的欄位（白名單）。信封欄位與其他一律拒絕（extra=forbid）。
+
+    不用 **fields 直接展開：欄位名若和函式參數同名（project_id、idempotency_key、user_id…）
+    會在呼叫時炸成 500。先驗成白名單，再用明確的鍵值傳進去。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str
+    url: str
+    allowed_domains: list[str] = Field(default_factory=list)
+    sensitivity: Sensitivity = Sensitivity.unknown
+
+
 class CreateObjectBody(BaseModel):
     kind: str
-    fields: dict[str, Any] = Field(default_factory=dict)
+    fields: dict[str, Any] = Field(default_factory=dict)  # 依 kind 驗；目前只有 prototype_version
 
 
 class CreateRunBody(BaseModel):
@@ -126,8 +141,15 @@ def build_router(core: CoreServices) -> APIRouter:
         # 各有模組規則（完整性、血緣、核可），不得從這裡繞過，一律走各自的專屬路由。
         if body.kind != PrototypeVersion.object_kind:
             raise ValidationFailed(f"通用端點不收這個種類：{body.kind}", param=["kind"])
+        try:
+            fields = PrototypeFields.model_validate(body.fields)
+        except ValidationError as exc:
+            params = sorted({".".join(str(p) for p in e["loc"]) or "fields" for e in exc.errors()})
+            raise ValidationFailed("欄位驗證失敗：" + "、".join(params), param=params) from exc
         obj, reused = core.objects.create_v1(
-            user, PrototypeVersion, project_id, idempotency_key, **body.fields
+            user, PrototypeVersion, project_id, idempotency_key,
+            label=fields.label, url=fields.url, allowed_domains=fields.allowed_domains,
+            sensitivity=fields.sensitivity,
         )
         return JSONResponse(
             status_code=200 if reused else 201,

@@ -231,3 +231,27 @@ def test_shared_export_key_across_users_over_http(client, env, two_projects):
     assert changed.status_code == 409 and changed.json()["error"]["code"] == "version_conflict"
     same = client.post(url, headers=h("alice", **key), json=body)
     assert same.status_code == 200 and same.json()["reused"] is True
+
+
+@pytest.mark.parametrize("name", ["project_id", "idempotency_key", "user_id", "model", "id", "created_by"])
+def test_h2_fields_that_collide_with_function_parameters_are_validation_errors(client, two_projects, name):
+    r = client.post(
+        f"/api/v1/projects/{two_projects['甲']}/objects", headers=h("alice", **{"Idempotency-Key": "k-" + name}),
+        json={"kind": "prototype_version", "fields": {"label": "v", "url": "u", name: "x"}},
+    )
+    assert r.status_code == 422, r.text  # 不是 500
+    err = r.json()["error"]
+    assert err["code"] == "validation_failed" and err["param"] == [name]
+
+
+def test_h2_whitelisted_fields_are_accepted(client, two_projects):
+    r = client.post(
+        f"/api/v1/projects/{two_projects['甲']}/objects", headers=h("alice", **{"Idempotency-Key": "ok"}),
+        json={"kind": "prototype_version", "fields": {
+            "label": "v", "url": "https://demo.example/a", "allowed_domains": ["demo.example"],
+            "sensitivity": "exportable",
+        }},
+    )
+    assert r.status_code == 201
+    obj = r.json()["object"]
+    assert obj["allowed_domains"] == ["demo.example"] and obj["sensitivity"] == "exportable"

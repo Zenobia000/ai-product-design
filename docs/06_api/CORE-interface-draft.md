@@ -39,7 +39,7 @@
 | `created_at` | 建立時間 | 附錄 A.1 |
 | `sensitivity` | 資料標籤，預設 `unknown` | 附錄 A.1 |
 | `review_flag` | `none`／`pending_review`，預設 `none`；改動一律寫成新版本 | 附錄 A.1（D2） |
-| `idempotency_key` | 寫入層冪等鍵，可選（demo 以 `id`＋`version` 唯一約束為準） | 附錄 A.1 |
+| `idempotency_key` | 建立層冪等鍵（建立 v1 時帶入的 `Idempotency-Key`）；寫入層不另帶鍵，以 `id`＋`version` 唯一約束為準 | 附錄 A.1 |
 
 > **欄位名權威**：[ADR-004 附錄 A](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)（架構師；以整合分支上的最新版為準）。引用一律用 `*_ref`（內容為「ID＋版本」）；清單型引用保留 `evidence_ids`。本檔不另定欄位，只引用。
 
@@ -98,7 +98,7 @@ NFR-CORE-01 的測試帳號至少：同專案兩個成員、他案成員。「�
 | :--- | :--- | :--- | :--- |
 | 任務層 | 有輸入的工作：`create_run`（預檢、地端分析等，§3.1） | `project_id`＋`task_type`＋排序後 `input_refs` 取雜湊；**不含 `run_id`**，不需 client 鍵 | 回傳原 run（`reused=true`） |
 | 建立層 | 建立新物件 v1：專案、證據、計畫、原型版本、輪次等（§3.13、§3.3.0） | client 端 `Idempotency-Key`（前端每次送出表單產生一個 UUID）；唯一性 = `project_id`＋物件種類＋鍵。`create_project` 尚無 `project_id`，作用域改為呼叫者＋鍵（本草案補充，待架構師確認） | 同鍵：回傳既有物件（同內容）；同鍵不同內容：`409 version_conflict` |
-| 寫入層 | 改既有物件（新增版本） | 不另帶鍵；靠 `id`＋`version` 唯一約束。請求須帶**預期前版**（`expected_prev_version`）；前版不是最新就拒絕（`stale_version`） | 同 `id`＋`version`、同內容：回傳既有版本；不同內容：`version_conflict` |
+| 寫入層 | 改既有物件（新增版本） | 不另帶鍵；靠 `id`＋`version` 唯一約束。請求須帶**預期前版**（`expected_prev_version`）；前版不是最新就拒絕（`stale_version`） | 撞到 `id`＋`version` 唯一約束：一律回 `stale_version`（請重新讀取後再存；同一個儲存請求重送且前次已成功，則回傳既有新版本） |
 | 流程節點層 | 流程節點恢復時重跑 | `run_id`＋節點 ID＋輪次（不變，ADR-002） | 副作用不重複產生結果 |
 
 - 為何建立層用 client 鍵、不用內容雜湊：使用者合理地會用相同內容建立兩個不同物件（例如兩個同名專案），內容雜湊會誤判成重複；client 鍵在「同一次提交」內重用，才能區分「重複送出」與「刻意再建一個」。
@@ -119,13 +119,13 @@ NFR-CORE-01 的測試帳號至少：同專案兩個成員、他案成員。「�
   - 相同鍵重複送出（含 Worker 重投）：不新建，回傳既有 run，`reused=true`；專案內該任務結果數為 1（FR-CORE-08）。
 - **失敗**：
   - 預算已達：不用錯誤碼，以 run 狀態 `BLOCKED_BUDGET` 表示（受理但不入佇列），回傳停止原因；人工流程不受影響（FR-CORE-13）。預算數值待確認（Q-005）。
-  - 參數缺失或 `input_ref` 不存在：`parameter_invalid`，不產生 run。
+  - 參數缺失（含 `input_refs` 為空）：`validation_failed`；輸入物件不存在或不屬本專案：`reference_not_found`。都不產生 run。
 
 ### 3.2 `get_run` — 查 run 狀態與進度
 
 - **對應**：FR-CORE-09、FR-CORE-14(a)、FR-CORE-16 ｜ CORE-1
 - **輸入**：`run_id`。
-- **輸出**（欄位名照 ADR-004 附錄 A.7）：`status`、`progress`（**文字**：目前步驟名稱，不給百分比，因為 LLM 任務無法誠實估算）、`error_reason`（`ERROR` 時必非空）、`awaiting_role`／`awaiting_target_ref`（`AWAITING_HUMAN` 時必填：等哪個角色核可哪個版本；demo 不分角色，`awaiting_role` 可空待確認）、`partial_reasons`（`PARTIAL` 時必非空：逐項未達原因）、`fallback`（`retry`／`manual`／`none`：失敗後使用者的選擇，見 §3.8）、`result_refs`（結果物件 ref，`DONE`／`PARTIAL` 時；`result_refs` 附錄 A.7 尚未列，待架構師補）。`ERROR` 時可選的動作固定為重試或改走人工，地端不可用時**不含**外部選項。
+- **輸出**（欄位名照 ADR-004 附錄 A.7）：`status`、`progress`（**文字**：目前步驟名稱，不給百分比，因為 LLM 任務無法誠實估算）、`error_reason`（`ERROR` 時必非空）、`awaiting_role`／`awaiting_target_ref`（`AWAITING_HUMAN` 時必填：等哪個角色核可哪個版本；demo 不分角色，`awaiting_role` 可空待確認）、`partial_reasons`（`PARTIAL` 時必非空：逐項未達原因）、`fallback`（`retry`／`manual`／`none`：失敗後使用者的選擇，見 §3.8）、`result_refs`（結果物件 ref，`DONE`／`PARTIAL` 時；已在附錄 A.7）。`ERROR` 時可選的動作固定為重試或改走人工，地端不可用時**不含**外部選項。
 - **權限**：僅 run 所屬專案成員；他案成員拒絕且不洩漏 run 是否存在（回應與「不存在」不可區分，待確認是否採此做法）。
 - **不變量**：`status` 只會是 §1.2 列舉值；`PARTIAL` 不得顯示為成功，且不觸發只在 `DONE` 才允許的下游動作（FR-CORE-16(c)）。
 
@@ -138,7 +138,7 @@ NFR-CORE-01 的測試帳號至少：同專案兩個成員、他案成員。「�
   - 新增版本時 `version` 大於前版，`prev_version` 指向前版，**前版內容與指標不變**（FR-CORE-05(a)(b)）。
   - 引用的 ID 必須存在（引用完整性，ADR-004 §4 負面後果），否則 `reference_not_found`。
   - 結果物件必含 `project_id`、`version`、`evidence_ids`（CORE-1 DoD）。
-- **冪等與併發**：寫入層鍵 `id`＋`version`（唯一約束，最後一道防線）。新增版本（帶 `id`）時請求須帶 `expected_prev_version`；它不是最新版就拒絕（`stale_version`），避免兩人同時存檔互蓋（§3.0）。建立（無 `id`）改帶 `Idempotency-Key`。以相同鍵重複寫入：回傳既有版本，不建立第二份；**內容不同但鍵相同**視為衝突，拒絕（`version_conflict`），不覆寫。
+- **冪等與併發**：寫入層鍵 `id`＋`version`（唯一約束，最後一道防線）。新增版本（帶 `id`）時請求須帶 `expected_prev_version`；它不是最新版就拒絕（`stale_version`），避免兩人同時存檔互蓋（§3.0）。建立（無 `id`）改帶 `Idempotency-Key`。同一個儲存請求重送（前次其實已成功）：回傳既有版本，不建立第二份；撞到 `id`＋`version` 唯一約束但內容不同：一律 `stale_version`，不覆寫。
 - **失敗與權限**：非本專案成員拒絕；缺必要欄位拒絕並逐項列出。
 - **待確認**：不可變由資料庫約束、應用層或兩者共同保證（ADR-004、ADR-005）。
 
@@ -152,7 +152,7 @@ NFR-CORE-01 的測試帳號至少：同專案兩個成員、他案成員。「�
 | 依 ID＋版本讀取（`get_object`，§3.4） | `id`、`version`（缺省取最新） | 物件本體 | `permission_denied`、`not_found` |
 
 - 引用只用 ID（`id`＋`version`），不複製內容。
-- 重複送出：**建立 v1**（尚無 `id`）用建立層的 `Idempotency-Key` 標頭判重（§3.0）；**已有 `id` 後的寫入**才用寫入層唯一約束 `id`＋`version`（最後一道防線）。同鍵同內容回傳既有物件，同鍵不同內容為 `version_conflict`（FR-CORE-08、NFR-02）。
+- 重複送出：**建立 v1**（尚無 `id`）用建立層的 `Idempotency-Key` 標頭判重（§3.0）；**已有 `id` 後的寫入**才用寫入層唯一約束 `id`＋`version`（最後一道防線）。**建立層**同鍵同內容回傳既有物件、同鍵不同內容為 `version_conflict`；**寫入層**（已有 `id`）撞到唯一約束為 `stale_version`（FR-CORE-08、NFR-02）。
 - 版本號規則（是否連續、是否由系統指派）：待確認（ADR-004 D1）。
 
 **已決定（使用者，2026-12-21）：每次儲存都產生新版本，不允許原地更新草稿。**（PM 稱此為「選項 A」；本檔前一版稱「選項 B」，內容相同。）
@@ -317,7 +317,7 @@ PLAN-1 只用：§2.1（不分角色，只驗專案成員）、§3.0（建立判
 
 ```
 error:
-  type:       錯誤類別（invalid_request_error／permission_error／not_found_error／state_error）
+  type:       錯誤類別（invalid_request_error／permission_error／not_found_error／state_error／authentication_error／internal_error）
   code:       見下表
   message:    繁體中文，給人讀；不含受限制內容
   param:      出錯欄位（驗證失敗時）；可為清單
@@ -336,9 +336,8 @@ error:
 | `not_found` ／ `permission_denied` | 非本專案成員一律回 `not_found`（同「不存在」）；`permission_denied` demo 不使用，保留給進真案後的指定角色檢查 | FR-CORE-01、02 |
 | `validation_failed` | 參數格式、缺失或不合契約 | — |
 | `not_found` | 物件、run 或版本不存在（含他案） | — |
-| `parameter_invalid`／`parameter_missing` | 同 `validation_failed` 的細分，**暫保留**，待確認是否合併 | — |
 | `reference_not_found` | 引用的 ID 不存在 | ADR-004 引用完整性 |
-| `version_conflict` | 同鍵不同內容的重複寫入 | FR-CORE-05 |
+| `version_conflict` | 建立層：同 `Idempotency-Key` 但內容不同（含匯出） | FR-CORE-05、08 |
 | `stale_version` | 對已被新版取代的版本核可；新增版本時預期前版不是最新（含同時存檔撞到同版本） | FR-CORE-07、05 |
 | （`validation_failed` 的 `param`） | 正式需求缺 `evidence_ids`／`decision_ref`：回 `validation_failed`，`param` 逐項列缺項（沒有獨立的 `missing_fields` 錯誤碼） | FR-CORE-04 |
 | `invalid_state` | 對不適用狀態的 run 操作 | FR-CORE-09、10、14 |
@@ -379,7 +378,7 @@ error:
 | # | 項目 | 決策者／出處 |
 | :--- | :--- | :--- |
 | 1 | 全部欄位名與物件清單（ADR-004 D1 未核定） | 架構師 T01 |
-| 2 | 四層冪等已由架構師定案（§3.0）；仍待確認：建立層鍵的保留期限、未帶鍵時的行為、`create_project` 的作用域；ADR-006、05 §4.2 是否已連動 | 架構師 |
+| 2 | 四層冪等已定案（§3.0）；**未帶鍵一律 `validation_failed`（已決，PM M3）**。仍待確認：建立層鍵的保留期限、`create_project` 的作用域（現為呼叫者＋鍵）；ADR-006、05 §4.2 是否已連動 | 架構師 |
 | 3 | run 對外狀態名與 LangGraph 內部狀態的對應 | ADR-002；SRS §6.2 #5 |
 | 4 | 不可變由資料庫、應用層或兩者保證 | ADR-004、ADR-005 |
 | 5 | 逾時、重試次數、Worker 數 | ADR-006；SRS §6.2 #5 |
@@ -390,7 +389,6 @@ error:
 | 10 | 必要血緣欄位的範圍；哪些角色可撤回證據 | 資料負責人 |
 | 11 | 上述契約是否以契約測試／替身消費者驗證（SRS §6.2 #6） | SA、技術負責人 |
 | 12 | 內容與前版完全相同的儲存，是否略過不產生新版（§3.3.0） | 架構師、PM |
-| 13 | `parameter_invalid`／`parameter_missing` 是否併入 `validation_failed` | 工程開發1／2 |
 
 **已由使用者決定（2026-12-21）**：原型版本登錄、Round、建立專案與專案清單歸 CORE（§3.13）；每次儲存都產生新版本（§3.3.0）；demo 不分角色（§2.1）。
 
