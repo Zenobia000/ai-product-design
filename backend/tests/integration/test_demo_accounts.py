@@ -13,16 +13,23 @@ def test_accounts_list_matches_seed_without_needing_an_identity():
     r = _client().get("/demo/accounts")  # 不帶 X-Demo-User 也要能載入選單
     assert r.status_code == 200
     accounts = {a["user_id"]: a["projects"] for a in r.json()["accounts"]}
-    assert accounts == {"alice": ["專案甲"], "bob": ["專案甲"], "carol": ["專案乙"]}
+    assert accounts == {
+        "alice": ["專案甲", "專案丙・訂閱流程改版"],
+        "bob": ["專案甲", "專案丙・訂閱流程改版"],
+        "carol": ["專案乙"],
+    }
 
 
 def test_switching_account_header_changes_what_is_visible():
     c = _client()
     names = {
-        user: [p["name"] for p in c.get("/api/v1/projects", headers={"X-Demo-User": user}).json()["items"]]
+        user: sorted(
+            p["name"] for p in c.get("/api/v1/projects", headers={"X-Demo-User": user}).json()["items"]
+        )
         for user in ("alice", "bob", "carol")
     }
-    assert names == {"alice": ["專案甲"], "bob": ["專案甲"], "carol": ["專案乙"]}
+    both = ["專案丙・訂閱流程改版", "專案甲"]
+    assert names == {"alice": both, "bob": both, "carol": ["專案乙"]}
 
 
 def test_api_identity_is_read_from_x_demo_user_header_only():
@@ -33,6 +40,7 @@ def test_api_identity_is_read_from_x_demo_user_header_only():
 
 def test_carol_cannot_read_project_a_objects_by_guessing_ids():
     c = _client()
-    pid = c.get("/api/v1/projects", headers={"X-Demo-User": "alice"}).json()["items"][0]["id"]
+    items = c.get("/api/v1/projects", headers={"X-Demo-User": "alice"}).json()["items"]
+    pid = next(p["id"] for p in items if p["name"] == "專案甲")
     r = c.get(f"/api/v1/projects/{pid}/objects/anything", headers={"X-Demo-User": "carol"})
     assert r.status_code == 404

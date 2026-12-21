@@ -13,7 +13,7 @@ from insightdock.core.contracts import (
     Run,
     TaskType,
 )
-from insightdock.core.errors import VersionConflict
+from insightdock.core.errors import ValidationFailed, VersionConflict
 
 
 class InMemoryRepository:
@@ -43,6 +43,14 @@ class InMemoryRepository:
         with self._lock:
             if (obj.id, obj.version) in self._objects:
                 raise VersionConflict(f"{obj.id}@{obj.version} 已存在")
+            if obj.object_kind == "round":  # 對應 PostgreSQL 的 uq_round_no
+                no = obj.model_dump()["round_no"]
+                if any(
+                    o.object_kind == "round" and o.project_id == obj.project_id
+                    and o.model_dump()["round_no"] == no
+                    for o in self._objects.values()
+                ):
+                    raise ValidationFailed(f"第 {no} 輪已存在", param=["round_no"])
             self._objects[(obj.id, obj.version)] = obj
 
     def create_once(

@@ -1,6 +1,6 @@
 """API 進入點：掛 router、組裝依賴。
 
-目前組裝記憶體實作（platform/memory）；PostgreSQL 版（platform/db）待 Docker 就緒後接上。
+組裝依賴：設了 DATABASE_URL 用 PostgreSQL（platform/db），否則用記憶體（platform/memory）。
 啟動：uvicorn insightdock.main:app
 """
 
@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 from fastapi import FastAPI
 
-from insightdock import settings
+from insightdock import seed_loader, settings
 from insightdock.core.api import build_router, install_error_handlers
 from insightdock.core.container import CoreServices, build_core
 from insightdock.core.model_gateway import RoutingTable
@@ -34,10 +34,21 @@ def _new_id(prefix: str) -> str:
 
 
 def build_services() -> CoreServices:
+    """有 DATABASE_URL 就用 PostgreSQL（連線池、資料表任務佇列），否則用記憶體（測試與無 Docker 的本機開發）。"""
+    url = settings.database_url()
+    if url:
+        from insightdock.platform.db.jobs import PostgresJobQueue
+        from insightdock.platform.db.pool import make_pool
+        from insightdock.platform.db.repository import PostgresRepository
+
+        pool = make_pool(url)
+        repo, queue = PostgresRepository(pool), PostgresJobQueue(pool)
+    else:
+        repo, queue = InMemoryRepository(), InMemoryJobQueue()
     return build_core(
-        repo=InMemoryRepository(),
-        queue=InMemoryJobQueue(),
-        model_client=FakeModelClient(),
+        repo=repo,
+        queue=queue,
+        model_client=FakeModelClient(),  # Ollama 接上前的替身；不呼叫任何模型
         routing=RoutingTable(settings.load_routing()),
         clock=_now,
         new_id=_new_id,
@@ -45,20 +56,10 @@ def build_services() -> CoreServices:
 
 
 def seed_demo(core: CoreServices) -> None:
-    """兩個專案、三個帳號（見 configs/demo-accounts.yaml）。"""
-    from insightdock.core.contracts import ProjectPath
-
-    owners: dict[str, str] = {}  # 專案名 → 建立者；其餘帳號由建立者邀請加入
-    ids: dict[str, str] = {}
-    for acct in settings.load_demo_accounts():
-        for name in acct.get("projects", []):
-            if name not in ids:
-                project, _ = core.projects.create_project(
-                    acct["user_id"], name, ProjectPath.zero_to_one, f"seed:{name}"
-                )
-                ids[name], owners[name] = project.id, acct["user_id"]
-            elif acct["user_id"] != owners[name]:
-                core.projects.add_member(owners[name], ids[name], acct["user_id"])
+    """載入 demo 種子（冪等）。內容與帳號見 configs/demo-accounts.yaml、backend/seed/。"""
+    seed_loader.seed_demo(
+        core, settings.load_demo_projects(), settings.load_demo_accounts(), settings.seed_dir()
+    )
 
 
 def create_app() -> FastAPI:

@@ -23,3 +23,18 @@ def load_demo_accounts() -> list[dict]:
     """demo 帳號（切換帳號示範，不做登入畫面）。"""
     path = configs_dir() / "demo-accounts.yaml"
     return list(yaml.safe_load(path.read_text(encoding="utf-8"))["accounts"])
+
+
+def load_demo_projects() -> list[dict]:
+    """種子專案定義（名稱、路徑、種子目錄）。"""
+    path = configs_dir() / "demo-accounts.yaml"
+    return list(yaml.safe_load(path.read_text(encoding="utf-8")).get("projects", []))
+
+
+def seed_dir() -> Path:
+    return Path(os.environ.get("INSIGHTDOCK_SEED", REPO_ROOT / "backend" / "seed"))
+
+
+def database_url() -> str | None:
+    """有設定就用 PostgreSQL，沒有就用記憶體（單元測試與無 Docker 的本機開發）。"""
+    return os.environ.get("DATABASE_URL") or None

@@ -167,8 +167,16 @@ class RunService:
             return run  # 重投：已處理過的 run 不重做（節點層冪等）
         run = run.model_copy(update={"progress": "執行中", "updated_at": self._clock()})
         self._repo.save_run(run)
+        handler = handlers.get(run.task_type)
+        if handler is None:  # 還沒有這種任務的處理器（例如 PREC／ONPR 尚未實作）：明確失敗，不假裝成功
+            run = transition(
+                run, RunStatus.ERROR, error_reason=f"目前沒有「{run.task_type}」的處理器",
+                progress="失敗", updated_at=self._clock(),
+            )
+            self._repo.save_run(run)
+            return run
         try:
-            result_refs = list(handlers[run.task_type](RunContext(run)))
+            result_refs = list(handler(RunContext(run)))
         except AwaitHuman as gate:
             run = transition(
                 run, RunStatus.AWAITING_HUMAN, awaiting_target_ref=gate.target_ref,

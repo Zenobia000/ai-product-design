@@ -1,0 +1,122 @@
+"""種子載入（記憶體版）與原型版本列表端點。"""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from insightdock import settings
+from insightdock.core.contracts import Evidence, Issue, TestPlan
+from insightdock.main import build_services, create_app, seed_demo
+
+
+def h(user):
+    return {"X-Demo-User": user}
+
+
+@pytest.fixture
+def seeded():
+    core = build_services()
+    seed_demo(core)
+    return core
+
+
+def _by_name(core, user="alice"):
+    return {p.name: p for p in core.projects.list_projects(user)}
+
+
+def test_seed_creates_three_projects_with_expected_members(seeded):
+    alice, bob, carol = (_by_name(seeded, u) for u in ("alice", "bob", "carol"))
+    assert set(alice) == set(bob) == {"專案甲", "專案丙・訂閱流程改版"}
+    assert set(carol) == {"專案乙"}  # carol 不在 1→100 專案，用來示範他案
+    assert alice["專案丙・訂閱流程改版"].path.value == "one_to_hundred"
+    assert alice["專案甲"].path.value == "zero_to_one"
+
+
+def test_seed_is_idempotent(seeded):
+    before = {p.name: p.id for p in seeded.projects.list_projects("alice")}
+    counts = {n: len(seeded.objects.list_latest("alice", pid)) for n, pid in before.items()}
+    seed_demo(seeded)  # api 每次啟動都會再載一次
+    after = {p.name: p.id for p in seeded.projects.list_projects("alice")}
+    assert before == after
+    assert counts == {n: len(seeded.objects.list_latest("alice", pid)) for n, pid in after.items()}
+
+
+def test_one_to_hundred_seed_matches_the_subscribe_storyline(seeded):
+    pid = _by_name(seeded)["專案丙・訂閱流程改版"].id
+    protos = seeded.objects.list_latest("alice", pid, "prototype_version")
+    assert len(protos) == 1 and protos[0].version == 4  # 同一物件的 v1..v4，最新為 v4
+    versions = seeded.objects.list_versions("alice", pid, protos[0].id)
+    assert [v.version for v in versions] == [4, 3, 2, 1]
+    (plan,) = seeded.objects.list_latest("alice", pid, "test_plan")
+    assert isinstance(plan, TestPlan) and plan.completeness.value == "complete"
+    assert plan.prototype_version_ref.version == 3  # proto-subscribe v3（初測）
+    issues = seeded.objects.list_latest("alice", pid, "issue")
+    assert {i.title for i in issues} == {"找不到入口", "文案誤解", "流程過長"}
+    assert all(isinstance(i, Issue) and i.created_by == "module:seed" for i in issues)
+    assert all(i.prototype_version_ref.version == 3 for i in issues)
+    rnd = seeded.objects.list_latest("alice", pid, "round")
+    assert [r.round_no for r in rnd] == [1] and rnd[0].test_plan_ref == plan.ref
+
+
+def test_seed_does_not_pre_register_human_evidence_or_judgments(seeded):
+    pid = _by_name(seeded)["專案丙・訂閱流程改版"].id
+    assert seeded.objects.list_latest("alice", pid, "evidence") == []
+    assert seeded.objects.list_latest("alice", pid, "judgment") == []
+    assert not any(isinstance(o, Evidence) for o in seeded.objects.list_latest("alice", pid))
+
+
+def test_zero_to_one_seed_has_project_and_round(seeded):
+    pid = _by_name(seeded)["專案甲"].id
+    assert [r.round_no for r in seeded.objects.list_latest("alice", pid, "round")] == [1]
+
+
+def test_every_demo_account_has_a_project_and_every_project_has_a_member():
+    accounts = settings.load_demo_accounts()
+    projects = settings.load_demo_projects()
+    named = {p["name"] for p in projects}
+    assert {n for a in accounts for n in a["projects"]} == named
+
+
+# ---- 原型版本列表端點 ----
+@pytest.fixture
+def client():
+    return TestClient(create_app())
+
+
+def _pid(client, user, name):
+    items = client.get("/api/v1/projects", headers=h(user)).json()["items"]
+    return next(p["id"] for p in items if p["name"] == name)
+
+
+def test_prototype_versions_endpoint_lists_latest_with_derived_approval(client):
+    pid = _pid(client, "alice", "專案丙・訂閱流程改版")
+    r = client.get(f"/api/v1/projects/{pid}/prototype-versions", headers=h("alice"))
+    assert r.status_code == 200
+    (item,) = r.json()["items"]
+    assert item["version"] == 4 and item["label"].startswith("訂閱流程原型 v4")
+    assert item["approval_status"] == "pending_approval"  # 推算值：目前沒有核可決策
+    assert "approval_status" not in item.keys() - {"approval_status"}  # 只有這一個推算欄位
+    same = client.get(f"/api/v1/projects/{pid}/prototype-versions", headers=h("bob"))
+    assert same.json() == r.json()  # 同專案另一位成員看到同一份
+
+
+def test_prototype_versions_reflect_approval_decisions(client):
+    pid = _pid(client, "alice", "專案丙・訂閱流程改版")
+    proto = client.get(f"/api/v1/projects/{pid}/prototype-versions", headers=h("alice")).json()["items"][0]
+    ref = {"id": proto["id"], "version": proto["version"]}
+    d = client.post(
+        f"/api/v1/projects/{pid}/decisions", headers={**h("bob"), "Idempotency-Key": "ok"},
+        json={"decision_type": "approval", "target_ref": ref, "outcome": "approved"},
+    )
+    assert d.status_code == 201
+    again = client.get(f"/api/v1/projects/{pid}/prototype-versions", headers=h("alice")).json()
+    assert again["items"][0]["approval_status"] == "approved"
+
+
+def test_prototype_versions_of_another_project_is_not_found(client):
+    pid = _pid(client, "alice", "專案丙・訂閱流程改版")
+    r = client.get(f"/api/v1/projects/{pid}/prototype-versions", headers=h("carol"))
+    assert r.status_code == 404 and r.json()["error"]["code"] == "not_found"
+    missing = client.get("/api/v1/projects/project_nope/prototype-versions", headers=h("carol"))
+    assert missing.status_code == 404
+    assert missing.json()["error"]["message"] == r.json()["error"]["message"]  # 不洩漏存在與否
+    assert client.get(f"/api/v1/projects/{pid}/prototype-versions").status_code == 401

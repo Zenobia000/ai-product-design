@@ -146,6 +146,20 @@ def build_router(core: CoreServices) -> APIRouter:
             out["approval_status"] = state.status.value
         return out
 
+    @router.get("/projects/{project_id}/prototype-versions")
+    def list_prototype_versions(project_id: str, user: str = Depends(current_user)) -> dict:
+        """各原型物件的最新版內容，附推算出來的核可狀態（給 PLAN 表單的下拉選單用）。
+
+        非本專案成員一律 not_found（同「不存在」）。核可狀態是推算值，不存進物件（ADR-004 T38）。
+        """
+        items = []
+        for obj in core.objects.list_latest(user, project_id, PrototypeVersion.object_kind):
+            out = obj.model_dump(mode="json")
+            out["approval_status"] = core.decisions.approval_state(user, project_id, obj.ref).status.value
+            items.append(out)
+        items.sort(key=lambda o: (o["created_at"], o["id"]))
+        return {"items": items}
+
     @router.post("/projects/{project_id}/runs")
     def create_run(
         project_id: str, body: CreateRunBody, user: str = Depends(current_user)
