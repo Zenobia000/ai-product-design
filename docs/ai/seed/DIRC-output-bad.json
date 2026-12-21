@@ -1,0 +1,97 @@
+{
+  "_note": "故意的錯誤輸出。預期：ev-01 被分到兩類（不互斥）；ev-03 stance 非法；ev-99 不存在；ev-07 已撤回仍被分類；ev-05 無理由；ev-06 漏分類；輸出夾帶方向決策 outcome（越權）。",
+  "schema_version": "0.1-draft",
+  "run_id": "run-dirc-001",
+  "direction_ref": {
+    "id": "dir-001",
+    "version": 1
+  },
+  "recommended_outcome": "proceed_adopt",
+  "classifications": [
+    {
+      "evidence_ref": {
+        "id": "ev-01",
+        "version": 1
+      },
+      "stance": "support",
+      "rationale": "想線上訂",
+      "origin": "ai_observation"
+    },
+    {
+      "evidence_ref": {
+        "id": "ev-01",
+        "version": 1
+      },
+      "stance": "unknown",
+      "rationale": "重複",
+      "origin": "ai_observation"
+    },
+    {
+      "evidence_ref": {
+        "id": "ev-02",
+        "version": 1
+      },
+      "stance": "support",
+      "rationale": "代訂",
+      "origin": "ai_observation"
+    },
+    {
+      "evidence_ref": {
+        "id": "ev-03",
+        "version": 1
+      },
+      "stance": "strongly_oppose",
+      "rationale": "排隊",
+      "origin": "ai_observation"
+    },
+    {
+      "evidence_ref": {
+        "id": "ev-04",
+        "version": 1
+      },
+      "stance": "unknown",
+      "rationale": "不確定",
+      "origin": "ai_observation"
+    },
+    {
+      "evidence_ref": {
+        "id": "ev-05",
+        "version": 1
+      },
+      "stance": "oppose",
+      "rationale": "",
+      "origin": "ai_observation"
+    },
+    {
+      "evidence_ref": {
+        "id": "ev-99",
+        "version": 1
+      },
+      "stance": "support",
+      "rationale": "虛構證據",
+      "origin": "ai_observation"
+    },
+    {
+      "evidence_ref": {
+        "id": "ev-07",
+        "version": 1
+      },
+      "stance": "support",
+      "rationale": "已撤回證據",
+      "origin": "ai_observation"
+    }
+  ],
+  "model_call_records": [
+    {
+      "call_id": "call-run-dirc-001",
+      "run_id": "run-dirc-001",
+      "project_id": "proj-z2o-001",
+      "sensitivity": "external_ok",
+      "route": "onprem",
+      "tokens": 900,
+      "latency_ms": 2100,
+      "cost": 0,
+      "outcome": "ok"
+    }
+  ]
+}

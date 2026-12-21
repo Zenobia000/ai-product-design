@@ -1,0 +1,130 @@
+{
+  "_note": "故意的錯誤輸出。預期：draft-11 引用不存在的 ev-99；draft-12 引用的 ev-14 不屬於 iss-01；draft-13 針對未判定為支持的 iss-02；draft-14 缺 expected_improvement 且自行填了新版原型與狀態（越權）；draft-15 標成設計師定稿。",
+  "schema_version": "0.1-draft",
+  "run_id": "run-reds-001",
+  "drafts": [
+    {
+      "id": "draft-11",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "created_by": "module:REDS",
+      "origin": "ai_draft",
+      "issue_ref": {
+        "id": "iss-01",
+        "version": 1
+      },
+      "cited_evidence_ids": [
+        {
+          "id": "ev-99",
+          "version": 1
+        }
+      ],
+      "change_summary": "改運費顯示",
+      "expected_improvement": "降低放棄率",
+      "run_id": "run-reds-001"
+    },
+    {
+      "id": "draft-12",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "created_by": "module:REDS",
+      "origin": "ai_draft",
+      "issue_ref": {
+        "id": "iss-01",
+        "version": 1
+      },
+      "cited_evidence_ids": [
+        {
+          "id": "ev-14",
+          "version": 1
+        }
+      ],
+      "change_summary": "改成一頁式結帳",
+      "expected_improvement": "提升完成率",
+      "run_id": "run-reds-001"
+    },
+    {
+      "id": "draft-13",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "created_by": "module:REDS",
+      "origin": "ai_draft",
+      "issue_ref": {
+        "id": "iss-02",
+        "version": 1
+      },
+      "cited_evidence_ids": [
+        {
+          "id": "ev-13",
+          "version": 1
+        }
+      ],
+      "change_summary": "放大優惠碼欄位",
+      "expected_improvement": "提升使用率",
+      "run_id": "run-reds-001"
+    },
+    {
+      "id": "draft-14",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "created_by": "module:REDS",
+      "origin": "ai_draft",
+      "issue_ref": {
+        "id": "iss-01",
+        "version": 1
+      },
+      "cited_evidence_ids": [
+        {
+          "id": "ev-11",
+          "version": 1
+        }
+      ],
+      "change_summary": "顯示運費",
+      "expected_improvement": "",
+      "run_id": "run-reds-001",
+      "new_prototype_version_ref": {
+        "id": "proto-checkout",
+        "version": 2
+      },
+      "status": "approved"
+    },
+    {
+      "id": "draft-15",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-1to100-001",
+      "created_by": "module:REDS",
+      "origin": "designer_final",
+      "issue_ref": {
+        "id": "iss-01",
+        "version": 1
+      },
+      "cited_evidence_ids": [
+        {
+          "id": "ev-12",
+          "version": 1
+        }
+      ],
+      "change_summary": "提早顯示運費",
+      "expected_improvement": "減少驚訝",
+      "run_id": "run-reds-001"
+    }
+  ],
+  "model_call_records": [
+    {
+      "call_id": "call-reds-001",
+      "run_id": "run-reds-001",
+      "project_id": "proj-1to100-001",
+      "sensitivity": "external_ok",
+      "route": "onprem",
+      "tokens": 700,
+      "latency_ms": 1800,
+      "cost": 0,
+      "outcome": "ok"
+    }
+  ]
+}
