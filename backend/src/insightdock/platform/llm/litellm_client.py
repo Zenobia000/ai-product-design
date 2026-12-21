@@ -39,19 +39,16 @@ class LiteLLMClient:
 
         return litellm
 
-    def complete(self, route: Route, prompt: str) -> ModelResponse:
+    def complete(
+        self, route: Route, prompt: str, *, system: str | None = None, schema: dict | None = None
+    ) -> ModelResponse:
         if route != Route.onprem:
             raise DomainError("外部模型路徑未設定（demo 只有地端本機模型）")
         litellm = self._litellm()
         completion = self._completion or litellm.completion
         started = time.monotonic()
         try:
-            resp = completion(
-                model=self._model,
-                messages=[{"role": "user", "content": prompt}],
-                api_base=self._api_base,
-                timeout=self._timeout,
-            )
+            resp = completion(**self._request(prompt, system, schema))
         except (
             litellm.exceptions.APIConnectionError,
             litellm.exceptions.Timeout,
@@ -69,6 +66,26 @@ class LiteLLMClient:
         return ModelResponse(
             text=text, tokens=tokens, latency_ms=latency_ms, cost=self._cost(litellm, resp)
         )
+
+    def _request(self, prompt: str, system: str | None, schema: dict | None) -> dict[str, Any]:
+        messages = ([{"role": "system", "content": system}] if system else []) + [
+            {"role": "user", "content": prompt}
+        ]
+        request: dict[str, Any] = {
+            "model": self._model,
+            "messages": messages,
+            "api_base": self._api_base,
+            "timeout": self._timeout,
+        }
+        if schema is not None:
+            # 結構化輸出：`ollama_chat/` 前綴會把 response_format 轉成 Ollama 的 format 約束
+            # （AI科學家 T45 實測）。strict＋溫度 0，讓輸出可重現。
+            request["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "output", "schema": schema, "strict": True},
+            }
+            request["temperature"] = 0
+        return request
 
     @staticmethod
     def _cost(litellm, resp) -> float:

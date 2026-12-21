@@ -126,3 +126,27 @@ def test_real_local_model_round_trip():
     )
     out = client.complete(Route.onprem, "用一句話說：你好")
     assert out.text and out.tokens > 0
+
+
+# ---- system＋schema（結構化輸出）----
+def test_request_without_system_or_schema_is_unchanged():
+    seen = {}
+    _client(lambda **kw: seen.update(kw) or _resp()).complete(Route.onprem, "請分析")
+    assert seen["messages"] == [{"role": "user", "content": "請分析"}]
+    assert "response_format" not in seen and "temperature" not in seen
+
+
+def test_system_message_comes_first_and_schema_becomes_strict_json_schema():
+    seen = {}
+    schema = {"type": "object", "properties": {"x": {"type": "string"}}, "required": ["x"]}
+    _client(lambda **kw: seen.update(kw) or _resp('{"x":"a"}')).complete(
+        Route.onprem, "請分析", system="你是預檢助手", schema=schema
+    )
+    assert seen["messages"] == [
+        {"role": "system", "content": "你是預檢助手"},
+        {"role": "user", "content": "請分析"},
+    ]
+    assert seen["response_format"] == {
+        "type": "json_schema", "json_schema": {"name": "output", "schema": schema, "strict": True},
+    }
+    assert seen["temperature"] == 0

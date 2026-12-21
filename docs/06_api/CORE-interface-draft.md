@@ -433,6 +433,12 @@ error:
 | 預算閘 | `ModelGateway(budget=BudgetPolicy(...))`；run → `BLOCKED_BUDGET` | §3.9 |
 | 閘道注入測試 | `tests/unit/test_core3.py`；匯出紀錄餵 `evals/checks/CORE-check_model_calls.py`（不加 `--demo-single-route`） | AI-CORE-01、02 與 docs/ai/CORE-ai-output-spec.md §5 |
 
+**模型呼叫的 system／schema 與 Worker 讀輸入（T64 前置，給 PREC 用）**：
+| 項目 | 實作 | 備註 |
+| :--- | :--- | :--- |
+| 結構化輸出 | `ModelClient.complete(route, prompt, *, system=None, schema=None)`、`ModelGateway.complete(..., system=None, schema=None)` 原樣轉傳；LiteLLM 客戶端有 `system` 就加 system 訊息、有 `schema` 就帶 `response_format={"type":"json_schema","json_schema":{"name":"output","schema":…,"strict":True}}` 與 `temperature=0`（`ollama_chat/` 前綴會轉成 Ollama 的結構化輸出，AI科學家 T45 實測；真打過 `ollama_chat/qwen3-vl:8b-instruct` 成功） | 預設都沒有，行為不變；呼叫紀錄仍不含提示詞、system、回應內容。`FakeModelClient.queue_response(內容)` 可指定接下來的回傳（dict／list 轉 JSON，先進先出），`requests` 記錄完整請求 |
+| Worker 讀 run 輸入 | `ObjectService.read_run_input(run, ref, Model)` | 沒有使用者身分的處理器用；只允許讀 `run.input_refs` 內的 ref、屬於 `run.project_id`、型別要對，唯讀、不做成員檢查（受理時 `create_run` 已查過）；其他一律 `reference_not_found` |
+
 **T52 其他實作**：
 | 項目 | 實作 | 備註 |
 | :--- | :--- | :--- |
