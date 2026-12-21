@@ -1,5 +1,6 @@
 """Pydantic 資料契約（ADR-004 附錄 A）。只依賴標準庫與 pydantic。"""
 
+from .comparison import Comparison, ComparisonResult, RoundResult
 from .decision import OUTCOMES, POSITIVE_OUTCOMES, Decision, DecisionType
 from .delivery import (
     Deliverable,
@@ -32,7 +33,7 @@ OBJECT_KINDS: dict[str, type[Envelope]] = {
     cls.object_kind: cls
     for cls in (
         Project, Round, PrototypeVersion, TestPlan, Evidence, Issue, Judgment, Decision, Deliverable,
-        RedesignProposal,
+        RedesignProposal, Comparison,
     )
 }
 
@@ -53,6 +54,8 @@ __all__ = [
     "AnalysisMode",
     "ApprovalStatus",
     "CallOutcome",
+    "Comparison",
+    "ComparisonResult",
     "Completeness",
     "Envelope",
     "Evidence",
@@ -73,6 +76,7 @@ __all__ = [
     "Ref",
     "ReviewFlag",
     "Round",
+    "RoundResult",
     "Route",
     "Run",
     "RunStatus",
