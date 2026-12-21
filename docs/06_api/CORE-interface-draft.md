@@ -46,7 +46,7 @@
 ### 1.2 enum 與引用形狀（草案）
 
 - **ref 的 JSON 形狀**：`{"id": "…", "version": 3}`（ADR-004 提議）。本檔先前寫的「`id`＋`version`」都指這個形狀；清單型引用 `evidence_ids` 的每個元素同形。
-- **推算值與存入欄位**：目前確定的推算值只有 `missing_fields`（API 計算後回傳，不寫入契約）。`gaps`（KickoffSetup，A.3）與 `Project.status`（含 `awaiting_confirmation`，A.2）是**存入的欄位**，不是推算值（ADR-004 提議中；`LOCKED`／`SUPERSEDED` 屬 PLAN，以 ADR-004 為準，本檔不列）。
+- **推算值與存入欄位**：**推算值**（API 讀取時計算、不寫入契約）：`missing_fields`、`PrototypeVersion` 的 `approval_status`、`RedesignProposal` 的 `status`、`Issue` 的 `verdict`、`Comparison` 的 `decision_ref`（ADR-004 T38／T55，提議中）；Run 的 `available_actions` 也是推算值（見 §3.8）。**存入的欄位**：`gaps`（KickoffSetup，A.3）與 `Project.status`（含 `awaiting_confirmation`，A.2）。`LOCKED`／`SUPERSEDED` 屬 PLAN，以 ADR-004 為準，本檔不列。
 
 | enum | 值 | 依據 |
 | :--- | :--- | :--- |
@@ -125,7 +125,7 @@ NFR-CORE-01 的測試帳號至少：同專案兩個成員、他案成員。「�
 
 - **對應**：FR-CORE-09、FR-CORE-14(a)、FR-CORE-16 ｜ CORE-1
 - **輸入**：`run_id`。
-- **輸出**（欄位名照 ADR-004 附錄 A.7）：`status`、`progress`（**文字**：目前步驟名稱，不給百分比，因為 LLM 任務無法誠實估算）、`error_reason`（`ERROR` 時必非空）、`awaiting_role`／`awaiting_target_ref`（`AWAITING_HUMAN` 時必填：等哪個角色核可哪個版本；demo 不分角色，`awaiting_role` 可空待確認）、`partial_reasons`（`PARTIAL` 時必非空：逐項未達原因）、`fallback`（`retry`／`manual`／`none`：失敗後使用者的選擇，見 §3.8）、`result_refs`（結果物件 ref，`DONE`／`PARTIAL` 時；已在附錄 A.7）。`ERROR` 時可選的動作固定為重試或改走人工，地端不可用時**不含**外部選項。
+- **輸出**（欄位名照 ADR-004 附錄 A.7）：`status`、`progress`（**文字**：目前步驟名稱，不給百分比，因為 LLM 任務無法誠實估算）、`error_reason`（`ERROR` 時必非空）、`awaiting_role`／`awaiting_target_ref`（`AWAITING_HUMAN` 時必填：等哪個角色核可哪個版本；demo 不分角色，`awaiting_role` 可空待確認）、`partial_reasons`（`PARTIAL` 時必非空：逐項未達原因）、`fallback`（`retry`／`manual`／`none`：失敗後使用者的選擇，見 §3.8）、`result_refs`（結果物件 ref，`DONE`／`PARTIAL` 時；已在附錄 A.7）。`ERROR` 時可選的動作固定為重試或改走人工（回應附推算的 `available_actions`，不存進 run），地端不可用時**不含**外部選項。
 - **權限**：僅 run 所屬專案成員；他案成員拒絕且不洩漏 run 是否存在（回應與「不存在」不可區分，待確認是否採此做法）。
 - **不變量**：`status` 只會是 §1.2 列舉值；`PARTIAL` 不得顯示為成功，且不觸發只在 `DONE` 才允許的下游動作（FR-CORE-16(c)）。
 
@@ -221,15 +221,16 @@ NFR-CORE-01 的測試帳號至少：同專案兩個成員、他案成員。「�
 
 ### 3.8 `choose_fallback` — 失敗後選擇重試或改走人工
 
-- **對應**：FR-CORE-10、FR-CORE-12 ｜ CORE-3
-- **輸入**：`run_id`、`fallback`（`retry`／`manual`）。選擇寫入 run 的 `fallback` 欄位（附錄 A.7）。
-- **輸出**：
-  - `fallback=retry`：任務重新執行並重新回報進度，`status` 回到 `RUNNING`。
-  - `fallback=manual`：標記該結果不被採用；真人流程照常；後續流程不得以該失敗結果為前置條件。人工結果寫入時 `analysis_mode=manual`。
-- **失敗與邊界**：
-  - 僅 `ERROR` 狀態可呼叫，其他狀態 `invalid_state`。
-  - **地端不可用且標籤為 `sensitive`／`unknown`**：`retry` 仍只走地端；**不提供、也不接受**改走外部（NFR-01，外部呼叫數為 0）。`exportable` 資料在地端不可用時可否改走外部，**待確認（Q-004）**，確認前同樣不自動改走。
-  - 重試次數上限、逾時值：待確認（ADR-006，SRS §6.2 #5）。
+- **對應**：FR-CORE-10、FR-CORE-12、FR-CORE-13(c) ｜ CORE-3（`POST /api/v1/runs/{run_id}/fallback`，body `{"fallback": "retry"|"manual"}`）
+- **輸入**：`run_id`、`fallback`（`retry`／`manual`；`none` 或其他值 → `validation_failed`）。選擇寫入 run 的 `fallback` 欄位（附錄 A.7）。
+- **輸出與規則**：
+  - `retry`：**只有 `ERROR`** 可重試。清掉 `error_reason`、`fallback=retry`、`status` 回 `RUNNING`、`progress="重新執行中"`，重新排入佇列。可重複重試（次數上限待確認，ADR-006）。處理器靠節點層鍵不重複產生結果。
+  - `manual`：`ERROR` 或 `BLOCKED_BUDGET` 都可改走人工。run **維持原狀態**（不假裝成功），`fallback=manual`、`progress="改走人工"`；**改走人工是終局**，之後不能再重試（`invalid_state`）。沒有任何結果可被引用；下游入口用 `require_done`（只有 `DONE` 放行，`PARTIAL`／`ERROR`／`BLOCKED_BUDGET` 一律擋下）。人工研判結果寫入時 `analysis_mode=manual`（Evidence，`analysis_source=manual:<使用者>`）。
+  - `BLOCKED_BUDGET` 只能選 `manual`（重試只會再被擋）。
+  - 其他狀態呼叫 → `invalid_state`；他案 → 404。
+- **`available_actions`（推算值，隨 run 回應附上，不存進 run）**：`ERROR` → `["retry","manual"]`；`BLOCKED_BUDGET` → `["manual"]`；已選 `manual` 或其他狀態 → `[]`。**永遠沒有「改走外部」**。
+- **地端不可用且標籤為 `sensitive`／`unknown`**：`retry` 仍只走地端；外部呼叫數為 0（NFR-01）。`exportable` 資料在地端不可用時可否改走外部，**待確認（Q-004）**，確認前同樣不自動改走（實作：三種標籤在地端停機時都不改走外部，有測試）。
+- 逾時值：待確認（ADR-006，SRS §6.2 #5）。
 
 ### 3.9 `invoke_model` — 模型呼叫（經閘道）
 
@@ -240,7 +241,7 @@ NFR-CORE-01 的測試帳號至少：同專案兩個成員、他案成員。「�
 - **用量紀錄（FR-CORE-13(a)）**：每次呼叫一筆，含路徑、用量、耗時、成本四欄；`call_id` 為計數單位（SRS 附錄自檢）。
 - **失敗**：
   - 地端不可用：run 進入 `ERROR`，可選 `fallback=retry` 或 `manual`，不改走外部（FR-CORE-12）。
-  - 預算已達：拒絕新增計費呼叫，回傳 `BLOCKED_BUDGET` 原因（FR-CORE-13(b)）。
+  - 預算已達：不呼叫模型，寫一筆 `outcome=blocked_budget` 的紀錄（成本 0），丟 `BudgetExhausted`；處理器未接住時 run 轉 `BLOCKED_BUDGET`，`progress` 寫原因（FR-CORE-13(b)）。已花費＝該專案所有 `outcome=ok` 呼叫的 `cost` 加總，達到或超過 `configs/model-routing.yaml` 的 `budget.per_project_cost` 即擋；**數值未定（Q-005，不編造），預設 `null`＝不設上限**，測試以測試用門檻驗證機制。
   - 模型輸出不合契約：在模組邊界擋下（ADR-004 §2 優點），run 為 `ERROR`。
 - **邊界**：應用程式不得直連模型供應商，此操作是唯一入口；靜態檢查或測試證明無繞過路徑（FR-CORE-11(d)）。處理紀錄不含受限制內容（NFR-CORE-03）。
 
@@ -401,7 +402,7 @@ error:
 | `get_object` | `GET /api/v1/projects/{pid}/objects/{id}?version=` | 血緣走查目前是「依 Ref 逐步 `resolve`」，一次回傳整條鏈（`include_lineage`）未做 |
 | `create_run`／`get_run` | `core/runs.py`；`POST /api/v1/projects/{pid}/runs`（202／重複 200）、`GET /api/v1/runs/{id}` | 任務層冪等鍵＝`core/idempotency.py::task_key` |
 | `invoke_model` | `core/model_gateway.py` | 路由表在建立時驗證：機敏與未知不得設成外部。預算閘、重試、改走人工屬 CORE-3，未做 |
-| `request_export`（授權檢查） | `core/access.py::require_export`；`POST …/exports/evidence-index/check` | 只驗專案成員；撤回阻擋屬 CORE-4，未做 |
+| `request_export`（匯出前檢查） | `core/exports.py`；`POST /api/v1/projects/{pid}/exports`（見下方「匯出紀錄」） | 只驗專案成員；撤回阻擋屬 CORE-4，未做 |
 | `record_decision`／`list_audit_records`（決策部分） | `core/decisions.py`；`POST/GET /api/v1/projects/{pid}/decisions` | 決策寫入後固定（`allow_new_version=False`）；改判＝新增另一筆。對象不是最新版 → `stale_version`，不寫入。`outcome` 依 `decision_type` 驗證（ADR-004 A.5）；`decided_by` 由呼叫者身分填入，`module:*` 不得決策。冪等＝建立層 `Idempotency-Key`；`decided_at` 是系統時間，不納入「同鍵是否同內容」比對 |
 | 核可狀態查詢 | `DecisionService.approval_state(ref)` | 核可狀態是**推算值**（ADR-004 T38）：取 `decision_type=approval` 且 `target_ref` 等於該 (id, version) 的**最新一筆**決策——approved→已核可、rejected→已退回、沒有→待核可（先核可、後退回回傳已退回）。**不改被核可的物件**。舊版核可只適用舊版；新版天然是待核可。`PrototypeVersion` 已不存 `approval_status`，`GET …/objects/{id}` 對 prototype_version 在回應裡附上推算值 |
 | 原型版本列表 | `GET /api/v1/projects/{pid}/prototype-versions` | 各原型物件的**最新版**＋推算核可狀態（`approval_status`：pending_approval／approved／rejected，不存進物件）；他案 404、缺標頭 401（T39，給 PLAN 表單下拉用） |
@@ -423,7 +424,24 @@ error:
 2. 需求項目的「工程驗收條件」（BDD 06「正式改版 PRD 的需求可逐項回查」的 And）在 A.6 `RequirementItem` 沒有欄位；CORE 無法驗，歸 DLVR。
 3. 通用 `POST …/objects` 只收 `prototype_version`；`test_plan`、`evidence`、`issue`、`judgment`、`decision`、`round`、`project` 各有專屬路由與規則。
 
-**未實作（CORE-3~4）**：`choose_fallback`、`withdraw_evidence`、預算閘、重試、改走人工、稽核紀錄的非決策部分（撤回操作紀錄等）。
+**CORE-3 實作（T52）**：
+| 操作 | 實作 | 備註 |
+| :--- | :--- | :--- |
+| `choose_fallback` | `RunService.choose_fallback`；`POST /api/v1/runs/{id}/fallback` | §3.8 |
+| 下游入口檢查 | `RunService.require_done` | 只有 `DONE` 放行（FR-CORE-10(b)、16(c)） |
+| PARTIAL | 處理器回傳 `PartialResult(result_refs, reasons)` → run 轉 `PARTIAL`、逐項列 `partial_reasons`；沒給原因視為處理器有誤，轉 `ERROR` | FR-CORE-16 |
+| 預算閘 | `ModelGateway(budget=BudgetPolicy(...))`；run → `BLOCKED_BUDGET` | §3.9 |
+| 閘道注入測試 | `tests/unit/test_core3.py`；匯出紀錄餵 `evals/checks/CORE-check_model_calls.py`（不加 `--demo-single-route`） | AI-CORE-01、02 與 docs/ai/CORE-ai-output-spec.md §5 |
+
+**T52 其他實作**：
+| 項目 | 實作 | 備註 |
+| :--- | :--- | :--- |
+| 回應模型 | `core/api.py`：`ProjectCreated`、`ObjectCreated`、`ProjectList`、`PrototypeVersionList`、`PrototypeVersionOut`、`RoundList`、`ObjectOut`（GET objects 的各契約聯集） | OpenAPI 帶出型別，新建回 201、冪等重放回 200（`responses` 宣告）；JSON 形狀與先前相同，前端可刪手寫型別 |
+| 系統計算欄位（T43-A） | `create_v1`／`new_version`／`create_v1_by_module` 的 `computed={…}` | 模型的 `system_fields`（`Evidence.usable`／`retracted`、`Project.status`）一般欄位一律拒絕（`validation_failed`，param 列欄位名）；`computed` 只收該模型的 `system_fields`，多的鍵一律拒絕；`computed` 的值算在建立層內容雜湊裡。模組算出來的值（TRIA 的 `usable`、CMPR 的 `delta`／`result`／`result_reasons`、KICK 的 `gaps`／`status`）走這個入口 |
+| 系統寫入路徑 | `ObjectService.system_version(project_id, id, expected_prev_version, **changes)` | 只能改該模型的 `system_fields` 與 `review_flag`，不經成員檢查、只新增版本、帶預期前版；`created_by=module:core`。**只給 core 內部（CORE-4 撤回）用，modules 不得呼叫**（測試掃 modules 原始碼擋下） |
+| 模型客戶端 | `platform/llm/litellm_client.py`；`model.client: fake｜litellm` | 連不上、逾時、服務不可用 → `LocalModelUnavailable`；其他錯誤 → 一般失敗，不誤報成「地端不可用」。外部路由未設定。真的打 Ollama 測過（`qwen3-vl:8b-instruct`，首次約 9 秒） |
+
+**未實作（CORE-4）**：`withdraw_evidence`、稽核紀錄的非決策部分（撤回操作紀錄等）、`system_version`（撤回用的內部寫入路徑）。
 
 ## 7. 發現的來源問題（回報 PM，未修改）
 

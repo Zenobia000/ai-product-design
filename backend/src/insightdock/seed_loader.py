@@ -9,6 +9,7 @@ AI 產出（候選問題）以 module:seed 寫入，不冒用 module:prec。
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,7 @@ from insightdock.core.contracts import (
     Ref,
     TestPlan,
 )
+from insightdock.modules.kick.service import KickService, SetupInput
 from insightdock.modules.tria.seed import seed_candidate_issues
 
 
@@ -62,6 +64,11 @@ def _seed_content(
     data = _load(seed_path / "project.json")
     if path == ProjectPath.zero_to_one:
         core.rounds.create_round(owner, pid, data["round"]["round_no"], idempotency_key="seed:round-1")
+        if "kickoff" in data:  # 研究設定走 KICK 的服務：缺口與專案狀態由它算，不在這裡另寫一份
+            kick = KickService(core.objects, core.access, core.projects, lambda: datetime.now(UTC))
+            kick.register_setup(
+                owner, pid, SetupInput(**data["kickoff"]), True, "seed:kickoff"
+            )
         return
 
     # 1→100：原型版本 v1..v4（同一物件的四個版本）→ 測試計畫 → 第 1 輪 → 候選問題

@@ -10,8 +10,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from .access import AccessService
-from .contracts import Decision, Ref, Run, RunStatus, Sensitivity, TaskType
+from .contracts import Decision, Fallback, Ref, Run, RunStatus, Sensitivity, TaskType
 from .errors import (
+    BudgetExhausted,
     DomainError,
     InvalidState,
     NotFound,
@@ -21,7 +22,7 @@ from .errors import (
 from .idempotency import task_key
 from .ports import JobQueue, Repository
 
-# 允許的轉移（CORE-1 範圍；ERROR 的重試屬 CORE-3，現為終態）
+# 允許的轉移
 TRANSITIONS: dict[RunStatus, set[RunStatus]] = {
     RunStatus.RUNNING: {
         RunStatus.AWAITING_HUMAN,
@@ -33,8 +34,8 @@ TRANSITIONS: dict[RunStatus, set[RunStatus]] = {
     RunStatus.AWAITING_HUMAN: {RunStatus.RUNNING, RunStatus.ERROR},
     RunStatus.DONE: set(),
     RunStatus.PARTIAL: set(),
-    RunStatus.ERROR: set(),
-    RunStatus.BLOCKED_BUDGET: set(),
+    RunStatus.ERROR: {RunStatus.RUNNING},  # 失敗後選「重試」（CORE-3）
+    RunStatus.BLOCKED_BUDGET: set(),  # 預算已達：只能改走人工；重試只會再被擋
 }
 
 
@@ -54,7 +55,15 @@ class RunContext:
     run: Run
 
 
-Handler = Callable[[RunContext], Sequence[Ref]]
+@dataclass(frozen=True)
+class PartialResult:
+    """處理器回報「流程跑完但目標未全達」（FR-CORE-16）：run 轉 PARTIAL，逐項列未達原因。"""
+
+    result_refs: Sequence[Ref]
+    reasons: Sequence[str]
+
+
+Handler = Callable[[RunContext], Sequence[Ref] | PartialResult]
 
 
 def transition(run: Run, to: RunStatus, **changes: object) -> Run:
@@ -127,6 +136,46 @@ class RunService:
         self._access.require_member(user_id, project_id)
         return self._repo.list_runs(project_id, task_type)
 
+    def choose_fallback(self, user_id: str, run_id: str, fallback: Fallback) -> Run:
+        """失敗後的選擇（FR-CORE-10、12）。
+
+        retry：只有 ERROR 可重試；重新排入佇列、回到 RUNNING 並重新回報進度。
+        manual：ERROR 或 BLOCKED_BUDGET 都可改走人工；run 維持原狀態（不假裝成功），
+        `fallback=manual` 記下選擇；之後沒有任何流程可以把這個 run 當成完成（require_done）。
+        地端不可用時永遠沒有「改走外部」這個選項。
+        """
+        run = self.get_run(user_id, run_id)
+        if run.fallback == Fallback.manual:
+            raise InvalidState("已選擇改走人工，不能再重試")  # 改走人工是終局；重試則可重複
+        if fallback == Fallback.retry:
+            if run.status != RunStatus.ERROR:
+                raise InvalidState(f"run 目前是 {run.status}，只有 ERROR 可以重試")
+            retried = transition(
+                run, RunStatus.RUNNING, error_reason=None, fallback=Fallback.retry,
+                progress="重新執行中", updated_at=self._clock(),
+            )
+            self._repo.save_run(retried)
+            self._queue.enqueue(run_id)
+            return retried
+        if fallback == Fallback.manual:
+            if run.status not in (RunStatus.ERROR, RunStatus.BLOCKED_BUDGET):
+                raise InvalidState(f"run 目前是 {run.status}，只有失敗或預算已達的 run 可以改走人工")
+            manual = Run.model_validate({
+                **run.model_dump(), "fallback": Fallback.manual, "progress": "改走人工",
+                "updated_at": self._clock(),
+            })
+            self._repo.save_run(manual)
+            return manual
+        raise ValidationFailed("fallback 只能是 retry 或 manual", param=["fallback"])
+
+    def require_done(self, user_id: str, run_id: str) -> Run:
+        """下游動作的入口檢查：只有 DONE 才放行。PARTIAL、ERROR、BLOCKED_BUDGET 一律擋下
+        （FR-CORE-16 (c)；失敗的結果也不能被當成前置條件，FR-CORE-10 (b)）。"""
+        run = self.get_run(user_id, run_id)
+        if run.status != RunStatus.DONE:
+            raise InvalidState(f"run 目前是 {run.status}，不是 DONE，不能作為下游的前置條件")
+        return run
+
     def resume_run(self, user_id: str, run_id: str, decision_ref: Ref) -> Run:
         """人工把關點核可後恢復（FR-CORE-14）。
 
@@ -193,11 +242,15 @@ class RunService:
             self._repo.save_run(run)
             return run
         try:
-            result_refs = list(handler(RunContext(run)))
+            outcome = handler(RunContext(run))
         except AwaitHuman as gate:
             run = transition(
                 run, RunStatus.AWAITING_HUMAN, awaiting_target_ref=gate.target_ref,
                 awaiting_role=gate.role, progress="等待人工核可", updated_at=self._clock(),
+            )
+        except BudgetExhausted as exc:  # 預算已達：不是失敗，也不重試；人工流程照常
+            run = transition(
+                run, RunStatus.BLOCKED_BUDGET, progress=exc.message, updated_at=self._clock()
             )
         except DomainError as exc:
             run = transition(
@@ -210,6 +263,23 @@ class RunService:
                 progress="失敗", updated_at=self._clock(),
             )
         else:
+            if isinstance(outcome, PartialResult) and not outcome.reasons:
+                # PARTIAL 必須逐項列出未達原因（FR-CORE-16 (b)）；沒有原因＝處理器有誤，不假裝成功
+                run = transition(
+                    run, RunStatus.ERROR, error_reason="PARTIAL 必須列出未達原因，處理器沒有給",
+                    progress="失敗", updated_at=self._clock(),
+                )
+                self._repo.save_run(run)
+                return run
+            if isinstance(outcome, PartialResult):
+                run = transition(
+                    run, RunStatus.PARTIAL, result_refs=list(outcome.result_refs),
+                    partial_reasons=list(outcome.reasons), progress="部分完成",
+                    updated_at=self._clock(),
+                )
+                self._repo.save_run(run)
+                return run
+            result_refs = list(outcome)
             if result_refs:
                 run = transition(
                     run, RunStatus.DONE, result_refs=result_refs, progress="完成",

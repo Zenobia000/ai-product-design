@@ -14,11 +14,13 @@ from pydantic import ValidationError
 
 from insightdock.core.access import AccessService
 from insightdock.core.contracts import (
+    Envelope,
     Evidence,
     EvidenceKind,
     Issue,
     JudgedVerdict,
     Judgment,
+    KickoffSetup,
     PrototypeVersion,
     Ref,
     Round,
@@ -46,6 +48,11 @@ class IssueView:
     latest_judgment: Judgment | None
 
 
+def _is_question_or_task(obj: Envelope) -> bool:
+    """研究問題或任務：1→100 的 TestPlan，或 0→1 的 KickoffSetup。"""
+    return isinstance(obj, TestPlan | KickoffSetup)
+
+
 class TriaService:
     def __init__(self, objects: ObjectService, access: AccessService) -> None:
         self._objects = objects
@@ -66,21 +73,24 @@ class TriaService:
         if missing:
             raise ValidationFailed("缺少必填欄位：" + "、".join(missing), param=missing)
         values = {k: v for k, v in fields.items() if v is not None}
-        # 引用種類統一用 core 的 resolve_as 檢查。question_or_task_ref 限定為 TestPlan（1→100，
-        # 研究問題與核心任務都在計畫裡；架構師 T43 決定 D9）。
-        # TODO(KICK)：KickoffSetup 進契約後改成 TestPlan 或 KickoffSetup（0→1）。
+        # 引用種類統一用 core 的 resolve_as 檢查。question_or_task_ref 只能指向 TestPlan（1→100，
+        # 研究問題與核心任務在計畫裡）或 KickoffSetup（0→1，客群、問題與假設在研究設定裡）；
+        # 其他種類拒絕（D9，架構師 T43）。
         for name, model in (
-            ("question_or_task_ref", TestPlan),
+            ("question_or_task_ref", Envelope),
             ("round_ref", Round),
             ("prototype_version_ref", PrototypeVersion),
         ):
             if values.get(name) is not None:
                 ref = self._parse_ref(values[name], name)
-                self._objects.resolve_as(user_id, project_id, ref, model)
+                predicate = _is_question_or_task if name == "question_or_task_ref" else None
+                self._objects.resolve_as(user_id, project_id, ref, model, predicate)
                 values[name] = ref
         evidence, reused = self._objects.create_v1(
             user_id, Evidence, project_id, idempotency_key,
-            kind=EvidenceKind.human_observation, usable=rules.is_usable(values), **values,
+            kind=EvidenceKind.human_observation,
+            computed={"usable": rules.is_usable(values)},  # 模組算出的結果走 computed 入口（ADR-004 A.1）
+            **values,
         )
         return evidence, reused  # type: ignore[return-value]
 
