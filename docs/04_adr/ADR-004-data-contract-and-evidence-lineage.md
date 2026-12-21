@@ -387,7 +387,7 @@
 | `actor_id`、`at` | 操作者與時間 | id、ts | 是 | FR-DLVR-06 |
 | `idempotency_key` | 建立層冪等鍵（用戶端 `Idempotency-Key`），重複送出只一筆 | text | 是 | FR-DLVR-06；本檔規則 6 |
 
-### A.7 執行與營運紀錄（非版本化，只新增）
+### A.7 執行與營運紀錄（非版本化；Run 可更新，其餘只新增）
 
 **Run（非同步任務）**——**可更新的流程狀態**，不是研究物件：不套共同信封的不可變規則，`status`、`progress`、`result_refs` 等欄位在原紀錄上更新（帶 `updated_at`）。研究結果本身另存為版本化物件，以 `result_refs` 連回。狀態轉換歷程 demo 不保存（待確認）
 
