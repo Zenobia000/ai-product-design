@@ -1,8 +1,8 @@
 # InsightDock｜BDD 行為驅動情境指南
 
-> **版本:** v0.3 | **更新:** 2026-12-21 | **狀態:** 規劃草稿，happy path 為主
+> **版本:** v0.4 | **更新:** 2026-12-21 | **狀態:** 規劃草稿，happy path 為主
 >
-> 對應文件：[PRD](./02_project_brief_and_prd.md)（US-001～US-012、NFR-01～03）、[BRD](./01_business_requirements.md)（BR-01～BR-08）。
+> 對應文件：[PRD](./02_project_brief_and_prd.md)（US-001～US-029、NFR-01～03）、[BRD](./01_business_requirements.md)（BR-01～BR-08）。
 > 語域：本文屬 L2 橋接語言。場景以業務語言書寫，不寫畫面元素與實作細節；欄位、介面等工程細節留給 06 之後的文件。
 
 ---
@@ -37,6 +37,10 @@
 | 設計師 | 準備初版或改版原型 |
 | PM | 核可方向、版本、驗收條件及交付 |
 | 資料負責人 | 設定資料使用、保存與交付權限 |
+| 團隊成員 | 上列任一專案角色，用於不分角色的操作（如建立專案、回看決策） |
+| 專家（外部填答者） | 系統外的人，以免註冊連結填專家問卷；身分與資料保存待確認（PRD Q-010） |
+| 旁聽者 | 旁聽真人訪談的人，只看得到遮蔽後的逐字稿（US-023） |
+| 持有分享連結的人 | 以唯讀連結檢視結案交付的人，只能看、不能改（US-028） |
 
 ### 1.4 Feature 總覽與追溯
 
@@ -51,9 +55,26 @@
 | 07 | [機敏資料地端分析](./03_bdd/features/07-onprem-sensitive-analysis.feature) | US-007 | BR-01、BR-04 | NFR-01、NFR-03 |
 | 08 | [0→1 啟動](./03_bdd/features/08-zero-to-one-kickoff.feature) | US-008 | BR-01、BR-06 | — |
 | 09 | [方向核可與首個原型](./03_bdd/features/09-direction-approval-first-prototype.feature) | US-009 | BR-03、BR-06 | NFR-02 |
-| 10 | [證言與影片精華片段](./03_bdd/features/10-highlight-clip-delivery.feature)（**本輪 demo 延後**） | US-010 | BR-01、BR-04、BR-07 | NFR-01 |
+| 10 | [證言與影片精華片段](./03_bdd/features/10-highlight-clip-delivery.feature)（2026-12-21 改排進本輪，PRD D-005；原 D-003 延後） | US-010 | BR-01、BR-04、BR-07 | NFR-01 |
 | 11 | [0→1 接 1→100 與上線後迭代](./03_bdd/features/11-zero-to-hundred-handoff.feature) | US-011 | BR-02、BR-03、BR-06、BR-08 | NFR-02 |
 | 12 | [AI 管家與階段軌](./03_bdd/features/12-ai-guide.feature)（範圍變更，PRD D-004） | US-012 | BR-01、BR-03、BR-04、BR-06 | NFR-01、NFR-02 |
+| 13 | [對話式建立專案](./03_bdd/features/13-conversational-project-setup.feature)（範圍擴大，PRD D-005） | US-013 | BR-01、BR-06 | NFR-01、NFR-02 |
+| 14 | [AI 一次一題反問補齊需求草稿](./03_bdd/features/14-ai-guided-requirement-draft.feature)（範圍擴大，PRD D-005） | US-014 | BR-01、BR-06 | NFR-01、NFR-02 |
+| 15 | [社群痛點收集與分群](./03_bdd/features/15-community-pain-points.feature)（範圍擴大，PRD D-005） | US-015 | BR-01、BR-06 | NFR-02 |
+| 16 | [AI 人設正反辯論](./03_bdd/features/16-persona-debate.feature)（範圍擴大，PRD D-005） | US-016 | BR-06 | — |
+| 17 | [競品缺口與專家問卷](./03_bdd/features/17-competitor-gap-expert-survey.feature)（範圍擴大，PRD D-005） | US-017 | BR-01、BR-06 | NFR-01 |
+| 18 | [專家問卷結果統計與證言回查](./03_bdd/features/18-expert-survey-results.feature)（範圍擴大，PRD D-005） | US-018 | BR-01、BR-06 | — |
+| 19 | [產品概念書](./03_bdd/features/19-product-concept-brief.feature)（範圍擴大，PRD D-005） | US-019 | BR-03、BR-06 | NFR-02 |
+| 20 | [自動產生可互動原型](./03_bdd/features/20-auto-prototype.feature)（範圍擴大，PRD D-005） | US-020 | BR-03 | NFR-02 |
+| 21 | [AI 受測人設](./03_bdd/features/21-ai-test-personas.feature)（範圍擴大，PRD D-005） | US-021 | BR-02 | NFR-01 |
+| 22 | [AI 內測視覺化](./03_bdd/features/22-ai-pretest-visualization.feature)（範圍擴大，PRD D-005） | US-022 | BR-02 | — |
+| 23 | [真人主訪的 AI 副手](./03_bdd/features/23-interview-ai-copilot.feature)（範圍擴大，PRD D-005） | US-023 | BR-04、BR-07 | NFR-01 |
+| 24 | [轉錄與去識別化](./03_bdd/features/24-transcription-deidentification.feature)（範圍擴大，PRD D-005） | US-024 | BR-04、BR-07 | NFR-01 |
+| 25 | [初測報告](./03_bdd/features/25-first-test-report.feature)（範圍擴大，PRD D-005） | US-025 | BR-02、BR-07 | — |
+| 26 | [複測對照擴充](./03_bdd/features/26-retest-comparison-extended.feature)（範圍擴大，PRD D-005） | US-026 | BR-02 | NFR-02 |
+| 27 | [決策紀錄回看](./03_bdd/features/27-decision-record-review.feature)（範圍擴大，PRD D-005） | US-027 | BR-02、BR-03、BR-06 | NFR-02 |
+| 28 | [結案交付分享與上線成效](./03_bdd/features/28-closeout-share-link.feature)（範圍擴大，PRD D-005） | US-028 | BR-03、BR-07、BR-08 | NFR-01 |
+| 29 | [頁面外框、儲存狀態與版本紀錄](./03_bdd/features/29-app-shell-save-and-versions.feature)（範圍擴大，PRD D-005） | US-029 | BR-01、BR-03 | NFR-02 |
 
 > 本文暫不涵蓋 BR-05（採購意願，屬商業驗證，非產品行為）。
 > 各 Feature 的 `.feature` 檔位於 [`03_bdd/features/<slug>.feature`](./03_bdd/features/)，每個 Feature 一個檔。
@@ -81,6 +102,11 @@
 | 數值門檻 | NFR-03 的 2 秒 P95、20 筆證據、2 人同時操作為暫定規模（PRD §4.5），本文場景不寫死數字 | 待確認 |
 | 預檢失敗的重試上限 | 來源未規定次數 | 待確認 |
 | 進入 1→100 需要哪些 0→1 項目為必帶 | PRD 只列範例 | 待確認 |
+| AI 面板內的執行按鈕 | 「採納」「寄出問卷」「確認並送出」等按鈕由人按下，是否允許放在 AI 面板（PRD Q-007）；Feature 12、17、29 暫不寫此場景 | 待確認 |
+| AI 角色名 | 研究大師、設計大師、開發大師是否採用（PRD Q-008）；Feature 29 場景只寫工作類型 | 待確認 |
+| 社群貼文取得 | 正式取得方式、服務條款與個資（PRD Q-009）；Feature 15 以已匯入的貼文為前提 | 待確認 |
+| 外部填答者 | 身分與資料保存（PRD Q-010）；Feature 17 只驗連結範圍 | 待確認 |
+| 自動產生原型的存放與執行隔離 | PRD Q-011、ADR-007；Feature 20 不寫存放與執行環境 | 待確認 |
 
 ## 5. 蘇格拉底檢核
 
