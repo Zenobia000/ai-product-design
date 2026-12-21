@@ -22,21 +22,23 @@
 
 ## 頂層結構
 
-標 ◆ 者已存在；其餘待建立。
+標 ◆ 者已存在於 `royee/adr-work`（5fbd8cf，2026-12-21 對照實際目錄）；標 ○ 者為**規劃中（尚未建立）**；標 △ 者存在於未整合的功能分支。
 
 ```plaintext
 ai-product-design/
 ├── .claude/ ◆                       # Claude Code 開發配置（非產品）
 ├── VibeCoding_Workflow_Templates/ ◆ # 文件範本（非產品）
 ├── docs/ ◆                          # 需求、BDD、ADR、架構、本文
-├── backend/                         # FastAPI 模組化單體＋Worker（同一套件）
-├── frontend/                        # React + TypeScript（Vite）
-├── evals/                           # AI 評估素材與檢查器（由 docs/ai 搬入，見下）
-├── configs/                         # 模型路由、沙箱白名單、demo 帳號（不放秘密）
-├── docker-compose.yml               # db、api、worker、web
-├── .env.example                     # 環境變數範本（無真值）
+├── design/prototypes/ ◆             # UIUX 可互動 HTML 原型
+├── backend/ ◆                       # FastAPI 模組化單體＋Worker（同一套件）
+├── frontend/ ◆                      # React + TypeScript（Vite）；目前只有設定檔
+├── evals/ ◆                         # AI 評估素材與檢查器（搬遷已完成，見下）
+├── configs/ ◆                       # 模型路由、沙箱白名單、demo 帳號（不放秘密）
+├── docker-compose.yml ◆             # db、api、worker、web（Docker 未安裝，尚未實跑）
+├── .env.example ○                   # 環境變數範本（無真值）
 ├── .gitignore ◆
 ├── CLAUDE.md ◆
+├── PROJECT_STRUCTURE.md ◆           # harness 說明（非產品，本文不管轄）
 └── README.md ◆
 ```
 
@@ -57,34 +59,37 @@ ai-product-design/
 
 ```plaintext
 backend/
-├── pyproject.toml                   # 依賴與工具設定（uv 管理，PM 2026-12-21 核准）
-├── alembic.ini
-├── migrations/                      # Alembic 遷移；(id, version) 唯一約束、冪等鍵唯一約束在此落地
-├── seed/                            # demo 種子資料（去識別化），由 scripts/load_seed.py 載入
+├── pyproject.toml ◆                 # 依賴、pytest、ruff、import-linter 設定（uv 管理，PM 2026-12-21 核准）
+├── README.md ◆                      # 本機無 Docker 的安裝、測試、啟動指令
+├── Dockerfile ◆                     # api 與 worker 共用映像（Docker 未安裝，尚未實跑）
+├── alembic.ini ○
+├── migrations/ ◆（空）               # Alembic 遷移；(id, version) 唯一約束、冪等鍵唯一約束在此落地
+├── seed/ ◆（空）                     # demo 種子資料（去識別化），規劃由 scripts/load_seed.py 載入
 │   ├── zero_to_one/                 # 0→1 路徑一組完整資料
 │   └── one_to_hundred/              # 1→100 路徑一組完整資料
-├── scripts/
-│   └── load_seed.py
+├── scripts/ ◆（空）
+│   └── load_seed.py ○
 ├── src/insightdock/
-│   ├── main.py                      # API 進入點：掛 router、組裝依賴
-│   ├── worker.py                    # Worker 進入點
-│   ├── settings.py                  # 讀環境變數與 configs/
+│   ├── main.py ◆                    # API 進入點：掛 router、組裝依賴。**目前 demo 帳號與兩個專案的種子寫死在這裡（main.py:43-58）**，seed/ 建好後搬出
+│   ├── worker.py ◆                  # Worker 進入點
+│   ├── settings.py ◆                # 讀環境變數與 configs/
 │   │
 │   ├── core/                        # CORE：共用能力（SRS 00-CORE）
 │   │   ├── contracts/               # Pydantic 契約，一類物件一檔，對應 ADR-004 附錄 A
-│   │   │   ├── envelope.py          #   共同信封 A.1、Ref 型別 {"id","version"}
-│   │   │   ├── project.py           #   Project、ProjectMember、Round
-│   │   │   ├── plan.py              #   TestPlan、KickoffSetup、PrototypeVersion
-│   │   │   ├── evidence.py          #   Evidence、Issue、Judgment、EvidenceStance
-│   │   │   ├── decision.py          #   Decision、RedesignProposal、RedesignDraft、Comparison
-│   │   │   ├── delivery.py          #   Deliverable、RequirementItem、ExportRecord
-│   │   │   └── ops.py               #   Run、ModelCallRecord、RetractionRecord、DataRoutingAssignment
+│   │   │   ├── envelope.py ◆        #   共同信封 A.1、Ref 型別 {"id","version"}
+│   │   │   ├── project.py ◆         #   Project、ProjectMember、Round
+│   │   │   ├── plan.py ◆            #   TestPlan、KickoffSetup、PrototypeVersion
+│   │   │   ├── evidence.py ◆        #   Evidence、Issue、Judgment、EvidenceStance
+│   │   │   ├── decision.py △        #   Decision、RedesignProposal、RedesignDraft、Comparison
+│   │   │   ├── delivery.py △        #   Deliverable、RequirementItem、ExportRecord
+│   │   │   └── ops.py ◆             #   Run、ModelCallRecord、RetractionRecord、DataRoutingAssignment
 │   │   ├── versioning.py            # 不可變寫入、預期前版檢查、舊版核可阻擋（FR-CORE-05、07）
 │   │   ├── idempotency.py           # 四層冪等鍵的計算（ADR-004 規則 6）
-│   │   ├── lineage.py               # 需求回查鏈走查（FR-CORE-04）
+│   │   ├── requirements.py △        # 需求回查鏈走查與標為正式（FR-CORE-04；原規劃名 lineage.py）
+│   │   ├── rounds.py △              # 輪次（CORE 草案 §3.13）
 │   │   ├── runs.py                  # Run 狀態機：RUNNING／AWAITING_HUMAN／DONE／PARTIAL／ERROR／BLOCKED_BUDGET（ADR-009 §2.3）
-│   │   ├── decisions.py             # record_decision（FR-CORE-06、14）
-│   │   ├── retraction.py            # 撤回與待複核（FR-CORE-15）
+│   │   ├── decisions.py △           # record_decision（FR-CORE-06、14）
+│   │   ├── retraction.py ○          # 撤回與待複核（FR-CORE-15）
 │   │   ├── access.py                # 專案隔離與匯出授權（FR-CORE-01、02；demo 不分角色）
 │   │   ├── model_gateway.py         # 唯一的模型呼叫入口：依 sensitivity 路由、寫 ModelCallRecord、預算閘（FR-CORE-11~13）
 │   │   ├── errors.py                # 領域錯誤與 code（CORE 草案 §4.2）
@@ -112,27 +117,27 @@ backend/
 │   │       #   prompts/     提示詞模板（有 AI 任務的模組）
 │   │
 │   └── platform/                    # 外部實作（ports 的具體類別）
-│       ├── db/                      # SQLAlchemy 模型、Repository 實作（PostgreSQL）
-│       ├── memory/                  # 記憶體版 Repository／JobQueue／模型替身，給單元測試與無 Docker 環境
-│       ├── jobs/                    # 資料庫任務表的派送與輪詢
-│       ├── llm/                     # LiteLLM SDK 客戶端（只被 core/model_gateway.py 使用）
-│       └── browser/                 # Playwright 驅動＋網域白名單檢查（ADR-007 白名單照做）
+│       ├── db/ ◆（空殼）             # SQLAlchemy 模型、Repository 實作（PostgreSQL）
+│       ├── memory/ ◆                # 記憶體版 Repository／JobQueue／模型替身；目前 main.py 組裝的就是這一組
+│       ├── jobs/ ◆（空殼）           # 資料庫任務表的派送與輪詢
+│       ├── llm/ ◆（空殼）            # LiteLLM SDK 客戶端（只由進入點組裝）
+│       └── browser/ ◆（空殼）        # Playwright 驅動＋網域白名單檢查（ADR-007 白名單照做）
 │
 └── tests/                           # 見「測試結構」
 ```
 
-`CLIP` 本輪延後，不建目錄。
+`CLIP` 本輪延後，不建目錄。`core/` 底下未標記的檔案皆 ◆；`modules/` 十個目錄目前只有 `__init__.py`（PLAN-1 在 `feat/plan-1`、CORE-2 在 `feat/core-2`，皆 △）。
 
 ### 相依規則（可以 import 什麼）
 
 | 誰 | 可以 import | 不可以 import |
 | :--- | :--- | :--- |
 | `core/contracts/` | 標準庫、`pydantic` | 其他任何本專案程式 |
-| `core/`（其餘） | `core/contracts/`、`core/ports.py` | `modules/`、`platform/`、`litellm`、`playwright`、`sqlalchemy` |
+| `core/`（其餘） | `core/contracts/`、`core/ports.py`、`core/errors.py`、`core/` 內其他服務 | `modules/`、`platform/`、`litellm`、`playwright`、`sqlalchemy` |
 | `modules/<m>/rules.py` | `core/contracts/` | I/O、框架、其他模組 |
 | `modules/<m>/service.py`、`jobs.py` | `core/`（含 `model_gateway`、`ports`）、**上游模組的 `service.py`**（見下表） | 其他模組的 `rules.py`／`api.py`／`jobs.py`；`platform/`；`litellm` |
 | `modules/<m>/api.py` | 自己的 `service.py`、`core/` | 其他模組 |
-| `platform/` | `core/contracts/`、`core/ports.py`、第三方套件 | `modules/` |
+| `platform/` | `core/contracts/`、`core/ports.py`、`core/errors.py`、第三方套件 | `modules/`；`core/` 其餘（服務層） |
 | `main.py`、`worker.py` | 全部（只做組裝） | — |
 
 上游模組（只列 demo 切片用到的；依 SRS README §2「上游」欄）：
@@ -152,7 +157,9 @@ backend/
 1. **只有 `core/model_gateway.py` 能呼叫模型**：它透過 `ModelClient` port 呼叫，`platform/llm/`（LiteLLM 實作）只被 `main.py`／`worker.py` 組裝，`core/`、`modules/` 不得 import `platform.llm` 或 `litellm`（FR-CORE-11 (d) 以 import-linter 檢查證明；T23 已實測規則會在違規時失敗）。
 2. 模組之間不得形成循環；新增上游關係須先改上表與 SRS。
 3. 跨模組只傳 `core/contracts` 物件或 Ref，不傳 ORM 物件。
-4. 規則 1~3 以 **import-linter** 在 CI 檢查（PM 2026-12-21 核准）。
+4. **模組的建構子只收 core 的 service（如 `ObjectService`、`AccessService`、`DecisionService`），不收 `CoreServices`，也不收 `Repository`**：拿到 repo 就能繞過 `access` 的成員檢查，而 import-linter 看不出來（T37 #7）。由 `main.py`／`worker.py` 組裝時逐一傳入。
+5. 規則 1~4 以 **import-linter** 在 CI 檢查（PM 2026-12-21 核准）；第 4 條 import-linter 無法表達，以測試檢查 `modules/*/service.py` 建構子的參數型別。
+6. `platform/` 只能用 `core` 的 `contracts`、`ports`、`errors`（錯誤型別是共用的；2026-12-21 依 T32 M8 修訂），不得用 `core` 的服務層。
 
 ---
 
@@ -182,17 +189,18 @@ frontend/
 
 ```plaintext
 backend/tests/
-├── conftest.py                      # 記憶體與 PostgreSQL 兩種 fixture
-├── unit/                            # core 與各模組 rules.py，用 platform/memory
-├── contract/                        # 契約：附錄 A 必填、不可變、Ref 形狀、冪等鍵
-├── integration/                     # PostgreSQL 唯一約束、任務表重啟、模型閘道路由、白名單
-└── bdd/
-    ├── conftest.py                  # 共用步驟（登入身分、建立專案、種子載入）
+├── conftest.py ◆                    # 共用 fixture（目前只有記憶體版；PostgreSQL 版待 Docker）
+├── support.py ◆                     # 測試輔助：組裝記憶體版 core、建立兩個專案與成員
+├── unit/ ◆                          # core 與各模組 rules.py，用 platform/memory
+├── contract/ ◆                      # 契約：附錄 A 必填、不可變、Ref 形狀、冪等鍵
+├── integration/ ◆                   # 目前為 test_api_memory.py（記憶體版經 HTTP）；PostgreSQL 唯一約束、任務表重啟待 Docker
+└── bdd/ ◆
+    ├── conftest.py                  # fixture：env（組裝好的 core）、two_projects、ctx（步驟間共享）
     └── steps/
-        └── test_<NN>_<feature>.py   # 一個 .feature 一檔，以 scenarios("<NN>-....feature") 綁定
+        └── test_<NN>_<feature>.py   # 一個 .feature 一檔；FEATURE 常數＋逐條 @scenario(FEATURE, "<Scenario 標題>")
 ```
 
-- **pytest-bdd 接法**：`backend/pyproject.toml` 設 `bdd_features_base_dir = "../docs/03_bdd/features"`。`.feature` 只存在 `docs/03_bdd/features/`，不複製。步驟檔名沿用 feature 編號（如 `test_02_ai_precheck.py`）。
+- **pytest-bdd 接法**：`backend/pyproject.toml` 設 `bdd_features_base_dir = "../docs/03_bdd/features"`。`.feature` 只存在 `docs/03_bdd/features/`，不複製。步驟檔名沿用 feature 編號（如 `test_02_ai_precheck.py`）。**逐條綁定**：每個要跑的 Scenario 寫一個 `@scenario(FEATURE, "<標題>")` 測試函式，不用 `scenarios()` 一次綁整份——這樣未實作的 Scenario 自然不會被收進來；檔頭 docstring 註明哪些 Scenario 未綁及原因。
 - 本輪只綁 14 個切片列出的 Scenario；未實作的 Scenario 不綁，避免假失敗。
 - 模型測試預設用固定回應替身；接本機模型的測試標 `@pytest.mark.local_model`，不進預設 CI。
 - 前端：Vitest 放元件旁（`*.test.tsx`）；E2E 在 `frontend/e2e/`，對 `docker compose` 起的環境跑。
@@ -201,18 +209,21 @@ backend/tests/
 
 ## AI 評估素材（`evals/`）
 
-**決定：`docs/ai/seed/` 與 `docs/ai/checks/` 搬到頂層 `evals/`**，規格文件（`docs/ai/*-ai-output-spec.md`、`local-model-recommendation.md`）留在 `docs/ai/`。
+**搬遷已完成**（AI科學家，`chore/evals-migration` 99cdc12）：`docs/ai/seed/` → `evals/data/`、`docs/ai/checks/` → `evals/checks/`，原 `docs/ai/eval/` 的執行器與錄製資料也搬進 `evals/`。留在 `docs/` 的是規格與提示詞：`docs/ai/*-ai-output-spec.md`、`local-model-recommendation.md`、`docs/ai/prompts/`。
 
 理由：seed 裡是「好／壞輸出」與研究員標註，用途是評估與檢查器測試，不是 demo 種子；檢查器是可執行程式，應進 CI，放在 `docs/` 不會被執行。demo 用的種子資料另放 `backend/seed/`，兩者不混用。
 
 ```plaintext
 evals/
-├── data/                            # 原 docs/ai/seed/*.json
-├── checks/                          # 原 docs/ai/checks/*.py
-└── test_checks.py                   # 以 good／bad 資料驗證檢查器本身
+├── README.md                        # 怎麼跑評估、各檢查器對應的 AI 指標
+├── data/                            # 評估輸入、好／壞輸出、研究員標註（原 docs/ai/seed/）
+├── checks/                          # 各模組輸出檢查器（原 docs/ai/checks/）
+├── recordings/                      # 錄下的模型輸出：good／bad／subscribe-good
+├── run_eval.py                      # 評估執行器（原 docs/ai/eval/）
+└── test_checks.py                   # 以 good／bad 資料驗證檢查器本身（單一測試入口）
 ```
 
-搬遷在骨架建立時由 AI科學家執行（同一個 PR 更新 `docs/ai/*` 內的路徑連結）；在那之前路徑不變。
+`docs/ai/*` 內的路徑連結已在同一個 commit 更新。
 
 ---
 
@@ -273,7 +284,6 @@ docs/
 | 套件管理 | 提議 uv；開發機目前沒有 uv，T23 以 venv＋pip（`pip install -e ".[dev]"`），pyproject 與 uv 相容，之後可直接換 |
 | 前端型別產生 | 提議 openapi-typescript；未定前手寫 `types.ts` 並標記 |
 | 本機模型 | Qwen3-VL 8B 為假設，展示機硬體未定 |
-| `evals/` 搬遷時機 | 骨架建立時，由 AI科學家執行 |
 | CI 平台 | GitHub Actions 為假設，未確認 |
 
 ## 演進原則
