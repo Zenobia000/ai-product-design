@@ -1,6 +1,6 @@
 /** tria 模組的查詢（TRIA 草案 §3；本模組唯一呼叫 api client 的地方）。 */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, untypedApi } from "../../api/client";
+import { api } from "../../api/client";
 import { ApiError } from "../../api/errors";
 import type {
   DemoAccount,
@@ -56,12 +56,13 @@ export function useHumanEvidence(pid: string) {
   });
 }
 
-/** TODO(gen)：GET …/rounds 為提議中的 CORE 端點（工程開發1 T39c）。 */
+/** CORE GET …/rounds（T39c）。路徑已在 OpenAPI；回應目前是 dict（沒有 response_model），
+ *  型別沿用 manual.ts 的 Round。TODO(gen)：CORE 補回應模型後改用產生的型別。 */
 export function useRounds(pid: string) {
   return useQuery({
     queryKey: triaKeys.rounds(pid),
     queryFn: async () => {
-      const { data } = await untypedApi.GET(`/api/v1/projects/${pid}/rounds`, {});
+      const { data } = await api.GET("/api/v1/projects/{project_id}/rounds", { params: { path: { project_id: pid } } });
       return ((data as { items?: Round[] } | undefined)?.items ?? []) as Round[];
     },
   });

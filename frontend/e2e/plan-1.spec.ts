@@ -1,7 +1,7 @@
 /** PLAN-1 旅程（feature 01「記錄完整的原型與測試計畫」；SRS PLAN-1 DoD）：
  *  alice 只用鍵盤填七欄並存成「完整」→ 同專案 bob 看到同一份 → 他案 carol 被擋。
  *  每個畫面跑 axe（WCAG 2.1 A／AA），違規必須為 0。
- *  暫行：種子中同專案成員都在的只有「專案甲」（0→1）；1→100 種子專案就緒後改用它（T39）。 */
+ *  用 1→100 種子專案「專案丙・訂閱流程改版」（依名稱找，id 每次不同）。種子已有一份計畫，本測試再建一份。 */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
@@ -32,31 +32,31 @@ async function switchAccount(page: Page, user: string) {
   await expect(page).toHaveURL(/\/projects$/);
 }
 
+const PROJECT = "專案丙・訂閱流程改版";
+
 const PLAN = {
   目標族群: "近 3 個月有購買的訂閱用戶",
   問題: "年繳方案的入口找不找得到",
-  原型版本名稱: "proto-subscribe v3",
-  原型連結: "https://prototype.example.test/subscribe/",
   任務1: "選擇年繳方案並完成訂閱",
   樣本條件: "5 位，近 3 個月有購買",
   成功條件: "30 秒內找到年繳入口並完成訂閱",
-  複測門檻: "v2 完成數至少比 v1 多 2（假資料，Q-002）",
+  複測門檻: "複測輪完成率大於 70%（完成數 ÷ 有效嘗試數；剛好 70% 不算）",
 };
 
 test("PLAN-1：登錄七欄存成完整、同專案成員可查閱、他案被擋", async ({ page, request }) => {
   // alice：專案清單
   await page.goto("/projects");
   await expect(page.getByRole("heading", { level: 1, name: "專案" })).toBeVisible();
-  await expect(page.getByRole("main").getByText("專案甲", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText(PROJECT, { exact: true })).toBeVisible();
   await expectNoAxeViolations(page, "S1 專案清單");
 
-  // 進入 S6（還沒有計畫）→ S5
-  await page.getByRole("link", { name: /測試計畫：專案甲/ }).click();
-  await expect(page.getByText("這個專案還沒有測試計畫。")).toBeVisible();
+  // 進入 S6（種子計畫）→ S5
+  await page.getByRole("link", { name: `測試計畫：${PROJECT}` }).click();
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
-  await expectNoAxeViolations(page, "S6 空狀態");
-  await page.getByRole("link", { name: "建立測試計畫" }).click();
-  const h1 = page.getByRole("heading", { level: 1, name: /1→100 測試計畫：專案甲/ });
+  await expect(page.getByText("完整", { exact: true })).toBeVisible();
+  await expectNoAxeViolations(page, "S6 種子計畫");
+  await page.getByRole("link", { name: "建立新的測試計畫" }).click();
+  const h1 = page.getByRole("heading", { level: 1, name: new RegExp(`1→100 測試計畫：${PROJECT}`) });
   await expect(h1).toBeFocused();
   await expectNoAxeViolations(page, "S5 空白表單");
 
@@ -64,14 +64,21 @@ test("PLAN-1：登錄七欄存成完整、同專案成員可查閱、他案被�
   const fields: [Locator, string][] = [
     [page.getByLabel("目標族群"), PLAN.目標族群],
     [page.getByLabel("問題"), PLAN.問題],
-    [page.getByLabel("原型版本名稱"), PLAN.原型版本名稱],
-    [page.getByLabel("原型連結"), PLAN.原型連結],
     [page.getByLabel("核心任務 第 1 項"), PLAN.任務1],
     [page.getByLabel("樣本條件"), PLAN.樣本條件],
     [page.getByLabel("成功條件"), PLAN.成功條件],
     [page.getByLabel("複測門檻"), PLAN.複測門檻],
   ];
-  for (const [loc, value] of fields) {
+  for (const [loc, value] of fields.slice(0, 2)) {
+    await tabTo(page, loc);
+    await page.keyboard.insertText(value);
+  }
+  // 原型版本下拉：只用方向鍵選到 v3（初測版本）
+  const proto = page.getByLabel("原型版本", { exact: true });
+  await tabTo(page, proto);
+  for (let i = 0; i < 8 && !(await proto.inputValue()).endsWith("@3"); i++) await page.keyboard.press("ArrowDown");
+  expect(await proto.inputValue()).toMatch(/@3$/);
+  for (const [loc, value] of fields.slice(2)) {
     await tabTo(page, loc);
     await page.keyboard.insertText(value);
   }
@@ -91,7 +98,7 @@ test("PLAN-1：登錄七欄存成完整、同專案成員可查閱、他案被�
   for (const v of [PLAN.目標族群, PLAN.問題, PLAN.任務1, PLAN.樣本條件, PLAN.成功條件, PLAN.複測門檻]) {
     await expect(page.getByText(v, { exact: true })).toBeVisible();
   }
-  await expect(page.getByText(/proto-subscribe v3 v1/)).toBeVisible();
+  await expect(page.getByText(/訂閱流程原型 v3.* v3/)).toBeVisible();
   await expect(page.getByText(/建立者 alice/)).toBeVisible();
   await expectNoAxeViolations(page, "S6 完整");
   const planUrl = page.url();
@@ -100,20 +107,29 @@ test("PLAN-1：登錄七欄存成完整、同專案成員可查閱、他案被�
   const list = await request.get(`http://127.0.0.1:8010/api/v1/projects/${projectId}/test-plans`, {
     headers: { "X-Demo-User": "alice" },
   });
-  expect((await list.json()).items).toHaveLength(1);
+  expect((await list.json()).items).toHaveLength(2); // 種子 1 份＋本測試 1 份（連按兩次只多 1 份）
 
   // bob：同專案，看得到同一份
   await switchAccount(page, "bob");
-  await page.getByRole("link", { name: /測試計畫：專案甲/ }).click();
+  await page.goto(planUrl);
   await expect(page.getByText(PLAN.目標族群, { exact: true })).toBeVisible();
   await expect(page.getByText(/建立者 alice/)).toBeVisible();
   await expect(page.getByText("完整", { exact: true })).toBeVisible();
 
   // carol：他案，直接開網址也被擋
   await switchAccount(page, "carol");
-  await expect(page.getByRole("main").getByText("專案甲", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("main").getByText(PROJECT, { exact: true })).toHaveCount(0);
   await page.goto(planUrl);
   await expect(page.getByRole("alert")).toHaveText(/找不到這個專案，或你不是這個專案的成員。/);
   await expect(page.getByText(PLAN.目標族群)).toHaveCount(0);
   await expectNoAxeViolations(page, "無權限");
+});
+
+test("路徑不符就導回：0→1 的專案甲開測試計畫網址，導回專案清單並說明", async ({ page, request }) => {
+  const res = await request.get("http://127.0.0.1:8010/api/v1/projects", { headers: { "X-Demo-User": "alice" } });
+  const zero = (await res.json()).items.find((p: { name: string }) => p.name === "專案甲");
+  await page.goto(`/projects/${zero.id}/plan`);
+  await expect(page).toHaveURL(/\/projects$/);
+  await expect(page.getByRole("status").filter({ hasText: "是 0→1 專案" })).toBeVisible();
+  await expectNoAxeViolations(page, "導回後的專案清單");
 });

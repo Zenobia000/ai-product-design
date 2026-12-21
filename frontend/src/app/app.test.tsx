@@ -22,15 +22,15 @@ describe("頁首示範帳號與換頁", () => {
     expect(sessionStorage.getItem(ACCOUNT_STORAGE_KEY)).toBe("carol");
     await waitFor(() => expect(router.state.location.pathname).toBe("/projects"));
     expect(await screen.findByText("專案乙")).toBeInTheDocument();
-    expect(screen.queryByText("專案甲")).not.toBeInTheDocument();
+    expect(screen.queryByText("專案丙・訂閱流程改版")).not.toBeInTheDocument();
     expect(db.calls.at(-1)?.user).toBe("carol");
   });
 
   it("換頁後焦點移到該頁 h1，document.title 跟著改", async () => {
     const user = userEvent.setup();
     renderApp("/projects");
-    await user.click(await screen.findByRole("link", { name: /測試計畫：專案甲/ }));
-    const h1 = await screen.findByRole("heading", { level: 1, name: /1→100 測試計畫：專案甲/ });
+    await user.click(await screen.findByRole("link", { name: /測試計畫：專案丙・訂閱流程改版/ }));
+    const h1 = await screen.findByRole("heading", { level: 1, name: /1→100 測試計畫：專案丙・訂閱流程改版/ });
     await waitFor(() => expect(h1).toHaveFocus());
     expect(document.title).toContain("InsightDock");
   });

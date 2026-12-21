@@ -1,6 +1,5 @@
-/** T50 第一段：證據判定與改版方案畫面的 axe 與鍵盤煙霧測試（真後端）。
- *  整合版的記憶體後端沒有候選問題種子、也還沒有輪次列表端點（T39c），所以這裡只驗空狀態與對話框。
- *  完整旅程（專案丙：登錄證據 → 判定 → 提交方案 → 核可）待第五次整合後補（PM 2026-12-21 選 (a)）。 */
+/** 0→1 專案（專案甲）的證據判定：證據判定是兩條路徑共用的畫面（12 號文件 §2.1）。
+ *  驗：專案導覽只出現 0→1 有的項目、登錄對話框可用鍵盤開關且焦點歸還、axe 無違規。 */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -10,13 +9,13 @@ async function expectNoAxeViolations(page: Page, label: string) {
   expect(summary, `axe（${label}）`).toEqual([]);
 }
 
-test("證據判定與改版方案：空狀態、登錄對話框無 axe 違規，對話框可用鍵盤開關", async ({ page }) => {
+test("0→1 專案甲：證據判定與登錄對話框（鍵盤開關、焦點歸還、axe）", async ({ page }) => {
   await page.goto("/projects");
-  await page.getByRole("link", { name: /測試計畫：專案甲/ }).click();
-  await page.getByRole("navigation", { name: "專案功能" }).getByRole("link", { name: "證據判定" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: /證據判定：專案甲/ })).toBeFocused();
-  await expect(page.getByText(/還沒有候選問題/)).toBeVisible();
-  await expectNoAxeViolations(page, "T1 空狀態");
+  await page.getByRole("link", { name: "證據判定：專案甲" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "證據判定：專案甲" })).toBeFocused();
+  const nav = page.getByRole("navigation", { name: "專案功能" });
+  await expect(nav.getByRole("link")).toHaveText(["證據判定"]); // 0→1 沒有測試計畫與改版方案
+  await expectNoAxeViolations(page, "T1（0→1）");
 
   const open = page.getByRole("button", { name: "登錄真人觀察" });
   await open.focus();
@@ -31,8 +30,4 @@ test("證據判定與改版方案：空狀態、登錄對話框無 axe 違規，
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(open).toBeFocused();
-
-  await page.getByRole("navigation", { name: "專案功能" }).getByRole("link", { name: "改版方案" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: /改版方案：專案甲/ })).toBeFocused();
-  await expectNoAxeViolations(page, "R1 空狀態");
 });

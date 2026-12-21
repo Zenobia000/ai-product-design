@@ -53,6 +53,11 @@ export function S6PlanViewPage() {
         </div>
       )}
       {plan.data && <PlanDetail projectId={pid} plan={plan.data} />}
+      {list.data && list.data.length > 0 && (
+        <p>
+          <Link to={`/projects/${pid}/plan`}>{C.newPlan}</Link>
+        </p>
+      )}
     </>
   );
 }

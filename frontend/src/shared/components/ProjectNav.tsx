@@ -1,15 +1,19 @@
-/** 專案內的功能導覽（1→100：測試計畫 → 證據判定 → 改版方案）。
- *  路徑不符就導回、0→1 的另一組導覽，等 1→100 種子專案（T39）合入後補（12 號文件 §2）。 */
+/** 專案內的功能導覽，依專案路徑顯示（12 號文件 §2）。
+ *  1→100：測試計畫 → 證據判定 → 改版方案；0→1：目前只有共用的證據判定（KICK、DIRC、HNDF 尚未實作）。 */
 import { NavLink } from "react-router-dom";
+import { useProjectName } from "../useProjectName";
 import styles from "./ProjectNav.module.css";
 
-const ITEMS = [
+const ONE_TO_HUNDRED = [
   { to: "plan/view", label: "測試計畫" },
   { to: "evidence", label: "證據判定" },
   { to: "redesign", label: "改版方案" },
 ] as const;
+const ZERO_TO_ONE = [{ to: "evidence", label: "證據判定" }] as const;
 
 export function ProjectNav({ projectId }: { projectId: string }) {
+  const { project } = useProjectName(projectId);
+  const ITEMS = project?.path === "zero_to_one" ? ZERO_TO_ONE : ONE_TO_HUNDRED;
   return (
     <nav aria-label="專案功能" className={styles.nav}>
       <ol>

@@ -66,10 +66,6 @@ export function makeClient(baseUrl = typeof window !== "undefined" ? window.loca
 
 export const api = makeClient();
 
-/** 尚未出現在 OpenAPI 的端點（例如提議中的 GET …/rounds）用這個呼叫；中介層相同。
- *  端點上線並重產型別後改回 api，刪掉呼叫處的 TODO(gen)。 */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const untypedApi = api as unknown as ReturnType<typeof createClient<any>>;
 
 /** 產生一把冪等鍵。測試環境沒有 crypto.randomUUID 時退回亂數字串。 */
 export function newIdempotencyKey(): string {

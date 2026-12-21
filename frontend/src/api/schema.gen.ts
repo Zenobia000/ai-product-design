@@ -56,6 +56,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/prototype-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Prototype Versions
+         * @description 各原型物件的最新版內容，附推算出來的核可狀態（給 PLAN 表單的下拉選單用）。
+         *
+         *     非本專案成員一律 not_found（同「不存在」）。核可狀態是推算值，不存進物件（ADR-004 T38）。
+         */
+        get: operations["list_prototype_versions_api_v1_projects__project_id__prototype_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/prototype-versions/{obj_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Prototype Object Versions
+         * @description 單一原型物件的**所有版本**（新到舊），每版附推算核可狀態（PLAN 表單要選 v3 時用）。
+         *
+         *     obj_id 不是原型物件、不存在、或他案，一律 not_found。
+         */
+        get: operations["list_prototype_object_versions_api_v1_projects__project_id__prototype_versions__obj_id__versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/runs": {
         parameters: {
             query?: never;
@@ -98,7 +142,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List Rounds
+         * @description 專案內各輪次（輪次寫入後固定，所以就是各自的最新版），依 round_no 排序。
+         *
+         *     TRIA 登錄證據時 round_ref 必填，畫面靠這支取輪次 id。非成員 404。
+         */
+        get: operations["list_rounds_api_v1_projects__project_id__rounds_get"];
         put?: never;
         /** Create Round */
         post: operations["create_round_api_v1_projects__project_id__rounds_post"];
@@ -1254,6 +1304,77 @@ export interface operations {
             };
         };
     };
+    list_prototype_versions_api_v1_projects__project_id__prototype_versions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-demo-user"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_prototype_object_versions_api_v1_projects__project_id__prototype_versions__obj_id__versions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-demo-user"?: string | null;
+            };
+            path: {
+                project_id: string;
+                obj_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_run_api_v1_projects__project_id__runs_post: {
         parameters: {
             query?: never;
@@ -1353,6 +1474,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_rounds_api_v1_projects__project_id__rounds_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-demo-user"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

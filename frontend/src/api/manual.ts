@@ -71,8 +71,8 @@ export type ProposalOut = Schemas["ProposalOut"];
 export type ProposalInput = Schemas["ProposalInput"];
 export type ApprovalStatus = Schemas["ApprovalStatus"];
 
-// TODO(gen): 輪次列表端點 GET /api/v1/projects/{pid}/rounds 在 feat/postgres-and-seed（683ff5e），
-// 尚未整合。形狀依工程開發1 說明（2026-12-21）；第五次整合後以產生的型別取代。
+// TODO(gen): GET /api/v1/projects/{pid}/rounds 已上線（8aebf22），但回應沒有 response_model，
+// 產生器只帶出 dict。形狀依工程開發1 說明與實際回應；CORE 補回應模型後改用產生的型別。
 export interface Round extends Envelope {
   round_no: number;
   prototype_version_ref: Ref | null;

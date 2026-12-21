@@ -68,12 +68,15 @@ function proposalOut(p: Json): Json {
 }
 
 export function resetDb() {
+  // project_a＝專案丙（1→100，alice、bob）；project_z＝專案甲（0→1）；project_b＝專案乙（carol，他案）
   db.members = new Map([
     ["project_a", ["alice", "bob"]],
+    ["project_z", ["alice", "bob"]],
     ["project_b", ["carol"]],
   ]);
   db.projects = new Map([
-    ["project_a", envelope("project_a", "project_a", "alice", { path: "zero_to_one", name: "專案甲", status: "draft" })],
+    ["project_a", envelope("project_a", "project_a", "alice", { path: "one_to_hundred", name: "專案丙・訂閱流程改版", status: "draft" })],
+    ["project_z", envelope("project_z", "project_z", "alice", { path: "zero_to_one", name: "專案甲", status: "draft" })],
     ["project_b", envelope("project_b", "project_b", "carol", { path: "zero_to_one", name: "專案乙", status: "draft" })],
   ]);
   db.objects = new Map();
@@ -224,6 +227,23 @@ export const handlers = [
 const member = (request: Request, pid: string) => db.members.get(pid)?.includes(request.headers.get("X-Demo-User") ?? "");
 
 export const triaRedsHandlers = [
+  http.get("*/api/v1/projects/:pid/prototype-versions", ({ request, params }) => {
+    record(request, null);
+    if (!member(request, params.pid as string)) return err(404, "not_found", "找不到專案");
+    const latest = new Map<string, Json>();
+    for (const o of db.objects.values()) if (o.project_id === params.pid) latest.set(o.id as string, o);
+    return HttpResponse.json({ items: [...latest.values()].map((o) => ({ ...o, approval_status: "approved" })) });
+  }),
+  http.get("*/api/v1/projects/:pid/prototype-versions/:oid/versions", ({ request, params }) => {
+    record(request, null);
+    if (!member(request, params.pid as string)) return err(404, "not_found", "找不到物件");
+    const o = db.objects.get(params.oid as string);
+    if (!o) return err(404, "not_found", "找不到物件");
+    const items = Array.from({ length: o.version as number }, (_, i) => ({
+      ...o, version: (o.version as number) - i, label: `${o.label}`.replace(/v\d+$/, `v${(o.version as number) - i}`),
+    }));
+    return HttpResponse.json({ items });
+  }),
   http.get("*/api/v1/projects/:pid/rounds", ({ request, params }) => {
     record(request, null);
     if (!member(request, params.pid as string)) return err(404, "not_found", "找不到專案");
