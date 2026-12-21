@@ -187,13 +187,12 @@
 | `status` | 0→1 設定狀態：草稿／待確認判定條件（必要項齊備但判定條件未經研究員確認）／就緒 | enum{draft, awaiting_confirmation, ready} | 是 | FR-KICK-05（使用者 2026-12-21 確認「未確認不得就緒」成立） |
 | `source_project_ref` | 1→100 新輪次的來源 0→1 專案與版本 | ref<Project> | 條件：由 HNDF 開啟時必填 | FR-HNDF-03 |
 
-**ProjectMember（成員與角色）**——非版本化
+**ProjectMember（成員與角色）**——非版本化。demo 讀寫與匯出都不分角色，同專案成員皆可（使用者 2026-12-21）；FR-CORE-02「未授權匯出」由他案成員扮演，原 `can_export_evidence` 已刪除
 
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
 | `project_id`、`user_id` | 誰屬於哪個專案 | id | 是 | FR-CORE-01、FR-PLAN-02 |
 | `role` | 角色：PM／研究員／設計師／資料負責人 | enum | 否（demo 不分角色，同專案成員皆可讀寫，使用者 2026-12-21 決定；欄位保留供真案） | FR-TRIA-07、FR-REDS-04、FR-ONPR-01 |
-| `can_export_evidence` | 證據匯出授權 | bool | 是 | FR-CORE-02 |
 
 **Round（測試或訪談輪次）**
 
@@ -390,11 +389,13 @@
 
 ### A.7 執行與營運紀錄（非版本化，只新增）
 
-**Run（非同步任務）**
+**Run（非同步任務）**——**可更新的流程狀態**，不是研究物件：不套共同信封的不可變規則，`status`、`progress`、`result_refs` 等欄位在原紀錄上更新（帶 `updated_at`）。研究結果本身另存為版本化物件，以 `result_refs` 連回。狀態轉換歷程 demo 不保存（待確認）
 
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
 | `run_id`、`project_id` | 任務 ID、所屬專案 | id | 是 | FR-CORE-09 |
+| `created_at`、`updated_at` | 受理時間、最後更新時間 | ts | 是 | FR-CORE-09 |
+| `result_refs` | 本 run 產出的研究物件（如 Evidence、Issue）與版本 | list<ref> | 條件：DONE／PARTIAL 時至少一筆 | FR-CORE-09、CORE-1 DoD（T23 實作回饋） |
 | `task_type` | 任務種類（如預檢、地端分析） | enum | 是 | FR-CORE-08 |
 | `input_refs` | 輸入物件與版本（構成冪等鍵） | list<ref> | 是 | FR-CORE-08；本檔規則 6 任務層 |
 | `idempotency_key` | 任務層冪等鍵，受理前即可算出（不含 `run_id`） | text | 是 | FR-CORE-08；格式見 §3 規則 6 |
