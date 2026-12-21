@@ -1,6 +1,8 @@
 # AI 預檢與真人證據判定畫面規格（PREC-1／TRIA-1）
 
-> **版本:** v0.1 | **更新:** 2026-12-21 | **狀態:** 草稿（低保真，T15）
+> **版本:** v0.2 | **更新:** 2026-12-21 | **狀態:** 草稿（T75 更新；文件規劃期，前端未實作）
+>
+> **v0.2 改動（T75）**：新增 §9「PREC-1 對齊 .pen 與 AI 管家」：P1～P3 外框、階段軌、引導卡、錨點、失敗時的 fallback 端點；TRIA（已實作）只補決策區錨點與 AI 管家說明。
 >
 > **語域**：L2 橋接。畫面元素旁註對應的 SRS FR、BDD Scenario 或 AI 輸出規格斷言。
 >
@@ -194,3 +196,22 @@ TRIA 的「支持／反駁／證據不足」是**對單一候選問題**的證�
 | 4 | 預檢結果帶入 TRIA 的入口位置（PREC 清單按鈕，或 TRIA 主動匯入） | PREC 清單上的「帶入證據判定」 | FR-PREC-13；SRS 未定 |
 | 5 | 截圖證據的顯示 | 只顯示 step ID，不顯示截圖 | AI 輸出規格 §7 #6 |
 | 6 | 視覺待 `.pen` 對齊 | — | 使用者指示 |
+
+---
+
+## 9. PREC-1 對齊 .pen「競品超越版」與 AI 管家（v0.2，T75）
+
+外框依 [17 前端資訊架構](../17_frontend_information_architecture.md) §5 與 [ai-guide-spec](./ai-guide-spec.md)：頁首階段軌＋左側專案導覽＋主內容＋右側 AI 管家。視覺 token 依 [pen-alignment](./pen-alignment.md)（主參考「競品超越版」）。判定、核可、決策、匯出只在主內容的決策區（`.decision`）；AI 管家只給「前往」。
+
+| 項目 | P1 預檢準備／P2 進度／P3 候選清單 |
+| --- | --- |
+| .pen 對應 | 「1→100 做測試 1. AI 內測」的版面（進度、候選卡）。**「AI 內測（受測人設）」「點擊圖分析」不做**：AI 人設在 MVP 範圍外 |
+| 階段軌 | 1→100 第 2 段「AI 預檢」 |
+| 端點（PREC API 草案 §3） | 啟動 `POST …/prechecks`；進度與結果 `GET …/prechecks/{run_id}`；失敗後 `POST /api/v1/runs/{run_id}/fallback` `{fallback: retry｜manual}`，可用的選項看 run 的 `available_actions`（不會出現「改走外部」） |
+| 引導卡 | 未啟動：「等 研究員：授權並啟動 AI 預檢」→ `/precheck#authorize`；完成：「等 研究員：檢視候選問題，勾選要帶入真人測試的」→ `/precheck/runs/{runId}#candidates`；可略過：摘要寫「也可以略過預檢，直接做真人測試」 |
+| 可請 AI 修改 | — （預檢結果與候選問題不可改） |
+| 面板與預檢的分工 | 面板的 AI 是「解釋候選與引導」，不是預檢本身；面板回答引用候選問題時，chip 寫「AI 觀察・不是證據」（GUIDE 草案 §3.1） |
+| 錨點 | 授權勾選區 `#authorize`、候選清單 `#candidates` |
+| 不可用時 | 預檢失敗與面板不可用是兩件事：P2 依 run 狀態顯示「重試／改走人工」；面板依 `ai.status` 顯示。同一個地端模型掛掉時兩者都會顯示，文案各自說明，不合併 |
+
+**TRIA（T1～T3，已實作）補充**：T3 判定區已有 `id="judge-area"`（T66 WIP）；引導卡「等 研究員：判定『{問題}』」→ `/evidence/issues/{issueId}#judge-area`（需要後端 N1，見 ai-guide-spec §7.1）。拒絕卡「前往記錄的頁面」同一落點（N2）。
