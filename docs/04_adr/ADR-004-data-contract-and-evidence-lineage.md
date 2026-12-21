@@ -138,7 +138,7 @@
 **採用**
 
 - D2：撤回證據時採「**新增狀態版本**」——原紀錄維持不可變，另寫一筆「待複核」狀態紀錄；不新增可變的狀態欄位。這與原「寫入即不可變」一致，視為上方第三項待確認（撤回如何並存）的 demo 預設答案。
-- **冪等鍵不動**：三層冪等鍵（流程節點層、任務層、寫入層）維持上方暫定寫法，demo 不調整。
+- **冪等鍵不動**：三層冪等鍵（流程節點層、任務層、寫入層）維持上方暫定寫法，demo 不調整。（**2026-12-21 已被取代**：PM 核定改為四層，新增建立層、任務層改用內容雜湊，現行寫法以 §3 規則 6 為準。）
 - 撤回政策本身（保存期限、撤回後已核可方案的處理）demo 不實作，只保留「撤回標記待複核」（B5）。
 
 **仍待確認**
@@ -170,7 +170,7 @@
 | `project_id` | 所屬專案，隔離邊界 | ref<Project> | 是 | FR-CORE-01 |
 | `created_by` | 建立者：人（使用者 ID）或模組（`module:<代號>`） | text | 是 | 本檔規則 1；FR-TRIA-07（區分人與系統） |
 | `created_at` | 建立時間 | ts | 是 | 本檔規則 1 |
-| `idempotency_key` | 寫入層冪等鍵，與 (`id`,`version`) 一併唯一 | text | 否（demo 以 `id`+`version` 唯一約束為準） | FR-CORE-08；鍵格式待確認（本檔規則 6） |
+| `idempotency_key` | **建立層**冪等鍵：建立 v1 時用戶端帶的 `Idempotency-Key`，以 `project_id`＋物件種類＋鍵唯一。寫新版本（v2 起）不帶鍵，由寫入層的 (`id`,`version`) 唯一約束與預期前版檢查負責 | text | 條件：`version`=1 時必填 | FR-CORE-08；本檔規則 6 |
 | `sensitivity` | 資料標籤：可外送／機敏／未知（未知視同機敏） | enum{exportable, sensitive, unknown} | 是（預設 unknown） | FR-CORE-11；三級分級見 ADR-003 demo 決定 |
 | `review_flag` | 撤回造成的「待複核」旗標；以新版本寫入，不原地改 | enum{none, pending_review} | 是（預設 none） | FR-CORE-15；D2（新增狀態版本） |
 
@@ -187,13 +187,12 @@
 | `status` | 0→1 設定狀態：草稿／待確認判定條件（必要項齊備但判定條件未經研究員確認）／就緒 | enum{draft, awaiting_confirmation, ready} | 是 | FR-KICK-05（使用者 2026-12-21 確認「未確認不得就緒」成立） |
 | `source_project_ref` | 1→100 新輪次的來源 0→1 專案與版本 | ref<Project> | 條件：由 HNDF 開啟時必填 | FR-HNDF-03 |
 
-**ProjectMember（成員與角色）**——非版本化
+**ProjectMember（成員與角色）**——非版本化。demo 讀寫與匯出都不分角色，同專案成員皆可（使用者 2026-12-21）；FR-CORE-02「未授權匯出」由他案成員扮演，原 `can_export_evidence` 已刪除
 
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
 | `project_id`、`user_id` | 誰屬於哪個專案 | id | 是 | FR-CORE-01、FR-PLAN-02 |
 | `role` | 角色：PM／研究員／設計師／資料負責人 | enum | 否（demo 不分角色，同專案成員皆可讀寫，使用者 2026-12-21 決定；欄位保留供真案） | FR-TRIA-07、FR-REDS-04、FR-ONPR-01 |
-| `can_export_evidence` | 證據匯出授權 | bool | 是 | FR-CORE-02 |
 
 **Round（測試或訪談輪次）**
 
@@ -241,7 +240,7 @@
 | `label` | 版本名稱（如 v1、v2） | text | 是 | FR-PLAN-01、FR-CMPR-01 |
 | `url` | 原型連結（同時是預檢授權範圍） | text | 是 | FR-PREC-06、FR-HNDF-02 |
 | `allowed_domains` | AI 可操作的網域 | list<text> | 條件：要跑預檢時必填 | FR-PREC-06；ADR-007 |
-| `approval_status` | 待核可／已核可 | enum{pending_approval, approved} | 是 | FR-REDS-03、04、FR-CORE-07 |
+| `approval_status` | 待核可／已核可／已退回 | enum{pending_approval, approved, rejected} | 是 | FR-REDS-03、04、FR-CORE-07；rejected 為 PM 暫定 |
 
 ### A.4 證據與問題
 
@@ -274,8 +273,9 @@
 | `trace_step_ids` | 預檢操作紀錄的步驟 ID（AI 操作軌跡，**不是** Evidence） | list<id> | 條件：AI 觀察時至少一筆 | FR-PREC-04；與 `evidence_ids` 刻意分開，避免 AI 軌跡被當成真人證據 |
 | `prototype_version_ref` | 對應版本 | ref<PrototypeVersion> | 條件：AI 觀察時必填，且等於預檢所選版本 | FR-PREC-04 |
 | `run_id` | 產生它的預檢 run | id | 條件：AI 觀察時必填 | FR-PREC-01 |
-| `evidence_ids` | 相關證據（只指 Evidence 物件；AI 預檢剛產生時為空，TRIA 判定時連上） | list<ref<Evidence>> | 否 | FR-REDS-01 |
-| `verdict` | 最新判定（衍生自 Judgment，便於顯示） | enum{supported, refuted, insufficient, none} | 是（預設 none） | FR-TRIA-05 |
+| `round_ref` | 問題被觀察到的輪次 | ref<Round> | 條件：`origin`=human 時必填；AI 觀察以 `prototype_version_ref`＋`run_id` 定位 | 工程開發2 TRIA D8；FR-TRIA-01 |
+| `evidence_ids` | 相關證據，**只能指 `kind`=human_observation 的 Evidence**；AI 預檢剛產生時為空，TRIA 登錄真人觀察時連上 | list<ref<Evidence>> | 否 | FR-REDS-01；限定真人為 TRIA D1 |
+| （`verdict`） | **不儲存**：讀取時取該 Issue 最新一筆 Judgment 的 `verdict`，無判定為 none（D6 衍生值原則；TRIA D4）。判定不產生新的 Issue 版本 | — | — | FR-TRIA-05 |
 
 **Judgment（研究員判定）**——人工把關，只能由人寫入
 
@@ -284,7 +284,7 @@
 | `issue_ref` | 判定對象問題與版本 | ref<Issue> | 是 | FR-TRIA-05 |
 | `verdict` | 支持／反駁／證據不足 | enum{supported, refuted, insufficient} | 是 | FR-TRIA-05 |
 | `reason` | 理由，不得為空 | text | 是 | FR-TRIA-06 |
-| `evidence_ids` | 判定依據的證據 | list<ref<Evidence>> | 是（至少一筆真人觀察） | FR-TRIA-05（「有真人觀察」）；至少一筆為**假設** |
+| `evidence_ids` | 判定依據的證據；有填時**每筆都必須是 `kind`=human_observation** | list<ref<Evidence>> | 條件：`verdict`=supported 時至少一筆；refuted、insufficient 可為空 | FR-TRIA-05；使用者 2026-12-21 決定「只有判支持須有真人證據」；寫入檢查 |
 | `judged_by`、`judged_at` | 判定人與時間（必為人，不得是 `module:*`） | id、ts | 是 | FR-TRIA-07 |
 
 ### A.5 決策、方案與比較
@@ -311,7 +311,7 @@
 | `change_summary` | 改動內容 | text | 是 | FR-REDS-02 |
 | `expected_improvement` | 預期改善 | text | 是 | FR-REDS-02 |
 | `new_prototype_version_ref` | 新版原型 | ref<PrototypeVersion> | 是 | FR-REDS-02 |
-| `status` | 待 PM 核可／已核可 | enum{pending_approval, approved} | 是 | FR-REDS-03、04 |
+| `status` | 待 PM 核可／已核可／已退回（PM 不核可時；以新版本寫入，對應 Decision.outcome=rejected） | enum{pending_approval, approved, rejected} | 是 | FR-REDS-03、04；rejected 為 PM 暫定（2026-12-21） |
 
 **Comparison（v1／v2 比較，CMPR-1）**
 
@@ -385,15 +385,17 @@
 | `format` | 格式 | enum{markdown, csv} | 是 | FR-DLVR-05、FR-CORE-02 |
 | `outcome` | 成功／拒絕（含原因：未授權、待複核阻擋） | enum{success, denied} | 是 | FR-CORE-02、FR-CORE-15 (b) |
 | `actor_id`、`at` | 操作者與時間 | id、ts | 是 | FR-DLVR-06 |
-| `idempotency_key` | 重複送出只一筆 | text | 是 | FR-DLVR-06；格式待確認 |
+| `idempotency_key` | 建立層冪等鍵（用戶端 `Idempotency-Key`），重複送出只一筆 | text | 是 | FR-DLVR-06；本檔規則 6 |
 
-### A.7 執行與營運紀錄（非版本化，只新增）
+### A.7 執行與營運紀錄（非版本化；Run 可更新，其餘只新增）
 
-**Run（非同步任務）**
+**Run（非同步任務）**——**可更新的流程狀態**，不是研究物件：不套共同信封的不可變規則，`status`、`progress`、`result_refs` 等欄位在原紀錄上更新（帶 `updated_at`）。研究結果本身另存為版本化物件，以 `result_refs` 連回。狀態轉換歷程 demo 不保存（待確認）
 
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
 | `run_id`、`project_id` | 任務 ID、所屬專案 | id | 是 | FR-CORE-09 |
+| `created_at`、`updated_at` | 受理時間、最後更新時間 | ts | 是 | FR-CORE-09 |
+| `result_refs` | 本 run 產出的研究物件（如 Evidence、Issue）與版本 | list<ref> | 條件：DONE／PARTIAL 時至少一筆 | FR-CORE-09、CORE-1 DoD（T23 實作回饋） |
 | `task_type` | 任務種類（如預檢、地端分析） | enum | 是 | FR-CORE-08 |
 | `input_refs` | 輸入物件與版本（構成冪等鍵） | list<ref> | 是 | FR-CORE-08；本檔規則 6 任務層 |
 | `idempotency_key` | 任務層冪等鍵，受理前即可算出（不含 `run_id`） | text | 是 | FR-CORE-08；格式見 §3 規則 6 |
@@ -424,13 +426,13 @@
 | `actor_id`、`at` | 操作者與時間 | id、ts | 是 | FR-CORE-15 (c) |
 | `reason` | 撤回原因 | text | 否 | 待確認（Q-005） |
 
-**DataRoutingAssignment（資料負責人指定走地端，ONPR-1）**
+**DataRoutingAssignment（指定資料走地端，ONPR-1）**——demo：本專案任何成員都可指定、可發起地端分析，他案成員不行（由 FR-CORE-01 專案隔離擋）；分級 unknown 的資料不需指定，固定走地端（PM 暫定，2026-12-21）
 
 | 欄位 | 業務意義 | 型別 | 必填 | 來源 |
 | :--- | :--- | :--- | :--- | :--- |
 | `data_ref` | 被指定的資料 | ref | 是 | FR-ONPR-01 |
 | `route` | 指定路徑（demo 只有地端） | enum{onprem} | 是 | FR-ONPR-01 |
-| `assigned_by`、`assigned_at` | 指定人（須為資料負責人）與時間 | id、ts | 是 | FR-ONPR-01（角色限制待確認） |
+| `assigned_by`、`assigned_at` | 指定人與時間（demo 不檢查角色；真案限資料負責人） | id、ts | 是 | FR-ONPR-01；角色限制 demo 不強制（A.9 第 4 項） |
 
 ### A.8 血緣走查路徑（驗 FR-CORE-04）
 

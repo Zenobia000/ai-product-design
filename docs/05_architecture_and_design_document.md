@@ -52,18 +52,20 @@
 
 #### 1.1.2 Container 清單
 
-| Container | 類型 | 技術 | 何時啟用 | Component 圖 |
-| :--- | :--- | :--- | :---: | :---: |
-| Web UI | 瀏覽器 SPA | React + TypeScript | MVP | 略（前端規格另見後續 L3 文件） |
-| API 應用（模組化單體） | 程序 | FastAPI、Pydantic、LangGraph | MVP | 有（§1.1 Component） |
-| 任務佇列 | 服務 | Redis | MVP | 略（第三方元件，依其規範） |
-| 通用 Worker | 程序 | Celery | MVP | 表代圖（執行 M05、M07、M08、M09 的長任務；編排在 API 應用，長任務經 Task Dispatcher 派送） |
-| 地端 AI Worker | 程序（受控環境） | Celery、Whisper、pyannote、Presidio＋CKIP、FFmpeg | MVP（影音管線本輪 demo 延後） | 表代圖（M06 處理管線，見 §4.4） |
-| 原型沙箱 | 容器（任務結束即銷毀） | Playwright、Chromium | MVP | 略（依 ADR-007 規則） |
-| 模型閘道 | 程序 | LiteLLM（含 Privacy Gateway 前置檢查） | MVP | 略 |
-| 資料庫 | DB | PostgreSQL（Supabase，含 RLS） | MVP | 表代圖（§4.1 ER） |
-| 物件儲存 | 儲存 | Private Raw Storage、Sanitized Storage（分區） | MVP | 略（無內部元件） |
-| 市場研究 Worker 群 | 程序 | LangGraph 子圖（M01–M03、34 節點） | 後續 | 略（後續版本） |
+> **Demo 形態（[ADR-009](./04_adr/ADR-009-demo-tech-stack.md)，已接受）:** 本輪只起四個容器——Web UI、API、單一 Worker、PostgreSQL；模型為展示機本機 Ollama（Qwen3-VL 8B，假設）。下表「demo」欄註明各 Container 在本輪的替代；正式版仍依表內技術。
+
+| Container | 類型 | 技術 | 何時啟用 | Component 圖 | demo（ADR-009） |
+| :--- | :--- | :--- | :---: | :---: | :--- |
+| Web UI | 瀏覽器 SPA | React + TypeScript | MVP | 略（前端規格另見後續 L3 文件） | 同；Vite，無登入畫面（切換種子帳號） |
+| API 應用（模組化單體） | 程序 | FastAPI、Pydantic、LangGraph | MVP | 有（§1.1 Component） | FastAPI＋Pydantic；LangGraph 改應用層狀態機 |
+| 任務佇列 | 服務 | Redis | MVP | 略（第三方元件，依其規範） | 不起；改 PostgreSQL 任務表 |
+| 通用 Worker | 程序 | Celery | MVP | 表代圖（執行 M05、M07、M08、M09 的長任務；編排在 API 應用，長任務經 Task Dispatcher 派送） | 單一 Worker 輪詢任務表 |
+| 地端 AI Worker | 程序（受控環境） | Celery、Whisper、pyannote、Presidio＋CKIP、FFmpeg | MVP（影音管線本輪 demo 延後） | 表代圖（M06 處理管線，見 §4.4） | 不起（影音延後）；地端分析由單一 Worker 經本機模型執行 |
+| 原型沙箱 | 容器（任務結束即銷毀） | Playwright、Chromium | MVP | 略（依 ADR-007 規則） | 不起容器；Playwright 在 Worker 內＋網域白名單 |
+| 模型閘道 | 程序 | LiteLLM（含 Privacy Gateway 前置檢查） | MVP | 略 | 應用內模組（`core/model_gateway.py`）＋LiteLLM SDK，單一地端路由 |
+| 資料庫 | DB | PostgreSQL（Supabase，含 RLS） | MVP | 表代圖（§4.1 ER） | 本機 PostgreSQL 16（Docker），隔離在應用層 |
+| 物件儲存 | 儲存 | Private Raw Storage、Sanitized Storage（分區） | MVP | 略（無內部元件） | 不起；demo 只有文字逐字稿，存資料庫 |
+| 市場研究 Worker 群 | 程序 | LangGraph 子圖（M01–M03、34 節點） | 後續 | 略（後續版本） | 不做 |
 
 #### 1.1.3 System Context
 
@@ -360,6 +362,8 @@ Clean Architecture 是邏輯分層；C4 Container 是物理 runtime，兩者不�
 
 ### 1.4 技術選型
 
+> **Demo 形態:** 本輪實際使用的技術棧見 [ADR-009](./04_adr/ADR-009-demo-tech-stack.md)（已接受）；下表為正式版選型，狀態欄維持各 ADR 的狀態。demo 對照：工作流→應用層狀態機、資料庫→本機 PostgreSQL、佇列→資料庫任務表、原型操作→Worker 內 Playwright＋白名單、模型路由→應用內閘道＋LiteLLM SDK＋本機 Qwen3-VL 8B（假設）、前端→React＋TS（Vite）。
+
 | 分類 | 選用技術 | 選擇理由 | 備選方案 | ADR | 狀態 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 整體形態 | 模組化單體 + 獨立 Worker | 九模組先當邏輯模組，不拆微服務 | 微服務、純單體 | [ADR-001](./04_adr/ADR-001-modular-monolith-vs-microservices.md) | 提議中 |
@@ -370,7 +374,7 @@ Clean Architecture 是邏輯分層；C4 Container 是物理 runtime，兩者不�
 | 非同步佇列 | Redis + Celery | 與拓撲一致，重試逾時現成 | LangGraph 內建背景、Postgres 佇列 | [ADR-006](./04_adr/ADR-006-async-task-queue.md) | 提議中 |
 | 原型操作 | Playwright + 容器沙箱 + 網域白名單 | 最小必要隔離 | 與 Worker 同程序 | [ADR-007](./04_adr/ADR-007-prototype-sandbox-and-ai-operation.md) | 提議中 |
 | 影音與去識別化 | Whisper、pyannote、Presidio＋CKIP、FFmpeg，地端處理 | 機敏不外送，遮蔽審核後才交付 | 先外送再遮蔽 | [ADR-008](./04_adr/ADR-008-privacy-pipeline-and-media-processing.md) | 提議中 |
-| 前端 | React + TypeScript | 來源「保留」 | 待確認 | 無 | 待確認 |
+| 前端 | React + TypeScript | 來源「保留」；demo 用 Vite | 待確認 | [ADR-009](./04_adr/ADR-009-demo-tech-stack.md) | 已接受（demo） |
 | 向量檢索 | pgvector | 延後（跨專案語意檢索非 MVP） | 無 | 無 | 延後 |
 | 可觀測性、CI/CD | 待確認 | 來源未載明 | 無 | 無 | 待確認 |
 

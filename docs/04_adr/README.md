@@ -16,7 +16,7 @@
 | [ADR-006](./ADR-006-async-task-queue.md) | 非同步任務佇列 | 提議中 | 採 Redis + Celery，重複送出靠冪等鍵而非佇列本身保證，地端任務失敗不自動改走外部（「可外送」資料可否改走外部待確認，確認前一律不自動；demo 範圍已答：一律不自動）。 |
 | [ADR-007](./ADR-007-prototype-sandbox-and-ai-operation.md) | 原型操作沙箱與 Playwright 執行隔離 | 提議中 | Playwright 在容器沙箱執行，僅允許專案核可的網域，任務結束即銷毀。 |
 | [ADR-008](./ADR-008-privacy-pipeline-and-media-processing.md) | 訪談影音與去識別化管線 | 提議中 | 原始影音在受控地端以 Whisper、pyannote、Presidio＋CKIP、FFmpeg 處理，經人工遮蔽審核的衍生物才進共用儲存。Demo 範圍：影音管線本輪延後，首版只匯入文字逐字稿。 |
-| [ADR-009](./ADR-009-demo-tech-stack.md) | Demo 技術棧（期末展示範圍） | 提議中 | React+TS／FastAPI 模組化單體／本機 PostgreSQL；LangGraph、Celery、Supabase、沙箱容器在 demo 延後，換同介面輕量替代，行為規則不簡化。 |
+| [ADR-009](./ADR-009-demo-tech-stack.md) | Demo 技術棧（期末展示範圍） | **已接受**（使用者 2026-12-21） | React+TS／FastAPI 模組化單體／本機 PostgreSQL；LangGraph、Celery、Supabase、沙箱容器在 demo 延後，換同介面輕量替代，行為規則不簡化。 |
 
 ## 依賴關係
 

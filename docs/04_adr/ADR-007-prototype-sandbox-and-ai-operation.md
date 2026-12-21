@@ -1,6 +1,8 @@
 # ADR-007: 原型操作沙箱與 Playwright 執行隔離
 
 > **狀態:** 提議中（Proposed） | **日期:** 2026-12-17 | **決策者:** 待確認（專案技術負責人／資料負責人）
+>
+> **Demo 簡化（[ADR-009](./ADR-009-demo-tech-stack.md)，已接受）:** 本 ADR 的容器沙箱在 demo 不做，Playwright 在 Worker 內執行，網域白名單照做。本 ADR 的正式版決定不變，仍為 Proposed。
 
 > 語域：L2（橋接）。業務詞與工程詞並列。
 > 相關 ADR：[ADR-001 模組化單體 + 獨立 Worker](./ADR-001-modular-monolith-vs-microservices.md)、[ADR-002 LangGraph 工作流與人工審核](./ADR-002-langgraph-workflow-orchestration.md)、[ADR-003 模型路由與資料邊界](./ADR-003-model-routing-and-data-boundary.md)、[ADR-004 資料契約與證據血緣](./ADR-004-data-contract-and-evidence-lineage.md)、[ADR-005 資料庫與物件儲存](./ADR-005-database-and-storage.md)、[ADR-006 非同步任務佇列](./ADR-006-async-task-queue.md)、[ADR-008 訪談影音與去識別化管線](./ADR-008-privacy-pipeline-and-media-processing.md)。

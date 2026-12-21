@@ -1,6 +1,8 @@
 # ADR-005: 資料庫與物件儲存選型（Supabase 有條件採用）
 
 > **狀態:** 提議中（Proposed） | **日期:** 2026-12-17 | **決策者:** 待確認（專案技術負責人／資料負責人）
+>
+> **Demo 簡化（[ADR-009](./ADR-009-demo-tech-stack.md)，已接受）:** 本 ADR 的 Supabase 在 demo 以本機 PostgreSQL＋Repository 介面代替，帳號為種子帳號。本 ADR 的正式版決定不變，仍為 Proposed。
 
 > 語域：L2（橋接）。業務詞與工程詞並列。
 > 相關 ADR：[ADR-003 模型路由與資料邊界](./ADR-003-model-routing-and-data-boundary.md)、[ADR-004 資料契約與證據血緣](./ADR-004-data-contract-and-evidence-lineage.md)、[ADR-008 訪談影音與去識別化管線](./ADR-008-privacy-pipeline-and-media-processing.md)。
