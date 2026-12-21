@@ -6,7 +6,7 @@
 <title>原型總入口｜InsightDock demo</title>
 <!-- 所有原型的總入口（T31）。展示腳本：docs/design/demo-script.md -->
 <style>
-:root{--bg:#f6f6f5;--surface:#fff;--text:#1d1d1b;--muted:#5c5c58;--line:#c9c9c4;--accent:#1f4e79;--warn-bg:#fff4d6;--warn-text:#6b4a00;--radius:6px;--font:system-ui,"Microsoft JhengHei","PingFang TC",sans-serif}
+:root{--bg:#f6f6f5;--surface:#fff;--text:#1d1d1b;--muted:#5c5c58;--line:#c9c9c4;--accent:#1f4e79;--warn-bg:#fff4d6;--warn-text:#6b4a00;--focus:#1d1d1b; --control-line:#767672; --radius:6px;--font:system-ui,"Microsoft JhengHei","PingFang TC",sans-serif}
 *{box-sizing:border-box}
 body{margin:0;font:16px/1.6 var(--font);background:var(--bg);color:var(--text)}
 header{padding:16px 24px;background:var(--surface);border-bottom:1px solid var(--line)}
@@ -20,7 +20,7 @@ ol.path li{counter-increment:step;background:var(--surface);border:1px solid var
 ol.path li::before{content:counter(step);position:absolute;left:16px;top:12px;width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;text-align:center;line-height:28px;font-weight:700}
 ol.path a{font-weight:700;color:var(--accent)}
 .muted{color:var(--muted)} .tab{display:inline-block;border:1px solid var(--line);border-radius:4px;padding:0 6px;font-size:.85rem;color:var(--muted)}
-:focus-visible{outline:3px solid #f0a500;outline-offset:2px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 2px #fff}
 table{border-collapse:collapse;width:100%;background:var(--surface)} th,td{text-align:left;padding:8px;border:1px solid var(--line)}
 </style>
 </head>

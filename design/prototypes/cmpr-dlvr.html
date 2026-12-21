@@ -11,7 +11,7 @@
   --accent:#1f4e79; --accent-text:#fff; --warn-bg:#fff4d6; --warn-text:#6b4a00;
   --ok-bg:#e3f1e6; --ok-text:#1e5a2c; --err-bg:#fde7e7; --err-text:#8a1c1c;
   --ai-bg:#f1f0fa; --ai-line:#6a63a8; --ai-text:#3f3a78; --human-line:#1d1d1b;
-  --radius:6px; --font:system-ui,"Microsoft JhengHei","PingFang TC",sans-serif;
+  --focus:#1d1d1b; --control-line:#767672; --radius:6px; --font:system-ui,"Microsoft JhengHei","PingFang TC",sans-serif;
 }
 *{box-sizing:border-box}
 body{margin:0;font:16px/1.6 var(--font);background:var(--bg);color:var(--text)}
@@ -22,10 +22,10 @@ main{max-width:1080px;margin:0 auto;padding:24px}
 h1{font-size:1.5rem;margin:0 0 8px} h1:focus{outline:none}
 h2{font-size:1.15rem;margin:20px 0 8px}
 button,select,textarea,input{font:inherit}
-button{border:1px solid var(--line);background:var(--surface);color:var(--text);padding:8px 16px;border-radius:var(--radius);cursor:pointer}
+button{border:1px solid var(--control-line);background:var(--surface);color:var(--text);padding:8px 16px;border-radius:var(--radius);cursor:pointer}
 button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
 button:disabled{opacity:.55;cursor:not-allowed}
-:focus-visible{outline:3px solid #f0a500;outline-offset:2px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 2px #fff}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;margin-bottom:12px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.85rem;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
@@ -154,9 +154,9 @@ function saveDec(){
 const CITE=/\[ev:([\w-]+)@(\d+)\]/g;
 function renderMd(md,retractedIds){
   return md.split('\n').map(line=>{
-    let html=esc(line).replace(CITE,(m,id,v)=>{const r=EV[id]?.retracted;return `<button class="cite" data-cite="${id}" aria-expanded="false" aria-label="引用證據 ${id} 第 ${v} 版${r?'（已撤回）':''}">${id}@${v}</button>`});
+    let html=esc(line).replace(CITE,(m,id,v)=>{const r=EV[id]?.retracted;return `<button class="cite" data-cite="${id}" aria-expanded="false" aria-label="${id}@${v}：引用證據 ${id} 第 ${v} 版${r?'（已撤回）':''}">${id}@${v}</button>`});
     if([...line.matchAll(CITE)].some(m=>EV[m[1]]?.retracted))html=`<span class="flag">待複核：引用的證據已撤回（${[...line.matchAll(CITE)].filter(m=>EV[m[1]]?.retracted).map(m=>m[1]).join('、')}）。</span> `+html;
-    if(line.startsWith('## '))return `<h3>${html.slice(3)}</h3>`;
+    if(line.startsWith('## '))return `<h2 style="font-size:1.05rem;margin:4px 0 8px">${html.slice(3)}</h2>`;
     if(/^- |^\d+\. /.test(line))return `<p style="margin:4px 0">• ${html.replace(/^- |^\d+\. /,'')}</p>`;
     return html?`<p>${html}</p>`:'';}).join('')+'<div class="cite-box"></div>';
 }
