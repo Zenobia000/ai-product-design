@@ -1,10 +1,10 @@
 # ADR-002: 以 LangGraph 做工作流與人工審核狀態
 
-> **狀態:** 提議中（Proposed） | **日期:** 2026-12-17 | **決策者:** 待確認（專案技術負責人／PM）
+> **狀態:** 已接受（Accepted） | **日期:** 2026-12-17（接受 2026-12-21） | **決策者:** 使用者（2026-12-21，D1-1／D1-2）；架構師提案
 >
-> **Demo 簡化（[ADR-009](./ADR-009-demo-tech-stack.md)，已接受）:** 本 ADR 的 LangGraph 在 demo 以應用層狀態機代替（run 狀態存資料庫）。本 ADR 的正式版決定不變，仍為 Proposed。
+> **Demo（[ADR-009 §7](./ADR-009-demo-tech-stack.md)）:** ~~demo 以應用層狀態機代替~~ 2026-12-21 起 demo 也用 LangGraph，不再簡化。使用者決定與 checkpoint 規則見本檔 §6。
 
-> **為何是「提議中」：** 來源已明確把 LangGraph 列為「保留」與「推薦」，但**沒有**與「自寫狀態機」「純 Celery chain」做過正式比較，也沒有 PoC 實測紀錄。選項 B、C 的缺點屬本文依來源描述所做的推論，已標「假設」，待團隊確認後才改為「已接受」。
+> **（歷史）原本為何是「提議中」：** 來源已明確把 LangGraph 列為「保留」與「推薦」，但**沒有**與「自寫狀態機」「純 Celery chain」做過正式比較，也沒有 PoC 實測紀錄。選項 B、C 的缺點屬本文依來源描述所做的推論，已標「假設」，待團隊確認後才改為「已接受」。
 
 相關決策（僅連結，不在本檔展開）：[ADR-001 模組化單體 + 獨立 Worker](./ADR-001-modular-monolith-vs-microservices.md)、[ADR-004 Pydantic 資料契約與證據血緣](./ADR-004-data-contract-and-evidence-lineage.md)、[ADR-006 非同步任務佇列：Redis + Celery](./ADR-006-async-task-queue.md)。
 
@@ -124,6 +124,36 @@
 - Checkpointer 的儲存後端（假設為 PostgreSQL，來源未明講）。
 - 冪等鍵的最終格式。
 - run 對外狀態與 Graph 內部狀態的對應表。
+
+## 6. 使用者決定（2026-12-21，D1-1／D1-2）：已接受，demo 這一輪就用
+
+> 來源：使用者 2026-12-21 決定 D1-1（長流程中斷後**從中斷處接著跑**）、D1-2（流程編排用 LangGraph，**這一輪 demo 就換**，取代 ADR-009 的應用層狀態機）。本節是已接受的決定；上文 §3 的選項 A 成立。上文「為何是提議中」「待確認事項」中已由本節回答者，以本節為準。
+
+**用在哪裡**：有暫停等人、循環或多步驟模型呼叫的長流程，每個 Run 一張圖（graph）：辯論（`debate_round`）、原型產生與反覆修改（`generate_prototype`）、AI 預檢與 AI 內測（`precheck`、`synthetic_test`）、影音處理（`media_transcribe`）、交付草稿、問卷草擬等。單筆建立、查詢、人工紀錄這類同步操作**不走**圖。
+
+**和任務佇列的分工（對 ADR-006）**：LangGraph 持有流程位置與等人狀態；Celery 只負責「把某個 run 的圖往前推一段」。一個 Celery 任務執行到圖的 `interrupt()`（等人）或結束就退出，不佔著 Worker 等人。人按下核可後，API 排入「恢復」任務，從 checkpoint 接著跑（D1-1）。
+
+**Checkpoint 存在哪裡、和 PostgreSQL 的關係**：
+
+| 項目 | 規則 |
+| :--- | :--- |
+| 位置 | 同一個 PostgreSQL 實例，獨立 schema（暫名 `orchestration`），用 LangGraph 官方的 Postgres checkpointer；不另起資料庫 |
+| 對應 | `thread_id` ＝ `run_id`；每個 run 一條 checkpoint 鏈 |
+| 內容 | 只放流程狀態：節點位置、輪次、等待對象、已產出物件的 **ID 與版本**。模型產出在離開節點前就寫成 ADR-004 的版本化物件，checkpoint 不放全文。因此 checkpoint **不含受限制內容**（ADR-008） |
+| 誰是真相 | 研究物件以 ADR-004 的契約表為準；對外的 run 狀態以 `Run` 表為準（由流程在關鍵轉折寫入）；checkpoint 只用來「接著跑」，不被畫面或 API 直接讀 |
+| 保留多久 | run 未結束（含 AWAITING_HUMAN）：一直保留。run 結束（DONE／PARTIAL／ERROR／取消）後 30 天清除（**假設**，由排程任務清理）；清除後 run 與研究物件照常可查，只是不能再從中途恢復 |
+| 備份 | 隨資料庫一起備份，不另設 |
+
+**中斷後接著跑（D1-1）**：服務或 Worker 重啟後，ADR-006 的心跳檢查找到停住的 run，重新排入「恢復」任務；圖從最後一個 checkpoint 繼續。最後一個 checkpoint 之後、已執行一半的節點會重跑一次，所以上文 §3「節點冪等要求」1～5 全部照做（節點層鍵 `run_id`＋節點＋輪次）。
+
+**等人時的版本檢查**：恢復時先比對 `Run.awaiting_target_ref` 與放行 Decision 的 `target_ref`；不符（核可的是舊版）即擋下，不恢復（NFR-02，ADR-004 A.7 `resume_decision_ref`）。這是應用層規則，不靠 LangGraph。
+
+**重新評估觸發（提議，待使用者確認）**：
+
+- 「中途接著跑」在 demo 實測中不穩定（重啟後無法恢復，或恢復後重複寫入），且無法以節點冪等消除。理由依據：使用者「希望途中可以循環修改直到滿意為止」——恢復不可靠就做不到反覆修改。
+- 流程實際上只剩線性步驟、不再需要循環修改，LangGraph 的成本不再划算（同上一句的反面）。
+- checkpoint 寫入讓互動操作明顯變慢（超過 NFR-03 的 P95 目標）。
+- LangGraph 主版本更新使 checkpoint 格式不相容。
 
 ---
 

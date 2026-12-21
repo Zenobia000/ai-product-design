@@ -762,7 +762,7 @@ direction（DIRC）、approval（REDS）、adoption（CMPR）、deliverable_revi
 | `status` | 未驗證／驗證中／已驗證／已否定 | enum | 是 | 人（新版本） |
 | `evidence_ids` | 驗證結果的證據，**只收「可用證據」共用函式通過者** | list<ref<Evidence>> | 條件：`status`∈{已驗證, 已否定} | 人 |
 
-**型別上不能當證據的物件（對照 ADR-015 第 2 點）**：`SyntheticPersona`、`DebateSession`、`SyntheticTestRun`、`LiveSession` 的任何欄位、`PrototypeVersion.coverage`、`Evidence`(`public_post`／`survey_response`)。所有 `evidence_ids`、`cited_evidence_ids` 欄位的寫入檢查一律只收 `ref<Evidence>` 且經「可用證據」函式；上述物件的參照放進去即拒絕（錯誤碼沿用 CORE 的引用類型錯誤）。
+**型別上不能當證據的物件（對照 ADR-015 第 2 點；第 17 點再加四種）**：`SyntheticPersona`、`DebateSession`、`SyntheticTestRun`、`LiveSession` 的任何欄位、`PrototypeVersion.coverage`、`Evidence`(`public_post`／`survey_response`)。所有 `evidence_ids`、`cited_evidence_ids` 欄位的寫入檢查一律只收 `ref<Evidence>` 且經「可用證據」函式；上述物件的參照放進去即拒絕（錯誤碼沿用 CORE 的引用類型錯誤）。
 
 **10. 模型路由相關欄位（D-006，AI科學家 T95 §7）**
 
@@ -770,12 +770,112 @@ direction（DIRC）、approval（REDS）、adoption（CMPR）、deliverable_revi
 - `ModelCallRecord` 加 `model`（完整模型 ID，text，必填），成本依模型核算；`route` 沿用 enum{onprem, external}。
 - AI 產出物件的 `sensitivity` 為**計算結果**（取 `source_refs`／`grounding_refs`／`input_refs` 中最嚴一級，ADR-003 R3）；人工只能改來源資料的分級。
 
+**11. 第二輪決定（使用者 2026-12-21）對上文的修訂**
+
+- **`survey_response` 算可用真人證據**（使用者推翻架構師原建議）；**`public_post` 不算**，只能支持「補證」與 Hypothesis 驗證。因此 A.11 第 7 點的「可用證據」共用函式改為：`kind` ∈ {human_observation, survey_response}、`usable`=true、`retracted`=false。DIRC 推進／轉向的門檻（A.11 第 1 點）因此可由專家問卷回覆滿足。TRIA 的 `Judgment.evidence_ids` 與 `Issue.evidence_ids`（1→100 真人測試）維持只收 human_observation，不改（1→100 沒有問卷回覆的流程）。
+- **0→1 外部來源的 `round_ref`**：不另立輪次。`public_post` 指向匯入當下該 0→1 專案最新的 Round；`survey_response` 指向其 `Survey.round_ref`（問卷發布時固定）。`question_or_task_ref` 一律指向該專案的 KickoffSetup。
+- **名稱對照**（回應 AI科學家規格的「A.12 未列」）：「待驗證假設」＝第 8 點 `Hypothesis`；「視覺提案」＝第 2 點 `PrototypeVersion`（`stage`=visual_candidate，以 `candidate_group` 分組）；「遮蔽建議」＝第 15 點 `RedactionReview`；「報告段落」＝第 16 點 `ReportSection`。
+- **AccessLink（第 3 點）**：PM 可停用分享連結（使用者決定 e）＝以人工操作寫入 `revoked_at`、`revoked_by`；平台不代寄問卷 Email（決定 c），只產生連結。
+- **SyntheticPersona（第 5 點）**：AI 人設不計入真人有效樣本（決定 e）——任何「人數」「樣本數」的計算只數 `Evidence` 中可用證據函式通過者。
+
+**12. Survey（問卷，F05／F06，ADR-014）**——版本化；題目草稿由 AI 產生，人確認後**發布**為新版本，發布後不可再改（要改就發新問卷）
+
+| 欄位 | 業務意義 | 型別 | 必填 | 寫入 |
+| :--- | :--- | :--- | :--- | :--- |
+| `round_ref` | 所屬 0→1 輪次 | ref<Round> | 是 | 一般 |
+| `questions` | 題目 `{question_id, text, type, options, hypothesis_ref?}`；`type` ∈ {scale_5, single, multi, open} | list<object>（≤15，**假設**） | 是 | 一般（AI 草稿或人改） |
+| `skipped` | 「證據充足不問」的假設 `{hypothesis_ref, reason, cited_ids}` | list<object> | 否 | 一般 |
+| `origin` | 第一版的來源 | enum Origin{human, ai_draft} | 是 | 第一版決定，跨版本沿用 |
+| `published_at`、`published_by` | 發布時間與發布的人；有值即已發布 | ts、id | 否 | 人工操作（新版本） |
+| `stats` | 分數分布、排序、回覆數 | object | 否 | **計算結果**（依 `survey_response` 算） |
+
+- 已發布的版本才能建立 AccessLink（`purpose`=survey_response）。開放題的分群是 AI 推測，存在 `PainPointCluster`（`source_kind`=survey_open）。
+- AI 可提議修改的對象：只限未發布版本（ADR-010 §6.3）。
+
+**13. ConceptBook（產品概念書，F07）**——版本化；整份是 AI 草稿，由人審核
+
+| 欄位 | 業務意義 | 型別 | 必填 | 寫入 |
+| :--- | :--- | :--- | :--- | :--- |
+| `sections` | 7 段 `{key, body, unverified[]}`；`key` ∈ {w5h1, persona_card, value_prop, feasibility, tradeoffs, mvp_scope, human_ai}，各恰一次 | list<object> | 是 | 一般（AI 草稿或人改） |
+| `source_refs` | 產生時依據的 KickoffSetup、PainPointCluster、Hypothesis、Evidence 版本 | list<ref> | 是 | 一般；構成任務層 `input_refs` |
+| `origin` | 第一版來源 | enum Origin{human, ai_draft} | 是 | 第一版決定 |
+| `review_status` | 未審核／已審核 | enum{unreviewed, reviewed} | 是 | 人工操作（新版本） |
+| `similarity_report` | AI 人設與真人相似度：彙整 SyntheticPersona 的人工抽查 | object | 否 | **計算結果** |
+
+- `feasibility` 段的三向固定為市場、技術、策略／商業（使用者決定 e）。
+- 段落中 `[ev:<ID>@<版本>]` 只能引用 `Evidence`；人物卡不能引用 SyntheticPersona 當證據。
+- AI 可提議修改：只限 `review_status`=unreviewed（ADR-010 §6.3）。
+
+**14. Project 與 Run 的新增欄位**
+
+| 物件 | 欄位 | 意義 | 型別 | 寫入 |
+| :--- | :--- | :--- | :--- | :--- |
+| Project | `guide_input_sensitivity` | AI 面板使用者輸入的分級（ADR-010 §6.4） | enum{exportable, sensitive, unknown}（預設 unknown） | 只有資料負責人（demo 不分角色時為專案成員，**待確認**） |
+| Run | `heartbeat_at` | 最後一次心跳（ADR-006 §6.2） | ts | 系統 |
+| Run | `attempt` | 第幾次執行（停住重排即 +1） | int（從 1 起） | 系統 |
+| Run | `queue` | 所在佇列 | enum{default, heavy} | 系統（依 `task_type`） |
+| Run | `route_override` | 人按「改用地端重試」時為 onprem；列入任務層冪等鍵 | enum{onprem}（可空） | 由人觸發的建立請求 |
+| Run | `created_by` | 發起者（通知收件人） | text | 系統 |
+
+- `Run.status` 不新增值；`Run.error_code` 列舉加 `stalled`（停住超過重試上限）。
+- **A.7 `TaskType` 補新值**：`generate_prototype`、`debate_round`、`synthetic_test`、`media_transcribe`、`survey_draft`、`pain_cluster`、`concept_book`、`report_narrative`、`redaction_suggest`。佇列歸屬見 ADR-006 §6.1。
+
+**15. RedactionReview（遮蔽審核，F12，ADR-008）**——版本化；每份逐字稿一份，研究員逐筆處理即寫新版本
+
+| 欄位 | 業務意義 | 型別 | 必填 | 寫入 |
+| :--- | :--- | :--- | :--- | :--- |
+| `transcript_ref` | 被審核的逐字稿（LiveSession 或匯入的影音） | ref | 是 | 一般 |
+| `items` | 建議與處理 `{item_id, paragraph, offset, length, kind, source, decision}`；`source` ∈ {rule, ai}，`decision` ∈ {pending, accepted, edited, rejected, manual_added} | list<object> | 是 | 系統產生建議；`decision` 只由人改 |
+| （`complete`） | **不存**：所有 `items` 都不是 pending 才為真，才可按「送分析」 | bool | — | 推算 |
+
+- **不存 `span` 原文**：只存段落位置、位移、長度與類別；原文是受限制內容，只在逐字稿本體權限內（ADR-008）。
+- 模型層失敗時只產生規則層建議，不自動放行。
+- `sensitivity` 固定 sensitive。
+
+**16. ReportSection（報告段落，F13／F14）**——版本化；AI 草稿，一個發現一段
+
+| 欄位 | 業務意義 | 型別 | 必填 | 寫入 |
+| :--- | :--- | :--- | :--- | :--- |
+| `finding_ref` | 對應的發現（Issue 或 SyntheticTestRun 的 `finding_id`） | ref 或 id | 是 | 一般 |
+| `subject` | 真人發現／AI 受測者發現（不混列） | enum{human, ai_tester} | 是 | 系統 |
+| `narrative` | 說明（≤120 字，含 `[ev:<ID>@<版本>]`） | text | 是 | 一般（AI 草稿或人改） |
+| `key_moments` | `{clip_id, label, note}`；`label` ∈ {say_do_gap, abandoned, other} | list<object> | 否 | 一般 |
+| `origin` | 來源 | enum Origin{human, ai_draft} | 是 | 第一版決定 |
+
+- 數字（卡住人數、完成率、複測新增指標）由程式算、在讀取時附上，不存在本物件；複測新增指標（時間、求助次數、感受分數）**只作參考**，不影響 CMPR 達標判定（使用者決定 e）。
+- `clip_id` 只能指向已遮蔽片段。
+
+**17. PainPointCluster（痛點群，F03，ADR-011）**——版本化；整份是 AI 整理，由人選要解決的痛點
+
+| 欄位 | 業務意義 | 型別 | 必填 | 寫入 |
+| :--- | :--- | :--- | :--- | :--- |
+| `source_kind` | 來源 | enum{public_post, competitor_review, survey_open} | 是 | 系統 |
+| `clusters` | `{cluster_id, title, summary, evidence_refs[], quotes[{evidence_ref, quote}], who[]}`；群數 ≤8、每群引述 ≤3 | list<object> | 是 | 系統（AI 整理） |
+| `unclustered_refs` | 沒歸到任何一群的貼文 | list<ref<Evidence>> | 是（可空） | 系統 |
+| `counts` | 每群「N 則貼文／M 個來源」 | list<object> | 是 | **計算結果**（由 `evidence_refs` 算，模型不寫數字） |
+| `selected_cluster_ids` | 人選定要解決的痛點 | list<id> | 否 | **只由人**（新版本，`created_by`＝人） |
+
+- `quotes[].quote` 必須是對應 Evidence 原文的連續子字串（寫入檢查）。
+- **痛點群不是證據**：不能出現在任何 `evidence_ids`；可被 SyntheticPersona `grounding_refs`、Hypothesis `source_refs`、ConceptBook `source_refs` 引用。
+- 「型別上不能當證據的物件」清單（第 8 點之後）加入 `PainPointCluster`、`ConceptBook`、`ReportSection`、`RedactionReview`。
+
+**18. Notification（通知，ADR-006 §6.3）**——非版本化，只新增；已讀以 `read_at` 更新
+
+| 欄位 | 業務意義 | 型別 | 必填 |
+| :--- | :--- | :--- | :--- |
+| `notification_id`、`project_id`、`recipient_id` | 通知、專案、收件人 | id | 是 |
+| `kind` | run_failed／run_partial／budget_blocked | enum | 是 |
+| `run_ref`、`error_code` | 對應 run 與錯誤碼 | id、enum | 是 |
+| `created_at`、`read_at` | 建立、已讀時間 | ts | 是／否 |
+
+- 不存研究內容與錯誤訊息全文（ADR-008）。外部管道（Email 等）待確認。
+
 **9. 本節待確認**
 
-1. `survey_response`、`public_post` 是否計入可用真人證據（待使用者；架構師推薦：都不計入，只支持「補證」與 Hypothesis 驗證）。
-2. 0→1 外部來源與問卷回覆的 `round_ref` 填法：沿用 0→1 既有輪次，或另立「收集」輪次。
-3. 尚未定義的物件：`Survey`（問卷與題目）、`PainPointCluster`（痛點群，ADR-011）、`ConceptBook`（概念書，F07）——下一輪補。
-4. 新 TaskType：`generate_prototype`、`debate_round`、`synthetic_test`、`media_transcribe`、`survey_draft`，加入 A.7 列舉；影音長任務與 300 秒卡住判定的衝突待 D2 決定。
+1. ~~`survey_response`、`public_post` 是否計入可用真人證據~~：已決（使用者 2026-12-21），見第 11 點。
+2. ~~0→1 外部來源的 `round_ref` 填法~~：已定，見第 11 點（沿用既有輪次）。
+3. ~~尚未定義的物件~~：已補，見第 12、13、15～17 點。
+4. ~~新 TaskType 與 300 秒衝突~~：見第 14 點；300 秒由 ADR-006 §6.2 心跳取代。
 5. `SyntheticPersona.calibration` 門檻、`SyntheticTestRun` 信心門檻、`max_rounds` 預設值（AI科學家 T95）。
 6. `LiveSession` 受訪者同意的記錄形式。
 7. 命名：AI科學家 T95 規格用的暫名（PainCluster、Persona、DebateRound、PrototypeArtifact、AITestSession）以本節為準，對照為 Persona→`SyntheticPersona`、DebateRound→`DebateSession.turns`（一輪一版本）、PrototypeArtifact→`PrototypeVersion`（`origin`=ai_draft）、AITestSession→`SyntheticTestRun`；PainCluster 依 ADR-011 命名為 `PainPointCluster`，下一輪補。
@@ -787,3 +887,4 @@ direction（DIRC）、approval（REDS）、adoption（CMPR）、deliverable_revi
 | 2026-12-17 | 待確認 | 初稿，狀態 Proposed，尚未審核 |
 | 2026-12-21 | 待確認 | 新增附錄 A demo 欄位清單草案（T01），狀態仍 Proposed |
 | 2026-12-21 | 待確認 | 新增附錄 A.12 範圍擴大新物件契約（T97），提議中（D-005 擴充） |
+| 2026-12-21 | 待確認 | A.12 第二輪（T99）：Survey、ConceptBook、RedactionReview、ReportSection、PainPointCluster、Notification；survey_response 計入可用證據 |

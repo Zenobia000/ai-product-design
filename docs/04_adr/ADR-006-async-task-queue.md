@@ -1,10 +1,10 @@
 # ADR-006: 非同步任務佇列採用 Redis + Celery
 
-> **狀態:** 提議中（Proposed） | **日期:** 2026-12-17 | **決策者:** 待確認（專案技術負責人）
+> **狀態:** 已接受（Accepted） | **日期:** 2026-12-17（接受 2026-12-21） | **決策者:** 使用者（2026-12-21，D2、D2-1～D2-3）；架構師提案
 >
-> **Demo 簡化（[ADR-009](./ADR-009-demo-tech-stack.md)，已接受）:** 本 ADR 的 Redis＋Celery 在 demo 以資料庫任務表＋單一 Worker 代替；冪等鍵規則不變。**demo 恢復規則**（T51）：任務表取出即刪，Worker 當機或「寫 run 與排入任務」之間中斷時，run 會停在 RUNNING 而無任務。Worker 啟動時（之後每次輪詢空閒時亦可）找出 `status`=RUNNING、`updated_at` 超過逾時門檻、且任務表中沒有該 `run_id` 的 run，重新排入；重投安全，因為執行前以 run 狀態去重（節點層冪等）。逾時門檻暫定 5 分鐘（**待確認**）。本 ADR 的正式版決定不變，仍為 Proposed。
+> **Demo（[ADR-009 §7](./ADR-009-demo-tech-stack.md)）:** 2026-12-21 起 demo 也用 Redis＋Celery，不再簡化；下列 300 秒「demo 恢復規則」**已由 §6.2 心跳取代**，留作歷史。~~原文：本 ADR 的 Redis＋Celery 在 demo 以資料庫任務表＋單一 Worker 代替；冪等鍵規則不變。**demo 恢復規則**（T51）：任務表取出即刪，Worker 當機或「寫 run 與排入任務」之間中斷時，run 會停在 RUNNING 而無任務。Worker 啟動時（之後每次輪詢空閒時亦可）找出 `status`=RUNNING、`updated_at` 超過逾時門檻、且任務表中沒有該 `run_id` 的 run，重新排入；重投安全，因為執行前以 run 狀態去重（節點層冪等）。逾時門檻暫定 5 分鐘。~~
 
-> **狀態說明:** `docs/prodcut_thinking.md` §6.1 把「Redis + Celery」列為「新增」、§6.2 拓撲圖含 Redis Job Queue 與 Celery Worker，但來源**沒有**與 LangGraph 內建背景執行、Postgres 佇列、FastAPI BackgroundTasks 的比較，也沒有規模與容量數據。因此本 ADR 的推薦屬於「來源方向＋本文取捨推論」，需技術負責人確認後才升為「已接受」。
+> **（歷史）原本的狀態說明:** `docs/prodcut_thinking.md` §6.1 把「Redis + Celery」列為「新增」、§6.2 拓撲圖含 Redis Job Queue 與 Celery Worker，但來源**沒有**與 LangGraph 內建背景執行、Postgres 佇列、FastAPI BackgroundTasks 的比較，也沒有規模與容量數據。因此本 ADR 的推薦屬於「來源方向＋本文取捨推論」，需技術負責人確認後才升為「已接受」。
 
 相關決策：[ADR-001](./ADR-001-modular-monolith-vs-microservices.md)（模組化單體＋獨立 Worker）、[ADR-002](./ADR-002-langgraph-workflow-orchestration.md)（LangGraph 工作流與人工審核）、[ADR-004](./ADR-004-data-contract-and-evidence-lineage.md)（資料契約與證據血緣）、[ADR-005](./ADR-005-database-and-storage.md)（資料庫與物件儲存）、[ADR-007](./ADR-007-prototype-sandbox-and-ai-operation.md)（原型沙箱）、[ADR-008](./ADR-008-privacy-pipeline-and-media-processing.md)（影音與去識別化）。
 
@@ -101,6 +101,65 @@
 2. Docker Compose 加入 Redis 與一般 Worker；影音 Worker 另列，部署位置隨 ADR-008。
 3. 寫測試：同一請求連送兩次只產生一份結果；Worker 中途終止後重跑不產生第二份；地端失敗重試時外部呼叫次數為 0。
 4. 補上進度事件與失敗原因回報，對應 US-002。
+
+## 6. 使用者決定（2026-12-21，D2、D2-1～D2-3）：已接受，demo 這一輪就用
+
+> 來源：使用者 2026-12-21 決定 D2（Celery＋Redis，這一輪 demo 一起換；PM 轉述，使用者未否認前照此）、D2-1（卡住判斷改成任務定時回報，取代固定 300 秒）、D2-2（任務失敗要主動通知人）、D2-3（重任務與一般任務分開排隊，可限同時數量）。本節是已接受的決定；上文 §3 選項 A 成立，「待確認」中已由本節回答者以本節為準。和 LangGraph 的分工見 [ADR-002 §6](./ADR-002-langgraph-workflow-orchestration.md)：Celery 不持有流程狀態。
+
+### 6.1 分開排隊並限同時數量（D2-3）
+
+| 佇列 | 放什麼（`Run.task_type`） | 同時數量 | 理由 |
+| :--- | :--- | :--- | :--- |
+| `default` | 文字類模型任務：`onprem_analysis`、`direction_classify`、`generate_deliverables`、`debate_round`、`survey_draft`、`concept_book`、`pain_cluster`、`report_narrative`、`redaction_suggest`、`generate_prototype` | 4（**假設**） | 多為等模型回應（雲端或地端），佔 CPU 少 |
+| `heavy` | 長時間或吃 GPU／瀏覽器的任務：`media_transcribe`（轉錄、人臉模糊）、`synthetic_test`、`precheck`（Playwright） | 1（**假設**） | 影音與瀏覽器任務吃記憶體與 GPU；和地端模型搶同一張 GPU |
+
+- 路由依 `task_type` 決定，寫在設定中，不由呼叫端指定。
+- 兩個佇列各由一組 Worker 消費（compose 中分成兩個服務），同時數量由 Worker 的並行數控制。
+- demo 的 F11／F12 用錄製回放（使用者決定），`media_transcribe` 在 demo 讀取預錄結果，不真的跑轉錄；佇列與流程照正式形態走一遍。
+- 地端模型呼叫（`default` 佇列中 sensitivity 非 exportable 的任務）與 `heavy` 共用 GPU 的上限：**待確認**（展示機未定）。
+
+### 6.2 心跳判斷卡住，取代 300 秒（D2-1）
+
+- 執行中的任務每 15 秒（**假設**）更新 `Run.heartbeat_at`；長時間的子程序（轉錄、瀏覽器）由獨立執行緒定時回報，不等步驟結束。
+- 排程任務（Celery beat）每 30 秒掃一次：`status`=RUNNING 且 `heartbeat_at` 超過 4 個週期（60 秒，**假設**）沒更新，判為停住。AWAITING_HUMAN 的 run 不跑任務、不檢查心跳。
+- 停住即重新排入「恢復」任務（`attempt`+1），從 checkpoint 接著跑（ADR-002 §6）。同一 run 停住超過 3 次（**假設**）改標 ERROR（`error_code`=stalled）並通知（6.3）。
+- 判斷依據從「多久沒完成」改成「多久沒回報」，所以正常的長任務不會被誤判。ADR-009 demo 的 300 秒規則（`INSIGHTDOCK_STALL_SECONDS`）由此取代。
+
+### 6.3 失敗主動通知（D2-2）——通知管道為**提議，待確認**
+
+- 下列情況產生一筆 `Notification`（ADR-004 A.12 第 15 點）：run 進入 ERROR（含 `stalled`、`cloud_model_unavailable`、`local_model_unavailable`、`model_output_invalid`）、BLOCKED_BUDGET、PARTIAL。
+- 收件人：發起該 run 的人（`Run.created_by`）；**是否也通知專案其他成員：待確認**。
+- **提議管道**：平台內通知（頁首鈴鐺與數字、通知清單，點了直接到該 run 的重試或改走人工畫面）。不需外部服務，demo 可示範。
+- **待確認**：是否加外部管道（Email、Slack、Teams）。平台目前不寄信（使用者決定 c 是問卷不代寄），外部管道要另外決定。
+- 通知內容只放 run 種類、錯誤碼與連結，不放研究內容（ADR-008 受限制內容）。
+
+### 6.4 不讓任務遺失：Redis 持久化＋資料庫為準
+
+| 層 | 設定 | 擋住什麼 |
+| :--- | :--- | :--- |
+| Redis | 開 AOF（`appendonly yes`、`appendfsync everysec`），資料目錄掛 volume | Redis 重啟最多遺失約 1 秒內排入的任務 |
+| Celery | `acks_late`＝true、`task_reject_on_worker_lost`＝true、`worker_prefetch_multiplier`＝1；`visibility_timeout` 大於最長任務（2 小時，**假設**） | Worker 在執行中死掉，任務回到佇列而非消失 |
+| 結果 | 不用 Celery 的結果儲存；結果一律寫 PostgreSQL（研究物件＋`Run`） | Redis 只放「要做什麼」，不放結果 |
+| 資料庫掃描 | 6.2 的心跳掃描以 `Run` 表為準：只要 run 在資料庫是 RUNNING 而沒有心跳，不論 Redis 是否還有這個任務都會被重新排入 | Redis 資料全掉也能補回（「最怕任務丟了沒人發現」的最後一道） |
+
+### 6.5 和 ADR-004 四層冪等鍵的配合
+
+Celery 是「至少投遞一次」，同一任務可能跑兩次；四層各擋一種重複：
+
+| 層 | 鍵 | 在佇列情境擋什麼 |
+| :--- | :--- | :--- |
+| 建立層 | 用戶端 `Idempotency-Key` | 使用者連按兩次「開始」 |
+| 任務層 | `project_id`＋`task_type`＋排序後 `input_refs` 的雜湊 | 同一輸入重複受理：回傳既有 run，不排第二個任務 |
+| 節點層 | `run_id`＋節點＋輪次 | 任務被重投或從 checkpoint 恢復時，已完成的節點不再產出第二份 |
+| 寫入層 | (`id`,`version`) 唯一＋預期前版檢查 | 兩個 Worker 同時寫同一物件時只有一個成功 |
+
+重新排入（6.2）與 Redis 重啟後的補排（6.4）都只是「再投一次」，安全性來自這四層，不來自佇列。
+
+### 6.6 重新評估觸發（提議，待使用者確認）
+
+- 有任務遺失或停住超過一個心跳週期才被發現的實例。理由依據：使用者「任務丟了沒人發現」。
+- `heavy` 佇列在 demo 規模下仍排隊過長，或影音任務拖慢一般任務。理由依據：使用者「影音處理需要進入首版」。
+- Redis 的維運（持久化、備份）成本超過團隊能承受，且資料庫為底的佇列能滿足以上兩點。
 
 ---
 
