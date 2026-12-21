@@ -328,7 +328,7 @@
 | 共同信封 | 見 A.1 | — | 是 | — |
 | `origin` | 固定 ai_observation | enum Origin | 是 | FR-PREC-05 同原則 |
 | `run_id` | 產生它的 run | id | 是 | FR-CORE-09 |
-| `kickoff_ref` | 分類所針對的 0→1 設定版本（T11 稿的 `direction_ref`） | ref<KickoffSetup> | 是 | FR-DIRC-01；對象物件**待確認** |
+| `kickoff_ref` | 分類所針對的 0→1 設定版本（其中待驗的需求假設） | ref<KickoffSetup> | 是 | FR-DIRC-01；AI科學家已確認對象 |
 | `evidence_ref` | 被分類的證據 | ref<Evidence> | 是 | FR-DIRC-01 |
 | `stance` | 支持／反對／未知 | enum{support, oppose, unknown} | 是 | FR-DIRC-01 |
 | `rationale` | 分類理由 | text | 是 | AI-DIRC 指標（T11） |
@@ -434,7 +434,8 @@
 4. 角色清單與「資料負責人才可指定」的權限細節（FR-ONPR-01）。
 5. `success_criteria`／`delta` 的結構化計算式（Q-002）；`reason` 在非方向決策是否必填。
 6. KICK `ready` 須判定條件經確認（KICK §6.2 #6，待 PM）。
-7. 任務層冪等鍵：§3 規則 6 暫定「`run_id` + 任務種類 + 輸入版本」，但受理前沒有 `run_id`，無法用來查重。提議改為 `project_id` + `task_type` + 排序後的 `input_refs`（`id@version`）雜湊，命中時回傳既有 `run_id`。此改動牽動 ADR-006、05 §4.2，**未改規則 6 本文**，待 PM 確認後同批修改。
+7. 一份 KickoffSetup 有多條 `need_hypotheses` 且要逐條分類時，EvidenceStance 需加假設索引或 ID（demo 只有一條，延後）。
+8. 任務層冪等鍵：§3 規則 6 暫定「`run_id` + 任務種類 + 輸入版本」，但受理前沒有 `run_id`，無法用來查重。提議改為 `project_id` + `task_type` + 排序後的 `input_refs`（`id@version`）雜湊，命中時回傳既有 `run_id`。此改動牽動 ADR-006、05 §4.2，**未改規則 6 本文**，待 PM 確認後同批修改。
 
 ---
 
