@@ -36,6 +36,10 @@ class JobQueue(Protocol):
 
     def dequeue(self) -> str | None: ...
 
+    def pending_run_ids(self) -> set[str]:
+        """目前還在佇列裡（尚未被取走）的 run。"""
+        ...
+
 
 class Repository(Protocol):
     """所有查詢都帶 project_id，隔離由 Repository 層強制過濾。"""
@@ -78,6 +82,10 @@ class Repository(Protocol):
     def save_run(self, run: Run) -> None: ...
 
     def list_runs(self, project_id: str, task_type: TaskType | None = None) -> list[Run]: ...
+
+    def list_running_runs(self) -> list[Run]:
+        """所有專案中狀態為 RUNNING 的 run（Worker 啟動時找卡住的 run 用）。"""
+        ...
 
     # 匯出紀錄（含被拒的嘗試）
     def add_export_once(

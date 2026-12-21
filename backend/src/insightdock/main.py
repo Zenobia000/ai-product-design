@@ -18,6 +18,8 @@ from insightdock.core.model_gateway import RoutingTable
 from insightdock.demo import build_demo_router
 from insightdock.modules.plan.api import build_router as build_plan_router
 from insightdock.modules.plan.service import PlanService
+from insightdock.modules.reds.api import build_router as build_reds_router
+from insightdock.modules.reds.service import RedsService
 from insightdock.modules.tria.api import build_router as build_tria_router
 from insightdock.modules.tria.service import TriaService
 from insightdock.platform.memory.jobs import InMemoryJobQueue
@@ -70,7 +72,11 @@ def create_app() -> FastAPI:
     app.include_router(build_router(core))
     app.include_router(build_demo_router(settings.load_demo_accounts()))
     app.include_router(build_plan_router(PlanService(core.objects, core.access)))
-    app.include_router(build_tria_router(TriaService(core.objects, core.access)))
+    tria = TriaService(core.objects, core.access)
+    app.include_router(build_tria_router(tria))
+    app.include_router(
+        build_reds_router(RedsService(core.objects, core.access, core.decisions, tria))
+    )
     return app
 
 

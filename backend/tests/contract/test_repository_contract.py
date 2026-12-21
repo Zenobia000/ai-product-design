@@ -23,6 +23,7 @@ from insightdock.core.contracts import (
     Round,
     Route,
     Run,
+    RunStatus,
     Sensitivity,
     TaskType,
 )
@@ -221,6 +222,15 @@ def test_save_get_and_list_runs(repo):
     assert repo.list_runs("p2") == []
 
 
+def test_list_running_runs_only_returns_running_ones_across_projects(repo):
+    repo.create_run_once("p1", "k1", lambda: run("r1", key="k1"))
+    repo.create_run_once("p2", "k2", lambda: run("r2", project="p2", key="k2"))
+    repo.create_run_once("p1", "k3", lambda: run("r3", key="k3"))
+    done = repo.get_run("r3").model_copy(update={"status": RunStatus.DONE, "result_refs": [Ref(id="x", version=1)]})
+    repo.save_run(done)
+    assert sorted(r.run_id for r in repo.list_running_runs()) == ["r1", "r2"]
+
+
 # ---- 匯出紀錄 ----
 def _export(actor, key, outcome=ExportOutcome.success, at=0):
     return ExportRecord(
@@ -279,3 +289,12 @@ def test_concurrent_workers_never_get_the_same_job(queue):
     got = [r for batch in out for r in batch if r]
     assert not errors and sorted(got) == sorted(f"r{i}" for i in range(20))
     assert len(set(got)) == 20
+
+
+def test_pending_run_ids_tracks_the_queue(queue):
+    assert queue.pending_run_ids() == set()
+    queue.enqueue("r1")
+    queue.enqueue("r2")
+    assert queue.pending_run_ids() == {"r1", "r2"}
+    queue.dequeue()
+    assert queue.pending_run_ids() == {"r2"}

@@ -18,6 +18,10 @@ class PostgresJobQueue:
         with self._pool.connection() as conn:
             conn.execute("INSERT INTO jobs (run_id) VALUES (%s)", (run_id,))
 
+    def pending_run_ids(self) -> set[str]:
+        with self._pool.connection() as conn:
+            return {r[0] for r in conn.execute("SELECT run_id FROM jobs").fetchall()}
+
     def requeue(self, run_id: str) -> None:
         self.enqueue(run_id)
 

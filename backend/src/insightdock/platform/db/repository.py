@@ -191,6 +191,13 @@ class PostgresRepository:
             rows = conn.execute(sql, args).fetchall()
         return [Run.model_validate(r[0]) for r in rows]
 
+    def list_running_runs(self) -> list[Run]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT data FROM runs WHERE status = 'RUNNING' ORDER BY created_at, run_id"
+            ).fetchall()
+        return [Run.model_validate(r[0]) for r in rows]
+
     # ---- 匯出紀錄 ----
     def add_export_once(
         self, project_id: str, scope: str, payload_hash: str, build: Callable[[], ExportRecord]

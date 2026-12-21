@@ -128,6 +128,9 @@ class InMemoryRepository:
             if r.project_id == project_id and (task_type is None or r.task_type == task_type)
         ]
 
+    def list_running_runs(self) -> list[Run]:
+        return [r for r in self._runs.values() if r.status.value == "RUNNING"]
+
     # 匯出紀錄
     def add_export_once(
         self, project_id: str, scope: str, payload_hash: str, build: Callable[[], ExportRecord]

@@ -156,3 +156,26 @@ def test_prototype_object_versions_endpoint_rejects_other_projects_and_non_proto
     ).json()["round"]
     wrong = client.get(f"/api/v1/projects/{jia}/prototype-versions/{rnd['id']}/versions", headers=h("alice"))
     assert wrong.status_code == 404
+
+
+def test_rounds_list_shape_order_and_isolation(client):
+    jia = _pid(client, "alice", "專案甲")
+    for no, key in ((3, "r3"), (2, "r2")):  # 先建 3 再建 2，驗證回傳依 round_no 排序
+        client.post(
+            f"/api/v1/projects/{jia}/rounds", headers={**h("alice"), "Idempotency-Key": key},
+            json={"round_no": no},
+        )
+    r = client.get(f"/api/v1/projects/{jia}/rounds", headers=h("bob"))
+    assert r.status_code == 200
+    items = r.json()["items"]
+    assert [i["round_no"] for i in items] == [1, 2, 3]  # 種子已有第 1 輪
+    assert {"id", "version", "round_no", "test_plan_ref", "prototype_version_ref"} <= set(items[0])
+    assert client.get(f"/api/v1/projects/{jia}/rounds", headers=h("carol")).status_code == 404
+    assert client.get(f"/api/v1/projects/{jia}/rounds").status_code == 401
+
+
+def test_one_to_hundred_seed_round_is_listed_with_its_plan_and_prototype(client):
+    pid = _pid(client, "alice", "專案丙・訂閱流程改版")
+    (rnd,) = client.get(f"/api/v1/projects/{pid}/rounds", headers=h("alice")).json()["items"]
+    assert rnd["round_no"] == 1 and rnd["test_plan_ref"]["version"] == 1
+    assert rnd["prototype_version_ref"]["version"] == 3  # 第 1 輪測 v3

@@ -19,6 +19,10 @@ class InMemoryJobQueue:
         with self._lock:
             return self._q.popleft() if self._q else None
 
+    def pending_run_ids(self) -> set[str]:
+        with self._lock:
+            return set(self._q)
+
     def requeue(self, run_id: str) -> None:
         """模擬 Worker 重投（同一 run 被送第二次）。"""
         self.enqueue(run_id)

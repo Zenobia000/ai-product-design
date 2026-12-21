@@ -21,6 +21,7 @@ from .contracts import (
     ProjectPath,
     PrototypeVersion,
     Ref,
+    Round,
     Sensitivity,
     TaskType,
 )
@@ -251,6 +252,16 @@ def build_router(core: CoreServices) -> APIRouter:
             status_code=200 if reused else 201,
             content={"round": rnd.model_dump(mode="json"), "reused": reused},
         )
+
+    @router.get("/projects/{project_id}/rounds")
+    def list_rounds(project_id: str, user: str = Depends(current_user)) -> dict:
+        """專案內各輪次（輪次寫入後固定，所以就是各自的最新版），依 round_no 排序。
+
+        TRIA 登錄證據時 round_ref 必填，畫面靠這支取輪次 id。非成員 404。
+        """
+        rounds = core.objects.list_latest(user, project_id, Round.object_kind)
+        rounds.sort(key=lambda r: r.model_dump()["round_no"])
+        return {"items": [r.model_dump(mode="json") for r in rounds]}
 
     @router.post("/projects/{project_id}/deliverables/{deliverable_id}/requirements/{item_id}/mark-official")
     def mark_official(

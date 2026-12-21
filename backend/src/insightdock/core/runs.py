@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from .access import AccessService
 from .contracts import Decision, Ref, Run, RunStatus, Sensitivity, TaskType
@@ -155,6 +155,23 @@ class RunService:
         self._repo.save_run(resumed)
         self._queue.enqueue(run_id)
         return resumed
+
+    def recover_stalled(self, stale_after: timedelta) -> list[str]:
+        """把卡住的 RUNNING run 重新排入佇列，回傳被重排的 run_id（NFR-02：重啟後不留殭屍 run）。
+
+        條件：狀態是 RUNNING、`updated_at` 早於 now - stale_after、而且佇列裡沒有對應的 job。
+        兩種成因都涵蓋：Worker 取走 job 後當機；API 寫了 run 卻在排入 job 之前當機。
+        重投是安全的：execute_next 只處理 RUNNING 的 run，處理器靠節點層鍵不重複產生結果。
+        門檻 5 分鐘是暫定（待確認，ADR-006 demo 註記），由設定提供。
+        """
+        cutoff = self._clock() - stale_after
+        pending = self._queue.pending_run_ids()
+        requeued = []
+        for run in self._repo.list_running_runs():
+            if run.updated_at < cutoff and run.run_id not in pending:
+                self._queue.enqueue(run.run_id)
+                requeued.append(run.run_id)
+        return requeued
 
     # ---- Worker 端 ----
     def execute_next(self, handlers: dict[TaskType, Handler]) -> Run | None:
