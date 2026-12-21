@@ -151,6 +151,7 @@
 
 - 選項 A 的管線（地端轉錄 → 說話者分離 → 個資標記 → 遮蔽建議**逐筆由人確認** → 影片人臉模糊 → 確認後才送分析）本輪實作，連同 CLIP（US-010）。對應 F12。
 - 文字逐字稿匯入保留，作為影音管線之外的第二入口。
+- **ASR 硬條件（使用者 2026-12-21）**：斷網仍可轉錄、ASR 服務對外連線 0 次；字錯率與延遲只記錄、實測後再定（見 [ADR-013](./ADR-013-live-interview-copilot.md)）。
 - **demo 現場跑＋錄製備援（使用者 2026-12-21 選 C）**：轉錄在展示機以地端 ASR（選型中）現場跑（`transcript_source`=asr）；遮蔽建議的 regex 規則層與模型層也現場跑（`replay_source`=live）。錄製回放只當備援（`transcript_source`=authored 或錄製結果、`replay_source`=recorded，畫面標「示範逐字稿」「錄製回放」）。ASR 服務的位置、無對外連線與 GPU 協調見 [ADR-013 Demo 範圍](./ADR-013-live-interview-copilot.md)。欄位見 ADR-004 A.12 第 10 點。
 - **人臉模糊（PM 2026-12-21 決定）**：demo 不做即時模糊，只放事先處理好的示範圖，標「錄製示範」。
 - Raw／Sanitized 兩個儲存區：demo 以本機兩個目錄（權限分開）代替受控儲存，資料庫只存參照（ADR-005、ADR-009 簡化方式）。

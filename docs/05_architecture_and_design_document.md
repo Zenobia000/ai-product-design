@@ -8,6 +8,8 @@
 
 ---
 
+> **2026-12-21 範圍擴大（T101）：** 現行 demo 架構見 [第 9 部分](#第-9-部分範圍擴大後的-demo-架構2026-12-21已收斂)（22 個模組邊界已收斂、LangGraph＋Celery＋Redis、雲端／地端路由、地端 ASR、原型靜態服務、外部權杖頁、通知中心）。第 1～8 部分與它衝突處以第 9 部分為準。
+
 ## 0. 本文範圍與讀法
 
 | 項目 | 說明 |
@@ -51,6 +53,8 @@
 | 雲端 IaaS／託管 | Supabase（Auth、PostgreSQL）；受控物件儲存 | 有條件（ADR-005） |
 
 #### 1.1.2 Container 清單
+
+> **已由 [§9.2](#92-容器demo) 取代 demo 欄**：下表「demo（ADR-009）」欄的「LangGraph 改應用層狀態機」「不起 Redis」「單一 Worker」「單一地端路由」「影音不起」皆已過時。
 
 > **Demo 形態（[ADR-009](./04_adr/ADR-009-demo-tech-stack.md)，已接受）:** 本輪只起四個容器——Web UI、API、單一 Worker、PostgreSQL；模型為展示機本機 Ollama（Qwen3-VL 8B，假設）。下表「demo」欄註明各 Container 在本輪的替代；正式版仍依表內技術。
 
@@ -431,6 +435,8 @@ Clean Architecture 是邏輯分層；C4 Container 是物理 runtime，兩者不�
 
 ### 3.3 元件（模組）職責
 
+> **模組邊界以 [§9.1](#91-模組邊界已收斂) 的 22 個模組為準**；下表 M01～M10 是來源評估稿的切法，保留作對照（M01～M03、M05、M08 的內容已由 PAIN、PERS、SURV、SYNT、PROT 等模組承接）。
+
 來源 prodcut_thinking §5.3 的 IPO。
 
 | 模組 | Input | 核心處理／工具 | Output | 階段 | 主要執行位置 |
@@ -712,6 +718,8 @@ erDiagram
 
 #### 5.1.1 目前環境（MVP，Docker Compose）
 
+> **demo 服務清單已更新**：見 [§9.2](#92-容器demo) 與 [14 §1](./14_deployment_and_operations.md)。
+
 來源 §6.1 以 Docker Compose 作初期部署；主機規格、地端環境位置皆**待確認**。
 
 ```mermaid
@@ -846,10 +854,185 @@ flowchart TB
 
 ---
 
+## 第 9 部分：範圍擴大後的 demo 架構（2026-12-21，**已收斂**）
+
+> 依據：PRD v0.11（D-005 範圍擴大、D-006 雲端路由）、[SRS 索引](./18_srs/README.md) v0.3 的 22 個模組、[ADR-002](./04_adr/ADR-002-langgraph-workflow-orchestration.md)／[ADR-006](./04_adr/ADR-006-async-task-queue.md)（已接受）、[ADR-009](./04_adr/ADR-009-demo-tech-stack.md) §6～7、[ADR-010](./04_adr/ADR-010-ai-guide-assistant.md) §6、[ADR-011](./04_adr/ADR-011-external-community-data-acquisition.md)～[ADR-015](./04_adr/ADR-015-synthetic-persona-and-debate-contract.md)、[ADR-004](./04_adr/ADR-004-data-contract-and-evidence-lineage.md) 附錄 A.12（第 19、20 點）。**本部分與第 1～8 部分衝突時，以本部分為準**；第 1～8 部分的 M01～M10 切法與「demo 延後 LangGraph／Celery／影音」等敘述保留為歷史。
+>
+> 語域：L2／L3。程式尚未依本部分實作（文件規劃期）。
+
+### 9.1 模組邊界（已收斂）
+
+22 個模組＝SRS 的 22 份；程式目錄一模組一個（`backend/src/insightdock/modules/<代號小寫>/`，CORE 為 `core/`），見 [08](./08_project_structure_guide.md)。**物件歸屬**＝唯一能寫該物件的模組（ADR-004「擁有模組」）；其他模組只能讀或經擁有模組的 service 寫。
+
+| 代號 | 擁有的物件（寫入者） | 長流程（LangGraph 圖） | 主要 TaskType | 上游（可呼叫其 service） |
+| :--- | :--- | :--- | :--- | :--- |
+| CORE | Project、ProjectMember、Round、Decision（含 `research_adoption`、`options_considered`）、Run、ModelCallRecord、RetractionRecord、AuditRecord、ExportRecord、**AccessLink**（`core/links`）、**Notification** | 執行層（`core/orchestration`），不定義業務圖 | — | 無 |
+| PLAN | TestPlan、PrototypeVersion（人工提供者）、**ObservationTable** | — | — | — |
+| KICK | KickoffSetup（含 `ai_inferred_fields`） | — | — | — |
+| TRIA | Evidence（人工）、Issue、Judgment、**TestSession** | — | — | PLAN |
+| PREC | PrecheckReport、Issue（AI 觀察經 TRIA 契約） | 預檢 | `precheck` | PLAN |
+| DIRC | EvidenceStance；方向決策經 CORE | — | `direction_classify` | KICK、TRIA |
+| REDS | RedesignDraft、RedesignProposal | — | — | TRIA |
+| ONPR | DataRoutingAssignment；地端分析的 Evidence | 地端分析 | `onprem_analysis` | TRIA |
+| CMPR | Comparison（擴充指標由 TestSession 計算） | — | — | REDS、TRIA |
+| CLIP | **MediaAsset、Transcript、RedactionReview、Clip** | 轉錄與遮蔽、片段 | `media_transcribe`、`redaction_suggest`、`suggest_clip`、`clip_render` | TRIA |
+| DLVR | Deliverable、RequirementItem | 產生交付 | `generate_deliverables` | CMPR、DIRC、CLIP |
+| HNDF | HandoffRecord、OutcomeRecord；下一輪 Round 經 CORE | — | — | DIRC、PLAN、DLVR |
+| GUIDE | GuideMessage、EditProposal | —（同步） | — | 唯讀全部；寫入只經 KICK、PLAN、DLVR、SURV、CNPT 的套用方法 |
+| INTK | **ProjectDraft、SourceMaterial**（drafting 專案） | 反問補齊 | `intake_organize`、`material_analyze`、`clarify` | KICK、PLAN |
+| PAIN | **PainPointCluster、PainSelection**；`public_post` Evidence 經來源匯入器 | — | `pain_cluster` | KICK、INTK |
+| PERS | SyntheticPersona（`purpose`=debate）、DebateSession、**PersonaSpotCheck**、Hypothesis | 辯論（每輪 human_input） | `persona_generate`、`debate_round`、`debate_converge` | PAIN |
+| SURV | **GapAnalysis**、Survey、**OpenAnswerCluster**；`survey_response` Evidence | 問卷草擬（human_input） | `gap_analyze`、`survey_draft`、`survey_cluster` | KICK、PAIN、PERS |
+| CNPT | ConceptBook | 產生概念書 | `concept_generate` | KICK、PAIN、PERS、SURV、TRIA（皆可略過） |
+| PROT | PrototypeVersion（`origin`=ai_draft） | 提案→選定→產生 | `prototype_proposals`、`generate_prototype` | CNPT |
+| SYNT | SyntheticPersona（`purpose`=usability_test，帶 `test_plan_ref`）、SyntheticTestRun | AI 內測 | `persona_generate`、`synthetic_test` | PLAN、TRIA、PREC |
+| INTV | **LiveSession、InterviewGuide**（0→1、1→100 共用） | —（即時，不走圖與佇列） | — | PLAN、SYNT、ONPR |
+| RPRT | **ReportNarrative** | 報告說明 | `report_narrative` | PLAN、TRIA、CLIP、INTV、SYNT |
+
+收斂時定的邊界規則：
+
+1. **GUIDE 是最下游**：任何模組都不 import guide。INTK 首頁「最近專案的階段」改由 GUIDE 的端點提供，前端直接呼叫，INTK 不讀 GUIDE（SRS 的「讀 GUIDE 階段推算」以此解讀）。GUIDE 提供**批次端點** `GET /api/v1/guide/stages?project_ids=…`（一次最多 50 個；只回呼叫者是成員的專案，其餘略過不報錯），首頁一次呼叫取得全部階段。
+2. **`persona_generate` 兩個模組共用任務種類，不共用程式**：PERS 與 SYNT 各自建立自己用途的 SyntheticPersona（`purpose` 不同），校準規則同一份（A.12 第 20.4 點，放 `core/contracts`）。
+3. **Decision 只由 CORE 寫**：各模組呼叫 `record_decision`；二次確認（9.4）也在 CORE。
+4. **AccessLink 只在 CORE**：SURV（填答）、PROT／PLAN（原型受測）、DLVR（唯讀分享）只呼叫 `core.links`。
+5. **ASR 只經 `platform/asr/`**，由進入點注入給 INTV（串流）與 CLIP（批次）。
+
+### 9.2 容器（demo）
+
+```mermaid
+flowchart LR
+  user[研究員／PM 瀏覽器] -->|HTTP/WS| api
+  ext[系統外的人<br/>免註冊連結] -->|/l/:token| web
+  user --> web[web<br/>React]
+  web --> api[api<br/>FastAPI＋WebSocket]
+  web -.iframe sandbox.-> proto[prototype<br/>原型靜態服務]
+  api --> db[(db<br/>PostgreSQL<br/>契約＋Run＋checkpoint)]
+  api --> redis[(redis<br/>AOF)]
+  redis --> wg[worker-gpu<br/>local_gpu ×1]
+  redis --> wc[worker-cloud<br/>cloud ×4]
+  beat[beat<br/>心跳掃描] --> db
+  beat --> redis
+  wg --> db
+  wc --> db
+  api -->|內部網路| asr[asr<br/>地端 ASR<br/>對外 0]
+  wg -->|內部網路| asr
+  wg --> ollama[Ollama 主機<br/>8B 地端]
+  api --> ollama
+  wc -->|exportable 才可| claude[Anthropic Claude]
+  api -->|exportable 才可| claude
+```
+
+服務、埠、volume、環境變數見 [14 §1、§4](./14_deployment_and_operations.md)。地端 ASR 與 8B 共用一張 16GB 卡：ASR 常駐並預留固定 VRAM，`local_gpu` 的同時數量在扣掉預留後計算；即時訪談進行中 `local_gpu` 不開始新任務（ADR-013）。
+
+### 9.3 流程編排、佇列、心跳與通知
+
+```mermaid
+sequenceDiagram
+  participant U as 使用者
+  participant A as api
+  participant R as redis
+  participant W as worker（gpu／cloud）
+  participant G as core.orchestration（LangGraph）
+  participant D as db
+  U->>A: 開始（Idempotency-Key）
+  A->>D: 任務層冪等鍵查重；建立 Run（queue 依路由）
+  A->>R: 排入 run_task(run_id)
+  R->>W: 取出（acks_late）
+  loop 每 15 秒
+    W->>D: Run.heartbeat_at
+  end
+  W->>G: 推進圖（thread_id=run_id）
+  G->>D: checkpoint；節點產出寫版本化物件（call_key 去重）
+  G-->>W: interrupt（awaiting_kind）或結束
+  W->>D: Run 狀態（AWAITING_HUMAN／DONE／ERROR…）
+  alt ERROR／PARTIAL／BLOCKED_BUDGET
+    W->>D: Notification（發起人＋專案成員）
+  end
+  U->>A: 恢復（decision_gate：decision_ref／human_input：resume_payload）
+  A->>R: 排入 resume
+  Note over A,D: beat：連續 3 次沒心跳 → 重排（attempt+1，上限 3）→ 超過改 ERROR stalled 並通知
+```
+
+- 佇列依**路由**切（ADR-006 §6.1）：機敏或未知 → `local_gpu`；可外送 → `cloud`；`media_transcribe` 固定 `local_gpu`。
+- 不讓任務遺失：Redis AOF＋以資料庫 `Run` 為準的掃描補排（ADR-006 §6.4）；四層冪等鍵擋重複（§6.5）。
+- 通知中心：平台內（頁首鈴鐺＋清單），不做 Email／Slack；內容只有 run 種類、錯誤碼與連結。
+
+### 9.4 CORE 共用能力（範圍擴大新增）
+
+| 能力 | 規則 | 權威 |
+| :--- | :--- | :--- |
+| drafting 專案 | 對話建案第一則訊息即建立 `Project`（`status`=drafting）；只有建立者看得到；`GET /projects` 預設排除，`?include=drafting` 只回本人的 | A.12 第 19.3、20.6 點 |
+| 二次確認 | 決策級端點必帶 `confirmation{acknowledged, shown_evidence_refs, unverified_count}`；缺 → 422 `confirmation_required`；伺服端重算不符 → 409 `confirmation_mismatch`；含 1→100 既有端點；INTK 的 confirm／finish 不屬決策級 | A.12 第 19.6 點 |
+| 改用地端重試 | `POST /api/v1/runs/{run_id}/retry-onprem`，只限 `cloud_model_unavailable`；新 Run 帶 `route_override`=onprem、`retry_of`；任務層鍵含兩者 | A.12 第 19.7、20.6 點；ADR-009 §7 |
+| 恢復 | `awaiting_kind`：`decision_gate`（`decision_ref`＋舊版檢查）／`human_input`（`resume_payload`＋`expected_prev_version`，不產生 Decision） | A.12 第 19.7 點 |
+| 外部權杖頁 | `core/links`：權杖綁一個用途×一個標的版本，可到期、可撤銷；分享連結遇未遮蔽片段自動暫停、遮蔽確認後自動恢復 | ADR-014；A.12 第 3、20.3 點 |
+| 決策紀錄 | 清單只列 `Decision`（direction、approval、adoption、deliverable_review、research_adoption）；PainSelection、Hypothesis、PersonaSpotCheck 等人工紀錄不列入，從血緣回查 | 本部分 9.7 |
+| 錯誤碼 | 見 9.6 | A.12 第 20.8 點 |
+
+### 9.5 模型路由、即時通道與原型服務
+
+```mermaid
+flowchart TB
+  req[呼叫請求<br/>輸入物件＋使用者輸入] --> gw{core/model_gateway<br/>組 prompt 後取最嚴分級 R2}
+  gw -->|exportable| cloud[Claude 雲端]
+  gw -->|sensitive／unknown／缺標籤| local[Ollama 地端]
+  cloud -->|失敗| err1[ERROR cloud_model_unavailable<br/>人可按「改用地端重試」]
+  local -->|失敗| err2[ERROR local_model_unavailable<br/>不改走雲端]
+  gw --> rec[ModelCallRecord<br/>route、model、call_key]
+```
+
+- AI 產出的分級沿用來源最嚴一級（R3）；AI 管家的使用者輸入取專案的面板輸入分級（預設 sensitive）。
+- **即時通道**（INTV）：瀏覽器 → api `WS /api/v1/sessions/{id}/live` → `asr`（內部網路）→ 遮蔽 → 主訪者（預設遮蔽版，「看原文」留紀錄）與旁聽者（只有遮蔽版）。不走佇列、中斷不續跑。
+- **原型靜態服務**（PROT）：產生的 HTML 先過 H1～H5 靜態檢查，存為靜態檔組；由 `prototype` 獨立來源提供，平台以 `iframe sandbox="allow-scripts"`（無 `allow-same-origin`）嵌入，CSP 禁止對外連線（ADR-012）。
+
+### 9.6 CORE 錯誤碼（新增，統一列表）
+
+| 碼 | HTTP | 何時 | 來源 |
+| :--- | :--- | :--- | :--- |
+| `confirmation_required` | 422 | 決策級端點缺 `confirmation` 或未確認 | A.12 第 19.6 點 |
+| `confirmation_mismatch` | 409 | 確認時顯示的依據或未驗證數與伺服端重算不符 | 同上 |
+| `concept_book_missing` | 422 | 產生原型時沒有可用的概念書版本 | PROT |
+| `prototype_not_testable` | 422 | AI 內測的原型缺畫面或可點處標註 | A.12 第 20.5 點 |
+| `prototype_not_confirmed` | 422 | 建立測試計畫或送去測試時，AI 草稿原型未登錄 | A.12 第 20.6 點 |
+| `redaction_pending` | 409 | 遮蔽審核尚有未處理項，卻要送分析或核可片段 | CLIP、ADR-008 |
+| `approval_required` | 409 | 需要的核可 Decision 不存在（例：未核可的片段要匯出） | CLIP、DLVR |
+| `cloud_model_unavailable`、`stalled` | （Run.error_code） | 雲端失敗；心跳停住超過重排上限 | A.12 第 10、14 點 |
+| `immutable_object` | 409 | 對寫入後固定的物件（Decision、Judgment、EditProposal 等 `allow_new_version`=false）送修改 | 工程開發2；收入（T101b） |
+
+不另立的碼（T101b）：
+- `deliverable_not_approved`：**不收**，改用 `approval_required`（409），`details.target_kind`=deliverable。理由：意思相同（缺核可），一種情況一個碼，前端只要處理一次。
+- `model_layer_unavailable`：**不是錯誤碼**。遮蔽建議模型層失敗時 Run 以 `PARTIAL` 結束（只有規則層建議），寫進 `partial_reasons`（值 `model_layer_unavailable`），不改 `error_code`、不自動放行（ADR-008）。
+
+### 9.7 本輪收斂的小題
+
+| 題目 | 決定 | 理由 |
+| :--- | :--- | :--- |
+| `SyntheticPersona.test_plan_ref` | **列為正式欄位**：`purpose`=usability_test 時必填（F09 依測試計畫的目標族群建立） | 沒有它無法回查人設是為哪份計畫建的；debate 用途不填 |
+| CMPR 兩輪「同一個問題」 | 研究員在第二輪標卡住時**選用同一個 `Issue`**（Issue 跨輪沿用、以版本累加）；若事後發現兩個 Issue 其實相同，由人寫 `Issue.same_as_ref`（新版本，人工欄位）把後者指向前者，對照時視為同一題；不合併、不刪除 | 不改寫歷史紀錄，對照可回查 |
+| HNDF「下一輪」（D14） | **同一個 1→100 專案新增 `Round`**，`Round` 加系統欄位 `previous_round_ref`、`trigger_ref`（指向觸發的 OutcomeRecord，走 `computed`）；測試條件由人另存新版 TestPlan 帶入，**不複製**前一輪帶入項。FR-HNDF-02、03 的帶入規則只用於 0→1→1→100 交接 | 輪次內的帶入已由 TestPlan 版本表達，另立帶入清單是重複 |
+| 沒有前一輪就開下一輪（D18） | **不回 409**：沒有前一輪時建立第 1 輪，`previous_round_ref` 為空、`trigger_ref` 照填 | 既有產品首次上線成效可能發生在平台尚未記輪次時（HNDF-2 開案）；擋下沒有保護到任何規則 |
+| 決策紀錄清單是否含人工紀錄（CORE-8） | **只列 `Decision`** | 決策卡有統一的結果詞與凍結選項；PainSelection 等沒有結果詞，硬塞會混淆；可從決策的依據與血緣回查 |
+| 方向決策「推進」之前能否「送去測試」 | **已決（使用者 2026-12-22）**：第 9 頁按「送去測試」時，若尚無「推進」，先跳方向決策確認框（證據、理由，規則同 DIRC），確認後**同時**記錄推進並交接送測；已推進過就直接送測。寫入規則見下方「送去測試的合併寫入」 | 使用者定案 |
+
+**送去測試的合併寫入（T101c）**
+
+- **端點**：一支 `POST …/send-to-test`（PROT 頁呼叫，後端由 HNDF 執行），請求帶 `Idempotency-Key`、`prototype_version_ref`、`confirmation`；尚未推進時另帶 `direction{evidence_ids, reason}`。
+- **判斷**：伺服端取本專案最新一筆 `Decision(direction)`。是 proceed → 忽略 `direction`，直接交接。不是（或沒有）→ 必須帶 `direction`，否則 409 `direction_not_approved`（前端據此跳確認框）；`direction` 照 DIRC 規則檢查（至少 1 筆可用真人證據、理由必填），不符回 422。
+- **順序**：同一個資料庫交易內，**先寫 `Decision(decision_type=direction, outcome=proceed)`**（`created_by`＝按的人、`options_considered` 照常帶入），**再做 HNDF 交接**（建立 1→100 專案與 HandoffRecord，`source_decision_ref` 指向剛寫的決策）。
+- **失敗**：任一步失敗整筆回滾，推進與交接都不留；回應錯誤，人可重送。不會出現「推進了但沒交接」或「交接了但沒推進」。模型呼叫不在這個交易內（兩步都是資料寫入）。
+- **重送不重複推進**：
+  1. 同一個 `Idempotency-Key` 重送 → 建立層冪等直接回傳第一次的結果（決策與新專案），不再寫。
+  2. 換了鍵重送（例如重新整理後再按）→ 這時最新方向決策已是 proceed，走「直接送測」分支，不會再寫第二筆推進；是否再開一個 1→100 專案依 A.11 P1（同一決策可否開多個專案）處理，預覽畫面列出已由此決策開過的專案。
+  3. 兩個人同時按 → 寫入層的預期前版檢查讓第二筆失敗（409 `stale_version`），重送後走分支 2。
+- **二次確認**：一個確認框涵蓋兩件事，走 CORE `confirmation`（A.12 第 19.6 點）：`shown_evidence_refs`＝方向決策的證據（已推進時為原決策的證據）、`unverified_count` 照常重算；不符回 409 `confirmation_mismatch`。
+
+---
+
 ## 變更紀錄
 
 | 版本 | 日期 | 變更 |
 | :--- | :--- | :--- |
+| v0.x（T101） | 2026-12-21 | 架構師：新增第 9 部分：範圍擴大後 22 個模組邊界（已收斂）、容器、編排與佇列、CORE 共用能力、路由與即時通道、錯誤碼、小題決定 |
 | v0.1 | 2026-12-17 | 初版：依 PRD v0.4、ADR-001–008、prodcut_thinking §5–6 與 remand.md 撰寫 |
 
 ---
