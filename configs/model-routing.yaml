@@ -10,3 +10,11 @@ routes:
 # 達到上限後新增的模型呼叫會被擋（run 轉 BLOCKED_BUDGET），人工流程照常（FR-CORE-13）。
 budget:
   per_project_cost: null
+
+# 模型客戶端：fake＝替身（預設；測試與展示機沒開 Ollama 時用）｜litellm＝LiteLLM 呼叫本機 Ollama。
+# 環境變數 INSIGHTDOCK_MODEL_CLIENT、OLLAMA_BASE_URL 可覆寫。型號是假設（AI科學家 T45 實測中）。
+model:
+  client: fake
+  model: ollama/qwen3-vl:8b
+  api_base: http://localhost:11434
+  timeout: 120

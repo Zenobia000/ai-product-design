@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from typing import Any, TypeVar
 
@@ -49,17 +49,23 @@ class ObjectService:
         model: type[T],
         project_id: str,
         idempotency_key: str | None,
+        *,
+        computed: Mapping[str, Any] | None = None,
         **fields: Any,
     ) -> tuple[T, bool]:
         """使用者建立物件。回傳 (物件, reused)。
 
         一律要帶 Idempotency-Key（建立層，使用者決定）；沒帶丟 ValidationFailed。
-        fields 不得含信封欄位（id、version、project_id、created_by…），那些由系統填。
+        fields 不得含信封欄位（id、version、project_id、created_by…），那些由系統填；
+        也不得含該模型的 system_fields（例如 Evidence.usable）：那是模組算出來的結果，
+        只能經 `computed=` 傳入（core 認可的計算結果入口，ADR-004 A.1）。
         """
         self._access.require_member(user_id, project_id)
         if not idempotency_key:
             raise ValidationFailed("缺少 Idempotency-Key", param=["Idempotency-Key"])
-        return self._create(user_id, model, project_id, idempotency_key, fields)
+        return self._create(
+            user_id, model, project_id, idempotency_key, self._merge(model, fields, computed)
+        )
 
     def create_v1_by_module(
         self,
@@ -70,6 +76,7 @@ class ObjectService:
         via_run: str,
         node_id: str,
         round_no: int = 1,
+        computed: Mapping[str, Any] | None = None,
         **fields: Any,
     ) -> tuple[T, bool]:
         """模組（Worker 任務）建立結果物件，created_by 為 module:<代號>。
@@ -79,7 +86,9 @@ class ObjectService:
         處理器被中斷後重跑時，先用 node_result() 找既有結果，再決定要不要重新呼叫模型。
         """
         key = node_key(via_run, node_id, round_no)
-        return self._create(f"module:{module}", model, project_id, key, fields)
+        return self._create(
+            f"module:{module}", model, project_id, key, self._merge(model, fields, computed)
+        )
 
     def node_result(
         self,
@@ -134,6 +143,8 @@ class ObjectService:
         project_id: str,
         obj_id: str,
         expected_prev_version: int,
+        *,
+        computed: Mapping[str, Any] | None = None,
         **changes: Any,
     ) -> Envelope:
         """寫入層：預期前版不是最新就拒絕（StaleVersion）；每次儲存都產生新版本。
@@ -149,6 +160,7 @@ class ObjectService:
         latest = self._repo.get(project_id, obj_id)
         if latest is None:
             raise NotFound("找不到物件")
+        changes = self._merge(type(latest), changes, computed)
         if not latest.allow_new_version:
             raise InvalidState(f"{latest.object_kind} 寫入後固定，不可產生新版本")
         if latest.version != expected_prev_version:
@@ -195,6 +207,62 @@ class ObjectService:
             mode="json", exclude=skip
         )
         return latest if same else None
+
+    @staticmethod
+    def _merge(
+        model: type[Envelope], fields: Mapping[str, Any], computed: Mapping[str, Any] | None
+    ) -> dict[str, Any]:
+        """一般欄位與「計算結果」分開收：system_fields 只能走 computed，computed 只收 system_fields。"""
+        system = set(model.system_fields)
+        direct = sorted(set(fields) & system)
+        if direct:
+            raise ValidationFailed(
+                "這些欄位由系統計算，不得直接填寫（模組請用 computed=）：" + "、".join(direct),
+                param=direct,
+            )
+        extra = sorted(set(computed or {}) - system)
+        if extra:
+            raise ValidationFailed(
+                f"computed 只收 {model.object_kind} 的系統計算欄位，多了：" + "、".join(extra),
+                param=extra,
+            )
+        return {**fields, **(computed or {})}
+
+    def system_version(
+        self, project_id: str, obj_id: str, expected_prev_version: int, **changes: Any
+    ) -> Envelope:
+        """core 內部的系統寫入路徑（撤回的 `retracted`、`review_flag` 等）。
+
+        **只給 core 自己的服務（例如 CORE-4 的撤回）使用，modules 不得呼叫**
+        （tests/unit/test_system_fields.py 會掃 modules 擋下）。不經成員檢查；
+        仍然只新增版本、要帶預期前版、引用完整性照查。
+        """
+        latest = self._repo.get(project_id, obj_id)
+        if latest is None:
+            raise NotFound("找不到物件")
+        if not latest.allow_new_version:
+            raise InvalidState(f"{latest.object_kind} 寫入後固定，不可產生新版本")
+        if latest.version != expected_prev_version:
+            raise StaleVersion(
+                f"預期前版 {expected_prev_version} 不是最新版（目前為 {latest.version}）"
+            )
+        allowed = set(latest.system_fields) | {"review_flag"}
+        bad = sorted(set(changes) - allowed)
+        if bad:
+            raise ValidationFailed("系統寫入只能改系統欄位：" + "、".join(bad), param=bad)
+        data = latest.model_dump()
+        data.update(changes)
+        data.update(
+            version=latest.version + 1, prev_version=latest.version, created_by="module:core",
+            created_at=self._clock(), idempotency_key=None,
+        )
+        new = self._build(type(latest), **data)
+        self._check_refs(new)
+        try:
+            self._repo.append_version(new)
+        except VersionConflict as exc:
+            raise StaleVersion(f"{obj_id} 已被同時更新，請重新讀取後再存") from exc
+        return new
 
     @staticmethod
     def _reject_reserved(names: Any) -> None:

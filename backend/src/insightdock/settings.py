@@ -19,6 +19,18 @@ def load_routing() -> dict[str, str]:
     return dict(data["routes"])
 
 
+def load_model_config() -> dict:
+    """模型客戶端設定：`client: fake`（預設，替身）或 `litellm`（Ollama）。
+
+    環境變數覆寫：INSIGHTDOCK_MODEL_CLIENT、OLLAMA_BASE_URL（compose 用 host.docker.internal 連本機 Ollama）。
+    """
+    data = yaml.safe_load((configs_dir() / "model-routing.yaml").read_text(encoding="utf-8"))
+    cfg = dict(data.get("model") or {})
+    cfg["client"] = os.environ.get("INSIGHTDOCK_MODEL_CLIENT") or cfg.get("client", "fake")
+    cfg["api_base"] = os.environ.get("OLLAMA_BASE_URL") or cfg.get("api_base")
+    return cfg
+
+
 def load_budget_limit() -> float | None:
     """每案模型用量上限。數值未定（Q-005，不編造）：設定檔沒寫就不設上限。"""
     data = yaml.safe_load((configs_dir() / "model-routing.yaml").read_text(encoding="utf-8"))

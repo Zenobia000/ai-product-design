@@ -287,3 +287,46 @@ def test_fallback_endpoint_and_available_actions(client, env, two_projects):
     assert manual.json()["fallback"] == "manual" and manual.json()["available_actions"] == []
     again = client.post(f"/api/v1/runs/{run_id}/fallback", headers=h("alice"), json={"fallback": "retry"})
     assert again.status_code == 409 and again.json()["error"]["code"] == "invalid_state"
+
+
+# ---- response_model：OpenAPI 帶出型別，前端不必手寫（T52）----
+def test_openapi_declares_typed_responses_for_core_endpoints(client):
+    spec = client.get("/openapi.json").json()
+    schemas = spec["components"]["schemas"]
+    assert {"ProjectCreated", "ObjectCreated", "ProjectList", "PrototypeVersionList",
+            "PrototypeVersionOut", "RoundList"} <= set(schemas)
+    paths = spec["paths"]
+
+    def ref(path, method, code):
+        return paths[path][method]["responses"][code]["content"]["application/json"]["schema"]
+
+    assert ref("/api/v1/projects", "post", "201")["$ref"].endswith("/ProjectCreated")
+    assert "200" in paths["/api/v1/projects"]["post"]["responses"]  # 冪等重放也宣告了
+    assert ref("/api/v1/projects/{project_id}/objects", "post", "201")["$ref"].endswith("/ObjectCreated")
+    get_obj = ref("/api/v1/projects/{project_id}/objects/{obj_id}", "get", "200")
+    assert "anyOf" in get_obj and len(get_obj["anyOf"]) >= 6  # 各種契約
+    assert schemas["PrototypeVersionOut"]["properties"]["approval_status"]["$ref"].endswith("/ApprovalStatus")
+
+
+def test_get_object_returns_the_right_contract_for_each_kind(client, two_projects):
+    pid = two_projects["甲"]
+    pv = _make_prototype(client, pid)
+    shown = client.get(f"/api/v1/projects/{pid}/objects/{pv['id']}", headers=h("bob")).json()
+    assert shown["approval_status"] == "pending_approval" and shown["label"] == "v1"
+    rnd = client.post(
+        f"/api/v1/projects/{pid}/rounds", headers=h("alice", **{"Idempotency-Key": "r1"}), json={"round_no": 1}
+    ).json()["round"]
+    got = client.get(f"/api/v1/projects/{pid}/objects/{rnd['id']}", headers=h("alice")).json()
+    assert got["round_no"] == 1 and "approval_status" not in got  # 輪次不帶原型的推算欄位
+    assert client.get(f"/api/v1/projects/{pid}/objects/nope", headers=h("alice")).status_code == 404
+
+
+def test_create_responses_keep_their_status_codes_and_shape(client):
+    first = client.post("/api/v1/projects", headers=h("zoe", **{"Idempotency-Key": "k"}),
+                        json={"name": "新案", "path": "zero_to_one"})
+    again = client.post("/api/v1/projects", headers=h("zoe", **{"Idempotency-Key": "k"}),
+                        json={"name": "新案", "path": "zero_to_one"})
+    assert (first.status_code, again.status_code) == (201, 200)
+    assert set(first.json()) == {"project", "reused"}
+    assert first.json()["reused"] is False and again.json()["reused"] is True
+    assert first.json()["project"]["id"] == again.json()["project"]["id"]

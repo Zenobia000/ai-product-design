@@ -433,6 +433,14 @@ error:
 | 預算閘 | `ModelGateway(budget=BudgetPolicy(...))`；run → `BLOCKED_BUDGET` | §3.9 |
 | 閘道注入測試 | `tests/unit/test_core3.py`；匯出紀錄餵 `evals/checks/CORE-check_model_calls.py`（不加 `--demo-single-route`） | AI-CORE-01、02 與 docs/ai/CORE-ai-output-spec.md §5 |
 
+**T52 其他實作**：
+| 項目 | 實作 | 備註 |
+| :--- | :--- | :--- |
+| 回應模型 | `core/api.py`：`ProjectCreated`、`ObjectCreated`、`ProjectList`、`PrototypeVersionList`、`PrototypeVersionOut`、`RoundList`、`ObjectOut`（GET objects 的各契約聯集） | OpenAPI 帶出型別，新建回 201、冪等重放回 200（`responses` 宣告）；JSON 形狀與先前相同，前端可刪手寫型別 |
+| 系統計算欄位（T43-A） | `create_v1`／`new_version`／`create_v1_by_module` 的 `computed={…}` | 模型的 `system_fields`（`Evidence.usable`／`retracted`、`Project.status`）一般欄位一律拒絕（`validation_failed`，param 列欄位名）；`computed` 只收該模型的 `system_fields`，多的鍵一律拒絕；`computed` 的值算在建立層內容雜湊裡。模組算出來的值（TRIA 的 `usable`、CMPR 的 `delta`／`result`／`result_reasons`、KICK 的 `gaps`／`status`）走這個入口 |
+| 系統寫入路徑 | `ObjectService.system_version(project_id, id, expected_prev_version, **changes)` | 只能改該模型的 `system_fields` 與 `review_flag`，不經成員檢查、只新增版本、帶預期前版；`created_by=module:core`。**只給 core 內部（CORE-4 撤回）用，modules 不得呼叫**（測試掃 modules 原始碼擋下） |
+| 模型客戶端 | `platform/llm/litellm_client.py`；`model.client: fake｜litellm` | 連不上、逾時、服務不可用 → `LocalModelUnavailable`；其他錯誤 → 一般失敗，不誤報成「地端不可用」。外部路由未設定。真的打 Ollama 測過（`qwen3-vl:8b-instruct`，首次約 9 秒） |
+
 **未實作（CORE-4）**：`withdraw_evidence`、稽核紀錄的非決策部分（撤回操作紀錄等）、`system_version`（撤回用的內部寫入路徑）。
 
 ## 7. 發現的來源問題（回報 PM，未修改）

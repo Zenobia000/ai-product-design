@@ -80,7 +80,9 @@ class TriaService:
                 values[name] = ref
         evidence, reused = self._objects.create_v1(
             user_id, Evidence, project_id, idempotency_key,
-            kind=EvidenceKind.human_observation, usable=rules.is_usable(values), **values,
+            kind=EvidenceKind.human_observation,
+            computed={"usable": rules.is_usable(values)},  # 模組算出的結果走 computed 入口（ADR-004 A.1）
+            **values,
         )
         return evidence, reused  # type: ignore[return-value]
 

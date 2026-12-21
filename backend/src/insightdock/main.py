@@ -35,6 +35,20 @@ def _new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:12]}"
 
 
+def _model_client():
+    """依 configs/model-routing.yaml 的 model.client 切換：fake（替身，預設）或 litellm（Ollama）。"""
+    cfg = settings.load_model_config()
+    if cfg["client"] == "litellm":
+        from insightdock.platform.llm.litellm_client import LiteLLMClient
+
+        return LiteLLMClient(
+            model=cfg["model"], api_base=cfg.get("api_base"), timeout=float(cfg.get("timeout", 120))
+        )
+    if cfg["client"] != "fake":
+        raise ValueError(f"model.client 只能是 fake 或 litellm，收到：{cfg['client']}")
+    return FakeModelClient()  # 不呼叫任何模型
+
+
 def build_services() -> CoreServices:
     """有 DATABASE_URL 就用 PostgreSQL（連線池、資料表任務佇列），否則用記憶體（測試與無 Docker 的本機開發）。"""
     url = settings.database_url()
@@ -50,7 +64,7 @@ def build_services() -> CoreServices:
     return build_core(
         repo=repo,
         queue=queue,
-        model_client=FakeModelClient(),  # Ollama 接上前的替身；不呼叫任何模型
+        model_client=_model_client(),
         routing=RoutingTable(settings.load_routing()),
         budget=BudgetPolicy(settings.load_budget_limit()),
         clock=_now,

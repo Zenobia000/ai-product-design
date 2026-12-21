@@ -6,19 +6,24 @@ URL 與 HTTP 動詞是提議（CORE 草案本身不綁 URL）。
 
 from __future__ import annotations
 
+import functools
+import operator
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .container import CoreServices
 from .contracts import (
+    OBJECT_KINDS,
+    ApprovalStatus,
     DecisionType,
     ExportFormat,
     Fallback,
+    Project,
     ProjectPath,
     PrototypeVersion,
     Ref,
@@ -73,6 +78,44 @@ class FallbackBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     fallback: Fallback
+
+
+# ---- 回應模型（OpenAPI 帶出型別，前端可由此產生，不必手寫）----
+class PrototypeVersionOut(PrototypeVersion):
+    """原型版本＋推算的核可狀態（不存進物件，ADR-004 T38）。"""
+
+    approval_status: ApprovalStatus
+
+
+class ProjectCreated(BaseModel):
+    project: Project
+    reused: bool  # true＝同一把 Idempotency-Key 與內容的重送，回傳的是既有專案
+
+
+class ObjectCreated(BaseModel):
+    object: PrototypeVersion
+    reused: bool
+
+
+class ProjectList(BaseModel):
+    items: list[Project]
+
+
+class PrototypeVersionList(BaseModel):
+    items: list[PrototypeVersionOut]
+
+
+class RoundList(BaseModel):
+    items: list[Round]
+
+
+_ObjectKinds = tuple(
+    PrototypeVersionOut if cls is PrototypeVersion else cls for cls in OBJECT_KINDS.values()
+)
+# GET /objects/{id} 可能回任何種類；各契約都 extra=forbid 且必填欄位不同，所以只會對上一種。
+ObjectOut = Annotated[functools.reduce(operator.or_, _ObjectKinds), Field(union_mode="smart")]
+
+_REUSED = {200: {"description": "同一把 Idempotency-Key 與內容的重送：回傳既有的，不新建"}}
 
 
 def available_actions(run) -> list[str]:
@@ -137,32 +180,37 @@ def error_response(exc: DomainError) -> JSONResponse:
 def build_router(core: CoreServices) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
 
-    @router.post("/projects")
+    @router.post("/projects", response_model=ProjectCreated, status_code=201, responses=_REUSED)
     def create_project(
         body: CreateProjectBody,
+        response: Response,
         user: str = Depends(current_user),
         idempotency_key: str | None = Header(default=None),
-    ) -> JSONResponse:
+    ) -> ProjectCreated:
         project, reused = core.projects.create_project(
             user, body.name, body.path, idempotency_key
         )
-        return JSONResponse(
-            status_code=200 if reused else 201,
-            content={"project": project.model_dump(mode="json"), "reused": reused},
-        )
+        if reused:
+            response.status_code = 200
+        return ProjectCreated(project=project, reused=reused)
 
-    @router.get("/projects")
-    def list_projects(path: ProjectPath | None = None, user: str = Depends(current_user)) -> dict:
-        items = core.projects.list_projects(user, path)
-        return {"items": [p.model_dump(mode="json") for p in items]}
+    @router.get("/projects", response_model=ProjectList)
+    def list_projects(
+        path: ProjectPath | None = None, user: str = Depends(current_user)
+    ) -> ProjectList:
+        return ProjectList(items=core.projects.list_projects(user, path))
 
-    @router.post("/projects/{project_id}/objects")
+    @router.post(
+        "/projects/{project_id}/objects", response_model=ObjectCreated, status_code=201,
+        responses=_REUSED,
+    )
     def create_object(
         project_id: str,
         body: CreateObjectBody,
+        response: Response,
         user: str = Depends(current_user),
         idempotency_key: str | None = Header(default=None),
-    ) -> JSONResponse:
+    ) -> ObjectCreated:
         # 通用端點只收 CORE 自己擁有的種類。其他種類（test_plan、evidence、decision、round…）
         # 各有模組規則（完整性、血緣、核可），不得從這裡繞過，一律走各自的專屬路由。
         if body.kind != PrototypeVersion.object_kind:
@@ -177,41 +225,43 @@ def build_router(core: CoreServices) -> APIRouter:
             label=fields.label, url=fields.url, allowed_domains=fields.allowed_domains,
             sensitivity=fields.sensitivity,
         )
-        return JSONResponse(
-            status_code=200 if reused else 201,
-            content={"object": obj.model_dump(mode="json"), "reused": reused},
-        )
+        if reused:
+            response.status_code = 200
+        return ObjectCreated(object=obj, reused=reused)
 
-    @router.get("/projects/{project_id}/objects/{obj_id}")
+    @router.get("/projects/{project_id}/objects/{obj_id}", response_model=ObjectOut)
     def get_object(
         project_id: str, obj_id: str, version: int | None = None,
         user: str = Depends(current_user),
-    ) -> dict:
+    ) -> Any:
         obj = core.objects.get(user, project_id, obj_id, version)
-        out = obj.model_dump(mode="json")
         if isinstance(obj, PrototypeVersion):  # 核可狀態是推算值，不存進物件（ADR-004 T38）
             state = core.decisions.approval_state(user, project_id, obj.ref)
-            out["approval_status"] = state.status.value
-        return out
+            return PrototypeVersionOut(**obj.model_dump(), approval_status=state.status)
+        return obj
 
-    @router.get("/projects/{project_id}/prototype-versions")
-    def list_prototype_versions(project_id: str, user: str = Depends(current_user)) -> dict:
+    @router.get("/projects/{project_id}/prototype-versions", response_model=PrototypeVersionList)
+    def list_prototype_versions(
+        project_id: str, user: str = Depends(current_user)
+    ) -> PrototypeVersionList:
         """各原型物件的最新版內容，附推算出來的核可狀態（給 PLAN 表單的下拉選單用）。
 
         非本專案成員一律 not_found（同「不存在」）。核可狀態是推算值，不存進物件（ADR-004 T38）。
         """
         items = []
         for obj in core.objects.list_latest(user, project_id, PrototypeVersion.object_kind):
-            out = obj.model_dump(mode="json")
-            out["approval_status"] = core.decisions.approval_state(user, project_id, obj.ref).status.value
-            items.append(out)
-        items.sort(key=lambda o: (o["created_at"], o["id"]))
-        return {"items": items}
+            state = core.decisions.approval_state(user, project_id, obj.ref)
+            items.append(PrototypeVersionOut(**obj.model_dump(), approval_status=state.status))
+        items.sort(key=lambda o: (o.created_at, o.id))
+        return PrototypeVersionList(items=items)
 
-    @router.get("/projects/{project_id}/prototype-versions/{obj_id}/versions")
+    @router.get(
+        "/projects/{project_id}/prototype-versions/{obj_id}/versions",
+        response_model=PrototypeVersionList,
+    )
     def list_prototype_object_versions(
         project_id: str, obj_id: str, user: str = Depends(current_user)
-    ) -> dict:
+    ) -> PrototypeVersionList:
         """單一原型物件的**所有版本**（新到舊），每版附推算核可狀態（PLAN 表單要選 v3 時用）。
 
         obj_id 不是原型物件、不存在、或他案，一律 not_found。
@@ -220,12 +270,11 @@ def build_router(core: CoreServices) -> APIRouter:
         for obj in core.objects.list_versions(user, project_id, obj_id):
             if not isinstance(obj, PrototypeVersion):
                 break
-            out = obj.model_dump(mode="json")
-            out["approval_status"] = core.decisions.approval_state(user, project_id, obj.ref).status.value
-            items.append(out)
+            state = core.decisions.approval_state(user, project_id, obj.ref)
+            items.append(PrototypeVersionOut(**obj.model_dump(), approval_status=state.status))
         if not items:
             raise NotFound("找不到原型版本")
-        return {"items": items}
+        return PrototypeVersionList(items=items)
 
     @router.post("/projects/{project_id}/runs")
     def create_run(
@@ -278,15 +327,18 @@ def build_router(core: CoreServices) -> APIRouter:
             content={"round": rnd.model_dump(mode="json"), "reused": reused},
         )
 
-    @router.get("/projects/{project_id}/rounds")
-    def list_rounds(project_id: str, user: str = Depends(current_user)) -> dict:
+    @router.get("/projects/{project_id}/rounds", response_model=RoundList)
+    def list_rounds(project_id: str, user: str = Depends(current_user)) -> RoundList:
         """專案內各輪次（輪次寫入後固定，所以就是各自的最新版），依 round_no 排序。
 
         TRIA 登錄證據時 round_ref 必填，畫面靠這支取輪次 id。非成員 404。
         """
-        rounds = core.objects.list_latest(user, project_id, Round.object_kind)
-        rounds.sort(key=lambda r: r.model_dump()["round_no"])
-        return {"items": [r.model_dump(mode="json") for r in rounds]}
+        rounds = [
+            r for r in core.objects.list_latest(user, project_id, Round.object_kind)
+            if isinstance(r, Round)
+        ]
+        rounds.sort(key=lambda r: r.round_no)
+        return RoundList(items=rounds)
 
     @router.post("/projects/{project_id}/deliverables/{deliverable_id}/requirements/{item_id}/mark-official")
     def mark_official(
