@@ -24,7 +24,7 @@ Feature: 頁面外框、儲存狀態與版本紀錄
     Then 系統列出各版本的修改者與時間
 
   @happy-path
-  Scenario Outline: AI 面板依工作類型提供協助並顯示角色名
+  Scenario Outline: AI 面板依工作類型提供協助
     When 成員在 "<工作類型>" 相關頁面開啟 AI 面板
     Then AI 面板以 "<角色名>" 的名稱出現
     And 提供與 "<工作類型>" 相關的建議

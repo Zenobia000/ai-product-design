@@ -1,6 +1,7 @@
 # Feature 05：v1/v2 對照與採用判定
 # 對應 PRD：US-005｜BR-02｜NFR-02
 # 索引與標籤約定：../../03_behavior_driven_development_guide.md
+# T106 補自 SRS §6.2 的 BDD 缺口；本檔已綁自動測試的情境未改動，新增情境尚未綁定。
 
 @US-005 @BR-02
 Feature: v1/v2 對照與採用判定
@@ -46,3 +47,16 @@ Feature: v1/v2 對照與採用判定
     Given v2 改善了原問題但出現新問題
     When PM 記錄決策
     Then 決策報告保留兩輪結果、新問題與限制
+
+  @sad-path
+  Scenario: AI 預檢結果不計入有效樣本
+    Given v2 有 4 位真人有效樣本，另有 AI 預檢結果
+    When 系統計算 v2 的有效樣本數
+    Then 有效樣本數為 4
+    And AI 預檢結果不列入計算
+
+  @sad-path
+  Scenario: 無法判定時不能直接記錄採用
+    Given 結果為「無法判定」
+    When PM 嘗試記錄「採用」
+    Then 系統不接受，並提示先補測或記錄其他決策

@@ -3,6 +3,7 @@
 # 索引與標籤約定：../../03_behavior_driven_development_guide.md
 # 範圍擴大（使用者 2026-12-21，PRD D-005）；PRD §3.3 F14。延伸 US-005；判定門檻沿用 PRD Q-002 已決。
 # 新增指標只作參考（使用者 2026-12-21 確認，PRD D-007）。
+# 新指標的定義為假設（PM 決定 2026-12-21，PRD US-026）；T106 另補 CMPR SRS §6.2 #15 的片段失敗缺口。
 
 @US-026 @BR-02
 Feature: 複測對照擴充
@@ -41,3 +42,10 @@ Feature: 複測對照擴充
   Scenario: 附精華片段
     When PM 查看某個仍存在的問題
     Then 可看到對應的精華片段
+
+  @edge-case
+  Scenario: 精華片段不可用時不影響對照與判定
+    Given 某個問題的精華片段產生失敗
+    When PM 開啟複測對照
+    Then 對照與判定照常顯示
+    And 該問題標示片段不可用

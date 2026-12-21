@@ -1,6 +1,6 @@
 # SIT 整合測試紀錄
 
-> **版本:** v0.2 | **更新:** 2026-12-21 | **狀態:** 補登 1～11 次整合；§4 起逐次新增（已有第 12、13 次）
+> **版本:** v0.3 | **更新:** 2026-12-21 | **狀態:** 補登 1～11 次整合；§4 起逐次新增（已有第 12～14 次）
 >
 > **用途**：每次整合到 royee/adr-work 時，記錄「在哪個版本、什麼環境、跑了什麼、結果是多少、證據在哪」。閘門定義見 [測試策略 §5](../test-strategy.md)。手動測試案例另放 `docs/sit/manual-cases/`（工程開發2，T88），欄位與本檔 §1 一致。
 >
@@ -210,3 +210,31 @@
 > 第 12 次整合 PM 記「104 份 md」，疑難排解在 `docs/` 下數到 103 份；差 1 份可能是計數範圍不同（例如含根目錄檔），不影響「0 斷」的結論，**待確認**。
 >
 > 兩次整合的後端程式都與第 9 次整合（f1e3e71）相同（`git diff f1e3e71 33775c9 -- backend` 為空）；evals 在第 10 次整合加入 ONPR 檢查，第 11 次只改說明文件，之後 0 檔變更。
+
+### 第 14 次整合
+
+| 欄位 | 內容 |
+| --- | --- |
+| 整合版 commit | `99c72f193c55832c72b3ad3eb334846894a5076d` |
+| 日期 | 2026-12-21 |
+| 操作人 | PM（整合與推送）；疑難排解（T106，在該版的 `git archive` 快照上獨立重跑） |
+| 合併的分支 | 6 個，只有文件：T99（ADR 流程編排與佇列，docs/adr-orchestration-queue）、T100（含 T100b：PRD／BDD 決定同步、第 12～13 次 SIT，docs/prd-decisions-sync）、T102（0→1 擴大 SRS 與 API 草案）、T103（1→100 擴大 SRS）、T104（畫面決定與原型）、T105（AI 路由決定） |
+| 環境 | Windows 11 Pro 10.0.26200、Python 3.12.10（`.venv-t70`，以 `PYTHONPATH` 指向快照的 `backend/src`）；資料庫：記憶體版（PG 未跑） |
+| 模型 | 替身（自動測試）；真模型測試預設略過 |
+| 方式 | 自動 |
+| 證據強度 | **中**：疑難排解在此版獨立重跑，有指令與數字（下表）；PM 的數字（143 份 md 斷 0、後端 638 passed／26 skipped、evals 34、29 個 feature 共 160 個 scenario 可解析）沒有留下輸出，為弱。兩邊數字相同 |
+
+| 案例 | 預期 | 實際 | 狀態 | 證據 | 失敗時的處理 |
+| --- | --- | --- | --- | --- | --- |
+| G1 衝突標記 | 0 | 0 | 通過 | `git grep -E '^(<<<<<<<\|>>>>>>>)( \|$)' 99c72f1` | — |
+| G2 後端（記憶體版） | 0 failed | 638 passed、26 skipped | 通過 | 快照 `backend/` 下 `pytest -q` | — |
+| G3 後端（PG，獨立容器） | 0 failed | 未跑 | 待定（略過：與第 13 次整合相比，backend、frontend、evals、configs 0 檔變更） | `git diff 33775c9 99c72f1 -- backend frontend evals configs` 為空 | 下次有程式變更的整合再跑 |
+| G4 lint-imports | 0 broken | 7 kept、0 broken | 通過 | 快照 `backend/` 下 `lint-imports` | — |
+| G5 ruff check | 無錯誤 | All checks passed | 通過 | 快照 `backend/` 下 `ruff check .` | — |
+| G6 AI 檢查器 | 全過 | 34 passed | 通過 | 快照根目錄 `pytest -q evals/test_checks.py` | — |
+| G7 前端建置 | 0 錯誤 | 未跑 | 待定（略過：前端程式與第 9 次整合相同） | 同 G3 | — |
+| G8 Vitest 連跑 3 次 | 全過 | 未跑 | 待定（略過：同上） | 同上 | — |
+| G9 Playwright＋axe | 0 failed | 未跑 | 待定（略過：同上） | 同上 | — |
+| G10 文件一致性 | 0 問題 | 相對連結 1278 條 0 斷（含錨點）、表格欄數 0 不符；`docs/` 下 143 份 md；29 個 feature 以 pytest-bdd 解析共 160 個 scenario、0 失敗 | 通過 | 疑難排解的連結與表格檢查腳本；pytest-bdd `FeatureParser` | — |
+| G11 H1／H2 回歸 | 與預期相同 | 包含在 G2 的 638 passed 內 | 通過 | 同 G2 | — |
+| G12 數字回報 | 已列 | 已列 | 通過 | 本節 | — |

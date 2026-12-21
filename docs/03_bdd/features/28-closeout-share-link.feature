@@ -3,6 +3,7 @@
 # 索引與標籤約定：../../03_behavior_driven_development_guide.md
 # 範圍擴大（使用者 2026-12-21，PRD D-005）；PRD §3.3 F16。延伸 US-006、US-011。
 # PM 可停用分享連結（使用者 2026-12-21 確認，PRD D-007）。
+# 遮蔽確認完成後自動恢復分享（PM 決定 2026-12-21，PRD D-008）；T106 另補 DLVR SRS §6.2 #16 的存取紀錄缺口。
 
 @US-028 @BR-03 @BR-07 @BR-08
 Feature: 結案交付分享與上線成效
@@ -28,8 +29,8 @@ Feature: 結案交付分享與上線成效
     Given 交付中有一個片段尚未完成遮蔽審核
     When 有人開啟分享連結
     Then 系統顯示分享已暫停
-    When 遮蔽完成且審核通過
-    Then 分享連結恢復可看
+    When 遮蔽確認完成
+    Then 分享連結自動恢復可看，不需要 PM 再操作
 
   @happy-path
   Scenario: PM 停用分享連結
@@ -40,3 +41,8 @@ Feature: 結案交付分享與上線成效
   Scenario: 上線成效接回原決策
     When PM 錄入上線後的成效
     Then 成效連回原決策與版本
+
+  @happy-path @NFR-01
+  Scenario: 每次開啟分享連結都留存取紀錄
+    When 有人開啟分享連結
+    Then 系統記錄這次存取的時間與連結代碼
