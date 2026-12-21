@@ -159,7 +159,7 @@ GUIDE 把「未審核（`review_status=unreviewed`）的 Deliverable」列為可
 
 * **套用入口**：`DeliverableService.edit(user_id, project_id, deliverable_id, expected_prev_version, body=…, requirements=…)`（即 §3.4 的同一個方法）。GUIDE 的 `POST /guide/proposals/{id}/apply` 以**按下套用的人**為 `user_id` 呼叫它，`expected_prev_version` 為建議當時的目標版本。
 * **規則沿用**：新版本、`stale_version`、空白內文被拒、`is_formal` 被拒、`origin` 與 `review_status` 不變。套用後的版本仍是 AI 草擬、未審核、標「PM 已編輯」。
-* **`source_proposal_ref`**：GUIDE 草案 §6 #3 要在 Deliverable 加系統欄位 `source_proposal_ref`（走 `computed=`）。**DLVR-1 尚未加**；`edit` 目前沒有這個參數，需 GUIDE 與架構師確認欄位後由 DLVR 增補（§6 #5）。
+* **`source_proposal_ref`**（架構師已定案，T78）：型別 `ref<EditProposal>` 或 `null`，屬計算結果類系統欄位，只加在 KickoffSetup、TestPlan、Deliverable 三種物件。套用時由 DLVR 經 `computed=` 寫入，指向該建議；它只描述**該版本**，之後 PM 手動存的版本回到 `null`。API 與請求都不能填。DLVR-1 尚未實作：`edit` 需增補一個由 GUIDE 套用路徑傳入的 `source_proposal_ref` 參數（只走 `computed=`，§3.4 的公開編輯端點仍不收）。
 * **可改範圍**：`edit` 只改 `body` 與 `requirements`；`doc_type`、`source_decision_ref`、`origin`、`review_status` 不能經它改。已審核（`reviewed`）的 Deliverable 是否拒絕修改，DLVR-2 做逐項審核時一併定（目前沒有 `reviewed` 的來源）。
 * 模組依賴方向：GUIDE 是最下游，可讀 DLVR，DLVR 不得依賴 GUIDE（import-linter 契約不變）。
 
@@ -205,8 +205,8 @@ GUIDE 把「未審核（`review_status=unreviewed`）的 Deliverable」列為可
 | 1 | **待辦** | **PG 測試還沒跑**（只跑過記憶體實作：709 passed／27 skipped）。補跑要在自己的容器，且 `TEST_DATABASE_URL` 要含資料庫名 | 工程開發2 |
 | 2 | **待辦** | **第三個反向驗證沒做完**：「跳過 schema 驗證」的故意破壞，要確認測試會失敗後還原（前兩個，編輯改 origin、匯出不沿用紀錄，已做並還原） | 工程開發2 |
 | 3 | **待辦** | **Judgment 撤回的繞道要改回去**：測試目前撤回「決策引用、但不被 Judgment 引用」的證據，是因為 core 撤回遇到被 Judgment 引用的證據會失敗。工程開發1 已在 `origin/feat/guide-backend`（54e40b3）修（狀態版本不重新署名）；該修正整合後，把 `test_dlvr_api.py` 的撤回改成「被 Judgment 引用的證據」並加回歸 | 工程開發2（待整合） |
-| 4 | 待辦 | 新增 core 列舉 `TaskType.generate_deliverables`（`core/contracts/ops.py`），需工程開發1 在整合時知悉 | 工程開發1 |
-| 5 | 待確認 | Deliverable 加 `source_proposal_ref` 系統欄位（GUIDE 草案 §6 #3），以及 `edit` 帶這個參數的簽名 | 架構師、工程開發1 |
+| 4 | 已決 | `TaskType.generate_deliverables` 已列進 ADR-004 A.7（架構師）；程式端的列舉在 `feat/dlvr-1` 的 `core/contracts/ops.py`，整合時需工程開發1 知悉 | 工程開發1 |
+| 5 | 待辦 | 欄位已定案（§4，T78 043314a）。DLVR 尚未實作：Deliverable 契約加 `source_proposal_ref` 與 `system_fields`、`edit` 增補參數並經 `computed=` 寫入、手動編輯版本回 `null`，並加測試；等使用者說開始開發程式碼 | 工程開發2、工程開發1 |
 | 6 | 待確認 | 非本專案成員或非人操作者的錯誤碼：`permission_denied` 對 `module:*` 的使用與 CORE §4 是否一致 | 工程開發1 |
 | 7 | 暫定 | `model_output_invalid` 不在 CORE §4.2；PREC 也有同名同碼的一份（模組之間不互相 import）。是否升到 core | 工程開發1、架構師 |
 | 8 | 暫定 | 真模型實測：偶爾把兩筆引用寫成 `[ev:a, ev:b]`，已加確定性正規化（拆成各自帶版本的引用）。L10 是啟發式，抓不到整句沒標引用與語意誇大，需研究員審 | AI科學家 |
