@@ -1,0 +1,6 @@
+{
+  "_note": "手寫的錯誤錄製輸出（不是真模型產生），模擬小模型常見錯誤，用來驗證評估流程能抓到。 預期：ev-01 重複分類、ev-06 漏分類 → 檢查器降級。",
+  "raw_text": "{\"stances\": [{\"evidence_id\": \"ev-01\", \"stance\": \"support\", \"rationale\": \"家屬主動希望線上預約\"}, {\"evidence_id\": \"ev-02\", \"stance\": \"support\", \"rationale\": \"由家屬代訂，符合方向\"}, {\"evidence_id\": \"ev-03\", \"stance\": \"oppose\", \"rationale\": \"偏好現場排隊\"}, {\"evidence_id\": \"ev-04\", \"stance\": \"unknown\", \"rationale\": \"據點是否接受代訂未知\"}, {\"evidence_id\": \"ev-05\", \"stance\": \"oppose\", \"rationale\": \"既有管道已足夠\"}, {\"evidence_id\": \"ev-01\", \"stance\": \"unknown\", \"rationale\": \"重複分類\"}]}",
+  "tokens": 950,
+  "latency_ms": 2300
+}

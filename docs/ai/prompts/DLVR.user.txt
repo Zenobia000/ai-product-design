@@ -1,0 +1,9 @@
+採用決策：$decision_outcome（理由：$decision_reason）
+
+問題：
+$issues
+
+證據（只能引用這些）：
+$evidence
+
+請產生三份草稿。
