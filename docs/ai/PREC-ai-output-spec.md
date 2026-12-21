@@ -62,7 +62,7 @@ PREC 的 AI 會產出「候選問題」。demo 最大的 AI 風險是**證據回
 
 **ModelCallRecord（每次模型呼叫）**：`call_id`、`run_id`、`project_id`、`sensitivity`、`route`（`onprem`／`external`）、`tokens`、`latency_ms`、`cost`、`outcome`（`ok`／`error`／`blocked_budget`）、`called_at`（呼叫開始時間，必填）。demo 單一路由的假設記在這裡，不寫在 Issue（§5）。
 
-範例：[`seed/prec-output-good.json`](./seed/prec-output-good.json)。
+範例：[`evals/data/prec-output-good.json`](../../evals/data/prec-output-good.json)。
 
 ---
 
@@ -81,7 +81,7 @@ PREC 的 AI 會產出「候選問題」。demo 最大的 AI 風險是**證據回
 
 ## 4. 自動斷言與降級行為
 
-檢查器：[`checks/check_prec_output.py`](./checks/check_prec_output.py)（只用 Python 標準函式庫）。工程可直接搬進測試，或在 Worker 寫入前呼叫同等邏輯。
+檢查器：[`evals/checks/check_prec_output.py`](../../evals/checks/check_prec_output.py)（只用 Python 標準函式庫）。工程可直接搬進測試，或在 Worker 寫入前呼叫同等邏輯。
 
 ### 4.1 Issue 層（逐筆）
 
@@ -133,7 +133,7 @@ PREC 的 AI 會產出「候選問題」。demo 最大的 AI 風險是**證據回
 
 | 指標 | 評估資料（真值來源） | 評估方式 | demo 門檻 | production 門檻 |
 | --- | --- | --- | --- | --- |
-| **AI-PREC-01** 真人確認率 | [`seed/prec-human-observations.json`](./seed/prec-human-observations.json)：研究員**先記錄**的真人觀察（虛構） | 真人支持數 ÷ 足以判定數；同時報樣本量與路徑；分母 0 標「不適用」 | 能算出並顯示數值與樣本量即可（種子資料下為 1/2，n=2）；**不設通過值** | 待確認（Q-002）；PRD §2.1 的 ≥70% 僅為參考值 |
+| **AI-PREC-01** 真人確認率 | [`evals/data/prec-human-observations.json`](../../evals/data/prec-human-observations.json)：研究員**先記錄**的真人觀察（虛構） | 真人支持數 ÷ 足以判定數；同時報樣本量與路徑；分母 0 標「不適用」 | 能算出並顯示數值與樣本量即可（種子資料下為 1/2，n=2）；**不設通過值** | 待確認（Q-002）；PRD §2.1 的 ≥70% 僅為參考值 |
 | **AI-PREC-02** 判定覆蓋率 | 同上 | 足以判定數 ÷ 去重後全部候選數 | 能算出並顯示即可（種子：2/3）；不設通過值 | 待確認（Q-002） |
 | **AI-PREC-03** 欄位完整率 | 模型輸出本身（規則檢查，非真值比對） | A1、A3 皆通過的 Issue 數 ÷ 全部候選數 | **100%**（好的種子輸出必須 3/3；壞的種子輸出必須被抓到 2/3） | 100%（SRS 本檔推導，非 PRD 明訂） |
 | **AI-PREC-04** 完成情形 | trace 的 `result` | `DONE`／`PARTIAL`／`ERROR` 分別計數；狀態以 trace 判定，不採模型自報（R1） | 種子輸入必須呈現 `PARTIAL`，且兩個未完成步驟各有原因 | 只記錄，待確認（Q-004） |
@@ -144,10 +144,10 @@ PREC 的 AI 會產出「候選問題」。demo 最大的 AI 風險是**證據回
 ### 6.1 實際跑過的驗證（2026-12-21，欄位對齊後重跑）
 
 ```
-python docs/ai/checks/check_prec_output.py docs/ai/seed/prec-run-input.json docs/ai/seed/prec-output-good.json docs/ai/seed/prec-human-observations.json
+python evals/checks/check_prec_output.py evals/data/prec-run-input.json evals/data/prec-output-good.json evals/data/prec-human-observations.json
 → 3 筆通過；AI-PREC-03 3/3；01＝1/2；02＝2/3；04＝PARTIAL；exit 0
 
-python docs/ai/checks/check_prec_output.py docs/ai/seed/prec-run-input.json docs/ai/seed/prec-output-bad.json
+python evals/checks/check_prec_output.py evals/data/prec-run-input.json evals/data/prec-output-bad.json
 → cand-101（A5 引用不存在 step-99）、cand-102（A2 origin=verified、A3 空位置）、cand-103（A4 版本不符）、cand-104（A7 預檢就填 evidence_ids）皆降級；R1、R2、R3（route=cloud）失敗；AI-PREC-03 3/4；exit 1
 ```
 

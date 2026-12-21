@@ -15,7 +15,7 @@
 - **做**：依一筆「採用」決策和它的證據，產生三份草稿——主管摘要、決策報告、需求草稿（FR-DLVR-01~03）。每份都是「未審核」，給 PM 編輯。
 - **不做**：不把草稿標成已審核；不把需求項標成正式（正式需求須帶證據與核可決策，且經 PM 審核，FR-CORE-04、FR-DLVR-04）；不引用已撤回的證據（FR-CORE-15）。
 
-DLVR-1 的 AI 風險：交付物是要給主管和客戶看的，**一句沒有證據的話**被當成研究結論帶出去，代價最高。檢查器能抓「引用了不存在或已撤回的證據」，但**抓不到「整句沒標引用」**——這部分只能靠研究員抽樣（AI-DLVR-03）。
+DLVR-1 的 AI 風險：交付物是要給主管和客戶看的，**一句沒有證據的話**被當成研究結論帶出去，代價最高。檢查器能抓「引用了不存在或已撤回的證據」，也能抓「證據裡沒有的數字」（L10）；但**抓不到「整句沒標引用」或「數字照抄但語意誇大」**——這部分只能靠研究員抽樣（AI-DLVR-03）。
 
 ---
 
@@ -44,7 +44,7 @@ DLVR-1 的 AI 風險：交付物是要給主管和客戶看的，**一句沒有�
 
 畫面的「AI 草稿」標示由 `origin` 與 `review_status` 共同決定（附錄 A），不從 `created_by` 推導——PM 編輯後的新版 `created_by` 會變成人。
 
-範例：[`seed/DLVR-output-good.json`](./seed/DLVR-output-good.json)。
+範例：[`evals/data/DLVR-output-good.json`](../../evals/data/DLVR-output-good.json)。
 
 ---
 
@@ -52,7 +52,7 @@ DLVR-1 的 AI 風險：交付物是要給主管和客戶看的，**一句沒有�
 
 1. 只根據輸入的決策、問題與證據寫；每句事實性陳述後標 `[ev:證據ID@版本]`，ID 與版本只能來自輸入。
 2. 沒有證據支持的推測（例如「預期轉換率提升」）要嘛刪掉，要嘛寫成「待驗證」並不標引用。
-3. 數字只能照抄證據裡出現的，不得自行計算或推估百分比。
+3. 數字只能照抄決策理由或證據內容裡出現的，不得計算、換算百分比、四捨五入或推估；要表達變化就照抄兩個原始數字（檢查器 L10）。
 4. 三份各產生一份；`review_status` 一律 `unreviewed`，需求項 `is_formal` 一律 `false`。
 5. 主管摘要若要引用片段，只能引用已核可片段（FR-DLVR-01）——demo 的 CLIP 延後，**本輪摘要不引用片段**。
 
@@ -60,7 +60,7 @@ DLVR-1 的 AI 風險：交付物是要給主管和客戶看的，**一句沒有�
 
 ## 4. 斷言與降級行為
 
-檢查器：[`checks/DLVR-check_output.py`](./checks/DLVR-check_output.py)。
+檢查器：[`evals/checks/DLVR-check_output.py`](../../evals/checks/DLVR-check_output.py)。
 
 | ID | 層級 | 斷言 | 對應 |
 | --- | --- | --- | --- |
@@ -73,7 +73,8 @@ DLVR-1 的 AI 風險：交付物是要給主管和客戶看的，**一句沒有�
 | L7 | 每項需求 | `issue_ref` 存在 | FR-DLVR-03 |
 | L8 | 每項需求 | `evidence_ids` 非空、存在、未撤回，且屬於該問題 | FR-CORE-04 |
 | L9 | 每項需求 | `decision_ref` 存在 | FR-CORE-04 |
-| S1 | 整份 | 有 ModelCallRecord | NFR-03 |
+| L10 | 每份 | 內文數字（去掉引用、識別字如 `v4`／`P1`、清單編號後）都出現在決策理由或可用證據內容中，或是原型版本號 | 提示詞約束「數字只能照抄證據」；**啟發式**，同一數字出現在別處即放行 |
+| S1 | 整份 | 有 ModelCallRecord（含 `called_at`） | NFR-03 |
 
 **降級行為**：
 
@@ -91,16 +92,16 @@ DLVR-1 的 AI 風險：交付物是要給主管和客戶看的，**一句沒有�
 | 指標 | 真值／資料 | 評估方式 | demo 門檻 | production 門檻 |
 | --- | --- | --- | --- | --- |
 | **AI-DLVR-01** 需求草稿回查完整率 | 本專案物件（規則檢查，不用模型） | 四項皆可解析的需求項數 ÷ 需求項總數。四項＝問題（`issue_ref`）、版本（**本檔解讀**：該問題的 `prototype_version_ref` 存在）、測試證據（`evidence_ids` 存在且未撤回）、核可決策（`decision_ref`） | **100%**（合格種子 1/1；錯誤種子須被抓到，2/4） | 正式需求 100%（PRD §2.1）；草稿階段待確認（Q-006） |
-| **AI-DLVR-02** 草稿人工修改率 | [`seed/DLVR-pm-edits.json`](./seed/DLVR-pm-edits.json)（虛構） | PM 改過的需求項數 ÷ 需求項總數；另記摘要、報告是否被改 | 能算出並顯示；**不設通過值**，只作品質參考 | 只記錄，待確認（Q-006） |
-| **AI-DLVR-03** 草稿無依據陳述率 | [`seed/DLVR-researcher-annotations.json`](./seed/DLVR-researcher-annotations.json)：研究員逐句標註（虛構），不用模型 | 無法連回任何證據的陳述數 ÷ 抽樣陳述數；切分規則記在標註檔；以專案為抽樣單位 | 能算出並顯示樣本量；**不設通過值**（種子 1/6，故意放一句沒依據的推測，證明檢查器抓不到、只能靠人工） | 只記錄，待確認（Q-006）；抽樣數待確認 |
+| **AI-DLVR-02** 草稿人工修改率 | [`evals/data/DLVR-pm-edits.json`](../../evals/data/DLVR-pm-edits.json)（虛構） | PM 改過的需求項數 ÷ 需求項總數；另記摘要、報告是否被改 | 能算出並顯示；**不設通過值**，只作品質參考 | 只記錄，待確認（Q-006） |
+| **AI-DLVR-03** 草稿無依據陳述率 | [`evals/data/DLVR-researcher-annotations.json`](../../evals/data/DLVR-researcher-annotations.json)：研究員逐句標註（虛構），不用模型 | 無法連回任何證據的陳述數 ÷ 抽樣陳述數；切分規則記在標註檔；以專案為抽樣單位 | 能算出並顯示樣本量；**不設通過值**（種子 1/6，故意放一句沒依據的推測，證明檢查器抓不到、只能靠人工） | 只記錄，待確認（Q-006）；抽樣數待確認 |
 
 ### 5.1 實際跑過的驗證（2026-12-21）
 
 ```
-python docs/ai/checks/DLVR-check_output.py docs/ai/seed/DLVR-input.json docs/ai/seed/DLVR-output-good.json docs/ai/seed/DLVR-pm-edits.json docs/ai/seed/DLVR-researcher-annotations.json
+python evals/checks/DLVR-check_output.py evals/data/DLVR-input.json evals/data/DLVR-output-good.json evals/data/DLVR-pm-edits.json evals/data/DLVR-researcher-annotations.json
 → 三份與 req-01 通過；AI-DLVR-01 1/1；02 1/1；03 1/6（n=6）；exit 0
 
-python docs/ai/checks/DLVR-check_output.py docs/ai/seed/DLVR-input.json docs/ai/seed/DLVR-output-bad.json
+python evals/checks/DLVR-check_output.py evals/data/DLVR-input.json evals/data/DLVR-output-bad.json
 → L1 缺決策報告；del-exec 自標已審核、origin 冒充 human、引用 ev-99、已撤回的 ev-15 與不存在的版本 ev-21@9；del-req 依據錯的決策；req-11 自標正式、req-12 問題不存在、req-13 引用他題證據、req-14 無決策 ID；AI-DLVR-01 2/4；exit 1
 ```
 

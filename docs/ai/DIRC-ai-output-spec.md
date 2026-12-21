@@ -43,7 +43,7 @@ Evidence 的 `source_id`（來源層級，例如同一受訪者，供評估切�
 
 **禁止欄位**：`outcome`、`recommended_outcome`、`decision`、`hypothesis_status`。
 
-範例：[`seed/DIRC-output-good.json`](./seed/DIRC-output-good.json)。
+範例：[`evals/data/DIRC-output-good.json`](../../evals/data/DIRC-output-good.json)。
 
 ---
 
@@ -59,7 +59,7 @@ Evidence 的 `source_id`（來源層級，例如同一受訪者，供評估切�
 
 ## 4. 自動斷言與降級行為
 
-檢查器：[`checks/DIRC-check_output.py`](./checks/DIRC-check_output.py)。
+檢查器：[`evals/checks/DIRC-check_output.py`](../../evals/checks/DIRC-check_output.py)。
 
 | ID | 層級 | 斷言 | 對應 |
 | --- | --- | --- | --- |
@@ -92,7 +92,7 @@ Evidence 的 `source_id`（來源層級，例如同一受訪者，供評估切�
 
 | 指標 | 真值來源 | 評估方式 | demo 門檻 | production 門檻 |
 | --- | --- | --- | --- | --- |
-| **AI-DIRC-01** 與研究員一致率 | [`seed/DIRC-researcher-labels.json`](./seed/DIRC-researcher-labels.json)：UX 研究員**先**獨立判定（虛構），不取自任何模型 | 一致數 ÷ 研究員已判定的可用證據數；只計 D2 通過的分類；另報三類筆數與樣本量 | 能算出並顯示數值、樣本量與三類筆數；**不設通過值**（種子：4/5，n=5） | 待確認（Q-001） |
+| **AI-DIRC-01** 與研究員一致率 | [`evals/data/DIRC-researcher-labels.json`](../../evals/data/DIRC-researcher-labels.json)：UX 研究員**先**獨立判定（虛構），不取自任何模型 | 一致數 ÷ 研究員已判定的可用證據數；只計 D2 通過的分類；另報三類筆數與樣本量 | 能算出並顯示數值、樣本量與三類筆數；**不設通過值**（種子：4/5，n=5） | 待確認（Q-001） |
 | **AI-DIRC-02** 可回查來源比例 | 本專案 Evidence 清單 | 帶有效（存在、可用、未撤回）證據 ID 且有 `source_uri` 的分類數 ÷ AI 給出的全部分類數 | **100%**（合格種子必須 6/6；錯誤種子必須被抓到 6/8） | 待確認（Q-001）；PRD §2.1 的 100% 針對正式交付，不直接套用 |
 
 > 種子下的 80% 是種子的設計結果，用來展示算法，不是模型品質，不得引用為成效。
@@ -102,10 +102,10 @@ Evidence 的 `source_id`（來源層級，例如同一受訪者，供評估切�
 ### 6.1 實際跑過的驗證（2026-12-21）
 
 ```
-python docs/ai/checks/DIRC-check_output.py docs/ai/seed/DIRC-input.json docs/ai/seed/DIRC-output-good.json docs/ai/seed/DIRC-researcher-labels.json
+python evals/checks/DIRC-check_output.py evals/data/DIRC-input.json evals/data/DIRC-output-good.json evals/data/DIRC-researcher-labels.json
 → 6 筆通過；AI-DIRC-02 6/6；AI-DIRC-01 4/5（n=5）；exit 0
 
-python docs/ai/checks/DIRC-check_output.py docs/ai/seed/DIRC-input.json docs/ai/seed/DIRC-output-bad.json
+python evals/checks/DIRC-check_output.py evals/data/DIRC-input.json evals/data/DIRC-output-bad.json
 → ev-01 重複分類、ev-03 非法 stance、ev-05 無理由、ev-99 不存在、ev-07 已撤回皆降級；S1 抓到 ev-06 漏分類；S2 抓到 recommended_outcome；AI-DIRC-02 6/8；exit 1
 ```
 

@@ -1,7 +1,7 @@
 """CORE 模型閘道紀錄檢查（demo 用，無外部依賴）。
 
 用法：
-  python docs/ai/checks/CORE-check_model_calls.py <model-calls.json> [--demo-single-route]
+  python evals/checks/CORE-check_model_calls.py <model-calls.json> [--demo-single-route]
 
 輸入是閘道寫出的 ModelCallRecord 清單（ADR-004 附錄 A）。
 逐筆跑 G1~G3，跨筆跑 G4（同一 run 依 called_at 排序，不依檔案順序），算 AI-CORE-01（路由違規次數）、AI-CORE-02（用量記錄完整率）。

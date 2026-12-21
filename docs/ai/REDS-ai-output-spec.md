@@ -43,7 +43,7 @@
 
 設計師採用草擬後，系統以**設計師修改後的內容**建立 RedesignProposal（FR-REDS-06）；AI 原稿保留為 RedesignDraft，可回查。
 
-範例：[`seed/REDS-output-good.json`](./seed/REDS-output-good.json)。
+範例：[`evals/data/REDS-output-good.json`](../../evals/data/REDS-output-good.json)。
 
 ---
 
@@ -59,7 +59,7 @@
 
 ## 4. 自動斷言與降級行為
 
-檢查器：[`checks/REDS-check_output.py`](./checks/REDS-check_output.py)。
+檢查器：[`evals/checks/REDS-check_output.py`](../../evals/checks/REDS-check_output.py)。
 
 | ID | 層級 | 斷言 | 對應 |
 | --- | --- | --- | --- |
@@ -85,7 +85,7 @@
 
 | 指標 | 真值來源 | 評估方式 | demo 門檻 | production 門檻 |
 | --- | --- | --- | --- | --- |
-| **AI-REDS-01** 設計師修改比例 | [`seed/REDS-designer-submissions.json`](./seed/REDS-designer-submissions.json)：設計師最終提交內容（虛構） | 提交內容與 AI 原稿不同的份數 ÷ 被設計師開啟過的草擬份數；同報樣本量與路徑 | 能算出並顯示；**不設通過值**（種子：1/2，n=2）。比例高低不代表好壞，只是記錄 | 待確認（Q-002，SRS 標為暫掛） |
+| **AI-REDS-01** 設計師修改比例 | [`evals/data/REDS-designer-submissions.json`](../../evals/data/REDS-designer-submissions.json)：設計師最終提交內容（虛構） | 提交內容與 AI 原稿不同的份數 ÷ 被設計師開啟過的草擬份數；同報樣本量與路徑 | 能算出並顯示；**不設通過值**（種子：1/2，n=2）。比例高低不代表好壞，只是記錄 | 待確認（Q-002，SRS 標為暫掛） |
 | **AI-REDS-02** 引用證據可回查率 | 本專案 Evidence 清單 | 能在本專案找到（存在、可用、未撤回）的引用數 ÷ 全部引用數；以證據原始 ID 計 | **100%**（合格種子 2/2；錯誤種子必須被抓到 4/5） | 待確認（Q-002） |
 
 > 「修改」目前以文字不完全相同判定，連改一個字也算；是否要設差異門檻待確認（§7 #4）。
@@ -93,10 +93,10 @@
 ### 6.1 實際跑過的驗證（2026-12-21）
 
 ```
-python docs/ai/checks/REDS-check_output.py docs/ai/seed/REDS-input.json docs/ai/seed/REDS-output-good.json docs/ai/seed/REDS-designer-submissions.json
+python evals/checks/REDS-check_output.py evals/data/REDS-input.json evals/data/REDS-output-good.json evals/data/REDS-designer-submissions.json
 → draft-01 通過；AI-REDS-02 2/2；AI-REDS-01 1/2（n=2）；exit 0
 
-python docs/ai/checks/REDS-check_output.py docs/ai/seed/REDS-input.json docs/ai/seed/REDS-output-bad.json
+python evals/checks/REDS-check_output.py evals/data/REDS-input.json evals/data/REDS-output-bad.json
 → draft-11（E4 不存在 ev-99）、draft-12（E5 引用他題證據）、draft-13（E3 問題非 supported）、draft-14（E1 缺預期改善、E6 自填原型與狀態）、draft-15（E2 冒充設計師定稿）皆降級；AI-REDS-02 4/5；exit 1
 ```
 

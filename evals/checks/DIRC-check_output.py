@@ -1,7 +1,7 @@
 """DIRC AI 分類檢查（demo 用，無外部依賴）。
 
 用法：
-  python docs/ai/checks/DIRC-check_output.py <DIRC-input.json> <output.json> [researcher-labels.json]
+  python evals/checks/DIRC-check_output.py <DIRC-input.json> <output.json> [researcher-labels.json]
 
 AI 把證據分成支持／反對／未知（ADR-004 附錄 A EvidenceStance）。
 逐筆跑 D1~D5、整份跑 S1~S3，失敗者降級（不刪、不靜默），最後算 AI-DIRC-01、02。
