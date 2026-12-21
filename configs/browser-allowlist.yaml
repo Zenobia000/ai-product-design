@@ -1,0 +1,2 @@
+# 預檢可連線網域，只含 demo 種子原型（FR-PREC-06、ADR-007）。PREC-1 落地時填入。
+allowed_domains: []

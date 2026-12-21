@@ -1,0 +1,137 @@
+"""Run 狀態機與受理（FR-CORE-08、09；ADR-009 §2.3 應用層狀態機）。
+
+CORE-1 只做 RUNNING → DONE／ERROR／PARTIAL 與把關點狀態；重試與改走人工屬 CORE-3。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+
+from .access import AccessService
+from .contracts import Ref, Run, RunStatus, Sensitivity, TaskType
+from .errors import DomainError, InvalidState, NotFound, ReferenceNotFound, ValidationFailed
+from .idempotency import task_key
+from .ports import JobQueue, Repository
+
+# 允許的轉移（CORE-1 範圍；ERROR 的重試屬 CORE-3，現為終態）
+TRANSITIONS: dict[RunStatus, set[RunStatus]] = {
+    RunStatus.RUNNING: {
+        RunStatus.AWAITING_HUMAN,
+        RunStatus.DONE,
+        RunStatus.PARTIAL,
+        RunStatus.ERROR,
+        RunStatus.BLOCKED_BUDGET,
+    },
+    RunStatus.AWAITING_HUMAN: {RunStatus.RUNNING, RunStatus.ERROR},
+    RunStatus.DONE: set(),
+    RunStatus.PARTIAL: set(),
+    RunStatus.ERROR: set(),
+    RunStatus.BLOCKED_BUDGET: set(),
+}
+
+
+@dataclass(frozen=True)
+class RunContext:
+    """交給任務處理器的上下文。處理器是模組的 jobs.py；CORE-1 以測試替身示範。"""
+
+    run: Run
+
+
+Handler = Callable[[RunContext], Sequence[Ref]]
+
+
+def transition(run: Run, to: RunStatus, **changes: object) -> Run:
+    """依轉移表改變狀態；重新驗證（ERROR 必須有原因、PARTIAL 必須有未達項）。"""
+    if to not in TRANSITIONS[run.status]:
+        raise InvalidState(f"run 不可從 {run.status} 轉為 {to}")
+    return Run.model_validate({**run.model_dump(), "status": to, **changes})
+
+
+class RunService:
+    def __init__(
+        self,
+        repo: Repository,
+        queue: JobQueue,
+        access: AccessService,
+        clock: Callable[[], datetime],
+        new_id: Callable[[str], str],
+    ) -> None:
+        self._repo = repo
+        self._queue = queue
+        self._access = access
+        self._clock = clock
+        self._new_id = new_id
+
+    def create_run(
+        self,
+        user_id: str,
+        project_id: str,
+        task_type: TaskType,
+        input_refs: Sequence[Ref],
+        sensitivity: Sensitivity = Sensitivity.unknown,
+    ) -> tuple[Run, bool]:
+        """受理（同步回應）；執行為非同步。回傳 (run, reused)。
+
+        sensitivity 目前由輸入物件決定，此參數保留給 CORE-3；缺省視同 unknown。
+        """
+        self._access.require_member(user_id, project_id)
+        if not input_refs:
+            raise ValidationFailed("input_refs 不可為空", param=["input_refs"])
+        missing = [
+            r.key() for r in input_refs if self._repo.get(project_id, r.id, r.version) is None
+        ]
+        if missing:
+            raise ReferenceNotFound("輸入物件不存在：" + "、".join(missing), param=missing)
+        key = task_key(project_id, task_type, input_refs)
+
+        def build() -> Run:
+            return Run(
+                run_id=self._new_id("run"), project_id=project_id, task_type=task_type,
+                input_refs=list(input_refs), idempotency_key=key, status=RunStatus.RUNNING,
+                progress="已受理，排隊中", created_by=user_id, created_at=self._clock(),
+            )
+
+        run, reused = self._repo.create_run_once(project_id, key, build)
+        if not reused:
+            self._queue.enqueue(run.run_id)
+        return run, reused
+
+    def get_run(self, user_id: str, run_id: str) -> Run:
+        run = self._repo.get_run(run_id)
+        if run is None:
+            raise NotFound("找不到 run")
+        self._access.require_member(user_id, run.project_id)  # 他案回應同「不存在」
+        return run
+
+    def list_runs(
+        self, user_id: str, project_id: str, task_type: TaskType | None = None
+    ) -> list[Run]:
+        self._access.require_member(user_id, project_id)
+        return self._repo.list_runs(project_id, task_type)
+
+    # ---- Worker 端 ----
+    def execute_next(self, handlers: dict[TaskType, Handler]) -> Run | None:
+        """取一個 run 執行（單一 Worker 輪詢的一步）。無工作回傳 None。"""
+        run_id = self._queue.dequeue()
+        if run_id is None:
+            return None
+        run = self._repo.get_run(run_id)
+        if run is None or run.status != RunStatus.RUNNING:
+            return run  # 重投：已處理過的 run 不重做（節點層冪等）
+        run = run.model_copy(update={"progress": "執行中"})
+        self._repo.save_run(run)
+        try:
+            result_refs = list(handlers[run.task_type](RunContext(run)))
+        except DomainError as exc:
+            run = transition(run, RunStatus.ERROR, error_reason=exc.message, progress="失敗")
+        except Exception as exc:  # noqa: BLE001  未預期錯誤也必須有原因，不得停在 RUNNING
+            run = transition(
+                run, RunStatus.ERROR, error_reason=f"未預期錯誤：{type(exc).__name__}",
+                progress="失敗",
+            )
+        else:
+            run = transition(run, RunStatus.DONE, result_refs=result_refs, progress="完成")
+        self._repo.save_run(run)
+        return run

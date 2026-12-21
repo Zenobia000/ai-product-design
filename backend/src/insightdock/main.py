@@ -1,0 +1,71 @@
+"""API 進入點：掛 router、組裝依賴。
+
+目前組裝記憶體實作（platform/memory）；PostgreSQL 版（platform/db）待 Docker 就緒後接上。
+啟動：uvicorn insightdock.main:app
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+
+from fastapi import FastAPI
+
+from insightdock import settings
+from insightdock.core.api import build_router, install_error_handlers
+from insightdock.core.container import CoreServices, build_core
+from insightdock.core.contracts import ProjectMember
+from insightdock.core.model_gateway import RoutingTable
+from insightdock.platform.memory.jobs import InMemoryJobQueue
+from insightdock.platform.memory.model import FakeModelClient
+from insightdock.platform.memory.repository import InMemoryRepository
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _new_id(prefix: str) -> str:
+    return f"{prefix}_{uuid.uuid4().hex[:12]}"
+
+
+def build_services() -> CoreServices:
+    return build_core(
+        repo=InMemoryRepository(),
+        queue=InMemoryJobQueue(),
+        model_client=FakeModelClient(),
+        routing=RoutingTable(settings.load_routing()),
+        clock=_now,
+        new_id=_new_id,
+    )
+
+
+def seed_demo(core: CoreServices) -> None:
+    """兩個專案、三個帳號（見 configs/demo-accounts.yaml）。"""
+    from insightdock.core.contracts import ProjectPath
+
+    accounts = settings.load_demo_accounts()
+    for acct in accounts:
+        for name in acct.get("projects", []):
+            existing = {p.name: p for p in core.projects.list_projects("seed-admin")}
+            if name not in existing:
+                core.projects.create_project("seed-admin", name, ProjectPath.zero_to_one)
+    by_name = {p.name: p for p in core.projects.list_projects("seed-admin")}
+    for acct in accounts:
+        for name in acct.get("projects", []):
+            core.repo.add_member(ProjectMember(
+                project_id=by_name[name].id, user_id=acct["user_id"],
+                can_export_evidence=bool(acct.get("can_export_evidence", False)),
+            ))
+
+
+def create_app() -> FastAPI:
+    core = build_services()
+    seed_demo(core)
+    app = FastAPI(title="InsightDock demo API")
+    install_error_handlers(app)
+    app.include_router(build_router(core))
+    return app
+
+
+app = create_app()

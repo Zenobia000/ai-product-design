@@ -1,6 +1,6 @@
 # 專案結構指南 - InsightDock
 
-> **版本:** v0.2 | **更新:** 2026-12-21 | **狀態:** demo 結構定案草稿，目錄尚未建立
+> **版本:** v0.3 | **更新:** 2026-12-21 | **狀態:** demo 結構定案草稿；骨架與 CORE-1 已落地（T23），其餘模組仍為空殼
 >
 > 依據：[ADR-009 demo 技術棧](./04_adr/ADR-009-demo-tech-stack.md)（使用者 2026-12-21 核准）、[ADR-004 附錄 A 欄位清單](./04_adr/ADR-004-data-contract-and-evidence-lineage.md)、[SRS 索引](./18_srs/README.md)（模組代號與上下游）、[05 架構](./05_architecture_and_design_document.md)。
 > 語域：L3 工程語言。
@@ -32,7 +32,7 @@ ai-product-design/
 ├── backend/                         # FastAPI 模組化單體＋Worker（同一套件）
 ├── frontend/                        # React + TypeScript（Vite）
 ├── evals/                           # AI 評估素材與檢查器（由 docs/ai 搬入，見下）
-├── configs/                         # 模型路由、沙箱白名單（不放秘密）
+├── configs/                         # 模型路由、沙箱白名單、demo 帳號（不放秘密）
 ├── docker-compose.yml               # db、api、worker、web
 ├── .env.example                     # 環境變數範本（無真值）
 ├── .gitignore ◆
@@ -87,7 +87,10 @@ backend/
 │   │   ├── retraction.py            # 撤回與待複核（FR-CORE-15）
 │   │   ├── access.py                # 專案隔離與匯出授權（FR-CORE-01、02；demo 不分角色）
 │   │   ├── model_gateway.py         # 唯一的模型呼叫入口：依 sensitivity 路由、寫 ModelCallRecord、預算閘（FR-CORE-11~13）
-│   │   ├── ports.py                 # Protocol：Repository、JobQueue、ModelClient、Browser
+│   │   ├── errors.py                # 領域錯誤與 code（CORE 草案 §4.2）
+│   │   ├── projects.py              # 建立專案、專案清單（CORE 正式範圍，CORE 草案 §3.13）
+│   │   ├── container.py             # CoreServices：進入點把 port 實作傳進來組裝
+│   │   ├── ports.py                 # Protocol：Repository、JobQueue、ModelClient（Browser 待 PREC-1）
 │   │   └── api.py                   # CORE 的 router：專案、原型版本、輪次、run 狀態（T02 介面）
 │   │
 │   ├── modules/                     # 業務模組，一個 SRS 模組一個目錄
@@ -110,7 +113,7 @@ backend/
 │   │
 │   └── platform/                    # 外部實作（ports 的具體類別）
 │       ├── db/                      # SQLAlchemy 模型、Repository 實作（PostgreSQL）
-│       ├── memory/                  # 記憶體版 Repository／JobQueue，給單元測試
+│       ├── memory/                  # 記憶體版 Repository／JobQueue／模型替身，給單元測試與無 Docker 環境
 │       ├── jobs/                    # 資料庫任務表的派送與輪詢
 │       ├── llm/                     # LiteLLM SDK 客戶端（只被 core/model_gateway.py 使用）
 │       └── browser/                 # Playwright 驅動＋網域白名單檢查（ADR-007 白名單照做）
@@ -146,7 +149,7 @@ backend/
 
 硬性規則：
 
-1. **只有 `core/model_gateway.py` 能呼叫模型**；`platform/llm/` 只被它 import（FR-CORE-11 (d) 以 import 規則檢查證明）。
+1. **只有 `core/model_gateway.py` 能呼叫模型**：它透過 `ModelClient` port 呼叫，`platform/llm/`（LiteLLM 實作）只被 `main.py`／`worker.py` 組裝，`core/`、`modules/` 不得 import `platform.llm` 或 `litellm`（FR-CORE-11 (d) 以 import-linter 檢查證明；T23 已實測規則會在違規時失敗）。
 2. 模組之間不得形成循環；新增上游關係須先改上表與 SRS。
 3. 跨模組只傳 `core/contracts` 物件或 Ref，不傳 ORM 物件。
 4. 規則 1~3 以 **import-linter** 在 CI 檢查（提議）。
@@ -218,7 +221,8 @@ evals/
 ```plaintext
 configs/
 ├── model-routing.yaml               # demo 只有一條：任何 sensitivity → 地端本機模型；外部路由不設定（ADR-003）
-└── browser-allowlist.yaml           # 預檢可連線網域，只含 demo 種子原型
+├── browser-allowlist.yaml           # 預檢可連線網域，只含 demo 種子原型
+└── demo-accounts.yaml               # demo 帳號與專案成員（切換帳號示範，不做登入畫面；X-Demo-User 標頭）
 
 docker-compose.yml
   db       postgres:16，volume 保存資料（服務重啟後紀錄可查，NFR-02）
@@ -266,7 +270,7 @@ docs/
 
 | 項目 | 說明 |
 | :--- | :--- |
-| 套件管理 | 提議 uv；團隊若不熟可改 pip＋requirements |
+| 套件管理 | 提議 uv；開發機目前沒有 uv，T23 以 venv＋pip（`pip install -e ".[dev]"`），pyproject 與 uv 相容，之後可直接換 |
 | 前端型別產生 | 提議 openapi-typescript；未定前手寫 `types.ts` 並標記 |
 | 本機模型 | Qwen3-VL 8B 為假設，展示機硬體未定 |
 | `evals/` 搬遷時機 | 骨架建立時，由 AI科學家執行 |

@@ -6,7 +6,7 @@
 >
 > **語域**：L3 工程語言，業務詞見 SRS §1.4。
 >
-> **層級**：只寫到「操作、輸入輸出欄位、錯誤／失敗行為」。**不綁框架**，不定 URL、HTTP 動詞、序列化格式；技術棧待架構師提案、使用者拍板（T03）。
+> **層級**：操作、輸入輸出欄位、錯誤／失敗行為。本檔不綁 URL；T23 實作的 HTTP 對應見 §8（URL 是提議）。技術棧已由 ADR-009 定案（FastAPI＋Pydantic）。
 >
 > **依據與狀態**：欄位名稱依 [ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)；其欄位清單尚未核定（D1），**本檔所有欄位名皆為草案**，以架構師 T01 為準，確認後全文替換。ADR-001~008 全為「提議中」，本檔寫「依 ADR-xxx」處都不是既定決策。demo 範圍（使用者決定）：只用去識別化種子資料、單一模型路由、地端標「假設」。
 
@@ -400,6 +400,21 @@ error:
 | 13 | `parameter_invalid`／`parameter_missing` 是否併入 `validation_failed` | 工程開發1／2 |
 
 **已由使用者決定（2026-12-21）**：原型版本登錄、Round、建立專案與專案清單歸 CORE（§3.13）；每次儲存都產生新版本（§3.3.0）；demo 不分角色（§2.1）。
+
+## 8. CORE-1 實作對照（T23，`backend/`）
+
+| 操作 | 實作 | 備註 |
+| :--- | :--- | :--- |
+| `create_project`／`list_projects` | `core/projects.py`；`POST/GET /api/v1/projects` | `Idempotency-Key` 標頭；作用域＝呼叫者＋鍵 |
+| `write_object_version` 建立 v1／新版 | `core/versioning.py`（`create_v1`、`new_version`）；`POST /api/v1/projects/{pid}/objects` | HTTP 只開放建立 v1；新版端點待 PLAN／KICK 需要時加。模組（Worker）建立結果用 `create_v1_by_module`，`created_by=module:<代號>`，必帶冪等鍵 |
+| `get_object` | `GET /api/v1/projects/{pid}/objects/{id}?version=` | 血緣走查目前是「依 Ref 逐步 `resolve`」，一次回傳整條鏈（`include_lineage`）未做 |
+| `create_run`／`get_run` | `core/runs.py`；`POST /api/v1/projects/{pid}/runs`（202／重複 200）、`GET /api/v1/runs/{id}` | 任務層冪等鍵＝`core/idempotency.py::task_key` |
+| `invoke_model` | `core/model_gateway.py` | 路由表在建立時驗證：機敏與未知不得設成外部。預算閘、重試、改走人工屬 CORE-3，未做 |
+| `request_export`（授權檢查） | `core/access.py::require_export`；`POST …/exports/evidence-index/check` | 只做授權判斷；撤回阻擋屬 CORE-4，未做 |
+
+**身分**：`X-Demo-User` 標頭切換帳號（demo 不做登入畫面）。缺標頭回 401 `authentication_failed`。
+**實作時發現的不一致**：ADR-004 附錄 A.7 的 `Run` 標題寫「非版本化，只新增」，但 run 狀態必須更新；實作讓 `Run` 可更新狀態（只能走 `core/runs.py` 的轉移表），並依本檔 §3.2 加了 `result_refs`。**需架構師確認並同步附錄 A。**
+**未實作（CORE-2~4）**：`record_decision`、`resume_run`、`retry_run`／`switch_to_manual`、`withdraw_evidence`、`list_audit_records`、`mark_requirement_official`、預算閘、`Decision`／`RequirementItem` 契約。
 
 ## 7. 發現的來源問題（回報 PM，未修改）
 

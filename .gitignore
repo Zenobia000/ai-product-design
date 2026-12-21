@@ -26,3 +26,10 @@ Thumbs.db
 tmp/
 *.tmp
 *.bak
+
+# Python venv（本機環境，不提交）
+.venv/
+.pytest_cache/
+.import_linter_cache/
+.ruff_cache/
+*.egg-info/
