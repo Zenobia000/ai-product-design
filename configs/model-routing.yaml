@@ -1,0 +1,7 @@
+# demo 只有一條路徑：任何 sensitivity → 地端本機模型；外部路由不設定（ADR-003、ADR-009）。
+# 機敏（sensitive）與未知（unknown）設成 external 時，應用啟動即失敗（core/model_gateway.py）。
+routes:
+  sensitive: onprem
+  unknown: onprem
+  exportable: onprem
+# 地端模型型號為假設（Qwen3-VL 8B，展示機未定；見 docs/ai/local-model-recommendation.md）

@@ -1,0 +1,82 @@
+"""Port：core 依賴的抽象介面，具體實作在 platform/（docs/08）。"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Protocol
+
+from .contracts import (
+    Envelope,
+    ModelCallRecord,
+    ProjectMember,
+    Route,
+    Run,
+    TaskType,
+)
+
+
+@dataclass(frozen=True)
+class ModelResponse:
+    text: str
+    tokens: int
+    latency_ms: int
+    cost: float
+
+
+class ModelClient(Protocol):
+    def complete(self, route: Route, prompt: str) -> ModelResponse:
+        """失敗時丟 LocalModelUnavailable（地端不可用）；不得自行改走其他路徑。"""
+        ...
+
+
+class JobQueue(Protocol):
+    def enqueue(self, run_id: str) -> None: ...
+
+    def dequeue(self) -> str | None: ...
+
+
+class Repository(Protocol):
+    """所有查詢都帶 project_id，隔離由 Repository 層強制過濾。"""
+
+    # 成員（非版本化）
+    def add_member(self, member: ProjectMember) -> None: ...
+
+    def get_member(self, project_id: str, user_id: str) -> ProjectMember | None: ...
+
+    def project_ids_of(self, user_id: str) -> list[str]: ...
+
+    # 版本化物件：只新增，沒有更新與刪除
+    def append_version(self, obj: Envelope) -> None:
+        """(id, version) 已存在時丟 VersionConflict。"""
+        ...
+
+    def create_once(
+        self, scope: str, payload_hash: str, build: Callable[[], Envelope]
+    ) -> tuple[Envelope, bool]:
+        """建立層冪等：同 scope 同 hash 回傳既有物件（reused=True）；不同 hash 丟 VersionConflict。"""
+        ...
+
+    def get(self, project_id: str, obj_id: str, version: int | None = None) -> Envelope | None: ...
+
+    def list_latest(self, project_id: str, kind: str | None = None) -> list[Envelope]: ...
+
+    def list_versions(self, project_id: str, obj_id: str) -> list[Envelope]: ...
+
+    # run
+    def create_run_once(
+        self, project_id: str, key: str, build: Callable[[], Run]
+    ) -> tuple[Run, bool]: ...
+
+    def get_run(self, run_id: str) -> Run | None: ...
+
+    def save_run(self, run: Run) -> None: ...
+
+    def list_runs(self, project_id: str, task_type: TaskType | None = None) -> list[Run]: ...
+
+    # 模型呼叫紀錄（內容不入紀錄）
+    def add_model_call(self, record: ModelCallRecord) -> None: ...
+
+    def list_model_calls(
+        self, project_id: str | None = None, run_id: str | None = None
+    ) -> list[ModelCallRecord]: ...
