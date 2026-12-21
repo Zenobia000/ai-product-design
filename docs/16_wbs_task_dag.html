@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WBS 相依圖 - InsightDock（本輪 demo 剩餘工作）</title>
+<style>
+:root{--text:#18171C;--muted:#55545C;--line:#85848E;--bg:#FAF9F7;--card:#fff;--focus:#18171C;--short:#A05C24;--short-bg:#FFF4E8;--block:#B42318;--block-bg:#FEF3F2;--hi:#1F4E79;--hi-bg:#EAF2FB}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.6 "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;color:var(--text);background:var(--bg)}
+header,main{max-width:1400px;margin:0 auto;padding:16px 24px}
+h1{font-size:22px;margin:0 0 4px}
+h2{font-size:18px;margin:24px 0 8px}
+.muted{color:var(--muted)}
+.controls{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:12px 0}
+.controls fieldset{border:1px solid var(--line);border-radius:12px;padding:6px 12px;margin:0;display:flex;gap:12px;flex-wrap:wrap}
+.controls legend{font-weight:700;padding:0 4px}
+button{font:inherit;cursor:pointer}
+.pill{border:1px solid var(--text);background:#fff;color:var(--text);border-radius:999px;padding:4px 14px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0;padding:0;list-style:none}
+.legend li{display:flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:18px;height:14px;border-radius:4px;border:2px solid var(--line);background:#fff}
+.sw.short{border-color:var(--short);background:var(--short-bg)}
+.sw.block{border:2px dashed var(--block);background:var(--block-bg)}
+.sw.hi{border-color:var(--hi);background:var(--hi-bg)}
+.wrap{display:grid;grid-template-columns:1fr 320px;gap:16px;align-items:start}
+@media (max-width:1100px){.wrap{grid-template-columns:1fr}}
+.graph-scroll{overflow:auto;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.graph{position:relative}
+.graph svg{position:absolute;inset:0}
+.node{position:absolute;width:170px;min-height:64px;padding:6px 8px;border:2px solid var(--line);border-radius:12px;background:#fff;color:var(--text);text-align:left;font-size:12px;line-height:1.35}
+.node .id{font-weight:700;font-size:13px}
+.node .who{display:block;color:var(--muted)}
+.node .tags{display:block;margin-top:2px;font-weight:700}
+.node.short{border-color:var(--short);background:var(--short-bg)}
+.node.block{outline:2px dashed var(--block);outline-offset:2px}
+.node.dim{opacity:.35}
+.node.sel{border-color:var(--hi);background:var(--hi-bg);box-shadow:0 0 0 2px var(--hi)}
+.node.anc,.node.desc{border-color:var(--hi)}
+.node:focus-visible,.pill:focus-visible,summary:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.colhead{position:absolute;top:8px;font-weight:700;color:var(--muted);font-size:12px}
+aside{position:sticky;top:12px;border:1px solid var(--line);border-radius:16px;background:var(--card);padding:12px 16px}
+aside h2{margin-top:0}
+aside dl{margin:0}
+aside dt{font-weight:700;margin-top:8px}
+aside dd{margin:0}
+table{border-collapse:collapse;width:100%;background:#fff}
+th,td{border:1px solid #D3D2D8;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#F1F0EE}
+.badge{display:inline-block;border-radius:999px;padding:0 8px;font-size:12px;font-weight:700;border:1px solid}
+.badge.short{color:var(--short);border-color:var(--short);background:var(--short-bg)}
+.badge.block{color:var(--block);border-color:var(--block);background:var(--block-bg)}
+ol.path li{margin:2px 0}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+<header>
+<h1>WBS 相依圖：本輪 demo 剩餘工作（28 項）</h1>
+<p class="muted">資料來源：<code>docs/16_wbs_development_plan.md</code>（疑難排解）§3、§4.2。本頁只把該文件的依賴與 A4 列畫成圖，不新增或改動任何任務。版本 v0.1｜2026-12-21｜T89（UIUX設計）。離線可開，不需網路。</p>
+</header>
+<main>
+<div class="controls">
+  <fieldset>
+    <legend>標示</legend>
+    <button type="button" class="pill" id="btn-short" aria-pressed="false">只看最短可展示路徑</button>
+    <button type="button" class="pill" id="btn-block" aria-pressed="false">只看被 A4 擋住的</button>
+    <button type="button" class="pill" id="btn-clear">清除選取</button>
+  </fieldset>
+</div>
+<ul class="legend" aria-label="圖例">
+  <li><span class="sw short" aria-hidden="true"></span>★ 最短可展示路徑（§4.2）</li>
+  <li><span class="sw block" aria-hidden="true"></span>⛔ 仍被 A4 待決列擋住（已解除的列不算）</li>
+  <li><span class="sw hi" aria-hidden="true"></span>選取的工作及其上下游</li>
+  <li>箭頭：前置 → 後續；虛線＝部分依賴</li>
+</ul>
+<p id="status" class="sr-only" aria-live="polite"></p>
+
+<div class="wrap">
+  <div class="graph-scroll" tabindex="0" role="region" aria-label="相依圖（可捲動）。每個工作是一個按鈕，按下後在右側顯示依賴與 A4 列；同樣資訊也在下方表格">
+    <div class="graph" id="graph"></div>
+  </div>
+  <aside aria-labelledby="detail-title">
+    <h2 id="detail-title">工作詳情</h2>
+    <div id="detail"><p class="muted">選一個工作，這裡會列出它的前置、後續與擋住它的 A4 列，圖上會標出上下游。</p></div>
+  </aside>
+</div>
+
+<h2 id="short-title">最短可展示路徑（§4.2）</h2>
+<ol class="path" id="short-list"></ol>
+<p class="muted">以 1→100 路線為主，加上不需模型的階段軌。只受 A4 #7（已決）、#9、#17、#18 影響；0→1 路線與地端分析留在階段三。</p>
+
+<h2 id="block-title">會擋住進度的 A4 列（仍待決）</h2>
+<table aria-labelledby="block-title"><thead><tr><th scope="col">A4 列</th><th scope="col">擋住的工作</th><th scope="col">其中在最短路徑上</th></tr></thead><tbody id="block-body"></tbody></table>
+
+<h2 id="all-title">全部工作（文字版）</h2>
+<table aria-labelledby="all-title"><thead><tr><th scope="col">編號</th><th scope="col">任務</th><th scope="col">負責人</th><th scope="col">份量</th><th scope="col">依賴</th><th scope="col">待決 A4 列</th><th scope="col">標示</th></tr></thead><tbody id="all-body"></tbody></table>
+</main>
+
+<script>
+// 依 docs/16_wbs_development_plan.md §3（2026-12-21）。a4：只列仍待決的列（刪除線＝已解除者不列）。soft：部分依賴。
+const T=[
+ {id:"1.1",name:"使用者回答 A4 剩餘題（P1～P4 等）",who:"使用者（PM 整理）",size:"M",dep:[],a4:["全部"]},
+ {id:"1.2",name:"規劃期文件整合與推送",who:"PM",size:"M",dep:["1.1"],a4:[],note:"依賴 1.1 的推送同意"},
+ {id:"1.3",name:"ADR-004 A.11 定案",who:"架構師",size:"S",dep:["1.1","1.2"],a4:["#30","#31","#32","#33"]},
+ {id:"2.1.1",name:"DLVR-1 收尾",who:"工程開發2",size:"M",dep:["1.2"],a4:[],note:"#21 已有暫定做法"},
+ {id:"2.1.2",name:"GUIDE-1 整合",who:"工程開發1",size:"S",dep:["1.2"],a4:["#28"]},
+ {id:"2.2.1",name:"T81 契約改動（共用）",who:"工程開發1",size:"M",dep:["1.3"],a4:[]},
+ {id:"2.2.2",name:"T81 契約改動（1→100 側）",who:"工程開發2",size:"M",dep:["1.3"],a4:[]},
+ {id:"2.3.1",name:"DIRC-1 方向決策",who:"工程開發1",size:"L",dep:["2.2.1"],a4:["#13"]},
+ {id:"2.3.2",name:"ONPR-1 地端分析",who:"工程開發1",size:"L",dep:["2.2.1"],a4:["#12","#25","#32"]},
+ {id:"2.3.3",name:"HNDF-1 交接",who:"工程開發1",size:"L",dep:["2.3.1"],a4:["#30","#31","#33"]},
+ {id:"2.4.1",name:"GUIDE-2 對話與引用",who:"工程開發1",size:"M",dep:["2.1.2"],a4:["#9"]},
+ {id:"2.4.2",name:"回放模式",who:"工程開發1（素材 AI科學家）",size:"M",dep:["2.4.1"],a4:["#9"]},
+ {id:"2.4.3",name:"GUIDE-3／4 修改建議與拒絕",who:"工程開發1",size:"M",dep:["2.4.1","2.1.1"],a4:["#26"]},
+ {id:"3.1",name:"AI 管家外框收尾（T66）",who:"UIUX設計",size:"M",dep:["2.1.2"],soft:["2.4.1"],a4:["#26","#28"],note:"對話部分等 2.4.1"},
+ {id:"3.2.1",name:"PREC 畫面",who:"UIUX設計",size:"M",dep:["1.2"],a4:["#17","#18"]},
+ {id:"3.2.2",name:"CMPR 畫面",who:"UIUX設計",size:"M",dep:["1.2"],a4:[],note:"#16 已有暫定的五項"},
+ {id:"3.2.3",name:"DLVR 畫面",who:"UIUX設計",size:"M",dep:["2.1.1"],a4:[]},
+ {id:"3.3.1",name:"KICK 畫面",who:"UIUX設計",size:"S",dep:["1.2"],a4:["#23"]},
+ {id:"3.3.2",name:"DIRC 畫面",who:"UIUX設計",size:"M",dep:["2.3.1"],a4:[]},
+ {id:"3.3.3",name:"HNDF 畫面",who:"UIUX設計",size:"M",dep:["2.3.3"],a4:["#30","#31","#33"]},
+ {id:"3.3.4",name:"ONPR 畫面",who:"UIUX設計",size:"L",dep:["2.3.2"],a4:["#12","#28"]},
+ {id:"4.1.1",name:"AI 輸出人工核對",who:"AI科學家",size:"M",dep:["2.1.1","2.3.2","2.4.1"],a4:["#9"]},
+ {id:"4.1.2",name:"更新錄製檔與檢查器",who:"AI科學家",size:"S",dep:["2.2.1","2.4.2"],a4:[]},
+ {id:"5.1",name:"PostgreSQL 上的 API 端到端",who:"疑難排解",size:"L",dep:["1.2"],a4:[]},
+ {id:"5.2",name:"node:20 容器建置驗證",who:"疑難排解",size:"S",dep:["1.2"],a4:["#29"]},
+ {id:"5.3",name:"demo 路線整合驗證",who:"疑難排解",size:"M",dep:["2.1.2","3.1","3.2.1","3.2.2","3.2.3","2.4.2","5.2"],a4:["#9"],note:"依賴＝§4.2 最短路徑的所有項目"},
+ {id:"6.1",name:"SRS 狀態與待決表",who:"疑難排解",size:"M",dep:["1.1"],a4:[],note:"另隨各切片完成時更新"},
+ {id:"6.2",name:"已知文件不同步（A4 §3）",who:"疑難排解",size:"S",dep:["1.2"],a4:[]},
+];
+const SHORT=["2.1.2","3.1","3.2.1","3.2.2","2.1.1","3.2.3","2.4.2","5.2","5.3"];
+const SHORT_NOTE={"2.4.2":"需要 2.4.1 的閘道接點，可先只做 PREC、DLVR 的回放"};
+const by=Object.fromEntries(T.map(t=>[t.id,t]));
+const isBlock=t=>t.a4.length>0;
+// 分層：最長前置路徑
+const depth={};const d=id=>depth[id]??(depth[id]=Math.max(-1,...by[id].dep.map(d))+1);T.forEach(t=>d(t.id));
+const cols=[];T.forEach(t=>(cols[depth[t.id]]??=[]).push(t));
+const W=170,H=72,GX=60,GY=18,PX=20,PY=36;
+const g=document.getElementById("graph");
+const pos={};let maxRows=0;
+cols.forEach((c,ci)=>{c.forEach((t,ri)=>pos[t.id]={x:PX+ci*(W+GX),y:PY+ri*(H+GY)});maxRows=Math.max(maxRows,c.length)});
+const GW=PX*2+cols.length*(W+GX)-GX,GH=PY+maxRows*(H+GY)+10;
+g.style.width=GW+"px";g.style.height=GH+"px";
+const NS="http://www.w3.org/2000/svg";
+const svg=document.createElementNS(NS,"svg");svg.setAttribute("width",GW);svg.setAttribute("height",GH);svg.setAttribute("aria-hidden","true");
+svg.innerHTML='<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#85848E"/></marker><marker id="arh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1F4E79"/></marker><marker id="ars" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#A05C24"/></marker></defs>';
+g.appendChild(svg);
+cols.forEach((c,ci)=>{const h=document.createElement("div");h.className="colhead";h.setAttribute("aria-hidden","true");h.style.left=(PX+ci*(W+GX))+"px";h.textContent=`第 ${ci+1} 層`;g.appendChild(h)});
+const edges=[];
+T.forEach(t=>{[...t.dep.map(f=>[f,false]),...(t.soft||[]).map(f=>[f,true])].forEach(([f,soft])=>{
+  const a=pos[f],b=pos[t.id];const p=document.createElementNS(NS,"path");
+  const x1=a.x+W,y1=a.y+H/2,x2=b.x-2,y2=b.y+H/2,mx=(x1+x2)/2;
+  p.setAttribute("d",`M${x1} ${y1}C${mx} ${y1},${mx} ${y2},${x2} ${y2}`);p.setAttribute("fill","none");
+  if(soft)p.setAttribute("stroke-dasharray","5 4");svg.appendChild(p);edges.push({f,t:t.id,p,soft})})});
+const btn={};
+T.forEach(t=>{const b=document.createElement("button");b.type="button";b.className="node"+(SHORT.includes(t.id)?" short":"")+(isBlock(t)?" block":"");
+ b.style.left=pos[t.id].x+"px";b.style.top=pos[t.id].y+"px";b.dataset.id=t.id;b.setAttribute("aria-pressed","false");
+ const tags=[SHORT.includes(t.id)?"★ 最短路徑":"",isBlock(t)?"⛔ A4 "+t.a4.join("、"):""].filter(Boolean).join("　");
+ b.innerHTML=`<span class="id">${t.id}</span> ${t.name}<span class="who">${t.who}・${t.size}</span>${tags?`<span class="tags">${tags}</span>`:""}`;
+ b.addEventListener("click",()=>select(t.id));g.appendChild(b);btn[t.id]=b});
+const ups=id=>{const s=new Set();const w=i=>by[i].dep.concat(by[i].soft||[]).forEach(x=>{if(!s.has(x)){s.add(x);w(x)}});w(id);return s};
+const downs=id=>{const s=new Set();const w=i=>T.filter(t=>t.dep.concat(t.soft||[]).includes(i)).forEach(t=>{if(!s.has(t.id)){s.add(t.id);w(t.id)}});w(id);return s};
+let mode=null,sel=null;
+function paint(){
+ const A=sel?ups(sel):new Set(),D=sel?downs(sel):new Set();
+ T.forEach(t=>{const b=btn[t.id];b.classList.toggle("sel",t.id===sel);b.classList.toggle("anc",A.has(t.id));b.classList.toggle("desc",D.has(t.id));b.setAttribute("aria-pressed",String(t.id===sel));
+  let dim=false;if(sel)dim=!(t.id===sel||A.has(t.id)||D.has(t.id));else if(mode==="short")dim=!SHORT.includes(t.id);else if(mode==="block")dim=!isBlock(t);b.classList.toggle("dim",dim)});
+ edges.forEach(e=>{const onSel=sel&&((e.t===sel||A.has(e.t))&&(A.has(e.f)||e.f===sel)||(e.f===sel||D.has(e.f))&&(D.has(e.t)||e.t===sel));
+  const onShort=!sel&&mode==="short"&&SHORT.includes(e.f)&&SHORT.includes(e.t);
+  e.p.setAttribute("stroke",onSel?"#1F4E79":onShort?"#A05C24":"#85848E");e.p.setAttribute("stroke-width",onSel||onShort?"2.5":"1.2");
+  e.p.setAttribute("marker-end",`url(#${onSel?"arh":onShort?"ars":"ar"})`);
+  e.p.setAttribute("opacity",(sel&&!onSel)||(mode&&!sel&&!onShort&&mode==="short")?".25":"1")});
+ document.getElementById("btn-short").setAttribute("aria-pressed",String(mode==="short"));
+ document.getElementById("btn-block").setAttribute("aria-pressed",String(mode==="block"));
+}
+const list=ids=>ids.length?ids.map(i=>`${i} ${by[i].name}`).join("；"):"無";
+function select(id){
+ sel=sel===id?null:id;paint();const det=document.getElementById("detail");
+ if(!sel){det.innerHTML='<p class="muted">選一個工作，這裡會列出它的前置、後續與擋住它的 A4 列，圖上會標出上下游。</p>';say("已清除選取");return}
+ const t=by[sel];const next=T.filter(x=>x.dep.concat(x.soft||[]).includes(sel)).map(x=>x.id);
+ det.innerHTML=`<p><strong>${t.id} ${t.name}</strong></p><dl><dt>負責人・份量</dt><dd>${t.who}・${t.size}</dd><dt>直接前置</dt><dd>${list(t.dep)}${t.soft?`；部分依賴：${list(t.soft)}`:""}</dd><dt>直接後續</dt><dd>${list(next)}</dd><dt>仍待決的 A4 列</dt><dd>${t.a4.length?t.a4.join("、"):"無"}</dd>${t.note?`<dt>備註</dt><dd>${t.note}</dd>`:""}<dt>最短可展示路徑</dt><dd>${SHORT.includes(t.id)?"是（第 "+(SHORT.indexOf(t.id)+1)+" 項）":"否"}</dd><dt>上游共</dt><dd>${ups(sel).size} 項；下游共 ${downs(sel).size} 項</dd></dl>`;
+ say(`已選取 ${t.id} ${t.name}，詳情在右側`);
+}
+function say(m){const s=document.getElementById("status");s.textContent="";setTimeout(()=>s.textContent=m,30)}
+document.getElementById("btn-short").onclick=()=>{mode=mode==="short"?null:"short";sel=null;paint();say(mode?"只標示最短可展示路徑":"取消標示")};
+document.getElementById("btn-block").onclick=()=>{mode=mode==="block"?null:"block";sel=null;paint();say(mode?"只標示被 A4 擋住的工作":"取消標示")};
+document.getElementById("btn-clear").onclick=()=>{mode=null;sel=null;select(null);paint()};
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&(sel||mode)){mode=null;sel=null;select(null);paint()}});
+// 文字版
+document.getElementById("short-list").innerHTML=SHORT.map(i=>`<li>${i} ${by[i].name}（${by[i].who}）${SHORT_NOTE[i]?"——"+SHORT_NOTE[i]:""}</li>`).join("");
+const a4={};T.forEach(t=>t.a4.forEach(r=>(a4[r]??=[]).push(t.id)));
+const order=k=>k==="全部"?-1:+k.slice(1);
+document.getElementById("block-body").innerHTML=Object.keys(a4).sort((a,b)=>order(a)-order(b)).map(r=>`<tr><th scope="row">${r==="全部"?"全部（1.1 本身）":r}</th><td>${a4[r].map(i=>`${i} ${by[i].name}`).join("<br>")}</td><td>${a4[r].filter(i=>SHORT.includes(i)).join("、")||"—"}</td></tr>`).join("");
+document.getElementById("all-body").innerHTML=T.map(t=>`<tr><th scope="row">${t.id}</th><td>${t.name}${t.note?`<br><span class="muted">${t.note}</span>`:""}</td><td>${t.who}</td><td>${t.size}</td><td>${t.dep.join("、")||"—"}${t.soft?`（部分：${t.soft.join("、")}）`:""}</td><td>${t.a4.join("、")||"—"}</td><td>${SHORT.includes(t.id)?'<span class="badge short">★ 最短路徑</span> ':""}${isBlock(t)?'<span class="badge block">⛔ A4</span>':""}</td></tr>`).join("");
+paint();
+</script>
+</body>
+</html>
