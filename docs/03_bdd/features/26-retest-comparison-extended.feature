@@ -2,6 +2,7 @@
 # 對應 PRD：US-026｜BR-02｜NFR-02
 # 索引與標籤約定：../../03_behavior_driven_development_guide.md
 # 範圍擴大（使用者 2026-12-21，PRD D-005）；PRD §3.3 F14。延伸 US-005；判定門檻沿用 PRD Q-002 已決。
+# 新增指標只作參考（使用者 2026-12-21 確認，PRD D-007）。
 
 @US-026 @BR-02
 Feature: 複測對照擴充

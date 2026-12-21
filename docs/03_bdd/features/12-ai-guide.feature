@@ -2,6 +2,7 @@
 # 對應 PRD：US-012｜BR-01、BR-03、BR-04、BR-06｜NFR-01、NFR-02
 # 索引與標籤約定：../../03_behavior_driven_development_guide.md
 # 範圍變更（使用者 2026-12-21，PRD D-004）：AI 管家與階段軌納入首版。
+# 側欄可放由人按下的決策按鈕，須二次確認、記錄者是人（PRD Q-007 已決）；AI 可提議修改問卷題目與概念書草稿（PRD D-007）。
 
 @US-012 @BR-01 @BR-03 @BR-04 @BR-06
 Feature: AI 管家與階段軌
@@ -77,3 +78,30 @@ Feature: AI 管家與階段軌
     Given 專案中有標為機敏的資料
     When 成員請 AI 管家回答與該資料有關的問題
     Then 機敏內容只在地端處理，沒有被送往外部模型
+
+  @happy-path @NFR-02
+  Scenario: 側欄的決策按鈕由人按下並二次確認
+    Given AI 管家側欄顯示「確認並送出」按鈕
+    When 成員按下該按鈕
+    Then 系統先顯示二次確認，列出這個決定的依據與還沒驗證的事
+    When 成員確認
+    Then 決定被記錄，記錄者是按下按鈕的成員，不是 AI
+
+  @edge-case
+  Scenario: 二次確認時取消不會留下紀錄
+    Given 成員按下側欄的決策按鈕，畫面顯示二次確認
+    When 成員取消
+    Then 系統沒有記錄任何決定
+
+  @happy-path
+  Scenario Outline: AI 可提議修改問卷題目與概念書草稿
+    Given 專案有一份可編輯的 "<草稿>"
+    When 成員請 AI 修改這份草稿
+    Then AI 提出修改建議，草稿本身尚未改變
+    When 成員確認採用這份建議
+    Then 草稿存成新版本，並標示為 AI 修改
+
+    Examples:
+      | 草稿         |
+      | 專家問卷題目 |
+      | 概念書草稿   |

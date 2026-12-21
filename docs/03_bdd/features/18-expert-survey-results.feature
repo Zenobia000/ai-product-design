@@ -2,6 +2,7 @@
 # 對應 PRD：US-018｜BR-01、BR-06
 # 索引與標籤約定：../../03_behavior_driven_development_guide.md
 # 範圍擴大（使用者 2026-12-21，PRD D-005）；PRD §3.3 F06。
+# 專家問卷回覆算可用真人證據（使用者 2026-12-21，PRD D-007）。
 
 @US-018 @BR-01 @BR-06
 Feature: 專家問卷結果統計與證言回查
@@ -26,3 +27,9 @@ Feature: 專家問卷結果統計與證言回查
   Scenario: 從統計結論回查填答原文
     When 研究員點選一個統計結論
     Then 系統列出支撐該結論的填答與原文
+
+  @happy-path
+  Scenario: 專家問卷回覆可作為方向決策的真人證據
+    Given 一份專家回覆支持某個方向
+    When PM 記錄方向決策並引用這份回覆
+    Then 這份回覆被計為可用真人證據

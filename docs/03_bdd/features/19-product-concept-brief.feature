@@ -1,7 +1,8 @@
 # Feature 19：產品概念書
-# 對應 PRD：US-019｜BR-03、BR-06｜NFR-02
+# 對應 PRD：US-019｜BR-03、BR-06｜NFR-02、NFR-03
 # 索引與標籤約定：../../03_behavior_driven_development_guide.md
 # 範圍擴大（使用者 2026-12-21，PRD D-005）；PRD §3.3 F07。
+# 可行性三向＝市場、技術、策略／商業（使用者 2026-12-21 確認）；AI 可提議修改概念書草稿；雲端失敗時由人按「改用地端重試」（使用者 2026-12-21，PRD D-007）。
 
 @US-019 @BR-03 @BR-06
 Feature: 產品概念書
@@ -39,3 +40,17 @@ Feature: 產品概念書
     When PM 編輯並確認概念書
     Then 概念書存成新版本
     And 專案的方向決策不會因此自動產生
+
+  @happy-path @NFR-02
+  Scenario: AI 提議修改概念書，經確認才存新版本
+    When PM 請 AI 修改概念書的取捨段落
+    Then AI 提出修改建議，概念書尚未改變
+    When PM 確認採用
+    Then 概念書存成新版本，並標示為 AI 修改
+
+  @sad-path @NFR-03
+  Scenario: 雲端模型失敗時由人選擇改用地端重試
+    Given 產出概念書時雲端模型失敗
+    Then 系統顯示失敗原因，沒有自動改走其他路徑
+    When PM 按下「改用地端重試」
+    Then 系統改用地端模型重新產出
