@@ -1,0 +1,8 @@
+.header {
+  display: flex; justify-content: space-between; align-items: center; gap: 16px;
+  padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.brand { font-weight: 700; color: var(--text); text-decoration: none; }
+.account { display: flex; align-items: center; gap: 8px; }
+.accountSelect { width: auto; padding: 4px 8px; }
+.demoBar { font-size: .85rem; background: var(--demo-bar); padding: 6px 24px; color: var(--muted); margin: 0; }

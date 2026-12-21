@@ -33,3 +33,9 @@ tmp/
 .import_linter_cache/
 .ruff_cache/
 *.egg-info/
+
+# 前端建置與測試產物
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+frontend/*.tsbuildinfo

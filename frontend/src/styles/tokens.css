@@ -1,0 +1,28 @@
+/* 設計令牌：唯一來源（docs/12_frontend_architecture.md §5.1）。
+   值逐字取自 design/prototypes/dirc-reds.html 的 :root，含 T36 修正的 --focus 與 --control-line。
+   元件 CSS 只用變數，不寫色碼；改色只改這裡，並重跑 axe（docs/design/a11y-report.md）。 */
+:root {
+  --bg: #f6f6f5;
+  --surface: #fff;
+  --text: #1d1d1b;
+  --muted: #5c5c58;
+  --line: #c9c9c4;          /* 只用於裝飾性邊框（a11y-report §3） */
+  --accent: #1f4e79;
+  --accent-text: #fff;
+  --warn-bg: #fff4d6;
+  --warn-text: #6b4a00;
+  --ok-bg: #e3f1e6;
+  --ok-text: #1e5a2c;
+  --err-bg: #fde7e7;
+  --err-text: #8a1c1c;
+  --ai-bg: #f1f0fa;
+  --ai-line: #6a63a8;
+  --ai-text: #3f3a78;
+  --human-line: #1d1d1b;
+  --focus: #1d1d1b;         /* 15.61:1 對 --bg（T36） */
+  --control-line: #767672;  /* 按鈕邊框 4.56:1（T36） */
+  --input-line: #8a8a85;    /* 輸入框邊框 3.47:1 */
+  --demo-bar: #eceae4;
+  --radius: 6px;
+  --font: system-ui, "Microsoft JhengHei", "PingFang TC", sans-serif;
+}
