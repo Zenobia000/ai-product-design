@@ -4,7 +4,7 @@
 >
 > 依據：[ADR-009](./04_adr/ADR-009-demo-tech-stack.md)（已接受）、[08 專案結構](./08_project_structure_guide.md)、畫面規格 `docs/design/*-screens-spec.md`、互動原型 `design/prototypes/*.html`、[ADR-004 附錄 A](./04_adr/ADR-004-data-contract-and-evidence-lineage.md)、CORE 介面草案 `docs/06_api/CORE-interface-draft.md`。
 > 範本：`VibeCoding_Workflow_Templates/12_frontend_architecture_specification.md`，只取路由、狀態、設計系統、無障礙、測試、前後端協作六部分；效能量化、i18n、監控在 demo 不做。
-> 語域：L3。標「提議」者為本文新引入、尚未經 PM 核准的套件。
+> 語域：L3。本文新引入的前端套件已全部由 PM 核准（2026-12-21）。
 
 ---
 
@@ -13,13 +13,13 @@
 | 層 | 選用 | 狀態 |
 | :--- | :--- | :--- |
 | 建置 | Vite 5 + React 18 + TypeScript 5（`frontend/package.json` 已有） | ADR-009 已接受 |
-| 路由 | React Router 6（data router） | 提議 |
-| 伺服器狀態 | TanStack Query 5 | 提議 |
+| 路由 | React Router 6（data router） | 已核准（PM 2026-12-21） |
+| 伺服器狀態 | TanStack Query 5 | 已核准（PM 2026-12-21） |
 | API 型別 | openapi-typescript（由 FastAPI `/openapi.json` 產生） | PM 已核准 |
-| API 呼叫 | openapi-fetch（以產生的型別約束路徑與 body） | 提議 |
-| 樣式 | CSS Modules ＋ 全域 `tokens.css`（直接沿用原型的 CSS 變數，不引入 UI 套件） | 提議 |
-| 單元／元件測試 | Vitest ＋ Testing Library ＋ MSW | Vitest 已核准；其餘提議 |
-| E2E | Playwright ＋ @axe-core/playwright | Playwright 已核准；axe 提議 |
+| API 呼叫 | openapi-fetch（以產生的型別約束路徑與 body） | 已核准（PM 2026-12-21） |
+| 樣式 | CSS Modules ＋ 全域 `tokens.css`（直接沿用原型的 CSS 變數，不引入 UI 套件） | 已核准（PM 2026-12-21） |
+| 單元／元件測試 | Vitest ＋ Testing Library ＋ MSW | 已核准（PM 2026-12-21） |
+| E2E | Playwright ＋ @axe-core/playwright | 已核准（PM 2026-12-21） |
 
 **不採用：** 全域狀態庫（Redux、Zustand）——demo 除「目前帳號」外沒有跨頁的用戶端狀態，伺服器資料交給 TanStack Query；UI 元件庫——原型已定義全部樣式，套元件庫反而要覆寫。
 
@@ -238,8 +238,6 @@ npm install react-router-dom @tanstack/react-query openapi-fetch
 npm install -D openapi-typescript @testing-library/react @testing-library/user-event @testing-library/jest-dom jsdom msw @playwright/test @axe-core/playwright
 ```
 
-（§1 標「提議」的套件待 PM 核准；未核准前先裝，核准結果若不同再移除。）
-
 `frontend/package.json` 的 `scripts` 加：
 
 ```json
@@ -294,7 +292,6 @@ export const api = createClient<paths>({ baseUrl: "" });
 
 | 項目 | 說明 | 找誰 |
 | :--- | :--- | :--- |
-| 新引入套件 | React Router、TanStack Query、openapi-fetch、Testing Library、MSW、@axe-core/playwright、CSS Modules 做法 | PM 核准 |
-| `GET /demo/accounts` | 後端尚未提供 | 工程開發1 |
+| `GET /demo/accounts` | 後端尚未提供，已轉派 | 工程開發1 |
 | CORE 以外各模組 API | 目前只有 CORE、PLAN、KICK、TRIA 草案；路由表的 API 對應隨其餘草案補齊 | 工程開發1、2 |
 | 原型中的種子資料 | 原型裡寫死的示範內容是否等於 `backend/seed/` 的內容 | UIUX、AI科學家 |
