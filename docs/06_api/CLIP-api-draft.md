@@ -7,7 +7,7 @@
 > * 規則：[ADR-008](../04_adr/ADR-008-privacy-pipeline-and-media-processing.md)（管線、審核閘門、受限制內容、「影音管線排進本輪」更新節）、[ADR-013](../04_adr/ADR-013-live-interview-copilot.md)（場次結束後進本管線）。
 > * AI 輸出：[AI 規格 F12](../ai/scope-expansion-ai-specs.md)。共通能力：[CORE 介面草案](./CORE-interface-draft.md)、[CORE-3 編排草案](./CORE-3-orchestration-api-draft.md)（`local_gpu` 佇列、續跑、通知）。
 >
-> **狀態**：**只有草案**，程式未動。**CLIP 從沒有過 API 草案**（SRS §6.2 #7 與架構 §4.4 的缺口），本檔一次補 US-010 與 F12。**模組邊界：提議**。**demo：轉錄與遮蔽建議現場跑（展示機 RTX 5060 Ti 16GB）＋錄製備援；人臉模糊放示範圖並標「錄製示範」**（使用者 2026-12-21 更新）；差別見 SRS §1.6。物件 `MediaAsset`、`Transcript`、`RedactionSuggestion`、`Clip` 是 A.12 沒有的**提議物件**，欄位待架構師 T101。
+> **狀態**：**只有草案**，程式未動。**CLIP 從沒有過 API 草案**（SRS §6.2 #7 與架構 §4.4 的缺口），本檔一次補 US-010 與 F12。**模組邊界：提議**。**demo：轉錄與遮蔽建議現場跑（展示機 RTX 5060 Ti 16GB）＋錄製備援；人臉模糊放示範圖並標「錄製示範」**（使用者 2026-12-21 更新）；差別見 SRS §1.6。物件 `MediaAsset`、`Transcript`、`Clip` 歸 CLIP，遮蔽建議＝`RedactionReview.items`（A.12 第 15 點，不另立物件），皆已定於 [ADR-004 A.12 第 20.1 點](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)；欄位細節以本檔為草案。
 
 ---
 
@@ -31,7 +31,7 @@
 
 ---
 
-## 2. 物件形狀（提議）
+## 2. 物件形狀（已定於 ADR-004 A.12 第 20 點.1，欄位細節以本檔為草案）
 
 ### 2.1 MediaAsset（媒體資產，版本化；原檔不入資料庫）
 
@@ -52,31 +52,27 @@
 | 欄位 | 說明 |
 | --- | --- |
 | `media_ref` | 來源媒體資產 |
-| `segments[]` | `{seq, start_ms, end_ms, speaker, text}`；`raw` 版只在地端受控儲存，API 回傳 `text` 前檢查（§3.2） |
+| `segments[]` | `{seq, start_ms, end_ms, speaker, text}`；`raw` 版**段落內容只存在受控地端儲存**，資料庫只存參照；`sanitized` 版可存段落（A.12 第 20.1 點）；API 回傳 `text` 前檢查（§3.3） |
 | `privacy_status` | `raw`／`sanitized`（人工確認遮蔽後才寫出 `sanitized` 版本） |
 | `alignment` | 對齊來源：`auto`（來源時間資料）／`manual`（補標），逐段 |
 
-### 2.3 RedactionSuggestion（遮蔽建議，可更新的營運紀錄）
+### 2.3 RedactionReview（遮蔽審核，A.12 第 15 點；版本化，每份逐字稿一份，研究員逐筆處理即寫新版本）；遮蔽建議＝`items` 的一筆
 
 | 欄位 | 說明 |
 | --- | --- |
-| `suggestion_id`、`transcript_ref` | 建議與所屬逐字稿版本 |
-| `seq`、`start`、`end` | 段落與字元起訖（**不含原文**） |
-| `kind` | `name`／`address`／`org`／`phone`／`email`／`national_id`／`account`／`other_identifier` |
-| `replacement` | 替代文字（例「［姓名］」） |
-| `source` | `rule`（規則層）／`ai`（AI 建議）／`manual`（研究員新增） |
-| `status` | `pending`／`confirmed`／`modified`／`rejected` |
-| `decided_by`、`decided_at` | 處理者與時間（人） |
+| `transcript_ref` | 被審核的逐字稿（`Transcript` **raw 版本**） |
+| `items[]` | `{item_id, paragraph, offset, length, kind, source, decision, replacement, decided_by, decided_at}`；`kind`：`name`／`address`／`org`／`phone`／`email`／`national_id`／`account`／`other_identifier`；`source`∈{`rule`, `ai`}；`decision`∈{`pending`, `accepted`, `edited`, `rejected`, `manual_added`}；**不含原文片段**（只存位置、位移、長度與類別） |
+| （`complete`） | **不存**：所有 `items` 的 `decision` 都不是 `pending` 才為真，才可「確認並送出」 |
 
-規則：`ai` 來源的 `span` 必須是該段原文的連續子字串（逐字比對，不合者丟棄並計數，AI-CLIP-06）；規則層與模型層建議合併去重。
+`sensitivity` 固定 sensitive。規則：`ai` 來源的 `span` 必須是該段原文的連續子字串（逐字比對，不合者丟棄並計數，AI-CLIP-06）；規則層與模型層建議合併去重。
 
 ### 2.4 Clip（片段，版本化；US-010）
 
 | 欄位 | 說明 |
 | --- | --- |
-| `media_ref`、`quote_ref` | 來源媒體、引文（`Evidence`） |
+| `media_asset_ref`、`quote_ref` | 來源媒體、引文（`Evidence`） |
 | `start_ms`、`end_ms` | 起訖，`start < end` 且在媒體長度內 |
-| `origin` | `ai_draft`（AI 建議）／`human`（手動指定） |
+| `origin`、`stage` | `origin`：`ai_draft`（AI 建議）／`human`（手動指定）；`stage`∈{`suggested`, `adjusted`}（A.12 第 20.1 點）；`privacy_status` 取自來源 |
 | `alignment_status` | `auto`／`manual` |
 | （推算）`state` | `SUGGESTING`／`READY_FOR_REVIEW`／`APPROVED`／`MASKING_PENDING`／`DELIVERABLE`（SRS §2.2；不存） |
 | （推算）`masked` | 已遮蔽（P9） |
@@ -111,29 +107,29 @@
 
 ### 3.4 遮蔽建議
 
-`POST …/transcripts/{id}/redaction-suggestions/generate`
+`POST …/transcripts/{id}/redaction-reviews/generate`（建立該逐字稿的 `RedactionReview` v1，`items` 皆 `pending`）
 
 - 回應：`202 run`（地端；規則層＋模型層；路由為地端，進 `local_gpu` 佇列）。
 - 規則層（Email、台灣手機、身分證格式）**現場跑**；模型層（姓名、地址、機構）demo 也現場跑，備援時為錄製建議。模型層失敗：只存規則層建議，run 為 `PARTIAL`，原因代碼 `model_layer_unavailable`；**不放行**（P7）。
 - 路由：只走地端；`sensitivity=sensitive`。
 
-`GET …/transcripts/{id}/redaction-suggestions?status=&include_span=`
+`GET …/redaction-reviews/{id}?include_span=`
 
-- 回 `{items[RedactionSuggestion], counts:{pending, confirmed, modified, rejected}, total}`；預設**不含原文片段**；`include_span=true` 才由原文逐字稿依位置讀出 `span` 供「原文片段（只在地端畫面顯示）」，讀取不進任何紀錄。
+- 回 `{items[…], counts:{pending, accepted, edited, rejected, manual_added}, total, complete}`；預設**不含原文片段**；`include_span=true` 才由原文逐字稿依位置讀出 `span` 供「原文片段（只在地端畫面顯示）」，讀取不進任何紀錄。
 
 ### 3.5 逐筆確認
 
-- `POST …/redaction-suggestions/{suggestion_id}/decision`：`{ "action": "confirm"|"modify"|"reject", "replacement"?: "…" }`；`modify` 必帶 `replacement`；記錄 `decided_by`／`decided_at`；已處理的可再改（新動作覆蓋，保留稽核紀錄）。回 `200`。
-- `POST …/transcripts/{id}/redactions`：研究員**手動新增**遮蔽 `{ "seq", "start", "end", "kind", "replacement" }`（`source=manual`、`status=confirmed`）。
-- `POST …/transcripts/{id}/redaction-suggestions/confirm-all`：「全部照建議」。請求必帶 `{ "acknowledged": true }`（對應確認對話框；缺則 `422`）；把全部 `pending` 逐筆設為 `confirmed`，**每筆各有 `decided_by`／時間**；地點類誤判提示屬前端文案。
+- `POST …/redaction-reviews/{id}/items/{item_id}/decision`：`{ "action": "accept"|"edit"|"reject", "replacement"?: "…", "expected_prev_version": n }`；`edit` 必帶 `replacement`；**寫入 `RedactionReview` 新版本**（舊版保留；版本不符 `409 stale_version`）；記錄 `decided_by`／`decided_at`；已處理的可再改（新動作覆蓋，保留稽核紀錄）。回 `200`。
+- `POST …/redaction-reviews/{id}/items`：研究員**手動新增**遮蔽 `{ "paragraph", "offset", "length", "kind", "replacement", "expected_prev_version" }`（`decision=manual_added`），寫新版本。
+- `POST …/redaction-reviews/{id}/accept-all`：「全部照建議」。請求必帶 `{ "acknowledged": true }`（對應確認對話框；缺則 `422`）；把全部 `pending` 逐筆設為 `accepted`，**每筆各有 `decided_by`／時間**；地點類誤判提示屬前端文案。
 
 ### 3.6 確認並送出
 
-`POST …/transcripts/{id}/redaction-review`
+`POST …/transcripts/{id}/confirm-redaction`
 
 - 請求：`{ "transcript_version": n, "acknowledged_viewed": true|false }`。
-- 前置：`pending` 為 0，否則 `409 redaction_pending`（`pending_count`）；**沒有任何建議**（模型沒找到個資）時，`acknowledged_viewed` 必須為 true（「我已看過逐字稿」），否則 `422`；`transcript_version` 不是最新 → `409 stale_version`（P6）。
-- 動作：寫出 `sanitized` Transcript 新版本（套用 `confirmed`／`modified` 與手動新增者；`rejected` 不套用）＋ `Decision(approval, approved, target_ref=Transcript@原版本)`，記錄確認人、時間、遮蔽處數。
+- 前置：`RedactionReview.complete` 為真（沒有 `pending`），否則 `409 redaction_pending`（`pending_count`）；**沒有任何建議**（模型沒找到個資）時，`acknowledged_viewed` 必須為 true（「我已看過逐字稿」），否則 `422`；`transcript_version` 不是最新 → `409 stale_version`（P6）。
+- 動作：寫出 `sanitized` Transcript 新版本（套用 `accepted`／`edited`／`manual_added`；`rejected` 不套用）＋ `Decision(decision_type=approval, outcome=approved, target_ref=Transcript raw 版本)`（決策級，二次確認，A.12 第 19.6 點），記錄確認人、時間、遮蔽處數。
 - 回應：`201 {transcript_ref(sanitized), decision_ref, redaction_count}`。冪等：同一版本重複送出回 `200` 既有結果。
 - 之後：`sanitized` 逐字稿才可被 TRIA 登錄為證據、被分析與交付消費（P4）；INTV 場次轉 `reviewed`（FR-INTV-10）。
 
@@ -214,7 +210,7 @@
 
 | # | 項目 | 狀態 |
 | --- | --- | --- |
-| D1 | `MediaAsset`、`Transcript`、`RedactionSuggestion`、`Clip` 與新錯誤碼，A.12 沒有；TaskType：`media_transcribe`、`redaction_suggest` 已在 A.12 第 19.8 點，`suggest_clip`、`clip_render`、`media_face_blur` 未列 | 缺口，待架構師 T101 |
+| D1 | 物件與 TaskType：**已定**（A.12 第 20.1、20.3 點）：`MediaAsset`、`Transcript`、`Clip` 歸 CLIP；遮蔽建議＝`RedactionReview.items`；`suggest_clip`、`clip_render` 列入 TaskType；**不加 `media_face_blur`**（demo 只放示範圖）。新錯誤碼 `redaction_pending`、`approval_required` 仍待架構師列入 | 大致已決 |
 | D2 | 媒體格式、大小、上傳形式、受控串流（Q-003 重審；demo 只收預備好的樣本） | 待確認 |
 | D3 | 文字逐字稿手動匯入的預設 `privacy_status`（舊 demo 規則預設 `sanitized`，ADR-004 A.4 待確認項 9；本檔先視為 `raw`） | 分歧，待資料負責人 |
 | D4 | 遮蔽審核人角色（demo 為資料欄位，不分角色） | 已決（demo） |

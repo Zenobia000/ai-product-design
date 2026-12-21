@@ -38,12 +38,12 @@
 | --- | --- | --- |
 | 共同信封 | `id`、`version`、`project_id`、`created_by`（`module:synt` 或人）、`created_at`、`sensitivity`（計算結果）、`origin=ai_draft`（人手動建立者 `human`） | A.1、A.12 |
 | `purpose` | 固定 `usability_test`（辯論用 `debate` 屬 0→1） | A.12 |
-| `test_plan_ref` | 依據的測試計畫版本（本檔補；A.12 沒有此欄，**提議**） | SYNT 提議 |
+| `test_plan_ref` | 依據的測試計畫版本（本檔補；A.12 未列此欄，是否為正式欄位待架構師） | SYNT 提議 |
 | `profile` | `{name, background, goals[], pain_points[], style}`；`name` 是描述性稱呼，不用真人姓名 | A.12；畫面規格 A1 |
-| `grounding_refs` | 依據：`ref<Evidence>`（真人證據）與（允許）`ref<TestPlan>`（族群描述來源，**不算校準依據**）；至少 1 筆 | A.12（≥1）；SRS §6.2 #2 提議 |
+| `grounding_refs` | 依據：`ref<Evidence>`（真人證據）或痛點群等非證據來源；**必填但可為空**（沒有真人資料仍可建立，標「未校準（沒有真人資料）」）；非證據來源不讓人設變成已校準 | ADR-004 A.12 第 20 點.4 |
 | `spot_checks` | 人工抽查紀錄參照（只由人加入新版本）；SYNT 暫不使用，保留給辯論人設 | A.12 |
 
-**推算（只在回應出現）**：`calibration`（`calibrated`／`uncalibrated`）＝`grounding_refs` 中是否有 ≥1 筆**可用真人證據**（共用函式 `is_usable`，含專家問卷回覆 `survey_response`，kind ∈ {human_observation, survey_response}、`usable`、未撤回；0→1 與 1→100 一律適用，ADR-004 A.12 第 19.1 點）；`calibration_basis[]`＝算進去的證據 ref；`ungrounded`（bool）＝沒有任何 `ref<Evidence>`。證據之後被撤回，下次讀取就變 `uncalibrated`。**注意**：A.12 與 ADR-015 的 `spot_checks` 門檻寫法與此不同（SRS §6.2 #3），實作前需 AI科學家與架構師對齊。
+**推算（只在回應出現）**：`calibration`（`calibrated`／`uncalibrated`）＝`grounding_refs` 中是否有 ≥1 筆**可用真人證據**（已定，ADR-004 A.12 第 20 點.4）（共用函式 `is_usable`，含專家問卷回覆 `survey_response`，kind ∈ {human_observation, survey_response}、`usable`、未撤回；0→1 與 1→100 一律適用，ADR-004 A.12 第 19.1 點）；`calibration_basis[]`＝算進去的證據 ref；`ungrounded`（bool）＝沒有任何 `ref<Evidence>`。證據之後被撤回，下次讀取就變 `uncalibrated`。**注意**：`spot_checks` 不屬校準（ADR-004 A.12 第 20 點.4，抽查只用於概念書相似度報告）。
 
 ### 2.2 SyntheticTestRun（A.12 第 7 點，版本化、寫入即固定）
 
@@ -61,13 +61,13 @@
 
 **信心規則（計算，不採模型自報）**：低信心＝只有 1 位人設遇到，**或**同一人設重跑 3 次只出現 1 次（3 為假設），**或**遇到它的人設全是 `uncalibrated`（取聯集；SRS §3.2、§6.2 #5）。
 
-### 2.3 觀察表 ObservationTable（**SYNT 提議的新物件**，A.12 沒有；版本化）
+### 2.3 觀察表 ObservationTable（**歸 PLAN**，版本化，只由人寫入；ADR-004 A.12 第 20 點.1）
 
 | 欄位 | 說明 |
 | --- | --- |
 | 共同信封 | `created_by` 必須是**人**（模組呼叫拒絕）；`sensitivity` 取項目中最嚴 |
 | `test_plan_ref` | 對應的測試計畫版本 |
-| `items[]` | `{issue_ref, source(ai_synthetic／ai_precheck／human), added_by, added_at, low_confidence}`；`low_confidence` 是加入當下由規則算出的標示（來源問題的信心），不採人填 |
+| `items[]` | `{issue_ref, source(ai_synthetic／ai_precheck／human), added_by, added_at, confidence}`；`confidence` 為加入當下由規則算出的來源問題信心（高／低），不採人填 |
 
 規則：每次加入項目寫新版本（帶 `expected_prev_version`）；項目的 `issue_ref` 必須是 `Issue` 且屬本專案；項目仍是「AI 觀察」，不成為證據。**這個物件同時解掉 PREC §6.2 #14（「檢視後勾選納入真人測試」的後端缺口）**；PREC 不必另做勾選端點。
 
@@ -80,7 +80,7 @@
 **(a) 依測試計畫產生**：`POST …/synthetic-personas/generate`
 
 - 請求：`{ "test_plan_ref": {id, version}, "count": 6 }`（`count` 預設 6，假設；上限由程式定，待確認）。
-- 人設的 `grounding_refs` 由系統自本專案**可用真人證據**中選入（ID 在 schema enum 內，模型不能引用輸入以外的證據，AI-SYNT-01）；沒有可用真人證據時，只放 `ref<TestPlan>`，全部 `uncalibrated`。
+- 人設的 `grounding_refs` 由系統自本專案**可用真人證據**中選入（ID 在 schema enum 內，模型不能引用輸入以外的證據，AI-SYNT-01）；沒有可用真人證據時 `grounding_refs` 為空，全部 `uncalibrated`（標「未校準（沒有真人資料）」）。
 - 回應：`202`（新建）／`200`（命中任務層冪等，`reused=true`）`{ "run_id", "status": "RUNNING", "reused": false }`；輪詢 `GET /api/v1/runs/{run_id}`。
 - 路由：`sensitivity`＝輸入證據最嚴一級；含機敏或未知證據只走地端。
 - 失敗：測試計畫不存在／不是本專案 `reference_not_found`；計畫目標族群為空 `validation_failed`（`param=target_segment`）；雲端或地端不可用見 §6。
@@ -110,7 +110,7 @@
 - 請求：`{ "persona_refs": [{id, version}, …], "prototype_version_ref": {id, version}, "test_plan_ref": {id, version} }`。
 - 前置檢查（任一不過都**不建立 run**）：
   - `persona_refs` 為空 → `422 validation_failed`（`param=persona_refs`）。
-  - 原型版本沒有 `screens` 或 `hotspots` → `409 prototype_not_testable`（`message` 說明缺哪個；**提議的新錯誤碼**）。人工提供的原型沒有這兩欄的缺口見 SRS §6.2 #1。
+  - 原型版本沒有 `screens` 或 `hotspots` → `422 prototype_not_testable`（`message` 說明缺哪個；ADR-004 A.12 第 20 點.5）；畫面請研究員手動標註畫面與可點處（寫成原型版本的新版本），種子 `proto-subscribe` 預先附標註。人工提供的原型沒有這兩欄的缺口見 SRS §6.2 #1。
   - 人設、原型、計畫任一不屬本專案 → `reference_not_found`。
 - 回應：`202`／`200 reused`：`{ "run_id", "status", "reused" }`。任務層冪等鍵＝`project_id`＋`synthetic_test`＋排序後 `input_refs`（人設版本、原型版本、計畫版本）；同一組重複按只一個 run（FR-SYNT-06）。
 - 執行：LangGraph 流程每位人設一個節點（`run_id`＋人設＋輪次為節點層鍵）；每步一次模型呼叫，上限 15 步（假設），到上限視為 `give_up`；節點完成寫檢查點，失敗從該節點續跑（CORE-3 §3）。單一人設失敗：run `PARTIAL`，其餘照常（FR-SYNT-11）。
@@ -139,7 +139,7 @@
 - `POST …/observation-tables`（需 `Idempotency-Key`，**由人按下**）：`{ "test_plan_ref", "items": [{ "issue_ref", "source": "ai_synthetic" }] }` → `201`；轉入全部時 `items` 帶全部。
 - `POST …/observation-tables/{id}/versions`：再加項目，帶 `expected_prev_version`。
 - `GET …/observation-tables/{id}`、`GET …/observation-tables?test_plan_id=`：INTV 與 RPRT 讀取。
-- 規則：低信心項目**可以**進觀察表（`low_confidence=true`）；報告（RPRT）只取 `reportable_finding_ids`（FR-SYNT-14）。
+- 規則：低信心項目**可以**進觀察表（`confidence=low`）；報告（RPRT）只取 `reportable_finding_ids`（FR-SYNT-14）。
 
 ---
 
@@ -174,7 +174,7 @@
 | 地端不可用（含機敏） | `local_model_unavailable`；不改走雲端；可重試、改走真人測試、手動新增人設 | FR-CORE-12 |
 | 輸出不合 schema、被截斷、拒答 | `model_output_invalid`；不顯示半成品 | AI 規格 §3 |
 | 逾時／預算 | `timeout`／`budget_exceeded`（`BLOCKED_BUDGET`）；人工流程照常 | FR-CORE-13 |
-| 新錯誤碼 | `prototype_not_testable`（409）、`immutable`（沿用）；其餘沿用 CORE §4.2 | — |
+| 新錯誤碼 | `prototype_not_testable`（422）、`immutable`（沿用）；其餘沿用 CORE §4.2 | — |
 
 ---
 
@@ -182,10 +182,10 @@
 
 | # | 項目 | 狀態 |
 | --- | --- | --- |
-| D1 | `ObservationTable`、`SyntheticPersona.test_plan_ref`、新 TaskType `persona_generate`、錯誤碼 `prototype_not_testable` 是 A.12 沒有的 | 提議，待架構師 T101 |
-| D2 | `PrototypeVersion.screens／hotspots` 只在 `stage=interactive` 有；人工提供原型要允許 | 缺口 |
-| D3 | 校準規則三種寫法（§2.1） | 分歧，待 AI科學家 |
-| D4 | `grounding_refs` 允許 `ref<TestPlan>`（A.12 要求 ≥1） | 分歧，待架構師 |
+| D1 | `ObservationTable` 歸 PLAN、`persona_generate` 已列（ADR-004 A.12 第 20 點.1、20.3）；`SyntheticPersona.test_plan_ref` 是否為正式欄位待架構師 | 大致已決 |
+| D2 | 人工原型缺 `screens`／`hotspots`：**已定**，422 `prototype_not_testable`＋研究員標註＋種子預附（ADR-004 A.12 第 20 點.5） | 已決 |
+| D3 | 校準規則：**已定**（ADR-004 A.12 第 20 點.4） | 已決 |
+| D4 | `grounding_refs` 必填可為空：**已定**（ADR-004 A.12 第 20 點.4） | 已決 |
 | D5 | 人設數預設 6、步數上限 15、重跑 3 次、信心聯集規則：皆假設 | 待 AI科學家 |
 | D6 | 內測用的模型（雲端 Claude 或本機視覺模型）與成本：預算「之後再定」，不編數字 | 待確認 |
 | D7 | 佇列：`synthetic_test` 跟著模型路由進 `cloud` 或 `local_gpu`（ADR-006 已定） | 已決 |

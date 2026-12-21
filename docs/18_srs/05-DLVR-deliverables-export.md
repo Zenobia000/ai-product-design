@@ -6,7 +6,7 @@
 >
 > **語域**：L2／L3 橋接。業務詞與工程詞並列；ADR 目前全為 Proposed，本檔引用處一律視為「提議，待確認」，不當既定。
 >
-> **v0.2 修訂（2026-12-21，T103；PRD D-005，F16／US-028）**：新增**唯讀分享連結**（FR-DLVR-19～27、切片 DLVR-7～9）。**模組邊界：提議**（架構師 T101 收斂中）：分享連結仍屬 DLVR；連結本身用 [ADR-014](../04_adr/ADR-014-external-participants-and-tokenized-links.md) 的 `AccessLink`（`purpose=deliverable_view`）機制，與問卷填答連結共用。FR-DLVR-01～18 與切片 DLVR-1～6 **一字不改**。**上線成效錄入接回原決策**（US-028 的第二部分）**屬 HNDF**（FR-HNDF-06～09、12，US-011 已有），本檔不重複立 FR，只在 FR-DLVR-24 指出對應；畫面上的分享與成效同在 X4 頁。
+> **v0.2 修訂（2026-12-21，T103；PRD D-005，F16／US-028）**：新增**唯讀分享連結**（FR-DLVR-19～27、切片 DLVR-7～9）。**模組邊界：提議**（架構師 T101 收斂中）：分享連結仍屬 DLVR；連結本身用 [ADR-014](../04_adr/ADR-014-external-participants-and-tokenized-links.md) 的 `AccessLink`（`purpose=deliverable_view`）機制，與問卷填答連結共用；`AccessLink` 歸 core（`core/links`），DLVR 只呼叫 core 的建立、撤銷、驗證（ADR-004 A.12 第 20.3 點）。FR-DLVR-01～18 與切片 DLVR-1～6 **一字不改**。**上線成效錄入接回原決策**（US-028 的第二部分）**屬 HNDF**（FR-HNDF-06～09、12，US-011 已有），本檔不重複立 FR，只在 FR-DLVR-24 指出對應；畫面上的分享與成效同在 X4 頁。
 
 ---
 

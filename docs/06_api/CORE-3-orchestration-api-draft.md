@@ -86,7 +86,7 @@
 | 前提 | run 為 `ERROR`，且 `error_code=cloud_model_unavailable`；否則 `409 invalid_state` |
 | `available_actions` | 前提成立時含 `"retry_onprem"`（另有 `retry`、`manual`）；機敏與未知分級的 run 本來就只走地端，**不出現** |
 | 動作 | **建立新 Run**：`route_override=onprem`、`created_by`＝操作者；從對應節點起以地端路由執行；原 run 保持 `ERROR` 可查；回應 `202 {run_id（新）, original_run_id}` |
-| 冪等 | 新 run 走任務層冪等（輸入相同、路由不同）；同一原 run 重複按只建立一個新 run |
+| 冪等 | 任務層鍵＝`hash(project_id, task_type, sorted input_refs, route_override, retry_of)`，`retry_of`＝被重試的原 run（`Run` 新欄位，ADR-004 A.12 第 20 點.6）；原 run 兩者皆空所以不同；連按兩次同一個重試回傳同一個新 run；對**失敗的重試 run** 再按一次，`retry_of` 不同，可再開一個 |
 | 保證 | 沒有這個動作，不會有任何呼叫自動改走地端（FR-CORE-21(b)）；地端失敗也不提供改走雲端（本輪不做，待確認） |
 | 結果標示 | 分析方式標「地端」；若地端能力不足導致品質差，畫面提示（內容由 AI科學家） |
 | 失敗 | 地端也不可用：新 run `ERROR`，`local_model_unavailable`；仍只剩 `retry`／`manual` |

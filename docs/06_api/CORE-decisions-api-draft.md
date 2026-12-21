@@ -4,7 +4,7 @@
 >
 > **依據與權威**：
 > * 需求：[00-CORE SRS v0.2](../18_srs/00-CORE-core-shared-capabilities.md) FR-CORE-23～26；PRD US-027；[BDD 27](../03_bdd/features/27-decision-record-review.feature)；[AI 規格 F15](../ai/scope-expansion-ai-specs.md)；[畫面規格 L1](../design/one-to-hundred-expansion-screens-spec.md)。
-> * 物件：[ADR-004 附錄 A.5](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) `Decision`（本檔**不新增欄位**，只提出一個待決缺口）。
+> * 物件：[ADR-004 附錄 A.5](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) `Decision`（A.12 第 20.2 點已加 `options_considered`）。
 > * 既有介面：[CORE-interface-draft](./CORE-interface-draft.md) §3.6 `record_decision`（通用 `POST /decisions` 已不收任何 `decision_type`，只留 `GET /decisions`）、§4 錯誤格式。
 >
 > **模組歸屬（提議）**：放 CORE，不放 DIRC。理由：`Decision` 是兩條路徑共用的核心物件（`decision_type` 含 direction、approval、adoption、deliverable_review），回看是它的**讀取視圖**，不屬 0→1 專屬；放 DIRC 會讓 1→100 的決策回看依賴 0→1 模組。架構師 T101 可改。
@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | R1 | **凍結卡片不是另存快照**：`Decision` 本身不可變，它的 `target_ref`、`evidence_ids` 都是固定版本的引用；卡片由這些固定引用在讀取時組出，所以同一筆決策重複讀取內容一致 | 設計決定（ADR-004 D6 衍生不存） |
 | R2 | 沒有修改或刪除決策的入口；要改主意＝另記一筆新決策（走各模組端點） | PRD US-027；BDD 27；FR-CORE-25 |
-| R3 | 決策詞依 `decision_type` 顯示，不混用：direction＝推進／轉向／補證／停止；adoption＝採用／調整／暫緩／結束；approval、deliverable_review＝已核可／已退回 | A.5；使用者 2026-12-21 |
+| R3 | 決策詞依 `decision_type` 顯示，不混用：direction＝推進／轉向／補證／停止；adoption＝採用／調整／暫緩／結束；approval、deliverable_review＝已核可／已退回；`research_adoption`（0→1 研究結論採納，併入 Decision，ADR-004 A.12 第 20 點.2）＝已採納 | A.5；使用者 2026-12-21 |
 | R4 | 證據之後被撤回：卡片保留當時內容，另標「之後被撤回」與日期；不改卡片 | 畫面規格 L1「部分」；FR-CORE-15 |
 | R5 | 他案成員一律 404；不洩漏決策是否存在 | FR-CORE-01 |
 | R6 | 回看是**讀取**；AI 回答「上次為什麼選 A」由 GUIDE 負責，CORE 只提供唯讀上下文（§5） | FR-CORE-26 |
@@ -49,7 +49,7 @@
 | 欄位 | 說明 | 規則 |
 | --- | --- | --- |
 | `decision` | 全部儲存欄位：類型、結果、理由、決策者、時間、對象版本 | 原樣，不加工 |
-| `options` | 「當時的選項」：該 `decision_type` 的結果列舉全部項目，**標出被選者**（`chosen=true`） | 目前只能到結果列舉；更細的選項（方案 A／B）見 §7 D1 |
+| `options` | 「當時的選項」＝`Decision.options_considered`（**系統欄位快照**，由擁有模組建立決策時帶入；ADR-004 A.12 第 20 點.2），**標出被選者**（`chosen=true`）；舊決策（沒有此欄）退回「該 `decision_type` 的結果列舉」並標 `degraded=true` | 已定 |
 | `evidence[]` | 依據證據：`{ref:{id,version}, kind, summary, retracted, retracted_at}` | `ref` 固定版本；`summary` 是證據內容摘要（受分級與遮蔽規則約束）；`retracted` 由撤回紀錄推算（R4） |
 | `project_versions[]` | 當時的專案版本：測試計畫、原型版本等引用 | 依對象類型推算（下表） |
 | `unverified` | 「還沒驗證」：標示為 AI 推測、尚無真人證據的項目清單 | 推算：決策對象上被標為 AI 來源、且不在 `evidence[]` 的項目；缺資料時為空 |
@@ -145,7 +145,7 @@
 
 | # | 項目 | 狀態 |
 | --- | --- | --- |
-| D1 | **`Decision` 沒有「當時的選項」欄位**。`options` 目前只能列結果列舉（採用／調整／暫緩／結束）。畫面規格 L1 與 AI 規格的例子是「選方案 A／B」，那是 REDS 的方案與對照，不在 `Decision` 上。選項：(A) 加欄位 `options_considered`（人寫或系統帶入）；(B) 由對象推算（Comparison 的兩輪、RedesignProposal 的方案）；(C) 維持結果列舉。本檔採 (C)，需架構師決定 | 缺口（回報架構師 T101） |
+| D1 | `options_considered`：**已定（ADR-004 A.12 第 20 點.2）**推翻先前 (C) 案；各擁有模組（DIRC、REDS、CMPR、DLVR）建立決策時須帶入快照，已完成的 CMPR、REDS 要補 | 已決（有補工） |
 | D2 | `Judgment`（TRIA 判定）與核可是否同列、是否也有「卡片」：畫面規格 L1 寫「核可、判定另列類型」 | 待確認 |
 | D3 | `unverified`（還沒驗證）的資料來源：本檔的推算規則是假設；ADR-004 沒有「AI 推測的項目」的集中欄位 | 待確認 |
 | D4 | `later[]` 的規則 (c)「本決策核可的方案之後建立的新原型版本」需要方案→新版本的反向查詢，A.5 無此索引；先不實作也不影響其他欄位 | 待確認 |

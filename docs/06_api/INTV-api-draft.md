@@ -39,9 +39,9 @@
 | `session_id`、`project_id`、`round_ref` | 場次、專案、輪次 | 建立時 |
 | `interviewer_id` | 主訪者（唯一可取得副手內容者） | 建立時（＝呼叫者） |
 | `interviewee_label` | 受訪者代號（不存真實身分） | 建立時 |
-| `guide_ref` | 訪綱版本（物件尚未定義，SRS §6.2 #2；暫以 `{id, version}` 預留） | 建立時 |
+| `interview_guide_ref` | 訪綱版本（`InterviewGuide`，歸 INTV，0→1 與 1→100 共用；ADR-004 A.12 第 20 點.1） | 建立時 |
 | `status` | `live`／`ended`／`pending_review`／`reviewed` | 系統 |
-| `raw_audio_uri`、`raw_transcript_uri` | 受控地端儲存的位置（**不存內容**）；`status`≠`live` 時有 | 系統 |
+| `media_asset_ref`、`transcript_ref` | 場次結束時產生的 `MediaAsset` 與 `Transcript`（raw 版段落只存在受控地端儲存；取代 `raw_audio_uri`、`raw_transcript_uri`，ADR-004 A.12 第 20 點.1）；`status`≠`live` 時有 | 系統 |
 | `masked_segments[]` | `{seq, start_ms, end_ms, speaker, text, mask_count}`，追加；`(session_id, seq)` 唯一 | 系統（遮蔽後追加） |
 | `copilot_hints[]` | `{hint_id, seq, kind(off_topic／suggestion), topic_id, text}`，標「AI 建議」；`text` 只存模型輸出的建議句，不存逐字稿內容 | 系統 |
 | `consent_recorded_by` | 記錄受訪者同意的人（人） | 建立時（＝呼叫者）；同意形式待確認 |
@@ -53,11 +53,18 @@
 
 ## 3. REST 端點
 
+### 3.0 訪綱（`InterviewGuide`，FR-INTV-15）
+
+- `POST …/interview-guides`（需 `Idempotency-Key`）：`{ "questions": [{question_id, section, text, hypothesis_ref?}], "source_refs": [...] }` → `201`；`origin=human`（人建立）；AI 草稿（`origin=ai_draft`）須人確認：`POST …/interview-guides/{id}/versions` 帶 `confirmed:true` 寫新版本，才可被場次載入。
+- `POST …/interview-guides/{id}/versions`：改題目，帶 `expected_prev_version`；`409 stale_version`。
+- `GET …/interview-guides`、`GET …/interview-guides/{id}?version=`。
+- 場次建立時固定載入一個版本（§3.1）；0→1 的假設排進訪綱由人操作（T102 的 Hypothesis API）。
+
 ### 3.1 建立並開始場次
 
 `POST …/interview-sessions`（需 `Idempotency-Key`）
 
-- 請求：`{ "round_ref", "guide_ref", "interviewee_label", "checklist": {"consent_signed": true, "recording_allowed": true, "local_asr_ready": true}, "source": {"kind":"replay","replay_id":"…"} }`。
+- 請求：`{ "round_ref", "interview_guide_ref", "interviewee_label", "checklist": {"consent_signed": true, "recording_allowed": true, "local_asr_ready": true}, "source": {"kind":"replay","replay_id":"…"} }`。
 - 規則：`checklist` 三項**必須全為 true**，否則 `422 validation_failed`（`param` 列出未勾項）；`consent_recorded_by`、`interviewer_id`＝呼叫者；`sensitivity=sensitive`；`status=live`。同意的記錄形式待確認。
 - 回應：`201 LiveSessionOut`＋`ws_url`；同鍵同內容 `200`；同鍵不同內容 `409 version_conflict`。他案輪次 `reference_not_found`。
 
@@ -173,7 +180,7 @@
 | # | 項目 | 狀態 |
 | --- | --- | --- |
 | D1 | 主訪者即時畫面：**已決（使用者 2026-12-21）**預設遮蔽版，「看原文」按下留紀錄（§3.6）；ADR-013 第 1 點待架構師修訂 | 已決 |
-| D2 | **訪綱物件未定義**（`guide_ref` 只是預留）；建議 `InterviewGuide`，需與 T102 對齊 | 缺口（回報架構師、T102） |
+| D2 | 訪綱：**已定**（A.12 第 20.1 點）`InterviewGuide` 歸 INTV 共用；端點見 §3.0 | 已決 |
 | D3 | WebSocket 認證方式、旁聽延遲、旁聽者是否可含外部人、同意記錄形式 | 待確認 |
 | D4 | `LiveSession.source`（現場／錄製備援）是 demo 提議欄位，A.12 沒有 | 提議，待架構師 |
 | D5 | N＝6、10 秒、30 字、節流秒數皆假設；延遲與漏遮率 備援不量測；現場跑可記錄但仍無目標值 | 待 AI科學家 |
