@@ -64,7 +64,7 @@
 | `gaps` 為空且判定條件已確認 | `ready` | `READY` |
 
 - `READY` 的必要條件：沒有任何缺口（FR-KICK-09）。「且判定條件已確認」依 FR-KICK-05，使用者已決定成立（2026-12-21）。PRD 與 BDD 沒有明寫，SRS §2.2 的 `READY` 條件尚未同步，由 T14 修。
-- `Project.status` 隨專案版本持久化，但**由設定內容推得**，不是呼叫者傳入的欄位；呼叫者不能直接把專案設為 `ready`。`gaps` 與 `awaiting_confirmation` 是推算值，API 計算後回傳，不寫進契約（架構師定案）。
+- `Project.status`（含 `awaiting_confirmation`）與 KickoffSetup 的 `gaps` 都是**存入的欄位**（ADR-004 附錄 A.2、A.3，提議中），隨版本持久化，不是推算值；推算值只有 `missing_fields`。它們的值由服務依設定內容計算後寫入，**不是呼叫者傳入的欄位**；呼叫者不能直接把專案設為 `ready`。
 
 ---
 
@@ -157,7 +157,7 @@
   1. 該版 `decision_criteria` 非空，否則不可確認。
   2. 寫入一個新版 KickoffSetup，帶 `criteria_confirmed_by`、`criteria_confirmed_at`（不改前版）；若新版 `gaps` 為空，同時寫入新版 Project，`status=ready`。
   3. 留操作紀錄：操作者、時間、對象版本、結果（CORE §3.12）。
-  4. 後續修改 `decision_criteria` 會寫新版（K8），新版不帶 `criteria_confirmed_*`，須對新版重新確認，專案狀態重新推算（有缺口為 `draft`，否則 `awaiting_confirmation`；確認只對被確認的版本有效）。此為暫定，待 PM 確認（§6 Q5）。
+  4. 後續修改 `decision_criteria` 會寫新版（K8），新版不帶 `criteria_confirmed_*`，須對新版重新確認，專案狀態重新計算（有缺口為 `draft`，否則 `awaiting_confirmation`；確認只對被確認的版本有效）。此為暫定，待 PM 確認（§6 Q5）。
 - **成功回應**：`200`，body 同 §3.2，`setup.version` 為新版，`criteria_confirmed_*` 有值；有缺口時 `project.status` 為 `draft`，`gaps` 逐項列出（`PARTIAL`）。
 - **冪等**：對同一 `setup_version` 重複確認，回傳既有確認結果，不再寫新版。
 - **失敗回應**：
@@ -201,7 +201,7 @@
 | --- | --- | --- | --- |
 | Q2 | `Project.status` 在 ADR-004（提議中）列為 `draft`／`awaiting_confirmation`／`ready`（採本草案命名）；SRS §2.2 仍只有 `READY`／`PARTIAL`，需 SRS 補 `awaiting_confirmation` 的對應 | 疑難排解（T14） | KICK-1 |
 | Q3 | 建立判重鍵（CORE §3.0）：client 端 `Idempotency-Key` 的保留期限、未帶時的行為 | 架構師 | KICK-1（NFR-02） |
-| Q5 | 判定條件確認後被修改：本檔暫定確認失效、專案狀態重新推算（§3.3 規則 4） | PM | KICK-1 之後（編輯） |
+| Q5 | 判定條件確認後被修改：本檔暫定確認失效、專案狀態重新計算（§3.3 規則 4） | PM | KICK-1 之後（編輯） |
 | Q6 | 對已有原型版本的專案要建 0→1：拒絕（維持暫定，PM 指示）或轉 1→100 入口 | PM | KICK-1 |
 | Q7 | 「材料足夠」的必填集合與筆數下限（Q-001） | PM、UX、SA | KICK-1（`READY` 條件）、KICK-3 |
 | Q8 | 請求自帶 `gaps`／`status`／`criteria_confirmed_*` 時，忽略或拒絕 | 工程開發 | KICK-1 |
