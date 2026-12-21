@@ -41,13 +41,25 @@ for tag in ["", "-subscribe"]:
     CASES += [(f"DLVR{tag}-good", _checker("DLVR-check_output.py", f"DLVR{tag}-input.json", f"DLVR{tag}-output-good.json",
                                            f"DLVR{tag}-pm-edits.json", f"DLVR{tag}-researcher-annotations.json"), 0),
               (f"DLVR{tag}-bad", _checker("DLVR-check_output.py", f"DLVR{tag}-input.json", f"DLVR{tag}-output-bad.json"), 1)]
+for f in ["guide", "refuse", "revise"]:   # AI 管家（T62，ADR-010）
+    CASES += [(f"GUIDE-{f}-good", _checker("GUIDE-check_output.py", f"GUIDE-{f}-input.json", f"GUIDE-{f}-output-good.json"), 0),
+              (f"GUIDE-{f}-bad", _checker("GUIDE-check_output.py", f"GUIDE-{f}-input.json", f"GUIDE-{f}-output-bad.json"), 1)]
 RUN = str(EVALS / "run_eval.py")
+GUIDE_MODS = "PREC,DLVR,GUIDE,GUIDE_REFUSE,GUIDE_REVISE"
 CASES += [
     ("run_eval-replay-good", [RUN, "--replay", str(EVALS / "recordings" / "good")], 0),
     ("run_eval-replay-bad", [RUN, "--replay", str(EVALS / "recordings" / "bad")], 2),
     ("run_eval-replay-subscribe", [RUN, "--seed-set", "subscribe", "--replay", str(EVALS / "recordings" / "subscribe-good")], 0),
     # T45 真模型錄製（qwen3-vl:8b-instruct）回歸：組裝邏輯或檢查器改動後，真輸出仍應通過
     ("run_eval-replay-instruct-real", [RUN, "--replay", str(EVALS / "recordings" / "qwen3-vl-8b-instruct-r1")], 0),
+    # T62：AI 管家真模型錄製、展示備援（人工檢查版）、拒絕分類評估集
+    ("run_eval-replay-guide-real", [RUN, "--modules", "GUIDE,GUIDE_REFUSE,GUIDE_REVISE", "--replay",
+                                    str(EVALS / "recordings" / "qwen3-vl-8b-instruct-guide")], 0),
+    ("demo-backup-subscribe", [RUN, "--seed-set", "subscribe", "--modules", GUIDE_MODS, "--replay",
+                               str(EVALS / "recordings" / "demo-backup")], 0),
+    ("demo-backup-dirc", [RUN, "--modules", "DIRC", "--replay", str(EVALS / "recordings" / "demo-backup")], 0),
+    ("guide-classify-real", [str(EVALS / "classify_eval.py"), "--replay",
+                             str(EVALS / "recordings" / "qwen3-vl-8b-instruct-guide" / "GUIDE_CLASSIFY.json")], 0),
 ]
 
 

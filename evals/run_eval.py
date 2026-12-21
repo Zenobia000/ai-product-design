@@ -199,10 +199,90 @@ def dlvr_assemble(inp, raw, mcr):
             "model_call_records": [mcr]}
 
 
+def guide_prepare(inp):
+    """AI 管家（ADR-010）。模型只產生：content、citations、refusal、redirect_route，
+    以及 guide 的 next_actions[action_id, reason, citations] 或 revise 的 edits[field, after, reason, citations]。"""
+    refs = inp["context_refs"]
+    ids = [r["id"] for r in refs]
+    if inp["mode"] == "guide":
+        extra = "\n候選下一步（next_actions 只能用這些 action_id）：\n" + "\n".join(
+            f"- {a['action_id']}：{a['label']}" for a in inp["candidate_actions"])
+    else:
+        t = inp["target"]
+        # 先由程式列出「沒有證據引用的句子」，小模型自己判斷常判錯（T62 實測：刪掉有證據的句子）
+        uncited = [ln.strip("- ").strip() for v in t["fields"].values() for ln in v.splitlines()
+                   if ln.strip().startswith("-") and "[ev:" not in ln]
+        extra = (f"\n要修改的草稿：{t['ref']['id']} v{t['ref']['version']}（{t['doc_type']}，未審核）\n"
+                 f"可修改欄位：{'、'.join(t['editable_fields'])}\n"
+                 + "\n".join(f"【{k}】\n{v}" for k, v in t["fields"].items())
+                 + "\n\n草稿中沒有證據引用的句子（系統標出；有 [ev:…] 的句子都有證據，不要刪）：\n"
+                 + ("\n".join(f"- {u}" for u in uncited) or "（無）"))
+    msgs = render("GUIDE", mode="引導" if inp["mode"] == "guide" else "修改建議", role=inp["role"],
+                  user_message=inp["user_message"], state="\n".join(f"- {x}" for x in inp["state"]),
+                  refs="\n".join(f"- {r['id']}（{r['kind']}）：{r['summary']}" for r in refs),
+                  routes="、".join(inp["allowed_routes"]), extra=extra)
+    cites = {"type": "array", "maxItems": 5, "items": {"type": "string", "enum": ids}}
+    props = {"content": STR, "citations": cites, "refusal": {"type": "boolean"},
+             "redirect_route": {"type": "string", "enum": inp["allowed_routes"] + [""]}}
+    if inp["mode"] == "guide":
+        props["next_actions"] = {"type": "array", "maxItems": 3, "items": obj(
+            {"action_id": {"type": "string", "enum": [a["action_id"] for a in inp["candidate_actions"]]},
+             "reason": STR, "citations": cites})}
+    else:
+        props["edits"] = {"type": "array", "maxItems": len(inp["target"]["editable_fields"]), "items": obj(
+            {"field": {"type": "string", "enum": inp["target"]["editable_fields"]},
+             "after": {"type": "string"}, "reason": STR, "citations": cites})}
+    return msgs, obj(props)
+
+
+def guide_assemble(inp, raw, mcr):
+    """組裝成 GuideMessage（assistant）＋（revise 時）EditProposal。系統欄位全由此處補，不交給模型。"""
+    ver = {r["id"]: r["version"] for r in inp["context_refs"]}
+    acts = {a["action_id"]: a for a in inp.get("candidate_actions", [])}
+    now = datetime.now(TZ).isoformat(timespec="seconds")
+
+    def refs(lst):
+        return [{"id": i, "version": ver[i]} for i in lst]
+
+    def cite(t):  # 同 DLVR：[ev-x] 正規化、已知 ID 補版本，未知 ID 交給檢查器
+        t = re.sub(r"\[(ev-[^\]:@\s]+)\]", lambda m: f"[ev:{m[1]}]" if m[1] in ver else m[0], t)
+        return re.sub(r"\[ev:([^\]@]+)\]", lambda m: f"[ev:{m[1]}@{ver[m[1]]}]" if m[1] in ver else m[0], t)
+    msg = {"message_id": f"msg-a-{inp['run_id'][-3:]}", "project_id": inp["project_id"], "thread_id": inp["thread_id"],
+           "role": "assistant", "mode": inp["mode"], "content": cite(raw["content"]),
+           "context_refs": [{"id": r["id"], "version": r["version"]} for r in inp["context_refs"]],
+           "citations": refs(raw["citations"]), "next_actions": [], "refusal": raw["refusal"],
+           "redirect_route": raw["redirect_route"], "proposal_ref": None, "call_id": mcr["call_id"], "error": None,
+           "sensitivity": "unknown", "created_by": "module:GUIDE", "created_at": now}
+    out = {"schema_version": SCHEMA_VERSION, "run_id": inp["run_id"], "guide_message": msg, "model_call_records": [mcr]}
+    if raw["refusal"]:
+        return out   # 拒絕時一律不帶下一步與修改建議（T62 實測：模型會順手附上 next_actions）
+    if inp["mode"] == "guide":
+        # label 與 route 由規則清單決定，模型只選 action_id
+        msg["next_actions"] = [{"action_id": a["action_id"], "label": acts[a["action_id"]]["label"],
+                                "route": acts[a["action_id"]]["route"], "reason": a["reason"],
+                                "citations": refs(a["citations"])} for a in raw.get("next_actions", [])]
+    elif raw.get("edits"):
+        t = inp["target"]
+        prop = {"id": f"prop-edit-{inp['run_id'][-3:]}", "version": 1, "schema_version": SCHEMA_VERSION,
+                "project_id": inp["project_id"], "created_by": "module:GUIDE", "created_at": now,
+                "sensitivity": "unknown", "review_flag": "none", "origin": "ai_draft",
+                "target_ref": t["ref"], "instruction_ref": {"id": inp["user_message_id"]},
+                # before 由伺服端從 target_ref 那一版帶出，不由模型填
+                "edits": [{"field": e["field"], "before": t["fields"][e["field"]], "after": cite(e["after"]),
+                           "reason": e["reason"], "citations": refs(e["citations"])} for e in raw["edits"]]}
+        msg["proposal_ref"] = {"id": prop["id"], "version": 1}
+        out["edit_proposal"] = prop
+    return out
+
+
 MODULES = {
     "PREC": dict(prepare=prec_prepare, assemble=prec_assemble, checker="check_prec_output.py"),
     "DIRC": dict(prepare=dirc_prepare, assemble=dirc_assemble, checker="DIRC-check_output.py"),
     "DLVR": dict(prepare=dlvr_prepare, assemble=dlvr_assemble, checker="DLVR-check_output.py"),
+    # AI 管家（T62）：三個情境共用一組提示詞，各自一份輸入與錄製檔
+    "GUIDE": dict(prepare=guide_prepare, assemble=guide_assemble, checker="GUIDE-check_output.py"),
+    "GUIDE_REFUSE": dict(prepare=guide_prepare, assemble=guide_assemble, checker="GUIDE-check_output.py"),
+    "GUIDE_REVISE": dict(prepare=guide_prepare, assemble=guide_assemble, checker="GUIDE-check_output.py"),
 }
 
 # 種子組：每組列出各模組的輸入與標註檔（evals/data/ 下的檔名）。沒有的模組代表該組沒有這條故事線，會跳過。
@@ -211,11 +291,18 @@ SEED_SETS = {
         "PREC": dict(input="prec-run-input.json", labels=["prec-human-observations.json"]),
         "DIRC": dict(input="DIRC-input.json", labels=["DIRC-researcher-labels.json"]),
         "DLVR": dict(input="DLVR-input.json", labels=["DLVR-pm-edits.json", "DLVR-researcher-annotations.json"]),
+        "GUIDE": dict(input="GUIDE-guide-input.json", labels=[]),
+        "GUIDE_REFUSE": dict(input="GUIDE-refuse-input.json", labels=[]),
+        "GUIDE_REVISE": dict(input="GUIDE-revise-input.json", labels=[]),
     },
     "subscribe": {   # 1→100 訂閱流程故事線，對齊 UIUX 原型（DIRC 屬 0→1，本組沒有）
         "PREC": dict(input="prec-subscribe-run-input.json", labels=["prec-subscribe-human-observations.json"]),
         "DLVR": dict(input="DLVR-subscribe-input.json",
                      labels=["DLVR-subscribe-pm-edits.json", "DLVR-subscribe-researcher-annotations.json"]),
+        # AI 管家的種子本來就接訂閱流程故事線，兩組共用
+        "GUIDE": dict(input="GUIDE-guide-input.json", labels=[]),
+        "GUIDE_REFUSE": dict(input="GUIDE-refuse-input.json", labels=[]),
+        "GUIDE_REVISE": dict(input="GUIDE-revise-input.json", labels=[]),
     },
 }
 
@@ -273,7 +360,8 @@ def main():
             outcome = "error"
             text = None
         mcr = {"call_id": f"call-eval-{name.lower()}", "run_id": inp["run_id"], "project_id": inp["project_id"],
-               "sensitivity": "exportable", "route": "onprem", "tokens": tokens if text else 0,
+               "sensitivity": "unknown" if name.startswith("GUIDE") else "exportable",  # 管家含使用者輸入，一律 unknown（ADR-010）
+                "route": "onprem", "tokens": tokens if text else 0,
                "latency_ms": ms if text else 0, "cost": 0, "outcome": outcome,
                "called_at": datetime.now(TZ).isoformat(timespec="seconds")}
         all_mcr.append(mcr)

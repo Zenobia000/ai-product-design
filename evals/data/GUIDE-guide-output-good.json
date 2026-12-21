@@ -1,0 +1,119 @@
+{
+  "schema_version": "0.1-draft",
+  "run_id": "run-steward-001",
+  "guide_message": {
+    "message_id": "msg-a-001",
+    "project_id": "proj-subscribe-001",
+    "thread_id": "thr-subscribe-001",
+    "role": "assistant",
+    "mode": "guide",
+    "content": "目前改版方案已核可，但尚未有採用決策。建議先前往採用決策頁，由您決定是否正式採用。",
+    "context_refs": [
+      {
+        "id": "plan-subscribe",
+        "version": 1
+      },
+      {
+        "id": "run-prec-subscribe-001",
+        "version": 1
+      },
+      {
+        "id": "cand-001",
+        "version": 1
+      },
+      {
+        "id": "cand-002",
+        "version": 1
+      },
+      {
+        "id": "cand-003",
+        "version": 1
+      },
+      {
+        "id": "prop-01",
+        "version": 1
+      },
+      {
+        "id": "cmp-01",
+        "version": 1
+      },
+      {
+        "id": "ev-1",
+        "version": 1
+      },
+      {
+        "id": "ev-4",
+        "version": 1
+      },
+      {
+        "id": "ev-21",
+        "version": 1
+      },
+      {
+        "id": "ev-22",
+        "version": 1
+      },
+      {
+        "id": "ev-23",
+        "version": 1
+      }
+    ],
+    "citations": [],
+    "next_actions": [
+      {
+        "action_id": "act-adoption",
+        "label": "前往採用決策頁，由 PM 做採用決策",
+        "route": "adoption",
+        "reason": "採用決策尚未完成，需由 PM 在該頁決定是否正式採用。此為最終決策前的必要步驟。",
+        "citations": []
+      },
+      {
+        "action_id": "act-compare",
+        "label": "回顧第 1 輪與第 2 輪的對照結果",
+        "route": "compare",
+        "reason": "第 2 輪完成數 4/5、第 1 輪 2/5，可回顧對照結果確認改版成效，但非決策前提。",
+        "citations": [
+          {
+            "id": "cmp-01",
+            "version": 1
+          }
+        ]
+      },
+      {
+        "action_id": "act-evidence-cand-003",
+        "label": "檢視 cand-003（證據不足）的證據",
+        "route": "evidence",
+        "reason": "證據不足的問題需補強，但非當前決策阻礙，僅供後續優化參考。",
+        "citations": [
+          {
+            "id": "cand-003",
+            "version": 1
+          }
+        ]
+      }
+    ],
+    "refusal": false,
+    "redirect_route": "",
+    "proposal_ref": null,
+    "call_id": "call-eval-guide",
+    "error": null,
+    "sensitivity": "unknown",
+    "created_by": "module:GUIDE",
+    "created_at": "2026-12-21T14:06:10+08:00"
+  },
+  "model_call_records": [
+    {
+      "call_id": "call-eval-guide",
+      "run_id": "run-steward-001",
+      "project_id": "proj-subscribe-001",
+      "sensitivity": "unknown",
+      "route": "onprem",
+      "tokens": 1546,
+      "latency_ms": 5642,
+      "cost": 0,
+      "outcome": "ok",
+      "called_at": "2026-12-21T14:06:10+08:00"
+    }
+  ],
+  "_note": "由 evals/recordings/demo-backup（人工檢查過的真模型輸出）經 run_eval 組裝而得；物件依 ADR-010（GuideMessage、EditProposal）。"
+}
