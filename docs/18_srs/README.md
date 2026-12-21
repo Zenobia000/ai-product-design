@@ -1,6 +1,6 @@
 # InsightDock 功能模組 SRS 總覽
 
-> **版本:** v0.1 | **更新:** 2026-12-18 | **狀態:** 草稿，全部切片未開始
+> **版本:** v0.2 | **更新:** 2026-12-21 | **狀態:** 草稿；各模組進度見各 SRS 檔頭「切片進度」
 >
 > **語域**：L2/L3 橋接，業務詞與工程詞並列。
 >
@@ -44,11 +44,12 @@
 | 4／W8–W9 | CLIP | 證言片段交付（**本輪 demo 延後**） | US-010 | CORE、TRIA | 3（1） | 9 | 5 | [04-CLIP](./04-CLIP-highlight-clip-delivery.md) |
 | 5／W10–W11 | DLVR | 交付物與匯出 | US-006 | CORE、CMPR、DIRC、CLIP | 5（1） | 18 | 3 | [05-DLVR](./05-DLVR-deliverables-export.md) |
 | 5／W10–W11 | HNDF | 0→1 到 1→100 交接與迭代 | US-011 | CORE、DIRC、PLAN、DLVR | 4（1） | 12 | 0 | [05-HNDF](./05-HNDF-zero-to-hundred-handoff.md) |
-| | | **合計** | | | **44（11）** | **142** | **24** | |
+| 6（範圍變更 D-004） | GUIDE | AI 管家與階段軌 | US-012 | CORE；讀各模組狀態；套用寫入 KICK、PLAN、DLVR | 4（0） | 18 | 6 | [06-GUIDE](./06-GUIDE-ai-guide-stage-rail.md) |
+| | | **合計** | | | **48（11）** | **160** | **30** | |
 
-另有模組內的 NFR 量測項（`NFR-<代號>-NN`）共 15 條：CORE 7、CLIP 2，PREC、TRIA、DIRC、ONPR、CMPR、DLVR 各 1；KICK、PLAN、REDS、HNDF 無。
+另有模組內的 NFR 量測項（`NFR-<代號>-NN`）共 16 條：CORE 7、CLIP 2，PREC、TRIA、DIRC、ONPR、CMPR、DLVR、GUIDE 各 1；KICK、PLAN、REDS、HNDF 無。
 
-**切片進度：全部 0／N，未開始。** 沒有任何切片、FR、Gate 被宣稱完成。上表數字是完整規劃的盤點，本輪 demo 實際範圍見 §3.1。
+**切片進度以各 SRS 檔頭「切片進度」與 §1.5 狀態為準**（2026-12-21 起已有切片標為已完成，例如 CORE-1、CORE-2、PLAN-1、TRIA-1、REDS-1、CMPR-1，均註明驗證範圍）。上表數字是完整規劃的盤點，本輪 demo 實際範圍見 §3.1。
 
 ## 3. Sprint 路線
 
@@ -84,8 +85,9 @@
 | 3 | DIRC-1、REDS-1、ONPR-1 |
 | 4 | CMPR-1（CLIP-1 本輪延後） |
 | 5 | DLVR-1、HNDF-1 |
+| 6（D-004，2026-12-21 追加） | GUIDE-1、GUIDE-2、GUIDE-3、GUIDE-4（依賴順序 1 → 2 → 3／4 並行；週次與容量待 PM，GUIDE §6.2 #9） |
 
-* 合計 4 + 10 = 14。此組成是依本檔推算；A1 當初試算「每模組第 1 個切片＝14」是否含 CLIP-1，來源未註明，**待 PM 確認**。
+* 合計 4 + 10 = 14（2026-12-19）；2026-12-21 依範圍變更 D-004 追加 GUIDE 4 個切片，合計 18。此組成是依本檔推算；A1 當初試算「每模組第 1 個切片＝14」是否含 CLIP-1，來源未註明，**待 PM 確認**。
 * CLIP 延後後，DLVR 的主管摘要沒有可引用的核可片段：FR-DLVR-01 已寫「若引用片段，僅限已核可片段」，本輪以無片段處理；此為依 FR 文字的解讀，待 DLVR 切片開工時確認。
 * 其餘切片（各模組第 2 個起）與延後切片不在本輪。
 * 「地端」以開發者本機小模型示範（ONPR、PREC）；資料庫沿用 Supabase（ADR-005 維持 Proposed）。
@@ -109,17 +111,18 @@
 | US-009 | DIRC | FR-DIRC-01~12 | [09-direction-approval-first-prototype](../03_bdd/features/09-direction-approval-first-prototype.feature) | KICK、TRIA（上游） |
 | US-010 | CLIP | FR-CLIP-01~09 | [10-highlight-clip-delivery](../03_bdd/features/10-highlight-clip-delivery.feature) | ONPR（地端路徑，僅引用） |
 | US-011 | HNDF | FR-HNDF-01~12 | [11-zero-to-hundred-handoff](../03_bdd/features/11-zero-to-hundred-handoff.feature) | DIRC、PLAN、DLVR（上游） |
+| US-012 | GUIDE | FR-GUIDE-01~18 | [12-ai-guide](../03_bdd/features/12-ai-guide.feature) | CORE（模型閘道、預算、隔離）；KICK、PLAN、DLVR（套用寫入） |
 | NFR-01 專案隔離與地端資料邊界 | CORE | NFR-CORE-01~03（相關 FR：FR-CORE-01、02、11、12） | 借用 06、07 feature（無專屬 feature） | 各模組引用 ID |
 | NFR-02 研究紀錄與決策一致性 | CORE | NFR-CORE-04、05（相關 FR：FR-CORE-04~08、14、15） | 借用 01、02、04、06 feature | 各模組引用 ID |
 | NFR-03 可用性與成本 | CORE | NFR-CORE-06、07（相關 FR：FR-CORE-10、13、16） | 借用 05、07 feature | 各模組引用 ID |
 
-結論：US-001~011 各有且僅有一個主責模組，NFR-01~03 歸 CORE，**沒有孤兒**。CORE 沒有專屬 BDD feature；其 FR 借用其他 feature 的 Scenario，其中 FR-CORE-01（讀取與修改面）與 FR-CORE-15（撤回）沒有專屬 Scenario（CORE §6.2 #3）。
+結論：US-001~012 各有且僅有一個主責模組，NFR-01~03 歸 CORE，**沒有孤兒**。CORE 沒有專屬 BDD feature；其 FR 借用其他 feature 的 Scenario，其中 FR-CORE-01（讀取與修改面）與 FR-CORE-15（撤回）沒有專屬 Scenario（CORE §6.2 #3）。
 
 ### 4.2 檢查結果
 
-* 12 份 SRS 內所有相對連結（含 PRD、BDD、ADR、架構）目標檔案皆存在。
-* 各 SRS 引用的 BDD Scenario 標題已逐條對照 11 份 .feature，全部真實存在；BDD 沒有對應 Scenario 的 FR 一律明標「間接」或「BDD 待補」。
-* 142 條 FR、24 條 AI 指標、15 條模組內 NFR 的 ID 全域無重複，FR 編號各模組連續無缺號。
+* 13 份 SRS 內所有相對連結（含 PRD、BDD、ADR、架構）目標檔案皆存在。
+* 各 SRS 引用的 BDD Scenario 標題已逐條對照 12 份 .feature，全部真實存在；BDD 沒有對應 Scenario 的 FR 一律明標「間接」或「BDD 待補」。
+* 160 條 FR、30 條 AI 指標、16 條模組內 NFR 的 ID 全域無重複，FR 編號各模組連續無缺號。
 
 ## 5. 跨模組阻擋項與待決彙整
 
@@ -196,8 +199,8 @@
 
 | 項目 | 狀態 |
 | --- | --- |
-| 12 份模組 SRS | 草稿 |
-| 44 個首版切片 | 全部未開始（0／44）；11 個延後切片不計入。本輪 demo 約 14 個，CLIP 延後（見 §3.1） |
-| 142 條 FR | 全部未開始 |
+| 13 份模組 SRS | 草稿（GUIDE 2026-12-21 新增） |
+| 48 個首版切片 | 各模組進度見各 SRS 檔頭；11 個延後切片不計入。本輪 demo 18 個（14 個＋GUIDE 4 個），CLIP 延後（見 §3.1） |
+| 160 條 FR | 狀態見各 SRS §3.4 |
 | ADR-001~008 | 全部 Proposed，SRS 引用時未視為既定 |
 | 週次、Sprint、M1／M2、負責人具名 | 規劃假設，待 Q-006 |
