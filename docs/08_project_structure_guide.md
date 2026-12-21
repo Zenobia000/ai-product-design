@@ -279,7 +279,7 @@ docs/
 | 項目 | 說明 |
 | :--- | :--- |
 | 套件管理 | **已定 uv**（PM 2026-12-21 核准）。開發機裝好 uv 前沿用 venv＋pip（`pip install -e ".[dev]"`，T23），pyproject 與 uv 相容，不需改檔；剩餘待確認的只有安裝時程 |
-| 前端型別產生 | **已定 openapi-typescript**（PM 2026-12-21 核准），輸出 `src/api/schema.gen.ts`；Node 裝好前以 `src/api/manual.ts` 暫代並標 `TODO(gen)`（見 12 §3.2）。剩餘待確認：12 §1 標「提議」的前端套件 |
+| 前端型別產生 | **已定 openapi-typescript**（PM 2026-12-21 核准），輸出 `src/api/schema.gen.ts`；Node 裝好前以 `src/api/manual.ts` 暫代並標 `TODO(gen)`（見 12 §3.2）；其餘前端套件亦已核准（見 12 §1） |
 | 本機模型 | Qwen3-VL 8B 為假設，展示機硬體未定 |
 | `evals/` 搬遷時機 | 骨架建立時，由 AI科學家執行 |
 | CI 平台 | GitHub Actions 為假設，未確認 |
