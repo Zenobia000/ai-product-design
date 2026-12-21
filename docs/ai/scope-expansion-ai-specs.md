@@ -69,7 +69,7 @@
 | 逾時 | `timeout` | 同上 |
 | 預算用完 | `budget_exceeded` | 人工流程照常（FR-CORE-13） |
 
-**建議新物件**（命名與是否入契約由架構師 T94 決定）：PainCluster、Persona、DebateRound、Hypothesis、SurveyDraft、ConceptBook、VisualProposal、PrototypeArtifact、AITestSession、InterviewAssistHint、RedactionSuggestion、ReportSection。
+**新物件**（正式命名依 [ADR-004 附錄 A.12](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)，T97 提議中）：PainPointCluster（F03）、SyntheticPersona（F04、F09）、DebateSession（F04；每輪發言＝`DebateSession.turns`）、Survey（F05、F06）、ConceptBook（F07）、PrototypeVersion（F08；`hotspots` 用本檔的 `goes_to` 結構）、SyntheticTestRun（F10）、LiveSession（F11）。A.12 未列的（待驗證假設、視覺提案、遮蔽建議、報告段落）是否另立物件，待架構師決定；本檔沿用中文描述。
 
 ---
 
@@ -397,7 +397,7 @@
 
 **人工核對點**：每一筆建議由研究員確認、修改或駁回；研究員也可以手動新增遮蔽。全部處理完才能按「送分析」。
 
-**紀錄**：RedactionSuggestion 存段落位置與類別；`span` 原文屬受限制內容，只存在逐字稿本體的權限範圍內，不進任何紀錄（ADR-008）。
+**紀錄**：遮蔽建議只存段落位置與類別；`span` 原文屬受限制內容，只存在逐字稿本體的權限範圍內，不進任何紀錄（ADR-008）。
 
 **demo 門檻**：規則層對種子中的 Email、手機、身分證號 100% 抓到；`span` 逐字比對 100%；模型失敗時不放行。模型層召回率：production 待確認。
 

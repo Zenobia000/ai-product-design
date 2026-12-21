@@ -147,7 +147,7 @@ models:
 | ADR-003 | §4 重新評估觸發 | 加一條：雲端供應商的資料保存條款（是否保存請求內容、保存多久）不符合專案政策時重審。 |
 | ADR-004 附錄 A | `Run.error_code` 列舉 | 加 `cloud_model_unavailable`。 |
 | ADR-004 附錄 A | ModelCallRecord | `route` 列舉由 `{onprem, external}` 沿用即可；建議加 `model`（完整模型 ID）欄位，讓成本可依模型核算。 |
-| ADR-004 附錄 A | 新物件 | 範圍擴大的 AI 產出需要新物件（PainCluster、Persona、DebateRound、Survey 題目草稿、ConceptBook、PrototypeArtifact、AITestSession 等），欄位建議見 [規格 §3](./scope-expansion-ai-specs.md#3-共通規則每個-f-都適用)；由 T94 決定是否進契約與命名。 |
+| ADR-004 附錄 A | 新物件 | 範圍擴大的 AI 產出物件已由架構師在附錄 A.12（T97）定名：PainPointCluster、SyntheticPersona、DebateSession（`turns`）、Survey、ConceptBook、PrototypeVersion、SyntheticTestRun、LiveSession；本規劃與 [規格 §3](./scope-expansion-ai-specs.md#3-共通規則每個-f-都適用) 已對齊。 |
 | ADR-009 | demo 技術選型 | 「demo 只有地端單一路由」由 D-006 取代：加入 Anthropic API（經 LiteLLM）。 |
 | ADR-007 | 原型沙箱 | F08 自動產生的 HTML 要在沙箱執行，規格的檢查項見 [規格 F08](./scope-expansion-ai-specs.md#f08-視覺提案與-html-原型)；存放與分享方式待使用者決定（簡報待決第 5 點）。 |
 | ADR-008 | 影音處理 | 首版要做轉錄與人臉模糊（D-005）；本機沒有對應工具，demo 以錄製回放示範（§5）。 |
