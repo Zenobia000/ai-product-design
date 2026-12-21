@@ -1,6 +1,6 @@
 # CORE 對外介面草案
 
-> **版本:** v0.1 | **更新:** 2026-12-21 | **狀態:** 草稿（T02） | **OpenAPI 定義:** 無（尚未選技術棧）
+> **版本:** v0.2 | **更新:** 2026-12-21 | **狀態:** 草稿（T02、T02c） | **OpenAPI 定義:** 無（尚未選技術棧）
 >
 > **用途**：定義 CORE 共用能力（[SRS 00-CORE](../18_srs/00-CORE-core-shared-capabilities.md)，CORE-1~4）對其他模組公開的**操作**。工程開發1 定介面，工程開發2 與各模組消費。
 >
@@ -43,14 +43,20 @@
 
 > **欄位名權威**：[ADR-004 附錄 A](../04_adr/ADR-004-data-contract-and-evidence-lineage.md)（架構師 T01，分支 `docs/adr-004-data-contract`，尚未併入本分支）。引用一律用 `*_ref`（內容為「ID＋版本」）；清單型引用保留 `evidence_ids`。本檔不另定欄位，只引用。
 
-### 1.2 enum（草案）
+### 1.2 enum 與引用形狀（草案）
+
+- **ref 的 JSON 形狀**：`{"id": "…", "version": 3}`（架構師定案）。本檔先前寫的「`id`＋`version`」都指這個形狀；清單型引用 `evidence_ids` 的每個元素同形。
+- **推算值不存進契約**：`missing_fields`、`gaps` 的呈現、`LOCKED`、`SUPERSEDED` 等都是由資料算出，API 可以計算後回傳，但不寫入物件契約（架構師定案）。
 
 | enum | 值 | 依據 |
 | :--- | :--- | :--- |
 | `run_status` | `RUNNING`／`AWAITING_HUMAN`／`DONE`／`PARTIAL`／`ERROR`／`BLOCKED_BUDGET` | SRS §2.2；名稱為假設，與 LangGraph 內部狀態對應待確認（ADR-002、SRS §6.2 #5） |
 | `sensitivity` | `exportable`（可外送）／`sensitive`（機敏）／`unknown`（未知，視同機敏；預設） | ADR-003 三級假設（提議）；分級表待確認（Q-004） |
 | `analysis_mode` | `onprem`（地端）／`external`（外部）／`manual`（人工） | BDD 07；demo 單一路由，`external` 暫不實際使用 |
-| `decision_type` | `direction`／`approval`／`adoption`／`deliverable_review` | ADR-004 附錄 A.5；0→1 與 1→100 決策詞以 `outcome` 區分，不混成單一列舉 |
+| `decision_type` | `direction`／`approval`／`adoption`／`deliverable_review` | ADR-004 附錄 A.5 |
+| `outcome`（依 `decision_type`） | `direction`：`proceed`／`pivot`／`need_evidence`／`stop`；`adoption`：`adopt`／`adjust`／`defer`／`end`（「不採用」記為 `defer`）；`approval` 與 `deliverable_review` 的值依附錄 A.5 | 架構師定案；0→1 與 1→100 決策詞分兩套，不混成單一列舉 |
+| `Project.status` | `draft`／`awaiting_confirmation`／`ready` | 架構師定案（採 KICK 草案命名） |
+| `Evidence.kind` | `human_observation`／`ai_observation`／`market`／`competitor`；地端另記在 `analysis_mode=onprem`，不是 kind | 架構師定案；`privacy_status` 重新列入（§3.3.1） |
 | `review_flag` | `none`／`pending_review` | 附錄 A.1、D2（新增狀態版本）；Evidence 另有 `retracted` |
 
 ---
@@ -59,20 +65,26 @@
 
 | 角色／授權 | 說明 | 狀態 |
 | :--- | :--- | :--- |
-| 專案成員 | 可讀寫所屬 `project_id` 內的物件與 run | FR-CORE-01 |
+| 專案成員 | 可讀寫所屬 `project_id` 內的物件與 run；demo **不分角色**（使用者決定 2026-12-21，見 §2.1） | FR-CORE-01 |
 | 他案成員 | 對本案任何操作一律拒絕 | FR-CORE-01、NFR-CORE-01 |
 | 匯出授權（證據匯出） | 獨立於成員身分；匯出類操作額外檢查 | FR-CORE-02 |
-| 資料負責人 | 設定 `sensitivity` | 暫定，待確認（Q-004） |
-| 人工核可角色 | 依消費模組指定（例：PM 核可複測版本） | SRS §3.2；CORE 只驗「是被指定的角色」，不寫死角色名 |
+| 資料負責人 | 設定 `sensitivity`；demo 不分角色，暫由專案成員設定 | 暫定，待確認（Q-004） |
+| 人工核可角色 | demo 不分角色：CORE 只驗「專案成員且為人」。進真案後依消費模組指定角色（例：PM 核可複測版本），CORE 屆時只驗「是被指定的角色」，不寫死角色名 | SRS §3.2；使用者決定 2026-12-21 |
 
-NFR-CORE-01 的測試帳號至少：他案成員、無匯出授權成員、有授權成員。
+NFR-CORE-01 的測試帳號至少：他案成員、無匯出授權成員、有授權成員。「不分角色」只指讀寫，不取消匯出授權（FR-CORE-02，`can_export_evidence`）。
 
-### 2.1 demo 的角色與權限（暫定，供 PLAN 等模組引用）
+### 2.1 demo 的權限（已決定，供 PLAN、KICK 等模組引用）
 
-> 依 PLAN-1 需求（工程開發2 提出）。**demo 是否分角色屬待確認**，以下為暫定寫法，由 PM 向使用者確認。
+> 使用者決定（2026-12-21）：demo **不分角色**，同專案成員都能讀寫，只做專案隔離。
 
-| 權限 | 可做 | 暫定對應角色 | 狀態 |
-| :--- | :--- | :--- | :--- |
+- 權限判斷只有一條：呼叫者是否為 `project_id` 的成員。是，則可讀、可寫（建立物件、新增版本、送出 run、記決策）；否，則一律拒絕。
+- 每個請求由介面層解出「使用者身分＋`project_id`」；不接受 payload 自填角色。
+- **他案帳號讀取成功次數為 0**（FR-CORE-01、NFR-CORE-01）。測試至少需要：同專案兩個帳號、他案一個帳號；另需「無匯出授權」與「有匯出授權」成員各一（FR-CORE-02）。
+- 「人工」動作（核可、確認判定條件、判定）的操作者必須是人，不得是 `module:*`（ADR-004 附錄 A）。
+- 無權限的回應格式見 §4.1（`permission_denied`／`not_found`），被拒絕的請求不產生資料變更。
+- 進真案後是否分角色：未決定，不在 demo 範圍；`ProjectMember.role`（附錄 A.2）改為選填，demo 不使用。
+
+--- | :--- | :--- | :--- |
 | `read` | 讀取本專案物件、查 run、查紀錄 | 專案成員（含研究員） | 暫定 |
 | `write` | 建立物件／新增版本、送出 run | 研究員 | 暫定：「研究員寫、成員讀」是否在 demo 分開，待確認 |
 
@@ -87,13 +99,29 @@ NFR-CORE-01 的測試帳號至少：他案成員、無匯出授權成員、有�
 
 > 格式：**輸入**／**輸出**／**失敗與權限**／**冪等**。每個操作標出對應的 CORE FR 與切片。
 
+### 3.0 冪等與判重（四層，各自適用範圍）
+
+> 架構師定案（ADR-004 規則 6，分支 `docs/adr-contract-and-privacy-fixes`，742a2bf；ADR 仍為提議中）。建立新物件時還沒有 `id`，寫入層鍵判不出重複，因此分四層，**各管不同的操作，不互相取代**。
+
+| 層 | 適用操作 | 判重鍵 | 命中／衝突時 |
+| :--- | :--- | :--- | :--- |
+| 任務層 | 有輸入的工作：`create_run`（預檢、地端分析等，§3.1） | `project_id`＋`task_type`＋排序後 `input_refs` 取雜湊；**不含 `run_id`**，不需 client 鍵 | 回傳原 run（`reused=true`） |
+| 建立層 | 建立新物件 v1：專案、證據、計畫、原型版本、輪次等（§3.13、§3.3.0） | client 端 `Idempotency-Key`（前端每次送出表單產生一個 UUID）；唯一性 = `project_id`＋物件種類＋鍵。`create_project` 尚無 `project_id`，作用域改為呼叫者＋鍵（本草案補充，待架構師確認） | 同鍵：回傳既有物件（同內容）；同鍵不同內容：`409 version_conflict` |
+| 寫入層 | 改既有物件（新增版本） | 不另帶鍵；靠 `id`＋`version` 唯一約束。請求須帶**預期前版**（`expected_prev_version`）；前版不是最新就拒絕（`stale_version`） | 同 `id`＋`version`、同內容：回傳既有版本；不同內容：`version_conflict` |
+| 流程節點層 | 流程節點恢復時重跑 | `run_id`＋節點 ID＋輪次（不變，ADR-002） | 副作用不重複產生結果 |
+
+- 為何建立層用 client 鍵、不用內容雜湊：使用者合理地會用相同內容建立兩個不同物件（例如兩個同名專案），內容雜湊會誤判成重複；client 鍵在「同一次提交」內重用，才能區分「重複送出」與「刻意再建一個」。
+- 為何任務層不用 client 鍵：任務重複觸發（Worker 重投、頁面重新整理）時前端不一定持有同一個鍵，且同輸入同任務本來就該只有一份結果（FR-CORE-08）。
+- 單一請求只適用一層。
+- **待確認**：建立層鍵的保留期限（範本 06 為 24 小時）；未帶鍵時拒絕或不判重；`create_project` 的作用域。
+
 ### 3.1 `create_run` — 建立 run（受理）
 
 - **對應**：FR-CORE-08、FR-CORE-09(a)、FR-CORE-01 ｜ CORE-1
-- **輸入**：`project_id`、`task_kind`（任務種類，由消費模組定義）、`input_ref`（輸入物件的 `id`＋`version`）、`sensitivity`（缺省視同 `unknown`）。
+- **輸入**：`project_id`、`task_type`（任務種類，由消費模組定義）、`input_refs`（輸入物件的 ref 清單，每個 `{"id","version"}`）、`sensitivity`（缺省視同 `unknown`）。
 - **輸出**：`run_id`、`run_status`（受理後為 `RUNNING`）、`reused`（布林，true＝命中冪等，回傳的是既有 run）。
 - **權限**：呼叫者須為 `project_id` 成員，否則拒絕並記錄，**不產生 run**（SRS §3.3）。
-- **冪等**：任務層鍵 = `project_id`＋`task_kind`＋排序後的輸入引用（`id@version`）取雜湊（架構師提議，ADR-004 附錄 A.9 第 7 項，**待確認**）。
+- **冪等**：任務層，見 §3.0。鍵 = `project_id`＋`task_type`＋排序後 `input_refs` 取雜湊。
   - 原 ADR-004 規則 6 的鍵含 `run_id`，但受理前沒有 `run_id`，無法用來查重，故改此格式。ADR-004 規則 6 本文、ADR-006、05 §4.2 要一起改，架構師已報 PM，本檔先照提議寫。
   - 命中既有鍵：回傳原本的 `run_id`，`reused=true`，不新建；沒命中才建立新 run。
   - 相同鍵重複送出（含 Worker 重投）：不新建，回傳既有 run，`reused=true`；專案內該任務結果數為 1（FR-CORE-08）。
@@ -118,7 +146,7 @@ NFR-CORE-01 的測試帳號至少：他案成員、無匯出授權成員、有�
   - 新增版本時 `version` 大於前版，`prev_version` 指向前版，**前版內容與指標不變**（FR-CORE-05(a)(b)）。
   - 引用的 ID 必須存在（引用完整性，ADR-004 §4 負面後果），否則 `reference_not_found`。
   - 結果物件必含 `project_id`、`version`、`evidence_ids`（CORE-1 DoD）。
-- **冪等**：寫入層鍵 `id`＋`version`（唯一約束，最後一道防線）。以相同鍵重複寫入：回傳既有版本，不建立第二份；**內容不同但鍵相同**視為衝突，拒絕（`version_conflict`），不覆寫。
+- **冪等與併發**：寫入層鍵 `id`＋`version`（唯一約束，最後一道防線）。新增版本（帶 `id`）時請求須帶 `expected_prev_version`；它不是最新版就拒絕（`stale_version`），避免兩人同時存檔互蓋（§3.0）。建立（無 `id`）改帶 `Idempotency-Key`。以相同鍵重複寫入：回傳既有版本，不建立第二份；**內容不同但鍵相同**視為衝突，拒絕（`version_conflict`），不覆寫。
 - **失敗與權限**：非本專案成員拒絕；缺必要欄位拒絕並逐項列出。
 - **待確認**：不可變由資料庫約束、應用層或兩者共同保證（ADR-004、ADR-005）。
 
@@ -135,16 +163,15 @@ NFR-CORE-01 的測試帳號至少：他案成員、無匯出授權成員、有�
 - 重複送出：寫入層唯一約束 `id`＋`version`＝冪等鍵（FR-CORE-08、NFR-02）；同鍵同內容回傳既有版本，同鍵不同內容為 `version_conflict`。
 - 版本號規則（是否連續、是否由系統指派）：待確認（ADR-004 D1）。
 
-**選項（待確認，PLAN §6.2 #4，已請架構師建議，會改變本契約）：**
+**已決定（使用者，2026-12-21）：每次儲存都產生新版本，不允許原地更新草稿。**（PM 稱此為「選項 A」；本檔前一版稱「選項 B」，內容相同。）
 
-| 選項 | 寫入契約 | 代價 |
-| :--- | :--- | :--- |
-| A：草稿原地更新，定稿才產生版本 | 草稿期有可變區，定稿＝寫 v1；需定義「草稿」物件的不變量例外 | 與「寫入即不可變」（ADR-004 規則 3）有例外，需在契約寫明例外範圍 |
-| B：每次儲存都產生新版 | 沒有可變區，契約最單純 | 版本數量增加；使用者看到的「版本」與「儲存次數」需區分顯示 |
+- 沒有可變區：草稿也是版本，改草稿＝寫 `version+1`、`prev_version` 指向前版，前版不變。因此 ADR-004 規則 3「寫入即不可變」沒有例外。
+- 後果：版本數隨儲存次數增加。使用者看到的「版本」（對外有意義的版本，例如測試計畫第幾版）與「儲存次數」是否要區分顯示，屬消費模組的呈現問題（PLAN／KICK），CORE 只保證每次儲存＝一個版本。
+- 重複儲存同內容：寫入層鍵 `id`＋`version` 由系統指派（不由呼叫者填），故連續兩次相同內容的儲存會成為兩個版本；是否在內容相同時略過（不產生新版），待確認（§6 #13）。
 
-本草案**預設寫 B**（與 ADR-004 規則 3 一致），架構師回覆後再調整。
+**輪次（Round）為 CORE 實體**（使用者決定 2026-12-21）：Round 是共用物件（ADR-004 附錄 A.2），操作見 §3.13。PLAN-3 的「第 N 輪使用計畫版本 V」以 `Round.test_plan_ref` 記錄（開始即固定，FR-CORE-05(c)）；證據以 `round_ref` 引用輪次（§3.3.1）。
 
-**輪次（Round）預留位置**：PLAN-3 要記「第 N 輪使用計畫版本 V」。歸屬（CORE 或 PLAN）未定。預留方式：物件可帶 `round_ref`（§3.3.1 已列），並Round 為 CORE 共用物件，依 ADR-004 附錄 A.2 以 `test_plan_ref` 記「本輪依據的測試計畫版本」（開始即固定，FR-CORE-05(c)），`prototype_version_ref` 記本輪測的原型版本。Round 歸 CORE 或 PLAN 的最終分界仍待確認。
+**AI 產出物件**：附錄 A 的 `EvidenceStance`（AI 對證據的立場分類，DIRC）與 `RedesignDraft`（AI 草擬的改版方案，REDS）也經本操作寫入，須帶 `analysis_mode`，且**不含任何決策欄位**（`outcome` 等）——決策只能由 `record_decision`（§3.6）產生。
 
 #### 3.3.1 證據血緣欄位（FR-CORE-03，草案）
 
@@ -158,6 +185,8 @@ NFR-CORE-01 的測試帳號至少：他案成員、無匯出授權成員、有�
 | `reviewer_id` | 審核人 |
 | `prototype_version_ref` | 對應產品版本，可空（明確標「無此項」） |
 | `sensitivity` | 敏感標籤（缺省視同 `unknown`） |
+| `kind` | 見 §1.2 |
+| `privacy_status` | 去識別化狀態（ADR-008；demo 只收去識別化文字） |
 | `retracted` | 已撤回（以新版本寫入） |
 | `usable` | 是否可用（必要欄位齊全才可為 true） |
 
@@ -184,7 +213,7 @@ NFR-CORE-01 的測試帳號至少：他案成員、無匯出授權成員、有�
 - **輸入**：`target_ref`（對象 `id`＋**版本**，必填；核可只對此版本有效）、`decision_type`、`outcome`（依 type，見附錄 A.5）、`reason`、`evidence_ids`（依 type 條件必填）、操作者由介面層解出（不由 payload 自填）。
 - **輸出**：決策紀錄 `decision_ref`（Decision 為單一物件，以 `decision_type` 區分），含操作者（`decided_by`）、時間（`decided_at`）、對象版本（`target_ref`）、結果（`outcome`）四欄皆非空，可由 ID 查回（FR-CORE-06）。
 - **舊版阻擋（FR-CORE-07）**：`target_ref` 的版本不是該物件**當前最新版**時，拒絕（`stale_version`），不寫入核可；舊版原有核可紀錄仍可查；新版狀態為待核可。
-- **權限**：操作者角色須為該把關點指定角色，否則 `permission_denied`。
+- **權限**：操作者須為專案成員且為人（demo 不分角色，§2.1），否則 `permission_denied`／`not_found`。進真案後的指定角色檢查不在 demo 範圍。
 - **冪等**：同一操作者對同一 `target_ref` 的重複核可，回傳既有 `decision_ref`。是否允許同一版本被不同結果覆蓋（例：先核可、後駁回），待確認；暫定為新增另一筆決策紀錄，不改前筆。
 
 ### 3.7 `resume_run` — 把關點核可後恢復
@@ -245,7 +274,7 @@ NFR-CORE-01 的測試帳號至少：他案成員、無匯出授權成員、有�
   - 引用該證據的結論以新增狀態版本標 `pending_review`（FR-CORE-15(a)）。
   - 操作紀錄含操作者與時間（FR-CORE-15(c)）。
 - **不做（demo）**：保存期限、撤回後已核可方案的處理（Q-005，ADR-004 Demo 範圍）。
-- **權限**：可撤回者的角色待確認。
+- **權限**：專案成員（demo 不分角色）；進真案後哪些角色可撤回待確認。
 
 ### 3.12 `list_audit_records` — 查操作與決策紀錄
 
@@ -255,12 +284,17 @@ NFR-CORE-01 的測試帳號至少：他案成員、無匯出授權成員、有�
 - **權限**：本專案成員。
 - **規則**：服務重啟後，已確認儲存的紀錄可查回（NFR-CORE-05）。未完成 run 的恢復或標示中斷：機制待確認（ADR-002 checkpoint 位置未定）。
 
-### 3.13 `create_project` ／ `register_prototype_version` — 建立專案、登錄原型版本（暫定歸屬 CORE）
+### 3.13 專案、原型版本、輪次（CORE 正式範圍）
 
-- **歸屬待確認**：屬 CORE 或 PLAN 未定（已請架構師提建議）。本草案先列為 CORE 能力並標「暫定」，PLAN-1 需要。
-- **`create_project`**：輸入專案名稱與初始成員；輸出 `project_id`。建立者由介面層解出，成為 `write` 成員。專案成員管理與資料負責人指定（Q-004）demo 不展開。
-- **`register_prototype_version`**：輸入 `project_id`、原型參照（連結或描述，欄位待確認）；輸出該原型版本的 `id`＋`version`，之後被計畫等物件以 ID 引用。本質是 §3.3.0 的「建立 v1」，物件種類為原型版本。原型內容與沙箱屬 ADR-007，不在 CORE。
-- 權限：`create_project` 對已登入者開放（誰可建立專案待確認）；`register_prototype_version` 需 `write`。
+> 使用者決定（2026-12-21）：原型版本登錄、輪次（Round）、建立專案與專案清單都歸 CORE（Project 是共用實體）。欄位依 ADR-004 附錄 A.2、A.3。
+
+- **`create_project`**：輸入 `name`、`path`（`zero_to_one`／`one_to_hundred`）與模組專屬初始內容（例：KICK 的研究設定）；輸出 `project_id` 與 v1。建立者由介面層解出，成為專案成員。建立判重鍵見 §3.0（建立層）。專案成員管理與資料負責人指定（Q-004）demo 不展開。
+  - 本操作只做共用部分；各路徑的專屬檢查由消費模組寫（例：KICK 的「0→1 專案須無原型版本」，見 `KICK-api-draft.md`）。
+- **`list_projects`**：輸入可選篩選 `path`、游標分頁；輸出呼叫者所屬專案的摘要清單（`id`、`name`、`path`、`status`、最新 `version`）。只回傳呼叫者所屬專案；他案專案不出現。摘要不含各模組專屬內容全文。
+- **`register_prototype_version`**：輸入 `project_id`、`label`、`url`（附錄 A.3 PrototypeVersion；`allowed_domains` 於要跑預檢時才必填）；輸出該原型版本的 `id`＋`version`，之後被計畫、輪次等物件以 `prototype_version_ref` 引用。本質是 §3.3.0 的「建立 v1」。`approval_status` 初始為 `pending_approval`。原型內容與沙箱屬 ADR-007，不在 CORE。
+- **`create_round`**：輸入 `project_id`、`round_no`、`prototype_version_ref`（0→1 可無）、`test_plan_ref`（1→100 必填）、`carried_items`（HNDF 新輪次才有）；輸出 Round 的 `id`＋`version`。Round 開始後內容固定；變更測試條件須另存新版（FR-CORE-05(c)）。
+- 權限：專案成員（`create_project` 對已登入者開放，誰可建立專案待確認）。
+- 失敗：`validation_failed`（缺必填、`round_no` 與同專案既有輪次衝突）、`reference_not_found`（引用的原型或計畫不存在或屬他案）。
 
 ### 3.14 Repository 介面（儲存層，不綁資料庫）
 
@@ -268,16 +302,18 @@ NFR-CORE-01 的測試帳號至少：他案成員、無匯出授權成員、有�
 
 | 操作 | 輸入 | 輸出 | 說明 |
 | :--- | :--- | :--- | :--- |
-| `list_by_project` | `project_id`、`object_kind`（可選）、游標分頁 `limit`／`starting_after`（範本 06 慣例） | 物件摘要清單 | 只回傳本專案；每次查詢強制帶 `project_id` |
+| `list_by_project` | `project_id`、`object_kind`（可選）、游標分頁 `limit`／`starting_after`（範本 06 慣例） | 各物件**最新版**的摘要清單 | 每個 `id` 只出現一次（最新版）；只回傳本專案；每次查詢強制帶 `project_id` |
+| `list_versions` | `project_id`、`id`、游標分頁 | 該物件**所有版本**的摘要，新到舊 | 供版本比較與血緣走查（PLAN-4、CMPR）；只回傳本專案 |
 | `get_by_id_version` | `id`、`version` | 物件本體 | 缺 `version` 取最新 |
 | `append_version` | 物件本體 | `id`＋`version` | **只新增**，無更新與刪除操作；唯一約束 `id`＋`version`；引用完整性檢查在此層 |
 
+- **已明定**：`list_by_project` 回各物件最新版，要看歷史版本用 `list_versions`；兩者不混。摘要欄位（最少：`id`、`version`、`created_by`、`created_at`、`review_flag`）依 `object_kind` 補，不含本文全文。
 - Repository 不提供「更新既有版本」與「刪除版本」；不可變由介面形狀與儲存約束共同表達（約束由誰保證，待確認，ADR-004／005）。
 - 所有操作需 `project_id`，隔離檢查不得只靠呼叫者自覺（應用層另做授權，SRS §2.1）。
 
 ### 3.15 PLAN-1 最小子集
 
-PLAN-1 只用：§2.1（`read`／`write`）、§3.3.0（建立 v1、讀取）、§3.13、§3.14、§4（錯誤格式）。**不依賴**：§3.1~3.2 非同步 run、§3.6~3.9 人工把關與模型閘道、預算閘、§3.10~3.11 匯出與撤回；這些照 SRS 寫，不是 PLAN-1 阻擋項。
+PLAN-1 只用：§2.1（不分角色，只驗專案成員）、§3.0（建立判重鍵）、§3.3.0（建立 v1、讀取）、§3.13、§3.14、§4（錯誤格式）。**不依賴**：§3.1~3.2 非同步 run、§3.6~3.9 人工把關與模型閘道、預算閘、§3.10~3.11 匯出與撤回；這些照 SRS 寫，不是 PLAN-1 阻擋項。
 
 ---
 
@@ -350,7 +386,7 @@ error:
 | # | 項目 | 決策者／出處 |
 | :--- | :--- | :--- |
 | 1 | 全部欄位名與物件清單（ADR-004 D1 未核定） | 架構師 T01 |
-| 2 | 任務層冪等鍵格式（已有提議：`project_id`＋`task_kind`＋排序後 `id@version` 雜湊；需連動改 ADR-004 規則 6、ADR-006、05 §4.2） | 架構師、PM |
+| 2 | 四層冪等已由架構師定案（§3.0）；仍待確認：建立層鍵的保留期限、未帶鍵時的行為、`create_project` 的作用域；ADR-006、05 §4.2 是否已連動 | 架構師 |
 | 3 | run 對外狀態名與 LangGraph 內部狀態的對應 | ADR-002；SRS §6.2 #5 |
 | 4 | 不可變由資料庫、應用層或兩者保證 | ADR-004、ADR-005 |
 | 5 | 逾時、重試次數、Worker 數 | ADR-006；SRS §6.2 #5 |
@@ -360,11 +396,10 @@ error:
 | 9 | 同一版本多筆不同結果決策的處理 | PM／SA |
 | 10 | 必要血緣欄位的範圍；哪些角色可撤回證據 | 資料負責人 |
 | 11 | 上述契約是否以契約測試／替身消費者驗證（SRS §6.2 #6） | SA、技術負責人 |
-| 12 | demo 是否分角色（研究員寫／成員讀）；見 §2.1 | PM 向使用者確認 |
-| 13 | 草稿原地更新 vs 每次儲存產生新版（§3.3.0）；草案預設 B，架構師建議相同，使用者尚未拍板 | 使用者（經 PM） |
-| 14 | 建立專案與登錄原型版本歸屬 CORE 或 PLAN（§3.13，暫定 CORE，架構師建議相同，使用者尚未拍板） | 使用者（經 PM） |
-| 15 | 輪次（Round）歸屬與欄位（§3.3.0 預留） | 架構師、PLAN-3 |
-| 16 | `parameter_invalid`／`parameter_missing` 是否併入 `validation_failed` | 工程開發1／2 |
+| 12 | 內容與前版完全相同的儲存，是否略過不產生新版（§3.3.0） | 架構師、PM |
+| 13 | `parameter_invalid`／`parameter_missing` 是否併入 `validation_failed` | 工程開發1／2 |
+
+**已由使用者決定（2026-12-21）**：原型版本登錄、Round、建立專案與專案清單歸 CORE（§3.13）；每次儲存都產生新版本（§3.3.0）；demo 不分角色（§2.1）。
 
 ## 7. 發現的來源問題（回報 PM，未修改）
 
