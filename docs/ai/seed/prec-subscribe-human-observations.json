@@ -1,0 +1,30 @@
+{
+  "_note": "虛構的真人判定（研究員先記錄、再比對；PRD §2.1），第 1 輪測 proto-subscribe v3、5 位受測者 P1~P5。cand-001 的支持證據 ev-1、ev-4 與 DLVR-subscribe 種子、UIUX cmpr-dlvr 原型一致。verdict 同 ADR-004 附錄 A Judgment。",
+  "run_id": "run-prec-subscribe-001",
+  "recorded_before_comparison": true,
+  "judgments": [
+    {
+      "issue_id": "cand-001",
+      "verdict": "supported",
+      "evidence_ids": [
+        "ev-1",
+        "ev-4"
+      ],
+      "observation": "P1 找了一分鐘才看到年繳；P4 找不到年繳改選月繳"
+    },
+    {
+      "issue_id": "cand-002",
+      "verdict": "refuted",
+      "evidence_ids": [
+        "ev-5"
+      ],
+      "observation": "受測者都正確理解每日價格是折算，沒有人誤以為要每天付款"
+    },
+    {
+      "issue_id": "cand-003",
+      "verdict": "insufficient",
+      "evidence_ids": [],
+      "observation": "本輪多數人在方案頁就停住，走到表單的人太少，無法判定"
+    }
+  ]
+}
