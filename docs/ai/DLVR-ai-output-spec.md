@@ -23,7 +23,7 @@ DLVR-1 的 AI 風險：交付物是要給主管和客戶看的，**一句沒有�
 
 ### 2.1 輸入
 
-`project_id`、`run_id`、`adoption_decision`（Decision，`decision_type=adoption`、`outcome=adopt`）、`approval_decision`（方案核可，供需求項的 `decision_ref`）、`issues[]`、`evidence[]`（`kind`＝human_observation 等、`privacy_status`＝sanitized；只送未撤回、可用的給模型，撤回的仍放在輸入中供檢查器辨識）、`prototype_versions[]`。
+`project_id`、`run_id`、`adoption_decision`（Decision，`decision_type=adoption`、`outcome=adopt`）、`approval_decision`（方案核可，供需求項的 `decision_ref`）、`issues[]`、`evidence[]`（`kind`＝human_observation、survey_response 等；兩者都算可用真人證據，使用者決定 a、`privacy_status`＝sanitized；只送未撤回、可用的給模型，撤回的仍放在輸入中供檢查器辨識）、`prototype_versions[]`。
 
 ### 2.2 輸出
 

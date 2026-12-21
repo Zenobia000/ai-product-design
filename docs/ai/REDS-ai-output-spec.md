@@ -23,7 +23,7 @@
 
 ### 2.1 輸入
 
-`project_id`、`run_id`、`issues[]`（ADR-004 附錄 A **Issue**，含 `verdict`、`evidence_ids`）、`evidence[]`（附錄 A **Evidence**，`kind=human_observation`、`privacy_status=sanitized`）。只對 `verdict=supported` 的問題草擬。
+`project_id`、`run_id`、`issues[]`（ADR-004 附錄 A **Issue**，含 `verdict`、`evidence_ids`）、`evidence[]`（附錄 A **Evidence**，可用真人證據：`kind=human_observation` 或 `survey_response`（專家問卷回覆，使用者決定 a，2026-12-21）；`privacy_status=sanitized`）。只對 `verdict=supported` 的問題草擬。
 
 ### 2.2 輸出：RedesignDraft（ADR-004 附錄 A，獨立物件）
 
