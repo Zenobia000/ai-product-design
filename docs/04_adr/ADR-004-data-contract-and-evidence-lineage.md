@@ -155,7 +155,7 @@
 >
 > **ref 的 JSON 形狀（D5）：** `{"id": "<物件 ID>", "version": <int>}`；清單型為此物件的陣列。不帶物件種類，種子與 API 由欄位名稱決定型別。
 >
-> **衍生狀態不進契約（D6）：** 業務狀態（如 `completeness`、`approval_status`、`Project.status`）是欄位，隨版本保存。`missing_fields`、「已鎖定」（LOCKED：已被某 Round 的 `test_plan_ref` 引用）、「已被取代」（SUPERSEDED：存在更高版本）皆由現有資料推得，**不儲存**；API 可在回應中計算回傳。
+> **衍生狀態不進契約（D6）：** 由物件自身內容決定的業務狀態（如 `completeness`、`Project.status`）是欄位，隨版本保存。**由「另一筆紀錄是否存在」決定的狀態不存**——核可狀態取決於有沒有針對該版本的核可 Decision，寫回物件就得改它或產生新版本，新版本又不再是被核可的那一版，所以一律推算（2026-12-21，T38）。`missing_fields`、「已鎖定」（LOCKED：已被某 Round 的 `test_plan_ref` 引用）、「已被取代」（SUPERSEDED：存在更高版本）皆由現有資料推得，**不儲存**；API 可在回應中計算回傳。
 >
 > **命名權威：** 本附錄是欄位名稱的權威來源，CORE 介面草案（T02）引用本表；改名須先改本表。
 
@@ -240,7 +240,7 @@
 | `label` | 版本名稱（如 v1、v2） | text | 是 | FR-PLAN-01、FR-CMPR-01 |
 | `url` | 原型連結（同時是預檢授權範圍） | text | 是 | FR-PREC-06、FR-HNDF-02 |
 | `allowed_domains` | AI 可操作的網域 | list<text> | 條件：要跑預檢時必填 | FR-PREC-06；ADR-007 |
-| `approval_status` | 待核可／已核可／已退回 | enum{pending_approval, approved, rejected} | 是 | FR-REDS-03、04、FR-CORE-07；rejected 為 PM 暫定 |
+| （`approval_status`） | **不儲存，讀取時推算**：取 `decision_type`=approval 且 `target_ref` 等於此 (`id`,`version`) 的最新一筆 Decision；無→pending_approval，outcome=approved→approved，rejected→rejected。舊版的核可不延續到新版 | enum{pending_approval, approved, rejected}（只在 API 回應出現） | — | FR-REDS-03、04、FR-CORE-07；T38 |
 
 ### A.4 證據與問題
 
@@ -311,7 +311,7 @@
 | `change_summary` | 改動內容 | text | 是 | FR-REDS-02 |
 | `expected_improvement` | 預期改善 | text | 是 | FR-REDS-02 |
 | `new_prototype_version_ref` | 新版原型 | ref<PrototypeVersion> | 是 | FR-REDS-02 |
-| `status` | 待 PM 核可／已核可／已退回（PM 不核可時；以新版本寫入，對應 Decision.outcome=rejected） | enum{pending_approval, approved, rejected} | 是 | FR-REDS-03、04；rejected 為 PM 暫定（2026-12-21） |
+| （`status`） | **不儲存，讀取時推算**，規則同 PrototypeVersion 的核可狀態（以 RedesignProposal 本身的版本為對象）：待 PM 核可／已核可／已退回 | enum{pending_approval, approved, rejected}（只在 API 回應出現） | — | FR-REDS-03、04；rejected 為 PM 暫定；T38 |
 
 **Comparison（v1／v2 比較，CMPR-1）**
 
@@ -350,7 +350,7 @@
 | `cited_evidence_ids` | 引用證據，只能是該 Issue 自己的 `evidence_ids` 子集 | list<ref<Evidence>> | 是 | FR-REDS-01；子集限制為寫入檢查 |
 | `change_summary`、`expected_improvement` | 改動內容、預期改善 | text | 是 | FR-REDS-02 |
 
-不得含 `new_prototype_version_ref`、`status`（核可流程只屬 RedesignProposal，FR-REDS-03、04）。
+不得含 `new_prototype_version_ref`、`status`（核可流程只屬 RedesignProposal，FR-REDS-03、04；其核可狀態亦為推算值）。
 
 ### A.6 交付與匯出
 
@@ -405,6 +405,7 @@
 | `fallback` | 失敗後選擇：重試／人工 | enum{retry, manual, none} | 否 | FR-CORE-10、12 |
 | `partial_reasons` | 未達項原因 | list<text> | 條件：PARTIAL 時必填 | FR-CORE-16 |
 | `awaiting_role`、`awaiting_target_ref` | 等哪個角色核可哪個版本 | enum、ref | 條件：AWAITING_HUMAN 時必填 | FR-CORE-14 |
+| `resume_decision_ref` | 把關點被哪一筆決策放行（離開 AWAITING_HUMAN 時寫入；決策的 `target_ref` 必須等於當時的 `awaiting_target_ref`，且為放行類結果） | ref<Decision> | 條件：曾經從 AWAITING_HUMAN 恢復時必填 | FR-CORE-14 (c)；工程開發1 CORE-2；T38 |
 
 **ModelCallRecord（模型呼叫與用量）**——內容不含受限制資料
 
