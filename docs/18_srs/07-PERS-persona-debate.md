@@ -5,6 +5,7 @@
 > **模組邊界：提議**（T102；代碼與邊界由架構師 T101 收斂，收斂後本檔改名或合併）。
 >
 > **T102b 對齊（依 T99c 定案，A.12 第 19 點、ADR-006 §6）**：佇列改為依路由的 `cloud`／`local_gpu`；人審點標為 `awaiting_kind=human_input`（`resume_payload`，不產生 Decision）；「改用地端重試」改引用 CORE 通用 `retry-onprem`；`PersonaSpotCheck` 與 TaskType 對齊 A.12 第 19.4、19.8 點；可用真人證據＝`human_observation`＋`survey_response`（第 19.1 點）。
+> **T107 對齊（依 A.12 第 20 點，T101 第一段）**：①「已校準」改為 `grounding_refs` 至少 1 筆通過可用證據函式（含 `survey_response`），程式推算不存；`PersonaSpotCheck` 不屬校準，只供概念書相似度報告；`grounding_refs` 必填但可為空（20.4）；②排進訪談大綱改引用 `InterviewGuide`（INTV 模組，0→1 與 1→100 共用，見 A.12 第 20.1 點）；③`persona_generate` 0→1 與 1→100 共用，以 `SyntheticPersona.purpose` 區分（20.3）；④`AccessLink` 歸 core（20.3）；⑤`retry-onprem` 冪等鍵加 `route_override`、`retry_of`（20.6）；⑥拿掉 `record_human_action` 佔位：假設勾選、抽查是各自的人工紀錄物件，是否列入決策紀錄清單交 T103／T101。
 >
 > **用途**：一個功能模組一份。每條需求屬於一個切片，每個切片是「一張卡＝一個可獨立合併、可示範的單位」。細節放在連結的規格與 ADR，本檔只留推進時要看的東西。
 >
@@ -21,7 +22,7 @@
 | 模組 | PERS AI 人設與正反辯論（Persona Debate）；程式位置待 T101 定 |
 | 里程碑／週次 | 本輪 demo；週次待排（Q-006） |
 | 負責人 | 功能：待 PM 指派（Q-006）／模型：AI科學家（T95 規格；評估集與門檻待確認） |
-| 關聯 | 上游：CORE（Run、模型閘道、冪等、`resume_run`）；PAIN（選定痛點 `PainSelection`、`PainPointCluster`）。下游：SURV（待驗證假設排進問卷）、CNPT（相似度報告讀 `PersonaSpotCheck`）、KICK（訪綱）。階段完成判準給 GUIDE 引用（§3.2） |
+| 關聯 | 上游：CORE（Run、模型閘道、冪等、`resume_run`）；PAIN（選定痛點 `PainSelection`、`PainPointCluster`）。下游：SURV（待驗證假設排進問卷）、`InterviewGuide`（INTV 模組，0→1 與 1→100 共用；A.12 第 20.1 點；待驗證假設由人排進某版訪綱）、CNPT（相似度報告讀 `PersonaSpotCheck`）。階段完成判準給 GUIDE 引用（§3.2） |
 | 來源 | PRD v0.8 §3.2 US-016、§3.3 F04、§4.2；BDD [`16-persona-debate.feature`](../03_bdd/features/16-persona-debate.feature)；[ADR-015](../04_adr/ADR-015-synthetic-persona-and-debate-contract.md)、[ADR-003](../04_adr/ADR-003-model-routing-and-data-boundary.md)、[ADR-002](../04_adr/ADR-002-langgraph-workflow-orchestration.md)、[ADR-006](../04_adr/ADR-006-async-task-queue.md)；AI 規格 [scope-expansion-ai-specs F04](../ai/scope-expansion-ai-specs.md)；畫面 [N3](../design/zero-to-one-expansion-screens-spec.md) |
 | **切片進度** | 0／5（PERS-1 未開始） |
 
@@ -52,11 +53,11 @@ PM 選定要解決的痛點後，還不知道哪些論點站得住腳、哪些�
 
 ### 1.4 名詞
 
-* **SyntheticPersona（AI 人設）**：由痛點群產生的模擬角色；`grounding_refs` 指向依據的痛點群或證據；校準狀態由 `spot_checks` 推算，不存。
+* **SyntheticPersona（AI 人設）**：由痛點群產生的模擬角色；`grounding_refs` 指向依據的痛點群或證據；「已校準」＝`grounding_refs` 中至少 1 筆通過可用證據函式（真人證據，含 `survey_response`），否則「未校準」，由程式推算不存（A.12 第 20.4 點）；`spot_checks`（抽查）**不屬校準**；`grounding_refs` 可為空，空時畫面標「未校準（沒有真人資料）」，可引用痛點群等非證據來源但它們不使人設變成已校準。`persona_generate` 0→1 辯論人設（`purpose=debate`）與 1→100 受測人設（`purpose=usability_test`）共用。
 * **DebateSession（辯論）**：整場辯論一個版本化物件，每多一輪寫一個新版本；`turns` 只追加。
 * **立場光譜（stance_spectrum）**：由程式依每輪 `stance` 統計；模型不寫位置。
 * **沒談攏的點（unresolved_points）**：收斂步驟列出的候選，供人勾選。
-* **PersonaSpotCheck（抽查；A.12 第 19.4 點，欄位以本檔為準）**：人工紀錄；人設發言與真人引述配對，人標「像／不像」與理由。
+* **PersonaSpotCheck（抽查；A.12 第 19.4 點，欄位以本檔為準）**：人工紀錄；人設發言與真人引述配對，人標「像／不像」與理由。**只用於概念書的相似度報告（CNPT），不屬人設校準**（A.12 第 20.4 點）。
 * **Hypothesis（待驗證假設）**：A.12 §8；只能由人建立。
 
 ### 1.5 切片追蹤
@@ -159,7 +160,7 @@ flowchart TD
 | 輪數上限 `max_rounds` | 預設 3（**假設**）；待確認 | AI 規格 F04 |
 | 人設名稱 | 代稱，不得與種子真人姓名相同（檢查器比對） | AI 規格 F04 demo 門檻 |
 | 抽查數 | 5 則（**假設**）；配對 1 則同痛點群真人引述，打亂 | AI 規格 F04 |
-| 「已校準」門檻 | 待確認（ADR-015 §5.1、A.12 §9.5） | 未定 |
+| 「已校準」定義 | `grounding_refs` 中至少 1 筆通過可用證據函式（`human_observation`＋`survey_response`）；程式推算不存；抽查不屬校準 | 已決（A.12 第 20.4 點） |
 | 立場光譜 | 程式依 `stance` 統計；圖附同資料表格 | AI 規格、設計稿 Z7 |
 | 引用 | 每則發言至少引 1 個痛點群或引述；無引用標「AI 推測」且不進 `agreed` | AI 規格 F04 |
 | 階段完成判準（供 GUIDE） | 有 ≥1 個 `closed` 的 `DebateSession`；或人明確略過 | 提議 |
@@ -184,7 +185,7 @@ flowchart TD
 
 | ID | 需求 | 通過條件 | 驗收方式／BDD | 切片 | 狀態 |
 | --- | --- | --- | --- | --- | --- |
-| **FR-PERS-01** | 依選定痛點產生 AI 人設（≥2）；沒有選定痛點則阻擋 | 有 `PainSelection` 時產生 ≥2 個 `SyntheticPersona`，每個 `grounding_refs` ≥1；無選定時回 409 `invalid_state` 並導向痛點頁 | 16／依痛點產生人設並進行多輪辯論（When／Then 前半）；阻擋情境缺口 | PERS-1 | 未開始 |
+| **FR-PERS-01** | 依選定痛點產生 AI 人設（≥2）；沒有選定痛點則阻擋 | 有 `PainSelection` 時產生 ≥2 個 `SyntheticPersona`，每個 `grounding_refs` 必填但可為空（空者標「未校準（沒有真人資料）」，A.12 第 20.4 點）；無選定時回 409 `invalid_state` 並導向痛點頁 | 16／依痛點產生人設並進行多輪辯論（When／Then 前半）；阻擋情境缺口 | PERS-1 | 未開始 |
 | **FR-PERS-02** | 人設名稱為代稱，不與真人姓名相同；`purpose=debate` | 檢查器比對種子真人姓名，相同者拒絕並重產；欄位 `purpose` 固定 `debate` | 缺口（AI 規格 demo 門檻，單元測試驗） | PERS-1 | 未開始 |
 | **FR-PERS-03** | 人設產生為 Run，重複送出只一份 | 同一 `project_id`＋任務＋輸入版本重送回既有 run（`reused=true`）；人設只一份 | 缺口（NFR-02；無 Scenario） | PERS-1 | 未開始 |
 | **FR-PERS-04** | 開始辯論由人按下；進行多輪正反辯論，每輪每個人設一則發言 | 按下後 run 建立；每輪每人設至多一則；`stance`∈{support, oppose, neutral}；`responds_to` 只指向先前發言 | 16／依痛點產生人設並進行多輪辯論（When 開始辯論） | PERS-2 | 未開始 |
@@ -195,8 +196,8 @@ flowchart TD
 | **FR-PERS-09** | 人設與辯論一律標「AI 推測」 | 回應中每個人設、每則發言帶 `origin=ai_draft` 與 `ai_inferred`（有引用者為 false 的段落除外亦仍標「AI 人設」）；畫面標籤為 UIUX 文案 | 16／依痛點產生人設並進行多輪辯論（And 標示為「AI 推測」） | PERS-1、3 | 未開始 |
 | **FR-PERS-10** | 發言引用與檢查：無引用發言標 AI 推測且不進 `agreed`；不合規發言移除並計數 | 不合規發言數與移除數一致並顯示（「n 則發言未通過檢查，已移除」） | 缺口（AI 規格 demo 門檻；單元測試驗） | PERS-2 | 未開始 |
 | **FR-PERS-11** | 某輪失敗時保留已完成輪次，狀態 PARTIAL，可重試 | 注入第 2 輪失敗：第 1 輪發言仍可查；畫面顯示中斷與重試；重試從第 2 輪接 | 缺口（AI 規格；§6.2） | PERS-2 | 未開始 |
-| **FR-PERS-12** | 模型路由與失敗：依 `grounding_refs` 分級路由；失敗不自動改走；提供人按下的「改用地端重試」（CORE 通用端點 `POST /api/v1/runs/{run_id}/retry-onprem`，A.12 第 19.7 點）；長任務心跳與失敗通知；佇列依路由決定（`cloud`／`local_gpu`，ADR-006 §6.1），不依 task_type | 含 `unknown`／`sensitive` 的辯論外送雲端次數＝0；雲端失敗後無自動地端呼叫；按「改用地端重試」才建新 Run 且記錄觸發者；Run 轉 Failed 發通知事件（引用 CORE 缺口） | 缺口（NFR-01；契約測試驗） | PERS-2 | 未開始 |
-| **FR-PERS-13** | 沒談攏的論點由 PM 勾選轉成待驗證假設，可排進專家問卷或訪綱 | 勾選後建立 `Hypothesis`（`created_by`=人、`source_refs` 指回 DebateSession 與 `point_id`、`validation_plan`∈{survey, interview_guide}）；`module:*` 建立被拒；勾選需二次確認（列出依據與未驗證） | 16／沒有共識的論點轉成待驗證假設（排進問卷／訪綱的後半為缺口） | PERS-5 | 未開始 |
+| **FR-PERS-12** | 模型路由與失敗：依 `grounding_refs` 分級路由；失敗不自動改走；提供人按下的「改用地端重試」（CORE 通用端點 `POST /api/v1/runs/{run_id}/retry-onprem`，A.12 第 19.7 點；任務層冪等鍵＝hash(`project_id`, `task_type`, 排序後 `input_refs`, `route_override`, `retry_of`)，連按同一重試回傳同一個新 Run，A.12 第 20.6 點）；長任務心跳與失敗通知；佇列依路由決定（`cloud`／`local_gpu`，ADR-006 §6.1），不依 task_type | 含 `unknown`／`sensitive` 的辯論外送雲端次數＝0；雲端失敗後無自動地端呼叫；按「改用地端重試」才建新 Run 且記錄觸發者；Run 轉 Failed 發通知事件（引用 CORE 缺口） | 缺口（NFR-01；契約測試驗） | PERS-2 | 未開始 |
+| **FR-PERS-13** | 沒談攏的論點由 PM 勾選轉成待驗證假設，可排進專家問卷或訪綱 | 勾選後建立 `Hypothesis`（`created_by`=人、`source_refs` 指回 DebateSession 與 `point_id`、`validation_plan`∈{survey, interview_guide}）；`interview_guide` 時由人把假設排進某版 `InterviewGuide`（INTV，A.12 第 20.1 點），本模組只建立 `Hypothesis`、不寫訪綱；`module:*` 建立被拒；勾選需二次確認（列出依據與未驗證） | 16／沒有共識的論點轉成待驗證假設（排進問卷／訪綱的後半為缺口） | PERS-5 | 未開始 |
 | **FR-PERS-14** | 研究員可抽查人設像不像真人並記錄像／不像與理由 | 抽樣 5 則（假設）發言配真人引述、打亂；送出後存 `PersonaSpotCheck`（抽查者、時間、每則標記、理由）；`created_by` 必須是人 | 16／抽查人設像不像真人 | PERS-4 | 未開始 |
 | **FR-PERS-15** | 抽查結果彙整為相似度（像 x／n）供概念書使用；真人不足時標示無法比對 | 相似度為計算結果、n 一起顯示；沒有真人引述時該列「真人不足，無法比對」；不由模型自評 | 缺口（相似度報告歸 CNPT，BDD 19／AI 推測的內容與相似度報告） | PERS-4 | 未開始 |
 
@@ -255,13 +256,13 @@ flowchart TD
 
 | # | 項目 | 類型 | 卡住哪個切片 | 決策者／最晚 |
 | --- | --- | --- | --- | --- |
-| 1 | `max_rounds` 預設、人設數上限、每輪呼叫數、「已校準」門檻（ADR-015 §5、A.12 §9.5） | 待決 | PERS-2、4 | AI科學家、PM |
-| 2 | `PersonaSpotCheck` 已列入 A.12 第 19.4 點（版本化人工紀錄，只由人寫，`SyntheticPersona.spot_checks` 指向它）；欄位細節以本檔與 PERS-api-draft §2.3 為準 | 已決（A.12 第 19.4 點）；欄位待 T101 併入 | PERS-4 | 架構師 |
+| 1 | `max_rounds` 預設、人設數上限、每輪呼叫數（「已校準」已由 A.12 第 20.4 點定案，不再待決） | 待決 | PERS-2、4 | AI科學家、PM |
+| 2 | `PersonaSpotCheck` 已列入 A.12 第 19.4 點（版本化人工紀錄，只由人寫，`SyntheticPersona.spot_checks` 指向它）；欄位細節以本檔與 PERS-api-draft §2.3 為準；第 20.4 點明定其只用於相似度報告、不屬校準 | 已決（A.12 第 19.4、20.4 點）；欄位待併入 | PERS-4 | 架構師 |
 | 3 | TaskType `persona_generate`、`debate_round`、`debate_converge` 已列入 A.12 第 19.8 點 | 已決（A.12 第 19.8 點） | PERS-1、2 | 架構師 |
 | 4 | 收斂用模型：T95 路由未指定，本檔提議 `claude-opus-5-5`；預算待確認 | 待決 | PERS-2 | AI科學家、PM |
 | 5 | BDD 缺口：阻擋、循環修改（再辯／改題目）、續跑、PARTIAL、冪等、路由與失敗、Hypothesis 排進問卷／訪綱、相似度報告；是否補進 feature 16（T100） | 待決 | PERS-2～5 | T100 |
 | 6 | 心跳（15 秒×3，假設）與失敗通知已由 ADR-006 §6.2 決定；CORE 程式尚無心跳欄位與通知能力，`recover_stalled` 目前仍用固定 300 秒 | 已決（ADR-006 §6.2）；實作待程式期 | PERS-2 | 架構師 |
-| 7 | 勾選待驗證假設、辯論回答、「再辯／結束」寫入決策紀錄：物件名由 T103（US-027）定；本檔以 `record_human_action` 佔位 | 待決（跨模組） | PERS-2、5 | T103、T101 |
+| 7 | 勾選待驗證假設（`Hypothesis`）、抽查（`PersonaSpotCheck`）是各自的人工紀錄物件；「再辯／結束」是 `human_input`、不產生 Decision；不列入決策紀錄清單（A.12 20.8：清單只列 Decision，已決）（`record_human_action` 佔位已移除） | 已決（A.12 20.8） | PERS-2、5 | T103、T101 |
 | 8 | 雲端失敗後「改用地端重試」：地端 8B 的辯論能力未實測 | 待確認 | PERS-2 | AI科學家 |
 | 9 | 辯論題目由人訂或 AI 建議：A.12 無題目欄位，本檔放在 `DebateSession.topic_refs` 並加提議欄位 `topic_text` | 提議 | PERS-2 | 架構師 |
 

@@ -6,6 +6,8 @@
 >
 > **T102b 對齊（依 T99c 定案，A.12 第 19 點、ADR-006 §6）**：佇列改為依路由的 `cloud`／`local_gpu`；人審點為 `awaiting_kind=human_input`，經 `resume_run` 帶 `resume_payload`，不需 `decision_ref`、不產生 Decision；`confirmation` 引用 CORE 共用檢查；`retry-onprem` 引用 CORE 通用端點；`PersonaSpotCheck`、TaskType 已列入 A.12 第 19.4、19.8 點；可用真人證據＝`human_observation`＋`survey_response`。
 >
+> **T107 對齊（依 A.12 第 20 點）**：①「已校準」＝`grounding_refs` 至少 1 筆通過可用證據函式（含 `survey_response`），推算不存；`PersonaSpotCheck` 不屬校準，只供概念書相似度報告；`grounding_refs` 必填但可為空（20.4）；②`interview_guide` 排程改引用 `InterviewGuide`（INTV，0→1 與 1→100 共用，A.12 第 20.1 點）；③`persona_generate` 以 `SyntheticPersona.purpose` 區分辯論／受測，兩路徑共用（20.3）；④`retry-onprem` 任務層冪等鍵加 `route_override`、`retry_of`（20.6）；⑤拿掉 `record_human_action` 佔位。
+>
 > **依據與權威**：
 > * 欄位名：[ADR-004 附錄 A.12](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 第 5～8 點（`SyntheticPersona`、`DebateSession`、`Hypothesis`）、第 10 點（路由欄位）、第 19.4～19.8 點（`PersonaSpotCheck`、二次確認、`retry-onprem`／`awaiting_kind`、TaskType）；A.12 與 A.1～A.11 衝突時以後者為準。
 > * 共通能力：[CORE 對外介面草案](./CORE-interface-draft.md)——錯誤格式（§4）、冪等四層（§3.0）、`create_run`／`get_run`（§3.1、§3.2）、`resume_run`（§3.7）、`choose_fallback`（§3.8）。本檔不重寫。
@@ -45,9 +47,9 @@
 | 共同信封 | — | `id`、`version`、`project_id`、`created_by`（`module:pers`）、`created_at`、`sensitivity`（計算結果）、`origin=ai_draft` |
 | `purpose` | enum{debate, usability_test} | 本模組固定 `debate` |
 | `profile` | object | `name`（代稱）、`background`、`goals`、`pains`、`voice` |
-| `grounding_refs` | list<ref> | ≥1；痛點群或證據（PAIN 的 `PainPointCluster`；痛點群只收貼文與評價） |
+| `grounding_refs` | list<ref> | 必填但可為空（A.12 第 20.4 點）；痛點群或證據（PAIN 的 `PainPointCluster`；痛點群只收貼文與評價）。可引用非證據來源，但只有通過可用證據函式者讓人設「已校準」 |
 | `spot_checks` | list<ref<PersonaSpotCheck>> | 只由人加（新版本）；物件見 A.12 第 19.4 點 |
-| `calibration`（推算，回應附上） | enum{uncalibrated, calibrated} | 不存；門檻待確認，目前只回 `uncalibrated`＋`spot_check_count` |
+| `calibration`（推算，回應附上） | enum{uncalibrated, calibrated} | 不存；`grounding_refs` 中至少 1 筆通過可用證據函式（`human_observation`＋`survey_response`）＝`calibrated`，否則 `uncalibrated`（A.12 第 20.4 點）；`spot_check_count` 只是抽查次數，**不影響**校準；`grounding_refs` 空時回 `no_human_data=true`，畫面標「未校準（沒有真人資料）」 |
 
 ### 2.2 DebateSession（A.12 §6；版本化，每輪一版）
 
@@ -69,7 +71,7 @@
 
 ### 2.4 Hypothesis（A.12 §8，節錄）
 
-`{statement, source_refs[{ref, point_id?}], validation_plan: survey|interview_guide|none, status, created_by(人)}`。
+`{statement, source_refs[{ref, point_id?}], validation_plan: survey|interview_guide|none, interview_guide_ref?（ref<InterviewGuide>，人把假設排進某版訪綱時回填，A.12 第 20.1 點；本模組不寫訪綱）, status, created_by(人)}`。
 
 ---
 
@@ -83,7 +85,7 @@
 * 請求：`{"selection_ref": {"id","version"}, "count": 3}`（`selection_ref` 為 PAIN 的 `PainSelection`；`count` 可省，預設待確認，≥2）。
 * 回應：`{"run": {run_id, status, task_type:"persona_generate", queue:"cloud"|"local_gpu"（依路由）}}`。完成後 `GET /runs/{id}` 的結果含 `persona_refs`。
 * 錯誤：`409 invalid_state`（沒有 `PainSelection`；`message` 導向痛點頁）；`422 validation_failed`；`cloud_model_unavailable`／`local_model_unavailable`／`model_output_invalid` 以 `Run.error_code` 回（不是 HTTP 錯誤）。
-* 規則：名稱與種子真人姓名相同者由檢查器拒絕並重產（最多次數待確認）；`grounding_refs` ≥1。
+* 規則：名稱與種子真人姓名相同者由檢查器拒絕並重產（最多次數待確認）；`grounding_refs` 可為空（空者 `calibration=uncalibrated`、`no_human_data=true`）。`purpose` 由請求帶入：辯論人設 `debate`；1→100 的 `usability_test` 共用同一任務種類（歸 1→100 模組，本檔只負責 `debate`）。
 
 ### 3.2 讀人設
 
@@ -118,7 +120,7 @@
 
 沿用 CORE：`POST /api/v1/runs/{run_id}/fallback` body `{"fallback":"retry"|"manual"}`。
 
-* **改用地端重試**：引用 CORE 通用端點 `POST /api/v1/runs/{run_id}/retry-onprem`（A.12 第 19.7 點；PAIN、SURV、CNPT、PROT 同用，各模組不另設路徑）：人按下；只有 `error_code=cloud_model_unavailable` 的 `ERROR` run 可用，否則 `409 invalid_state`；建立新 Run（`route_override=onprem`，`created_by`＝操作者）；進 `local_gpu`。輸入含非 `exportable` 時本來就走地端，不會有此錯誤碼。
+* **改用地端重試**：引用 CORE 通用端點 `POST /api/v1/runs/{run_id}/retry-onprem`（A.12 第 19.7 點；PAIN、SURV、CNPT、PROT 同用，各模組不另設路徑）：人按下；只有 `error_code=cloud_model_unavailable` 的 `ERROR` run 可用，否則 `409 invalid_state`；建立新 Run（`route_override=onprem`，`created_by`＝操作者）；進 `local_gpu`。輸入含非 `exportable` 時本來就走地端，不會有此錯誤碼。**任務層冪等鍵**＝hash(`project_id`, `task_type`, 排序後 `input_refs`, `route_override`, `retry_of`)，`retry_of`＝被重試的原 run（Run 新欄位）：連按同一個重試回傳同一個新 Run；對失敗的重試 Run 再按，`retry_of` 不同、可再開一個（A.12 第 20.6 點）。
 
 ### 3.7 AI 推測不可當證據的拒絕（P1）
 
@@ -172,8 +174,8 @@
 | 1 | `resume_run` 帶 `resume_payload`、`Run.awaiting_kind`∈{`decision_gate`,`human_input`}：辯論人審點屬 `human_input` | 已決（A.12 第 19.7 點）；程式期落實 |
 | 2 | 「引用類型錯誤」碼：CORE §4.2 沒有獨立碼 | 暫以 `validation_failed`＋`param`；是否新增 `reference_type_invalid` 待 T101 |
 | 3 | `another_round` 是否可超過 `max_rounds`（人再多辯一輪） | 提議：可，但每次由人明確按；上限待確認（ADR-015 §5.3） |
-| 4 | `retry-onprem` 為 CORE 通用端點（A.12 第 19.7 點） | 已決 |
-| 5 | `Hypothesis` 的擁有模組與端點（PERS、SURV、DIRC 都會用） | 提議歸 PERS 寫入、他模組讀取；待 T101 |
+| 4 | `retry-onprem` 為 CORE 通用端點（A.12 第 19.7 點）；冪等鍵含 `route_override`、`retry_of`（第 20.6 點） | 已決 |
+| 5 | `Hypothesis` 的擁有模組與端點（PERS、SURV、DIRC 都會用） | 提議歸 PERS 寫入、他模組讀取；擁有者仍待 T101（`Hypothesis` 的 `validation_plan=interview_guide` 排進訪綱歸 INTV，見第 20.1 點） |
 | 6 | `PersonaSpotCheck` 已列入 A.12 第 19.4 點；`topic_text`、`closed`、`agreed` 為提議欄位 | 欄位待 T101 併入 A.12 |
 | 7 | TaskType `persona_generate`、`debate_converge` | 已決（A.12 第 19.8 點） |
 | 8 | 勾選假設與「結束」是否寫入決策紀錄（US-027）；物件名由 T103 定 | 跨模組待決 |

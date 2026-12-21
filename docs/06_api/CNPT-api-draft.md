@@ -9,6 +9,8 @@
 > * 共通能力：[CORE 對外介面草案](./CORE-interface-draft.md)。權限（§2.1）、版本寫入（§3.3）、冪等（§3.0）、`create_run`（§3.1）、`resume_run`（§3.7）、`choose_fallback`（§3.8）、錯誤（§4）引用它，本檔不重寫。
 > * 需求：[07-CNPT SRS](../18_srs/07-CNPT-concept-brief.md)、[feature 19](../03_bdd/features/19-product-concept-brief.feature)、[畫面規格 N6](../design/zero-to-one-expansion-screens-spec.md)、[AI 規格 F07](../ai/scope-expansion-ai-specs.md)。格式比照 [KICK-api-draft](./KICK-api-draft.md)。
 >
+> **T107 對齊（依 A.12 第 20 點）**：採納研究結論＝`Decision`（`research_adoption`，20.2），`input_refs` 可帶它但只作依據連結、不擋產生；AI 人設「已校準」＝`grounding_refs` 含 ≥1 筆可用證據（20.4），與 `PersonaSpotCheck` 無關，`similarity_report` 只由 `PersonaSpotCheck` 彙整；retry-onprem 冪等鍵加 `route_override`、`retry_of`（20.6），§3 與 §6 #6 已更新。
+>
 > **T102b 對齊（依 T99c 定案，ADR-004 A.12 第 19.1～19.8）**：`concept_generate` 照 19.8；二次確認引用 CORE 共用檢查（19.6）；改用地端重試引用 CORE 通用 `retry-onprem`（19.7）；`resume_run` 帶 `resume_payload`，再產某段屬 `awaiting_kind=human_input`；佇列依路由（`local_gpu`／`cloud`，ADR-006 §6.1）；可用真人證據＝`human_observation`＋`survey_response`（19.1）。
 >
 > **狀態**：只有草案，無程式。路徑與狀態碼是 CNPT 的提議。
@@ -54,7 +56,7 @@
 
 ### 2.2 讀取時計算（不存）
 
-* `similarity_report`：`{items:[{question, ai:{n,m}, human:{n,m}|null, result:"相近"|"不像・AI高估"|"不像・AI低估"|"無法比對"}], summary:{like:x, n:n}|null}`；沒有抽查或真人不足＝`summary:null`、該列 `無法比對`。來源 `PersonaSpotCheck`（[PERS](../18_srs/07-PERS-persona-debate.md)）。
+* `similarity_report`：`{items:[{question, ai:{n,m}, human:{n,m}|null, result:"相近"|"不像・AI高估"|"不像・AI低估"|"無法比對"}], summary:{like:x, n:n}|null}`；沒有抽查或真人不足＝`summary:null`、該列 `無法比對`。來源 `PersonaSpotCheck`（[PERS](../18_srs/07-PERS-persona-debate.md)）；**與人設已校準無關**（已校準＝`grounding_refs` 含 ≥1 筆可用證據，程式推算，A.12 20.4）。概念書文字提到 AI 人設時標已校準／未校準（沒有真人資料）。
 * `confirm_summary`：`{shown_evidence_refs:[Ref], unverified_count:int}`，規則算。
 * `unverified_total`：各段 `unverified` 條數加總。
 
@@ -70,7 +72,7 @@
 
 回應：`{run_id, task_type:"concept_generate", status, progress, sensitivity, route, reused}`。錯誤：404 `not_found`；422 `validation_failed`；`input_refs` 含他案物件 → 404；預算用完 → run 為 `BLOCKED_BUDGET`（同 CORE）。
 
-冪等：任務層（C3）。`retry-onprem` 建的新 run 與原 run 的鍵如何區分（`route_override` 是否進任務層鍵）待 T101（§6 #6）。
+冪等：任務層（C3）。`retry-onprem` 建的新 run 與原 run 的鍵由 `route_override` 與 `retry_of` 區分（A.12 20.6：`hash(project_id, task_type, sorted input_refs, route_override, retry_of)`）；連按同一個重試回傳同一個新 run。
 
 ### 3.2 查 run 與進度
 
@@ -141,7 +143,7 @@
 | 3 | `reference_type_invalid` 碼名（CORE §4.2 目前只有 `reference_not_found`）；A.12 說「沿用 CORE 的引用類型錯誤」但表中無此碼 | 待確認 |
 | 4 | `survey_response` 計入可用證據：已由 A.12 19.1 定案，C7 照此寫 | 已決（A.12 19.1） |
 | 5 | 暫存段落的存放（run 產物 `artifacts`）A.12／CORE 未定義；`GET /runs/{id}/artifacts` 為提議 | 待決 |
-| 6 | `retry-onprem` 建的新 run 與原 run 的任務層冪等鍵如何區分（`route_override` 是否進鍵） | 待決（T101） |
+| 6 | `retry-onprem` 建的新 run 與原 run 的任務層冪等鍵：加 `route_override`、`retry_of` | 已決（A.12 20.6） |
 | 7 | AI 提議修改概念書（決定 b）：ADR-010 §6.3 已把可修改對象擴為五種（含未審核的 `ConceptBook`）；細節見 [GUIDE-shell-api-draft](./GUIDE-shell-api-draft.md) | 已決 |
 | 8 | 決策紀錄物件（US-027，T103 定義）：確認概念書是否另寫一筆決策紀錄；本檔只寫版本與 `confirmed_*` | 待決（與 T103 對名） |
 | 9 | 心跳、通知、逾時秒數、預算、自動重產上限 | 待確認 |

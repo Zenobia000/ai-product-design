@@ -6,6 +6,8 @@
 >
 > **T102b 對齊（依 T99c 定案，A.12 第 19.1～19.8 點、ADR-006 §6）**：佇列改依路由 `local_gpu`／`cloud`；`PainSelection` 取代 `PainPointCluster.selected_cluster_ids`（該欄刪除）、`PainPointCluster` 無開放題來源值；二次確認改為 CORE 共用檢查（422 `confirmation_required`／409 `confirmation_mismatch`），`confirmation` 不另存；改用地端重試引用 CORE 通用端點；資料負責人＝任一專案成員。
 >
+> **T107 對齊（依 A.12 第 20 點）**：`unclustered_post_refs`、`Evidence.author_type`、`Evidence.import_batch_id` 已決（20.6）；`record_human_action` 佔位移除，`PainSelection` 維持人工紀錄物件；`retry-onprem` 冪等鍵加 `route_override`、`retry_of`；`AccessLink` 歸 core、本模組不使用。
+>
 > **依據與權威**：
 > * 欄位名：[ADR-004 附錄 A](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) A.1、A.4（Evidence）、A.7（Run）、A.12（含第 19 點：`Evidence.kind=public_post`、`Hypothesis`、`PainSelection`）。`PainPointCluster` 見 A.12 第 12、17 點（欄位細節以本檔為準，T101 收斂時併入）。
 > * 取得方式與分級：[ADR-011](../04_adr/ADR-011-external-community-data-acquisition.md)、[ADR-003](../04_adr/ADR-003-model-routing-and-data-boundary.md)、[ADR-015](../04_adr/ADR-015-synthetic-persona-and-debate-contract.md)。
@@ -46,13 +48,13 @@
 | `source_platform` | enum{`ptt`,`dcard`,`mobile01`,`other`} | 匯入器 | |
 | `source_url`、`posted_at` | text、ts | 匯入器 | 原文網址、發文時間 |
 | `author_hash` | text | **系統**（`computed`） | 平台代號雜湊 |
-| `author_type` | text | 匯入器（種子標註） | 抱怨者類型（家長、上班族…）；**提議欄位**，A.12 未列，供「誰在抱怨」；不由模型猜 |
+| `author_type` | text | 匯入器（種子標註） | 抱怨者類型（家長、上班族…）；匯入時由種子標註或人填，**不由模型猜**，只用於 `public_post`；**已決**（A.12 第 20.6 點） |
 | `question_or_task_ref` | ref<KickoffSetup> | 匯入器 | 指向 0→1 研究設定 |
 | `round_ref` | ref<Round> | 匯入器 | 0→1 外部來源填法待確認（A.12 §9.2） |
 | `consent_scope`、`reviewer_id` | text | 匯入器 | 公開貼文填「無此項」 |
 | `sensitivity` | enum | 預設 `unknown`；人工改標 | |
 | `privacy_status` | `sanitized` | 匯入器 | 種子已去識別化 |
-| `import_batch_id` | id | 系統 | **提議欄位**：同一次匯入的批次，供整批改標與來源摘要 |
+| `import_batch_id` | id | 系統 | 同一次匯入的批次，供整批改標分級與來源摘要；**已決**（A.12 第 20.6 點） |
 
 ### 2.2 PainPointCluster（A.12 第 12、17 點；版本化；`origin=ai_draft`；只收貼文與評價，無開放題來源值、無 `selected_cluster_ids`）
 
@@ -125,7 +127,7 @@
 * **Run 失敗**：`error_code`∈{`cloud_model_unavailable`,`local_model_unavailable`,`model_output_invalid`,`timeout`,`budget_exceeded`}；`available_actions`＝`["retry","manual"]`，`cloud_model_unavailable` 時另可呼叫 CORE `retry-onprem`（P10）；原始貼文不受影響。
 * **失敗（受理階段）**：專案內沒有貼文 → 409 `invalid_state`（`param=["posts"]`，畫面顯示空狀態）；非 0→1 → 409 `invalid_state`。
 
-`POST /api/v1/runs/{run_id}/retry-onprem`（**CORE 通用端點**，A.12 第 19.7 點；本模組引用、不另設）：僅 `error_code=cloud_model_unavailable` 的 `ERROR` run 可用，其他 409 `invalid_state`；建立新 Run，`route_override=onprem`、`created_by`＝操作者；`202`。永遠不產生外部呼叫。
+`POST /api/v1/runs/{run_id}/retry-onprem`（**CORE 通用端點**，A.12 第 19.7 點；本模組引用、不另設）：僅 `error_code=cloud_model_unavailable` 的 `ERROR` run 可用，其他 409 `invalid_state`；建立新 Run，`route_override=onprem`、`created_by`＝操作者；`202`。永遠不產生外部呼叫。任務層冪等鍵＝hash(`project_id`, `task_type`, 排序後 `input_refs`, `route_override`, `retry_of`)，`retry_of`＝被重試的原 run（Run 新欄位）：連按同一個重試回傳同一個新 Run；對失敗的重試 Run 再按可再開一個（A.12 第 20.6 點）。
 
 ### 3.5 查痛點群
 
@@ -148,7 +150,7 @@
 * **對應**：FR-PAIN-10、11、15；feature 15「由人選定要解決的痛點並記錄理由」。**請求標頭**：`Idempotency-Key`（必帶）。
 * **請求**：`{"cluster_set_ref": {"id": "…", "version": n}, "selected_cluster_ids": ["c1","c2"], "reason": "…", "confirmation": {"acknowledged": true, "shown_evidence_refs": [...], "unverified_count": 2}}`。
 * **檢查順序**：人為操作者（`module:*` 403）→ `cluster_set_ref` 屬本專案 → 版本等於目前最新（否則 409 `stale_version`）→ `selected_cluster_ids` ≥1 且存在（否則 422）→ `reason` 非空 → CORE 共用確認檢查（缺→422 `confirmation_required`，與重算不符→409 `confirmation_mismatch`）→ 寫入。
-* **成功**：`201`，回 `PainSelection`（`created_by` 為操作者、`created_at` 為系統時間）；同時呼叫決策紀錄寫入（佔位，物件名待 T103／T101）。同鍵同內容 `200` 回既有一筆。
+* **成功**：`201`，回 `PainSelection`（`created_by` 為操作者、`created_at` 為系統時間）；`PainSelection` 本身是人工紀錄物件（A.12 第 19.4 點），不另寫 Decision；是否列入決策紀錄清單待 T103／T101。同鍵同內容 `200` 回既有一筆。
 * **失敗**：
 
 | 情境 | 狀態碼 | `code` |
@@ -193,10 +195,10 @@
 
 ## 6. 待確認與差異
 
-1. `PainSelection`、`task_type=pain_cluster`、`/runs/{id}/retry-onprem` 已由 A.12 第 19.4、19.7、19.8 點定案；`PainPointCluster` 欄位細節、`Evidence.author_type`、`Evidence.import_batch_id` 仍是本檔提議，待 T101 併入。
+1. `PainSelection`、`task_type=pain_cluster`、`/runs/{id}/retry-onprem` 已由 A.12 第 19.4、19.7、19.8 點定案；`PainPointCluster` 欄位（含 `unclustered_post_refs`）、`Evidence.author_type`、`Evidence.import_batch_id` 已由 A.12 第 20.6 點確認。
 2. 可用真人證據已由 A.12 第 19.1 點定案（`human_observation`＋`survey_response`；`public_post` 不算）。
 3. 分級銜接（SRS §6.2 #3）：靠匯入時人工整批改標銜接；資料負責人＝任一專案成員（PM 已決，A.12 第 19.2 點），改標寫人工紀錄。
-4. 決策紀錄物件（US-027，T103）：本檔 `PainSelection` 是否同時寫決策紀錄或即為其一，待 T103／T101；共用物件命名若分歧，以 A.12 為準。
+4. `PainSelection` 不列入決策紀錄清單（A.12 20.8：清單只列 `Decision`，已決）；`record_human_action` 佔位已移除；共用物件命名若分歧，以 A.12 為準。
 5. CORE 沒有 Run 心跳與失敗通知（D2-1、D2-2）；Run 狀態名沿用 CORE 現行（`RUNNING`、`AWAITING_HUMAN`、`ERROR`）。
 6. `confirmation`（P8）已是 CORE 共用檢查（A.12 第 19.6 點）；1→100 既有決策級端點程式期一次改齊（T101 清單）。
 7. 貼文筆數上限、分群逾時、預算、`round_ref` 填法（A.12 §9.2）待確認。

@@ -6,6 +6,8 @@
 >
 > **T102b 對齊（依 T99c 定案，ADR-004 A.12 第 19 點、ADR-006 §6）**：①佇列改 `local_gpu`／`cloud`，依路由決定；②`PainSelection` 列入 A.12 第 19.4 點，**取代** `PainPointCluster.selected_cluster_ids`（該欄刪除）；`PainPointCluster` 只收貼文與評價，開放題分群用 `OpenAnswerCluster`（開放題來源值已刪除）；③二次確認改為 CORE 共用檢查（422 `confirmation_required`／409 `confirmation_mismatch`）；④`pain_cluster` 照 19.8 列入 TaskType；⑤資料負責人＝任一專案成員（19.2）；⑥改用地端重試用 CORE `POST /api/v1/runs/{run_id}/retry-onprem`。
 >
+> **T107 對齊（依 A.12 第 20 點）**：①`PainPointCluster` 欄位照本檔（`unclustered_refs` 改名 `unclustered_post_refs`）、`Evidence.author_type`（匯入時由種子標註或人填，不由模型猜，只用於 `public_post`）與 `Evidence.import_batch_id`（系統欄位，同批次，供整批改標分級）由提議改為已決（20.6）；②拿掉 `record_human_action` 佔位，`PainSelection` 維持人工紀錄物件（19.4），是否列入決策紀錄清單待 T103／T101；③`retry-onprem` 冪等鍵加 `route_override`、`retry_of`（20.6）；④`AccessLink` 歸 core（20.3），本模組不使用連結。
+>
 > **用途**：一個功能模組一份。目的是讓模組的**切片**可以被追蹤和推進：每條需求都屬於一個切片，每個切片都有排程、完成條件與狀態。細節放在連結的完整規格或 ADR，本檔只留推進時要看的東西。
 >
 > **語域**：L2／L3 橋接。業務詞與工程詞並列；欄位名稱以 [ADR-004 附錄 A（含 A.12 提議）](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 為準。
@@ -84,7 +86,7 @@
 | 痛點分群頁（N2）（Web UI） | 來源摘要與各來源則數、痛點群清單、詳情（引述 3 則、看原文、誰在抱怨）、核取方塊選痛點、「採納 n 個痛點」 |
 | 來源匯入器（`source_importer`，PAIN 模組內介面） | 只收 `{source_platform, text, source_url, posted_at, author_code}`；計算 `author_hash`；寫 `Evidence(public_post)`；demo 實作＝讀種子檔 |
 | 分群任務（Celery，依路由進 `cloud` 或 `local_gpu`，ADR-006 §6.1） | `pain_cluster`：呼叫模型分群、檢查器逐字比對引述、計數由程式算；寫 `PainPointCluster` |
-| 選定服務 | 寫 `PainSelection`（人工紀錄）；呼叫決策紀錄寫入（佔位，§6.2 #6） |
+| 選定服務 | 寫 `PainSelection`（人工紀錄）；二次確認走 CORE 共用檢查；不列入決策紀錄清單（A.12 20.8：清單只列 `Decision`，已決）（§6.2 #5；不再用 `record_human_action` 佔位） |
 | 模型閘道（CORE） | 依貼文批次的最嚴 `sensitivity` 路由；`exportable` 才可走 `claude-sonnet-5-5`；失敗不自動改走 |
 
 ### 2.2 狀態
@@ -179,7 +181,7 @@
 | **FR-PAIN-11** | AI 不代替人選定痛點 | 要求 AI 選定時，AI 只提出建議；`PainSelection` 數不變；`module:*` 呼叫選定端點被拒（403） | 15 feature／AI 不代替人選定痛點 | PAIN-3 | 未開始 |
 | **FR-PAIN-12** | 研究員可調整分群（合併、改名），寫成新版本 | 調整後 `PainPointCluster` 版本＋1、前版不變；引述仍可回查；已被 `PainSelection` 引用的舊版標示不受影響 | 缺口（§6.2 #2） | PAIN-4 | 未開始 |
 | **FR-PAIN-13** | 失敗與部分來源失敗時原始貼文不遺失、其他來源照常，並逐項說明 | 模擬某來源無資料、分群失敗：貼文數不變；畫面分別標示；可重試 | 缺口（§6.2 #2） | PAIN-4 | 未開始 |
-| **FR-PAIN-14** | 分群任務有心跳；失敗時主動通知；雲端失敗提供「改用地端重試」且不自動改走 | 以測試短間隔：停止心跳判卡住並可重試；`ERROR` 時發出通知事件；改用地端重試產生新 Run、記錄觸發者與 `route_override=onprem`，未按前沒有任何自動呼叫 | 缺口（§6.2 #4） | PAIN-2 | 未開始 |
+| **FR-PAIN-14** | 分群任務有心跳；失敗時主動通知；雲端失敗提供「改用地端重試」（任務層冪等鍵含 `route_override`、`retry_of`，連按同一重試只開一個新 Run，A.12 第 20.6 點）且不自動改走 | 以測試短間隔：停止心跳判卡住並可重試；`ERROR` 時發出通知事件；改用地端重試產生新 Run、記錄觸發者與 `route_override=onprem`，未按前沒有任何自動呼叫 | 缺口（§6.2 #4） | PAIN-2 | 未開始 |
 | **FR-PAIN-15** | 選定後本專案的痛點狀態可被下游讀取（作為辯論、問卷、概念書輸入） | `GET` 選定紀錄回最新 `PainSelection`；下游以 `Ref{id,version}` 引用，不複製內容 | 缺口（§6.2 #5） | PAIN-3 | 未開始 |
 
 **US 允收條件 → FR 對照**
@@ -244,8 +246,8 @@
 | 2 | BDD 缺口：引述逐字、調整分群（合併、改名）、部分來源失敗、未分群顯示、模型失敗與地端／雲端路由 | 待決 | PAIN-2、PAIN-4 | SA、T100 |
 | 3 | 分級銜接：ADR-011 §3.4 預設 `unknown` vs 設計稿 N2「雲端處理（非機敏）」。本檔提議：demo 由資料負責人在匯入時整批改標 `exportable`（人工紀錄），其餘維持 `unknown`；PM 已採用，資料負責人＝任一專案成員（A.12 第 19.2 點），改標寫人工紀錄 | 已決（PM） | PAIN-1、2 | — |
 | 4 | CORE 的 Run 心跳欄位與失敗通知通道（D2-1、D2-2）：心跳 15 秒×3、重排上限 3 次為 ADR-006 §6 已接受的假設；欄位與通知通道仍待 CORE 落實 | 待決（依賴 T101 與 CORE） | PAIN-2 | 架構師、PM |
-| 5 | 決策紀錄物件（US-027，T103）尚未定義；本檔以「寫入決策紀錄」佔位，物件名待 T103／T101；`PainSelection` 暫列人工紀錄（A.12 第 19.4 點）；是否即決策紀錄的一種待 T103 | 待決（跨模組） | PAIN-3 | 架構師、T103 |
-| 6 | `PainSelection` 已列 A.12 第 19.4 點、`pain_cluster` 已列第 19.8 點；`PainPointCluster` 的欄位細節（`clusters[]`、`unclustered_post_refs`）仍以本檔與 API 草案為準，T101 收斂時併入；可用證據定義已由第 19.1 點定案 | 已決（T99c）；欄位併入待 T101 | PAIN-1、2 | 架構師 |
+| 5 | `PainSelection` 是 A.12 第 19.4 點的人工紀錄物件（只由人建立）；CORE-8 的決策紀錄清單目前只列 `Decision`（FR-CORE-23），`PainSelection` 不列入（A.12 20.8：決策紀錄清單只列 `Decision`）。本檔已移除 `record_human_action` 佔位（A.12 第 20.2 點只把 `ResearchAdoption` 併入 Decision，不含 `PainSelection`） | 已決（A.12 20.8） | PAIN-3 | 架構師、T103 |
+| 6 | `PainSelection` 已列 A.12 第 19.4 點、`pain_cluster` 已列第 19.8 點；`PainPointCluster` 的欄位（`clusters[]`、`unclustered_post_refs`）照本檔與 API 草案，已由 A.12 第 20.6 點確認（`unclustered_refs` 改名 `unclustered_post_refs`）；`Evidence.author_type`、`Evidence.import_batch_id` 也由第 20.6 點定案；可用證據定義見第 19.1 點 | 已決（A.12 第 19、20.6 點） | PAIN-1、2 | 架構師 |
 | 7 | Q-009：社群取得方式、服務條款、個資處理依據與保存期限；種子貼文來源、筆數、去識別化方式與整理者 | 待確認（使用者決定 f：維持待確認） | 正式版；demo 不卡 | 法務／資料負責人、PM |
 | 8 | 0→1 外部來源 `public_post` 的 `round_ref` 填法（沿用既有輪次或另立收集輪次）；A.12 §9.2 | 待決 | PAIN-1 | 架構師 |
 | 9 | 貼文筆數上限、分群逾時秒數、重試上限、預算（`claude-sonnet-5-5`） | 待確認 | PAIN-2 | AI科學家、PM |

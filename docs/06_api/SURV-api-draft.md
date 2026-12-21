@@ -4,6 +4,8 @@
 >
 > **模組邊界：提議**（代碼與邊界由架構師 T101 收斂）。
 >
+> **T107 對齊（依 A.12 第 20 點）**：`ResearchAdoption` 併入 `Decision`（`decision_type=research_adoption`、`outcome=adopted`），§2.6、§3.9 改寫（端點建立 Decision，刪除 `research-adoptions` 物件）；問卷連結用 core 的 `AccessLink`（`core/links`，20.3），§2.3 與 S2 改為引用 core 介面；「排進訪談大綱」引用 `InterviewGuide`（INTV，A.12 20.1）；`options_considered` 由本模組帶入；retry-onprem 冪等鍵加 `route_override`、`retry_of`（20.6）。
+>
 > **T102b 對齊（依 T99c 定案，A.12 第 19 點、ADR-006 §6）**：佇列改為依路由的 `cloud`／`local_gpu`；`surveys/{id}/review` 人審點為 `awaiting_kind=human_input`（`resume_payload`，不需 `decision_ref`、不產生 Decision）；`confirmation` 引用 CORE 共用檢查（422 `confirmation_required`／409 `confirmation_mismatch`）；`retry-onprem` 引用 CORE 通用端點；`GapAnalysis`、`OpenAnswerCluster`、`ResearchAdoption`、TaskType 對齊 A.12 第 19.4、19.8 點；可用真人證據＝`human_observation`＋`survey_response`。
 >
 > **依據與權威**：
@@ -20,7 +22,8 @@
 | # | 規則 | 狀態 |
 | --- | --- | --- |
 | S1 | 外部端點群（`/api/v1/public/survey/{token}…`）與一般端點**分開授權**：只認權杖雜湊，不收 `X-Demo-User`，不產生使用者；一般端點收到問卷權杖當身分一律拒絕 | 已決（ADR-014 §3.2、§4） |
-| S2 | 權杖：隨機（≥32 bytes，base64url）、DB 只存雜湊、原權杖只在建立回應出現一次；連結 `url` 由前端基底網址＋權杖組成（基底待部署定） | 已決（A.12 §3） |
+| S2 | 權杖：隨機（≥32 bytes，base64url）、DB 只存雜湊、原權杖只在建立回應出現一次；連結 `url` 由前端基底網址＋權杖組成（基底待部署定）。**建立、撤銷、驗證由 core（`core/links`）提供**，本模組呼叫之（A.12 20.3） | 已決（A.12 §3、20.3） |
+| S11 | 假設的驗證去向：`Hypothesis.validation_plan=survey` 才進問卷草擬的候選；`interview_guide` 的假設由人排進 `InterviewGuide`（INTV 模組，A.12 20.1），本模組不建立訪綱；`none` 不處理 | 已決（A.12 20.1） |
 | S3 | `AccessLink.target_ref` 綁定**已發布**的問卷版本，建立後不可改；問卷修改＝新版本，舊連結仍指舊版本 | 已決（A.12 §3） |
 | S4 | 平台**不代寄**Email：沒有任何寄信端點與呼叫 | 已決（使用者 c） |
 | S5 | 一條連結只收**一份**回覆；回覆為不可變的 `Evidence(kind=survey_response)` v1（不可由填答者修改） | 提議（ADR-014 §4 重評觸發：外部人要能改答案） |
@@ -61,9 +64,9 @@ unavailable:   [{competitor_ref, reason}]                                  # 評
 | `response_sensitivity` | `unknown`（預設）｜`exportable`；發布時人設定 |
 | `source_refs` | 依據的 `GapAnalysis`、`Hypothesis` 版本（構成任務層 `input_refs`） |
 
-### 2.3 AccessLink（A.12 §3）
+### 2.3 AccessLink（A.12 §3；歸 core，A.12 20.3）
 
-照 A.12：`link_id`、`project_id`、`purpose=survey_response`、`target_ref`（已發布問卷版本）、`token_hash`、`respondent_label`、`expires_at`、`revoked_at`、`revoked_by`、`created_by`（人）、`created_at`、`idempotency_key`。**推算（不存）**：`state`∈{active, expired, revoked, submitted}。
+本模組不自建連結表與權杖邏輯，只呼叫 core（`core/links`）的建立、撤銷、驗證；`persona_generate` 與本模組無關。欄位照 A.12：`link_id`、`project_id`、`purpose=survey_response`、`target_ref`（已發布問卷版本）、`token_hash`、`respondent_label`、`expires_at`、`revoked_at`、`revoked_by`、`created_by`（人）、`created_at`、`idempotency_key`。**推算（不存）**：`state`∈{active, expired, revoked, submitted}。
 
 ### 2.4 Evidence(kind=survey_response)（A.12 §1）
 
@@ -73,9 +76,9 @@ unavailable:   [{competitor_ref, reason}]                                  # 評
 
 `{survey_ref, question_id, clusters:[{cluster_id, title, summary, response_refs[], quotes:[{response_ref, text}]}], unclustered_response_refs[]}`；人調整寫新版本（`created_by`＝人，`origin` 仍標 AI 整理並加 `edited_by`）。
 
-### 2.6 ResearchAdoption（提議；版本化；人工紀錄）
+### 2.6 採納研究結論＝Decision（A.12 20.2；已決）
 
-`{survey_refs[], evidence_refs[], pending_review_count, reason?, created_by(人), created_at}`。
+不另立物件。使用 CORE 的 `Decision`：`decision_type=research_adoption`、`outcome`∈{`adopted`}、`evidence_ids`（≥1 筆通過可用證據函式，含 `survey_response`）、`target_ref`＝被採納的問卷版本集合中的一份（多份寫入 `basis_refs`，欄位名依 CORE `Decision` 契約）、`reason?`、`options_considered`（系統欄位，由本模組經 `computed` 帶入：`[{label:"採納"},{label:"不採納"}]`，對齊 FR-CORE-24 凍結卡片）、`pending_review_count`（系統算，不由請求帶）。寫入後不可改，要改另記新決策（FR-CORE-25）。
 
 ---
 
@@ -170,16 +173,16 @@ unavailable:   [{competitor_ref, reason}]                                  # 評
 
 ### 3.9 採納研究結論（SURV-8）
 
-`POST /api/v1/projects/{pid}/research-adoptions`（`Idempotency-Key` 必填）
+`POST /api/v1/projects/{pid}/decisions`（CORE 決策級端點，`decision_type=research_adoption`；`Idempotency-Key` 必填；本模組提供該類型的檢查與選項快照）
 
-* 請求：`{"survey_refs":[{"id","version"}], "evidence_refs":[…], "reason"?: "…", "confirmation": {"acknowledged": true, "shown_evidence_refs": [...], "unverified_count": n}}`。
-* 規則：`created_by` 必須是人；`evidence_refs` 中可用真人證據（`human_observation`、`survey_response`）數＝0 → `409 no_human_evidence`；`pending_review_count`（證據 `review_flag` 待複核數）由系統算，>0 時 `confirmation.acknowledged` 必須為 true，否則 `422 confirmation_required`；不得引用 `public_post` 或 AI 產物當真人證據（型別擋）。
-* 回應 `201 ResearchAdoption`。`GET /research-adoptions`、`GET …/{id}`。
-* 階段完成判準（供 GUIDE）：存在一筆 `ResearchAdoption`。
+* 請求：`{"decision_type":"research_adoption","outcome":"adopted","target_ref":{"id","version"},"evidence_ids":[…],"reason"?: "…","confirmation":{"acknowledged":true,"shown_evidence_refs":[…],"unverified_count":n}}`。**不接受** `options_considered`、`pending_review_count`、決策者、時間（系統欄位，請求自帶回 422）。
+* 規則：`decided_by` 必須是人（`module:*` 拒絕）；`evidence_ids` 中可用真人證據（`human_observation`、`survey_response`）數＝0 → `409 no_human_evidence`；`public_post` 或 AI 產物放進 `evidence_ids` → 422 `reference_type_invalid`（型別擋）；`pending_review_count`（證據 `review_flag` 待複核數）由系統算，>0 時 `confirmation.acknowledged` 必須為 true，否則 `422 confirmation_required`；與重算不符 `409 confirmation_mismatch`（CORE 共用檢查，A.12 19.6）。
+* 回應 `201 Decision`。查詢走 CORE-8 決策紀錄（`GET /projects/{pid}/decisions?decision_type=research_adoption`）。
+* 階段完成判準（供 GUIDE）：存在一筆 `decision_type=research_adoption` 的 Decision。
 
 ### 3.10 失敗後重試與改用地端
 
-沿用 CORE：`POST /api/v1/runs/{run_id}/fallback`；雲端失敗後的「改用地端重試」引用 CORE 通用端點 `POST /api/v1/runs/{run_id}/retry-onprem`（A.12 第 19.7 點；說明見 [PERS-api-draft §3.6](./PERS-api-draft.md)），建立新 Run 進 `local_gpu`，本模組不另設路徑。
+沿用 CORE：`POST /api/v1/runs/{run_id}/fallback`；雲端失敗後的「改用地端重試」引用 CORE 通用端點 `POST /api/v1/runs/{run_id}/retry-onprem`（A.12 第 19.7 點；說明見 [PERS-api-draft §3.6](./PERS-api-draft.md)），建立新 Run 進 `local_gpu`，本模組不另設路徑。冪等鍵為 `hash(project_id, task_type, sorted input_refs, route_override, retry_of)`（A.12 20.6）：連按同一個重試回傳同一個新 Run；對失敗的重試 Run 再按，`retry_of` 不同、可再開一個。
 
 ---
 
@@ -213,7 +216,7 @@ unavailable:   [{competitor_ref, reason}]                                  # 評
 | # | 項目 | 說明 |
 | --- | --- | --- |
 | 1 | 可用證據共用函式收 `human_observation`＋`survey_response`（0→1 與 1→100 皆適用）；DIRC 門檻、TRIA 判定由 T99c 對齊 | 已決（A.12 第 19.1 點）；對齊待 T99c |
-| 2 | `GapAnalysis`、`OpenAnswerCluster`、`ResearchAdoption` 已列入 A.12 第 19.4 點；`Survey` 名稱照 A.12 第 12 點。`response_sensitivity`、題型 `rank`、`Evidence.target_ref` 為本檔提議欄位；`ResearchAdoption` 是否併入 Decision 待 T103（T99d） | 名稱已決；欄位待 T101 併入 A.12 |
+| 2 | `GapAnalysis`、`OpenAnswerCluster` 已列入 A.12 第 19.4 點；`ResearchAdoption` 已併入 `Decision`（A.12 20.2，已決）；`Survey` 名稱照 A.12 第 12 點。`response_sensitivity`、題型 `rank`、`Evidence.target_ref` 為本檔提議欄位 | 名稱已決；欄位待 T101 併入 A.12 |
 | 3 | 連結冪等重送是否重發原權杖：本檔提議不重發（`url=null`）；重發需撤銷再建 | 待 T101／UIUX |
 | 4 | 外部端點的基底網址與 CORS／頁面（`/s/:token`）歸前端，API 以 `/api/v1/public/survey/{token}` 為準 | 待前端 |
 | 5 | `confirmation` 已做成 CORE 共用檢查（A.12 第 19.6 點） | 已決 |

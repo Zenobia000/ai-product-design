@@ -13,9 +13,11 @@
 >
 > **狀態**：路徑、狀態碼、錯誤碼是 GUIDE 擴充的提議；T68 的程式（`feat/guide-backend`）凍結在 GUIDE-1，本檔不影響它。
 >
+> **T107 補**：§2.6 決策回看問答（GUIDE-10，F15）；`options_considered` 依 A.12 第 20.2 點；二次確認、retry-onprem 的冪等鍵（A.12 20.6：`route_override`、`retry_of`）不變。
+>
 > **T102b 對齊（T99c 定案）**：二次確認＝CORE 共用檢查（19.6）；`retry-onprem` 統一為 CORE 通用端點（19.7）；面板輸入分級預設 sensitive（19.2）；概念書／問卷名稱照 A.12 第 12、13 點。
 >
-> **切片**：GUIDE-5 儲存狀態與版本紀錄 → GUIDE-6 三種角色 → GUIDE-7 決策按鈕與二次確認 → GUIDE-8 新增可修改對象 → GUIDE-9 階段軌新階段。
+> **切片**：GUIDE-5 儲存狀態與版本紀錄 → GUIDE-6 三種角色 → GUIDE-7 決策按鈕與二次確認 → GUIDE-8 新增可修改對象 → GUIDE-9 階段軌新階段 → GUIDE-10 決策回看問答（F15，T107 補）→ GUIDE-11 批次階段端點（首頁，T107c）。
 
 ---
 
@@ -74,6 +76,18 @@ CORE `list_versions` 的通用 HTTP 入口（§1 S6）。`{kind}` 為版本化�
 
 規則：`decision_action` 項目只在「該動作現在可做」時出現（例：有痛點群且尚無 `PainSelection`；問卷已確認但未發布）；出現條件由規則函式讀擁有模組狀態，不經模型。
 
+### 2.3b `GET /api/v1/guide/stages?project_ids=…` — 批次階段（首頁用，GUIDE-11，FR-GUIDE-34；T107c）
+
+首頁「最近專案」一次取得多個專案的階段（架構師 T101b，05 §9.1 邊界規則 1：INTK 不讀 GUIDE，前端直接呼叫本端點）。**不用模型**。
+
+| 項目 | 規則 |
+| --- | --- |
+| 請求 | `project_ids` 逗號分隔，**一次最多 50 個**；超過 → 422 `validation_failed`（`param=project_ids`）；空 → 422 |
+| 範圍 | 只回**呼叫者是成員**的專案；非成員、不存在、他案的 ID **一律略過、不報錯**（與「不存在」不可區分，不洩漏存在性）；`drafting` 專案只有建立者看得到，其他人略過 |
+| 回 200 | `items[]`＝`{project_id, path, stage: {key, label, waiting_on}, partial?}`，順序同請求中保留下來的 ID；單一專案階段計算失敗該列 `stage=null` 並標 `partial=true`，其他列照常 |
+| 與單專案端點 | 每列 `stage` 與 `GET /projects/{pid}/guide/stage` 的 `current`／`waiting_on` 同一份規則函式算出（不另寫一份） |
+| 成本 | 一次呼叫、規則推算，不呼叫模型；P95 指標沿用階段軌（NFR-03，非模型回覆） |
+
 ### 2.4 `GET /projects/{pid}/guide/actions/{action_id}/confirmation` — 二次確認內容（GUIDE-7，FR-GUIDE-25）
 
 按鈕按下後、確認視窗顯示前呼叫。**不呼叫模型**。
@@ -108,6 +122,20 @@ GUIDE 不新增端點，沿用各模組共用的通用端點（PAIN、SURV、CNP
 | 面板 | `error_code=cloud_model_unavailable` 時顯示「改用地端重試」；系統不自動改走地端，也不自動重送雲端（ADR-003） |
 
 地端能否勝任 opus 級任務（F07、F08）待 AI科學家（SRS §6.2 #15）。
+
+### 2.6 決策回看問答（GUIDE-10，F15，FR-GUIDE-31～33；T107 補）
+
+不新增端點，沿用 `POST /projects/{pid}/guide/messages`（GUIDE-api-draft §2.3），增量如下：
+
+| 增量 | 說明 |
+| --- | --- |
+| 請求欄位 `decision_ref`（可選） | `{id, version}`：成員從決策清單或凍結卡片「問 AI」時帶入；沒帶時由模型判斷是回看問題，伺服端依問句比對決策清單（只在本專案決策內挑，不跨專案） |
+| 上下文組裝 | 伺服端以發問者身分呼叫 CORE-8 的唯讀方法（FR-CORE-26）取得該決策（凍結版本）、固定版本的依據證據與理由，放進 `context_refs`；`decision_ref` 不屬本專案或非成員 → 404 `not_found` |
+| 回應 | `citations` 必須包含該 `Decision`（`id@版本`）；卡片沒寫理由時回覆含「當時的紀錄沒有寫理由」類語句，`PARTIAL` 規則不變 |
+| 能力限制 | 回看路徑沒有 `EditProposal`、沒有任何寫入；要求改決策 → 拒絕卡並導向「另記新決策」入口（決策不可改，FR-CORE-25） |
+| 拒絕分類 | 「回看」不是「請 AI 做決定」，不得判為 `is_decision_request`（評估見 AI-GUIDE-04、AI-GUIDE-08） |
+
+「當時的選項」由 `Decision.options_considered`（系統欄位，A.12 第 20.2 點）提供；回答可轉述當時的選項、被選者、理由與依據證據。
 
 ---
 
@@ -193,3 +221,5 @@ GUIDE 不新增端點，沿用各模組共用的通用端點（PAIN、SURV、CNP
 | FR-GUIDE-27 | §2.5 |
 | FR-GUIDE-28、29 | §3.4 |
 | FR-GUIDE-30 | §2.3（`stages[].optional`） |
+| FR-GUIDE-31、32、33 | §2.6 |
+| FR-GUIDE-34 | §2.3b |

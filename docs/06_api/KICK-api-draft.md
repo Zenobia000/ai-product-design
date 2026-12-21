@@ -12,6 +12,8 @@
 > **範圍**：KICK-1（FR-KICK-01~05），加上資料缺口與草稿（FR-KICK-08、09，SRS 排在 KICK-3，但狀態規則要靠它才完整，一併實作）。KICK-2（加入具來源的資料）尚未做，見 §5。
 >
 > **v0.1 → v0.2 的主要變動**：建立專案改成 KICK 自己的端點（CORE 的 `POST /projects` 不能帶研究設定）；「確認判定條件」改成請求裡的勾選旗標 `criteria_confirmed`，不另設確認端點（對齊 UIUX S3 的勾選框）；補上編輯端點；錯誤碼改小寫。
+>
+> **T107 對齊（依 A.12 第 20 點）**：`Project.status` 加 `drafting`、KickoffSetup 加系統欄位 `ai_inferred_fields`、K6 允許 AI 預擬判定條件（標 `ai_inferred`，不可確認）；§3.5 專案列表預設排除 `drafting`，`?include=drafting` 只回本人建立的草稿（已決）。
 
 ---
 
@@ -24,8 +26,8 @@
 | K3 | 研究設定七項：客群、問題、現有替代方案（**清單**）、需求假設（清單）、商業假設（清單）、研究方法、判定條件（ADR-004 A.3）。需求與商業假設分開存，不合併 | 已決 |
 | K4 | 七項都可以缺，不擋儲存；缺的列在 `gaps`（資料缺口）。「材料足夠」的必填集合與筆數下限（Q-001）未定，demo 以「七項皆非空」為準 | 暫定（Q-001 待確認） |
 | K5 | 「空」＝缺省、null、空字串、僅空白字元；清單欄位要至少一筆非空才算有。與 PLAN 共用 `core.contracts.text.is_blank` | 暫定 |
-| K6 | **判定條件沒確認，不得是 `ready`**（FR-KICK-05）。判定條件由研究員寫，系統不產生、不補寫；確認人與時間由系統寫，不接受請求自帶；`module:*` 不得確認；判定條件是空的不能確認 | 已決（使用者，2026-12-21） |
-| K7 | 專案狀態（`Project.status`）：有缺口→`draft`；無缺口、未確認→`awaiting_confirmation`；無缺口、已確認→`ready`。它與 `gaps` 都是**儲存的欄位**，由系統依內容算好寫入 | 已決（ADR-004 A.2、A.3） |
+| K6 | **判定條件沒確認，不得是 `ready`**（FR-KICK-05）。判定條件由研究員確認；**T107：INTK 的 AI 可預擬判定條件（標 `ai_inferred`），系統自己不產生、不確認**；確認人與時間由系統寫，不接受請求自帶；`module:*` 不得確認；判定條件是空的不能確認 | 已決（使用者，2026-12-21） |
+| K7 | 專案狀態（`Project.status`）：有缺口→`draft`；無缺口、未確認→`awaiting_confirmation`；無缺口、已確認→`ready`。**T107：INTK 建立的草稿專案確認前為 `drafting`（A.12 19.3，只有建立者可讀）；轉入後依本規則重算。**它與 `gaps` 都是**儲存的欄位**，由系統依內容算好寫入 | 已決（ADR-004 A.2、A.3） |
 | K8 | 每次儲存都產生新版本。**編輯後確認失效**：新版沒有確認人與時間，要重新勾確認才算確認；專案狀態重新計算 | 已決（版本）；確認失效是 PM 暫定（Q5） |
 | K9 | **已有原型版本的專案不能登錄 0→1 研究設定**：回 409 `kick_project_has_prototype`，不自動轉 1→100 | 暫定（PM 指示） |
 | K10 | 一個專案只有一份研究設定（以版本演進）；對已有設定的專案再登錄回 409 `invalid_state`，修改走編輯 | 暫定 |
@@ -52,7 +54,8 @@
 | `need_hypotheses` | list&lt;text&gt; | 使用者 | 需求假設 | FR-KICK-04 |
 | `business_hypotheses` | list&lt;text&gt; | 使用者 | 商業假設，與需求假設分開 | FR-KICK-04 |
 | `method` | text | 使用者 | 研究方法 | FR-KICK-05 |
-| `decision_criteria` | text | 使用者 | 判定條件（研究員寫） | FR-KICK-05 |
+| `decision_criteria` | text | 使用者；T107：可由 INTK 的 AI 預擬（`ai_inferred`） | 判定條件（研究員確認；AI 預擬須標「AI 推測」，確認前不算數） | FR-KICK-05 |
+| `ai_inferred_fields` | list&lt;text&gt; | **系統寫（T107，A.12 19.4）**，只經 `computed=`，由 INTK 依草稿 `field_sources` 計算 | 哪些欄位是 AI 推測；成員改寫後下一版去掉；請求自帶回 422 | FR-KICK-11 |
 | `gaps` | list&lt;text&gt; | **系統算** | 空缺的設定項名稱，依上列順序 | FR-KICK-09 |
 | `criteria_confirmed_by`、`criteria_confirmed_at` | id、ts，可空 | **系統寫** | 判定條件確認人與時間；要同時有或同時沒有；不得是 `module:*`；判定條件空白時不能有 | FR-KICK-05 |
 
@@ -60,7 +63,7 @@
 
 ### 2.2 Project（節錄）
 
-`path` 固定 `zero_to_one`；`status` 為 `draft`／`awaiting_confirmation`／`ready`（K7）；`name`。
+`path` 固定 `zero_to_one`；`status` 為 `drafting`（T107，INTK 草稿專案，確認前）／`draft`／`awaiting_confirmation`／`ready`（K7）；`name`。
 
 ---
 
@@ -145,6 +148,7 @@
 `GET /api/v1/projects?path=zero_to_one`（CORE，不是 KICK 的端點）
 
 * **對應**：FR-KICK-01 通過條件「可由專案清單查到」。只回呼叫者所屬專案。
+* **drafting 專案（T107，A.12 20.6）**：預設**排除** `status=drafting` 的專案（INTK 對話式建立中的草稿）；`?include=drafting` 時額外回**本人建立**的草稿專案（不含他人草稿；他人的 drafting 專案一律不可見、直接讀取回 404）。回應的 `status` 可為 `drafting`。專案清單歸 CORE，本檔只記 KICK 側規則。
 
 ---
 
@@ -157,6 +161,7 @@
 | `POST …/kickoff-setup`（§3.2） | FR-KICK-01（已有原型拒絕） | 無（SRS §3.3「行為待確認」） | KICK-1 |
 | `GET …/kickoff-setup`（§3.3） | FR-KICK-02~05、09 | 登錄構想與研究設定（Then 專案被建立） | KICK-1 |
 | `POST …/kickoff-setup/versions`（§3.4） | FR-KICK-09、05 | 材料不足時存草稿並標示缺口（補齊缺口） | KICK-3 |
+| `register_setup`／§3.4（INTK 呼叫，T107） | FR-KICK-10、11 | `drafting` 轉入與 `ai_inferred_fields`（見 D9） |
 
 **BDD 綁定**：`backend/tests/bdd/steps/test_08_zero_to_one_kickoff.py` 綁「登錄構想與研究設定」「材料不足時存草稿並標示缺口」。未綁：「加入具來源的資料」（KICK-2）。
 
@@ -185,3 +190,4 @@
 | D6 | 暫定 | K9：已有原型的專案要登錄 0→1 設定：拒絕（PM 指示）。UIUX S2 用分流處理，不讓使用者走到這裡 | PM |
 | D7 | 待決 | 建立專案、登錄設定、更新專案狀態是三次寫入，不是單一交易。中途失敗會留下沒有設定的專案；同鍵重送會補寫設定（`register_setup` 同鍵不同內容仍回 409）。PostgreSQL 版若要單一交易，要在 Repository 層支援 | 架構師 |
 | D8 | 待決 | 專案清單（CORE）的摘要沒有 `gaps` 筆數；UIUX S1 列表要顯示「待確認判定條件」標籤靠 `status` 即可，缺口筆數得讀設定 | UIUX |
+| D9 | 已決（T107） | 與 INTK 銜接：INTK 先建 `drafting` 專案，再呼叫 §3.2「替既有專案登錄研究設定」與 §3.4 編輯寫入；`drafting` 專案轉入時 `Project.status` 依 K7 重算；`ai_inferred_fields` 由 INTK 以 `computed` 傳入（FR-KICK-10、11）。`GET /projects`（§3.5）預設排除 `drafting`，`?include=drafting` 只回本人建立的草稿（A.12 20.6，已決） | — |
