@@ -15,7 +15,7 @@ Feature: 決策報告、主管摘要、PRD 草稿與 Markdown/CSV 匯出
     Then 系統產生主管摘要、決策報告與需求草稿
     And PM 可編輯這些草稿
 
-  @happy-path
+  @happy-path @NFR-02
   Scenario: 正式改版 PRD 的需求可逐項回查
     Given 複測已達標且已有採用決策
     When 負責人逐項審核需求並核可

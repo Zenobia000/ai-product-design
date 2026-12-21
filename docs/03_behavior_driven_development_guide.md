@@ -1,6 +1,6 @@
 # InsightDock｜BDD 行為驅動情境指南
 
-> **版本:** v0.1 | **更新:** 2026-12-17 | **狀態:** 規劃草稿，happy path 為主
+> **版本:** v0.2 | **更新:** 2026-12-21 | **狀態:** 規劃草稿，happy path 為主
 >
 > 對應文件：[PRD](./02_project_brief_and_prd.md)（US-001～US-011、NFR-01～03）、[BRD](./01_business_requirements.md)（BR-01～BR-08）。
 > 語域：本文屬 L2 橋接語言。場景以業務語言書寫，不寫畫面元素與實作細節；欄位、介面等工程細節留給 06 之後的文件。
@@ -27,7 +27,7 @@
 | `@sad-path` | 少量必要的失敗路徑（如地端不可用、樣本不足） |
 | `@edge-case` | 邊界情況 |
 | `@smoke-test` | 最小冒煙驗收，每次部署後優先跑的核心正常流程 |
-| `@US-xxx` `@BR-xx` `@NFR-xx` | 追溯編號，供回查 PRD／BRD |
+| `@US-xxx` `@BR-xx` `@NFR-xx` | 追溯編號，供回查 PRD／BRD。`@US`、`@BR` 標在 Feature 層；`@NFR` 標在實際驗證該營運要求的 Scenario 層 |
 
 ### 1.3 角色對照（業務詞 → 本文用語）
 

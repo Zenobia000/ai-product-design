@@ -149,7 +149,7 @@
 
 | 項目 | 登記處 |
 | --- | --- |
-| ADR-004 物件清單、欄位表、版本號規則未定（各模組欄位皆為草案） | KICK(4)、PLAN(4,8)、TRIA(3)、DIRC(4)、CMPR(6)、DLVR(5)、HNDF(9) |
+| ADR-004 物件清單、欄位表、版本號規則未定（各模組欄位皆為草案） | KICK(4)、PLAN(8)、TRIA(3)、DIRC(4)、CMPR(6)、DLVR(5)、HNDF(9) |
 | 「標記待複核」與「版本不可變」如何並存（新版本或狀態欄位） | CORE(8)、TRIA(3)、DLVR(3)、HNDF(4) |
 | ADR-002 LangGraph 與 ADR-006 Celery 狀態以誰為準；run 對外狀態名稱 | CORE(5)、DIRC(5)、REDS(8) |
 | ADR-005 託管資料庫是否可存機敏原型內容；截圖、DOM 存放位置 | CORE(7)、PLAN(8)、KICK(4)、PREC(7) |
