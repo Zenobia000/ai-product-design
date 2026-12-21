@@ -24,6 +24,14 @@ class RunStatus(StrEnum):
     BLOCKED_BUDGET = "BLOCKED_BUDGET"
 
 
+class Fallback(StrEnum):
+    """失敗後使用者的選擇（附錄 A.7）。"""
+
+    retry = "retry"
+    manual = "manual"
+    none = "none"
+
+
 class Run(BaseModel):
     """run 狀態會變（只能走 core/runs.py 的轉移表）。
 
@@ -41,7 +49,10 @@ class Run(BaseModel):
     status: RunStatus = RunStatus.RUNNING
     progress: str = Field(min_length=1)
     error_reason: str | None = None
+    fallback: Fallback = Fallback.none
     partial_reasons: list[str] = Field(default_factory=list)
+    awaiting_role: str | None = None  # demo 不分角色，可空（待確認）
+    awaiting_target_ref: Ref | None = None
     result_refs: list[Ref] = Field(default_factory=list)
     created_by: str
     created_at: datetime
@@ -52,6 +63,8 @@ class Run(BaseModel):
             raise ValueError("ERROR 時 error_reason 不可為空")
         if self.status == RunStatus.PARTIAL and not self.partial_reasons:
             raise ValueError("PARTIAL 時 partial_reasons 不可為空")
+        if self.status == RunStatus.AWAITING_HUMAN and self.awaiting_target_ref is None:
+            raise ValueError("AWAITING_HUMAN 時 awaiting_target_ref 不可為空")
         return self
 
 

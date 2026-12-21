@@ -103,6 +103,17 @@ def test_transition_table_and_error_needs_reason(env, two_projects):
     assert transition(run, RunStatus.PARTIAL, partial_reasons=["樣本不足"]).status == RunStatus.PARTIAL
 
 
+def test_awaiting_human_needs_target_ref_and_fallback_defaults_to_none(env, two_projects):
+    pid = two_projects["甲"]
+    ref = _input(env, pid)
+    run, _ = env.core.runs.create_run("alice", pid, TaskType.precheck, [ref])
+    assert run.fallback.value == "none"
+    with pytest.raises(ValueError):
+        transition(run, RunStatus.AWAITING_HUMAN)
+    waiting = transition(run, RunStatus.AWAITING_HUMAN, awaiting_target_ref=ref)
+    assert waiting.awaiting_target_ref == ref
+
+
 def test_round_object_is_usable_as_input(env, two_projects):
     pid = two_projects["甲"]
     rnd, _ = env.core.objects.create_v1("alice", Round, pid, "r", round_no=1)

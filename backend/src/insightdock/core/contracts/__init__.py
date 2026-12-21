@@ -10,7 +10,7 @@ from .evidence import (
     PrivacyStatus,
     Verdict,
 )
-from .ops import CallOutcome, ModelCallRecord, Route, Run, RunStatus, TaskType
+from .ops import CallOutcome, Fallback, ModelCallRecord, Route, Run, RunStatus, TaskType
 from .plan import PrototypeVersion, TestPlan
 from .project import Project, ProjectMember, ProjectPath, ProjectStatus, Round
 
@@ -26,6 +26,7 @@ __all__ = [
     "Envelope",
     "Evidence",
     "EvidenceKind",
+    "Fallback",
     "Issue",
     "IssueOrigin",
     "ModelCallRecord",

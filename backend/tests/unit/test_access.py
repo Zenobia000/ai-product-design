@@ -1,7 +1,7 @@
 import pytest
 
 from insightdock.core.contracts import ProjectPath, Round
-from insightdock.core.errors import NotFound, PermissionDenied
+from insightdock.core.errors import NotFound
 
 
 def test_non_member_cannot_read_write_or_see_existence(env, two_projects):
@@ -21,13 +21,12 @@ def test_same_project_members_can_both_read_and_write(env, two_projects):
     env.core.objects.create_v1("bob", Round, pid, "k2", round_no=2)
 
 
-def test_export_requires_authorization_separate_from_membership(env, two_projects):
+def test_members_may_export_and_non_members_may_not(env, two_projects):
     pid = two_projects["甲"]
     env.core.access.require_export("alice", pid)
-    with pytest.raises(PermissionDenied):
-        env.core.access.require_export("bob", pid)
+    env.core.access.require_export("bob", pid)  # 不分角色：成員皆可匯出
     with pytest.raises(NotFound):
-        env.core.access.require_export("carol", pid)
+        env.core.access.require_export("carol", pid)  # 他案成員被拒，回應同「不存在」
 
 
 def test_project_list_only_shows_own_projects(env, two_projects):

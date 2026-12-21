@@ -1,9 +1,12 @@
-"""專案隔離與匯出授權（FR-CORE-01、02）。demo 不分角色：成員即可讀寫。"""
+"""專案隔離（FR-CORE-01、02）。demo 不分角色：專案成員可讀、寫、匯出；非成員一律不可。
+
+匯出沒有獨立的授權開關（使用者 2026-12-21 決定）：「未授權匯出」＝他案成員，已被專案隔離涵蓋。
+"""
 
 from __future__ import annotations
 
 from .contracts import ProjectMember
-from .errors import NotFound, PermissionDenied
+from .errors import NotFound
 from .ports import Repository
 
 
@@ -19,8 +22,5 @@ class AccessService:
         return member
 
     def require_export(self, user_id: str, project_id: str) -> ProjectMember:
-        """證據匯出授權獨立於成員身分（FR-CORE-02）。"""
-        member = self.require_member(user_id, project_id)
-        if not member.can_export_evidence:
-            raise PermissionDenied("沒有證據匯出授權")
-        return member
+        """匯出前檢查（FR-CORE-02）：專案成員可匯出，非成員被拒（回應同「不存在」）。"""
+        return self.require_member(user_id, project_id)

@@ -39,7 +39,6 @@ class ProjectMember(BaseModel):
     project_id: str
     user_id: str
     role: str | None = None
-    can_export_evidence: bool = False
 
 
 class CarriedItem(BaseModel):

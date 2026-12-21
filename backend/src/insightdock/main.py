@@ -53,10 +53,9 @@ def seed_demo(core: CoreServices) -> None:
     by_name = {p.name: p for p in core.projects.list_projects("seed-admin")}
     for acct in accounts:
         for name in acct.get("projects", []):
-            core.repo.add_member(ProjectMember(
-                project_id=by_name[name].id, user_id=acct["user_id"],
-                can_export_evidence=bool(acct.get("can_export_evidence", False)),
-            ))
+            core.repo.add_member(
+                ProjectMember(project_id=by_name[name].id, user_id=acct["user_id"])
+            )
 
 
 def create_app() -> FastAPI:

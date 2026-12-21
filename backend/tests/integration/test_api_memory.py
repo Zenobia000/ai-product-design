@@ -81,12 +81,13 @@ def test_run_accept_then_status_then_duplicate_is_200(client, env, two_projects)
     assert client.get(f"/api/v1/runs/{run_id}", headers=h("carol")).status_code == 404
 
 
-def test_export_check_http_codes(client, two_projects):
+def test_export_check_member_ok_non_member_rejected(client, two_projects):
     pid = two_projects["甲"]
-    assert client.post(f"/api/v1/projects/{pid}/exports/evidence-index/check", headers=h("alice")).status_code == 200
-    r = client.post(f"/api/v1/projects/{pid}/exports/evidence-index/check", headers=h("bob"))
-    assert r.status_code == 403 and r.json()["error"]["code"] == "permission_denied"
-    assert client.post(f"/api/v1/projects/{pid}/exports/evidence-index/check", headers=h("carol")).status_code == 404
+    url = f"/api/v1/projects/{pid}/exports/evidence-index/check"
+    assert client.post(url, headers=h("alice")).status_code == 200
+    assert client.post(url, headers=h("bob")).status_code == 200  # 不分角色，成員皆可
+    r = client.post(url, headers=h("carol"))  # 他案成員
+    assert r.status_code == 404 and r.json()["error"]["code"] == "not_found"
 
 
 def test_member_added_later_gets_access(client, env, two_projects):

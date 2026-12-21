@@ -45,18 +45,18 @@
 
 ### 1.2 enum 與引用形狀（草案）
 
-- **ref 的 JSON 形狀**：`{"id": "…", "version": 3}`（架構師定案）。本檔先前寫的「`id`＋`version`」都指這個形狀；清單型引用 `evidence_ids` 的每個元素同形。
-- **推算值不存進契約**：`missing_fields`、`gaps` 的呈現、`LOCKED`、`SUPERSEDED` 等都是由資料算出，API 可以計算後回傳，但不寫入物件契約（架構師定案）。
+- **ref 的 JSON 形狀**：`{"id": "…", "version": 3}`（ADR-004 提議）。本檔先前寫的「`id`＋`version`」都指這個形狀；清單型引用 `evidence_ids` 的每個元素同形。
+- **推算值與存入欄位**：目前確定的推算值只有 `missing_fields`（API 計算後回傳，不寫入契約）。`gaps`（KickoffSetup，A.3）與 `Project.status`（含 `awaiting_confirmation`，A.2）是**存入的欄位**，不是推算值（ADR-004 提議中；`LOCKED`／`SUPERSEDED` 屬 PLAN，以 ADR-004 為準，本檔不列）。
 
 | enum | 值 | 依據 |
 | :--- | :--- | :--- |
-| `run_status` | `RUNNING`／`AWAITING_HUMAN`／`DONE`／`PARTIAL`／`ERROR`／`BLOCKED_BUDGET` | SRS §2.2；名稱為假設，與 LangGraph 內部狀態對應待確認（ADR-002、SRS §6.2 #5） |
+| `status`（Run） | `RUNNING`／`AWAITING_HUMAN`／`DONE`／`PARTIAL`／`ERROR`／`BLOCKED_BUDGET` | SRS §2.2；名稱為假設，與 LangGraph 內部狀態對應待確認（ADR-002、SRS §6.2 #5） |
 | `sensitivity` | `exportable`（可外送）／`sensitive`（機敏）／`unknown`（未知，視同機敏；預設） | ADR-003 三級假設（提議）；分級表待確認（Q-004） |
 | `analysis_mode` | `onprem`（地端）／`external`（外部）／`manual`（人工） | BDD 07；demo 單一路由，`external` 暫不實際使用 |
 | `decision_type` | `direction`／`approval`／`adoption`／`deliverable_review` | ADR-004 附錄 A.5 |
-| `outcome`（依 `decision_type`） | `direction`：`proceed`／`pivot`／`need_evidence`／`stop`；`adoption`：`adopt`／`adjust`／`defer`／`end`（「不採用」記為 `defer`）；`approval` 與 `deliverable_review` 的值依附錄 A.5 | 架構師定案；0→1 與 1→100 決策詞分兩套，不混成單一列舉 |
-| `Project.status` | `draft`／`awaiting_confirmation`／`ready` | 架構師定案（採 KICK 草案命名） |
-| `Evidence.kind` | `human_observation`／`ai_observation`／`market`／`competitor`；地端另記在 `analysis_mode=onprem`，不是 kind | 架構師定案；`privacy_status` 重新列入（§3.3.1） |
+| `outcome`（依 `decision_type`） | `direction`：`proceed`／`pivot`／`need_evidence`／`stop`；`adoption`：`adopt`／`adjust`／`defer`／`end`（「不採用」記為 `defer`）；`approval` 與 `deliverable_review` 的值依附錄 A.5 | ADR-004 提議；0→1 與 1→100 決策詞分兩套，不混成單一列舉 |
+| `Project.status` | `draft`／`awaiting_confirmation`／`ready` | ADR-004 提議（採 KICK 草案命名） |
+| `Evidence.kind` | `human_observation`／`ai_observation`／`market`／`competitor`；地端另記在 `analysis_mode=onprem`，不是 kind | ADR-004 提議；`privacy_status` 重新列入（§3.3.1） |
 | `review_flag` | `none`／`pending_review` | 附錄 A.1、D2（新增狀態版本）；Evidence 另有 `retracted` |
 
 ---
@@ -67,11 +67,11 @@
 | :--- | :--- | :--- |
 | 專案成員 | 可讀寫所屬 `project_id` 內的物件與 run；demo **不分角色**（使用者決定 2026-12-21，見 §2.1） | FR-CORE-01 |
 | 他案成員 | 對本案任何操作一律拒絕 | FR-CORE-01、NFR-CORE-01 |
-| 匯出授權（證據匯出） | 獨立於成員身分；匯出類操作額外檢查 | FR-CORE-02 |
+| 匯出（證據匯出） | 專案成員可匯出、非成員不可；沒有獨立的匯出授權開關（使用者 2026-12-21 決定），「未授權匯出」＝他案成員，已被專案隔離涵蓋 | FR-CORE-02 |
 | 資料負責人 | 設定 `sensitivity`；demo 不分角色，暫由專案成員設定 | 暫定，待確認（Q-004） |
 | 人工核可角色 | demo 不分角色：CORE 只驗「專案成員且為人」。進真案後依消費模組指定角色（例：PM 核可複測版本），CORE 屆時只驗「是被指定的角色」，不寫死角色名 | SRS §3.2；使用者決定 2026-12-21 |
 
-NFR-CORE-01 的測試帳號至少：他案成員、無匯出授權成員、有授權成員。「不分角色」只指讀寫，不取消匯出授權（FR-CORE-02，`can_export_evidence`）。
+NFR-CORE-01 的測試帳號至少：同專案兩個成員、他案成員。「不分角色」含匯出：專案成員可匯出、非成員不可（FR-CORE-02）。
 
 ### 2.1 demo 的權限（已決定，供 PLAN、KICK 等模組引用）
 
@@ -79,19 +79,10 @@ NFR-CORE-01 的測試帳號至少：他案成員、無匯出授權成員、有�
 
 - 權限判斷只有一條：呼叫者是否為 `project_id` 的成員。是，則可讀、可寫（建立物件、新增版本、送出 run、記決策）；否，則一律拒絕。
 - 每個請求由介面層解出「使用者身分＋`project_id`」；不接受 payload 自填角色。
-- **他案帳號讀取成功次數為 0**（FR-CORE-01、NFR-CORE-01）。測試至少需要：同專案兩個帳號、他案一個帳號；另需「無匯出授權」與「有匯出授權」成員各一（FR-CORE-02）。
+- **他案帳號讀取成功次數為 0**（FR-CORE-01、NFR-CORE-01）。測試至少需要：同專案兩個帳號、他案一個帳號。匯出同樣只驗專案成員（FR-CORE-02）。
 - 「人工」動作（核可、確認判定條件、判定）的操作者必須是人，不得是 `module:*`（ADR-004 附錄 A）。
 - 無權限的回應格式見 §4.1（`permission_denied`／`not_found`），被拒絕的請求不產生資料變更。
 - 進真案後是否分角色：未決定，不在 demo 範圍；`ProjectMember.role`（附錄 A.2）改為選填，demo 不使用。
-
---- | :--- | :--- | :--- |
-| `read` | 讀取本專案物件、查 run、查紀錄 | 專案成員（含研究員） | 暫定 |
-| `write` | 建立物件／新增版本、送出 run | 研究員 | 暫定：「研究員寫、成員讀」是否在 demo 分開，待確認 |
-
-- PLAN-1 只需要 `read`、`write` 兩種權限；匯出授權、人工核可角色、資料負責人不是 PLAN-1 的阻擋項。
-- 每個請求由介面層解出「使用者身分＋`project_id`」，並以該專案內的權限判斷；不接受 payload 自填角色。
-- 同專案成員可讀；**他案帳號讀取成功次數為 0**（FR-CORE-01、NFR-CORE-01）。測試至少需要：同專案兩個帳號（一寫一讀）、他案一個帳號。
-- 無權限的回應格式見 §4.1（`permission_denied`），被拒絕的請求不產生資料變更。
 
 ---
 
@@ -119,23 +110,23 @@ NFR-CORE-01 的測試帳號至少：他案成員、無匯出授權成員、有�
 
 - **對應**：FR-CORE-08、FR-CORE-09(a)、FR-CORE-01 ｜ CORE-1
 - **輸入**：`project_id`、`task_type`（任務種類，由消費模組定義）、`input_refs`（輸入物件的 ref 清單，每個 `{"id","version"}`）、`sensitivity`（缺省視同 `unknown`）。
-- **輸出**：`run_id`、`run_status`（受理後為 `RUNNING`）、`reused`（布林，true＝命中冪等，回傳的是既有 run）。
+- **輸出**：`run_id`、`status`（受理後為 `RUNNING`）、`reused`（布林，true＝命中冪等，回傳的是既有 run）。
 - **權限**：呼叫者須為 `project_id` 成員，否則拒絕並記錄，**不產生 run**（SRS §3.3）。
 - **冪等**：任務層，見 §3.0。鍵 = `project_id`＋`task_type`＋排序後 `input_refs` 取雜湊。
-  - 原 ADR-004 規則 6 的鍵含 `run_id`，但受理前沒有 `run_id`，無法用來查重，故改此格式。ADR-004 規則 6 本文、ADR-006、05 §4.2 要一起改，架構師已報 PM，本檔先照提議寫。
+  - 任務層鍵**不含 `run_id`**（受理前還沒有 `run_id`），格式見 ADR-004 規則 6（提議中）。
   - 命中既有鍵：回傳原本的 `run_id`，`reused=true`，不新建；沒命中才建立新 run。
   - 相同鍵重複送出（含 Worker 重投）：不新建，回傳既有 run，`reused=true`；專案內該任務結果數為 1（FR-CORE-08）。
 - **失敗**：
-  - `BLOCKED_BUDGET`：案預算已達且任務為計費任務時，受理即拒絕，回傳停止原因；人工流程不受影響（FR-CORE-13）。預算數值待確認（Q-005）。
+  - 預算已達：不用錯誤碼，以 run 狀態 `BLOCKED_BUDGET` 表示（受理但不入佇列），回傳停止原因；人工流程不受影響（FR-CORE-13）。預算數值待確認（Q-005）。
   - 參數缺失或 `input_ref` 不存在：`parameter_invalid`，不產生 run。
 
 ### 3.2 `get_run` — 查 run 狀態與進度
 
 - **對應**：FR-CORE-09、FR-CORE-14(a)、FR-CORE-16 ｜ CORE-1
 - **輸入**：`run_id`。
-- **輸出**：`run_status`、`progress`（**文字**：目前步驟名稱，不給百分比，因為 LLM 任務無法誠實估算；暫定，回覆架構師）、`failure_reason`（`ERROR` 時必非空）、`awaiting`（`AWAITING_HUMAN` 時：指定角色與對象 `id`＋`version`）、`partial_items`（`PARTIAL` 時：逐項未達原因）、`result_refs`（結果物件的 `id`＋`version`，`DONE`／`PARTIAL` 時）、`available_actions`（`ERROR` 時：`retry`、`switch_to_manual`；地端不可用時**不含**外部選項）。
+- **輸出**（欄位名照 ADR-004 附錄 A.7）：`status`、`progress`（**文字**：目前步驟名稱，不給百分比，因為 LLM 任務無法誠實估算）、`error_reason`（`ERROR` 時必非空）、`awaiting_role`／`awaiting_target_ref`（`AWAITING_HUMAN` 時必填：等哪個角色核可哪個版本；demo 不分角色，`awaiting_role` 可空待確認）、`partial_reasons`（`PARTIAL` 時必非空：逐項未達原因）、`fallback`（`retry`／`manual`／`none`：失敗後使用者的選擇，見 §3.8）、`result_refs`（結果物件 ref，`DONE`／`PARTIAL` 時；`result_refs` 附錄 A.7 尚未列，待架構師補）。`ERROR` 時可選的動作固定為重試或改走人工，地端不可用時**不含**外部選項。
 - **權限**：僅 run 所屬專案成員；他案成員拒絕且不洩漏 run 是否存在（回應與「不存在」不可區分，待確認是否採此做法）。
-- **不變量**：`run_status` 只會是 §1.2 列舉值；`PARTIAL` 不得顯示為成功，且不觸發只在 `DONE` 才允許的下游動作（FR-CORE-16(c)）。
+- **不變量**：`status` 只會是 §1.2 列舉值；`PARTIAL` 不得顯示為成功，且不觸發只在 `DONE` 才允許的下游動作（FR-CORE-16(c)）。
 
 ### 3.3 `write_object_version` — 結果落地（寫入版本化物件）
 
@@ -160,7 +151,7 @@ NFR-CORE-01 的測試帳號至少：他案成員、無匯出授權成員、有�
 | 依 ID＋版本讀取（`get_object`，§3.4） | `id`、`version`（缺省取最新） | 物件本體 | `permission_denied`、`not_found` |
 
 - 引用只用 ID（`id`＋`version`），不複製內容。
-- 重複送出：寫入層唯一約束 `id`＋`version`＝冪等鍵（FR-CORE-08、NFR-02）；同鍵同內容回傳既有版本，同鍵不同內容為 `version_conflict`。
+- 重複送出：**建立 v1**（尚無 `id`）用建立層的 `Idempotency-Key` 標頭判重（§3.0）；**已有 `id` 後的寫入**才用寫入層唯一約束 `id`＋`version`（最後一道防線）。同鍵同內容回傳既有物件，同鍵不同內容為 `version_conflict`（FR-CORE-08、NFR-02）。
 - 版本號規則（是否連續、是否由系統指派）：待確認（ADR-004 D1）。
 
 **已決定（使用者，2026-12-21）：每次儲存都產生新版本，不允許原地更新草稿。**（PM 稱此為「選項 A」；本檔前一版稱「選項 B」，內容相同。）
@@ -171,7 +162,7 @@ NFR-CORE-01 的測試帳號至少：他案成員、無匯出授權成員、有�
 
 **輪次（Round）為 CORE 實體**（使用者決定 2026-12-21）：Round 是共用物件（ADR-004 附錄 A.2），操作見 §3.13。PLAN-3 的「第 N 輪使用計畫版本 V」以 `Round.test_plan_ref` 記錄（開始即固定，FR-CORE-05(c)）；證據以 `round_ref` 引用輪次（§3.3.1）。
 
-**AI 產出物件**：附錄 A 的 `EvidenceStance`（AI 對證據的立場分類，DIRC）與 `RedesignDraft`（AI 草擬的改版方案，REDS）也經本操作寫入，須帶 `analysis_mode`，且**不含任何決策欄位**（`outcome` 等）——決策只能由 `record_decision`（§3.6）產生。
+**AI 產出物件**：附錄 A 的 `EvidenceStance`（AI 對證據的立場分類，DIRC）與 `RedesignDraft`（AI 草擬的改版方案，REDS）也經本操作寫入。附錄 A 沒有為它們定義 `analysis_mode` 欄位，AI 產出以 `created_by=module:<代號>` 區分；且**不含任何決策欄位**（`outcome` 等）——決策只能由 `record_decision`（§3.6）產生。
 
 #### 3.3.1 證據血緣欄位（FR-CORE-03，草案）
 
@@ -214,26 +205,26 @@ NFR-CORE-01 的測試帳號至少：他案成員、無匯出授權成員、有�
 - **輸出**：決策紀錄 `decision_ref`（Decision 為單一物件，以 `decision_type` 區分），含操作者（`decided_by`）、時間（`decided_at`）、對象版本（`target_ref`）、結果（`outcome`）四欄皆非空，可由 ID 查回（FR-CORE-06）。
 - **舊版阻擋（FR-CORE-07）**：`target_ref` 的版本不是該物件**當前最新版**時，拒絕（`stale_version`），不寫入核可；舊版原有核可紀錄仍可查；新版狀態為待核可。
 - **權限**：操作者須為專案成員且為人（demo 不分角色，§2.1），否則 `permission_denied`／`not_found`。進真案後的指定角色檢查不在 demo 範圍。
-- **冪等**：同一操作者對同一 `target_ref` 的重複核可，回傳既有 `decision_ref`。是否允許同一版本被不同結果覆蓋（例：先核可、後駁回），待確認；暫定為新增另一筆決策紀錄，不改前筆。
+- **冪等**：建立 Decision 屬建立層，以 `Idempotency-Key` 判重（§3.0）；**不以「同操作者＋同 `target_ref`」判重**，否則會擋掉正當的改判（先核可、後駁回）。改判＝新增另一筆 Decision，前筆不改；同一版本是否允許多筆不同結果的規則待確認（§6 #9）。
 
 ### 3.7 `resume_run` — 把關點核可後恢復
 
 - **對應**：FR-CORE-14 ｜ CORE-2
 - **輸入**：`run_id`、`decision_ref`。
-- **輸出**：`run_status`（恢復後為 `RUNNING`）。
+- **輸出**：`status`（恢復後為 `RUNNING`）。
 - **規則**：
   - run 為 `AWAITING_HUMAN` 時，未核可前後續步驟不執行（FR-CORE-14(b)）。
-  - `decision_ref` 的對象版本須等於 `get_run.awaiting` 的當前版本，否則拒絕。
+  - `decision_ref` 的對象版本須等於 `get_run.awaiting_target_ref` 的當前版本，否則拒絕。
   - 恢復時有副作用的節點不重複產生結果（節點層冪等鍵 `run_id`＋節點 ID＋輪次，FR-CORE-14(d)、ADR-002）。
 - **失敗**：run 不在 `AWAITING_HUMAN`：`invalid_state`。
 
-### 3.8 `retry_run` ／ `switch_to_manual` — 失敗後的選擇
+### 3.8 `choose_fallback` — 失敗後選擇重試或改走人工
 
 - **對應**：FR-CORE-10、FR-CORE-12 ｜ CORE-3
-- **輸入**：`run_id`、選擇（`retry`／`switch_to_manual`）。
+- **輸入**：`run_id`、`fallback`（`retry`／`manual`）。選擇寫入 run 的 `fallback` 欄位（附錄 A.7）。
 - **輸出**：
-  - `retry`：任務重新執行並重新回報進度，`run_status` 回到 `RUNNING`。
-  - `switch_to_manual`：標記該結果不被採用；真人流程照常；後續流程不得以該失敗結果為前置條件。人工結果寫入時 `analysis_mode=manual`。
+  - `fallback=retry`：任務重新執行並重新回報進度，`status` 回到 `RUNNING`。
+  - `fallback=manual`：標記該結果不被採用；真人流程照常；後續流程不得以該失敗結果為前置條件。人工結果寫入時 `analysis_mode=manual`。
 - **失敗與邊界**：
   - 僅 `ERROR` 狀態可呼叫，其他狀態 `invalid_state`。
   - **地端不可用且標籤為 `sensitive`／`unknown`**：`retry` 仍只走地端；**不提供、也不接受**改走外部（NFR-01，外部呼叫數為 0）。`exportable` 資料在地端不可用時可否改走外部，**待確認（Q-004）**，確認前同樣不自動改走。
@@ -247,19 +238,19 @@ NFR-CORE-01 的測試帳號至少：他案成員、無匯出授權成員、有�
 - **路由規則（依 ADR-003，提議）**：`sensitive`／`unknown`＝只走地端；`exportable`＝可走外部。**demo 範圍為單一模型路由、地端標「假設」**，因此 demo 內此操作只有一條路徑，路由表仍保留以供 G1 單元測試。
 - **用量紀錄（FR-CORE-13(a)）**：每次呼叫一筆，含路徑、用量、耗時、成本四欄；`call_id` 為計數單位（SRS 附錄自檢）。
 - **失敗**：
-  - 地端不可用：run 進入 `ERROR`，`available_actions` 含 `retry`、`switch_to_manual`，不改走外部（FR-CORE-12）。
+  - 地端不可用：run 進入 `ERROR`，可選 `fallback=retry` 或 `manual`，不改走外部（FR-CORE-12）。
   - 預算已達：拒絕新增計費呼叫，回傳 `BLOCKED_BUDGET` 原因（FR-CORE-13(b)）。
   - 模型輸出不合契約：在模組邊界擋下（ADR-004 §2 優點），run 為 `ERROR`。
 - **邊界**：應用程式不得直連模型供應商，此操作是唯一入口；靜態檢查或測試證明無繞過路徑（FR-CORE-11(d)）。處理紀錄不含受限制內容（NFR-CORE-03）。
 
-### 3.10 `request_export` — 匯出授權檢查
+### 3.10 `request_export` — 匯出前檢查
 
 - **對應**：FR-CORE-02、FR-CORE-15(b)(d)、FR-CORE-01 ｜ CORE-1、CORE-4
 - **輸入**：`project_id`、匯出對象（物件清單或匯出種類）、請求者由介面層解出。
 - **輸出**：准許（可進入匯出產生）或拒絕。
 - **規則（依序檢查）**：
   1. 是本專案成員？否則拒絕。
-  2. 持有「證據匯出授權」？否則拒絕，**沒有任何檔案產生**（FR-CORE-02）。
+  2. （已移除）原「證據匯出授權」檢查：使用者 2026-12-21 決定 demo 不做匯出授權開關。非成員在第 1 步就被拒絕，**沒有任何檔案產生**（FR-CORE-02）。
   3. 匯出內容所引用的證據有 `pending_review` 或被撤回？有則拒絕該正式匯出並列出受影響項（FR-CORE-15(b)）；**未受影響的匯出不被誤擋**（FR-CORE-15(d)）。
 - **失敗**：拒絕回應含原因碼，並寫操作紀錄。
 - **注意**：CORE 只負責檢查並回傳判斷；匯出檔案產生屬 DLVR。
@@ -341,7 +332,7 @@ error:
 
 | `code` | 情境 | 對應 |
 | :--- | :--- | :--- |
-| `permission_denied` | 非本專案成員、無匯出授權、非指定核可角色 | FR-CORE-01、02 |
+| `not_found` ／ `permission_denied` | 非本專案成員一律回 `not_found`（同「不存在」）；`permission_denied` demo 不使用，保留給進真案後的指定角色檢查 | FR-CORE-01、02 |
 | `validation_failed` | 參數格式、缺失或不合契約 | — |
 | `not_found` | 物件、run 或版本不存在（含他案） | — |
 | `parameter_invalid`／`parameter_missing` | 同 `validation_failed` 的細分，**暫保留**，待確認是否合併 | — |
@@ -350,7 +341,6 @@ error:
 | `stale_version` | 對已被新版取代的版本核可 | FR-CORE-07 |
 | `missing_fields` | 正式需求缺 `evidence_ids`／`decision_ref` | FR-CORE-04 |
 | `invalid_state` | 對不適用狀態的 run 操作 | FR-CORE-09、10、14 |
-| `budget_exhausted` | 案預算已達，拒絕計費請求 | FR-CORE-13 |
 | `export_blocked_pending_review` | 匯出涉及待複核證據 | FR-CORE-15 |
 | `local_model_unavailable` | 地端不可用，且不改走外部 | FR-CORE-12 |
 
@@ -410,13 +400,15 @@ error:
 | `get_object` | `GET /api/v1/projects/{pid}/objects/{id}?version=` | 血緣走查目前是「依 Ref 逐步 `resolve`」，一次回傳整條鏈（`include_lineage`）未做 |
 | `create_run`／`get_run` | `core/runs.py`；`POST /api/v1/projects/{pid}/runs`（202／重複 200）、`GET /api/v1/runs/{id}` | 任務層冪等鍵＝`core/idempotency.py::task_key` |
 | `invoke_model` | `core/model_gateway.py` | 路由表在建立時驗證：機敏與未知不得設成外部。預算閘、重試、改走人工屬 CORE-3，未做 |
-| `request_export`（授權檢查） | `core/access.py::require_export`；`POST …/exports/evidence-index/check` | 只做授權判斷；撤回阻擋屬 CORE-4，未做 |
+| `request_export`（授權檢查） | `core/access.py::require_export`；`POST …/exports/evidence-index/check` | 只驗專案成員；撤回阻擋屬 CORE-4，未做 |
 
 **身分**：`X-Demo-User` 標頭切換帳號（demo 不做登入畫面）。缺標頭回 401 `authentication_failed`。
 **實作時發現的不一致**：ADR-004 附錄 A.7 的 `Run` 標題寫「非版本化，只新增」，但 run 狀態必須更新；實作讓 `Run` 可更新狀態（只能走 `core/runs.py` 的轉移表），並依本檔 §3.2 加了 `result_refs`。**需架構師確認並同步附錄 A。**
-**未實作（CORE-2~4）**：`record_decision`、`resume_run`、`retry_run`／`switch_to_manual`、`withdraw_evidence`、`list_audit_records`、`mark_requirement_official`、預算閘、`Decision`／`RequirementItem` 契約。
+**依使用者決定移除匯出授權開關後的連動（需他人處理，本分支未改）**：ADR-004 附錄 A.2 的 `ProjectMember.can_export_evidence`（必填）已無用，實作已移除；SRS 00-CORE 的 FR-CORE-02（通過條件「無匯出授權者…」）、BDD 06「使用者沒有證據匯出授權」字面仍預設有授權開關，T23 的 BDD 步驟以「他案成員」實作該句。
+**Run 欄位**：實作依附錄 A.7 含 `status`、`progress`、`error_reason`、`fallback`、`partial_reasons`、`awaiting_role`、`awaiting_target_ref`，另有 `result_refs`（附錄尚未列）。`AWAITING_HUMAN` 必須有 `awaiting_target_ref`；`awaiting_role` demo 不分角色，可空。
+**未實作（CORE-2~4）**：`record_decision`、`resume_run`、`choose_fallback`、`withdraw_evidence`、`list_audit_records`、`mark_requirement_official`、預算閘、`Decision`／`RequirementItem` 契約。
 
 ## 7. 發現的來源問題（回報 PM，未修改）
 
 - SRS §1.5 CORE-1 的 FR 列為 01、02、03、08、09、11，但 DoD 含「寫入結果帶血緣欄位」與「寫入版本化物件」，此依賴 FR-CORE-05（列於 CORE-2）。CORE-1 與 CORE-2 的 `write_object_version` 因此需在 CORE-1 就先做最小版本，建議確認切片邊界。
-- ADR-004 規則 6 的任務層冪等鍵含 `run_id`，但受理前尚無 `run_id`（見 §6 #2）。
+- （已解）ADR-004 規則 6 的任務層冪等鍵原含 `run_id`，現已改為不含；ADR-006、05 §4.2 是否已連動待確認（§6 #2）。

@@ -41,10 +41,10 @@ def env() -> Env:
 
 @pytest.fixture
 def two_projects(env: Env) -> dict[str, str]:
-    """專案甲（alice 有匯出授權、bob 沒有）、專案乙（carol）。回傳專案名→project_id。"""
+    """專案甲（alice、bob）、專案乙（carol）。回傳專案名→project_id。"""
     jia, _ = env.core.projects.create_project("alice", "專案甲", ProjectPath.zero_to_one, "k-jia")
     yi, _ = env.core.projects.create_project("carol", "專案乙", ProjectPath.one_to_hundred, "k-yi")
-    env.repo.add_member(ProjectMember(project_id=jia.id, user_id="alice", can_export_evidence=True))
+    env.repo.add_member(ProjectMember(project_id=jia.id, user_id="alice"))
     env.repo.add_member(ProjectMember(project_id=jia.id, user_id="bob"))
-    env.repo.add_member(ProjectMember(project_id=yi.id, user_id="carol", can_export_evidence=True))
+    env.repo.add_member(ProjectMember(project_id=yi.id, user_id="carol"))
     return {"甲": jia.id, "乙": yi.id}
