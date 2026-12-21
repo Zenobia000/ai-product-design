@@ -3,7 +3,6 @@
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { PLAN_FIELDS, type PlanField, type TestPlan } from "../../../api/manual";
 import { LoadingRows, NoAccess, QueryError } from "../../../shared/components/Feedback";
-import { ProjectNav } from "../../../shared/components/ProjectNav";
 import { useProject } from "../../project/queries";
 import { FIELD_LABEL, PLAN_COPY as C } from "../copy";
 import { usePlan, usePlanList, usePrototypeVersion } from "../queries";
@@ -34,7 +33,6 @@ export function S6PlanViewPage() {
 
   return (
     <>
-      <ProjectNav projectId={pid} />
       <p>
         <Link to="/projects">{C.back}</Link>
       </p>

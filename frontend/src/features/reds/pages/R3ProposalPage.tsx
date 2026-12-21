@@ -7,7 +7,6 @@ import { useAccount } from "../../../app/AccountProvider";
 import { useAnnounce } from "../../../app/AppShell";
 import { HumanEvidenceCard } from "../../../shared/components/Evidence";
 import { LoadingRows, NoAccess, QueryError } from "../../../shared/components/Feedback";
-import { ProjectNav } from "../../../shared/components/ProjectNav";
 import { COPY } from "../../../shared/copy";
 import { formatTime } from "../../../shared/time";
 import { useIdempotencyKey } from "../../../shared/useIdempotencyKey";
@@ -75,7 +74,6 @@ export function R3ProposalPage() {
 
   return (
     <>
-      <ProjectNav projectId={pid} />
       <p>
         <Link to={`/projects/${pid}/redesign`}>{C.back}</Link>
       </p>
@@ -156,14 +154,17 @@ export function R3ProposalPage() {
               {p.status === "approved" && <p style={{ marginBottom: 0 }}>{C.notImproved}</p>}
             </div>
           ) : (
-            <>
+            <section className="decision" aria-labelledby="decide-label">
+              <h2 id="decide-label" className="decision-label">
+                {C.waiting}
+              </h2>
               <div className="actions">
                 <button type="button" className="primary" onClick={onApprove} disabled={approve.isPending}>
                   {approve.isPending ? C.approving : C.approve(p.version)}
                 </button>
               </div>
               <p className="hint">{C.approver(account)}</p>
-            </>
+            </section>
           )}
         </>
       )}

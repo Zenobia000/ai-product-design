@@ -1,47 +1,94 @@
-/* 全域樣式：搬自原型（design/prototypes/*.html）的共用規則。只用 tokens.css 的變數。 */
+/* 全域樣式：版面模式對齊 .pen「页面 1」（卡片 24 圓角＋淺陰影、膠囊按鈕與標籤、表格列分隔線）。
+   只用 tokens.css 的變數。 */
 * { box-sizing: border-box; }
-body { margin: 0; font: 16px/1.6 var(--font); background: var(--bg); color: var(--text); }
-main { max-width: 1080px; margin: 0 auto; padding: 24px; }
-h1 { font-size: 1.5rem; margin: 0 0 8px; }
-h1:focus { outline: none; }
-h2 { font-size: 1.15rem; margin: 20px 0 8px; }
-a { color: var(--accent); }
+body {
+  margin: 0; font: var(--fs-base) / 1.6 var(--font); background: var(--bg-page); color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+main { padding: var(--space-7); max-width: 1120px; }
+h1 { font-size: var(--fs-title); font-weight: 800; line-height: 1.3; margin: 0 0 var(--space-2); letter-spacing: -0.01em; }
+h1:focus { outline: none; box-shadow: none; }
+h2 { font-size: var(--fs-lg); font-weight: 700; margin: var(--space-6) 0 var(--space-3); }
+h3 { font-size: var(--fs-md); font-weight: 700; }
+a { color: var(--text-brand); font-weight: 700; }
 button, select, textarea, input { font: inherit; }
+
+/* 按鈕：主要＝深色實心膠囊；次要＝白底灰框膠囊（.pen 三級：主要／次要／文字） */
 button {
-  border: 1px solid var(--control-line); background: var(--surface); color: var(--text);
-  padding: 8px 16px; border-radius: var(--radius); cursor: pointer;
+  min-height: 40px; padding: 0 var(--space-5); border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong); background: var(--bg-surface); color: var(--text-primary);
+  font-weight: 700; cursor: pointer;
 }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+button.primary { background: var(--action-primary); border-color: var(--action-primary); color: #fff; font-weight: 800; }
 button:disabled { opacity: .55; cursor: not-allowed; }
-:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--surface); }
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 12px; }
-.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-.tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .85rem; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
-.tag.ok { background: var(--ok-bg); color: var(--ok-text); border-color: transparent; }
-.tag.warn { background: var(--warn-bg); color: var(--warn-text); border-color: transparent; }
-.muted { color: var(--muted); }
-.hint { display: block; color: var(--muted); font-size: .9rem; }
-.banner { padding: 12px 16px; border-radius: var(--radius); margin-bottom: 16px; }
-.banner.err { background: var(--err-bg); color: var(--err-text); }
-.banner.ok { background: var(--ok-bg); color: var(--ok-text); }
-.banner.warn { background: var(--warn-bg); color: var(--warn-text); }
-.field { margin-bottom: 16px; }
-.field > label, .field > legend { display: block; font-weight: 600; }
-textarea, select, input[type=text], input[type=url] {
-  width: 100%; padding: 8px; border: 1px solid var(--input-line); border-radius: var(--radius);
-  background: var(--surface); color: var(--text);
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--bg-surface); }
+
+/* 卡片 */
+.card {
+  background: var(--bg-surface); border: 1px solid var(--border-card); border-radius: var(--radius-lg);
+  padding: var(--space-5) var(--space-6); margin-bottom: var(--space-4); box-shadow: var(--shadow-card);
 }
-textarea { min-height: 64px; resize: vertical; }
-[aria-invalid=true] { border-color: var(--err-text); }
-.errtxt { color: var(--err-text); font-size: .9rem; }
-fieldset { border: 0; padding: 0; margin: 0 0 16px; }
-dl.meta { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
-dl.meta dt { color: var(--muted); }
-dl.meta dd { margin: 0; white-space: pre-wrap; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+.actions { display: flex; gap: 10px; margin-top: var(--space-4); flex-wrap: wrap; }
+
+/* 狀態標籤：膠囊、12/700（.pen Status Tag） */
+.tag {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--radius-pill);
+  font-size: var(--fs-xs); font-weight: 700; white-space: nowrap;
+  background: var(--bg-muted); color: var(--text-secondary);
+}
+.tag.ok { background: var(--success-bg); color: var(--success); }
+.tag.warn { background: var(--warning-bg); color: var(--warning); }
+.tag.err { background: var(--error-bg); color: var(--error); }
+
+.muted { color: var(--text-muted); }
+.hint { display: block; color: var(--text-muted); font-size: var(--fs-sm); }
+
+/* 橫幅 */
+.banner { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); margin-bottom: var(--space-4); font-weight: 600; }
+.banner.err { background: var(--error-bg); color: var(--error); }
+.banner.ok { background: var(--success-bg); color: var(--success); }
+.banner.warn { background: var(--warning-bg); color: var(--warning); }
+/* 橫幅內的連結沿用橫幅文字色（text-brand 在 error-bg 上不到 4.5:1），以底線辨識 */
+.banner a { color: inherit; text-decoration: underline; }
+
+/* 表單 */
+.field { margin-bottom: var(--space-5); }
+.field > label, .field > legend { display: block; font-weight: 700; margin-bottom: 2px; }
+textarea, select, input[type=text], input[type=url] {
+  width: 100%; padding: 10px var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--bg-surface); color: var(--text-primary);
+}
+textarea { min-height: 72px; resize: vertical; }
+[aria-invalid=true] { border-color: var(--error); border-width: 2px; }
+.errtxt { color: var(--error); font-size: var(--fs-sm); font-weight: 600; }
+fieldset { border: 0; padding: 0; margin: 0 0 var(--space-4); }
+
+/* 中繼資料（標籤 12/700 muted、值 14/600） */
+dl.meta { display: grid; grid-template-columns: max-content 1fr; gap: 6px var(--space-5); margin: 0; }
+dl.meta dt { color: var(--text-muted); font-size: var(--fs-xs); font-weight: 700; padding-top: 2px; }
+dl.meta dd { margin: 0; white-space: pre-wrap; font-weight: 600; }
+
+/* 表格：白底大圓角容器、表頭 12/700 muted、列分隔線（.pen Evidence Table） */
+table.data {
+  width: 100%; border-collapse: separate; border-spacing: 0; margin-bottom: var(--space-4);
+  background: var(--bg-surface); border: 1px solid var(--border-card); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card); overflow: hidden;
+}
+table.data th, table.data td { text-align: left; padding: var(--space-3); vertical-align: top; border-bottom: 1px solid var(--border-default); }
+table.data thead th { font-size: var(--fs-xs); font-weight: 700; color: var(--text-muted); background: var(--bg-surface); }
+table.data tbody tr:last-child td { border-bottom: 0; }
+table.data td:first-child { font-weight: 600; }
+
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.skeleton { height: 56px; background: var(--demo-bar); border-radius: var(--radius); margin-bottom: 12px; }
+.skeleton { height: 52px; background: var(--bg-muted); border-radius: var(--radius-md); margin-bottom: var(--space-3); }
+details > summary { cursor: pointer; font-weight: 700; color: var(--text-secondary); padding: var(--space-2) 0; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
-table.data { border-collapse: collapse; width: 100%; background: var(--surface); margin-bottom: 16px; }
-table.data th, table.data td { text-align: left; padding: 8px; border: 1px solid var(--line); vertical-align: top; }
-table.data thead th { background: var(--demo-bar); }
+
+/* 決策卡（.pen Decision Card）：需要人做決定的區塊。邊框是裝飾，意義由「等你決定」文字承載。 */
+.decision {
+  background: var(--bg-selected); border: 2px solid var(--brand-primary); border-radius: var(--radius-lg);
+  padding: var(--space-5) var(--space-6); margin: var(--space-4) 0;
+}
+.decision-label { display: block; margin: 0 0 var(--space-2); font-size: var(--fs-sm); font-weight: 800; color: var(--text-brand); }
+.decision .actions { margin-top: var(--space-3); }

@@ -9,7 +9,6 @@ import { useAccount } from "../../../app/AccountProvider";
 import { useAnnounce } from "../../../app/AppShell";
 import { AiObservationCard, HumanEvidenceCard } from "../../../shared/components/Evidence";
 import { LoadingRows, NoAccess, QueryError } from "../../../shared/components/Feedback";
-import { ProjectNav } from "../../../shared/components/ProjectNav";
 import { COPY } from "../../../shared/copy";
 import { formatTime } from "../../../shared/time";
 import { useIdempotencyKey } from "../../../shared/useIdempotencyKey";
@@ -84,7 +83,6 @@ export function T3JudgmentPage() {
 
   return (
     <>
-      <ProjectNav projectId={pid} />
       <p>
         <Link to={`/projects/${pid}/evidence`}>{C.back}</Link>
       </p>
@@ -137,7 +135,11 @@ export function T3JudgmentPage() {
               <AiObservationCard issue={issue.data} />
             </details>
           )}
-          <fieldset style={{ marginTop: 16 }}>
+          <section className="decision" aria-labelledby="judge-label">
+          <h2 id="judge-label" className="decision-label">
+            {C.waiting}
+          </h2>
+          <fieldset>
             <legend style={{ fontWeight: 600 }}>{C.verdictLegend}</legend>
             {VERDICTS.map((vv) => (
               <label key={vv} style={{ marginRight: 16 }}>
@@ -161,6 +163,7 @@ export function T3JudgmentPage() {
               {judge.isPending ? C.submitting : C.submit}
             </button>
           </div>
+          </section>
         </form>
       )}
     </>

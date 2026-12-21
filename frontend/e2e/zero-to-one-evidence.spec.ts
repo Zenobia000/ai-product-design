@@ -14,7 +14,7 @@ test("0→1 專案甲：證據判定與登錄對話框（鍵盤開關、焦點�
   await page.getByRole("link", { name: "證據判定：專案甲" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "證據判定：專案甲" })).toBeFocused();
   const nav = page.getByRole("navigation", { name: "專案功能" });
-  await expect(nav.getByRole("link")).toHaveText(["證據判定"]); // 0→1 沒有測試計畫與改版方案
+  await expect(nav.getByRole("list").getByRole("link")).toHaveText(["證據判定"]); // 0→1 沒有測試計畫與改版方案
   await expectNoAxeViolations(page, "T1（0→1）");
 
   const open = page.getByRole("button", { name: "登錄真人觀察" });

@@ -1,7 +1,6 @@
 /** R1 改版方案入口（dirc-reds-screens-spec §5 R1；FR-REDS-01、03）。 */
 import { Link, useParams } from "react-router-dom";
 import { LoadingRows, NoAccess, QueryError } from "../../../shared/components/Feedback";
-import { ProjectNav } from "../../../shared/components/ProjectNav";
 import { COPY } from "../../../shared/copy";
 import { useProjectName } from "../../../shared/useProjectName";
 import { REDS_COPY as C } from "../copy";
@@ -24,7 +23,6 @@ export function R1RedesignListPage() {
 
   return (
     <>
-      <ProjectNav projectId={pid} />
       <h1>{C.listTitle(name)}</h1>
       <p className="muted">{C.listSub}</p>
       {(issues.isLoading || proposals.isLoading) && <LoadingRows label={C.colIssue} />}
