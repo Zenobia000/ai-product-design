@@ -94,6 +94,17 @@
 
    **適用分工**：有輸入物件、由系統執行的工作（預檢、地端分析）用任務層鍵——內容相同即同一任務，不論從哪個畫面送出。使用者直接建立新物件（專案、證據、計畫 v1）沒有可比對的輸入版本，用建立層的用戶端鍵。修改既有物件不需另帶鍵，寫入層的 (`id`,`version`) 唯一約束即足夠。雜湊演算法與鍵的保存期限待確認。
 
+   **資料庫層唯一約束（必建，2026-12-21 T43／T46）**：以上各層若只靠應用程式「先查再寫」，並行請求會穿透，所以持久層必須有下列唯一約束，撞到時轉成對應錯誤：
+
+   | 約束 | 保護什麼 | 撞到時 |
+   | :--- | :--- | :--- |
+   | 版本化物件 (`id`, `version`) | 寫入層：同一版本只一份 | `StaleVersion`（請重新讀取） |
+   | 建立層 scope（`project_id`＋物件種類＋`Idempotency-Key`；同列存內容雜湊） | 建立 v1 只一份 | 同內容→回傳既有物件；不同內容→`VersionConflict` |
+   | 輪次 (`project_id`, `round_no`) | 同專案不得有兩個同號輪次 | `ValidationFailed` |
+   | 任務層 (`project_id`, 任務層冪等鍵) | 同條件任務只一個 run | 回傳既有 run |
+
+   記憶體版 Repository 以鎖模擬同樣行為；PostgreSQL 版以 migrations 建立（ADR-005 demo 簡化、ADR-009）。
+
 **待確認事項（因此狀態維持 Proposed）**:
 - 來源只給出方向與一個 Issue 範例，**沒有**完整物件清單、欄位表與版本號規則；§5.5 範例中的欄位視為草案。
 - 不可變性由資料庫約束、應用層，或兩者共同保證：取決於 [ADR-005](./ADR-005-database-and-storage.md)，**待確認**。
@@ -137,7 +148,7 @@
 
 **採用**
 
-- D2：撤回證據時採「**新增狀態版本**」——原紀錄維持不可變，另寫一筆「待複核」狀態紀錄；不新增可變的狀態欄位。這與原「寫入即不可變」一致，視為上方第三項待確認（撤回如何並存）的 demo 預設答案。
+- D2：撤回證據時採「**新增狀態版本**」——原紀錄維持不可變，另寫一筆「待複核」狀態紀錄；不新增可變的狀態欄位。這與原「寫入即不可變」一致，視為上方第三項待確認（撤回如何並存）的 demo 預設答案。**寫法**：撤回產生的新版本（`retracted`=true、受影響結論的 `review_flag`=pending_review）一律走 core 的系統寫入路徑，不經一般 `new_version`（見附錄 A.1「系統欄位」，2026-12-21 T46）。
 - **冪等鍵不動**：三層冪等鍵（流程節點層、任務層、寫入層）維持上方暫定寫法，demo 不調整。（**2026-12-21 已被取代**：PM 核定改為四層，新增建立層、任務層改用內容雜湊，現行寫法以 §3 規則 6 為準。）
 - 撤回政策本身（保存期限、撤回後已核可方案的處理）demo 不實作，只保留「撤回標記待複核」（B5）。
 
@@ -175,6 +186,8 @@
 | `review_flag` | 撤回造成的「待複核」旗標；以新版本寫入，不原地改 | enum{none, pending_review} | 是（預設 none） | FR-CORE-15；D2（新增狀態版本） |
 
 **不可變規則**：同一 (`id`,`version`) 寫入後不可更新；任何修改、撤回標記、狀態變化都寫成 `version+1`。
+
+**系統欄位（2026-12-21 T43／T46）**：下列欄位只由系統計算或由系統事件改變，**只能經 core 的系統寫入路徑修改**；模組的一般建立／新版本與所有 API 請求都不得寫入，帶了就拒絕：信封欄位（`id`、`version`、`prev_version`、`schema_version`、`project_id`、`created_by`、`created_at`、`idempotency_key`）、`review_flag`，以及各物件宣告的系統欄位（目前為 `Evidence.usable`、`Evidence.retracted`）。`sensitivity` 是使用者可設的資料標籤，不在此列。系統寫入路徑只供 core 的撤回（FR-CORE-15）與 core 認可的計算結果使用，不對外開放。
 
 ### A.2 專案與輪次
 
@@ -257,9 +270,9 @@
 | `reviewer_id` | 審核人 | id | 是（無則填「無此項」） | FR-TRIA-03、FR-CORE-03 |
 | `prototype_version_ref` | 對應產品版本 | ref<PrototypeVersion> | 條件：有版本時必填 | FR-TRIA-04 |
 | `source_uri` | 原始材料參照（受控儲存位置） | text | 否 | 本檔規則 2；ADR-005 |
-| `usable` | 是否可用（上列必要欄位齊全才可為 true） | bool | 是 | FR-CORE-03 |
+| `usable` | 是否可用（上列必要欄位齊全才可為 true）。**系統欄位**，由系統計算 | bool | 是 | FR-CORE-03 |
 | `analysis_mode`、`analysis_source` | 分析方式（地端／外部／人工）與來源 | enum、text | 條件：由模型產出（`kind`=ai_observation，或任何經模型分析的證據）或人工研判取代模型時必填；值為 onprem／external／manual | FR-ONPR-04、FR-CORE-11 (c)、FR-CORE-12 (c) |
-| `retracted` | 已撤回（以新版本寫入） | bool | 是（預設 false） | FR-CORE-15；D2 |
+| `retracted` | 已撤回（以新版本寫入）。**系統欄位**，只經撤回流程寫入 | bool | 是（預設 false） | FR-CORE-15；D2 |
 | `source_id` | 來源層級假名鍵（如同一受訪者），供評估切分；不得含可識別資訊 | text | 否 | 無 FR，AI 評估需要（AI科學家 T11）；**假設** |
 
 **Issue（候選問題）**
@@ -285,7 +298,7 @@
 | `verdict` | 支持／反駁／證據不足 | enum{supported, refuted, insufficient} | 是 | FR-TRIA-05 |
 | `reason` | 理由，不得為空 | text | 是 | FR-TRIA-06 |
 | `evidence_ids` | 判定依據的證據；有填時**每筆都必須是 `kind`=human_observation** | list<ref<Evidence>> | 條件：`verdict`=supported 時至少一筆；refuted、insufficient 可為空 | FR-TRIA-05；使用者 2026-12-21 決定「只有判支持須有真人證據」；寫入檢查 |
-| `judged_by`、`judged_at` | 判定人與時間（必為人，不得是 `module:*`） | id、ts | 是 | FR-TRIA-07 |
+| （`judged_by`、`judged_at`） | 判定人與時間（必為人，不得是 `module:*`）。**不另存**：即信封的 `created_by`、`created_at`（Judgment 寫入後固定，兩者必然相同）；API 回應以 `created_by`／`created_at` 呈現 | — | — | FR-TRIA-07；T43／T46 |
 
 ### A.5 決策、方案與比較
 
