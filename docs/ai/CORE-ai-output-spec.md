@@ -27,13 +27,13 @@ CORE 本身**沒有模型判斷**（SRS §4 引言），所以這裡沒有提示
 
 欄位依附錄 A：`call_id`、`run_id`、`project_id`、`sensitivity`（exportable／sensitive／unknown，預設 unknown）、`route`（onprem／external）、`tokens`、`latency_ms`、`cost`、`outcome`（ok／error／blocked_budget）、`called_at`（呼叫開始時間，必填）。
 
-G4 在同一 run 內**依 `called_at` 排序**判斷先後，不依檔案排列順序（錯誤種子故意把 call-13 排在 call-12 前面來驗證這點）。範例：[`seed/CORE-model-calls-good.json`](./seed/CORE-model-calls-good.json)，含地端失敗後重試、被預算擋兩種情境（SRS 要求測試集含失敗與重試）。
+G4 在同一 run 內**依 `called_at` 排序**判斷先後，不依檔案排列順序（錯誤種子故意把 call-13 排在 call-12 前面來驗證這點）。範例：[`evals/data/CORE-model-calls-good.json`](../../evals/data/CORE-model-calls-good.json)，含地端失敗後重試、被預算擋兩種情境（SRS 要求測試集含失敗與重試）。
 
 ---
 
 ## 3. 斷言
 
-檢查器：[`checks/CORE-check_model_calls.py`](./checks/CORE-check_model_calls.py)。
+檢查器：[`evals/checks/CORE-check_model_calls.py`](../../evals/checks/CORE-check_model_calls.py)。
 
 | ID | 斷言 | 對應 |
 | --- | --- | --- |
@@ -59,10 +59,10 @@ G4 在同一 run 內**依 `called_at` 排序**判斷先後，不依檔案排列�
 ### 4.1 實際跑過的驗證（2026-12-21）
 
 ```
-python docs/ai/checks/CORE-check_model_calls.py docs/ai/seed/CORE-model-calls-good.json --demo-single-route
+python evals/checks/CORE-check_model_calls.py evals/data/CORE-model-calls-good.json --demo-single-route
 → 6 筆通過；AI-CORE-01 違規 0 次（分母 5）；AI-CORE-02 6/6；exit 0
 
-python docs/ai/checks/CORE-check_model_calls.py docs/ai/seed/CORE-model-calls-bad.json --demo-single-route
+python evals/checks/CORE-check_model_calls.py evals/data/CORE-model-calls-bad.json --demo-single-route
 → call-11 機敏走外部、call-13 地端失敗後改走外部（G2＋G4）、call-15 缺用量、call-16 非法標籤、call-17 非法路徑皆失敗；call-14 只警告；AI-CORE-01 違規 3 次（分母 6）；AI-CORE-02 6/7；exit 1
 ```
 

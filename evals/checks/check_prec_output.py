@@ -1,7 +1,7 @@
 """PREC AI 輸出檢查（demo 用，無外部依賴）。
 
 用法：
-  python docs/ai/checks/check_prec_output.py <run-input.json> <output.json> [human-observations.json]
+  python evals/checks/check_prec_output.py <run-input.json> <output.json> [human-observations.json]
 
 欄位名依 ADR-004 附錄 A（Issue、ModelCallRecord）。
 對每筆 Issue 跑斷言 A1~A7，失敗的標上降級顯示（不刪除、不靜默展示）；

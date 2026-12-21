@@ -14,7 +14,7 @@
 | DIRC 證據立場分類 | `DIRC.system.txt` | `DIRC.user.txt` | `hypotheses`、`evidence`、`evidence_count` |
 | DLVR 交付草稿 | `DLVR.system.txt` | `DLVR.user.txt` | `decision_outcome`、`decision_reason`、`issues`、`evidence` |
 
-變數怎麼從資料物件填出來、schema 怎麼產生，**以 [`../eval/run_eval.py`](../eval/run_eval.py) 的 `*_prepare` 函式為參考實作**。
+變數怎麼從資料物件填出來、schema 怎麼產生，**以 [`evals/run_eval.py`](../../../evals/run_eval.py) 的 `*_prepare` 函式為參考實作**。
 
 ## 2. 三個設計原則（工程搬移時請保留）
 
@@ -31,5 +31,5 @@
 
 ## 4. 未驗證
 
-- 這些提示詞**還沒有在任何真模型上跑過**（沒有展示機）。措辭、few-shot 範例是否需要，要等第一次實測（[`../eval/README.md`](../eval/README.md) §3）再調整。
+- 這些提示詞**還沒有在任何真模型上跑過**（沒有展示機）。措辭、few-shot 範例是否需要，要等第一次實測（[`evals/README.md`](../../../evals/README.md) §3）再調整。
 - PREC 目前只給文字 trace，沒有截圖；截圖如何放進訊息（多模態格式）待 ADR-007 與實測確認。

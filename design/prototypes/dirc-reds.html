@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>方向決策｜InsightDock 原型</title>
-<!-- 低保真原型（T21）。規格：docs/design/dirc-reds-screens-spec.md。虛構種子：DIRC 用 docs/ai/seed/DIRC-*（社區長者共餐預約），REDS 接 T15 的 TRIA 判定。無後端。 -->
+<!-- 低保真原型（T21）。規格：docs/design/dirc-reds-screens-spec.md。虛構種子：DIRC 用 evals/data/DIRC-*（社區長者共餐預約），REDS 接 T15 的 TRIA 判定。無後端。 -->
 <style>
 :root{
   --bg:#f6f6f5; --surface:#fff; --text:#1d1d1b; --muted:#5c5c58; --line:#c9c9c4;
@@ -67,7 +67,7 @@ table{border-collapse:collapse;width:100%} th,td{text-align:left;padding:8px;bor
 <div id="sr" class="sr" role="status" aria-live="polite"></div>
 
 <script>
-// ===== DIRC 種子：docs/ai/seed/DIRC-input.json、DIRC-output-good.json（社區長者共餐預約，虛構）=====
+// ===== DIRC 種子：evals/data/DIRC-input.json、DIRC-output-good.json（社區長者共餐預約，虛構）=====
 const EVID=[
  {id:'ev-01',src:'seed://I1',text:'I1：每週替母親打電話預約，常佔線，希望能線上訂'},
  {id:'ev-02',src:'seed://I2',text:'I2：家裡長輩不用手機，但我會幫他訂'},

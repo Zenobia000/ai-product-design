@@ -1,9 +1,10 @@
 """InsightDock demo AI 評估腳本：提示詞 → 模型（或錄製輸出）→ schema 驗證 → 組裝成資料契約物件 → 檢查器 → 指標。
 
 用法（在 repo 根目錄）：
-  乾跑（不需模型）：python docs/ai/eval/run_eval.py --replay docs/ai/eval/recordings/good
-  乾跑錯誤錄製：    python docs/ai/eval/run_eval.py --replay docs/ai/eval/recordings/bad
-  真模型：          python docs/ai/eval/run_eval.py --live --model ollama_chat/qwen3-vl:8b [--record docs/ai/eval/recordings/<名稱>]
+  乾跑（不需模型）：python evals/run_eval.py --replay evals/recordings/good
+  乾跑錯誤錄製：    python evals/run_eval.py --replay evals/recordings/bad
+  訂閱流程種子組：  python evals/run_eval.py --seed-set subscribe --replay evals/recordings/subscribe-good
+  真模型：          python evals/run_eval.py --live --model ollama_chat/qwen3-vl:8b [--record evals/recordings/<名稱>]
   只跑某些模組：    加 --modules PREC,DIRC
 
 流程（每個模組）：
@@ -16,8 +17,8 @@
   7. 繁中檢查：輸出含常見簡體字時印警告（啟發式，不影響結束碼）。
 
 結束碼：0＝全部模組通過；1＝有模組被檢查器降級；2＝有模組 ERROR（schema 不符、模型呼叫失敗）或設定錯誤。
-產物寫在 docs/ai/eval/out/（已列入本目錄的 .gitignore）。
-規格：docs/ai/eval/README.md。
+產物寫在 evals/out/（已列入 evals/.gitignore）。
+說明：evals/README.md。
 """
 import argparse
 import json
@@ -30,10 +31,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from string import Template
 
-ROOT = Path(__file__).resolve().parents[3]
-AI = ROOT / "docs" / "ai"
-SEED, CHECKS, PROMPTS = AI / "seed", AI / "checks", AI / "prompts"
-OUT = AI / "eval" / "out"
+ROOT = Path(__file__).resolve().parents[1]
+EVALS = ROOT / "evals"
+SEED, CHECKS, OUT = EVALS / "data", EVALS / "checks", EVALS / "out"
+PROMPTS = ROOT / "docs" / "ai" / "prompts"   # 提示詞是規格，留在 docs
 TZ = timezone(timedelta(hours=8))
 SCHEMA_VERSION = "0.1-draft"
 SIMPLIFIED = set("这们为说时个来发现问题关应进实后动对与没还经样过页显运费结帐选择单优惠码确认")
@@ -189,12 +190,23 @@ def dlvr_assemble(inp, raw, mcr):
 
 
 MODULES = {
-    "PREC": dict(input="prec-run-input.json", prepare=prec_prepare, assemble=prec_assemble,
-                 checker="check_prec_output.py", labels=["prec-human-observations.json"]),
-    "DIRC": dict(input="DIRC-input.json", prepare=dirc_prepare, assemble=dirc_assemble,
-                 checker="DIRC-check_output.py", labels=["DIRC-researcher-labels.json"]),
-    "DLVR": dict(input="DLVR-input.json", prepare=dlvr_prepare, assemble=dlvr_assemble,
-                 checker="DLVR-check_output.py", labels=["DLVR-pm-edits.json", "DLVR-researcher-annotations.json"]),
+    "PREC": dict(prepare=prec_prepare, assemble=prec_assemble, checker="check_prec_output.py"),
+    "DIRC": dict(prepare=dirc_prepare, assemble=dirc_assemble, checker="DIRC-check_output.py"),
+    "DLVR": dict(prepare=dlvr_prepare, assemble=dlvr_assemble, checker="DLVR-check_output.py"),
+}
+
+# 種子組：每組列出各模組的輸入與標註檔（evals/data/ 下的檔名）。沒有的模組代表該組沒有這條故事線，會跳過。
+SEED_SETS = {
+    "default": {   # 各模組獨立的種子（結帳流程、社區共餐等）
+        "PREC": dict(input="prec-run-input.json", labels=["prec-human-observations.json"]),
+        "DIRC": dict(input="DIRC-input.json", labels=["DIRC-researcher-labels.json"]),
+        "DLVR": dict(input="DLVR-input.json", labels=["DLVR-pm-edits.json", "DLVR-researcher-annotations.json"]),
+    },
+    "subscribe": {   # 1→100 訂閱流程故事線，對齊 UIUX 原型（DIRC 屬 0→1，本組沒有）
+        "PREC": dict(input="prec-subscribe-run-input.json", labels=["prec-subscribe-human-observations.json"]),
+        "DLVR": dict(input="DLVR-subscribe-input.json",
+                     labels=["DLVR-subscribe-pm-edits.json", "DLVR-subscribe-researcher-annotations.json"]),
+    },
 }
 
 
@@ -221,12 +233,16 @@ def main():
     ap.add_argument("--api-base", default=os.environ.get("OLLAMA_API_BASE", "http://localhost:11434"))
     ap.add_argument("--record", help="--live 時把原始輸出存到此目錄，之後可 --replay")
     ap.add_argument("--modules", default="PREC,DIRC,DLVR")
+    ap.add_argument("--seed-set", default="default", choices=sorted(SEED_SETS), help="種子組（預設 default）")
     a = ap.parse_args()
 
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
     results, all_mcr = {}, []
     for name in a.modules.split(","):
-        m = MODULES[name]
+        if name not in SEED_SETS[a.seed_set]:
+            print(f"\n######## {name} ######## 跳過：種子組 {a.seed_set} 沒有這個模組")
+            continue
+        m = dict(MODULES[name], **SEED_SETS[a.seed_set][name])
         inp = load(SEED / m["input"])
         msgs, schema = m["prepare"](inp)
         dump(OUT / f"{name}-prompt.json", {"messages": msgs, "schema": schema})
@@ -294,7 +310,7 @@ def main():
     label = {0: "通過", 1: "有降級", 2: "ERROR"}
     for k, v in results.items():
         print(f"{k}: 結束碼 {v}（{label.get(v, '?')}）")
-    print(f"模式：{'live ' + a.model if a.live else 'replay ' + a.replay}")
+    print(f"模式：{'live ' + a.model if a.live else 'replay ' + a.replay}｜種子組：{a.seed_set}")
     return max(results.values()) if results else 2
 
 

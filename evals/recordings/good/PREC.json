@@ -1,5 +1,5 @@
 {
-  "_note": "手寫的錄製輸出（不是真模型產生），內容取自 docs/ai/seed 的合格種子，用於乾跑。tokens／latency_ms 為示意值。",
+  "_note": "手寫的錄製輸出（不是真模型產生），內容取自 evals/data 的合格種子，用於乾跑。tokens／latency_ms 為示意值。",
   "raw_text": "{\"issues\": [{\"title\": \"年繳價格未說明是否含稅，可能造成價格誤解\", \"location\": \"/subscribe/plans\", \"steps\": [\"開啟方案頁\", \"點擊「年繳方案」\"], \"trace_step_ids\": [\"step-02\"]}, {\"title\": \"電話欄位錯誤只有紅框無文字，使用者可能不知如何修正\", \"location\": \"/subscribe/form\", \"steps\": [\"在訂閱表單填寫姓名與電話\"], \"trace_step_ids\": [\"step-03\"]}, {\"title\": \"「下一步」在小螢幕需捲動才看得到\", \"location\": \"/subscribe/form\", \"steps\": [\"填完表單後尋找「下一步」\"], \"trace_step_ids\": [\"step-04\"]}]}",
   "tokens": 1200,
   "latency_ms": 3400

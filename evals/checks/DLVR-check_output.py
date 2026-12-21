@@ -1,10 +1,10 @@
 """DLVR AI 交付草稿檢查（demo 用，無外部依賴）。
 
 用法：
-  python docs/ai/checks/DLVR-check_output.py <DLVR-input.json> <output.json> [pm-edits.json] [researcher-annotations.json]
+  python evals/checks/DLVR-check_output.py <DLVR-input.json> <output.json> [pm-edits.json] [researcher-annotations.json]
 
 AI 依採用決策與證據產生三份草稿（ADR-004 附錄 A Deliverable、RequirementItem）。
-整份跑 L1、L2，逐份跑 L3~L5，逐項需求跑L6~L9，失敗者降級（不刪、不靜默），
+整份跑 L1、L2，逐份跑 L3~L5、L10（數字只能照抄），逐項需求跑L6~L9，失敗者降級（不刪、不靜默），
 最後算 AI-DLVR-01（規則檢查）、02（需 PM 編輯紀錄）、03（需研究員標註）。
 結束碼：0＝全部通過；1＝有斷言失敗（已降級）；2＝輸入格式錯誤。
 規格見 docs/ai/DLVR-ai-output-spec.md。
@@ -17,6 +17,15 @@ DOC_TYPES = {"exec_summary", "decision_report", "requirements"}
 ADOPTION = {"adopt", "adjust", "defer", "end"}   # ADR-004 A.5 AdoptionOutcome
 APPROVAL = {"approved", "rejected"}
 CITE = re.compile(r"\[ev:([^\]@]+)(?:@(\d+))?\]")
+IDENT = re.compile(r"[A-Za-z][A-Za-z0-9_-]*\d[A-Za-z0-9_-]*")   # v4、P1、dec-adopt-01 這類識別字不算數字陳述
+LIST_MARK = re.compile(r"^\s*\d+\.\s", re.M)
+NUM = re.compile(r"\d+(?:\.\d+)?")
+
+
+def numbers_in_body(body):
+    """內文中的數字陳述：去掉引用標記、識別字、有序清單編號後剩下的數字。"""
+    t = LIST_MARK.sub("", CITE.sub("", body))
+    return set(NUM.findall(IDENT.sub("", t)))
 
 
 def ratio(n, d):
@@ -67,6 +76,9 @@ def main(argv):
         fail = True
         print("[失敗] L2 方案核可決策不是 approved，需求項不得以它為核可依據")
 
+    # L10 的允許數字：決策理由＋可用證據內容＋原型版本號（啟發式，見規格 §4）
+    sources = [adopt.get("reason", "")] + [ev[i]["content"] for i in live_ev]
+    allowed_nums = set(NUM.findall(" ".join(sources))) | {str(p["version"]) for p in inp["prototype_versions"]}
     items_total = items_traceable = 0
     for d in docs:
         f = []
@@ -83,6 +95,9 @@ def main(argv):
         bad = [f"{c}@{v}" for c, v in cites if v and (c not in live_ev or int(v) != ev[c]["version"])]
         if bad:
             f.append(f"L5 內文引用不存在、已撤回或版本不符的證據 {bad}")
+        invented = sorted(numbers_in_body(d.get("body", "")) - allowed_nums)
+        if invented:
+            f.append(f"L10 內文數字 {invented} 不在決策理由或證據內容中（數字只能照抄證據）")
         if f:
             fail = True
             print(f"[降級] {d.get('id')}（{d.get('doc_type')}）→ 標「AI 草稿（未通過檢查）」：" + "；".join(f))

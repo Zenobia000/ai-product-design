@@ -1,7 +1,7 @@
 """REDS AI 草擬建議檢查（demo 用，無外部依賴）。
 
 用法：
-  python docs/ai/checks/REDS-check_output.py <REDS-input.json> <output.json> [designer-submissions.json]
+  python evals/checks/REDS-check_output.py <REDS-input.json> <output.json> [designer-submissions.json]
 
 AI 依「支持」的問題與證據草擬改版建議（ADR-004 附錄 A RedesignDraft）。
 逐筆跑 E1~E6、整份跑 S1，失敗者降級（不刪、不靜默），最後算 AI-REDS-01、02。

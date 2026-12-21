@@ -1,0 +1,6 @@
+{
+  "_note": "手寫的錄製輸出（不是真模型產生），內容取自 evals/data/prec-subscribe-output-good.json（訂閱流程故事線），用於乾跑。tokens／latency_ms 為示意值。",
+  "raw_text": "{\"issues\": [{\"title\": \"找不到入口\", \"location\": \"/subscribe/plans\", \"steps\": [\"開啟方案頁\", \"尋找年繳方案入口\"], \"trace_step_ids\": [\"step-01\", \"step-02\"]}, {\"title\": \"文案誤解\", \"location\": \"/subscribe/plans\", \"steps\": [\"點擊「年繳方案」\", \"閱讀價格說明\"], \"trace_step_ids\": [\"step-02\"]}, {\"title\": \"流程過長\", \"location\": \"/subscribe/form\", \"steps\": [\"填寫姓名與電話\", \"點擊「下一步」\"], \"trace_step_ids\": [\"step-03\", \"step-04\"]}]}",
+  "tokens": 1300,
+  "latency_ms": 3600
+}
