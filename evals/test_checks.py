@@ -44,6 +44,10 @@ for tag in ["", "-subscribe"]:
 for f in ["guide", "refuse", "revise"]:   # AI 管家（T62，ADR-010）
     CASES += [(f"GUIDE-{f}-good", _checker("GUIDE-check_output.py", f"GUIDE-{f}-input.json", f"GUIDE-{f}-output-good.json"), 0),
               (f"GUIDE-{f}-bad", _checker("GUIDE-check_output.py", f"GUIDE-{f}-input.json", f"GUIDE-{f}-output-bad.json"), 1)]
+for k in ["output", "down-output"]:   # ONPR 地端機敏分析（T71）：成功與地端不可用兩種情境
+    CASES += [(f"ONPR-{k}-good", _checker("ONPR-check_output.py", "ONPR-input.json", f"ONPR-{k}-good.json",
+                                          "ONPR-researcher-review.json"), 0),
+              (f"ONPR-{k}-bad", _checker("ONPR-check_output.py", "ONPR-input.json", f"ONPR-{k}-bad.json"), 1)]
 RUN = str(EVALS / "run_eval.py")
 GUIDE_MODS = "PREC,DLVR,GUIDE,GUIDE_REFUSE,GUIDE_REVISE"
 CASES += [
@@ -58,6 +62,8 @@ CASES += [
     ("demo-backup-subscribe", [RUN, "--seed-set", "subscribe", "--modules", GUIDE_MODS, "--replay",
                                str(EVALS / "recordings" / "demo-backup")], 0),
     ("demo-backup-dirc", [RUN, "--modules", "DIRC", "--replay", str(EVALS / "recordings" / "demo-backup")], 0),
+    ("run_eval-replay-onpr-real", [RUN, "--modules", "ONPR", "--replay", str(EVALS / "recordings" / "qwen3-vl-8b-instruct-onpr")], 0),
+    ("demo-backup-onpr", [RUN, "--modules", "ONPR", "--replay", str(EVALS / "recordings" / "demo-backup")], 0),
     ("guide-classify-real", [str(EVALS / "classify_eval.py"), "--replay",
                              str(EVALS / "recordings" / "qwen3-vl-8b-instruct-guide" / "GUIDE_CLASSIFY.json")], 0),
 ]

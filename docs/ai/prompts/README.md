@@ -15,6 +15,7 @@
 | DLVR 交付草稿 | `DLVR.system.txt` | `DLVR.user.txt` | `decision_outcome`、`decision_reason`、`issues`、`evidence` |
 | GUIDE AI 管家（引導／修改建議） | `GUIDE.system.txt` | `GUIDE.user.txt` | `mode`、`role`、`user_message`、`state`、`refs`、`routes`、`extra`（候選下一步或要修改的草稿） |
 | GUIDE 拒絕分類 | `GUIDE_CLASSIFY.system.txt` | `GUIDE_CLASSIFY.user.txt` | `user_message` |
+| ONPR 地端機敏分析 | `ONPR.system.txt` | `ONPR.user.txt` | `task`、`paragraphs`（`資料ID#段落號：內容`） |
 
 變數怎麼從資料物件填出來、schema 怎麼產生，**以 [`evals/run_eval.py`](../../../evals/run_eval.py) 的 `*_prepare` 函式為參考實作**。
 
