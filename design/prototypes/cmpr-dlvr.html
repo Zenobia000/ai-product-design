@@ -86,7 +86,7 @@ const ROUNDS=few=>[{n:1,ver:'proto-subscribe v3',valid:5,done:2,obs:['ev-1','ev-
 const DECS=[['採用','採用 v2'],['調整','方向對，但 v2 還要修改後再測'],['暫緩','先不採用 v2（「不採用」也選這個）'],['結束','不再改這個問題']];
 function drafts(retract){return {
  exec:{title:'主管摘要',body:`## 主管摘要
-- 決定：採用 v2 訂閱流程（proto-subscribe v4）。
+- 決定：採用改版後的訂閱流程（原型 v4，第 2 輪複測）。
 - 關鍵發現：受測者在 v3 難以找到年繳入口 [ev:ev-1@1]；v4 在方案頁頂端加入年繳／月繳切換後，受測者直接完成訂閱 [ev:ev-21@1]。
 - 尚待驗證：真實流量下的年繳訂閱比例（待上線追蹤）。`},
  report:{title:'決策報告',body:`## 決策報告
