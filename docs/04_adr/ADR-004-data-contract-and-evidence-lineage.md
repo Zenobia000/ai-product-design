@@ -562,8 +562,9 @@
 - **修改帶入項（FR-HNDF-03）**：寫 HandoffRecord 的新版本、只改該項 `override`（`expected_prev_version`）；`source_ref` 不變，所以「改自 0→1 v1」可由 `source_ref` 加 `override` 是否為 null 推得，不需要另建物件或 `derived_from`。`evidence` 類不可 override（證據是事實）。0→1 來源物件一律不被寫入。
 - `Project.source_project_ref`：列入 Project 的系統欄位，只有 HNDF 經 `computed` 寫入。`Project.status` 對 1→100 專案無意義，前端不讀（HNDF D4）。
 - Round：交接**不建立** Round；1→100 的第 1 輪照常由 PLAN 在有測試計畫後建立。
-- 新專案成員（HNDF A8／D3）：**待使用者決定**（見下方清單 P2）。在決定前，`resolved` 以呼叫者身分讀取來源，讀不到顯示「無來源權限」。
-- 撤回跨專案（HNDF D11）：demo 不跨專案標待複核；讀取 `resolved` 時顯示來源證據的撤回狀態即可。
+- 新專案成員（HNDF A8／D3）：**待使用者決定**（見下方清單 P2）。
+- **跨專案讀取的範圍（HNDF D3，定案）**：`resolve_as` 與專案隔離**不放寬**。唯一例外是 HandoffRecord 本身可以存跨專案的 Ref（`check_refs_in_project`=false，只影響寫入時的引用檢查）。解析帶入項內容（`resolved`）時，core 提供專用的唯讀方法，**以呼叫者身分**檢查他是否為來源專案成員：是才回內容，否則回 `access`=source_project_no_access 與空內容。因此不存在「透過新專案讀到來源專案」的路徑（FR-CORE-01）。
+- **已知落差（HNDF D11）**：撤回不跨專案。來源 0→1 專案的證據被撤回時，新專案的 HandoffRecord 不會被標待複核；`resolved` 讀取時會顯示該證據已撤回，但新專案的匯出閘不會因此擋下。demo 接受，真案需設計跨專案撤回通知。
 
 **2. Decision（direction）的證據要求（DIRC D1）——決定：只有 `proceed`、`pivot` 必填 `evidence_ids`**
 
@@ -577,12 +578,17 @@ direction（DIRC）、approval（REDS）、adoption（CMPR）、deliverable_revi
 
 **5. ONPR 的審核佇列與來源（ONPR D3、D2）**
 
-- **佇列**（D3）：採工程開發1 提議。審核佇列＝TRIA 證據清單，回應加 `analysis_mode`、`analysis_source`，可依 `kind=ai_observation` 篩選。研究員「判讀可採用」＝以自己名義登錄一筆人工研判（`kind=human_observation`、`analysis_mode=manual`），**AI 結果本身維持 `usable=false`，不被改寫**。
-- **來源**（D2）：Evidence 新增欄位：
+- **佇列**（D3）：採工程開發1 提議。審核佇列＝TRIA 證據清單（EvidenceOut 已有 `analysis_mode`、`analysis_source`，`?kind=ai_observation` 已可篩選，只需補文件說明）。研究員「判讀可採用」＝以自己名義登錄一筆人工研判（`kind=human_observation`、`analysis_mode=manual`），**AI 結果本身維持 `usable=false`，不被改寫**。
+- **防止重複採用**：同一來源證據版本、同一段落、同一研究員只能有一筆人工研判；重複送出回既有那一筆（伺服器以這三者組建立層鍵，不靠用戶端鍵）。
+- **不需要 onpr→tria.service 依賴**（工程開發2 建議）：可用性規則（四項血緣欄位齊全）搬到 `core/contracts`；ONPR 直接用 core 的 `create_v1`（人工研判，`created_by`＝研究員）／`create_v1_by_module`（地端結果），可用性經 `computed={"usable": …}` 寫入。
+- **來源與血緣**（D2；工程開發2 指出的「血緣斷裂」）：Evidence 新增欄位 `derived_from`（工程開發2 的命名，取代草案的 `source_refs`）：
 
 | 欄位 | 業務意義 | 型別 | 必填 | 寫入 |
 | :--- | :--- | :--- | :--- | :--- |
-| `source_refs` | 這筆證據從哪些物件版本得出：地端結果指向被分析的逐字稿證據版本；人工研判採用 AI 結果時同時指向該 AI 結果 | list<ref<Evidence>> | 條件：`analysis_mode` 為 onprem 或 manual（由 ONPR 產生）時至少一筆 | 地端結果為計算結果（ONPR 處理器）；人工研判由伺服器依請求的 `data_id` 帶入 |
+| `derived_from` | 這筆證據從哪些證據版本得出：地端結果指向被分析的逐字稿；人工研判採用 AI 結果時同時指向原逐字稿與該 AI 結果 | list<ref<Evidence>> | 條件：由 ONPR 產生（`analysis_mode` 為 onprem 或 manual）時至少一筆 | **系統欄位**（計算結果），只經 `computed` 由 ONPR 寫入 |
+
+  因為是 Ref，撤回流程沿 `references_to` 追得到：原逐字稿被撤回時，AI 結果與依它登錄的人工研判都會被標待複核，受影響的匯出被擋（FR-CORE-15）。
+- **來源標記不開放給 API**（工程開發2 洞 2）：`analysis_mode`、`analysis_source`、`derived_from` 一併列入 `Evidence.system_fields`，只能由 ONPR 經 `computed` 寫入；TRIA 的公開登錄端點繼續拒收，避免真人證據自填來源標記。
 
   `analysis_source` 保留為人看得懂的定位文字（`資料ID#段落號`）。段落：demo 不另存段落結構，約定 `content` 以換行切分、第 1 行＝第 1 段；資料名稱取首行前 20 字（顯示用，不存）。
 - **DataRoutingAssignment**（ONPR §2.1）：採工程開發1 提議，做成帶共同信封的版本化物件、`allow_new_version`=false（只有指定、沒有取消）。A.7「非版本化」的分類改為此說明。
@@ -598,14 +604,16 @@ direction（DIRC）、approval（REDS）、adoption（CMPR）、deliverable_revi
 
 | 項目 | 內容 | 來源 |
 | :--- | :--- | :--- |
-| `Run.error_code` | 機器可讀的失敗原因，enum{local_model_unavailable, budget_exceeded, model_output_invalid, timeout, internal}；`ERROR` 時必填，`error_reason` 保留給人看。ONPR 的 `UNAVAILABLE` 由 `error_code`=local_model_unavailable 推得，不再靠掃模型呼叫紀錄 | ONPR D4 |
+| `Run.error_code` | 機器可讀的失敗原因，enum{local_model_unavailable, budget_exceeded, model_output_invalid, timeout, internal}；`ERROR` 時必填，`error_reason` 保留給人看。ONPR 的 `UNAVAILABLE` 由 `error_code`=local_model_unavailable 推得，不再靠掃模型呼叫紀錄；PREC 同樣使用 | ONPR D4、工程開發2 |
 | `model_output_invalid` | 升為 core 共用錯誤碼（PREC、DLVR 目前各一份） | DLVR #7 |
 | `TaskType` | 補 `direction_classify`（DIRC）；`generate_deliverables` 已列（T78） | DIRC D4 |
 | EvidenceStance | 契約（A.5 已定欄位）尚未進程式，需加檔並註冊 `OBJECT_KINDS` | DIRC D4 |
 | DataRoutingAssignment | 同上（見第 5 點） | ONPR D2 |
 | HandoffRecord | 新物件（見第 1 點） | HNDF D1 |
 | `Project.source_project_ref` | 列入系統欄位，`create_project` 經 `computed` 接收 | HNDF D2 |
-| `Evidence.source_refs` | 新欄位（見第 5 點） | ONPR D2 |
+| `Evidence.derived_from` | 新欄位，系統欄位（見第 5 點）；`analysis_mode`、`analysis_source` 也列入 `system_fields` | ONPR D2、工程開發2 |
+| 「可用證據」共用函式 | core 提供單一定義：`kind`=human_observation、`usable`=true、`retracted`=false；DIRC 的證據集、TRIA 的判定依據、HNDF 的帶入證據都呼叫它（ONPR 佇列加入後清單會混有 ai_observation，各模組不得自己判斷） | DIRC、工程開發2 |
+| 可用性規則 | 從 TRIA 搬到 `core/contracts`，ONPR 共用 | 工程開發2 |
 | `Decision.basis_retracted` | 讀取時推算，不存（見第 4 點） | DIRC D8 |
 
 **8. 待使用者決定（交 PM）**
