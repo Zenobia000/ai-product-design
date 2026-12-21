@@ -7,6 +7,8 @@ from .evidence import (
     EvidenceKind,
     Issue,
     IssueOrigin,
+    JudgedVerdict,
+    Judgment,
     PrivacyStatus,
     Verdict,
 )
@@ -16,7 +18,7 @@ from .project import Project, ProjectMember, ProjectPath, ProjectStatus, Round
 
 OBJECT_KINDS: dict[str, type[Envelope]] = {
     cls.object_kind: cls
-    for cls in (Project, Round, PrototypeVersion, TestPlan, Evidence, Issue)
+    for cls in (Project, Round, PrototypeVersion, TestPlan, Evidence, Issue, Judgment)
 }
 
 __all__ = [
@@ -29,6 +31,8 @@ __all__ = [
     "Fallback",
     "Issue",
     "IssueOrigin",
+    "JudgedVerdict",
+    "Judgment",
     "ModelCallRecord",
     "PrivacyStatus",
     "Project",

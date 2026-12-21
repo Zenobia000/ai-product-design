@@ -90,7 +90,7 @@ CORE 草案只定操作，不定 HTTP。下面的路徑與動詞是 PLAN 的提�
 
 七個內容欄位皆可省略（缺漏分支屬 PLAN-2）。共同信封的 `id`、`version`、`created_by`、`created_at` 由系統產生，不接受輸入。`sensitivity` 缺省為 `unknown`（CORE §1.1）。
 
-* **請求標頭**：`Idempotency-Key`（UUID，前端每次送出表單產生一個，重複送出時重用同一個）。建立層判重：唯一性是 `project_id`＋物件種類＋該鍵（ADR-004 規則 6、CORE §3.0）。未帶鍵時**不判重**（實作與 CORE 目前行為一致；CORE §3.0 仍標待確認），兩次送出會建立兩份。
+* **請求標頭**：`Idempotency-Key`（UUID，前端每次送出表單產生一個，重複送出時重用同一個）。建立層判重：唯一性是 `project_id`＋物件種類＋該鍵（ADR-004 規則 6、CORE §3.0）。**建立 v1 一律必須帶此標頭**（PM 決定），沒帶回 422 `validation_failed`、`param=["Idempotency-Key"]`。檢查放在 core 的 `ObjectService`（工程開發1 排程中）；在那之前 PLAN-1 實作仍是「不帶就不判重」，core 補上後測試 `test_without_key_nothing_is_deduplicated` 要改成驗 422。
 
 * **成功回應**：`201 Created`，body 為共同信封加 §2.1 欄位，另附 `missing_fields`。PLAN-1 示範：`version=1`、`prev_version` 為空、`completeness=complete`、`missing_fields=[]`。重新讀取時七欄與輸入一致。
 * **失敗**（錯誤格式與 `code` 引用 [CORE §4](./CORE-interface-draft.md)；狀態碼為提議）：

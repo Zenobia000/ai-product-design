@@ -26,9 +26,15 @@ def make_round(env: Env, user: str, project_id: str, key: str = "round-1") -> Re
     return rnd.ref
 
 
-def make_issue(env: Env, user: str, project_id: str, key: str = "issue-1") -> Ref:
+def make_issue(
+    env: Env, user: str, project_id: str, key: str = "issue-1", round_ref: Ref | None = None
+) -> Ref:
+    """origin=human 的問題必須有 round_ref（ADR-004 A.4）；未給時建立一個輪次。"""
+    if round_ref is None:
+        round_ref = make_round(env, user, project_id, key=f"{key}-round")
     issue, _ = env.core.objects.create_v1(
-        user, Issue, project_id, key, title="找不到入口", origin=IssueOrigin.human
+        user, Issue, project_id, key, title="找不到入口", origin=IssueOrigin.human,
+        round_ref=round_ref,
     )
     return issue.ref
 
