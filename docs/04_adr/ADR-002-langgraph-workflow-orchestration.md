@@ -146,6 +146,12 @@
 
 **中斷後接著跑（D1-1）**：服務或 Worker 重啟後，ADR-006 的心跳檢查找到停住的 run，重新排入「恢復」任務；圖從最後一個 checkpoint 繼續。最後一個 checkpoint 之後、已執行一半的節點會重跑一次，所以上文 §3「節點冪等要求」1～5 全部照做（節點層鍵 `run_id`＋節點＋輪次）。
 
+**節點中間中斷（T99b，確認 AI科學家前提）**：LangGraph 只在節點之間存 checkpoint，**中斷在節點中間時，整個節點重跑**——這是本 ADR 的前提，已確認。節點內有多次模型呼叫時（ONPR 每份資料一次、F10 每一步一次、F04 每則發言一次），每次呼叫算一把呼叫鍵：
+
+`call_key = hash(run_id, node_id, item_id, prompt_template_version, schema_version, model, input_hash)`
+
+成功的呼叫結果以 `call_key` 存在該 run 的結果物件中（ADR-004 版本化物件或節點內的暫存結果，以 ID 指向），重跑時 `call_key` 相同且成功者直接重用、不再呼叫也不再計費；結果為 error／timeout／model_output_invalid、或輸入（`input_hash`）、模型、分級在中斷期間變了，則重跑（分級變嚴時依新分級重新決定路由）。細節與案例見 `docs/ai/ai-calls-resume-and-heartbeat.md` §1。`call_key` 是節點層冪等的細分，不取代 `run_id`＋節點＋輪次。F11 即時副手不續跑。
+
 **等人時的版本檢查**：恢復時先比對 `Run.awaiting_target_ref` 與放行 Decision 的 `target_ref`；不符（核可的是舊版）即擋下，不恢復（NFR-02，ADR-004 A.7 `resume_decision_ref`）。這是應用層規則，不靠 LangGraph。
 
 **重新評估觸發（提議，待使用者確認）**：

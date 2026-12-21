@@ -768,6 +768,8 @@ direction（DIRC）、approval（REDS）、adoption（CMPR）、deliverable_revi
 
 - `Run.error_code`（A.11）列舉加 `cloud_model_unavailable`：雲端模型連不上或供應商回錯，且依雙向不自動改走規則不改走地端（ADR-003、ADR-009 §6）。
 - `ModelCallRecord` 加 `model`（完整模型 ID，text，必填），成本依模型核算；`route` 沿用 enum{onprem, external}。
+- `ModelCallRecord` 加 `call_key`（text，必填；算法見 ADR-002 §6），續跑時據此判斷可否重用（T99b）。只存雜湊，不存輸入內容。
+- **回放標示（demo）**：以錄製回放產生的結果（F11、F12、runbook 方案 B 備援）在其結果物件或 LiveSession 帶 `replay_source`（enum{live, recorded}，預設 live）與 `route`（錄製時的實際路由）；逐字稿另帶 `transcript_source`（enum{asr, authored}；`authored`＝人工撰寫的示範逐字稿）。畫面依此標「錄製回放」「示範逐字稿」。欄位名與 `docs/ai/f11-f12-recording-plan.md` §4 一致。
 - AI 產出物件的 `sensitivity` 為**計算結果**（取 `source_refs`／`grounding_refs`／`input_refs` 中最嚴一級，ADR-003 R3）；人工只能改來源資料的分級。
 
 **11. 第二輪決定（使用者 2026-12-21）對上文的修訂**
@@ -813,7 +815,7 @@ direction（DIRC）、approval（REDS）、adoption（CMPR）、deliverable_revi
 | Project | `guide_input_sensitivity` | AI 面板使用者輸入的分級（ADR-010 §6.4） | enum{exportable, sensitive, unknown}（預設 unknown） | 只有資料負責人（demo 不分角色時為專案成員，**待確認**） |
 | Run | `heartbeat_at` | 最後一次心跳（ADR-006 §6.2） | ts | 系統 |
 | Run | `attempt` | 第幾次執行（停住重排即 +1） | int（從 1 起） | 系統 |
-| Run | `queue` | 所在佇列 | enum{default, heavy} | 系統（依 `task_type`） |
+| Run | `queue` | 所在佇列 | enum{local_gpu, cloud} | 系統（依路由與 `task_type`，ADR-006 §6.1） |
 | Run | `route_override` | 人按「改用地端重試」時為 onprem；列入任務層冪等鍵 | enum{onprem}（可空） | 由人觸發的建立請求 |
 | Run | `created_by` | 發起者（通知收件人） | text | 系統 |
 

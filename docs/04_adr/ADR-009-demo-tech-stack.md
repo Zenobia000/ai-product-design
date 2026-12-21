@@ -170,13 +170,13 @@
 | 層 | 原 demo 選擇（§2.3、§2.5） | 改為 | 依據 |
 | :--- | :--- | :--- | :--- |
 | 流程編排 | 應用層狀態機 | LangGraph，checkpoint 存同一個 PostgreSQL（獨立 schema），中斷後接著跑 | [ADR-002 §6](./ADR-002-langgraph-workflow-orchestration.md)（已接受） |
-| 非同步任務 | 資料庫任務表＋單一 Worker；RUNNING 超過 300 秒重排 | Celery＋Redis；`default`／`heavy` 兩個佇列分開限量；心跳判斷卡住；失敗主動通知 | [ADR-006 §6](./ADR-006-async-task-queue.md)（已接受） |
+| 非同步任務 | 資料庫任務表＋單一 Worker；RUNNING 超過 300 秒重排 | Celery＋Redis；`local_gpu`／`cloud` 兩個佇列依資源分開限量；心跳判斷卡住；失敗主動通知 | [ADR-006 §6](./ADR-006-async-task-queue.md)（已接受） |
 
 - **300 秒規則取消**：`INSIGHTDOCK_STALL_SECONDS` 與 ADR-006 檔頭的「demo 恢復規則」由心跳取代。
-- **docker compose（只寫文件，本輪不改檔）**：服務改為 `db`、`redis`（AOF、掛 volume）、`migrate`、`api`、`worker-default`、`worker-heavy`、`beat`（心跳掃描與 checkpoint 清理排程）、`web`，加上 ADR-012 的原型靜態服務（暫名 `prototype`）。細節由 docs/14 下一輪落。
+- **docker compose（只寫文件，本輪不改檔）**：服務改為 `db`、`redis`（AOF、掛 volume）、`migrate`、`api`、`worker-gpu`、`worker-cloud`、`beat`（心跳掃描與 checkpoint 清理排程）、`web`，加上 ADR-012 的原型靜態服務（暫名 `prototype`）。細節由 docs/14 下一輪落。
 - **外部服務**：§3「外部服務只剩 PostgreSQL 與本機模型」改為 PostgreSQL、Redis、本機模型，以及 D-006 的 Claude（§6）。
 - **§4 後果的修正**：「LangGraph 恢復、Celery 重投都未驗證」不再成立，這兩項改由 demo 實際示範；Supabase RLS 與容器隔離仍未驗證。
-- **影音**：F11／F12 demo 用錄製回放（使用者決定），不安裝地端語音辨識與人臉偵測；`heavy` 佇列與流程照常走。
+- **影音**：F11／F12 demo 用錄製回放（使用者決定），不安裝地端語音辨識與人臉偵測；佇列與流程照常走。
 
 ### 雲端失敗時的「改用地端重試」（使用者決定 d）
 
