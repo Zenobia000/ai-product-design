@@ -1,0 +1,6 @@
+{
+  "_note": "手寫的錯誤錄製輸出（不是真模型產生），模擬小模型常見錯誤，用來驗證評估流程能抓到。 預期：引用不存在的 step-99，schema 驗證不過 → ERROR。",
+  "raw_text": "{\"issues\": [{\"title\": \"年繳價格未說明是否含稅，可能造成價格誤解\", \"location\": \"/subscribe/plans\", \"steps\": [\"開啟方案頁\", \"點擊「年繳方案」\"], \"trace_step_ids\": [\"step-99\"]}, {\"title\": \"電話欄位錯誤只有紅框無文字，使用者可能不知如何修正\", \"location\": \"/subscribe/form\", \"steps\": [\"在訂閱表單填寫姓名與電話\"], \"trace_step_ids\": [\"step-03\"]}, {\"title\": \"「下一步」在小螢幕需捲動才看得到\", \"location\": \"/subscribe/form\", \"steps\": [\"填完表單後尋找「下一步」\"], \"trace_step_ids\": [\"step-04\"]}]}",
+  "tokens": 1100,
+  "latency_ms": 3000
+}
