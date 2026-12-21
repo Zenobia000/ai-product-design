@@ -18,6 +18,8 @@ from insightdock.core.model_gateway import BudgetPolicy, RoutingTable
 from insightdock.demo import build_demo_router
 from insightdock.modules.cmpr.api import build_router as build_cmpr_router
 from insightdock.modules.cmpr.service import ComparisonService
+from insightdock.modules.dlvr.api import build_router as build_dlvr_router
+from insightdock.modules.dlvr.service import DeliverableService
 from insightdock.modules.kick.api import build_router as build_kick_router
 from insightdock.modules.kick.service import KickService
 from insightdock.modules.plan.api import build_router as build_plan_router
@@ -101,6 +103,13 @@ def create_app() -> FastAPI:
     app.include_router(build_tria_router(tria))
     reds = RedsService(core.objects, core.access, core.decisions, tria)
     app.include_router(build_reds_router(reds))
+    app.include_router(
+        build_dlvr_router(
+            DeliverableService(
+                core.objects, core.access, core.runs, core.decisions, core.exports
+            )
+        )
+    )
     app.include_router(
         build_cmpr_router(
             ComparisonService(core.objects, core.access, core.decisions, reds, tria)

@@ -13,6 +13,7 @@ from .envelope import Ref, Sensitivity
 class TaskType(StrEnum):
     precheck = "precheck"
     onprem_analysis = "onprem_analysis"
+    generate_deliverables = "generate_deliverables"
 
 
 class RunStatus(StrEnum):

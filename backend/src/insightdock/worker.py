@@ -18,6 +18,7 @@ from insightdock import settings
 from insightdock.core.container import CoreServices
 from insightdock.core.contracts import TaskType
 from insightdock.core.runs import Handler
+from insightdock.modules.dlvr.jobs import DeliverablesJob
 from insightdock.modules.prec.jobs import PrecheckJob
 from insightdock.modules.prec.trace import SeedTraceProvider
 
@@ -27,6 +28,7 @@ def build_handlers(core: CoreServices) -> dict[TaskType, Handler]:
     """各模組的 jobs.py 在這裡註冊。PREC-1：操作紀錄用種子（不開瀏覽器），實際操作排在 PREC-2。"""
     return {
         TaskType.precheck: PrecheckJob(core.objects, core.gateway, SeedTraceProvider()),
+        TaskType.generate_deliverables: DeliverablesJob(core.objects, core.gateway),
     }
 
 
