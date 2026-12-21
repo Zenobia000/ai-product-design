@@ -16,6 +16,8 @@ from insightdock.core.api import build_router, install_error_handlers
 from insightdock.core.container import CoreServices, build_core
 from insightdock.core.model_gateway import RoutingTable
 from insightdock.demo import build_demo_router
+from insightdock.modules.kick.api import build_router as build_kick_router
+from insightdock.modules.kick.service import KickService
 from insightdock.modules.plan.api import build_router as build_plan_router
 from insightdock.modules.plan.service import PlanService
 from insightdock.modules.reds.api import build_router as build_reds_router
@@ -72,6 +74,9 @@ def create_app() -> FastAPI:
     app.include_router(build_router(core))
     app.include_router(build_demo_router(settings.load_demo_accounts()))
     app.include_router(build_plan_router(PlanService(core.objects, core.access)))
+    app.include_router(
+        build_kick_router(KickService(core.objects, core.access, core.projects, _now))
+    )
     tria = TriaService(core.objects, core.access)
     app.include_router(build_tria_router(tria))
     app.include_router(

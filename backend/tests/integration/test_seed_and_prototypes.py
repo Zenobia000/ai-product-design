@@ -179,3 +179,22 @@ def test_one_to_hundred_seed_round_is_listed_with_its_plan_and_prototype(client)
     (rnd,) = client.get(f"/api/v1/projects/{pid}/rounds", headers=h("alice")).json()["items"]
     assert rnd["round_no"] == 1 and rnd["test_plan_ref"]["version"] == 1
     assert rnd["prototype_version_ref"]["version"] == 3  # 第 1 輪測 v3
+
+
+def test_zero_to_one_seed_has_a_confirmed_kickoff_setup_aligned_with_the_dirc_seed(seeded):
+    """專案甲（0→1）有研究設定，判定條件已由專案建立者確認，所以專案是 ready；
+    需求假設與 evals/data 的 DIRC 種子一字不差（DIRC 評估以它判斷立場）。"""
+    import json
+    from pathlib import Path
+
+    from insightdock.core.contracts import KickoffSetup
+
+    project = _by_name(seeded)["專案甲"]
+    assert project.status.value == "ready"
+    (setup,) = seeded.objects.list_latest("alice", project.id, "kickoff_setup")
+    assert isinstance(setup, KickoffSetup) and setup.gaps == []
+    assert setup.criteria_confirmed_by == "alice" and setup.criteria_confirmed_at is not None
+    dirc = Path(__file__).resolve().parents[3] / "evals" / "data" / "DIRC-input.json"
+    expected = json.loads(dirc.read_text(encoding="utf-8"))["kickoff_context"]["need_hypotheses"]
+    assert setup.need_hypotheses == expected
+    assert len(setup.alternatives) == 3 and setup.business_hypotheses  # 兩類假設分開

@@ -446,3 +446,23 @@ def test_question_or_task_ref_must_be_a_test_plan(client, world):
         f"{base(world['pid'])}/evidence", headers=h("alice", "q-ok"), json=evidence_body(world)
     )
     assert ok.status_code == 201
+
+
+def test_question_or_task_ref_may_also_be_a_kickoff_setup(client, env, world):
+    """0→1：研究問題在研究設定裡（KickoffSetup）；其他種類仍然不行。"""
+    from insightdock.core.contracts import KickoffSetup
+
+    setup, _ = env.core.objects.create_v1(
+        "alice", KickoffSetup, world["pid"], "kick", segment="家屬", problem="佔線",
+        gaps=["alternatives", "need_hypotheses", "business_hypotheses", "method", "decision_criteria"],
+    )
+    ok = client.post(
+        f"{base(world['pid'])}/evidence", headers=h("alice", "q-kick"),
+        json=evidence_body(world, question_or_task_ref=ref(setup)),
+    )
+    assert ok.status_code == 201
+    bad = client.post(
+        f"{base(world['pid'])}/evidence", headers=h("alice", "q-issue"),
+        json=evidence_body(world, question_or_task_ref=ref(world["issues"][0])),
+    )
+    assert bad.status_code == 422 and bad.json()["error"]["code"] == "reference_not_found"
