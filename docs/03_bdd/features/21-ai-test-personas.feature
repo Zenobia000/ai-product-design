@@ -2,6 +2,7 @@
 # 對應 PRD：US-021｜BR-02｜NFR-01
 # 索引與標籤約定：../../03_behavior_driven_development_guide.md
 # 範圍擴大（使用者 2026-12-21，PRD D-005）；PRD §3.3 F09。
+# AI 人設不計入真人有效樣本（使用者 2026-12-21 確認，PRD D-007）。
 
 @US-021 @BR-02
 Feature: AI 受測人設

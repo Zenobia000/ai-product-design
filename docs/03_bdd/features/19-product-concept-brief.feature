@@ -1,7 +1,9 @@
 # Feature 19：產品概念書
-# 對應 PRD：US-019｜BR-03、BR-06｜NFR-02
+# 對應 PRD：US-019｜BR-03、BR-06｜NFR-02、NFR-03
 # 索引與標籤約定：../../03_behavior_driven_development_guide.md
 # 範圍擴大（使用者 2026-12-21，PRD D-005）；PRD §3.3 F07。
+# 可行性三向＝市場、技術、策略／商業（使用者 2026-12-21 確認）；AI 可提議修改概念書草稿；雲端失敗時由人按「改用地端重試」（使用者 2026-12-21，PRD D-007）。
+# 補自 SRS BDD 缺口（T100b，使用者 2026-12-21 決定 D1-1 中斷後接續、d 改用地端重試、NFR-03 失敗主動通知）。
 
 @US-019 @BR-03 @BR-06
 Feature: 產品概念書
@@ -39,3 +41,42 @@ Feature: 產品概念書
     When PM 編輯並確認概念書
     Then 概念書存成新版本
     And 專案的方向決策不會因此自動產生
+
+  @happy-path @NFR-02
+  Scenario: AI 提議修改概念書，經確認才存新版本
+    When PM 請 AI 修改概念書的取捨段落
+    Then AI 提出修改建議，概念書尚未改變
+    When PM 確認採用
+    Then 概念書存成新版本，並標示為 AI 修改
+
+  @sad-path @NFR-03
+  Scenario: 雲端模型失敗時由人選擇改用地端重試
+    Given 產出概念書時雲端模型失敗
+    Then 系統顯示失敗原因，沒有自動改走其他路徑
+    When PM 按下「改用地端重試」
+    Then 系統改用地端模型重新產出
+
+  @happy-path
+  Scenario: 概念書的數字都附出處
+    When PM 查看概念書中的數字
+    Then 每個數字都附出處
+    And 沒有出處的數字標示為未驗證
+
+  @edge-case
+  Scenario: 沒有真人回饋可比時，相似度標示無法比對
+    Given 專案還沒有任何真人回饋
+    When 系統產出相似度報告
+    Then 報告標示無法比對，不顯示相似度分數
+
+  @happy-path
+  Scenario: 不滿意某一段時只重新產出該段
+    When PM 要求重新產出「取捨」段落
+    Then 只有「取捨」段落重新產出
+    And 其他段落維持不變
+
+  @edge-case
+  Scenario: 產出中斷後從未完成的段落接著產出
+    Given 概念書產出到第四段時中斷
+    When 流程恢復
+    Then 從第四段接著產出
+    And 已完成的前三段不重做

@@ -2,6 +2,7 @@
 # 對應 PRD：US-014｜BR-01、BR-06｜NFR-01、NFR-02
 # 索引與標籤約定：../../03_behavior_driven_development_guide.md
 # 範圍擴大（使用者 2026-12-21，PRD D-005）；PRD §3.3 F02。
+# 補自 SRS BDD 缺口（T100b，使用者 2026-12-21 決定 D1-1 中斷後接續、d 改用地端重試、NFR-03 失敗主動通知）。
 
 @US-014 @BR-01 @BR-06
 Feature: AI 一次一題反問補齊需求草稿
@@ -36,3 +37,16 @@ Feature: AI 一次一題反問補齊需求草稿
     When 成員查看已分析的檔案清單
     Then 清單列出每份檔案及其資料分級
     And 該機敏檔案標示為只在地端分析
+
+  @edge-case
+  Scenario: 中斷後從中斷處接著問
+    Given AI 已問完兩題、成員都已回答，流程在此中斷
+    When 成員回到這份草稿
+    Then AI 從第三題接著問
+    And 已回答的題目不會重問
+
+  @edge-case
+  Scenario: 已有答案的項目不再追問
+    Given 草稿已寫明目標客群
+    When AI 反問補齊缺口
+    Then AI 不會再問目標客群
