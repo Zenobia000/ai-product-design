@@ -3,7 +3,7 @@
 用法：
   python docs/ai/checks/REDS-check_output.py <REDS-input.json> <output.json> [designer-submissions.json]
 
-AI 依「支持」的問題與證據草擬改版建議（RedesignDraft，本檔提案物件）。
+AI 依「支持」的問題與證據草擬改版建議（ADR-004 附錄 A RedesignDraft）。
 逐筆跑 E1~E6、整份跑 S1，失敗者降級（不刪、不靜默），最後算 AI-REDS-01、02。
 結束碼：0＝全部通過；1＝有斷言失敗（已降級）；2＝輸入格式錯誤。
 規格見 docs/ai/REDS-ai-output-spec.md。

@@ -1,10 +1,10 @@
 # DIRC AI 輸出規格與種子資料檢查（demo）
 
-> **版本:** v0.1 | **更新:** 2026-12-21 | **狀態:** 草稿（任務 T11）
+> **版本:** v0.2 | **更新:** 2026-12-21 | **狀態:** 草稿（任務 T11；v0.2 依附錄 A `17b1dc3` 對齊）
 >
 > **語域**：L2/L3 橋接。給實作者與 PM、架構師審閱。
 >
-> **上游**：[SRS DIRC](../18_srs/03-DIRC-direction-approval-first-prototype.md) §1.4、§3（FR-DIRC-01~03）、§4（AI-DIRC-01、02）；[ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 附錄 A（分支 `docs/adr-004-data-contract`，`af45a1a`，草案）。本檔不修改上述文件；缺口列在 §7。
+> **上游**：[SRS DIRC](../18_srs/03-DIRC-direction-approval-first-prototype.md) §1.4、§3（FR-DIRC-01~03）、§4（AI-DIRC-01、02）；[ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 附錄 A（分支 `docs/adr-004-data-contract`，`17b1dc3`，草案）。本檔不修改上述文件；缺口列在 §7。
 >
 > **形式**沿用 [PREC-ai-output-spec.md](./PREC-ai-output-spec.md)（T04，分支 `docs/prec-ai-output-spec`）。
 
@@ -24,19 +24,21 @@ DIRC-1 的 AI 風險有兩個：(1) 分類引用了不存在或已撤回的證�
 
 ### 2.1 輸入
 
-`project_id`、`run_id`、`direction`（方向：`id`、`version`、`statement`）、`evidence[]`（ADR-004 附錄 A **Evidence**，只送 `usable=true` 且 `retracted=false` 的給模型；demo 只收去識別化文字）。
+`project_id`、`run_id`、`kickoff_ref`（ref<KickoffSetup>，分類所針對的 0→1 設定版本；附錄 A 標**待確認**）、`kickoff_context`（KickoffSetup 的需求假設節錄，給模型判斷立場用）、`evidence[]`（ADR-004 附錄 A **Evidence**，只送 `usable=true` 且 `retracted=false` 的給模型；demo 只收去識別化文字）。
 
-種子另帶 `source_id`（來源層級，例如同一受訪者），供評估切分用——**不在附錄 A，本檔提案**。
+Evidence 的 `source_id`（來源層級，例如同一受訪者，供評估切分）已收進附錄 A：選填、只能放假名鍵、不得含可識別資訊，屬**假設**（無 FR 依據）。
 
-### 2.2 輸出：EvidenceStance（**本檔提案物件，附錄 A 尚無**，見 §7 #1）
+### 2.2 輸出：EvidenceStance（ADR-004 附錄 A，每筆分類一個物件）
+
+每筆帶共同信封（`id`、`version`、`schema_version`、`project_id`、`created_by`＝`module:DIRC`、`created_at`、`sensitivity`、`review_flag`）。輸出包＝`run_id`、`evidence_stances[]`、`model_call_records[]`。
 
 | 欄位 | 型別 | 必填 | 規則 |
 | --- | --- | --- | --- |
-| `run_id`、`direction_ref` | id、ref | 是 | 與輸入一致 |
-| `classifications[].evidence_ref` | ref<Evidence> | 是 | 必須是本專案可用、未撤回的證據 |
-| `classifications[].stance` | enum{support, oppose, unknown} | 是 | 三選一；每筆證據恰好一筆分類（互斥，FR-DIRC-01 的假設解讀） |
-| `classifications[].rationale` | text | 是 | 一句話理由，非空 |
-| `classifications[].origin` | enum | 是 | 固定 `ai_observation`；畫面標「AI 分類」 |
+| `run_id`、`kickoff_ref` | id、ref | 是 | 與輸入一致 |
+| `evidence_stances[].evidence_ref` | ref<Evidence> | 是 | 必須是本專案可用、未撤回的證據 |
+| `evidence_stances[].stance` | enum{support, oppose, unknown} | 是 | 三選一；每筆證據恰好一筆分類（互斥，FR-DIRC-01 的假設解讀） |
+| `evidence_stances[].rationale` | text | 是 | 一句話理由，非空 |
+| `evidence_stances[].origin` | enum | 是 | 固定 `ai_observation`；畫面標「AI 分類」 |
 | `model_call_records[]` | ModelCallRecord | 是 | 同附錄 A；demo `route=onprem`＝本機小模型（假設） |
 
 **禁止欄位**：`outcome`、`recommended_outcome`、`decision`、`hypothesis_status`。
@@ -65,7 +67,7 @@ DIRC-1 的 AI 風險有兩個：(1) 分類引用了不存在或已撤回的證�
 | D2 | 逐筆 | 同一證據只被分類一次 | FR-DIRC-01 互斥（假設） |
 | D3 | 逐筆 | `stance` 為三值之一 | FR-DIRC-01 |
 | D4 | 逐筆 | `rationale` 非空 | 讓 PM 覆核分類 |
-| D5 | 逐筆 | `origin=ai_observation` | AI 輸出須標示 |
+| D5 | 逐筆 | `origin=ai_observation`；`kickoff_ref`、`run_id` 與本次一致 | AI 輸出須標示 |
 | S1 | 整份 | 每筆可用證據都有分類 | FR-DIRC-01 |
 | S2 | 整份 | 不含禁止欄位 | FR-DIRC-02、07（決策屬 PM） |
 | S3 | 整份 | 有 ModelCallRecord 且 `route` 合法 | NFR-03、FR-CORE-13 |
@@ -115,7 +117,7 @@ Windows 主控台若出現亂碼，先設 `PYTHONIOENCODING=utf-8`。**未驗證
 
 | # | 事項 | 找誰 |
 | --- | --- | --- |
-| 1 | EvidenceStance 物件（`evidence_ref`、`stance`、`rationale`、`origin`）不在 ADR-004 附錄 A，需架構師決定是否加入 | 架構師 |
-| 2 | Evidence 的 `source_id`（來源層級，評估切分用）不在附錄 A | 架構師 |
+| 1 | ~~EvidenceStance 收進附錄 A~~：**已完成**（17b1dc3）。分類對象 `kickoff_ref` 是否正確，附錄 A 標待確認：本檔的意思是「對 0→1 設定裡的需求假設分類」，與架構師的理解一致 | 架構師 |
+| 2 | ~~`source_id`~~：**已收**，選填、假名鍵、標假設 | — |
 | 3 | 「分類由 AI 做」與三類互斥都是 SRS 的假設（Q-001） | PM→使用者 |
 | 4 | AI-DIRC-01、02 的正式門檻（Q-001） | PM→使用者 |

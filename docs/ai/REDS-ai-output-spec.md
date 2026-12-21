@@ -1,10 +1,10 @@
 # REDS AI 輸出規格與種子資料檢查（demo）
 
-> **版本:** v0.1 | **更新:** 2026-12-21 | **狀態:** 草稿（任務 T11）
+> **版本:** v0.2 | **更新:** 2026-12-21 | **狀態:** 草稿（任務 T11；v0.2 依附錄 A `17b1dc3` 對齊）
 >
 > **語域**：L2/L3 橋接。給實作者與 PM、架構師審閱。
 >
-> **上游**：[SRS REDS](../18_srs/03-REDS-redesign-proposal-approval.md) §1.4、§3（FR-REDS-01、02、06）、§4（AI-REDS-01、02）；[ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 附錄 A（分支 `docs/adr-004-data-contract`，`af45a1a`，草案）。本檔不修改上述文件；缺口列在 §7。
+> **上游**：[SRS REDS](../18_srs/03-REDS-redesign-proposal-approval.md) §1.4、§3（FR-REDS-01、02、06）、§4（AI-REDS-01、02）；[ADR-004](../04_adr/ADR-004-data-contract-and-evidence-lineage.md) 附錄 A（分支 `docs/adr-004-data-contract`，`17b1dc3`，草案）。本檔不修改上述文件；缺口列在 §7。
 >
 > **形式**沿用 [PREC-ai-output-spec.md](./PREC-ai-output-spec.md)（T04）。
 
@@ -25,15 +25,15 @@
 
 `project_id`、`run_id`、`issues[]`（ADR-004 附錄 A **Issue**，含 `verdict`、`evidence_ids`）、`evidence[]`（附錄 A **Evidence**）。只對 `verdict=supported` 的問題草擬。
 
-### 2.2 輸出：RedesignDraft（**本檔提案物件，附錄 A 尚無**，見 §7 #2）
+### 2.2 輸出：RedesignDraft（ADR-004 附錄 A，獨立物件）
 
 共同信封（`id`、`version`、`schema_version`、`project_id`、`created_by`＝`module:REDS`）加上：
 
 | 欄位 | 型別 | 必填 | 規則 |
 | --- | --- | --- | --- |
-| `origin` | enum | 是 | 固定 `ai_draft`；畫面標「AI 草擬」 |
+| `origin` | enum Origin | 是 | 固定 `ai_draft`（共用列舉 Origin＝{human, ai_observation, ai_draft}）；畫面標「AI 草擬」 |
 | `issue_ref` | ref<Issue> | 是 | 該問題 `verdict` 必須為 `supported` |
-| `cited_evidence_ids` | list<ref<Evidence>> | 是（≥1） | 只能是該問題 `evidence_ids` 裡的證據 |
+| `cited_evidence_ids` | list<ref<Evidence>> | 是（≥1） | 必須是該 Issue `evidence_ids` 的子集；附錄 A 規定**寫入時檢查**，本檢查器 E5 為同一規則的前置檢查 |
 | `change_summary` | text | 是 | 對應 RedesignProposal 的同名欄位 |
 | `expected_improvement` | text | 是 | 同上；寫「待真人複測驗證」，不寫成既成效果 |
 | `run_id` | id | 是 | 本次草擬 |
@@ -109,6 +109,6 @@ Windows 主控台若出現亂碼，先設 `PYTHONIOENCODING=utf-8`。**未驗證
 | # | 事項 | 找誰 |
 | --- | --- | --- |
 | 1 | REDS-1 沒有 AI 行為；AI 指標屬 REDS-2。本規格是否就算 REDS-2 的 AI 規格，或 demo 要把 AI 草擬提前到 REDS-1 | PM |
-| 2 | RedesignDraft 物件（`origin=ai_draft`、`cited_evidence_ids` 等）不在 ADR-004 附錄 A，需架構師決定是否加入；附錄 A Issue 的 `origin` enum 目前沒有 `ai_draft` | 架構師 |
+| 2 | ~~RedesignDraft 收進附錄 A~~：**已完成**（17b1dc3），Origin 新增 `ai_draft` | — |
 | 3 | AI-REDS-01／02 的正式門檻（Q-002 暫掛） | PM→使用者 |
 | 4 | 「設計師修改」的判定是否需要差異門檻（目前任何文字差異都算修改） | PM |

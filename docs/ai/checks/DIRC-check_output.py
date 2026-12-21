@@ -3,7 +3,7 @@
 用法：
   python docs/ai/checks/DIRC-check_output.py <DIRC-input.json> <output.json> [researcher-labels.json]
 
-AI 把證據分成支持／反對／未知（EvidenceStance，本檔提案物件）。
+AI 把證據分成支持／反對／未知（ADR-004 附錄 A EvidenceStance）。
 逐筆跑 D1~D5、整份跑 S1~S3，失敗者降級（不刪、不靜默），最後算 AI-DIRC-01、02。
 結束碼：0＝全部通過；1＝有斷言失敗（已降級）；2＝輸入格式錯誤。
 規格見 docs/ai/DIRC-ai-output-spec.md。
@@ -35,7 +35,7 @@ def main(argv):
 
     ev = {e["id"]: e for e in inp["evidence"]}
     eligible = {i for i, e in ev.items() if e["usable"] and not e["retracted"]}
-    cls = out.get("classifications", [])
+    cls = out.get("evidence_stances", [])
     counts = Counter(c.get("evidence_ref", {}).get("id") for c in cls)
     fail = False
     shown = {}          # evidence_id -> 畫面所屬類別
@@ -55,6 +55,8 @@ def main(argv):
             f.append("D4 rationale 為空")
         if c.get("origin") != "ai_observation":
             f.append(f"D5 origin 須為 ai_observation，實為 {c.get('origin')!r}")
+        if c.get("kickoff_ref") != inp["kickoff_ref"] or c.get("run_id") != inp["run_id"]:
+            f.append("D5 kickoff_ref 或 run_id 與本次分類不符")
         if eid in eligible and ev[eid].get("source_uri"):
             traceable += 1
         if f:

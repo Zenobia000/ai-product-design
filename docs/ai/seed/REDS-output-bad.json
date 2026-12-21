@@ -119,7 +119,7 @@
       "call_id": "call-reds-001",
       "run_id": "run-reds-001",
       "project_id": "proj-1to100-001",
-      "sensitivity": "external_ok",
+      "sensitivity": "exportable",
       "route": "onprem",
       "tokens": 700,
       "latency_ms": 1800,

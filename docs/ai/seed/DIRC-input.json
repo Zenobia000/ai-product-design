@@ -1,19 +1,14 @@
 {
-  "_note": "去識別化虛構資料：0→1 專案「社區長者共餐預約」。受訪者以 I1~I6 代號；source_id 為來源（受訪者）層級，評估切分用。欄位依 ADR-004 附錄 A Evidence（af45a1a）；source_id 為本檔提案。",
+  "_note": "去識別化虛構資料：0→1 專案「社區長者共餐預約」。受訪者以 I1~I6 代號；source_id 為來源（受訪者）層級，評估切分用。欄位依 ADR-004 附錄 A Evidence（af45a1a）；source_id 依附錄 A：選填、只放假名鍵、標「假設」。",
   "schema_version": "0.1-draft",
   "project_id": "proj-z2o-001",
   "run_id": "run-dirc-001",
-  "direction": {
-    "id": "dir-001",
-    "version": 1,
-    "statement": "長者家屬願意用線上方式替長者預約社區共餐"
-  },
   "evidence": [
     {
       "version": 1,
       "schema_version": "0.1-draft",
       "project_id": "proj-z2o-001",
-      "sensitivity": "external_ok",
+      "sensitivity": "exportable",
       "review_flag": "none",
       "id": "ev-01",
       "kind": "human",
@@ -37,7 +32,7 @@
       "version": 1,
       "schema_version": "0.1-draft",
       "project_id": "proj-z2o-001",
-      "sensitivity": "external_ok",
+      "sensitivity": "exportable",
       "review_flag": "none",
       "id": "ev-02",
       "kind": "human",
@@ -61,7 +56,7 @@
       "version": 1,
       "schema_version": "0.1-draft",
       "project_id": "proj-z2o-001",
-      "sensitivity": "external_ok",
+      "sensitivity": "exportable",
       "review_flag": "none",
       "id": "ev-03",
       "kind": "human",
@@ -85,7 +80,7 @@
       "version": 1,
       "schema_version": "0.1-draft",
       "project_id": "proj-z2o-001",
-      "sensitivity": "external_ok",
+      "sensitivity": "exportable",
       "review_flag": "none",
       "id": "ev-04",
       "kind": "human",
@@ -109,7 +104,7 @@
       "version": 1,
       "schema_version": "0.1-draft",
       "project_id": "proj-z2o-001",
-      "sensitivity": "external_ok",
+      "sensitivity": "exportable",
       "review_flag": "none",
       "id": "ev-05",
       "kind": "human",
@@ -133,7 +128,7 @@
       "version": 1,
       "schema_version": "0.1-draft",
       "project_id": "proj-z2o-001",
-      "sensitivity": "external_ok",
+      "sensitivity": "exportable",
       "review_flag": "none",
       "id": "ev-06",
       "kind": "human",
@@ -157,7 +152,7 @@
       "version": 1,
       "schema_version": "0.1-draft",
       "project_id": "proj-z2o-001",
-      "sensitivity": "external_ok",
+      "sensitivity": "exportable",
       "review_flag": "none",
       "id": "ev-07",
       "kind": "human",
@@ -177,5 +172,15 @@
       "usable": true,
       "retracted": true
     }
-  ]
+  ],
+  "kickoff_ref": {
+    "id": "kick-001",
+    "version": 1
+  },
+  "kickoff_context": {
+    "need_hypotheses": [
+      "長者家屬願意用線上方式替長者預約社區共餐"
+    ],
+    "_note": "KickoffSetup 節錄，供模型判斷立場；kickoff_ref 作為分類對象為附錄 A 標的「待確認」"
+  }
 }
