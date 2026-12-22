@@ -101,6 +101,12 @@ class Repository:
     def save_stage(self, task_id: str, key: str, data: dict) -> None:
         self._write(self.stage_cache_path(task_id, key), json.dumps(data, ensure_ascii=False, indent=2))
 
+    def save_failed_stage(self, task_id: str, key: str, attempt: int, data: dict) -> Path:
+        """不合格的 AI 原始輸出另存於 generation_cache/failed/，不會被當成快取載入。"""
+        path = self.task_dir(task_id) / "generation_cache" / "failed" / f"{_safe(key)}-try{attempt}.json"
+        self._write(path, json.dumps(data, ensure_ascii=False, indent=2))
+        return path
+
     def load_stage(self, task_id: str, key: str) -> dict | None:
         path = self.stage_cache_path(task_id, key)
         if not path.exists():
@@ -119,3 +125,40 @@ class Repository:
         path = self.task_dir(task_id) / relpath
         self._write(path, json.dumps(data, ensure_ascii=False, indent=2))
         return path
+
+    # ---- 互動原型（每版一個資料夾；寫入後不改）----
+
+    def prototype_dir(self, task_id: str, prototype_id: str, version: int) -> Path:
+        return self.task_dir(task_id) / "prototypes" / _safe(prototype_id) / f"v{version}"
+
+    def save_prototype(self, task_id: str, proto, files: dict[str, bytes]) -> Path:
+        base = self.prototype_dir(task_id, proto.prototype_id, proto.version)
+        for name, content in files.items():
+            self._write(base / name, content)
+        self._write_model(base / "prototype.json", proto)
+        return base
+
+    def load_prototype(self, task_id: str, prototype_id: str, version: int):
+        from design_master.core.models import PrototypeVersion
+
+        return self._read_model(self.prototype_dir(task_id, prototype_id, version) / "prototype.json", PrototypeVersion)
+
+    def list_prototypes(self, task_id: str, prototype_id: str) -> list:
+        root = self.task_dir(task_id) / "prototypes" / _safe(prototype_id)
+        if not root.exists():
+            return []
+        out = []
+        for d in root.iterdir():
+            if d.is_dir() and d.name.startswith("v") and d.name[1:].isdigit():
+                p = self.load_prototype(task_id, prototype_id, int(d.name[1:]))
+                if p is not None:
+                    out.append(p)
+        return sorted(out, key=lambda x: x.version)
+
+    def read_prototype_html(self, task_id: str, prototype_id: str, version: int) -> str:
+        return (self.prototype_dir(task_id, prototype_id, version) / "prototype.html").read_text(encoding="utf-8")
+
+    # ---- 心跳（docs CORE：卡住是讀取時推算的旗標，不是狀態）----
+
+    def heartbeat_path(self, task_id: str, run_id: str) -> Path:
+        return self.task_dir(task_id) / "runs" / f"{_safe(run_id)}.heartbeat"

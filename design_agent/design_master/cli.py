@@ -35,7 +35,7 @@ def setup_logging(settings: Settings, verbose: bool) -> None:
     root = logging.getLogger()
     root.handlers.clear()
     root.setLevel(logging.INFO)
-    flt = SecretFilter([settings.llm_api_key])
+    flt = SecretFilter([settings.llm_api_key, settings.llm_cloud_api_key])
     fh = logging.FileHandler(log_dir / "design_master.log", encoding="utf-8")
     fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s：%(message)s"))
     fh.addFilter(flt)
@@ -68,7 +68,10 @@ def cmd_status(asm, args) -> None:
     print(f"研究輸入：{asm.research_input.name}（{asm.research_input.mode}）")
     print(f"管理審核：{asm.review.name}（{asm.review.mode}）")
     print(f"設計輸出：{asm.output.name}（{asm.output.mode}）")
-    print(f"LLM：{getattr(asm.llm, 'model', '未配置')}（{asm.settings.llm_provider}）\n")
+    print(f"LLM（地端）：{getattr(asm.llm, 'model', '未配置')}（{asm.settings.llm_provider}）")
+    cloud = asm.workflow.cloud_provider
+    print(f"LLM（雲端，只用於 exportable 資料）：{getattr(cloud, 'model', '') + '（' + asm.settings.llm_cloud_provider + '）' if cloud else '未啟用'}")
+    print(f"互動原型產生方式：{asm.settings.prototype_generator}\n")
     if not tasks:
         print("尚無任務")
         return
@@ -79,6 +82,21 @@ def cmd_status(asm, args) -> None:
             continue
         print(f"任務 {t.task_id}（專案 {t.project_id}）｜狀態 {t.state.value}")
         print(f"  研究版本 {t.current_research_version or '—'}｜共同規格 v{t.current_spec_version or '—'}｜方案組 v{t.current_set_version or '—'}")
+        from design_master.core.state import run_view
+
+        run = t.latest_run()
+        if run is not None:
+            print(f"  Run 狀態（docs 用詞）：{run_view(t)}｜最近 Run {run.run_id}（{run.task_type}，{run.status}，路由 {run.route}，發起者 {run.created_by}"
+                  + (f"，錯誤碼 {run.error_code}" if run.error_code else "") + "）")
+        health = asm.workflow.run_health(t)
+        if health:
+            print(f"  {health}")
+        if t.route_override:
+            print(f"  路由覆寫：{t.route_override}（只走地端）")
+        proto = asm.workflow.current_prototype(t)
+        if proto is not None:
+            print(f"  互動原型：{proto.prototype_id} v{proto.version}（{'已登錄：' + proto.confirmed_by if proto.confirmed_at else '待設計師確認'}）"
+                  f"｜{proto.bundle_path}")
         if t.last_error:
             print(f"  最近錯誤：{t.last_error[:300]}")
         for h in t.history[-6:]:
@@ -147,9 +165,20 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--supplement", action="append", default=[], help="要求研究大師補充的資料（可多次）")
     sp.add_argument("--comment")
     sp.add_argument("--by")
-    sp = sub.add_parser("select", help="選擇已通過兩道審核的方案"); task_arg(sp)
-    sp.add_argument("--proposal", required=True); sp.add_argument("--confirm", action="store_true")
+    confirm_help = "二次確認：先不加此參數執行一次，看確認摘要與確認碼，再加 --confirm <確認碼>"
+    sp = sub.add_parser("select", help="選擇已通過兩道審核的方案（二次確認），並產生互動原型"); task_arg(sp)
+    sp.add_argument("--proposal", required=True); sp.add_argument("--confirm", nargs="?", const="", default=None, help=confirm_help)
     sp.add_argument("--note", default=""); sp.add_argument("--by")
+    sp = sub.add_parser("prototype-revise", help="要求修改互動原型（可循環，每次寫新版本）"); task_arg(sp)
+    sp.add_argument("--instruction", action="append", default=[]); sp.add_argument("--html", help="設計師手動修改後的 HTML 檔")
+    sp.add_argument("--by")
+    sp = sub.add_parser("prototype-confirm", help="確認登錄互動原型（二次確認）"); task_arg(sp)
+    sp.add_argument("--confirm", nargs="?", const="", default=None, help=confirm_help); sp.add_argument("--by")
+    sp = sub.add_parser("prototype-retry", help="原型產生失敗後重試"); task_arg(sp)
+    sp.add_argument("--onprem", action="store_true", help="雲端模型不可用時，改用地端重試（不會自動改走）"); sp.add_argument("--by")
+    sp = sub.add_parser("back-to-selection", help="換提案：回到三方案選擇"); task_arg(sp); sp.add_argument("--by")
+    sp = sub.add_parser("handoff", help="把已登錄的原型與核定設計送交開發大師（二次確認）"); task_arg(sp)
+    sp.add_argument("--confirm", nargs="?", const="", default=None, help=confirm_help); sp.add_argument("--by")
     sp = sub.add_parser("revise", help="要求修改某方案（需重新審核）"); task_arg(sp)
     sp.add_argument("--proposal", required=True); sp.add_argument("--instruction", action="append", required=True)
     sp.add_argument("--by")
@@ -163,6 +192,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("request-research", help="要求研究大師補資料"); task_arg(sp)
     sp.add_argument("--item", action="append", required=True); sp.add_argument("--by")
     sp = sub.add_parser("retry-generation", help="生成失敗後重試"); task_arg(sp)
+    sp.add_argument("--fresh-strategies", action="store_true",
+                    help="重新制定三個設計方向並重建三個方案（預設沿用快取，只重跑失敗的部分）")
+    sp.add_argument("--onprem", action="store_true", help="雲端模型不可用時，改用地端重試（不會自動改走）")
+    sp.add_argument("--by")
     sp = sub.add_parser("resume", help="恢復暫停的任務"); task_arg(sp)
     sp = sub.add_parser("cancel", help="取消任務"); task_arg(sp); sp.add_argument("--reason", required=True)
     sp = sub.add_parser("handoff-status", help="查詢交接狀態"); task_arg(sp)
@@ -197,7 +230,20 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "review":
             cmd_review(asm, args)
         elif args.cmd == "select":
-            _print(wf.select(_resolve_task(asm, args.task), args.proposal, args.confirm, who, args.note))
+            _print(wf.select(_resolve_task(asm, args.task), args.proposal, args.confirm is not None, who, args.note,
+                             args.confirm or None))
+        elif args.cmd == "prototype-revise":
+            if not args.instruction and not args.html:
+                raise SystemExit("請給 --instruction 或 --html")
+            _print(wf.prototype_revise(_resolve_task(asm, args.task), args.instruction, who, args.html))
+        elif args.cmd == "prototype-confirm":
+            _print(wf.prototype_confirm(_resolve_task(asm, args.task), args.confirm is not None, who, args.confirm or None))
+        elif args.cmd == "prototype-retry":
+            _print(wf.prototype_retry(_resolve_task(asm, args.task), who, args.onprem))
+        elif args.cmd == "back-to-selection":
+            _print(wf.back_to_selection(_resolve_task(asm, args.task), who))
+        elif args.cmd == "handoff":
+            _print(wf.handoff(_resolve_task(asm, args.task), args.confirm is not None, who, args.confirm or None))
         elif args.cmd == "revise":
             _print(wf.revise(_resolve_task(asm, args.task), args.proposal, args.instruction, who))
         elif args.cmd == "mix":
@@ -209,7 +255,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "request-research":
             _print(wf.request_research(_resolve_task(asm, args.task), args.item, who))
         elif args.cmd == "retry-generation":
-            _print(wf.retry_generation(_resolve_task(asm, args.task)))
+            _print(wf.retry_generation(_resolve_task(asm, args.task), args.fresh_strategies, args.onprem, who))
         elif args.cmd == "resume":
             _print(wf.resume(_resolve_task(asm, args.task)))
         elif args.cmd == "cancel":

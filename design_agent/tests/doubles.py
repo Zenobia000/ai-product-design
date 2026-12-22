@@ -58,6 +58,8 @@ class MockLLM(LLMProviderPort):
         self.inject_forbidden: str = ""  # 在功能中放入禁止詞
         self.same_proposals = False  # 讓三方案幾乎相同
         self.extract_payload: dict | None = None
+        self.fail_pid: str = ""  # 這個方案的 core 永遠漏掉需求（模擬只產出部分方案＝PARTIAL）
+        self.proto_html: str = ""  # PROTOTYPE_GENERATOR=llm 時回傳的 HTML（空＝產生合格範例）
 
     # ------------------------------------------------------------------
     def complete(self, system: str, user: str, json_schema: dict[str, Any] | None = None) -> LLMResult:
@@ -85,6 +87,10 @@ class MockLLM(LLMProviderPort):
             return "ux"
         if "第 3 部分" in user:
             return "system"
+        if "互動原型提出修改" in user:
+            return "proto_ux"
+        if "單檔 HTML 互動原型" in user:
+            return "proto_html"
         return "ping"
 
     @staticmethod
@@ -130,6 +136,8 @@ class MockLLM(LLMProviderPort):
         hard_ids = [x for x in (hard.group(1).split("、") if hard else []) if x and x != "無"]
         if self.skip_req_first > 0 and must_ids:
             self.skip_req_first -= 1
+            must_ids = must_ids[1:]
+        if self.fail_pid and pid == self.fail_pid:
             must_ids = must_ids[1:]
         vocab = VOCAB["A" if self.same_proposals else pid[0]]
         feats = []
@@ -194,6 +202,19 @@ class MockLLM(LLMProviderPort):
             "estimates": {"cost_range": "UNKNOWN", "duration_range": "3～6 個月", "basis": "無預算資料", "status": "INFERRED"},
             "decisions": [{"id": "DEC-1", "decision": f"採用{arch[0]}", "reason": "符合策略", "req_ids": ["REQ-001"]}],
         }
+
+
+    def _proto_ux(self, user: str) -> dict:
+        data = json.loads(re.search(r"<ux>\n(.*)\n</ux>", user, flags=re.S).group(1))
+        data["design_tokens"]["style_notes"] = (data["design_tokens"].get("style_notes", "") + "（已依設計師指示修改）")
+        return data
+
+    def _proto_html(self, user: str) -> dict:
+        ids = re.findall(r"([A-Z]\d*-UI-\d+)（", user)
+        if self.proto_html:
+            return {"html": self.proto_html, "hotspots": []}
+        sections = "".join(f'<section data-screen="{i}"><h2>{i}</h2></section>' for i in ids)
+        return {"html": f"<!DOCTYPE html><html><body><p>AI 產生的原型（示範資料）</p>{sections}</body></html>", "hotspots": []}
 
 
 class ScriptedReview(ReviewPort):
@@ -272,3 +293,16 @@ class MemoryOutput(DesignOutputPort):
         if self.accept_on_check:
             return HandoffResult(handoff_id=handoff_id, status="accepted", receipt_id="RCPT-TEST")
         return HandoffResult(handoff_id=handoff_id, status="pending_receipt")
+
+
+def confirm_select(wf, task_id: str, proposal_id: str, by: str = "tester"):
+    """選定方案（帶二次確認碼）→ 產生互動原型。"""
+    code = wf.confirmation_for_selection(task_id, proposal_id).code
+    return wf.select(task_id, proposal_id, True, by, confirmation_code=code)
+
+
+def select_and_handoff(wf, task_id: str, proposal_id: str, by: str = "tester"):
+    """完整人工把關三步：選定（二次確認）→ 登錄原型（二次確認）→ 送交開發大師（二次確認）。"""
+    confirm_select(wf, task_id, proposal_id, by)
+    wf.prototype_confirm(task_id, True, by, wf.confirmation_for_prototype(task_id, "register").code)
+    return wf.handoff(task_id, True, by, wf.confirmation_for_prototype(task_id, "handoff").code)

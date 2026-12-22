@@ -241,9 +241,8 @@ def build_spec(
     _number(findings, "FND")
     _number(issues, "ISS")
 
-    for fb in forbidden:
-        if not fb.keywords:
-            fb.keywords = [fb.text[:12]]
+    # 沒有關鍵詞的禁止功能：不自行湊關鍵詞（湊出來的幾乎比對不到，等於沒檢查），改列入第一道審核提醒
+    no_keyword = [fb for fb in forbidden if not [k for k in fb.keywords if k and k.strip()]]
 
     conflicts: list[ConflictItem] = []
     # 同一內容同時是必要與禁止 → CONFLICT
@@ -275,6 +274,10 @@ def build_spec(
             missing.append(MissingItem(field=f"constraints.{cat}", severity="normal", message=f"未提供{label}限制"))
     for p in problems:
         missing.append(MissingItem(field="source_ids", severity="normal", message=p))
+    for fb in no_keyword:
+        missing.append(MissingItem(
+            field=f"forbidden.{fb.id}.keywords", severity="normal",
+            message=f"禁止功能 {fb.id}「{fb.text}」沒有關鍵詞，程式無法自動檢查，請人工留意（可請研究大師補上關鍵詞）"))
 
     return CommonSpec(
         project_id=pkg.project_id,
@@ -293,7 +296,17 @@ def build_spec(
         missing=missing,
         conflicts=conflicts,
         source_ids=sorted(valid),
+        sensitivity=pkg.sensitivity,
+        human_evidence_ids=sorted(x.source_id for x in pkg.sources if is_human_evidence(x.kind)),
     )
+
+
+#: 真人證據的來源類型（docs ADR-004：可用證據只認真人觀察與問卷回覆）；其他（PRD、競品、市場、AI 產出）不算
+HUMAN_EVIDENCE_KINDS = {"interview", "human_observation", "observation", "usability_test", "survey", "survey_response", "field_study"}
+
+
+def is_human_evidence(kind: str) -> bool:
+    return (kind or "").strip().lower() in HUMAN_EVIDENCE_KINDS
 
 
 def has_structured_content(s: StructuredResearch | None) -> bool:
@@ -333,11 +346,21 @@ def spec_to_text(spec: CommonSpec, include_findings: bool = True) -> str:
     return "\n".join(lines)
 
 
+SENSITIVITY_TEXT = {
+    "exportable": "可外送，可走雲端模型",
+    "sensitive": "機敏，只走地端模型",
+    "unknown": "未知，視同機敏，只走地端模型",
+}
+
+
 def gate1_summary(spec: CommonSpec, pkg: ResearchPackage) -> str:
     lines = [
         f"# 第一道管理審核：研究資料與共同規格",
         f"- 任務：{spec.task_id}｜研究版本：{spec.research_version}｜共同規格 v{spec.spec_version}（指紋 {spec.fingerprint()}）",
         f"- 研究來源：{len(pkg.sources)} 份（{pkg.received_via}）",
+        f"- 資料分級：{spec.sensitivity}（{SENSITIVITY_TEXT.get(spec.sensitivity, '')}）",
+        f"- 真人證據來源：{'、'.join(spec.human_evidence_ids) or '無'}",
+        "- 對應 docs：本關等同「確認概念書」（CNPT），由人工暫代管理大師判定共同規格可否作為設計依據",
         "",
         "## 缺失",
     ]

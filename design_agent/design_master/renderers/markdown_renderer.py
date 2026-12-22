@@ -30,7 +30,13 @@ def _proposal_md(p: Proposal, c: CanonicalSpec, n: int) -> list[str]:
     spec = c.common_spec
     L: list[str] = []
     s = p.strategy
-    L += [f"## 方案 {p.proposal_id}：{s.name}", ""]
+    L += [f"## 方案 {p.proposal_id}：{s.name}", "", "> 🤖 AI 產生的設計預案（內容需經審核與人工確認）", ""]
+    v = c.visuals.get(p.proposal_id)
+    if v:
+        L += ["**視覺提案摘要**（名稱、版面、色票、元件、取捨）", "",
+              _table(["項目", "內容"], [["名稱", v["name"]], ["版面", v["layout"] or "—"],
+                                      ["色票", "、".join(v["palette"]) or "—"], ["元件", "、".join(v["components"]) or "—"],
+                                      ["取捨", v["tradeoff"] or "—"]]), ""]
     L += [f"- 方案版本：v{p.version}（{p.origin}{'，源自 ' + '、'.join(p.derived_from) if p.derived_from else ''}）"]
     L += [f"- 核心策略：{s.strategy}", f"- 設計理由：{s.rationale}", f"- 取捨：{'；'.join(s.tradeoffs)}",
           f"- 與其他方案的差異：{'；'.join(s.differentiators)}", f"- 最適合：{s.best_for}", ""]
@@ -131,7 +137,8 @@ def render_markdown(c: CanonicalSpec, title: str | None = None) -> str:
         ["專案", c.project_id], ["任務", c.task_id], ["研究版本", c.research_version],
         ["共同規格版本", f"v{c.spec_version}（{c.spec_fingerprint}）"],
         ["方案組版本", f"v{c.set_version}（{c.set_fingerprint}）"],
-        ["LLM 模型", c.llm_model or "—"], ["產生時間", c.generated_at],
+        ["LLM 模型", c.llm_model or "—"], ["模型路由", c.route or "—"],
+        ["資料分級", c.sensitivity or "—"], ["產生時間", c.generated_at],
     ]), ""]
     L += ["## 審核狀態", ""]
     L += [_table(["審核", "狀態", "審核者", "分數", "請求 ID", "時間", "意見"],
@@ -162,6 +169,25 @@ def render_markdown(c: CanonicalSpec, title: str | None = None) -> str:
 
     for n, p in enumerate(c.proposals, 1):
         L += _proposal_md(p, c, n)
+
+    if c.prototype:
+        pr = c.prototype
+        L += ["## 已登錄的互動原型", "",
+              _table(["項目", "值"], [
+                  ["原型", f"{pr['prototype_id']} v{pr['version']}（方案 {pr['proposal_id']}）"],
+                  ["產生方式", pr.get("generator", "")], ["sha256", pr.get("bundle_sha256", "")],
+                  ["登錄者／時間", f"{pr.get('confirmed_by', '')}／{pr.get('confirmed_at', '')}"],
+                  ["檔案", "同資料夾的 prototype.html（單檔，可直接用瀏覽器開啟）、prototype_preview.html（沙箱預覽）"],
+                  ["標示", "AI 產生的原型（示範資料）"],
+              ]), ""]
+        L += ["**靜態檢查**", ""] + [f"- {x['rule']}：{'通過' if x['passed'] else '未通過'}"
+                                   + (f"｜{'；'.join(x['reasons'])}" if x["reasons"] else "") for x in pr.get("checks", [])] + [""]
+        L += ["**覆蓋對照（共同規格需求 → 畫面）**", "",
+              _table(["需求", "內容", "功能", "畫面", "狀態"],
+                     [[x["req_id"], x["text"], "、".join(x["feature_ids"]) or "—", "、".join(x["screen_ids"]) or "—", x["status"]]
+                      for x in pr.get("coverage", [])]), ""]
+        L += ["**可點處**", ""] + [f"- {h['hotspot_id']}：{h['screen_id']}「{h['label']}」→ {h['goes_to']}"
+                                 for h in pr.get("hotspots", [])] + [""]
 
     L += ["## 待確認與決策項目", ""] + ([f"- {i}" for i in c.decision_items] or ["- 無"]) + [""]
     L += ["## 程式驗證結果", "", f"結果：{'通過' if c.validation.passed else '未通過'}", ""]

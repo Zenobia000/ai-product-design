@@ -9,7 +9,7 @@ import pytest
 from design_master.core.errors import GateViolation, IllegalTransition
 from design_master.core.state import State
 from tests.conftest import make_package
-from tests.doubles import MockLLM, ScriptedReview
+from tests.doubles import select_and_handoff, confirm_select, MockLLM, ScriptedReview
 
 
 def test_happy_path_to_handoff_pending(ws, build):
@@ -29,7 +29,7 @@ def test_happy_path_to_handoff_pending(ws, build):
     final = (out / "02_for_selection" / "Product_Design_Proposals.md").read_text(encoding="utf-8")
     assert "已通過兩道管理審核" in final
 
-    rep = asm.workflow.select("T-001", "B", confirm=True, decided_by="tester")
+    rep = select_and_handoff(asm.workflow, "T-001", "B")
     assert rep.state == State.HANDOFF_PENDING.value
     approved = list((ws["output"] / "TEST_T-001" / "approved").rglob("Approved_Design.md"))
     assert len(approved) == 1
@@ -77,7 +77,7 @@ def test_at04_gate2_not_passed_forbids_human_selection(ws, build):
     assert task.gate2 and task.gate2[0].effective_decision == "reject"
     assert task.state != State.AWAITING_HUMAN_SELECTION
     with pytest.raises(GateViolation):
-        asm.workflow.select("T-001", "A", True, "tester")
+        select_and_handoff(asm.workflow, "T-001", "A")
     assert not (ws["output"] / "TEST_T-001" / "set_v1" / "02_for_selection").exists()
 
 
@@ -158,7 +158,7 @@ def test_at06_spec_change_after_gate2_returns_to_gate1(ws, build):
     assert t.gate1[-1].research_version == "R2"
     assert asm.workflow._spec(t).fingerprint() != spec_fp_old or t.current_spec_version == 2
     with pytest.raises(GateViolation):
-        asm.workflow.select("T-001", "A", True, "tester")
+        select_and_handoff(asm.workflow, "T-001", "A")
 
 
 def test_at15_interrupt_and_resume_does_not_regenerate(ws, build):
@@ -237,11 +237,11 @@ def test_at17_mix_creates_new_version_and_requires_gate2(ws, build):
     assert m1.origin == "mixed" and m1.derived_from == ["B", "A"]
     assert all(i.startswith("M1-") for i in [f.id for f in m1.core.features])
     with pytest.raises(GateViolation):
-        asm.workflow.select("T-001", "M1", True, "tester")
+        select_and_handoff(asm.workflow, "T-001", "M1")
     review.hold = False
     rep = asm.workflow.run("T-001")
     assert rep.state == State.AWAITING_HUMAN_SELECTION.value
-    rep = asm.workflow.select("T-001", "M1", True, "tester")
+    rep = select_and_handoff(asm.workflow, "T-001", "M1")
     assert rep.state == State.HANDOFF_PENDING.value
 
 
@@ -269,7 +269,7 @@ def test_at19_at20_handoff_only_selected_and_receipt(ws, build):
     out = MemoryOutput(accept_on_check=True)
     asm = build(output=out)
     asm.workflow.run("T-001")
-    rep = asm.workflow.select("T-001", "C", confirm=True, decided_by="tester")
+    rep = select_and_handoff(asm.workflow, "T-001", "C")
     assert rep.state == State.HANDOFF_PENDING.value
     assert len(out.handoffs) == 1
     md = out.handoffs[0].documents["Approved_Design.md"].decode("utf-8")

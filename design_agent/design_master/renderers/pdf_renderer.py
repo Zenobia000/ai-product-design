@@ -27,8 +27,12 @@ _UNSAFE = re.compile(r"[\U00010000-\U0010FFFF\uFE0F]")
 logging.getLogger("fontTools").setLevel(logging.ERROR)  # 字型子集化的無害警告
 
 
+_GLYPH_MAP = str.maketrans({"✓": "（通過）", "✗": "（未通過）", "✔": "（通過）", "✘": "（未通過）"})
+
+
 def clean(text: object) -> str:
-    return _UNSAFE.sub("", str(text if text is not None else ""))
+    # 中文字型沒有勾叉符號，改成文字，避免 PDF 出現缺字
+    return _UNSAFE.sub("", str(text if text is not None else "").translate(_GLYPH_MAP))
 
 
 def find_font(explicit: str | None = None, explicit_bold: str | None = None) -> tuple[str, str | None]:
@@ -238,7 +242,15 @@ class PdfRenderer:
         pdf.add_page()
         s = p.strategy
         self._h(pdf, f"方案 {p.proposal_id}：{s.name}", 16, 0)
-        self._p(pdf, f"方案版本 v{p.version}（{p.origin}）")
+        self._p(pdf, f"方案版本 v{p.version}（{p.origin}）｜AI 產生的設計預案（內容需經審核與人工確認）")
+        v = c.visuals.get(p.proposal_id)
+        if v:
+            self._p(pdf, "視覺提案摘要：")
+            self._table(pdf, ["項目", "內容"], [["名稱", v["name"]], ["版面", v["layout"] or "—"],
+                                              ["色票", "、".join(v["palette"]) or "—"], ["元件", "、".join(v["components"]) or "—"],
+                                              ["取捨", v["tradeoff"] or "—"]], [1, 5], 8)
+            if v["palette"]:
+                self._swatches(pdf, {f"c{i + 1}": col for i, col in enumerate(v["palette"])})
         self._table(pdf, ["項目", "內容"], [
             ["核心策略", s.strategy], ["設計理由", s.rationale], ["取捨", "；".join(s.tradeoffs)],
             ["差異", "；".join(s.differentiators)], ["最適合", s.best_for],
@@ -335,7 +347,8 @@ class PdfRenderer:
         self._h(pdf, "文件資訊", 12)
         self._table(pdf, ["項目", "值"], [
             ["研究版本", c.research_version], ["共同規格版本", f"v{c.spec_version}（{c.spec_fingerprint}）"],
-            ["方案組版本", f"v{c.set_version}（{c.set_fingerprint}）"], ["LLM 模型", c.llm_model or "—"], ["產生時間", c.generated_at],
+            ["方案組版本", f"v{c.set_version}（{c.set_fingerprint}）"], ["LLM 模型", c.llm_model or "—"],
+            ["模型路由", c.route or "—"], ["資料分級", c.sensitivity or "—"], ["產生時間", c.generated_at],
         ], [1.5, 5], 8)
         self._h(pdf, "審核狀態", 12)
         self._table(pdf, ["審核", "狀態", "審核者", "分數", "時間", "意見"],
@@ -369,6 +382,21 @@ class PdfRenderer:
 
         for p in c.proposals:
             self._proposal(pdf, p, c)
+
+        if c.prototype:
+            pr = c.prototype
+            pdf.add_page()
+            self._h(pdf, "已登錄的互動原型", 14, 0)
+            self._table(pdf, ["項目", "值"], [
+                ["原型", f"{pr['prototype_id']} v{pr['version']}（方案 {pr['proposal_id']}）"],
+                ["產生方式", pr.get("generator", "")], ["sha256", pr.get("bundle_sha256", "")],
+                ["登錄者／時間", f"{pr.get('confirmed_by', '')}／{pr.get('confirmed_at', '')}"],
+                ["檔案", "prototype.html（單檔，可用瀏覽器開啟）、prototype_preview.html（沙箱預覽）"],
+                ["標示", "AI 產生的原型（示範資料）"]], [1.5, 5], 8)
+            self._p(pdf, "靜態檢查：" + "、".join(f"{x['rule']}{'通過' if x['passed'] else '未通過'}" for x in pr.get("checks", [])))
+            self._table(pdf, ["需求", "內容", "畫面", "狀態"],
+                        [[x["req_id"], x["text"], "、".join(x["screen_ids"]) or "—", x["status"]] for x in pr.get("coverage", [])],
+                        [1, 4, 2, 1.3], 7.5)
 
         pdf.add_page()
         self._h(pdf, "待確認與決策項目", 13, 0)

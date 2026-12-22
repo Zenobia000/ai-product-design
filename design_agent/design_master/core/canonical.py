@@ -7,14 +7,15 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from design_master.core.models import CommonSpec, Proposal, ProposalSet, ValidationReport, utcnow
-from design_master.core.validation import trace_chain
+from design_master.core.prototype import visual_summary
+from design_master.core.validation import check_core, trace_chain
 
 DocStage = Literal["internal_draft", "for_selection", "approved", "test"]
 
 STAGE_LABELS = {
     "internal_draft": "內部草案：尚未通過第二道管理審核，僅供內部審查，不得提供使用者選擇",
     "for_selection": "已通過兩道管理審核，可供使用者審核與挑選",
-    "approved": "使用者已選定並確認，待開發大師接收",
+    "approved": "使用者已選定並確認、原型已登錄，待開發大師接收",
 }
 
 REVIEWER_LABELS = {
@@ -62,6 +63,13 @@ class CanonicalSpec(BaseModel):
     validation: ValidationReport
     decision_items: list[str] = Field(default_factory=list)
     selection: dict | None = None
+    #: 已登錄的互動原型（只在 approved 文件出現）
+    prototype: dict | None = None
+    #: 視覺提案摘要（docs F08：名稱、版面、色票、元件、取捨）
+    visuals: dict[str, dict] = Field(default_factory=dict)
+    #: 模型路由與資料分級
+    route: str = ""
+    sensitivity: str = ""
 
 
 def _ids_unique(p: Proposal, others: list[Proposal]) -> list[str]:
@@ -96,6 +104,11 @@ def decision_items(spec: CommonSpec, proposals: list[Proposal]) -> list[str]:
     items = [f"待決議題 {i.id}：{i.text}" for i in spec.open_issues]
     items += [f"矛盾 {c.topic}：{c.detail}" for c in spec.conflicts]
     items += [f"缺失（{m.severity}）{m.field}：{m.message}" for m in spec.missing]
+    for p in proposals:
+        # 疑似違反禁止功能（修法二 ③）：程式只能確定「疑似」，最後判定由審核者做
+        for i in check_core(p.proposal_id, p.core, spec, forbidden_as_suspect=True):
+            if i.code == "FORBIDDEN_SUSPECT":
+                items.append(f"方案 {p.proposal_id}：{i.message}")
     for p in proposals:
         if p.system.estimates.status.value in ("UNKNOWN", "INFERRED"):
             items.append(f"方案 {p.proposal_id} 的成本／工期為 {p.system.estimates.status.value}，需補資料確認")
@@ -133,4 +146,7 @@ def build_canonical(
         validation=report,
         decision_items=decision_items(spec, proposals),
         selection=selection,
+        visuals={p.proposal_id: visual_summary(p).model_dump() for p in proposals},
+        route=pset.route,
+        sensitivity=spec.sensitivity,
     )

@@ -17,6 +17,7 @@
   },
   "llm": {
     "ollama": "design_master.adapters.llm.providers:OllamaProvider",
-    "openai_compatible": "design_master.adapters.llm.providers:OpenAICompatibleProvider"
+    "openai_compatible": "design_master.adapters.llm.providers:OpenAICompatibleProvider",
+    "anthropic": "design_master.adapters.llm.anthropic_provider:AnthropicProvider"
   }
 }

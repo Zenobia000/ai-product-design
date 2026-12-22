@@ -38,6 +38,25 @@ class InfoStatus(str, Enum):
     INFEASIBLE = "INFEASIBLE"
 
 
+#: 資料分級（docs ADR-003）：exportable＝可外送；sensitive＝機敏；unknown＝未知。只有 exportable 可走雲端模型
+Sensitivity = Literal["exportable", "sensitive", "unknown"]
+SENSITIVITY_RANK = {"exportable": 0, "unknown": 1, "sensitive": 2}
+
+
+def strictest(*levels: str) -> str:
+    """取最嚴分級（docs PROT §2.3：sensitivity 取輸入最嚴）。"""
+    vals = [lv for lv in levels if lv in SENSITIVITY_RANK] or ["unknown"]
+    return max(vals, key=lambda lv: SENSITIVITY_RANK[lv])
+
+
+#: 系統（非人）寫入者標記；人工決定（審核、選定、登錄、交接）不得使用此前綴（docs ADR-004 created_by）
+MODULE_ACTOR = "module:design"
+
+
+def is_module_actor(name: str) -> bool:
+    return (name or "").strip().lower().startswith("module:")
+
+
 class Lenient(BaseModel):
     """LLM 輸出用：忽略多餘欄位。"""
 
@@ -107,6 +126,10 @@ class CommonSpec(BaseModel):
     missing: list[MissingItem] = Field(default_factory=list)
     conflicts: list[ConflictItem] = Field(default_factory=list)
     source_ids: list[str] = Field(default_factory=list)
+    #: 資料分級：取研究包分級（未標示視為 unknown → 只走地端模型）
+    sensitivity: Sensitivity = "unknown"
+    #: 真人證據來源（訪談、觀察、問卷等），二次確認時列出
+    human_evidence_ids: list[str] = Field(default_factory=list)
     created_at: str = Field(default_factory=utcnow)
 
     @property
@@ -114,7 +137,10 @@ class CommonSpec(BaseModel):
         return [m for m in self.missing if m.severity == "critical"]
 
     def fingerprint(self) -> str:
-        data = self.model_dump(mode="json", exclude={"created_at", "spec_version"})
+        # 新增欄位取預設值時不納入指紋，舊版存檔的審核綁定不因升級而失效
+        data = self.model_dump(mode="json", exclude={"created_at", "spec_version", "human_evidence_ids"})
+        if data.get("sensitivity") == "unknown":
+            data.pop("sensitivity")
         return content_hash(data)
 
 
@@ -328,6 +354,16 @@ class SystemStage(Lenient):
     decisions: list[Decision] = Field(default_factory=list)
 
 
+class VisualSummary(BaseModel):
+    """視覺提案摘要（docs F08：名稱、版面、色票、元件、取捨），由程式從方案內容整理，不另呼叫模型。"""
+
+    name: str
+    layout: str = ""
+    palette: list[str] = Field(default_factory=list)  # #RRGGBB
+    components: list[str] = Field(default_factory=list)
+    tradeoff: str = ""
+
+
 class Proposal(BaseModel):
     proposal_id: str  # A / B / C / M1 ...
     version: int = 1
@@ -337,9 +373,11 @@ class Proposal(BaseModel):
     system: SystemStage
     origin: str = "generated"  # generated / revised / mixed
     derived_from: list[str] = Field(default_factory=list)
+    #: 標示為 AI 產生（docs FR-PROT-08）
+    ai_generated: bool = True
 
     def fingerprint(self) -> str:
-        return content_hash(self.model_dump(mode="json"))
+        return content_hash(self.model_dump(mode="json", exclude={"ai_generated"}))
 
 
 class ProposalSet(BaseModel):
@@ -351,11 +389,14 @@ class ProposalSet(BaseModel):
     spec_fingerprint: str
     proposals: list[Proposal]
     llm_model: str = ""
+    #: 模型路由：local_gpu（地端）／cloud（雲端），docs ADR-006
+    route: str = "local_gpu"
+    created_by: str = MODULE_ACTOR
     is_test: bool = False
     created_at: str = Field(default_factory=utcnow)
 
     def fingerprint(self) -> str:
-        return content_hash([p.model_dump(mode="json") for p in self.proposals])
+        return content_hash([p.model_dump(mode="json", exclude={"ai_generated"}) for p in self.proposals])
 
     def get(self, proposal_id: str) -> Proposal:
         for p in self.proposals:
@@ -388,3 +429,67 @@ class ValidationReport(BaseModel):
             for i in self.issues
             if i.severity == "error" and (proposal_id is None or i.proposal_id == proposal_id)
         ]
+
+
+# --------------------------------------------------------------------------
+# 互動原型（docs PROT：選定後產出可在瀏覽器操作的單檔 HTML）
+# --------------------------------------------------------------------------
+
+
+class Hotspot(BaseModel):
+    hotspot_id: str
+    screen_id: str
+    label: str
+    goes_to: str
+
+
+class CoverageItem(BaseModel):
+    """覆蓋對照：共同規格每條需求對應的畫面與狀態（系統計算，不接受模型自報）。"""
+
+    req_id: str
+    text: str = ""
+    feature_ids: list[str] = Field(default_factory=list)
+    screen_ids: list[str] = Field(default_factory=list)
+    status: Literal["點得動", "只有畫面", "沒有對應畫面"]
+
+
+class HtmlCheck(BaseModel):
+    rule: Literal["H1", "H2", "H3", "H4", "H5"]
+    passed: bool
+    reasons: list[str] = Field(default_factory=list)
+
+
+class PrototypeVersion(BaseModel):
+    """一版互動原型。內容寫入後不改；修改＝新版本，登錄＝人寫的新版本（confirmed_by／confirmed_at）。"""
+
+    prototype_id: str
+    version: int
+    selection_id: str
+    proposal_id: str
+    proposal_fingerprint: str
+    based_on_version: int | None = None
+    round: int = 1
+    origin: Literal["ai_draft", "designer_edit"] = "ai_draft"
+    generator: str = "template"
+    stage: Literal["interactive"] = "interactive"
+    instruction: str = ""
+    idempotency_key: str = ""
+    bundle_path: str = ""
+    bundle_sha256: str = ""
+    screens: list[str] = Field(default_factory=list)
+    hotspots: list[Hotspot] = Field(default_factory=list)
+    demo_data_marked: bool = True
+    coverage: list[CoverageItem] = Field(default_factory=list)
+    checks: list[HtmlCheck] = Field(default_factory=list)
+    ux_snapshot: dict = Field(default_factory=dict)
+    sensitivity: str = "unknown"
+    route: str = "local_gpu"
+    created_by: str = MODULE_ACTOR
+    created_at: str = Field(default_factory=utcnow)
+    confirmed_by: str = ""
+    confirmed_at: str = ""
+    is_test: bool = False
+
+    @property
+    def coverage_missing(self) -> list[CoverageItem]:
+        return [c for c in self.coverage if c.status == "沒有對應畫面"]

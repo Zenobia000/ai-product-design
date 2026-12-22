@@ -9,7 +9,7 @@
 {% endfor %}{% endif %}
 輸出要求：
 - overview：產品概述（3～5 句，說明本方案如何解決問題）。goals：開發目標。target_users：目標使用者。
-- features：功能清單。id 用 FR-1、FR-2…；req_ids 填它滿足的共同需求 ID（REQ-xxx）；kind 為 ui（有畫面）或 background（無畫面）。
+- features：功能清單。id 用 FR-1、FR-2…；req_ids 填它滿足的共同需求 ID（REQ-xxx）；若功能實作的是選配功能，也可填選配功能 ID（OPT-xxx）；不可填禁止功能（FBD-xxx）或其他編號；kind 為 ui（有畫面）或 background（無畫面）。
   **每一條 must 需求（{{ must_ids | join("、") }}）都必須被至少一個功能的 req_ids 涵蓋。**
 - acceptance：每個功能至少 1 條驗收標準，id 用 AC-1…，feature_id 對應 FR-x，用 given / when / then 寫成可驗證的句子。
 - nfrs：非功能需求，id 用 NFR-1…；每條寫 scenario、metric、target、verification；沒有資料的 target 寫範圍或 UNKNOWN，status 不可是 CONFIRMED 除非規格有寫。

@@ -116,12 +116,14 @@ class StructuredLLM:
         system_full = f"{system}\n\n{INJECTION_GUARD}\n\n只輸出一個 JSON 物件，不要任何其他文字。"
         feedback = ""
         last_error = ""
+        last_exc: LLMError | None = None
         for attempt in range(1, self.retry_limit + 1):
             self._check_budget()
             prompt = user if not feedback else f"{user}\n\n上一次輸出無效：{feedback}\n請修正後重新輸出完整 JSON。"
             try:
                 result = self.provider.complete(system_full, prompt, schema)
             except LLMError as exc:
+                last_exc = exc
                 last_error = f"Provider 錯誤：{exc}"
                 log.warning("[%s] 第 %d 次呼叫失敗：%s", purpose, attempt, exc)
                 feedback = ""
@@ -136,4 +138,8 @@ class StructuredLLM:
                 last_error = f"輸出無效：{msg[:600]}"
                 feedback = msg[:1200]
                 log.warning("[%s] 第 %d 次輸出無效：%s", purpose, attempt, msg[:300])
-        raise LLMError(f"[{purpose}] 超過重試上限 {self.retry_limit} 次：{last_error}")
+        msg = f"[{purpose}] 超過重試上限 {self.retry_limit} 次：{last_error}"
+        if last_exc is not None and getattr(last_exc, "code", "") == "cloud_model_unavailable":
+            # 保留錯誤類型：上層據此提示「由人執行 --onprem 重試」，不自動改走地端
+            raise type(last_exc)(msg) from None
+        raise LLMError(msg)

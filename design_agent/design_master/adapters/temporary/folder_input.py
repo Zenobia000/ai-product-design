@@ -33,6 +33,17 @@ TEXT_TYPES = {".md": "text/markdown", ".markdown": "text/markdown", ".txt": "tex
               ".json": "application/json", ".csv": "text/csv"}
 
 
+def _sensitivity(value, problems: list[str]) -> str:
+    """manifest 的 sensitivity：exportable／sensitive／unknown；未填或無法辨識一律 unknown（只走地端）。"""
+    if value in (None, ""):
+        return "unknown"
+    v = str(value).strip().lower()
+    if v not in ("exportable", "sensitive", "unknown"):
+        problems.append(f"manifest 的 sensitivity「{value}」無法辨識，視為 unknown（只走地端模型）")
+        return "unknown"
+    return v
+
+
 class FolderInputAdapter(ResearchInputPort):
     mode = "temporary"
     name = "暫時研究輸入資料夾"
@@ -116,6 +127,7 @@ class FolderInputAdapter(ResearchInputPort):
             research_version=str(m.get("research_version", "")), produced_by=str(m.get("produced_by", "")),
             sources=sources, structured=structured, mapping_problems=problems,
             received_via=f"{self.name}（{ref.package_id}）", is_test=bool(m.get("is_test", False)),
+            sensitivity=_sensitivity(m.get("sensitivity"), problems),
         )
 
     def request_supplement(self, request: SupplementRequest) -> SupplementAck:

@@ -17,7 +17,7 @@ from design_master.bootstrap import AdapterConfigError, assemble
 from design_master.core.state import State
 from design_master.ports.contracts import ResearchPackage, SourceDocument, StructuredResearch
 from tests.conftest import STRUCTURED, make_package, make_settings
-from tests.doubles import MemoryOutput, MemoryResearchInput, MockLLM, ScriptedReview
+from tests.doubles import select_and_handoff, confirm_select, MemoryOutput, MemoryResearchInput, MockLLM, ScriptedReview
 
 WORKSPACE = Path(__file__).resolve().parents[2]
 
@@ -148,11 +148,12 @@ def test_tmp09_replace_output_only_input_still_temporary(ws, fs_watch):
     asm = assemble(settings, output=out, review=ScriptedReview(), llm=MockLLM())
     fs_watch.start(ws["output"])
     rep = asm.workflow.run("T-001")
-    rep = asm.workflow.select("T-001", "A", True, "tester")
+    rep = select_and_handoff(asm.workflow, "T-001", "A")
     hits = fs_watch.stop()
     assert hits == [], f"已替換的暫時輸出目錄不得被存取：{hits}"
     assert rep.state == State.HANDOFF_PENDING.value
-    assert [p.stage for p in out.published] == ["internal_draft", "for_selection"]
+    # 原型 v1（AI 產生）與 v2（人登錄）各發布一次
+    assert [p.stage for p in out.published] == ["internal_draft", "for_selection", "prototype", "prototype"]
     assert not list(ws["output"].iterdir())
 
 
@@ -189,7 +190,7 @@ def test_tmp10_core_runs_with_temporary_modules_removed(ws, tmp_path):
         asm.research_input.packages.append(_mem_package())  # type: ignore[attr-defined]
         rep = asm.workflow.run("T-001")
         assert rep.state == State.AWAITING_HUMAN_SELECTION.value, rep.messages
-        rep = asm.workflow.select("T-001", "B", True, "tester")
+        rep = select_and_handoff(asm.workflow, "T-001", "B")
         rep = asm.workflow.check_handoff("T-001")
         assert rep.state == State.HANDED_OFF.value
         assert not any(k.startswith("design_master.adapters.temporary") for k in sys.modules)
@@ -222,7 +223,7 @@ def test_tmp11_disabled_output_no_fake_handoff(ws, fs_watch):
     rep = asm.workflow.run("T-001")
     assert rep.state == State.AWAITING_HUMAN_SELECTION.value
     assert any("輸出端未配置" in m for m in rep.messages)
-    rep = asm.workflow.select("T-001", "A", True, "tester")
+    rep = select_and_handoff(asm.workflow, "T-001", "A")
     hits = fs_watch.stop()
     assert hits == []
     assert rep.state == State.HANDOFF_PENDING.value
@@ -238,7 +239,7 @@ def test_tmp12_switch_adapters_preserves_state_and_no_duplicate_handoff(ws):
     review = ScriptedReview()
     asm = assemble(settings, review=review, llm=MockLLM())
     asm.workflow.run("T-001")
-    asm.workflow.select("T-001", "A", True, "tester")
+    select_and_handoff(asm.workflow, "T-001", "A")
     before_input = _hash_tree(ws["input"])
     t_before = asm.repo.load_task("T-001")
     assert t_before.state == State.HANDOFF_PENDING and t_before.handoffs[-1].status == "not_configured"

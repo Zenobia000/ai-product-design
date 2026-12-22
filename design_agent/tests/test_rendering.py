@@ -121,3 +121,9 @@ def test_each_proposal_has_own_named_md_and_pdf(ws, build):
         c = parse_canonical(md.read_text(encoding="utf-8"))
         assert len(c["proposals"]) == 1
         assert c["proposals"][0]["strategy"]["name"].endswith(md.stem.split("_(", 1)[1].rstrip(")"))
+
+
+def test_pdf_clean_replaces_check_marks():
+    from design_master.renderers.pdf_renderer import clean
+
+    assert clean("H1✓、H3✗") == "H1（通過）、H3（未通過）"

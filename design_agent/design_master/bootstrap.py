@@ -68,6 +68,18 @@ def build_llm(settings: Settings, registry: dict[str, dict[str, str]]) -> LLMPro
     })
 
 
+def build_cloud_llm(settings: Settings, registry: dict[str, dict[str, str]]) -> LLMProviderPort | None:
+    """雲端模型（docs：資料為 exportable 時才會用到）。預設停用；啟用但無法建立時回報錯誤，不改走其他端點。"""
+    if settings.llm_cloud_provider in ("disabled", "", "none"):
+        return None
+    cls = _pick(registry, "llm", settings.llm_cloud_provider)
+    return _construct(cls, {
+        "model": settings.llm_cloud_model, "api_key": settings.llm_cloud_api_key,
+        "max_output_tokens": settings.llm_cloud_max_output_tokens, "timeout": settings.llm_timeout_seconds,
+        "effort": settings.llm_cloud_effort,
+    })
+
+
 def build_pdf_renderer(settings: Settings):
     from design_master.renderers.pdf_renderer import PdfRenderer
 
@@ -80,6 +92,7 @@ def assemble(
     review: ReviewPort | None = None,
     output: DesignOutputPort | None = None,
     llm: LLMProviderPort | None = None,
+    cloud_llm: LLMProviderPort | None | str = "auto",
     pdf_renderer: Any = "auto",
     progress=None,
 ) -> Assembly:
@@ -97,14 +110,19 @@ def assemble(
                             {"root": settings.design_output_dir})
     if llm is None:
         llm = build_llm(settings, registry)
+    if cloud_llm == "auto":
+        cloud_llm = build_cloud_llm(settings, registry)
     if pdf_renderer == "auto":
         pdf_renderer = build_pdf_renderer(settings)
     wf = DesignMasterWorkflow(
         repo=repo, research_input=research_input, review=review, output=output, llm_provider=llm,
+        cloud_provider=cloud_llm,  # type: ignore[arg-type]
         settings=WorkflowSettings(
             gate2_threshold=settings.gate2_threshold, min_diversity=settings.min_diversity,
             repair_rounds=settings.repair_rounds, llm_retry_limit=settings.llm_retry_limit,
             token_budget=settings.llm_token_budget, use_json_schema=settings.llm_structured != "none",
+            prototype_generator=settings.prototype_generator, prototype_max_rounds=settings.prototype_max_rounds,
+            heartbeat_seconds=settings.heartbeat_seconds, stall_tolerance_seconds=settings.stall_tolerance_seconds,
         ),
         pdf_renderer=pdf_renderer, progress=progress,
     )

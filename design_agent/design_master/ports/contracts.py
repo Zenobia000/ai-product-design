@@ -72,6 +72,8 @@ class ResearchPackage(BaseModel):
     structured: StructuredResearch | None = None
     mapping_problems: list[str] = Field(default_factory=list)
     received_via: str = ""
+    #: 資料分級（研究大師標示；未標示＝unknown，只走地端模型）
+    sensitivity: Literal["exportable", "sensitive", "unknown"] = "unknown"
     is_test: bool = False
     received_at: str = Field(default_factory=utcnow)
 
@@ -163,7 +165,7 @@ class PublishRequest(BaseModel):
     contract_version: str = CONTRACT_VERSION
     task_id: str
     set_version: int
-    stage: Literal["internal_draft", "for_selection"]
+    stage: Literal["internal_draft", "for_selection", "prototype"]
     status_label: str
     documents: dict[str, bytes]
     is_test: bool = False
@@ -186,6 +188,10 @@ class HandoffPackage(BaseModel):
     set_version: int
     proposal_fingerprint: str
     documents: dict[str, bytes]
+    prototype_id: str = ""
+    prototype_version: int | None = None
+    prototype_sha256: str = ""
+    decided_by: str = ""
     is_test: bool = False
     created_at: str = Field(default_factory=utcnow)
 

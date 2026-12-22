@@ -12,7 +12,7 @@
   - states：至少包含 default、loading、empty、error 四種狀態的畫面表現說明（可再加 success 等）。
   - viewport：例如 desktop 1440x900 或 mobile 390x844。
 - components：元件。id 用 CMP-1…；寫 type、description、states（例如 default/hover/disabled/error）、interactions、使用的 tokens 名稱。
-- design_tokens：colors（名稱 → #HEX）、typography（名稱 → 字體/大小/字重）、spacing、radius、shadow，以及 style_notes 說明外觀風格與理由。外觀要配合本方案的策略，不要套用通用配色。
+- design_tokens：colors（名稱 → 6 位十六進位色碼 #RRGGBB，例如 #2F5DA8；不要用 rgb()、色名或漸層，至少包含 primary、background、text）、typography（名稱 → 字體/大小/字重）、spacing、radius、shadow，以及 style_notes 說明外觀風格與理由。外觀要配合本方案的策略，不要套用通用配色。
 - flows：主要使用者流程。id 用 FLOW-1…；feature_ids 用功能 ID；steps 的 id 用 S1、S2…，寫 actor、action、screen_id（UI-x，可空）、next（下一步的 step id，可多個表示分支）。
 {% if instructions %}
 必須處理的修正指示：

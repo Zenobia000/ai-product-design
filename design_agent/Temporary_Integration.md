@@ -26,7 +26,8 @@
 └── temporary_output_place/             # 暫時三方案輸出位置
     ├── Product_Design_Proposals.pdf     # 三種方案的人類閱讀文件
     ├── Product_Design_Proposals.md     # 三種方案的 AI 可解析規格
-    └── Approved_Design.md              # 通過兩階段審核並選擇後才生成
+    ├── 03_prototype/PROTO-…_v<n>.html   # v2.0：選定方案後的互動原型（每版一檔）
+    └── Approved_Design.md              # 通過兩階段審核、選擇、原型登錄並送交後才生成
 ```
 
 以上 `storage/` 為推薦位置；可在 `design_agent/` 內依實際架構調整。三個預案收錄於同一 PDF 及同一 Markdown，保留方案 A/B/C 識別碼與自主設計結果。多任務或多版本可在暫時輸出根目錄下增加可追蹤子資料夾，不能將不同版本混用或將未審方案偽裝成已通過。
@@ -50,7 +51,7 @@
 - 第一階段管理大師審核研究資料／共同規格未通過前，不生成三方案。
 - 生成後的 PDF／Markdown 在第二階段審核通過前只能供內部審核；不可因存在檔案就視為可供人類決策。
 - 第二階段整組三方案通過，且第一階段審核版本仍有效後，方可提供人類審核與挑選。
-- 使用者確認選中方案後，設計大師將選中方案完整規格與兩階段審核紀錄、版本、使用者選擇暫存在 `design_agent/` 內，再生成 `temporary_output_place/Approved_Design.md` 供後續交接。
+- 使用者確認選中方案後，設計大師將選中方案完整規格與兩階段審核紀錄、版本、使用者選擇暫存在 `design_agent/` 內，隨即產生互動原型；設計師確認登錄原型並送交（皆二次確認）後，再生成 `temporary_output_place/Approved_Design.md`（附原型檔）供後續交接。
 - 正式流程由設計大師移交開發大師 Agent；暫時交換目錄提供檔案不等於開發大師已確認收取，不得標記假交接成功。
 - 隔離測試產物及審核結果必須有明確測試標記；不能冒充正式完成、正式管理批准或人類選擇。
 
@@ -166,8 +167,8 @@ design_agent/
 | `research_manifest.json` 的 `project_id`／`task_id`／`research_version`／`produced_by` | `ResearchPackage` 同名欄位 |
 | `sources[].file` 指向的文字檔 | `SourceDocument`（含 SHA-256、來源位置） |
 | `structured_file`（選填） | `StructuredResearch`；未提供時由核心以 LLM 抽取並標 INFERRED |
-| 輸出 `<task>/set_v<n>/01_internal_draft/`、`02_for_selection/` | `PublishRequest.stage` = `internal_draft`／`for_selection` |
-| 輸出 `<task>/approved/<selection_id>/Approved_Design.md` | `HandoffPackage.documents` |
+| 輸出 `<task>/set_v<n>/01_internal_draft/`、`02_for_selection/`、`03_prototype/` | `PublishRequest.stage` = `internal_draft`／`for_selection`／`prototype`（v2.0） |
+| 輸出 `<task>/approved/<selection_id>/Approved_Design.md`（＋`prototype.html`） | `HandoffPackage.documents`；v2.0 另帶 `prototype_id`、`prototype_version`、`prototype_sha256`、`decided_by` |
 
 暫時模式下，補件請求只保存在 `storage/tasks/<task>/supplements/`，不會寫入 `fake_researcher_agent/`。
 

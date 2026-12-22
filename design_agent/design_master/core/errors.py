@@ -42,3 +42,15 @@ class GenerationFailed(DesignMasterError):
 
 class GateViolation(DesignMasterError):
     """試圖越過審核閘門（例如 Gate 1 未通過就生成）。"""
+
+
+class ConfirmationRequired(DesignMasterError):
+    """缺二次確認（docs CORE confirmation_required）。訊息附確認摘要與確認碼。"""
+
+    code = "confirmation_required"
+
+
+class ConfirmationMismatch(DesignMasterError):
+    """二次確認碼與重算結果不符：確認後內容又變了（docs CORE confirmation_mismatch）。"""
+
+    code = "confirmation_mismatch"

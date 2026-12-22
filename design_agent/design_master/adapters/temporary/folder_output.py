@@ -16,7 +16,7 @@ from pathlib import Path
 from design_master.ports import DesignOutputPort
 from design_master.ports.contracts import HandoffPackage, HandoffResult, PublishRequest, PublishResult
 
-STAGE_DIRS = {"internal_draft": "01_internal_draft", "for_selection": "02_for_selection"}
+STAGE_DIRS = {"internal_draft": "01_internal_draft", "for_selection": "02_for_selection", "prototype": "03_prototype"}
 
 
 def _safe(name: str) -> str:

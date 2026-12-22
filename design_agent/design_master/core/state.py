@@ -27,6 +27,10 @@ class State(str, Enum):
     GATE2_REJECTED = "GATE2_REJECTED"
     AWAITING_HUMAN_SELECTION = "AWAITING_HUMAN_SELECTION"
     SELECTION_CONFIRMED = "SELECTION_CONFIRMED"
+    PROTOTYPE_GENERATING = "PROTOTYPE_GENERATING"
+    PROTOTYPE_REVIEW = "PROTOTYPE_REVIEW"
+    PROTOTYPE_FAILED = "PROTOTYPE_FAILED"
+    PROTOTYPE_REGISTERED = "PROTOTYPE_REGISTERED"
     HANDOFF_PENDING = "HANDOFF_PENDING"
     HANDED_OFF = "HANDED_OFF"
     ALL_REJECTED = "ALL_REJECTED"
@@ -57,7 +61,13 @@ TRANSITIONS: dict[State, set[State]] = {
         S.ALL_REJECTED,
         S.SPEC_DRAFTED,
     },
-    S.SELECTION_CONFIRMED: {S.HANDOFF_PENDING, S.SPEC_DRAFTED},
+    # 選定後產互動原型（docs PROT Run 2）；可回到選擇換提案（docs §2.4 (d)）
+    S.SELECTION_CONFIRMED: {S.PROTOTYPE_GENERATING, S.AWAITING_HUMAN_SELECTION, S.SPEC_DRAFTED},
+    S.PROTOTYPE_GENERATING: {S.PROTOTYPE_REVIEW, S.PROTOTYPE_FAILED, S.SPEC_DRAFTED},
+    S.PROTOTYPE_REVIEW: {S.PROTOTYPE_GENERATING, S.PROTOTYPE_REVIEW, S.PROTOTYPE_REGISTERED,
+                         S.AWAITING_HUMAN_SELECTION, S.SPEC_DRAFTED},
+    S.PROTOTYPE_FAILED: {S.PROTOTYPE_GENERATING, S.PROTOTYPE_REVIEW, S.AWAITING_HUMAN_SELECTION, S.SPEC_DRAFTED},
+    S.PROTOTYPE_REGISTERED: {S.HANDOFF_PENDING, S.PROTOTYPE_GENERATING, S.AWAITING_HUMAN_SELECTION, S.SPEC_DRAFTED},
     S.HANDOFF_PENDING: {S.HANDED_OFF, S.HANDOFF_PENDING, S.SPEC_DRAFTED},
     S.HANDED_OFF: {S.SPEC_DRAFTED},
     S.ALL_REJECTED: {S.GENERATING, S.AWAITING_RESEARCH, S.SPEC_DRAFTED},
@@ -111,6 +121,8 @@ class SelectionRecord(BaseModel):
     note: str = ""
     is_test: bool = False
     confirmed_at: str = Field(default_factory=utcnow)
+    #: 使用者換提案（back-to-selection）後撤回；撤回的選擇不再有效
+    withdrawn: bool = False
 
 
 class HandoffRecord(BaseModel):
@@ -130,6 +142,31 @@ class PublishRecord(BaseModel):
     location: str
     files: list[str]
     at: str = Field(default_factory=utcnow)
+
+
+RunStatus = Literal["RUNNING", "AWAITING_HUMAN", "DONE", "PARTIAL", "ERROR"]
+
+
+class RunRecord(BaseModel):
+    """一次模型工作（docs CORE Run）。設計大師的任務狀態機不變，Run 記錄每次生成的路由、發起者與結果。"""
+
+    run_id: str
+    task_type: Literal["prototype_proposals", "generate_prototype", "extract_research"]
+    status: RunStatus = "RUNNING"
+    created_by: str  # 人名（人發起）或 module:design（系統接續）
+    input_refs: list[str] = Field(default_factory=list)
+    route: str = "local_gpu"
+    route_reason: str = ""
+    route_override: str = ""
+    retry_of: str = ""
+    idempotency_key: str = ""
+    instructions: list[str] = Field(default_factory=list)
+    based_on_version: int | None = None
+    error_code: str = ""
+    error: str = ""
+    completed: list[str] = Field(default_factory=list)  # PARTIAL 時已完成的方案
+    started_at: str = Field(default_factory=utcnow)
+    finished_at: str = ""
 
 
 class TaskRecord(BaseModel):
@@ -154,6 +191,19 @@ class TaskRecord(BaseModel):
     history: list[Transition] = Field(default_factory=list)
     last_error: str = ""
     is_test: bool = False
+    # retry-generation --fresh-strategies 的次數；> 0 時生成改用新的快取前綴，重新制定三個方向
+    strategy_round: int = 0
+    runs: list[RunRecord] = Field(default_factory=list)
+    #: retry-generation --onprem 後為 onprem：之後的模型工作只走地端（docs retry-onprem）
+    route_override: str = ""
+    current_prototype_id: str = ""
+    current_prototype_version: int | None = None
+
+    def latest_run(self, task_type: str | None = None) -> RunRecord | None:
+        for r in reversed(self.runs):
+            if task_type is None or r.task_type == task_type:
+                return r
+        return None
 
     # ---- 狀態轉換 ----
 
@@ -228,6 +278,28 @@ class TaskRecord(BaseModel):
 
     def valid_selection(self, set_version: int | None, set_fingerprint: str | None) -> SelectionRecord | None:
         for sel in reversed(self.selections):
-            if sel.set_version == set_version and sel.set_fingerprint == set_fingerprint:
+            if sel.set_version == set_version and sel.set_fingerprint == set_fingerprint and not sel.withdrawn:
                 return sel
         return None
+
+
+#: 任務狀態 → docs CORE Run 狀態詞（只供顯示；PARTIAL 由 Run 紀錄決定）
+_RUN_VIEW = {
+    S.GENERATING: "RUNNING",
+    S.PROTOTYPE_GENERATING: "RUNNING",
+    S.GATE1_PENDING: "AWAITING_HUMAN",
+    S.GATE2_PENDING: "AWAITING_HUMAN",
+    S.AWAITING_HUMAN_SELECTION: "AWAITING_HUMAN",
+    S.PROTOTYPE_REVIEW: "AWAITING_HUMAN",
+    S.PROTOTYPE_REGISTERED: "AWAITING_HUMAN",
+    S.GENERATION_FAILED: "ERROR",
+    S.PROTOTYPE_FAILED: "ERROR",
+    S.DRAFTS_READY: "DONE",
+}
+
+
+def run_view(task: TaskRecord) -> str:
+    run = task.latest_run()
+    if task.state == S.GENERATION_FAILED and run is not None and run.status == "PARTIAL":
+        return "PARTIAL"
+    return _RUN_VIEW.get(task.state, "—")

@@ -44,6 +44,19 @@ class Settings:
     llm_think: bool = False
     llm_structured: str = "json_schema"
 
+    # 雲端模型（只有資料分級為 exportable 時使用；預設停用）
+    llm_cloud_provider: str = "disabled"
+    llm_cloud_model: str = "claude-opus-5-5"
+    llm_cloud_api_key: str = ""
+    llm_cloud_max_output_tokens: int = 16000
+    llm_cloud_effort: str = "medium"
+
+    # 互動原型（docs PROT）
+    prototype_generator: str = "template"  # template：程式依 AI 設計的畫面排版；llm：由模型直接寫 HTML
+    prototype_max_rounds: int = 2  # H1～H4 不過時自動重產上限（docs 待確認，此為假設值）
+    heartbeat_seconds: float = 15.0
+    stall_tolerance_seconds: float = 45.0  # 15 秒 × 3（docs ADR-006 假設值）
+
     gate2_threshold: float = 85.0
     min_diversity: float = 0.35
     repair_rounds: int = 2
@@ -55,8 +68,9 @@ class Settings:
 
     def redacted(self) -> dict:
         d = {k: (str(v) if isinstance(v, Path) else v) for k, v in asdict(self).items()}
-        if d.get("llm_api_key"):
-            d["llm_api_key"] = "***（已設定）"
+        for k in ("llm_api_key", "llm_cloud_api_key"):
+            if d.get(k):
+                d[k] = "***（已設定）"
         return d
 
     def adapter_registry(self) -> dict[str, dict[str, str]]:
@@ -84,6 +98,15 @@ ENV_MAP = {
     "LLM_NUM_CTX": ("llm_num_ctx", int),
     "LLM_THINK": ("llm_think", _bool),
     "LLM_STRUCTURED": ("llm_structured", str),
+    "LLM_CLOUD_PROVIDER": ("llm_cloud_provider", str),
+    "LLM_CLOUD_MODEL": ("llm_cloud_model", str),
+    "ANTHROPIC_API_KEY": ("llm_cloud_api_key", str),
+    "LLM_CLOUD_MAX_OUTPUT_TOKENS": ("llm_cloud_max_output_tokens", int),
+    "LLM_CLOUD_EFFORT": ("llm_cloud_effort", str),
+    "PROTOTYPE_GENERATOR": ("prototype_generator", str),
+    "PROTOTYPE_MAX_ROUNDS": ("prototype_max_rounds", int),
+    "HEARTBEAT_SECONDS": ("heartbeat_seconds", float),
+    "STALL_TOLERANCE_SECONDS": ("stall_tolerance_seconds", float),
     "GATE2_THRESHOLD": ("gate2_threshold", float),
     "MIN_DIVERSITY": ("min_diversity", float),
     "REPAIR_ROUNDS": ("repair_rounds", int),
