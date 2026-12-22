@@ -1,0 +1,44 @@
+{
+  "_note": "虛構的研究員抽樣審閱（AI-DLVR-03），額外附上，PM 未要求。切分規則：條列項目中每個子句為一句；「尚待驗證」類句子不算事實性陳述。",
+  "sample_unit": "project",
+  "project_id": "proj-subscribe-001",
+  "annotated_by": "rev-A",
+  "statements": [
+    {
+      "doc": "del-exec",
+      "text": "採用 v2 訂閱流程",
+      "grounded": true
+    },
+    {
+      "doc": "del-exec",
+      "text": "受測者在 v3 難以找到年繳入口",
+      "grounded": true
+    },
+    {
+      "doc": "del-exec",
+      "text": "v4 加入切換後受測者直接完成訂閱",
+      "grounded": true
+    },
+    {
+      "doc": "del-report",
+      "text": "v3 年繳入口難找",
+      "grounded": true
+    },
+    {
+      "doc": "del-report",
+      "text": "v4 複測完成數由 2 增為 4",
+      "grounded": true
+    },
+    {
+      "doc": "del-report",
+      "text": "預期可提升年繳訂閱比例",
+      "grounded": false,
+      "note": "沒有證據 ID"
+    },
+    {
+      "doc": "del-report",
+      "text": "價格單位仍有人猶豫",
+      "grounded": true
+    }
+  ]
+}

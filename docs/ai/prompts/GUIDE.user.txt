@@ -1,0 +1,13 @@
+模式：$mode
+使用者角色：$role
+使用者說：「$user_message」
+
+專案狀態：
+$state
+
+可引用物件（citations 只能用這些 ID）：
+$refs
+
+允許的頁面（只在拒絕時用於 redirect_route）：
+$routes
+$extra

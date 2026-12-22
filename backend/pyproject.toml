@@ -1,0 +1,150 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "insightdock"
+version = "0.0.1"
+description = "InsightDock demo backend（模組化單體＋Worker）"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "pydantic>=2.7",
+  "uvicorn>=0.30",
+  "pyyaml>=6",
+  "psycopg[binary,pool]>=3.2",
+  "alembic>=1.13",
+]
+
+[project.optional-dependencies]
+llm = ["litellm>=1.50"]
+dev = ["litellm>=1.50", "pytest>=8", "pytest-bdd>=8", "httpx>=0.27", "import-linter>=2", "ruff>=0.5"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+# .feature 只存在 docs/03_bdd/features/，不複製（08 §測試結構）
+bdd_features_base_dir = "../docs/03_bdd/features"
+markers = ["local_model: 需要本機模型（Ollama），不進預設 CI"]
+# .feature 的標籤（@US-002、@happy-path…）由 pytest-bdd 轉成 marker；標籤約定見 docs/03 指南，不逐一註冊
+filterwarnings = ["ignore::pytest.PytestUnknownMarkWarning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "BLE", "C4", "UP"]
+ignore = ["E501"]  # 行長度由格式化處理；中文註解常超過
+
+# ---- import-linter：相依規則（docs/08 §相依規則）----
+[tool.importlinter]
+root_packages = ["insightdock"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "core.contracts 只依賴標準庫與 pydantic"
+type = "forbidden"
+source_modules = ["insightdock.core.contracts"]
+forbidden_modules = [
+  "insightdock.modules",
+  "insightdock.platform",
+  "insightdock.settings",
+  "fastapi",
+  "yaml",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "core 不得依賴 modules／platform／模型與資料庫套件"
+type = "forbidden"
+source_modules = ["insightdock.core"]
+forbidden_modules = [
+  "insightdock.modules",
+  "insightdock.platform",
+  "litellm",
+  "playwright",
+  "sqlalchemy",
+]
+
+[[tool.importlinter.contracts]]
+name = "platform 不得依賴 modules"
+type = "forbidden"
+source_modules = ["insightdock.platform"]
+forbidden_modules = ["insightdock.modules"]
+
+[[tool.importlinter.contracts]]
+name = "platform 只能用 core 的 contracts／ports／errors"
+type = "forbidden"
+source_modules = ["insightdock.platform"]
+forbidden_modules = [
+  "insightdock.core.access",
+  "insightdock.core.versioning",
+  "insightdock.core.runs",
+  "insightdock.core.decisions",
+  "insightdock.core.rounds",
+  "insightdock.core.requirements",
+  "insightdock.core.projects",
+  "insightdock.core.exports",
+  "insightdock.core.audit",
+  "insightdock.core.retraction",
+  "insightdock.core.model_gateway",
+  "insightdock.core.container",
+  "insightdock.core.api",
+  "insightdock.core.idempotency",
+]
+
+[[tool.importlinter.contracts]]
+name = "modules 不得直接依賴 platform 或模型客戶端（只能經 core.model_gateway）"
+type = "forbidden"
+source_modules = ["insightdock.modules"]
+forbidden_modules = [
+  "insightdock.platform",
+  "litellm",
+  "playwright",
+]
+
+[[tool.importlinter.contracts]]
+name = "只有進入點可依賴 platform.llm（FR-CORE-11 (d)）"
+type = "forbidden"
+source_modules = ["insightdock.core", "insightdock.modules"]
+forbidden_modules = ["insightdock.platform.llm", "litellm"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "modules 彼此獨立，只允許上游 service 邊（08 上游表）"
+type = "independence"
+# 模組目前是空殼，允許邊尚不存在；模組落地後改回預設（error）以抓過期的允許項
+unmatched_ignored_imports_alerting = "none"
+modules = [
+  "insightdock.modules.plan",
+  "insightdock.modules.kick",
+  "insightdock.modules.tria",
+  "insightdock.modules.prec",
+  "insightdock.modules.dirc",
+  "insightdock.modules.reds",
+  "insightdock.modules.onpr",
+  "insightdock.modules.cmpr",
+  "insightdock.modules.dlvr",
+  "insightdock.modules.hndf",
+]
+ignored_imports = [
+  "insightdock.modules.tria.service -> insightdock.modules.plan.service",
+  "insightdock.modules.prec.service -> insightdock.modules.plan.service",
+  "insightdock.modules.prec.jobs -> insightdock.modules.plan.service",
+  "insightdock.modules.dirc.service -> insightdock.modules.kick.service",
+  "insightdock.modules.dirc.service -> insightdock.modules.tria.service",
+  "insightdock.modules.reds.service -> insightdock.modules.tria.service",
+  "insightdock.modules.onpr.service -> insightdock.modules.tria.service",
+  "insightdock.modules.cmpr.service -> insightdock.modules.reds.service",
+  "insightdock.modules.cmpr.service -> insightdock.modules.tria.service",
+  "insightdock.modules.dlvr.service -> insightdock.modules.cmpr.service",
+  "insightdock.modules.dlvr.service -> insightdock.modules.dirc.service",
+  "insightdock.modules.hndf.service -> insightdock.modules.dirc.service",
+  "insightdock.modules.hndf.service -> insightdock.modules.plan.service",
+  "insightdock.modules.hndf.service -> insightdock.modules.dlvr.service",
+]

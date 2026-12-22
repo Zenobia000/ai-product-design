@@ -1,0 +1,26 @@
+{
+  "_note": "虛構的研究員判讀（AI-ONPR-03 真值，不用模型）。對應 qwen3-vl:8b-instruct 真輸出的 onpr-res-001~005。res-005 判不可採用：原文只說「比較安心」，「因擔心續約問題」是模型自行推論的因果。",
+  "reviews": [
+    {
+      "result_id": "onpr-res-001",
+      "usable": true
+    },
+    {
+      "result_id": "onpr-res-002",
+      "usable": true
+    },
+    {
+      "result_id": "onpr-res-003",
+      "usable": true
+    },
+    {
+      "result_id": "onpr-res-004",
+      "usable": true
+    },
+    {
+      "result_id": "onpr-res-005",
+      "usable": false,
+      "note": "因果為模型推論"
+    }
+  ]
+}

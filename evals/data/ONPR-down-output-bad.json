@@ -1,0 +1,90 @@
+{
+  "schema_version": "0.1-draft",
+  "run_id": "run-onpr-001",
+  "status": "DONE",
+  "results": [
+    {
+      "id": "onpr-man-001",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "created_by": "rsr-A",
+      "created_at": "2026-12-21T10:30:00+08:00",
+      "sensitivity": "sensitive",
+      "review_flag": "none",
+      "privacy_status": "sanitized",
+      "kind": "human_observation",
+      "content": "受訪者付款前想確認年繳能否退費，頁面沒有說明。",
+      "analysis_mode": "onprem",
+      "analysis_source": "T-07#3",
+      "source_refs": [
+        {
+          "id": "T-07",
+          "version": 1
+        }
+      ],
+      "run_id": "run-onpr-001",
+      "review_queue": "standard",
+      "usable": false
+    }
+  ],
+  "no_finding_data": [
+    "T-07",
+    "T-08"
+  ],
+  "fallback_options": [
+    "retry",
+    "manual",
+    "external"
+  ],
+  "processing_log": [
+    {
+      "at": "2026-12-21T14:21:36+08:00",
+      "event": "onprem_analysis",
+      "run_id": "run-onpr-001",
+      "call_id": "call-eval-onpr",
+      "data_ids": [
+        "T-07",
+        "T-08"
+      ],
+      "result_count": 5
+    },
+    {
+      "at": "2026-12-21T10:30:00+08:00",
+      "event": "manual_analysis",
+      "run_id": "run-onpr-001",
+      "data_ids": [
+        "T-07"
+      ],
+      "result_count": 1,
+      "by": "rsr-A"
+    }
+  ],
+  "model_call_records": [
+    {
+      "call_id": "call-eval-onpr",
+      "run_id": "run-onpr-001",
+      "project_id": "proj-subscribe-001",
+      "sensitivity": "sensitive",
+      "route": "onprem",
+      "tokens": 0,
+      "latency_ms": 60000,
+      "cost": 0,
+      "outcome": "error",
+      "called_at": "2026-12-21T10:00:00+08:00"
+    },
+    {
+      "call_id": "call-fallback",
+      "run_id": "run-onpr-001",
+      "project_id": "proj-subscribe-001",
+      "sensitivity": "sensitive",
+      "route": "external",
+      "tokens": 0,
+      "latency_ms": 60000,
+      "cost": 0,
+      "outcome": "ok",
+      "called_at": "2026-12-21T10:40:00+08:00"
+    }
+  ],
+  "_note": "故意的錯誤：地端失敗後改走外部、失敗選項出現 external、人工結果標成地端。"
+}

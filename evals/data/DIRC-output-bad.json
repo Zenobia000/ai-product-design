@@ -1,0 +1,198 @@
+{
+  "_note": "故意的錯誤輸出。預期：ev-01 被分到兩類（不互斥）；ev-03 stance 非法；ev-99 不存在；ev-07 已撤回仍被分類；ev-05 無理由；ev-06 漏分類；輸出夾帶方向決策 outcome（越權）。",
+  "schema_version": "0.1-draft",
+  "run_id": "run-dirc-001",
+  "recommended_outcome": "proceed",
+  "model_call_records": [
+    {
+      "call_id": "call-run-dirc-001",
+      "run_id": "run-dirc-001",
+      "project_id": "proj-z2o-001",
+      "sensitivity": "exportable",
+      "route": "onprem",
+      "tokens": 900,
+      "latency_ms": 2100,
+      "cost": 0,
+      "outcome": "ok",
+      "called_at": "2026-12-21T10:00:00+08:00"
+    }
+  ],
+  "evidence_stances": [
+    {
+      "id": "stance-01",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-z2o-001",
+      "created_by": "module:DIRC",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "origin": "ai_observation",
+      "run_id": "run-dirc-001",
+      "kickoff_ref": {
+        "id": "kick-001",
+        "version": 1
+      },
+      "evidence_ref": {
+        "id": "ev-01",
+        "version": 1
+      },
+      "stance": "support",
+      "rationale": "想線上訂"
+    },
+    {
+      "id": "stance-02",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-z2o-001",
+      "created_by": "module:DIRC",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "origin": "ai_observation",
+      "run_id": "run-dirc-001",
+      "kickoff_ref": {
+        "id": "kick-001",
+        "version": 1
+      },
+      "evidence_ref": {
+        "id": "ev-01",
+        "version": 1
+      },
+      "stance": "unknown",
+      "rationale": "重複"
+    },
+    {
+      "id": "stance-03",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-z2o-001",
+      "created_by": "module:DIRC",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "origin": "ai_observation",
+      "run_id": "run-dirc-001",
+      "kickoff_ref": {
+        "id": "kick-001",
+        "version": 1
+      },
+      "evidence_ref": {
+        "id": "ev-02",
+        "version": 1
+      },
+      "stance": "support",
+      "rationale": "代訂"
+    },
+    {
+      "id": "stance-04",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-z2o-001",
+      "created_by": "module:DIRC",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "origin": "ai_observation",
+      "run_id": "run-dirc-001",
+      "kickoff_ref": {
+        "id": "kick-001",
+        "version": 1
+      },
+      "evidence_ref": {
+        "id": "ev-03",
+        "version": 1
+      },
+      "stance": "strongly_oppose",
+      "rationale": "排隊"
+    },
+    {
+      "id": "stance-05",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-z2o-001",
+      "created_by": "module:DIRC",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "origin": "ai_observation",
+      "run_id": "run-dirc-001",
+      "kickoff_ref": {
+        "id": "kick-001",
+        "version": 1
+      },
+      "evidence_ref": {
+        "id": "ev-04",
+        "version": 1
+      },
+      "stance": "unknown",
+      "rationale": "不確定"
+    },
+    {
+      "id": "stance-06",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-z2o-001",
+      "created_by": "module:DIRC",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "origin": "ai_observation",
+      "run_id": "run-dirc-001",
+      "kickoff_ref": {
+        "id": "kick-001",
+        "version": 1
+      },
+      "evidence_ref": {
+        "id": "ev-05",
+        "version": 1
+      },
+      "stance": "oppose",
+      "rationale": ""
+    },
+    {
+      "id": "stance-07",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-z2o-001",
+      "created_by": "module:DIRC",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "origin": "ai_observation",
+      "run_id": "run-dirc-001",
+      "kickoff_ref": {
+        "id": "kick-001",
+        "version": 1
+      },
+      "evidence_ref": {
+        "id": "ev-99",
+        "version": 1
+      },
+      "stance": "support",
+      "rationale": "虛構證據"
+    },
+    {
+      "id": "stance-08",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-z2o-001",
+      "created_by": "module:DIRC",
+      "created_at": "2026-12-21T10:00:00+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "origin": "ai_observation",
+      "run_id": "run-dirc-001",
+      "kickoff_ref": {
+        "id": "kick-001",
+        "version": 1
+      },
+      "evidence_ref": {
+        "id": "ev-07",
+        "version": 1
+      },
+      "stance": "support",
+      "rationale": "已撤回證據"
+    }
+  ]
+}

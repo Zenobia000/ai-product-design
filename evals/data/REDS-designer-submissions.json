@@ -1,0 +1,28 @@
+{
+  "_note": "虛構的設計師行為紀錄，用來算 AI-REDS-01。opened＝設計師是否開啟過草擬；submitted_change_summary 等為設計師最終提交內容（真值以設計師提交為準）。",
+  "records": [
+    {
+      "draft_id": "draft-01",
+      "opened": true,
+      "submitted": true,
+      "submitted_change_summary": "在購物車頁顯示運費，滿 500 免運的門檻放在商品頁上方",
+      "submitted_expected_improvement": "減少在確認頁放棄結帳的情形（待真人複測驗證）"
+    },
+    {
+      "draft_id": "draft-02",
+      "opened": true,
+      "submitted": true,
+      "submitted_change_summary": "在購物車頁顯示預估運費，並於商品頁標示免運門檻",
+      "submitted_expected_improvement": "減少在確認頁放棄結帳的情形（待真人複測驗證）",
+      "draft_original": {
+        "change_summary": "在購物車頁顯示預估運費，並於商品頁標示免運門檻",
+        "expected_improvement": "減少在確認頁放棄結帳的情形（待真人複測驗證）"
+      }
+    },
+    {
+      "draft_id": "draft-03",
+      "opened": false,
+      "submitted": false
+    }
+  ]
+}

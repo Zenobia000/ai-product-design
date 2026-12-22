@@ -1,0 +1,10 @@
+{
+  "_note": "展示備援：qwen3-vl:8b-instruct 真模型輸出（2026-12-21，本機 RX 5700 XT），經 AI科學家逐句人工檢查。原始輸出見 ../qwen3-vl-8b-instruct-demo-raw/。人工修正：模型漏掉 step-01 備註（年繳選項需捲動才看得到）對應的「找不到入口」，人工補為第 1 筆，讓 cand-001 與展示故事線（TRIA 判定支持）一致；其餘 3 筆原樣",
+  "raw_text": "{\"issues\": [{\"title\": \"方案頁找不到年繳入口\", \"location\": \"/subscribe/plans\", \"steps\": [\"開啟方案頁\", \"尋找年繳方案入口\"], \"trace_step_ids\": [\"step-01\", \"step-02\"]}, {\"title\": \"使用者可能因未注意到年繳方案的價格顯示方式而誤解費用結構\", \"location\": \"/subscribe/plans\", \"steps\": [\"點擊「年繳方案」選項\", \"確認價格顯示為「每日 NT$X」，但未標示一次付清總額\"], \"trace_step_ids\": [\"step-02\"]}, {\"title\": \"表單中包含與訂閱無直接關係的欄位，可能造成使用者混淆或增加填寫負擔\", \"location\": \"/subscribe/form\", \"steps\": [\"填寫姓名與電話欄位\", \"發現表單共 8 個欄位，其中 3 個與訂閱無直接關係\"], \"trace_step_ids\": [\"step-03\"]}, {\"title\": \"使用者在完成表單後未立即進入付款頁，可能因流程過長或缺乏明確指引而放棄\", \"location\": \"/subscribe/form\", \"steps\": [\"點擊「下一步」進入第 3 個表單頁\", \"確認尚未到達付款頁\"], \"trace_step_ids\": [\"step-04\"]}]}",
+  "tokens": 860,
+  "latency_ms": 12452,
+  "human_checked": true,
+  "fixes": [
+    "模型漏掉 step-01 備註（年繳選項需捲動才看得到）對應的「找不到入口」，人工補為第 1 筆，讓 cand-001 與展示故事線（TRIA 判定支持）一致；其餘 3 筆原樣"
+  ]
+}

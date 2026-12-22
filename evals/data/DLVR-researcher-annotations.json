@@ -1,0 +1,39 @@
+{
+  "_note": "虛構的研究員抽樣審閱（AI-DLVR-03）。研究員逐句切分事實性陳述，標註能否連回證據；真值不取自任何模型。切分規則：一個條列項目中的每個子句為一句。",
+  "sample_unit": "project",
+  "project_id": "proj-1to100-001",
+  "annotated_by": "rev-A",
+  "statements": [
+    {
+      "doc": "del-exec",
+      "text": "受測者在最後一步才看到運費而想放棄",
+      "grounded": true
+    },
+    {
+      "doc": "del-exec",
+      "text": "v2 提早顯示運費後受測者繼續結帳",
+      "grounded": true
+    },
+    {
+      "doc": "del-exec",
+      "text": "採用 v2 結帳流程",
+      "grounded": true
+    },
+    {
+      "doc": "del-report",
+      "text": "運費揭露太晚",
+      "grounded": true
+    },
+    {
+      "doc": "del-report",
+      "text": "v2 複測改善",
+      "grounded": true
+    },
+    {
+      "doc": "del-report",
+      "text": "預期可提升整體轉換率",
+      "grounded": false,
+      "note": "沒有任何證據 ID；檢查器抓不到未標引用的句子，只能靠人工抽樣"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "_note": "虛構的真人觀察（研究員先記錄、再比對；PRD §2.1）。受測者以 P1~P3 代號表示，無個資。verdict：supported／refuted／insufficient（同 ADR-004 附錄 A Judgment.verdict）。",
+  "run_id": "run-demo-001",
+  "recorded_before_comparison": true,
+  "judgments": [
+    {
+      "verdict": "supported",
+      "observation": "P1、P2 詢問年繳是否含稅",
+      "issue_id": "cand-001"
+    },
+    {
+      "verdict": "refuted",
+      "observation": "三位受測者皆自行修正電話格式",
+      "issue_id": "cand-002"
+    },
+    {
+      "verdict": "insufficient",
+      "observation": "本輪皆使用大螢幕，無法判定",
+      "issue_id": "cand-003"
+    }
+  ]
+}

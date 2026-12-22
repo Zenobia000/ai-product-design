@@ -1,0 +1,89 @@
+{
+  "_note": "去識別化虛構資料（ONPR 地端機敏分析）。內容虛構，但 sensitivity 依情境標為 sensitive／unknown，以示範「機敏只走地端」。資料 ID、名稱與發現對齊 UIUX 原型 design/prototypes/onpr-hndf.html（T-07 第 3、6 段；T-08 第 2 段）。欄位依 ADR-004 附錄 A（Evidence、DataRoutingAssignment）。",
+  "schema_version": "0.1-draft",
+  "project_id": "proj-subscribe-001",
+  "run_id": "run-onpr-001",
+  "data": [
+    {
+      "id": "T-07",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "created_by": "rev-A",
+      "created_at": "2026-12-21T09:00:00+08:00",
+      "sensitivity": "sensitive",
+      "review_flag": "none",
+      "kind": "human_observation",
+      "privacy_status": "sanitized",
+      "name": "受訪逐字稿 P10",
+      "type": "文字",
+      "paragraphs": [
+        {
+          "no": 1,
+          "text": "P10：我平常是用公司的筆電跟手機處理家裡的訂閱。"
+        },
+        {
+          "no": 2,
+          "text": "P10：看到年繳方案的時候，第一個反應是先找有沒有試用期。"
+        },
+        {
+          "no": 3,
+          "text": "P10：付款前我來回看了好幾次，就是想確定年繳如果不想用了能不能退費，頁面上找不到寫清楚的地方。"
+        },
+        {
+          "no": 4,
+          "text": "P10：價格那邊我大概看得懂，每日多少錢那種寫法還好。"
+        },
+        {
+          "no": 5,
+          "text": "P10：表單要填的東西有點多，但我還能接受。"
+        },
+        {
+          "no": 6,
+          "text": "P10：後來想裝你們的 App 來管理，才發現公司配發的裝置不能自己裝 App，只能用網頁。"
+        }
+      ]
+    },
+    {
+      "id": "T-08",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "created_by": "rev-A",
+      "created_at": "2026-12-21T09:00:00+08:00",
+      "sensitivity": "unknown",
+      "review_flag": "none",
+      "kind": "human_observation",
+      "privacy_status": "sanitized",
+      "name": "受訪逐字稿 P11",
+      "type": "文字",
+      "paragraphs": [
+        {
+          "no": 1,
+          "text": "P11：我是第一次在你們這邊訂。"
+        },
+        {
+          "no": 2,
+          "text": "P11：我以為年繳到期會自動續約，而且中途沒辦法取消，所以猶豫了很久。"
+        },
+        {
+          "no": 3,
+          "text": "P11：最後還是選了月繳，比較安心。"
+        }
+      ]
+    }
+  ],
+  "routing_assignments": [
+    {
+      "data_ref": {
+        "id": "T-07",
+        "version": 1
+      },
+      "route": "onprem",
+      "assigned_by": "usr-xiaowang",
+      "assigned_at": "2026-12-21T08:50:00+08:00"
+    }
+  ],
+  "_routing_note": "T-08 分級未知，不需指定，固定走地端（FR-ONPR-09）。",
+  "task": "找出受訪者在訂閱流程中遇到的疑慮或障礙"
+}
