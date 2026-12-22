@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v1／v2 對照｜InsightDock 原型</title>
+<!-- 低保真原型（T24）。規格：docs/design/cmpr-dlvr-screens-spec.md。虛構種子：接 T21 的 REDS 核可（proto-subscribe v4）；DLVR 草稿依 docs/ai/DLVR-ai-output-spec.md 的結構改寫為訂閱流程。無後端。 -->
+<style>
+:root{
+  --bg:#f6f6f5; --surface:#fff; --text:#1d1d1b; --muted:#5c5c58; --line:#c9c9c4;
+  --accent:#1f4e79; --accent-text:#fff; --warn-bg:#fff4d6; --warn-text:#6b4a00;
+  --ok-bg:#e3f1e6; --ok-text:#1e5a2c; --err-bg:#fde7e7; --err-text:#8a1c1c;
+  --ai-bg:#f1f0fa; --ai-line:#6a63a8; --ai-text:#3f3a78; --human-line:#1d1d1b;
+  --focus:#1d1d1b; --control-line:#767672; --radius:6px; --font:system-ui,"Microsoft JhengHei","PingFang TC",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 var(--font);background:var(--bg);color:var(--text)}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 24px;background:var(--surface);border-bottom:1px solid var(--line)}
+header .brand{font-weight:700}
+nav a{margin-left:16px;color:var(--accent)} nav a[aria-current=page]{font-weight:700;color:var(--text);text-decoration:none}
+main{max-width:1080px;margin:0 auto;padding:24px}
+h1{font-size:1.5rem;margin:0 0 8px} h1:focus{outline:none}
+h2{font-size:1.15rem;margin:20px 0 8px}
+button,select,textarea,input{font:inherit}
+button{border:1px solid var(--control-line);background:var(--surface);color:var(--text);padding:8px 16px;border-radius:var(--radius);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
+button:disabled{opacity:.55;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 2px #fff}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.85rem;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.tag.ok{background:var(--ok-bg);color:var(--ok-text);border-color:transparent}
+.tag.warn{background:var(--warn-bg);color:var(--warn-text);border-color:transparent}
+.tag.ai{background:var(--ai-bg);color:var(--ai-text);border:1px dashed var(--ai-line)}
+.muted{color:var(--muted)}
+.banner{padding:12px 16px;border-radius:var(--radius);margin-bottom:16px}
+.banner.err{background:var(--err-bg);color:var(--err-text)} .banner.ok{background:var(--ok-bg);color:var(--ok-text)} .banner.warn{background:var(--warn-bg);color:var(--warn-text)}
+.human{border:2px solid var(--human-line)} .human .src{color:var(--text);border:1px solid var(--human-line);font-weight:600}
+.draft{background:var(--ai-bg);border:2px dashed var(--ai-line)}
+.cite{padding:0 6px;font-size:.8rem;border:1px solid var(--human-line);border-radius:4px;background:#fff;vertical-align:baseline}
+.flag{background:repeating-linear-gradient(135deg,var(--warn-bg) 0 10px,#fffaf0 10px 20px);border:1px solid var(--warn-text);padding:0 4px;border-radius:4px}
+table{border-collapse:collapse;width:100%;background:var(--surface)} th,td{text-align:left;padding:8px;border:1px solid var(--line);vertical-align:top}
+thead th{background:#eeede9}
+dl.meta{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;margin:8px 0 0} dl.meta dt{color:var(--muted)} dl.meta dd{margin:0}
+.field{margin-bottom:12px} .field label{display:block;font-weight:600}
+textarea{width:100%;padding:8px;border:1px solid #8a8a85;border-radius:var(--radius);min-height:64px;font-family:ui-monospace,Consolas,monospace}
+#decReason{font-family:inherit} [aria-invalid=true]{border-color:var(--err-text)}
+fieldset{border:0;padding:0;margin:0 0 12px} legend{font-weight:600;margin-bottom:4px}
+.opt{display:block;padding:8px;border:1px solid var(--line);border-radius:var(--radius);margin-bottom:6px;background:#fff}
+.hint{color:var(--muted);font-size:.9rem}
+fieldset:disabled .opt{opacity:.6}
+[role=tablist]{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px}
+[role=tab]{border-radius:var(--radius) var(--radius) 0 0;border-bottom:0} [role=tab][aria-selected=true]{background:var(--accent);color:var(--accent-text)}
+pre{white-space:pre-wrap;background:#fff;border:1px solid var(--line);padding:12px;border-radius:var(--radius)}
+.demo-bar{font-size:.85rem;background:#eceae4;padding:6px 24px;color:var(--muted)} .demo-bar label{margin-right:12px} .demo-bar select{width:auto;padding:2px 4px}
+.actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.sr{position:absolute;left:-9999px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="demo-bar" role="note">原型示範控制：
+  <label>目前身分 <select id="who"><option>PM 小林</option><option>研究員 A</option></select></label>
+  <label><input type="checkbox" id="optFew"> CMPR：v2 有效樣本不足</label>
+  <label><input type="checkbox" id="optRetract"> DLVR：草稿引用已撤回證據</label>
+  <button id="resetBtn" type="button">重設</button>
+</div>
+<header><span class="brand">InsightDock｜訂閱流程改版（1→100）</span>
+  <nav aria-label="主要"><a href="#" data-nav="cmpr">v1／v2 對照</a><a href="#" data-nav="dlvr">交付物</a></nav></header>
+<main id="app" tabindex="-1"></main>
+<div id="sr" class="sr" role="status" aria-live="polite"></div>
+
+<script>
+// ===== 種子：接 T21 REDS（方案 v1 核可，新版原型 proto-subscribe v4）；全為虛構 =====
+const PLAN={ver:1,sample:'5 位，近 3 個月有購買',success:'30 秒內找到年繳入口並完成訂閱',threshold:'複測輪完成率大於 70%（完成數 ÷ 有效嘗試數；剛好 70% 不算）',rate:0.7,min:5};
+const EV={
+ 'ev-1':{text:'P1：在方案頁找了一分鐘才看到年繳選項',round:1,ok:false},
+ 'ev-4':{text:'P4：找不到年繳，最後選了月繳',round:1,ok:false},
+ 'ev-5':{text:'P5：順利找到年繳並完成',round:1,ok:true},
+ 'ev-21':{text:'P6：一進方案頁就看到年繳切換，直接完成訂閱',round:2,ok:true},
+ 'ev-22':{text:'P7：切換鈕位置清楚，20 秒完成',round:2,ok:true},
+ 'ev-23':{text:'P9：對價格單位猶豫了一下，但仍在時限內完成',round:2,ok:true},
+ 'ev-15':{text:'P8：（已撤回）',round:2,retracted:true},
+};
+const ROUNDS=few=>[{n:1,ver:'proto-subscribe v3',valid:5,done:2,obs:['ev-1','ev-4','ev-5']},{n:2,ver:'proto-subscribe v4（方案 v1 已核可）',valid:few?3:5,done:few?3:4,obs:['ev-21','ev-22','ev-23']}];
+const DECS=[['採用','採用 v2'],['調整','方向對，但 v2 還要修改後再測'],['暫緩','先不採用 v2（「不採用」也選這個）'],['結束','不再改這個問題']];
+function drafts(retract){return {
+ exec:{title:'主管摘要',body:`## 主管摘要
+- 決定：採用改版後的訂閱流程（原型 v4，第 2 輪複測）。
+- 關鍵發現：受測者在 v3 難以找到年繳入口 [ev:ev-1@1]；v4 在方案頁頂端加入年繳／月繳切換後，受測者直接完成訂閱 [ev:ev-21@1]。
+- 尚待驗證：真實流量下的年繳訂閱比例（待上線追蹤）。`},
+ report:{title:'決策報告',body:`## 決策報告
+- 決策：採用（dec-adopt-01）。
+- 依據：v3 年繳入口難找 [ev:ev-1@1][ev:ev-4@1]；v4 複測完成數由 2 增為 4（有效嘗試皆為 5）[ev:ev-21@1][ev:ev-22@1]。
+- 預期可提升年繳訂閱比例。${retract?'\n- 另有受測者表示 v4 價格說明清楚 [ev:ev-15@1]。':''}
+- 限制：每輪 5 人，樣本小；價格單位仍有人猶豫 [ev:ev-23@1]。`},
+ req:{title:'需求草稿',body:`## 需求草稿
+1. 方案頁頂端顯示年繳／月繳切換 [ev:ev-1@1]`,items:[{id:'req-01',issue:'cand-001 找不到入口（支持）',ev:['ev-1','ev-4'],decision:'dec-appr-01：REDS 方案 v1 核可（proto-subscribe v4）'}]},
+}}
+
+let S,screen;
+function seed(){S={decision:null,docs:null,exports:[],gen:false};screen={name:'cmpr',tab:'report'};}
+seed();
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const who=()=>$('#who').value;
+const now=()=>'2026-12-21 '+new Date().toTimeString().slice(0,5);
+const say=t=>{$('#sr').textContent='';setTimeout(()=>$('#sr').textContent=t,50)};
+function go(name,o={}){screen={...screen,flash:null,err:null,edit:false,...o,name};render();const f=o.focus&&$(o.focus)||$('#app h1');if(f){if(!f.hasAttribute('tabindex')&&!/BUTTON|TEXTAREA|INPUT/.test(f.tagName))f.setAttribute('tabindex','-1');f.focus();}document.title=$('#app h1').textContent+'｜InsightDock 原型';}
+function render(){
+  document.querySelectorAll('[data-nav]').forEach(a=>a.dataset.nav===screen.name?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  $('#app').innerHTML=screen.name==='cmpr'?cmprView():dlvrView();bind();}
+
+// ===== C1／C2 =====
+function evCard(id){const e=EV[id];return `<div class="card human"><div class="row"><span>「${esc(e.text)}」</span><span class="tag src">● 真人證據</span></div><span class="muted">${id}・第 ${e.round} 輪${e.ok===undefined?'':e.ok?'・完成':'・未完成'}</span></div>`}
+function cmprView(){
+  const few=$('#optFew').checked, R=ROUNDS(few), diff=R[1].done-R[0].done, rate=R[1].done/R[1].valid, pct=Math.round(rate*100);
+  const undet=R.some(r=>r.valid<PLAN.min);
+  const verdict=undet?`<span class="tag warn">無法判定</span> v2 有效樣本不足（${R[1].valid}／最少 ${PLAN.min}）。`
+    :rate>PLAN.rate?`<span class="tag ok">達標</span> 複測完成率 ${pct}%（${R[1].done}／${R[1].valid}，門檻：大於 70%）。`:`<span class="tag warn">未達標</span> 複測完成率 ${pct}%（${R[1].done}／${R[1].valid}，門檻：大於 70%，剛好 70% 不算）。`;
+  const d=S.decision;
+  let h=`<h1>v1／v2 對照：找不到入口</h1><p class="muted">對照 cmp-01 v1｜第 1 輪 vs 第 2 輪（複測）</p>`;
+  if(d)h+=decRecord(d);
+  h+=`<div class="card"><strong>事前標準：測試計畫 v${PLAN.ver}（第 1 輪開始時固定）</strong>
+   <dl class="meta"><dt>樣本條件</dt><dd>${PLAN.sample}</dd><dt>成功條件</dt><dd>${PLAN.success}</dd><dt>複測門檻</dt><dd>${PLAN.threshold}</dd></dl>
+   <p class="muted" style="margin:6px 0 0">門檻在測試前定好，未被修改。</p></div>
+   <table><caption class="sr">兩輪結果對照</caption><thead><tr><th scope="col">指標</th><th scope="col">第 1 輪（v1：${R[0].ver}）</th><th scope="col">第 2 輪（v2：${R[1].ver}）</th></tr></thead><tbody>
+    <tr><th scope="row">有效樣本</th><td>${R[0].valid} 人</td><td>${R[1].valid} 人</td></tr>
+    <tr><th scope="row">完成數／有效嘗試數</th><td>${R[0].done}／${R[0].valid}</td><td>${R[1].done}／${R[1].valid}</td></tr>
+    <tr><th scope="row">差值（參考）</th><td colspan="2">完成數${diff>=0?'增加':'減少'} ${Math.abs(diff)}（${R[0].done} → ${R[1].done}）<br><span class="hint">差值只作參考；判定依複測完成率（使用者 2026-12-21 決定，Q-002）</span></td></tr>
+    <tr><th scope="row">觀察</th><td>${R[0].obs.map(evCard).join('')}</td><td>${R[1].obs.map(evCard).join('')}</td></tr>
+   </tbody></table>
+   <h2>判定</h2><p id="verdict">${verdict}</p>`;
+  if(!d&&!undet)h+=`<div class="banner warn" role="status">判定完成，決策未記錄。達標不等於採用，請 PM 決定。</div>`;
+  h+=`<h2>${d?'再記錄一次決策':'採用決策'}</h2><div class="card"><div id="decErr"></div>
+   ${undet?'<p class="banner err" style="margin-top:0">無法判定時不能記錄採用。可登錄補測（CMPR-3，不在本切片）。</p>':''}
+   <fieldset ${undet?'disabled':''}><legend>PM 的決定</legend>${DECS.map(([k,t],i)=>`<label class="opt"><input type="radio" name="dec" value="${k}" aria-describedby="dd${i}"> <strong>${k}</strong> <span class="hint" id="dd${i}">${t}</span></label>`).join('')}
+   <div class="field"><label for="decReason">理由</label><textarea id="decReason"></textarea></div>
+   <p class="muted">決策人：${esc(who())}（自動帶入）</p><button class="primary" id="decSave">記錄決策</button></fieldset></div>`;
+  return h;
+}
+function decRecord(d){return `<div class="card human" id="decRec" tabindex="-1"><div class="row"><strong>已記錄決策：${d.dec}</strong><span class="tag ok">已決定</span></div>
+  <dl class="meta"><dt>理由</dt><dd>${esc(d.reason)}</dd><dt>決策人</dt><dd>${esc(d.by)}</dd><dt>時間</dt><dd>${d.at}</dd><dt>對象</dt><dd>對照 cmp-01 v1（v1＝proto-subscribe v3、v2＝v4）</dd><dt>決策 ID</dt><dd>dec-adopt-01 v1</dd></dl>
+  ${d.dec==='採用'?'<div class="actions"><button class="primary" data-act="toDlvr">產生交付物</button></div>':'<p class="muted">決策報告可在交付區匯出（DLVR-3，不在本切片）。</p>'}</div>`}
+function saveDec(){
+  const dec=$('[name=dec]:checked')?.value, reason=$('#decReason').value.trim(), err=$('#decErr');
+  if(!dec){err.innerHTML='<div class="banner err" role="alert">請選擇決定。</div>';$('[name=dec]').focus();return}
+  if(!reason){err.innerHTML='<div class="banner err" role="alert">請填寫決策理由。</div>';$('#decReason').setAttribute('aria-invalid','true');$('#decReason').focus();return}
+  $('#decSave').disabled=true;$('#decSave').textContent='記錄中…';
+  setTimeout(()=>{S.decision={dec,reason,by:who(),at:now()};go('cmpr',{focus:'#decRec'});say(`已記錄決策：${dec}。`)},300);
+}
+
+// ===== X1／X2／X3 =====
+const CITE=/\[ev:([\w-]+)@(\d+)\]/g;
+function renderMd(md,retractedIds){
+  return md.split('\n').map(line=>{
+    let html=esc(line).replace(CITE,(m,id,v)=>{const r=EV[id]?.retracted;return `<button class="cite" data-cite="${id}" aria-expanded="false" aria-label="${id}@${v}：引用證據 ${id} 第 ${v} 版${r?'（已撤回）':''}">${id}@${v}</button>`});
+    if([...line.matchAll(CITE)].some(m=>EV[m[1]]?.retracted))html=`<span class="flag">待複核：引用的證據已撤回（${[...line.matchAll(CITE)].filter(m=>EV[m[1]]?.retracted).map(m=>m[1]).join('、')}）。</span> `+html;
+    if(line.startsWith('## '))return `<h2 style="font-size:1.05rem;margin:4px 0 8px">${html.slice(3)}</h2>`;
+    if(/^- |^\d+\. /.test(line))return `<p style="margin:4px 0">• ${html.replace(/^- |^\d+\. /,'')}</p>`;
+    return html?`<p>${html}</p>`:'';}).join('')+'<div class="cite-box"></div>';
+}
+const blocked=doc=>[...doc.body.matchAll(CITE)].filter(m=>EV[m[1]]?.retracted).map(m=>m[1]);
+function toMarkdown(doc){
+  const order=[];const body=doc.body.replace(CITE,(m,id,v)=>{const k=id+'@'+v;let i=order.indexOf(k);if(i<0){order.push(k);i=order.length-1}return `[^${i+1}]`});
+  return `${body}\n\n---\n來源：InsightDock｜決策 dec-adopt-01 v1｜${doc.title} v${doc.ver}｜AI 草擬，${doc.edited?'PM 已編輯，':''}未審核\n\n`+order.map((k,i)=>`[^${i+1}]: ${k} — ${EV[k.split('@')[0]].text}`).join('\n')+'\n';
+}
+function generate(){
+  S.gen=true;go('dlvr');let step=0;const names=['主管摘要','決策報告','需求草稿'];
+  const tick=()=>{if(step<3){$('#genTxt').textContent=`正在產生${names[step]}…（${step+1}／3）`;step++;setTimeout(tick,300);return}
+    const d=drafts($('#optRetract').checked);S.docs={};for(const k in d)S.docs[k]={...d[k],ver:1,edited:false,original:d[k].body,by:'AI 草擬',at:now()};
+    S.gen=false;go('dlvr',{tab:'report'});say('三份草稿已產生，標示為 AI 草擬、未審核。');};
+  tick();
+}
+function dlvrView(){
+  let h=`<h1>交付物：訂閱流程改版</h1>`;
+  if(!S.decision||S.decision.dec!=='採用')return h+`<div class="card"><p>還沒有採用決策。請先在「v1／v2 對照」記錄採用。</p></div>`;
+  h+=`<p class="muted">依據：採用決策 dec-adopt-01 v1（${esc(S.decision.by)}・${S.decision.at}）</p>`;
+  if(S.gen)return h+`<div class="card" aria-busy="true"><p id="genTxt" role="status">正在產生…</p><p class="muted">產生期間你仍可以自己撰寫。</p></div>`;
+  if(!S.docs)return h+`<div class="card"><p>將依採用決策與證據產生主管摘要、決策報告、需求草稿。產生的內容是 AI 草擬，需要你檢查與編輯。</p><button class="primary" data-act="gen" id="genBtn">產生交付物</button></div>`;
+  if(screen.flash)h+=`<div class="banner ${screen.err?'warn':'ok'}">${esc(screen.flash)}</div>`;
+  const tabs=Object.entries(S.docs);
+  h+=`<div role="tablist" aria-label="交付草稿">${tabs.map(([k,d])=>`<button role="tab" id="tab-${k}" aria-controls="panel" aria-selected="${screen.tab===k}" tabindex="${screen.tab===k?0:-1}" data-tab="${k}">${d.title}</button>`).join('')}</div>`;
+  const d=S.docs[screen.tab], bl=blocked(d);
+  h+=`<div role="tabpanel" id="panel" aria-labelledby="tab-${screen.tab}" class="card draft">
+   <div class="row"><strong>${d.title} v${d.ver}</strong><span class="tag ai">${d.edited?'◇ AI 草擬（PM 已編輯）・未審核':'◇ AI 草擬・未審核'}</span></div>
+   <p class="hint">沒有引用標記的句子，系統無法確認依據，請自行判斷是否保留。</p>`;
+  if(screen.edit)h+=`<div class="field"><label for="mdEdit">編輯 Markdown（保留 [ev:ID@版本] 引用標記）</label><textarea id="mdEdit" rows="10">${esc(d.body)}</textarea></div>
+     <div class="actions"><button class="primary" data-act="saveDoc">儲存為新版本（v${d.ver+1}）</button><button data-act="cancelEdit">取消</button></div>`;
+  else{
+    h+=`<div class="card" style="background:#fff">${renderMd(d.body)}</div>`;
+    if(d.items)h+=`<p class="tag warn">草稿，非正式需求。正式 PRD 需要逐項審核（DLVR-2）。</p>`+d.items.map(it=>`<div class="card"><strong>${it.id}</strong><dl class="meta"><dt>對應問題</dt><dd>${esc(it.issue)}</dd><dt>證據</dt><dd>${it.ev.join('、')}</dd><dt>核可決策</dt><dd>${esc(it.decision)}</dd><dt>正式需求</dt><dd>否</dd></dl></div>`).join('');
+    if(d.edited)h+=`<details><summary>查看 AI 原稿（v1）</summary><pre>${esc(d.original)}</pre></details>`;
+    h+=`<div class="actions"><button data-act="edit">編輯</button>`;
+    if(screen.tab==='report')h+=`<button class="primary" data-act="export" ${bl.length?'disabled aria-describedby="blk"':''}>匯出 Markdown</button>`;
+    h+=`</div>`;
+    if(bl.length)h+=`<p class="banner err" id="blk" style="margin-top:8px">待複核：引用的證據已撤回（${bl.join('、')}）。處理前不能匯出。</p>`;
+  }
+  h+=`</div>`;
+  if(screen.preview)h+=`<h2>匯出結果</h2><pre tabindex="0" aria-label="匯出預覽" id="preview">${esc(screen.preview)}</pre><a id="dl" href="#" download="${screen.fname}">下載 ${screen.fname}</a>`;
+  if(S.exports.length)h+=`<h2>匯出紀錄</h2><table><thead><tr><th scope="col">操作者</th><th scope="col">時間</th><th scope="col">文件與版本</th><th scope="col">結果</th></tr></thead><tbody>${S.exports.map(e=>`<tr><td>${esc(e.by)}</td><td>${e.at}</td><td>${e.doc}</td><td>${e.res}</td></tr>`).join('')}</tbody></table>`;
+  return h;
+}
+function exportReport(){
+  const d=S.docs.report, key=`決策報告 v${d.ver}`, md=toMarkdown(d), fname=`decision-report-v${d.ver}.md`;
+  const dup=S.exports.find(e=>e.doc===key);
+  if(!dup)S.exports.push({by:who(),at:now(),doc:key,res:'成功（.md）'});
+  go('dlvr',{tab:'report',preview:md,fname,flash:dup?'這個版本已匯出過，沿用既有紀錄。':`已匯出決策報告 v${d.ver}。`,focus:'#preview'});
+  $('#dl').href=URL.createObjectURL(new Blob([md],{type:'text/markdown'}));
+  say(dup?'這個版本已匯出過，沿用既有紀錄。':`已匯出決策報告 v${d.ver}。`);
+}
+
+function bind(){
+  const ds=$('#decSave');if(ds)ds.onclick=saveDec;
+  document.querySelectorAll('[data-tab]').forEach(t=>{t.onclick=()=>go('dlvr',{tab:t.dataset.tab,focus:'#tab-'+t.dataset.tab});
+    t.onkeydown=e=>{const ks=Object.keys(S.docs),i=ks.indexOf(t.dataset.tab);if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const n=ks[(i+(e.key==='ArrowRight'?1:ks.length-1))%ks.length];go('dlvr',{tab:n,focus:'#tab-'+n})}}});
+  document.querySelectorAll('[data-cite]').forEach(b=>b.onclick=()=>{const box=b.closest('.card').querySelector('.cite-box'),open=b.getAttribute('aria-expanded')==='true';
+    document.querySelectorAll('[data-cite]').forEach(x=>x.setAttribute('aria-expanded','false'));
+    if(open){box.innerHTML='';return}b.setAttribute('aria-expanded','true');box.innerHTML=evCard(b.dataset.cite)});
+  document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{const a=b.dataset.act;
+    if(a==='toDlvr')go('dlvr');
+    if(a==='gen')generate();
+    if(a==='edit')go('dlvr',{tab:screen.tab,edit:true,preview:screen.preview,fname:screen.fname,focus:'#mdEdit'});
+    if(a==='cancelEdit')go('dlvr',{tab:screen.tab});
+    if(a==='saveDoc'){const d=S.docs[screen.tab],v=$('#mdEdit').value;
+      if(v!==d.body){d.body=v;d.ver++;d.edited=true;d.by=who();d.at=now();}
+      go('dlvr',{tab:screen.tab,flash:`已存為 ${d.title} v${d.ver}。AI 原稿仍保留。`});say(`已存為 ${d.title} v${d.ver}。`)}
+    if(a==='export')exportReport();});
+}
+document.querySelectorAll('[data-nav]').forEach(a=>a.onclick=e=>{e.preventDefault();go(a.dataset.nav)});
+$('#resetBtn').onclick=()=>{seed();go('cmpr')};
+$('#who').onchange=()=>render();
+$('#optFew').onchange=()=>{if(screen.name==='cmpr')render()};
+render();
+</script>
+</body>
+</html>

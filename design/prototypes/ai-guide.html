@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>證據判定｜InsightDock 原型（AI 引導）</title>
+<!-- 低保真原型（T61）。規格：docs/design/ai-guide-spec.md。版面參考 .pen「競品超越版」。
+     AI 回覆是腳本（不呼叫模型）；資料虛構，接續 demo 腳本的專案丙。 -->
+<style>
+:root{
+  --text-primary:#18171c; --text-secondary:#55545e; --text-muted:#62616b; --text-nav:#6a6973; --text-tertiary:#6d6c76;
+  --text-brand:#a05c24; --brand-primary:#e28f40; --bg-page:#fbfafb; --bg-surface:#fff; --bg-muted:#f0f0ec; --bg-well:#f4f4f2;
+  --bg-selected:#fdf6ed; --border-default:rgba(24,23,28,.08); --border-card:#e2e2de; --border-strong:#85848e;
+  --action-primary:#29262f; --evidence-human:#45444c; --success:#1f7a4d; --success-bg:#e6f4ec; --warning:#8a5a00;
+  --warning-bg:#fff1cc; --error:#b3261e; --error-bg:#fce9e7; --ai-line:#c57c38; --focus:#18171c;
+  --font:"Manrope","Noto Sans TC",system-ui,"Microsoft JhengHei",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.6 var(--font);background:var(--bg-page);color:var(--text-primary)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 2px #fff}
+h1:focus,h2:focus{outline:none;box-shadow:none}
+button,textarea,select,input{font:inherit}
+button{min-height:36px;padding:0 18px;border-radius:999px;border:1px solid var(--border-strong);background:#fff;color:var(--text-primary);font-weight:700;cursor:pointer}
+button.primary{background:var(--action-primary);border-color:var(--action-primary);color:#fff;font-weight:800}
+button:disabled{opacity:.55;cursor:not-allowed}
+button.link{border:0;background:none;padding:0;min-height:0;color:var(--text-brand);text-decoration:underline}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.demo-bar{font-size:12px;background:var(--bg-muted);padding:6px 24px;color:var(--text-secondary);font-weight:600;margin:0}
+.demo-bar label{margin-right:14px} .demo-bar select{padding:2px 6px;border-radius:8px;border:1px solid var(--border-strong)}
+/* Top Bar */
+.top{display:flex;align-items:center;gap:20px;min-height:64px;padding:0 24px;background:#fff;border-bottom:1px solid var(--border-default)}
+.brand{font-size:17px;font-weight:800;white-space:nowrap}.brand i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--brand-primary);margin-right:8px}
+.top .spacer{flex:1}
+/* Stage Rail */
+.rail ol{list-style:none;display:flex;align-items:center;gap:8px;margin:0;padding:0;flex-wrap:wrap}
+.rail li{display:flex;align-items:center;gap:8px}
+.rail .dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:9px;color:#fff}
+.rail .done .dot{background:#85848e}
+.rail .current .dot{background:var(--brand-primary);box-shadow:0 0 0 4px rgba(226,143,64,.25)}
+.rail .todo .dot{border:2px solid var(--border-strong);background:#fff}
+.rail a,.rail span.lbl{font-size:14px;font-weight:500;color:var(--text-muted);text-decoration:none}
+.rail .current a,.rail .current span.lbl{font-weight:800;color:var(--text-primary)}
+.rail a:hover{text-decoration:underline}
+.rail .conn{width:22px;height:2px;background:rgba(24,23,28,.16);flex:none}
+.rail .conn.past{background:linear-gradient(90deg,#85848e,var(--brand-primary))}
+.rail small{font-size:11px;color:var(--text-tertiary)}
+/* Body */
+.body{display:flex;align-items:stretch;min-height:calc(100vh - 92px)}
+.pnav{flex:0 0 220px;background:#fff;border-right:1px solid var(--border-default);padding:16px 14px}
+.pnav p{margin:0 0 6px 4px;font-size:13px;font-weight:600;color:var(--text-tertiary)}
+.pnav strong{display:block;font-size:16px;color:var(--text-secondary);padding:4px}
+.pnav ol{list-style:none;margin:8px 0 0;padding:0}
+.pnav a{display:block;padding:9px 12px 9px 22px;border-radius:12px;color:var(--text-nav);text-decoration:none;font-weight:500}
+.pnav a[aria-current=page]{color:var(--text-brand);font-weight:800;background:var(--bg-selected)}
+main{flex:1;min-width:0;padding:28px}
+h1{font-size:26px;font-weight:800;margin:0 0 8px}
+h2{font-size:18px;font-weight:700;margin:20px 0 10px}
+.card{background:#fff;border:1px solid var(--border-card);border-radius:24px;padding:20px 24px;margin-bottom:16px;box-shadow:0 2px 8px rgba(24,23,28,.05)}
+.card.human{border:2px solid var(--evidence-human)}
+.card.flash{box-shadow:0 0 0 4px rgba(226,143,64,.45)}
+dl.meta{display:grid;grid-template-columns:max-content 1fr;gap:6px 20px;margin:0}
+dl.meta dt{color:var(--text-muted);font-size:12px;font-weight:700;padding-top:2px} dl.meta dd{margin:0;font-weight:600}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.chip.human{background:var(--evidence-human);color:#fff}
+.chip.ai{background:#fff;color:var(--text-brand);border:1px dashed var(--ai-line)}
+.chip.obj{background:var(--bg-well);color:var(--text-secondary);border-radius:8px}
+.chip.ok{background:var(--success-bg);color:var(--success)} .chip.err{background:var(--error-bg);color:var(--error)} .chip.warn{background:var(--warning-bg);color:var(--warning)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.decision{background:var(--bg-selected);border:2px solid var(--brand-primary);border-radius:24px;padding:20px 24px;margin:16px 0}
+.decision-label{display:block;margin:0 0 8px;font-size:13px;font-weight:800;color:var(--text-brand)}
+.field{margin-bottom:14px} .field label{display:block;font-weight:700}
+textarea{width:100%;padding:10px 12px;border:1px solid var(--border-strong);border-radius:12px;background:#fff;color:var(--text-primary)}
+.hint{display:block;color:var(--text-muted);font-size:13px}
+.banner{padding:12px 16px;border-radius:16px;margin-bottom:12px;font-weight:600}
+.banner.err{background:var(--error-bg);color:var(--error)} .banner.ok{background:var(--success-bg);color:var(--success)}
+.banner button{margin-top:8px}
+/* AI 面板（Steward Panel） */
+.panel{flex:0 0 380px;background:#fff;border-left:1px solid var(--border-default);padding:20px;display:flex;flex-direction:column;gap:14px;max-height:calc(100vh - 92px);position:sticky;top:0}
+.panel[hidden]{display:none}
+.panel h2{margin:0;font-size:17px;font-weight:800}
+.panel .sub{margin:0;color:var(--text-muted);font-size:13px}
+.log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding-right:4px}
+.msg-user{align-self:flex-end;max-width:85%;background:var(--bg-muted);border-radius:18px 18px 6px 18px;padding:10px 14px}
+.msg-ai{max-width:100%}
+.msg-sys{font-size:13px;font-weight:600;color:var(--success)}
+.panel .decision{margin:0;padding:16px 18px}
+.panel .decision h3,.panel .sugg h3,.panel .refuse h3{margin:2px 0 6px;font-size:16px;font-weight:800}
+.sugg{border:2px dashed var(--ai-line);border-radius:20px;padding:14px 16px;background:#fff}
+.refuse{border:1px solid var(--border-strong);border-radius:20px;padding:14px 16px;background:#fff}
+.diff{display:grid;gap:6px;margin:8px 0}
+.diff .old,.diff .new{border-radius:12px;padding:8px 10px;background:var(--bg-well)}
+.diff .old span.v{text-decoration:line-through}
+.diff .new span.v{text-decoration:underline;text-decoration-thickness:2px}
+.diff b{display:inline-block;font-size:12px;margin-right:6px}
+.diff .old b{color:var(--error)} .diff .new b{color:var(--success)}
+.composer{display:flex;flex-direction:column;gap:6px}
+.composer .box{display:flex;gap:8px;align-items:flex-end}
+.composer .box button{flex:none;white-space:nowrap}
+button.cite{min-height:0;padding:2px 8px;vertical-align:baseline;margin:0 2px}
+.demo-bar select{width:auto}
+.composer textarea{min-height:52px;border-radius:16px;resize:vertical}
+.thinking::after{content:" …"}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (max-width:1100px){.panel{position:fixed;right:0;top:92px;bottom:0;box-shadow:-8px 0 24px rgba(24,23,28,.12);z-index:5}}
+</style>
+</head>
+<body>
+<p class="demo-bar" role="note">原型示範控制：
+  <label>路徑 <select id="optPath"><option value="hundred">1→100（專案丙）</option><option value="zero">0→1（專案甲）</option></select></label>
+  <label>AI 狀態 <select id="optAi"><option value="ok">可用</option><option value="down">不可用（地端沒有回應）</option><option value="budget">預算已達</option></select></label>
+  <button id="resetBtn" type="button">重設</button>
+</p>
+<div id="app"></div>
+<div id="sr" class="sr" role="status" aria-live="polite"></div>
+
+<script>
+// ===== 種子（接續 demo 腳本：專案丙；虛構）=====
+const STEPS={
+  hundred:[["plan","測試計畫",true],["prec","AI 預檢",false],["evidence","證據判定",true],["redesign","改版方案",false],["compare","複測對照",false],["delivery","交付",false]],
+  zero:[["kickoff","研究設定",false],["evidence","證據判定",true],["direction","方向決策",false],["handoff","交接",false]],
+};
+// 「目前階段」由 T60 規則推算；原型以示範值模擬
+const CURRENT={hundred:"evidence",zero:"evidence"};
+let S;
+function seed(){S={path:"hundred",page:"evidence",panelOpen:true,ai:"ok",plan:{version:1,success:"30 秒內找到年繳入口並完成訂閱",aiEdited:null},
+  messages:[],busy:false,judged:null,pending:null};
+  guideFor(S.page);}
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const say=t=>{$("#sr").textContent="";setTimeout(()=>$("#sr").textContent=t,40)};
+const projectName=()=>S.path==="hundred"?"專案丙・訂閱流程改版":"專案甲";
+
+// 引用 chip：真人／AI／物件三種樣式；按鈕可回查
+const CITES={
+  "ev-1":{kind:"human",label:"P1 證言",target:"evidence-ev-1",page:"evidence",desc:"開啟引用的真人證據 evidence-1 第 1 版"},
+  "cand-001":{kind:"ai",label:"AI 觀察 cand-001・不是證據",target:"ai-cand-001",page:"evidence",desc:"開啟引用的 AI 觀察（不是證據）"},
+  "plan":{kind:"obj",label:"測試計畫 v1",target:"plan-card",page:"plan",desc:"開啟引用的測試計畫"},
+};
+function cite(id){const c=CITES[id];const sym=c.kind==="human"?"● ":c.kind==="ai"?"◇ ":"";
+  return `<button type="button" class="chip ${c.kind} cite" data-cite="${id}" aria-label="${esc(c.label)}：${esc(c.desc)}">${sym}${esc(c.label)}</button>`}
+
+function guideFor(page){
+  if(S.path==="hundred"&&page==="evidence")
+    S.messages.push({t:"guide",title:"等你判定：「找不到入口」成立嗎？",
+      body:`已連結 1 則真人證據 ${cite("ev-1")}，AI 觀察 ${cite("cand-001")} 只供參考。判定要由你在主畫面記錄。`,go:"judge",goLabel:"前往判定區"});
+  else if(S.path==="hundred"&&page==="plan")
+    S.messages.push({t:"ai",html:`這是第 1 版測試計畫 ${cite("plan")}。想改哪一欄，可以在下面直接跟我說，例如「成功條件改成 20 秒內完成」。我會先給你差異預覽，你確認後才存檔。`});
+  else S.messages.push({t:"guide",title:"等你決定方向",body:"0→1 的方向決策（推進／轉向／補證／停止）要由 PM 在方向決策畫面記錄；那個畫面還沒開放（DIRC-1）。",go:null});
+}
+
+// ===== 版面 =====
+function render(){
+  const steps=STEPS[S.path],cur=CURRENT[S.path],ci=steps.findIndex(s=>s[0]===cur);
+  const rail=steps.map(([k,l,open],i)=>{const st=i<ci?"done":i===ci?"current":"todo";
+    const lbl=open?`<a href="#" data-page="${k}" ${st==="current"?'aria-current="step"':""}>${l}</a>`:`<span class="lbl" ${st==="current"?'aria-current="step"':""}>${l}</span>`;
+    return `${i?`<li aria-hidden="true"><span class="conn ${i<=ci?"past":""}"></span></li>`:""}<li class="${st}"><span class="dot" aria-hidden="true">${st==="done"?"✓":""}</span>${lbl}<span class="sr">（${st==="done"?"已完成":st==="current"?"目前階段":"未開始"}）</span>${open?"":"<small>（尚未開放）</small>"}</li>`}).join("");
+  const navItems=S.path==="hundred"?[["plan","測試計畫"],["evidence","證據判定"],["redesign","改版方案",1]]:[["evidence","證據判定"]];
+  $("#app").innerHTML=`
+  <header class="top">
+    <span class="brand"><i aria-hidden="true"></i>InsightDock</span>
+    <nav class="rail" aria-label="專案階段"><ol>${rail}</ol></nav>
+    <span class="spacer"></span>
+    <span class="chip obj">示範帳號：alice</span>
+    <button type="button" id="panelToggle" aria-expanded="${S.panelOpen}" aria-controls="ai-panel">${S.panelOpen?"收合 AI 引導":"開啟 AI 引導"}</button>
+  </header>
+  <div class="body">
+    <nav class="pnav" aria-label="專案功能"><p>目前專案</p><strong>${projectName()}</strong>
+      <ol>${navItems.map(([k,l,closed])=>`<li><a href="#" data-page="${closed?"":k}" ${S.page===k?'aria-current="page"':""}>${l}${closed?"（原型未含）":""}</a></li>`).join("")}</ol></nav>
+    <main id="main">${S.path==="zero"?zeroView():S.page==="plan"?planView():evidenceView()}</main>
+    ${panelView()}
+  </div>`;
+  bind();
+}
+function planView(){
+  const p=S.plan;
+  return `<h1 tabindex="-1">1→100 測試計畫：${projectName()}</h1>
+  <p class="hint">版本 ${p.version}${p.aiEdited?`｜最後修改 ${esc(p.aiEdited.by)}`:""}</p>
+  <div class="card" id="plan-card" tabindex="-1"><dl class="meta">
+    <dt>目標族群</dt><dd>近 3 個月有購買的訂閱用戶</dd>
+    <dt>原型版本</dt><dd>訂閱流程原型 v3（v3）</dd>
+    <dt>核心任務</dt><dd>選擇年繳方案並完成訂閱</dd>
+    <dt>成功條件</dt><dd id="field-success" tabindex="-1">${esc(p.success)}${p.aiEdited?` <span class="chip ai">◇ AI 修改・${esc(p.aiEdited.by)} 確認</span>`:""}</dd>
+    <dt>複測門檻</dt><dd>複測輪完成率大於 70%</dd></dl></div>`;
+}
+function evidenceView(){
+  const j=S.judged;
+  return `<h1 tabindex="-1">判定：找不到入口</h1>
+  <h2>判定依據：● 真人證據（1）</h2>
+  <div class="card human" id="evidence-ev-1" tabindex="-1"><div class="row"><span>「P1：在方案頁找了一分鐘才看到年繳選項」</span><span class="chip human">● 真人證據</span></div>
+    <dl class="meta" style="margin-top:8px"><dt>輪次</dt><dd>第 1 輪</dd><dt>審核人</dt><dd>alice</dd><dt>版本</dt><dd>訂閱流程原型 v3</dd></dl></div>
+  <div class="card" id="ai-cand-001" tabindex="-1" style="border:2px dashed var(--ai-line);background:var(--bg-selected)"><div class="row"><strong>找不到入口</strong><span class="chip ai">◇ AI 觀察・不是證據</span></div>
+    <p class="hint" style="margin:6px 0 0">位置 /subscribe/plans｜AI 看到的步驟 step-01、step-02</p></div>
+  <section class="decision" id="judge-area" tabindex="-1" aria-labelledby="judge-label">
+    <h2 id="judge-label" class="decision-label">等研究員判定：這個問題成立嗎？</h2>
+    ${j?`<p style="margin:0" role="status">已判定為「${j}」（alice 記錄）。</p>`:`
+    <fieldset style="border:0;padding:0;margin:0 0 10px"><legend style="font-weight:700">判定</legend>
+      ${["支持","反駁","證據不足"].map(v=>`<label style="margin-right:16px"><input type="radio" name="verdict" value="${v}"> ${v}</label>`).join("")}</fieldset>
+    <div class="field"><label for="reason">理由</label><textarea id="reason"></textarea></div>
+    <button type="button" class="primary" id="judgeBtn">送出判定</button>`}
+  </section>`;
+}
+function zeroView(){
+  return `<h1 tabindex="-1">證據判定：${projectName()}</h1><div class="card"><p style="margin:0">0→1 路徑的證據判定（示範）。階段軌顯示 0→1 的四個階段；方向決策畫面尚未開放。</p></div>`;
+}
+function panelView(){
+  const down=S.ai!=="ok";
+  const downText=S.ai==="budget"?"本案模型預算已達上限，AI 暫停。人工流程不受影響。":"AI 目前不可用（地端模型沒有回應）。你仍可以照常操作所有畫面；機敏資料不會改送外部模型。";
+  return `<aside class="panel" id="ai-panel" aria-labelledby="ai-title" ${S.panelOpen?"":"hidden"}>
+    <div><div class="row"><h2 id="ai-title" tabindex="-1">AI 引導</h2>
+      ${down?`<span class="chip err" id="ai-status">✕ AI 不可用</span>`:`<span class="chip ok" id="ai-status">✓ AI 可用</span>`}</div>
+      <p class="sub">只提供建議，判定與核可由你做｜地端（demo 假設）</p></div>
+    ${down?`<div class="banner err" role="alert" id="ai-down">${downText}<br><button type="button" id="reconnect">重新連線</button></div>`:""}
+    <div class="log" role="log" aria-live="polite" aria-relevant="additions" aria-label="AI 對話">${S.messages.map(msgView).join("")}</div>
+    <form class="composer" id="composer">
+      <label for="prompt" style="font-weight:700">跟 AI 說要修改什麼</label>
+      <div class="box"><textarea id="prompt" placeholder="說說要改什麼…" ${down?'disabled aria-describedby="ai-down"':'aria-describedby="prompt-hint"'}></textarea>
+      <button type="submit" class="primary" id="sendBtn" ${down||S.busy?"disabled":""}>送出</button></div>
+      <span class="hint" id="prompt-hint">Enter 送出、Shift+Enter 換行。AI 的修改要你確認後才會存檔。</span>
+    </form></aside>`;
+}
+function msgView(m,i){
+  if(m.t==="user")return `<div class="msg-user"><span class="sr">你說：</span>${esc(m.text)}</div>`;
+  if(m.t==="ai")return `<div class="msg-ai"><span class="sr">AI：</span>${m.html}</div>`;
+  if(m.t==="sys")return `<div class="msg-sys" ${m.err?'style="color:var(--error)"':""}>${esc(m.text)}</div>`;
+  if(m.t==="busy")return `<div class="msg-ai" aria-busy="true"><span class="thinking">AI 思考中</span> <button type="button" class="link" data-stop="${i}">停止</button></div>`;
+  if(m.t==="guide")return `<div class="decision"><span class="decision-label">等你決定</span><h3>${esc(m.title)}</h3><p style="margin:0 0 8px">${m.body}</p>${m.go?`<button type="button" class="primary" data-go="${m.go}">${esc(m.goLabel)}</button>`:""}</div>`;
+  if(m.t==="refuse")return `<div class="refuse"><span class="sr">AI：</span><h3>我不能替你做這個決定</h3><p style="margin:0 0 6px">判定、核可與決策要由你本人記錄，這樣紀錄上的操作者才是你。</p><p style="margin:0 0 8px">我可以幫你整理依據：目前有 1 則真人證據 ${cite("ev-1")}，AI 觀察 ${cite("cand-001")} 不能當證據。</p><button type="button" data-go="judge">前往判定區</button></div>`;
+  if(m.t==="sugg"){const done=m.state;
+    return `<div class="sugg"><span class="chip ai">◇ AI 修改建議</span><h3>測試計畫 v${m.from} › 成功條件</h3>
+      ${done==="dropped"?`<p style="margin:0">已放棄這個建議，沒有存檔。</p>`:done==="applied"?`<p style="margin:0">已套用，存成 v${m.from+1}（AI 修改，由 alice 確認）。</p>`:done==="stale"?`<p style="margin:0" class="hint">內容已更新，請重新產生建議。</p>`:`
+      <div class="diff"><div class="old"><b>刪除</b><span class="sr">原文：</span><span class="v">${esc(m.old)}</span></div>
+      <div class="new"><b>新增</b><span class="sr">建議：</span><span class="v">${esc(m.new)}</span></div></div>
+      <p style="margin:0 0 8px">理由：照你的指示改寫，並對齊複測門檻的完成定義 ${cite("plan")}。</p>
+      <div class="row" style="justify-content:flex-start"><button type="button" class="primary" data-apply="${i}" ${S.ai!=="ok"?'disabled aria-describedby="ai-down"':""}>套用修改（存成 v${m.from+1}）</button><button type="button" data-drop="${i}">放棄</button></div>`}</div>`;}
+  return "";
+}
+
+// ===== AI 腳本 =====
+function send(text){
+  S.messages.push({t:"user",text});S.busy=true;const bi=S.messages.push({t:"busy"})-1;S.stopped=false;rerender("#prompt");
+  setTimeout(()=>{if(S.stopped)return;S.messages.splice(bi,1);S.busy=false;
+    if(/判定|核可|決定|推進|採用|幫我選|批准/.test(text))S.messages.push({t:"refuse"});
+    else if(/成功條件|改成|修改/.test(text)){const m=text.match(/改成(.+)$/);
+      S.messages.push({t:"sugg",from:S.plan.version,old:S.plan.success,new:(m?m[1]:"20 秒內找到年繳入口並完成訂閱").trim().replace(/[。.]$/,"")});
+      if(S.page!=="plan"&&S.path==="hundred"){S.page="plan"}}
+    else S.messages.push({t:"ai",html:`P1 在方案頁花了一分鐘才看到年繳選項 ${cite("ev-1")}。AI 預檢也在同一頁標出這個位置 ${cite("cand-001")}，但那只是 AI 觀察，不是證據。這題目前只有 1 位真人證據（無引用，僅供參考：樣本是否足夠由你判斷）。`});
+    rerender("#prompt");},700);
+}
+function rerender(focusSel){const scroll=$(".log")?.scrollTop;render();const lg=$(".log");if(lg)lg.scrollTop=lg.scrollHeight;
+  if(focusSel){const el=$(focusSel);if(el&&!el.disabled)el.focus();}}
+
+function bind(){
+  $("#panelToggle").onclick=()=>{S.panelOpen=!S.panelOpen;render();
+    if(S.panelOpen)$("#ai-title").focus();else $("#panelToggle").focus();};
+  const panel=$("#ai-panel");
+  if(panel)panel.addEventListener("keydown",e=>{if(e.key==="Escape"){S.panelOpen=false;render();$("#panelToggle").focus();}});
+  document.querySelectorAll("[data-page]").forEach(a=>a.onclick=e=>{e.preventDefault();const p=a.dataset.page;if(!p)return;
+    if(S.page!==p){S.page=p;guideFor(p);}render();$("#main h1").focus();document.title=$("#main h1").textContent+"｜InsightDock 原型（AI 引導）";});
+  const f=$("#composer");
+  if(f){const ta=$("#prompt");
+    f.onsubmit=e=>{e.preventDefault();const v=ta.value.trim();if(!v||S.busy||S.ai!=="ok")return;send(v);};
+    ta.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();f.requestSubmit();}});}
+  document.querySelectorAll("[data-stop]").forEach(b=>b.onclick=()=>{S.stopped=true;S.busy=false;S.messages.splice(+b.dataset.stop,1,{t:"sys",text:"已停止，沒有保留部分回答。",err:true});rerender("#prompt");});
+  document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{if(S.page!=="evidence"){S.page="evidence";render();}
+    const el=$("#judge-area");el.scrollIntoView({block:"center"});el.focus();});
+  document.querySelectorAll(".cite").forEach(b=>b.onclick=()=>{const c=CITES[b.dataset.cite];
+    if(S.page!==c.page&&S.path==="hundred"){S.page=c.page;render();}
+    const el=document.getElementById(c.target);if(!el)return;el.scrollIntoView({block:"center"});el.classList.add("flash");el.focus();
+    setTimeout(()=>el.classList.remove("flash"),1600);});
+  document.querySelectorAll("[data-apply]").forEach(b=>b.onclick=()=>{const m=S.messages[+b.dataset.apply];
+    if(m.from!==S.plan.version){m.state="stale";rerender();return;}
+    S.plan={version:S.plan.version+1,success:m.new,aiEdited:{by:"alice"}};m.state="applied";
+    S.messages.push({t:"sys",text:`已存成 v${S.plan.version}（AI 修改，由 alice 確認）。`});
+    if(S.page!=="plan")S.page="plan";render();$("#field-success").focus();say(`已存成 v${S.plan.version}（AI 修改，由 alice 確認）。`);});
+  document.querySelectorAll("[data-drop]").forEach(b=>b.onclick=()=>{S.messages[+b.dataset.drop].state="dropped";rerender("#prompt");});
+  const jb=$("#judgeBtn");if(jb)jb.onclick=()=>{const v=document.querySelector("[name=verdict]:checked")?.value;const r=$("#reason").value.trim();
+    if(!v||!r){say("請選擇判定並填寫理由。");return;}S.judged=v;render();$("#judge-area").focus();say(`已判定為「${v}」。`);};
+  const rc=$("#reconnect");if(rc)rc.onclick=()=>{S.ai="ok";$("#optAi").value="ok";S.messages.push({t:"sys",text:"已重新連線，AI 可用。"});rerender("#prompt");};
+}
+$("#optPath").onchange=e=>{seed();S.path=e.target.value;S.page="evidence";S.messages=[];guideFor("evidence");S.ai=$("#optAi").value;render();};
+$("#optAi").onchange=e=>{S.ai=e.target.value;render();if(S.ai!=="ok")say("AI 目前不可用。");};
+$("#resetBtn").onclick=()=>{seed();$("#optPath").value="hundred";$("#optAi").value="ok";render();};
+seed();render();
+</script>
+</body>
+</html>

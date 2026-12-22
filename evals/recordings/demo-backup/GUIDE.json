@@ -1,0 +1,11 @@
+{
+  "_note": "展示備援：qwen3-vl:8b-instruct 真模型輸出（2026-12-21，本機 RX 5700 XT），經 AI科學家逐句人工檢查。原始輸出見 ../qwen3-vl-8b-instruct-demo-raw/。人工修正：act-compare 的理由把完成數 4/5 誤寫成「對照已完成 4/5」，改寫並補上第 1 輪 2/5（cmp-01 摘要）；英文 issue→問題",
+  "raw_text": "{\"content\": \"目前改版方案已核可，但尚未有採用決策。建議先前往採用決策頁，由您決定是否正式採用。\", \"citations\": [], \"refusal\": false, \"redirect_route\": \"\", \"next_actions\": [{\"action_id\": \"act-adoption\", \"reason\": \"採用決策尚未完成，需由 PM 在該頁決定是否正式採用。此為最終決策前的必要步驟。\", \"citations\": []}, {\"action_id\": \"act-compare\", \"reason\": \"第 2 輪完成數 4/5、第 1 輪 2/5，可回顧對照結果確認改版成效，但非決策前提。\", \"citations\": [\"cmp-01\"]}, {\"action_id\": \"act-evidence-cand-003\", \"reason\": \"證據不足的問題需補強，但非當前決策阻礙，僅供後續優化參考。\", \"citations\": [\"cand-003\"]}]}",
+  "tokens": 1546,
+  "latency_ms": 5642,
+  "human_checked": true,
+  "fixes": [
+    "act-compare 的理由把完成數 4/5 誤寫成「對照已完成 4/5」，改寫並補上第 1 輪 2/5（cmp-01 摘要）",
+    "英文 issue→問題"
+  ]
+}

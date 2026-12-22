@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方向決策｜InsightDock 原型</title>
+<!-- 低保真原型（T21）。規格：docs/design/dirc-reds-screens-spec.md。虛構種子：DIRC 用 evals/data/DIRC-*（社區長者共餐預約），REDS 接 T15 的 TRIA 判定。無後端。 -->
+<style>
+:root{
+  --bg:#f6f6f5; --surface:#fff; --text:#1d1d1b; --muted:#5c5c58; --line:#c9c9c4;
+  --accent:#1f4e79; --accent-text:#fff; --warn-bg:#fff4d6; --warn-text:#6b4a00;
+  --ok-bg:#e3f1e6; --ok-text:#1e5a2c; --err-bg:#fde7e7; --err-text:#8a1c1c;
+  --ai-bg:#f1f0fa; --ai-line:#6a63a8; --ai-text:#3f3a78; --human-line:#1d1d1b;
+  --focus:#1d1d1b; --control-line:#767672; --radius:6px; --font:system-ui,"Microsoft JhengHei","PingFang TC",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 var(--font);background:var(--bg);color:var(--text)}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 24px;background:var(--surface);border-bottom:1px solid var(--line)}
+header .brand{font-weight:700}
+nav a{margin-left:16px;color:var(--accent)} nav a[aria-current=page]{font-weight:700;color:var(--text);text-decoration:none}
+main{max-width:1180px;margin:0 auto;padding:24px}
+h1{font-size:1.5rem;margin:0 0 8px} h1:focus{outline:none}
+h2{font-size:1.15rem;margin:20px 0 8px}
+button,select,textarea,input{font:inherit}
+button{border:1px solid var(--control-line);background:var(--surface);color:var(--text);padding:8px 16px;border-radius:var(--radius);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
+button:disabled{opacity:.55;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 2px #fff}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.85rem;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.tag.ok{background:var(--ok-bg);color:var(--ok-text);border-color:transparent}
+.tag.warn{background:var(--warn-bg);color:var(--warn-text);border-color:transparent}
+.muted{color:var(--muted)}
+.banner{padding:12px 16px;border-radius:var(--radius);margin-bottom:16px}
+.banner.err{background:var(--err-bg);color:var(--err-text)} .banner.ok{background:var(--ok-bg);color:var(--ok-text)} .banner.warn{background:var(--warn-bg);color:var(--warn-text)}
+.human{border:2px solid var(--human-line)} .human .src{color:var(--text);border:1px solid var(--human-line);font-weight:600}
+.ai-note{margin-top:8px;padding:6px 8px;background:var(--ai-bg);border:1px dashed var(--ai-line);border-radius:var(--radius);color:var(--ai-text);font-size:.9rem}
+.ai-note.degraded{background:repeating-linear-gradient(135deg,var(--warn-bg) 0 10px,#fffaf0 10px 20px);border-color:var(--warn-text);color:var(--warn-text)}
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media (max-width:900px){.cols{grid-template-columns:1fr}}
+.col{background:#eeede9;border-radius:var(--radius);padding:12px}
+.col h3{margin:0 0 8px;font-size:1rem}
+dl.meta{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;margin:8px 0 0} dl.meta dt{color:var(--muted)} dl.meta dd{margin:0;white-space:pre-wrap}
+.field{margin-bottom:12px} .field label{display:block;font-weight:600} .hint{color:var(--muted);font-size:.9rem}
+textarea,select,input[type=text]{width:100%;padding:8px;border:1px solid #8a8a85;border-radius:var(--radius);background:#fff;color:var(--text)}
+textarea{min-height:64px} [aria-invalid=true]{border-color:var(--err-text)} .errtxt{color:var(--err-text);font-size:.9rem}
+fieldset{border:0;padding:0;margin:0 0 12px} legend{font-weight:600;margin-bottom:4px}
+.opt{display:block;padding:8px;border:1px solid var(--line);border-radius:var(--radius);margin-bottom:6px;background:#fff}
+.demo-bar{font-size:.85rem;background:#eceae4;padding:6px 24px;color:var(--muted)} .demo-bar label{margin-right:12px} .demo-bar select{width:auto;padding:2px 4px}
+.actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+table{border-collapse:collapse;width:100%} th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+.sr{position:absolute;left:-9999px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="demo-bar" role="note">原型示範控制：
+  <label>目前身分 <select id="who"><option>PM 小林</option><option>設計師 小陳</option><option>研究員 A</option></select></label>
+  <label><input type="checkbox" id="optBad"> DIRC：含未通過檢查的 AI 分類</label>
+  <label><input type="checkbox" id="optStale"> 下次送出前，對象被更新（舊版阻擋）</label>
+  <button id="resetBtn" type="button">重設</button>
+</div>
+<header><span class="brand">InsightDock</span>
+  <nav aria-label="主要"><a href="#" data-nav="dirc">方向決策（0→1）</a><a href="#" data-nav="reds">改版方案（1→100）</a></nav></header>
+<main id="app" tabindex="-1"></main>
+<div id="sr" class="sr" role="status" aria-live="polite"></div>
+
+<script>
+// ===== DIRC 種子：evals/data/DIRC-input.json、DIRC-output-good.json（社區長者共餐預約，虛構）=====
+const EVID=[
+ {id:'ev-01',src:'seed://I1',text:'I1：每週替母親打電話預約，常佔線，希望能線上訂'},
+ {id:'ev-02',src:'seed://I2',text:'I2：家裡長輩不用手機，但我會幫他訂'},
+ {id:'ev-03',src:'seed://I3',text:'I3：寧可直接到現場排隊，覺得線上很麻煩'},
+ {id:'ev-04',src:'seed://I4',text:'I4：不確定共餐據點是否接受代訂'},
+ {id:'ev-05',src:'seed://I5',text:'I5：已經用 LINE 群組跟據點聯絡，覺得夠用'},
+ {id:'ev-06',src:'seed://I6',text:'I6：希望看到菜單再決定，目前看不到'},
+ {id:'ev-07',src:'seed://I2',text:'I2：（已撤回）重複紀錄',retracted:true},
+];
+const GOOD={stances:[['ev-01','support','家屬主動希望線上預約'],['ev-02','support','由家屬代訂，符合方向'],['ev-03','oppose','偏好現場排隊'],['ev-04','unknown','據點是否接受代訂未知'],['ev-05','oppose','既有管道已足夠'],['ev-06','unknown','談的是菜單資訊，與線上預約意願無直接關係']]};
+const BAD={stances:[['ev-01','support','家屬主動希望線上預約'],['ev-01','oppose','重複'],['ev-02','support','由家屬代訂，符合方向'],['ev-03','maybe','偏好現場排隊'],['ev-04','unknown','據點是否接受代訂未知'],['ev-05','oppose',''],['ev-99','support','不存在的證據'],['ev-07','support','已撤回']],recommended_outcome:'proceed_adopt'};
+// 依 DIRC AI 規格 §4 的降級行為
+function classify(out){
+  const usable=EVID.filter(e=>!e.retracted), byId=Object.fromEntries(usable.map(e=>[e.id,e])), seen={}, res={};
+  for(const [id,st,why] of out.stances){
+    if(!byId[id])continue;                               // D1：不存在或已撤回 → 不顯示
+    if(seen[id]){res[id]={col:'unknown',deg:'同一筆證據被分類兩次（D2）'};continue}
+    seen[id]=1;
+    if(!['support','oppose','unknown'].includes(st)){res[id]={col:'unknown',deg:'分類值不合法（D3）'};continue}
+    if(!why){res[id]={col:'unknown',deg:'缺少分類理由（D4）'};continue}
+    res[id]={col:st,why};
+  }
+  usable.forEach(e=>{if(!res[e.id])res[e.id]={col:'unknown',none:true}}); // S1：漏分類
+  return usable.map(e=>({...e,...res[e.id]}));            // recommended_outcome 等欄位：不讀取（S2）
+}
+const DECS=[['推進','方向值得做第一個方案'],['轉向','換一個方向，從 0→1 研究設定重新登錄'],['補證','證據還不夠，回到證據匯入補資料'],['停止','不往下做，保留缺口與限制']];
+
+// ===== REDS 種子：接 T15 TRIA 判定（訂閱流程改版，proto-subscribe v3）=====
+const ISSUES=[
+ {id:'cand-001',title:'找不到入口',verdict:'支持',reason:'P1 花一分鐘才找到入口',ev:[{id:'ev-1',text:'P1：在方案頁找了一分鐘才看到年繳選項',task:'任務：選擇年繳方案並完成訂閱',round:'第 1 輪',ver:'proto-subscribe v3'}]},
+ {id:'cand-002',title:'文案誤解',verdict:'反駁',reason:'誤解來自價格單位，不是方案文案',ev:[{id:'ev-2',text:'P2：以為年繳價格是每月價格'}]},
+ {id:'cand-003',title:'流程過長',verdict:'證據不足',reason:'只有一位，且原因不明',ev:[{id:'ev-3',text:'P3：說表單還好，但中途停下來看了手機'}]},
+];
+
+let S,screen;
+function seed(){S={evVer:1,decisions:[],proposals:{},protoNext:4};screen={name:'dirc'};}
+seed();
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const who=()=>$('#who').value;
+const now=()=>'2026-12-21 '+new Date().toTimeString().slice(0,5);
+const say=t=>{$('#sr').textContent='';setTimeout(()=>$('#sr').textContent=t,50)};
+function go(name,o={}){screen={name,...o};render();const f=o.focus&&$(o.focus)||$('#app h1');if(f){if(f.tagName==='H1')f.setAttribute('tabindex','-1');f.focus();}document.title=$('#app h1').textContent+'｜InsightDock 原型';}
+function render(){
+  document.querySelectorAll('[data-nav]').forEach(a=>a.dataset.nav===(screen.name==='dirc'?'dirc':'reds')?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  $('#app').innerHTML={dirc:dircView,reds:redsList,propForm:propForm,prop:propView}[screen.name]();bind();}
+
+// ===== D1／D2 =====
+function dircView(){
+  const items=classify($('#optBad').checked?BAD:GOOD);
+  const col=(k,l)=>{const xs=items.filter(i=>i.col===k);return `<section class="col" aria-labelledby="c_${k}"><h3 id="c_${k}">${l}（${xs.length}）</h3>${xs.map(evCard).join('')||'<p class="muted">沒有項目</p>'}</section>`};
+  const last=S.decisions[0];
+  let h=`<h1>方向決策：社區長者共餐預約</h1>
+   <p class="muted">0→1 專案｜研究設定 kick-001 v1｜對象：證據集 第 ${S.evVer} 版（${items.length} 筆可用）</p>`;
+  if(screen.stale)h+=`<div class="banner err" role="alert">證據已更新（第 ${S.evVer} 版），請重新檢視後再決定。決策沒有記錄。 <button id="reloadEv" data-act="reloadEv">重新載入證據</button></div>`;
+  if(last&&!screen.stale)h+=decisionRecord(last);
+  h+=`<h2>證據（AI 建議分類）</h2><p class="banner warn" style="margin-top:0">分類由 AI 建議，只供參考；方向由你決定。</p>
+   <div class="cols">${col('support','支持')}${col('oppose','反對')}${col('unknown','未知')}</div>
+   <h2 id="decH">${last?'再記錄一次決策':'決定方向'}</h2>
+   <div class="card"><div id="decErr"></div>
+   <fieldset><legend>決定方向</legend>${DECS.map(([d,t],i)=>`<label class="opt"><input type="radio" name="dec" value="${d}" aria-describedby="dd${i}" ${screen.keep?.dec===d?'checked':''}> <strong>${d}</strong> <span class="hint" id="dd${i}">${t}</span></label>`).join('')}</fieldset>
+   <div class="field"><label for="decReason">理由</label><textarea id="decReason">${esc(screen.keep?.reason||'')}</textarea></div>
+   <p class="muted">決策人：${esc(who())}（自動帶入）</p>
+   <button class="primary" id="decSave">記錄決策</button></div>`;
+  return h;
+}
+function evCard(e){
+  const note=e.none?`<div class="ai-note degraded">◇ AI 未分類</div>`:e.deg?`<div class="ai-note degraded">◇ AI 分類未通過檢查：${esc(e.deg)}</div>`:`<div class="ai-note">◇ AI 分類（參考）：${esc(e.why)}</div>`;
+  return `<div class="card human" data-ev="${e.id}"><div class="row"><span class="tag src">● 真人證據</span><span class="muted">${e.id}</span></div><p style="margin:6px 0 0">${esc(e.text)}</p><a href="#" onclick="return false">來源：${esc(e.src)}</a>${note}</div>`;
+}
+function decisionRecord(d){return `<div class="card human" id="decRec" role="status" tabindex="-1"><div class="row"><strong>已記錄決策：${d.dec}</strong><span class="tag ok">已決定</span></div>
+  <dl class="meta"><dt>理由</dt><dd>${esc(d.reason)}</dd><dt>決策人</dt><dd>${esc(d.by)}</dd><dt>時間</dt><dd>${d.at}</dd><dt>對象證據版本</dt><dd>證據集 第 ${d.evVer} 版</dd></dl>
+  <p style="margin:8px 0 0">已記錄 PM 的決定。這不代表任何假設已成立。</p>
+  ${d.dec==='推進'?'<p class="muted" style="margin:0">下一步：登錄首個原型或試用方案（DIRC-4，不在本切片）。</p>':''}
+  ${S.decisions.length>1?`<details><summary>決策歷史（${S.decisions.length}）</summary><ul>${S.decisions.map(x=>`<li>${x.at}・${x.dec}・${esc(x.by)}・第 ${x.evVer} 版</li>`).join('')}</ul></details>`:''}</div>`}
+function saveDecision(){
+  const dec=$('[name=dec]:checked')?.value, reason=$('#decReason').value.trim(), err=$('#decErr');
+  if(!dec){err.innerHTML='<div class="banner err" role="alert">請選擇方向。</div>';$('[name=dec]').focus();return}
+  if(!reason){err.innerHTML='<div class="banner err" role="alert">請填寫決策理由。</div>';$('#decReason').setAttribute('aria-invalid','true');$('#decReason').focus();return}
+  const target=S.evVer; $('#decSave').disabled=true; $('#decSave').textContent='記錄中…';
+  setTimeout(()=>{
+    if($('#optStale').checked){$('#optStale').checked=false;S.evVer++;}       // 模擬：PM 檢視期間證據出了新版
+    if(target!==S.evVer){go('dirc',{stale:true,keep:{dec,reason},focus:'#reloadEv'});say('證據已更新，決策沒有記錄。');return}
+    S.decisions.unshift({dec,reason,by:who(),at:now(),evVer:target});
+    go('dirc',{focus:'#decRec'});say(`已記錄決策：${dec}。這不代表任何假設已成立。`);
+  },400);
+}
+
+// ===== R1 =====
+const propOf=id=>S.proposals[id];
+const cur=p=>p.versions[p.versions.length-1];
+function redsList(){
+  return `<h1>改版方案：訂閱流程改版</h1><p class="muted">1→100 專案｜第 1 輪證據判定結果（原型 proto-subscribe v3）</p>
+  <table><thead><tr><th scope="col">問題</th><th scope="col">判定</th><th scope="col">理由</th><th scope="col">● 真人證據</th><th scope="col">改版方案</th></tr></thead><tbody>
+  ${ISSUES.map(i=>{const p=propOf(i.id);let act;
+    if(i.verdict!=='支持')act=`<span class="muted">${i.verdict==='反駁'?'判定為反駁，不需改版':'證據不足，先補真人觀察'}</span>`;
+    else if(p){const v=cur(p);act=`${statusTag(p)} <button data-act="viewProp" data-id="${i.id}">查看方案<span class="sr">：${esc(i.title)}</span></button>`}
+    else act=`<button class="primary" data-act="newProp" data-id="${i.id}">提交改版方案<span class="sr">：${esc(i.title)}</span></button>`;
+    return `<tr><td>${esc(i.title)}</td><td><span class="tag ${i.verdict==='證據不足'?'warn':'ok'}">${i.verdict}</span></td><td>${esc(i.reason)}</td><td>${i.ev.length}</td><td>${act}</td></tr>`}).join('')}
+  </tbody></table>`;
+}
+function statusTag(p){const v=cur(p);return v.approval?'<span class="tag ok">已核可・待複測</span>':'<span class="tag warn">待 PM 核可</span>'}
+const issue=id=>ISSUES.find(i=>i.id===id);
+function evBlock(i){return i.ev.map(e=>`<div class="card human"><div class="row"><span>「${esc(e.text)}」</span><span class="tag src">● 真人證據</span></div><dl class="meta"><dt>證據 ID</dt><dd>${e.id}</dd><dt>任務</dt><dd>${esc(e.task)}</dd><dt>輪次</dt><dd>${esc(e.round)}</dd><dt>版本</dt><dd>${esc(e.ver)}</dd></dl></div>`).join('')}
+
+// ===== R2 =====
+function propForm(){
+  const i=issue(screen.id);
+  return `<p><button data-act="toReds">← 返回改版方案</button></p><h1>提交改版方案：${esc(i.title)}</h1>
+  <div id="pErr"></div>
+  <dl class="meta"><dt>對應問題</dt><dd>${esc(i.title)}（判定：${i.verdict}）</dd></dl>
+  <h2>證據</h2>${evBlock(i)}
+  <div class="field"><label for="p_change">改動內容</label><textarea id="p_change"></textarea></div>
+  <div class="field"><label for="p_expect">預期改善</label><textarea id="p_expect"></textarea></div>
+  <div class="field"><label for="p_proto">新版原型說明</label><span class="hint" id="p_proto_h">設計師自製的原型；提交後走 CORE 原型版本登錄，登錄為 proto-subscribe v${S.protoNext}</span><input type="text" id="p_proto" aria-describedby="p_proto_h"></div>
+  <p class="muted">提交人：${esc(who())}（自動帶入）</p>
+  <button class="primary" id="pSave">提交</button>`;
+}
+function submitProp(){
+  const req=[['p_change','改動內容'],['p_expect','預期改善'],['p_proto','新版原型說明']];
+  document.querySelectorAll('.errtxt.f').forEach(x=>x.remove());
+  req.forEach(([id])=>{$('#'+id).removeAttribute('aria-invalid')});
+  const bad=req.filter(([id])=>!$('#'+id).value.trim());
+  if(bad.length){bad.forEach(([id,l])=>{$('#'+id).setAttribute('aria-invalid','true');$('#'+id).insertAdjacentHTML('afterend',`<span class="errtxt f">請填寫${l}</span>`)});
+    $('#pErr').innerHTML=`<div class="banner err" role="alert">還有 ${bad.length} 個必填欄位：${bad.map(b=>b[1]).join('、')}。</div>`;$('#'+bad[0][0]).focus();return}
+  const id=screen.id;
+  S.proposals[id]={versions:[{v:1,change:$('#p_change').value.trim(),expect:$('#p_expect').value.trim(),proto:`proto-subscribe v${S.protoNext++}`,protoNote:$('#p_proto').value.trim(),by:who(),at:now(),approval:null}]};
+  go('prop',{id,flash:'已提交改版方案 v1，等待 PM 核可。核可前不能進入複測。'});say('已提交改版方案 v1，等待 PM 核可。');
+}
+
+// ===== R3 =====
+function propView(){
+  const i=issue(screen.id),p=propOf(screen.id),v=p.versions[p.versions.length-1];
+  const shown=screen.ver?p.versions.find(x=>x.v===screen.ver):v;
+  const latest=shown===v;
+  let h=`<p><button data-act="toReds">← 返回改版方案</button></p>
+   <div class="row"><h1>改版方案 v${shown.v}：${esc(i.title)}</h1>${latest?statusTag(p):'<span class="tag">已被新版取代</span>'}</div>`;
+  if(screen.flash)h+=`<div class="banner ${screen.err?'err':'ok'}" ${screen.err?'role="alert"':''}>${esc(screen.flash)} ${screen.err?'<button data-act="viewLatest" id="toLatest">查看最新版本</button>':''}</div>`;
+  h+=`<dl class="meta"><dt>方案版本</dt><dd>v${shown.v}（${esc(shown.by)}・${shown.at}）${p.versions.length>1?`｜共 ${p.versions.length} 版`:''}</dd>
+   <dt>對應問題</dt><dd>${esc(i.title)}（判定：${i.verdict}）</dd><dt>改動內容</dt><dd>${esc(shown.change)}</dd><dt>預期改善</dt><dd>${esc(shown.expect)}</dd>
+   <dt>新版原型</dt><dd>${esc(shown.proto)}：${esc(shown.protoNote)}</dd>
+   <dt>可進入複測</dt><dd>${shown.approval&&latest?'是':'否：需 PM 核可最新版本'}</dd></dl>
+   <h2>證據</h2>${evBlock(i)}`;
+  if(shown.approval)h+=`<div class="card human" id="apRec" tabindex="-1"><strong>核可紀錄</strong><dl class="meta"><dt>核可者</dt><dd>${esc(shown.approval.by)}</dd><dt>時間</dt><dd>${shown.approval.at}</dd><dt>對象版本</dt><dd>方案 v${shown.v}（${esc(shown.proto)}）</dd><dt>結果</dt><dd>核可</dd></dl>
+     <p style="margin:8px 0 0">已核可，待複測；尚不代表問題已改善。</p></div>`;
+  else h+=`<div class="actions"><button class="primary" id="approveBtn" data-v="${shown.v}">核可這個版本（v${shown.v}）</button></div><p class="muted">核可人：${esc(who())}（自動帶入）。「不核可」列為後續切片。</p>`;
+  return h;
+}
+function approve(vn){
+  const p=propOf(screen.id); const btn=$('#approveBtn'); btn.disabled=true; btn.textContent='核可中…';
+  setTimeout(()=>{
+    if($('#optStale').checked){$('#optStale').checked=false;const last=cur(p);   // 模擬：設計師在 PM 檢視期間又存了一版
+      p.versions.push({...last,v:last.v+1,proto:`proto-subscribe v${S.protoNext++}`,protoNote:last.protoNote+'（調整按鈕顏色）',by:'設計師 小陳',at:now(),approval:null});}
+    const latest=cur(p);
+    if(vn!==latest.v){go('prop',{id:screen.id,ver:vn,err:true,flash:`這個版本已被 v${latest.v} 取代，核可不適用。請檢視最新版本後再核可。`,focus:'#toLatest'});say('核可未寫入：版本已被取代。');return}
+    latest.approval={by:who(),at:now()};
+    go('prop',{id:screen.id,flash:`已核可 v${vn}，可以進入複測。尚不代表問題已改善。`,focus:'#apRec'});say(`已核可 v${vn}。`);
+  },400);
+}
+
+function bind(){
+  const ds=$('#decSave');if(ds)ds.onclick=saveDecision;
+  const ps=$('#pSave');if(ps)ps.onclick=submitProp;
+  const ab=$('#approveBtn');if(ab)ab.onclick=()=>approve(+ab.dataset.v);
+  document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{const a=b.dataset.act;
+    if(a==='reloadEv')go('dirc',{keep:screen.keep});
+    if(a==='newProp')go('propForm',{id:b.dataset.id});
+    if(a==='viewProp')go('prop',{id:b.dataset.id});
+    if(a==='viewLatest')go('prop',{id:screen.id});
+    if(a==='toReds')go('reds');});
+}
+document.querySelectorAll('[data-nav]').forEach(a=>a.onclick=e=>{e.preventDefault();go(a.dataset.nav)});
+$('#resetBtn').onclick=()=>{seed();go('dirc')};
+$('#who').onchange=()=>render();
+$('#optBad').onchange=()=>{if(screen.name==='dirc')render()};
+render();
+</script>
+</body>
+</html>

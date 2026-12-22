@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0→1 擴充畫面｜InsightDock 原型</title>
+<!-- 低保真原型（T104）。規格：docs/design/zero-to-one-expansion-screens-spec.md（N0～N8）。假資料、無後端、不呼叫任何模型。情境沿用 demo-script 0→1「社區長者共餐預約」。 -->
+<style>
+:root{
+  --bg:#f6f6f5; --surface:#fff; --text:#1d1d1b; --muted:#5c5c58; --line:#c9c9c4;
+  --accent:#1f4e79; --accent-text:#fff; --warn-bg:#fff4d6; --warn-text:#6b4a00;
+  --ok-bg:#e3f1e6; --ok-text:#1e5a2c; --err-bg:#fde7e7; --err-text:#8a1c1c;
+  --focus:#1d1d1b; --control-line:#767672; --radius:6px; --font:system-ui,"Microsoft JhengHei","PingFang TC",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 var(--font);background:var(--bg);color:var(--text)}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 24px;background:var(--surface);border-bottom:1px solid var(--line)}
+header .brand{font-weight:700}
+nav.steps{background:var(--surface);border-bottom:1px solid var(--line);padding:8px 24px}
+nav.steps ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+nav.steps a{display:inline-block;padding:4px 10px;border:1px solid var(--control-line);border-radius:999px;color:var(--text);text-decoration:none;font-size:.9rem}
+nav.steps a[aria-current=page]{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.wrap{max-width:1240px;margin:0 auto;padding:24px;display:grid;grid-template-columns:1fr 320px;gap:24px;align-items:start}
+main h1{font-size:1.5rem;margin:0 0 8px}
+h1:focus,h2:focus{outline:none}
+h2{font-size:1.15rem}
+button,select,textarea,input{font:inherit}
+button{border:1px solid var(--control-line);background:var(--surface);color:var(--text);padding:6px 14px;border-radius:var(--radius);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
+button:disabled{opacity:.55;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 2px #fff}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:12px}
+.ai{border:2px dashed var(--control-line)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.85rem;border:1px solid var(--control-line);color:var(--text);background:#fff}
+.tag.ok{background:var(--ok-bg);color:var(--ok-text);border-color:transparent}
+.tag.warn{background:var(--warn-bg);color:var(--warn-text);border-color:transparent}
+.tag.human{background:var(--ok-bg);color:var(--ok-text);border:1px solid var(--ok-text)}
+.tag.public{background:#fff;color:var(--text);border:1px dashed var(--control-line)}
+.muted{color:var(--muted)}
+.banner{padding:12px 16px;border-radius:var(--radius);margin-bottom:16px}
+.banner.err{background:var(--err-bg);color:var(--err-text)}
+.banner.ok{background:var(--ok-bg);color:var(--ok-text)}
+.banner.warn{background:var(--warn-bg);color:var(--warn-text)}
+.demo-bar{font-size:.85rem;background:#eceae4;padding:6px 24px;color:#3d3d3a;display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+.field{margin-bottom:16px}
+.field label,.lbl{display:block;font-weight:600}
+textarea,select,input[type=text]{width:100%;padding:8px;border:1px solid #8a8a85;border-radius:var(--radius);background:#fff;color:var(--text)}
+textarea{min-height:72px}
+table{border-collapse:collapse;width:100%;background:var(--surface)}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#efefec}
+.actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.radio{display:block;padding:8px;border:1px solid var(--line);border-radius:var(--radius);margin-bottom:8px;background:#fff}
+fieldset{border:0;padding:0;margin:0 0 16px} legend{font-weight:600;margin-bottom:8px}
+.bar{display:inline-block;height:12px;background:var(--accent);vertical-align:middle}
+.dialog-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:10}
+.dialog{background:var(--surface);border-radius:var(--radius);padding:24px;width:min(640px,94vw);max-height:90vh;overflow:auto}
+.dialog.wide{width:min(960px,96vw)}
+aside.panel{position:sticky;top:12px}
+aside.panel h2{margin-top:0;font-size:1.05rem}
+del{background:var(--err-bg);color:var(--err-text)} ins{background:var(--ok-bg);color:var(--ok-text);text-decoration:underline}
+.sr{position:absolute;left:-9999px}
+.cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.thumb{border:1px solid var(--line);background:#fafaf8;height:64px;display:flex;align-items:center;justify-content:center;font-size:.8rem;color:var(--muted);margin-bottom:6px}
+@media (max-width:900px){.wrap{grid-template-columns:1fr}.cols3{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<section class="demo-bar" aria-label="原型示範控制"><span>原型示範控制：</span>
+  <label>目前身分 <select id="who"><option value="研究員 A">研究員 A</option><option value="PM 小林">PM 小林</option></select></label>
+  <label><input type="checkbox" id="cloudFail"> 下次雲端 AI 呼叫模擬失敗</label>
+  <label><input type="checkbox" id="directionPushed"> 假設已有概念書（N6 v1）</label>
+  <label>N8 方向決策 <select id="n8dir"><option value="none">未推進</option><option value="pushed">已推進</option><option value="noev">證據不足（0 筆真人證據）</option><option value="fail">未推進＋送出失敗（整筆回滾）</option><option value="race">未推進＋別人剛做了決定</option></select></label>
+  <button id="resetBtn" type="button">重設假資料</button>
+</section>
+<header><span class="brand">InsightDock</span><span class="muted">專案：社區長者共餐預約（0→1）・<span id="whoLabel"></span></span></header>
+<nav class="steps" aria-label="0→1 畫面"><ol id="stepNav"></ol></nav>
+<div class="wrap">
+  <main id="app" tabindex="-1"></main>
+  <aside class="panel card ai" id="panel" aria-labelledby="panelTitle"></aside>
+</div>
+<div id="sr" class="sr" role="status" aria-live="polite"></div>
+
+<script>
+const SCREENS=[
+  ['N0','對話式建立'],['N1','反問補齊'],['N2','痛點分群'],['N3','辯論報告'],['N4','缺口與問卷'],
+  ['N5','問卷統計'],['N6','概念書'],['N7','視覺提案'],['N8','HTML 原型']];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const who=()=>$('#who').value;
+const now=()=>new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'});
+function announce(t){$('#sr').textContent='';setTimeout(()=>$('#sr').textContent=t,50)}
+const AI='<span class="tag">◇ AI 推測</span>';
+const HUMAN=n=>`<span class="tag human">● 專家問卷回覆・真人證據 ${n} 位</span>`;
+const PUBLIC=n=>`<span class="tag public">○ 公開貼文 ${n} 則・不算真人證據（只能支持補證）</span>`;
+const master=()=>cur==='N8'?'開發大師':['N6','N7'].includes(cur)?'設計大師':'研究大師';
+
+let state,cur='N0',flash='',aiErr=null;
+function seed(){state={
+  idea:'雙北很多長者白天獨居，家屬想幫他們預約社區共餐，但每個據點的開放時間和名額都要打電話問。',
+  path:'',recorded:{},
+  pains:[{id:1,t:'不知道哪個據點今天還有名額',n:42,q:'打了三個據點才問到還有位子。',pick:true},
+         {id:2,t:'家屬不在身邊，無法替長者報名',n:31,q:'我在台中上班，只能請鄰居幫忙問。',pick:true},
+         {id:3,t:'長者不會用手機預約',n:27,q:'阿嬤只會接電話，不會點 App。',pick:false},
+         {id:4,t:'臨時取消沒有管道通知',n:12,q:'身體不舒服沒去，下次被說浪費名額。',pick:false}],
+  painOpen:1,
+  questions:['您服務的據點，一週有幾天提供共餐？','家屬代為預約時，據點最擔心哪些事？','據點目前如何掌握當日名額？'],
+  qVersion:1,
+  concept:'讓家屬用一個頁面，查到雙北社區據點當天的共餐名額並替長者預約。',
+  cVersion:1,proposal:'',debateQ:0,
+}}
+seed();
+
+function go(id){cur=id;aiErr=null;render();
+  const h=$('#app h1');if(h){h.setAttribute('tabindex','-1');h.focus();document.title=h.textContent+'｜InsightDock 原型';}
+  history.replaceState(null,'','#'+id)}
+
+function render(){
+  $('#whoLabel').textContent='目前身分：'+who();
+  $('#stepNav').innerHTML=SCREENS.map(([id,n])=>`<li><a href="#${id}" data-nav="${id}" ${id===cur?'aria-current="page"':''}>${id} ${n}</a></li>`).join('');
+  $('#app').innerHTML=(flash?`<div class="banner ok" role="status">${flash}</div>`:'')+VIEWS[cur]();
+  flash='';
+  $('#panel').innerHTML=panel();
+}
+
+/* ---------- AI 面板（Q-007：可放決策按鈕，按下後二次確認；Q-008：角色名） ---------- */
+const PANEL={
+  N0:{say:'說說你的想法，我會先整理成需求草稿。',act:null},
+  N1:{say:'我先預擬了判定條件（AI 推測），要由你確認後才算數。',act:null},
+  N2:{say:'我把 112 則公開貼文分成 4 群。建議先做第 1、2 群。',act:{label:'採納 2 個痛點',key:'pains',
+      basis:['痛點 1「不知道哪個據點今天還有名額」：公開貼文 42 則','痛點 2「家屬不在身邊，無法替長者報名」：公開貼文 31 則'],
+      unverified:['分群是 AI 推測，還沒有真人證據','公開貼文不算真人證據，只能支持補證'],done:'已記錄：採納 2 個痛點'}},
+  N3:{say:'模擬辯論有 2 個假設沒談攏，建議排進專家問卷。',act:null},
+  N4:{say:'3 個缺口各對一題。本平台不代寄 Email，只產生填答連結，由你自己寄給專家。',act:{label:'產生填答連結',key:'survey',
+      basis:['3 題，約 5 分鐘（假設）','收件人 2 位專家（據點社工、里長）'],
+      unverified:['連結有效天數待確認','填答者身分與保存方式待確認（Q-010）'],done:'已產生填答連結，請自行寄給 2 位專家'}},
+  N5:{say:'2 份專家問卷回覆都提到「當日名額靠電話問」。另有 1 則待複核。',act:{label:'採納研究結論',key:'research',
+      basis:['專家問卷回覆 2 份（真人證據）','公開貼文 42 則（不算真人證據，只能支持補證）'],
+      unverified:['1 則證言待複核','回收 2／3，結論可能變動'],done:'已記錄：採納研究結論 v1'}},
+  N6:{say:'概念書 v'+1+' 有 3 處還沒驗證。方向請到「方向決策」頁決定，我不替你決定。',act:null},
+  N7:{say:'我建議提案 B（字級較大，適合長者家屬）。選哪一個由你決定。',act:{label:'選提案 B 並產出原型',key:'proposal',
+      basis:['提案 B 內文 18px，文字對比 7.1：1（符合 AA）','完成主流程 3 步'],
+      unverified:['還沒有真人看過任何提案','「長者家屬偏好大字」是 AI 推測'],done:'已記錄：選提案 B，產出原型'}},
+  N8:{say:'9 個畫面裡 7 個點得動。送去測試要開新的 1→100 專案；方向還沒推進時會先請你確認方向。',act:{label:'送去測試',key:'sendTest',special:true}},
+};
+function panel(){
+  const p=PANEL[cur];
+  const cloud=aiErr?`<div class="banner err" role="alert">雲端 AI 這次沒有回應。系統不會自動改走地端。
+     <div class="actions"><button data-act="localRetry">改用地端重試</button></div></div>`:'';
+  return `<h2 id="panelTitle">${master()}（AI）</h2>
+   <p>${AI}</p><p>${esc(p.say)}</p>${cloud}
+   ${p.act?(state.recorded[p.act.key]?`<p class="tag ok">✓ ${esc(state.recorded[p.act.key])}</p>`:`<button class="primary" data-act="panelDecide" id="panelDecide">${esc(p.act.label)}</button>
+   <p class="muted" style="font-size:.85rem">按下後會先請你再確認一次；記錄者是你。</p>`):''}
+   <div class="field" style="margin-top:12px"><label for="ask">問 ${master()}</label><input type="text" id="ask"></div>
+   <button data-act="ask">送出</button>
+   <p class="muted" style="font-size:.85rem">非機敏的公開資料走雲端；機敏與分級未知的資料只走地端。</p>`;
+}
+
+/* ---------- 對話框（焦點陷阱、Esc、焦點回觸發鈕） ---------- */
+function dialog(html,{wide=false,onOk=null,okLabel='確認',labelId='dlgTitle'}={}){
+  const trigger=document.activeElement;
+  const wrap=document.createElement('div');wrap.className='dialog-backdrop';
+  wrap.innerHTML=`<div class="dialog${wide?' wide':''}" role="dialog" aria-modal="true" aria-labelledby="${labelId}">${html}
+    <div class="actions">${onOk?`<button class="primary" id="dlgOk">${okLabel}</button>`:''}<button id="dlgCancel">${onOk?'取消':'關閉'}</button></div></div>`;
+  document.body.appendChild(wrap);
+  const close=()=>{wrap.remove();trigger&&document.body.contains(trigger)?trigger.focus():$('#app h1')?.focus()};
+  wrap.querySelector('#dlgCancel').onclick=close;
+  if(onOk)wrap.querySelector('#dlgOk').onclick=()=>{const b=wrap.querySelector('#dlgOk');b.disabled=true;b.textContent='記錄中…';
+    setTimeout(()=>{wrap.remove();onOk();},300)};
+  wrap.addEventListener('keydown',e=>{
+    if(e.key==='Escape')close();
+    if(e.key==='Tab'){const f=[...wrap.querySelectorAll('button:not([disabled]),input,textarea,select,[tabindex="0"]')];const i=f.indexOf(document.activeElement);
+      if(e.shiftKey&&i<=0){e.preventDefault();f[f.length-1].focus()}else if(!e.shiftKey&&i===f.length-1){e.preventDefault();f[0].focus()}}});
+  const t=wrap.querySelector('#'+labelId);t.setAttribute('tabindex','-1');t.focus();
+  return wrap;
+}
+function confirmDecision(a){
+  dialog(`<h2 id="dlgTitle">確認：${esc(a.label)}</h2>
+    <p>這是 ${master()} 的建議，不是決定。按「確認」後才會記錄。</p>
+    <h3 style="font-size:1rem">依據</h3><ul>${a.basis.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+    <h3 style="font-size:1rem">還沒驗證的事</h3><ul>${a.unverified.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+    <p><strong>記錄者：你（${esc(who())}）</strong></p>`,
+   {okLabel:'確認並記錄',onOk:()=>{state.recorded[a.key]=`${a.done}（${who()}，${now()}）`;flash=state.recorded[a.key]+'。';render();announce(flash||state.recorded[a.key]);$('#app h1').focus()}});
+}
+
+/* 請 AI 修改（b）：AI 提議→差異→人確認→新版本 */
+function aiRevise(kind){
+  if($('#cloudFail').checked){$('#cloudFail').checked=false;aiErr=kind;render();$('#panel [role=alert] button').focus();return}
+  const old=kind==='q'?state.questions[1]:state.concept;
+  const neu=kind==='q'?'家屬代為預約時，據點最擔心哪些事？（例如：長者本人是否同意、臨時取消）':state.concept.replace('雙北社區據點','雙北社區據點（先從 3 個試辦據點開始）');
+  dialog(`<h2 id="dlgTitle">${master()}的修改建議</h2><p>${AI}</p>
+    <p class="lbl">${kind==='q'?'問卷第 2 題':'一句話概念'}</p>
+    <p>原文：<del>${esc(old)}</del></p><p>建議：<ins>${esc(neu)}</ins></p>
+    <p class="muted">套用後存成新版本，標「AI 建議，${esc(who())} 確認」。舊版仍在版本紀錄。</p>`,
+   {okLabel:'套用並存新版本',onOk:()=>{
+     if(kind==='q'){state.questions[1]=neu;state.qVersion++;flash=`問卷題目已存成 v${state.qVersion}（AI 建議，${who()} 確認）。`}
+     else{state.concept=neu;state.cVersion++;flash=`概念書草稿已存成 v${state.cVersion}（AI 建議，${who()} 確認）。`}
+     render();announce(flash);$('#app h1').focus()}});
+}
+
+/* ---------- 各畫面 ---------- */
+const VIEWS={
+N0:()=>`<h1>想驗證哪一個想法？</h1><p class="muted">想法還很亂也沒關係，說出來或丟檔案都可以。</p>
+ <div class="card"><div class="field"><label for="idea">說說你的想法</label><textarea id="idea">${esc(state.idea)}</textarea></div>
+ <button aria-pressed="false" data-act="mic" id="mic">按一下開始說</button>
+ <fieldset style="margin-top:16px"><legend>要走哪一條路？</legend>
+  <label class="radio"><input type="radio" name="path" value="01" ${state.path==='01'?'checked':''}> 0→1 找方向：從一個想法開始</label>
+  <label class="radio"><input type="radio" name="path" value="1100" ${state.path==='1100'?'checked':''}> 1→100 做測試：已經有原型或產品</label></fieldset>
+ <p class="lbl">附件</p><ul><li>據點名單.xlsx・48 KB・<span class="tag warn">未知・只在地端處理</span> <button>移除 據點名單.xlsx</button></li></ul>
+ <button>＋ 加入檔案或網址</button>
+ <div id="pathErr"></div>
+ <div class="actions"><button class="primary" data-act="start">開始</button><button>改用表單建立</button></div></div>
+ <h2>最近的專案</h2><p class="muted">還沒有專案。從上面開始第一個。</p>`,
+
+N1:()=>`<h1>反問補齊</h1><div class="row" style="align-items:start">
+ <section class="card" style="flex:1;min-width:260px" aria-labelledby="draftT"><h2 id="draftT">需求草稿</h2><dl>
+  <dt>客群</dt><dd>替長者預約社區共餐的家屬</dd>
+  <dt>問題</dt><dd>查不到據點當日名額 ${AI}</dd>
+  <dt>現有替代方案</dt><dd>打電話逐一詢問據點</dd>
+  <dt>需求假設</dt><dd>家屬願意每週查一次名額 ${AI}</dd>
+  <dt>商業假設</dt><dd class="muted">還沒說</dd>
+  <dt>研究方法</dt><dd>專家問卷＋家屬訪談</dd>
+  <dt>判定條件</dt><dd>14 位受訪家屬中，超過一半說會每週用來查名額 ${window.critOk?'<span class="tag">● '+esc(who())+' 已確認</span>':AI+' <button id="critOk">確認判定條件</button>'}</dd></dl>
+  <p class="muted">已分析檔案：據點名單.xlsx・只在地端處理</p></section>
+ <section class="card" style="flex:1;min-width:260px" aria-labelledby="qT"><p role="status">第 2 題，共 3 題</p><h2 id="qT">家屬多久會替長者預約一次？</h2>
+  <fieldset><legend class="sr">選一個答案</legend>
+  <label class="radio"><input type="radio" name="freq"> 每天</label><label class="radio"><input type="radio" name="freq"> 每週 1～2 次</label><label class="radio"><input type="radio" name="freq"> 不固定</label></fieldset>
+  <p class="muted">跳過的話，AI 會先假設並標成 AI 推測，之後可以改。</p>
+  <div class="actions"><button>略過</button><button class="primary">下一題</button></div></section></div>
+ <div class="actions"><button class="primary" data-go="N2" ${window.critOk?'':'disabled aria-describedby="critWhy"'}>開始研究</button>${window.critOk?'':'<span id="critWhy" class="muted">判定條件還沒確認：AI 推測的判定條件要由你確認後才算數。</span>'}</div>`,
+
+N2:()=>{const sel=state.pains.filter(p=>p.pick).length,done=state.recorded.pains,o=state.pains.find(p=>p.id===state.painOpen);
+ return `<h1>目標使用者痛點</h1>
+ <div class="banner warn" role="note">示範資料：貼文為種子資料（正式取得方式待確認，Q-009）</div>
+ <p>公開社群論壇・近 6 個月・112 則貼文整理成 4 群。不排聲量，只整理大家在抱怨什麼。</p>
+ <p>${PUBLIC(112)} <span class="tag">雲端處理（非機敏）</span> <span class="tag">◇ AI 分群・還沒驗證</span></p>
+ <div class="row" style="align-items:start"><div style="flex:1;min-width:280px">
+ ${state.pains.map(p=>`<div class="card"><button data-pain="${p.id}" aria-expanded="${p.id===state.painOpen}">${p.id}. ${esc(p.t)}（${p.n} 則）</button>
+  <p class="muted">「${esc(p.q)}」</p>
+  <label><input type="checkbox" data-pick="${p.id}" ${p.pick?'checked':''} ${done?'disabled':''}> 往下做這個痛點</label>${done&&p.pick?' <span class="tag ok">已採納</span>':''}</div>`).join('')}
+ </div><section class="card" style="flex:1;min-width:240px" aria-labelledby="painD"><h2 id="painD">詳情：${esc(o.t)}</h2>
+  <ul><li>「${esc(o.q)}」・論壇 長照板・2026 年 10 月 <a href="#N2" rel="noopener">看原文（另開視窗）</a></li></ul>
+  <p>誰在抱怨：家屬 <span class="bar" style="width:${o.n*2}px"></span> ${Math.round(o.n*.7)} 則；長者本人 <span class="bar" style="width:${o.n}px"></span> ${Math.round(o.n*.3)} 則</p>
+  <p>${PUBLIC(o.n)}</p></section></div>
+ <p aria-live="polite">已選 ${sel}／4 個</p>
+ <p class="muted">決定後會留在決策紀錄。也可以在右側 AI 面板按「採納」，同樣會先請你確認。</p>
+ <div class="actions"><button class="primary" data-act="adoptPains" ${done?'disabled':''}>採納 ${sel} 個痛點</button><button>修改</button></div>`},
+
+N3:()=>`<h1>辯論報告</h1>
+ <div class="card ai"><h2>AI 模擬辯論結果</h2><p>3 題・6 個人設・3 輪 54 則發言 ${AI}</p>
+ <p>重點：「家屬會不會替長者預約」正反方沒有談攏。</p><p class="banner warn">模擬結果只是假設，要靠真人問卷或訪談驗證。</p>
+ <button class="primary" data-act="openDebate" id="openDebate">開啟報告</button></div>
+ <h2>等你回答</h2><ul><li>產品先服務哪一種人？（單選）・未回答</li><li>哪些假設要排進驗證？（複選）・未回答</li></ul>`,
+
+N4:()=>`<h1>缺口與問卷</h1>
+ <h2>競品功能矩陣</h2><table><caption class="sr">競品功能比較</caption><thead><tr><th scope="col">功能</th><th scope="col">市府長照專線</th><th scope="col">據點 LINE 群組</th><th scope="col">本案概念</th></tr></thead>
+ <tbody><tr><th scope="row">查當日名額</th><td>✕ 沒有</td><td>△ 部分</td><td>待驗證</td></tr><tr><th scope="row">家屬代為預約</th><td>△ 部分</td><td>✕ 沒有</td><td>待驗證</td></tr><tr><th scope="row">臨時取消通知</th><td>✕ 沒有</td><td>✓ 有</td><td>後續</td></tr></tbody></table>
+ <p class="muted">依官方說明與公開評價整理 ${AI}</p>
+ <h2>缺口與題目 <span class="tag">v${state.qVersion}</span></h2>
+ <ol>${state.questions.map((q,i)=>`<li><span class="tag warn">資訊缺口，建議詢問</span> ${esc(q)} <span class="tag">◇ AI 草擬</span></li>`).join('')}</ol>
+ <button data-act="reviseQ" id="reviseQ">請 AI 修改</button>
+ <p class="muted">問卷摘要：3 個缺口・問 3 題・約 5 分鐘（假設）</p>
+ <h2>邀請</h2><ul><li>據點社工（以填答連結邀請）</li><li>里長（以填答連結邀請）</li></ul>
+ <p>本平台不代寄問卷 Email，只產生填答連結；連結有效天數待確認。</p>
+ <div class="actions"><button class="primary" data-act="genLink" ${state.recorded.survey?'disabled':''}>產生填答連結</button></div>
+ ${state.recorded.survey?`<p class="card">填答連結：<code>https://insightdock.example/s/demo-token</code>（示範）<button>複製連結</button></p>`:''}`,
+
+N5:()=>{const done=state.recorded.research;return `<h1>問卷統計與證言回查</h1>
+ <div class="card"><h2>需求驗證結果 v1</h2><p>3 題・2 份回覆・5 則證據</p>
+ <p>結論：據點目前靠電話掌握當日名額，家屬查詢成本高。 ${HUMAN(2)}</p>
+ <ul><li>2／2 位專家表示「當日名額只能電話問」 ${HUMAN(2)}</li><li>42 則公開貼文抱怨查不到名額 ${PUBLIC(42)}</li></ul>
+ <p class="tag warn">1 則待複核</p> <button data-act="openReport" id="openReport">開啟報告</button></div>
+ <p class="muted">公開貼文不算真人證據，只能支持「補證」與假設驗證；專家問卷回覆算真人證據。</p>
+ <p>回收進度：2／3（目前 2 份回覆，結論可能變動）</p>
+ <h2>要用此研究結論開始寫概念書嗎？</h2>
+ <button class="primary" data-act="adoptResearch" ${done?'disabled':''}>採納研究結論</button>`},
+
+N6:()=>`<h1>概念書</h1>
+ <div class="card ai"><h2>產品概念書 v${state.cVersion}</h2><p>7 段・${HUMAN(2)} ${PUBLIC(42)}</p>
+ <p>一句話概念：${esc(state.concept)} ${AI}</p>
+ <p class="tag warn">3 處還沒驗證</p>
+ <div class="actions"><button data-act="openBook" id="openBook">開啟概念書</button><button data-act="reviseC" id="reviseC">請 AI 修改</button></div></div>
+ <div class="card"><p>方向由你在「方向決策」頁決定（推進／轉向／補證／停止）。推進或轉向至少要 1 筆真人證據；公開貼文不算。</p>
+ <a href="dirc-reds.html">前往方向決策</a></div>`,
+
+N7:()=>!$('#directionPushed').checked?`<h1>視覺提案</h1><div class="banner warn" role="note">先產生概念書，才能做視覺提案與原型（不需要先做方向決策）。</div><a href="#N6" data-nav="N6">前往概念書</a>
+ <p class="muted">（原型示範：勾選上方「假設已有概念書」可看提案。）</p>`:
+ `<h1>視覺提案</h1><p>每個提案都畫這 3 張：查名額、預約、預約完成（出自概念書 MVP 範圍）</p>
+ <div class="cols3">${['A','B','C'].map((k,i)=>`<section class="card ${k==='B'?'ai':''}" aria-labelledby="pp${k}"><h2 id="pp${k}">提案 ${k}${k==='B'?' <span class="tag">◇ AI 建議</span>':''}</h2>
+  <p class="muted">${['清爽列表','大字卡片','地圖優先'][i]}</p>
+  ${['查名額','預約','預約完成'].map(n=>`<div class="thumb" role="img" aria-label="提案 ${k}・${n}畫面縮圖">${n}</div>`).join('')}
+  <p>內文 ${[16,18,16][i]}px・對比 ${['5.2','7.1','4.6'][i]}：1（符合 AA）・${[4,3,5][i]} 步</p>
+  <button aria-pressed="${state.proposal===k}" data-prop="${k}">${state.proposal===k?'已選這個':'選這個'}</button></section>`).join('')}</div>
+ <div class="actions"><button class="primary" data-act="produce" ${state.proposal?'':'disabled'}>產出原型</button><button>調整</button></div>`,
+
+N8:()=>`<h1>可互動原型</h1><p>用提案 ${esc(state.proposal||'B')}・9 個畫面・14 個可以點的地方</p>
+ <p class="banner warn" role="note">這頁的資料是示範用的：據點與名額為假資料。</p>
+ <div class="row" style="align-items:start"><div style="flex:2;min-width:260px">
+ <a href="#coverage">跳過預覽</a>
+ <div class="thumb" style="height:220px" role="img" aria-label="原型預覽：3／9 預約">原型預覽（沙箱 iframe，ADR-007 待決 #5）</div></div>
+ <section class="card" style="flex:1;min-width:200px" aria-labelledby="hot"><h2 id="hot">本頁可點處</h2><ul><li>「預約」→ 預約完成</li><li>「換據點」→ 查名額</li></ul></section></div>
+ <h2 id="coverage">功能覆蓋</h2><table><thead><tr><th scope="col">MVP 功能</th><th scope="col">對應畫面</th><th scope="col">狀態</th></tr></thead>
+ <tbody><tr><td>查當日名額</td><td>查名額</td><td>✓ 點得動</td></tr><tr><td>家屬代為預約</td><td>預約</td><td>✓ 點得動</td></tr><tr><td>臨時取消</td><td>我的預約</td><td>△ 只有畫面</td></tr></tbody></table>
+ <div class="actions"><button class="primary" id="sendTest">送去測試（開新的 1→100 專案）</button></div>
+ ${state.sent?`<p role="status">${esc(state.sent)}　<a href="onpr-hndf.html">前往交接</a></p>`:''}`,
+};
+
+/* ---------- 第二層對話框 ---------- */
+function openDebate(){
+  dialog(`<h2 id="dlgTitle">辯論報告 v1 ${AI}</h2><p>第 1 題，共 3 題：家屬會不會替長者預約？</p>
+   <div class="row" style="align-items:start"><div style="flex:1"><h3 style="font-size:1rem">正方</h3><p>「上班族子女」<span class="tag">◇ AI 人設</span>：如果能遠端看到名額，我會每週預約。</p></div>
+   <div style="flex:1"><h3 style="font-size:1rem">反方</h3><p>「同住女兒」<span class="tag">◇ AI 人設</span>：長者想自己決定，不想被安排。第 3 輪換邊。</p></div></div>
+   <table><caption>立場光譜（人設 × 輪次）</caption><thead><tr><th scope="col">人設</th><th scope="col">第 1 輪</th><th scope="col">第 2 輪</th><th scope="col">第 3 輪</th></tr></thead>
+   <tbody><tr><th scope="row">上班族子女</th><td>正</td><td>正</td><td>正</td></tr><tr><th scope="row">同住女兒</th><td>反</td><td>中立</td><td>正</td></tr></tbody></table>
+   <p class="muted">AI 人設不計入真人有效樣本。還沒有真人資料可比對。</p>`,{wide:true});
+}
+function openReport(){
+  dialog(`<h2 id="dlgTitle">需求驗證結果 v1</h2><p>結論：據點靠電話掌握名額。 ${HUMAN(2)} <span class="tag warn">待複核 1 則</span></p>
+   <table><caption>「家屬查名額有多難」量表（1＝很難，5＝很容易）</caption><thead><tr><th scope="col">分數</th><th scope="col">人數</th><th scope="col">百分比</th></tr></thead>
+   <tbody><tr><td>1–2</td><td>2</td><td>100%</td></tr><tr><td>3–5</td><td>0</td><td>0%</td></tr></tbody></table>
+   <h3 style="font-size:1rem">看證言</h3><ul><li>「我們都是早上一個一個打電話確認。」・專家 E1・專家問卷回覆 ${HUMAN(1)}</li>
+   <li>「打了三個據點才問到還有位子。」・公開貼文 ${PUBLIC(1)}</li></ul>`,{wide:true});
+}
+function openBook(){
+  dialog(`<h2 id="dlgTitle">產品概念書 v${state.cVersion}</h2>
+   <h3 style="font-size:1rem">1 一句話概念與痛點</h3><p>${esc(state.concept)} ${AI}</p>
+   <table><caption>5W1H 檢核</caption><thead><tr><th scope="col">項目</th><th scope="col">內容</th><th scope="col">來源</th></tr></thead><tbody>
+   <tr><th scope="row">Who</th><td>替長者預約的家屬</td><td>${HUMAN(2)}</td></tr>
+   <tr><th scope="row">When</th><td>前一天晚上</td><td>${AI} 還沒驗證</td></tr>
+   <tr><th scope="row">Why</th><td>查不到當日名額</td><td>${HUMAN(2)} ${PUBLIC(42)}</td></tr></tbody></table>
+   <h3 style="font-size:1rem">4 可行性三向</h3><ul><li>市場：專家問卷 2 份支持</li><li>技術：據點名額需人工更新 ${AI}</li><li>策略／商業：還沒驗證</li></ul>
+   <h3 style="font-size:1rem">相似度報告</h3><table><thead><tr><th scope="col">題目</th><th scope="col">AI 人設</th><th scope="col">真人</th><th scope="col">結果</th></tr></thead>
+   <tbody><tr><td>查名額很難</td><td>5／6</td><td>2／2</td><td>相近</td></tr><tr><td>願意每週預約</td><td>5／6</td><td>1／2</td><td>不像・AI 高估</td></tr></tbody></table>
+   <p class="muted">不像的題目以真人為準。</p>`,{wide:true});
+}
+
+/* ---------- 事件 ---------- */
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button,a');if(!t)return;
+  if(t.dataset.nav){e.preventDefault();go(t.dataset.nav);return}
+  if(t.dataset.go){go(t.dataset.go);return}
+  if(t.dataset.pain){state.painOpen=+t.dataset.pain;render();$('#painD').setAttribute('tabindex','-1');$('#painD').focus();return}
+  if(t.dataset.prop){state.proposal=t.dataset.prop;render();document.querySelector(`[data-prop="${t.dataset.prop}"]`).focus();announce('已選提案 '+t.dataset.prop);return}
+  const a=t.dataset.act;
+  if(a==='panelDecide'){if(PANEL[cur].act.special)sendTest();else confirmDecision(PANEL[cur].act);}
+  if(a==='adoptPains'||a==='genLink'||a==='adoptResearch'){
+    if(a==='adoptPains'&&!state.pains.some(p=>p.pick)){announce('請至少選 1 個痛點。');document.querySelector('[data-pick]').focus();return}
+    confirmDecision(PANEL[cur].act)}
+  if(a==='produce'){confirmDecision({...PANEL.N7.act,label:`選提案 ${state.proposal} 並產出原型`,done:`已記錄：選提案 ${state.proposal}，產出原型`});}
+  if(a==='reviseQ')aiRevise('q');
+  if(a==='reviseC')aiRevise('c');
+  if(a==='openDebate')openDebate();
+  if(a==='openReport')openReport();
+  if(a==='openBook')openBook();
+  if(a==='ask'){if($('#cloudFail').checked){$('#cloudFail').checked=false;aiErr='ask';render();$('#panel [role=alert] button').focus()}else announce(master()+'已收到（原型不呼叫模型）')}
+  if(a==='localRetry'){const k=aiErr;aiErr=null;render();announce('已改用地端重試（由你按下）');if(k==='q'||k==='c')aiRevise(k);else $('#ask').focus()}
+  if(a==='mic'){const on=t.getAttribute('aria-pressed')==='true';t.setAttribute('aria-pressed',String(!on));t.textContent=on?'按一下開始說':'停止（錄音中 00:12）';announce(on?'錄音結束，轉好的文字已放進文字框，不會自動送出':'開始錄音');if(on)$('#idea').focus()}
+  if(a==='start'){state.idea=$('#idea').value;const p=document.querySelector('input[name=path]:checked');
+    if(!p){$('#pathErr').innerHTML='<div class="banner err" role="alert">請選擇 0→1 或 1→100。</div>';document.querySelector('input[name=path]').focus();return}
+    state.path=p.value;flash='已建立「社區長者共餐預約」';go('N1')}
+});
+document.addEventListener('change',e=>{
+  if(e.target.dataset.pick){state.pains.find(p=>p.id==e.target.dataset.pick).pick=e.target.checked;const id=e.target.dataset.pick;render();document.querySelector(`[data-pick="${id}"]`).focus()}
+  if(e.target.id==='who')render();
+  if(e.target.id==='directionPushed'&&cur==='N7')render();
+});
+$('#resetBtn').onclick=()=>{seed();go(cur)};
+const h=location.hash.slice(1);go(SCREENS.some(s=>s[0]===h)?h:'N0');
+
+document.addEventListener('click',e=>{if(e.target.id!=='critOk')return;window.critOk=true;render();const b=document.querySelector('[data-go=N2]');b&&b.focus();announce('已記錄：判定條件由 '+who()+' 確認')});
+
+// N8 送去測試 → 未推進時跳方向決策確認框（dirc-reds D1 共用元件）
+function sendTest(){
+  const m=$('#n8dir').value;
+  if(m==='pushed'){state.sent=`已交接送測（${who()}，${now()}）；方向決策先前已推進`;render();announce(state.sent);$('#sendTest').focus();return}
+  const noev=m==='noev';
+  const w=dialog(`<h2 id="dlgTitle">送去測試前，先決定方向：推進？</h2>
+   <p>方向決策還沒做。確認後會同時記錄「推進」並交接送測。規則同方向決策頁：至少 1 筆可用真人證據＋理由。</p>
+   <h3 style="font-size:1rem">證據摘要</h3><ul>
+    <li>支持：${noev?'0 筆真人證據；○ 公開貼文 12 則（不算真人證據）':'● 專家問卷回覆・真人證據 3 份、● 真人訪談 2 筆'}</li>
+    <li>反對：${noev?'0 筆':'● 真人訪談 1 筆（家屬不想多裝 App）'}</li>
+    <li>未知：◇ AI 推測 2 則（未驗證）</li></ul>
+   ${noev?`<p id="noevMsg" class="banner warn" role="alert">不能送出：推進至少要 1 筆可用真人證據，公開貼文與 AI 推測不算。</p><p><a href="dirc-reds.html">前往方向決策頁</a></p>`
+     :`<label for="dirWhy"><strong>理由（必填）</strong></label><textarea id="dirWhy" aria-describedby="dirWhyHint" style="width:100%"></textarea><p id="dirWhyHint" class="muted">空白時不能送出。</p>`}
+   <p><strong>記錄者：你（${esc(who())}）</strong></p>`,
+   {okLabel:'確認推進並送測',onOk:()=>{state.sent=`已記錄「推進」並交接送測（${who()}，${now()}）`;render();announce(state.sent);$('#app h1').focus()}});
+  const ok=w.querySelector('#dlgOk');
+  if(noev){ok.remove();return}
+  ok.disabled=true;w.querySelector('#dirWhy').addEventListener('input',e=>ok.disabled=!e.target.value.trim());
+  ok.onclick=()=>{ok.disabled=true;ok.textContent='記錄中…';setTimeout(()=>{
+    const mode=$('#n8dir').value;w.querySelector('#dlgErr')?.remove();
+    if(mode==='fail'){ok.disabled=false;ok.textContent='重試';ok.insertAdjacentHTML('beforebegin','');w.querySelector('.actions').insertAdjacentHTML('beforebegin','<p id="dlgErr" class="banner err" role="alert">沒有送出成功：推進和送測都沒有記錄（整筆取消）。你的理由仍在，請重試。</p>');$('#n8dir').value='none';return}
+    if(mode==='race'){w.querySelector('.actions').insertAdjacentHTML('beforebegin','<p id="dlgErr" class="banner warn" role="alert">別人剛做了決定：方向已由 PM 小林記錄為「推進」。請重新整理，之後就會直接送測。</p>');ok.textContent='重新整理';ok.disabled=false;ok.onclick=()=>{$('#n8dir').value='pushed';w.remove();render();$('#sendTest').focus();announce('已重新整理：方向已推進，可以直接送測')};return}
+    w.remove();state.sent=`已記錄「推進」並交接送測（${who()}，${now()}）`;render();announce(state.sent);$('#app h1').focus()},300)};
+}
+document.addEventListener('click',e=>{if(e.target.id==='sendTest')sendTest()});
+</script>
+</body>
+</html>

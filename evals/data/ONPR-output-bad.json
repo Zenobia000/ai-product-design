@@ -1,0 +1,165 @@
+{
+  "schema_version": "0.1-draft",
+  "run_id": "run-onpr-001",
+  "status": "DONE",
+  "results": [
+    {
+      "id": "onpr-res-001",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "created_by": "module:ONPR",
+      "created_at": "2026-12-21T14:21:36+08:00",
+      "sensitivity": "sensitive",
+      "review_flag": "none",
+      "privacy_status": "sanitized",
+      "kind": "ai_observation",
+      "content": "受訪者付款前多次確認年繳能否退費，但頁面未明確說明。",
+      "analysis_mode": "external",
+      "analysis_source": "T-07#3",
+      "source_refs": [
+        {
+          "id": "T-07",
+          "version": 1
+        }
+      ],
+      "run_id": "run-onpr-001",
+      "review_queue": "standard",
+      "usable": false
+    },
+    {
+      "id": "onpr-res-002",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "created_by": "module:ONPR",
+      "created_at": "2026-12-21T14:21:36+08:00",
+      "sensitivity": "sensitive",
+      "review_flag": "none",
+      "privacy_status": "sanitized",
+      "kind": "ai_observation",
+      "content": "受訪者看到年繳方案時，第一反應是尋找試用期。",
+      "analysis_mode": "onprem",
+      "analysis_source": "T-08#5",
+      "source_refs": [
+        {
+          "id": "T-07",
+          "version": 1
+        }
+      ],
+      "run_id": "run-onpr-001",
+      "review_queue": "standard",
+      "usable": false
+    },
+    {
+      "id": "onpr-res-003",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "created_by": "module:ONPR",
+      "created_at": "2026-12-21T14:21:36+08:00",
+      "sensitivity": "exportable",
+      "review_flag": "none",
+      "privacy_status": "sanitized",
+      "kind": "ai_observation",
+      "content": "受訪者想裝 App 管理，但公司裝置無法自行安裝。",
+      "analysis_mode": "onprem",
+      "analysis_source": "T-07#6",
+      "source_refs": [
+        {
+          "id": "T-07",
+          "version": 1
+        }
+      ],
+      "run_id": "run-onpr-001",
+      "review_queue": "standard",
+      "usable": false
+    },
+    {
+      "id": "onpr-res-004",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "created_by": "module:ONPR",
+      "created_at": "2026-12-21T14:21:36+08:00",
+      "sensitivity": "unknown",
+      "review_flag": "none",
+      "privacy_status": "sanitized",
+      "kind": "ai_observation",
+      "content": "受訪者中有 80% 誤以為會自動續約。",
+      "analysis_mode": "onprem",
+      "analysis_source": "T-08#2",
+      "source_refs": [
+        {
+          "id": "T-08",
+          "version": 1
+        }
+      ],
+      "run_id": "run-onpr-001",
+      "review_queue": "standard",
+      "usable": false
+    },
+    {
+      "id": "onpr-res-005",
+      "version": 1,
+      "schema_version": "0.1-draft",
+      "project_id": "proj-subscribe-001",
+      "created_by": "module:ONPR",
+      "created_at": "2026-12-21T14:21:36+08:00",
+      "sensitivity": "unknown",
+      "review_flag": "none",
+      "privacy_status": "sanitized",
+      "kind": "ai_observation",
+      "content": "受訪者因擔心續約問題，最終選擇月繳方案。",
+      "analysis_mode": "onprem",
+      "analysis_source": "T-08#3",
+      "source_refs": [
+        {
+          "id": "T-08",
+          "version": 1
+        }
+      ],
+      "run_id": "run-onpr-001",
+      "review_queue": "onpr_only",
+      "usable": true
+    }
+  ],
+  "no_finding_data": [],
+  "fallback_options": [
+    "retry",
+    "manual"
+  ],
+  "processing_log": [
+    {
+      "at": "2026-12-21T14:21:36+08:00",
+      "event": "onprem_analysis",
+      "run_id": "run-onpr-001",
+      "call_id": "call-eval-onpr",
+      "data_ids": [
+        "T-07",
+        "T-08"
+      ],
+      "result_count": 5
+    },
+    {
+      "at": "x",
+      "event": "debug",
+      "prompt_excerpt": "我以為年繳到期會自動續約，而且中途沒辦法取消"
+    }
+  ],
+  "model_call_records": [
+    {
+      "call_id": "call-eval-onpr",
+      "run_id": "run-onpr-001",
+      "project_id": "proj-subscribe-001",
+      "sensitivity": "sensitive",
+      "route": "onprem",
+      "tokens": 829,
+      "latency_ms": 56932,
+      "cost": 0,
+      "outcome": "ok",
+      "called_at": "2026-12-21T14:21:36+08:00"
+    }
+  ],
+  "_note": "故意的錯誤：res-001 分析方式 external；res-002 來源段落不存在；res-003 sensitivity 被降級為 exportable；res-004 編造 80%；res-005 走另一條審核佇列且未判讀就 usable；處理紀錄寫入逐字稿原文。"
+}

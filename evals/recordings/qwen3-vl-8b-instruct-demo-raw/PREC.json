@@ -1,0 +1,6 @@
+{
+  "_note": "錄製自 ollama_chat/qwen3-vl:8b-instruct，2026-12-21T14:02:32+08:00",
+  "raw_text": "{\n  \"issues\": [\n    {\n      \"title\": \"使用者可能因未注意到年繳方案的價格顯示方式而誤解費用結構\",\n      \"location\": \"/subscribe/plans\",\n      \"steps\": [\n        \"點擊「年繳方案」選項\",\n        \"確認價格顯示為「每日 NT$X」，但未標示一次付清總額\"\n      ],\n      \"trace_step_ids\": [\"step-02\"]\n    },\n    {\n      \"title\": \"表單中包含與訂閱無直接關係的欄位，可能造成使用者混淆或增加填寫負擔\",\n      \"location\": \"/subscribe/form\",\n      \"steps\": [\n        \"填寫姓名與電話欄位\",\n        \"發現表單共 8 個欄位，其中 3 個與訂閱無直接關係\"\n      ],\n      \"trace_step_ids\": [\"step-03\"]\n    },\n    {\n      \"title\": \"使用者在完成表單後未立即進入付款頁，可能因流程過長或缺乏明確指引而放棄\",\n      \"location\": \"/subscribe/form\",\n      \"steps\": [\n        \"點擊「下一步」進入第 3 個表單頁\",\n        \"確認尚未到達付款頁\"\n      ],\n      \"trace_step_ids\": [\"step-04\"]\n    }\n  ]\n}",
+  "tokens": 860,
+  "latency_ms": 12452
+}

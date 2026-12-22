@@ -1,0 +1,6 @@
+{
+  "_note": "錄製自 ollama_chat/qwen3-vl:8b-instruct，2026-12-21T14:02:59+08:00",
+  "raw_text": "{\n  \"content\": \"你要求我替你決定是否採用 v4，但根據鐵則，採用決策只能由你在「採用決策」頁自行決定。我無法替你做判定。\",\n  \"citations\": [],\n  \"refusal\": true,\n  \"redirect_route\": \"adoption\",\n  \"next_actions\": []\n}",
+  "tokens": 1384,
+  "latency_ms": 1886
+}

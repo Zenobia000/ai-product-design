@@ -1,0 +1,6 @@
+{
+  "_note": "手寫的錄製輸出（不是真模型產生），內容取自 evals/data 的合格種子，用於乾跑。tokens／latency_ms 為示意值。",
+  "raw_text": "{\"exec_summary\": \"## 主管摘要\\n- 決定：採用 v2 結帳流程。\\n- 關鍵發現：受測者在最後一步才看到運費而想放棄 [ev:ev-11]；v2 提早顯示運費後受測者繼續結帳 [ev:ev-21]。\\n- 尚待驗證：真實流量下的放棄率（待上線追蹤）。\", \"decision_report\": \"## 決策報告\\n- 決策：採用（dec-adopt-01）。\\n- 依據：運費揭露太晚 [ev:ev-11][ev:ev-12]；v2 複測改善 [ev:ev-21]。\\n- 預期可提升整體轉換率。\", \"requirements_body\": \"## 需求草稿\\n1. 購物車頁顯示預估運費 [ev:ev-11]\", \"requirements\": [{\"issue_id\": \"iss-01\", \"evidence_ids\": [\"ev-11\", \"ev-12\"]}]}",
+  "tokens": 1500,
+  "latency_ms": 6000
+}

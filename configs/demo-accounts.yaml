@@ -1,0 +1,21 @@
+# demo 帳號與專案：切換帳號示範，不做登入畫面（使用者 2026-12-21 決定）。
+# 不分角色：同專案成員都能讀、寫、匯出；沒有獨立的匯出授權開關。
+# projects 區段定義每個種子專案的路徑與種子目錄（backend/seed/<seed>/）；成員由 accounts 推得。
+projects:
+  - name: "專案甲"
+    path: zero_to_one
+    seed: zero_to_one
+  - name: "專案乙"
+    path: zero_to_one
+    seed: null           # 他案示範專用，不放內容
+  - name: "專案丙・訂閱流程改版"
+    path: one_to_hundred
+    seed: one_to_hundred
+
+accounts:
+  - user_id: alice
+    projects: ["專案甲", "專案丙・訂閱流程改版"]
+  - user_id: bob
+    projects: ["專案甲", "專案丙・訂閱流程改版"]
+  - user_id: carol
+    projects: ["專案乙"]

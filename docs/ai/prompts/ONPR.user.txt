@@ -1,0 +1,6 @@
+任務：$task
+
+逐字稿段落（paragraph 只能用這些代號）：
+$paragraphs
+
+請列出發現。

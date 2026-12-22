@@ -1,0 +1,7 @@
+需求假設：
+$hypotheses
+
+證據清單（共 $evidence_count 筆）：
+$evidence
+
+請逐筆分類。

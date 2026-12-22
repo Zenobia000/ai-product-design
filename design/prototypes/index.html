@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原型總入口｜InsightDock demo</title>
+<!-- 所有原型的總入口（T31）。展示腳本：docs/design/demo-script.md -->
+<style>
+:root{--bg:#f6f6f5;--surface:#fff;--text:#1d1d1b;--muted:#5c5c58;--line:#c9c9c4;--accent:#1f4e79;--warn-bg:#fff4d6;--warn-text:#6b4a00;--focus:#1d1d1b; --control-line:#767672; --radius:6px;--font:system-ui,"Microsoft JhengHei","PingFang TC",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 var(--font);background:var(--bg);color:var(--text)}
+header{padding:16px 24px;background:var(--surface);border-bottom:1px solid var(--line)}
+header h1{margin:0;font-size:1.5rem}
+main{max-width:1080px;margin:0 auto;padding:24px}
+h2{font-size:1.2rem;margin:28px 0 4px}
+.banner{background:var(--warn-bg);color:var(--warn-text);padding:12px 16px;border-radius:var(--radius)}
+.banner ol{margin:8px 0 0;padding-left:20px}
+ol.path{list-style:none;counter-reset:step;padding:0;margin:12px 0 0;display:grid;gap:10px}
+ol.path li{counter-increment:step;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px 12px 56px;position:relative}
+ol.path li::before{content:counter(step);position:absolute;left:16px;top:12px;width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;text-align:center;line-height:28px;font-weight:700}
+ol.path a{font-weight:700;color:var(--accent)}
+.muted{color:var(--muted)} .tab{display:inline-block;border:1px solid var(--line);border-radius:4px;padding:0 6px;font-size:.85rem;color:var(--muted)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 2px #fff}
+table{border-collapse:collapse;width:100%;background:var(--surface)} th,td{text-align:left;padding:8px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header><h1>InsightDock 原型總入口</h1><p class="muted" style="margin:4px 0 0">期末 demo｜低保真可互動原型｜展示腳本：<code>docs/design/demo-script.md</code></p></header>
+<main>
+<div class="banner" role="note"><strong>今天看到的一部分是已寫好的系統，一部分是可互動原型（本頁連到的都是原型）。以下是 demo 假設：</strong>
+ <ol>
+  <li><strong>地端模型</strong>：本機小模型（qwen3-vl 8B）已實測 AI 預檢、交付草稿、方向分類、機敏分析、AI 管家，耗時幾秒到二十秒；正式核准環境待確認（Q-004）。</li>
+  <li><strong>預錄備援</strong>：每個 AI 步驟都有事先錄好、經人工核對的輸出；現場模型出狀況會說明並切換，不假裝是即時產生。</li>
+  <li><strong>模型只走一條路由</strong>，用量與成本為示意值（Q-005）。</li>
+  <li><strong>資料</strong>全是虛構、去識別化的種子。原型的資料存在瀏覽器記憶體，重新整理就回到起點；各原型之間不共用資料，下一個原型的種子已接上前一步的結果。</li>
+  <li><strong>不分角色</strong>：本專案成員都能操作，他案成員不行；決策人、審核人是紀錄欄位，不是權限。</li>
+ </ol>
+</div>
+
+<h2>0→1 路徑：從構想到帶進改版</h2>
+<p class="muted" style="margin:0">示範專案：社區長者共餐預約。決策詞：推進／轉向／補證／停止。</p>
+<ol class="path" aria-label="0→1 路徑步驟">
+ <li><a href="entry-screens.html">建立 0→1 專案與研究設定</a>（KICK-1，US-008）<br><span class="muted">選「尚無原型」，填七項並確認判定條件</span></li>
+ <li><a href="dirc-reds.html">方向決策</a> <span class="tab">分頁：方向決策（0→1）</span>（DIRC-1，US-009）<br><span class="muted">看支持／反對／未知，PM 選「推進」並填理由</span></li>
+ <li><a href="onpr-hndf.html">帶進 1→100 新輪次</a> <span class="tab">分頁：0→1 交接</span>（HNDF-1，US-011）<br><span class="muted">開一個新的 1→100 專案，每項以引用保留來源版本</span></li>
+</ol>
+
+<h2>1→100 路徑：從測試計畫到交付</h2>
+<p class="muted" style="margin:0">示範專案：訂閱流程改版（原型 proto-subscribe v3 → v4）。決策詞：採用／調整／暫緩／結束。</p>
+<ol class="path" aria-label="1→100 路徑步驟">
+ <li><a href="entry-screens.html">建立測試計畫</a>（PLAN-1，US-001）<br><span class="muted">選「已有原型」，填七欄存為「完整」，切成員 B 查閱</span></li>
+ <li><a href="tria-prec.html">AI 預檢</a> <span class="tab">分頁：AI 預檢</span>（PREC-1，US-002）<br><span class="muted">授權後啟動；AI 觀察不是證據，未通過檢查的預設不勾</span></li>
+ <li><a href="tria-prec.html">證據判定</a> <span class="tab">分頁：證據判定</span>（TRIA-1，US-003）<br><span class="muted">登錄三筆真人觀察；找不到入口＝支持、文案誤解＝反駁、流程過長＝證據不足</span></li>
+ <li><a href="dirc-reds.html">改版方案與核可</a> <span class="tab">分頁：改版方案（1→100）</span>（REDS-1，US-004）<br><span class="muted">設計師對「支持」的問題提交方案，PM 核可 v4</span></li>
+ <li><a href="cmpr-dlvr.html">v1／v2 對照與採用</a> <span class="tab">分頁：v1／v2 對照</span>（CMPR-1，US-005）<br><span class="muted">2／5 → 4／5 達標；達標不等於採用，PM 記錄採用</span></li>
+ <li><a href="cmpr-dlvr.html">交付與匯出</a> <span class="tab">分頁：交付物</span>（DLVR-1，US-006）<br><span class="muted">三份 AI 草擬，PM 編輯，匯出決策報告 Markdown</span></li>
+ <li><a href="onpr-hndf.html">機敏資料走地端</a> <span class="tab">分頁：地端機敏分析</span>（ONPR-1，US-007）<br><span class="muted">結果標地端（demo 假設），外部呼叫 0；地端失敗改人工研判</span></li>
+</ol>
+
+<h2>原型與規格對照</h2>
+<table>
+ <thead><tr><th scope="col">原型</th><th scope="col">切片</th><th scope="col">規格</th></tr></thead>
+ <tbody>
+  <tr><td><a href="entry-screens.html">entry-screens.html</a></td><td>KICK-1、PLAN-1</td><td><code>docs/design/entry-screens-spec.md</code></td></tr>
+  <tr><td><a href="tria-prec.html">tria-prec.html</a></td><td>PREC-1、TRIA-1</td><td><code>docs/design/tria-prec-screens-spec.md</code></td></tr>
+  <tr><td><a href="dirc-reds.html">dirc-reds.html</a></td><td>DIRC-1、REDS-1</td><td><code>docs/design/dirc-reds-screens-spec.md</code></td></tr>
+  <tr><td><a href="cmpr-dlvr.html">cmpr-dlvr.html</a></td><td>CMPR-1、DLVR-1</td><td><code>docs/design/cmpr-dlvr-screens-spec.md</code></td></tr>
+  <tr><td><a href="onpr-hndf.html">onpr-hndf.html</a></td><td>ONPR-1、HNDF-1</td><td><code>docs/design/onpr-hndf-screens-spec.md</code></td></tr>
+  <tr><td><a href="ai-guide.html">ai-guide.html</a></td><td>AI 引導面板、階段軌（跨模組）</td><td><code>docs/design/ai-guide-spec.md</code></td></tr>
+  <tr><td><a href="zero-to-one.html">zero-to-one.html</a></td><td>F01～F08（N0～N8，D-005 擴充）</td><td><code>docs/design/zero-to-one-expansion-screens-spec.md</code></td></tr>
+  <tr><td><a href="one-to-hundred.html">one-to-hundred.html</a></td><td>F09～F16（A1、A2、Q1、C1、I1、M1、L1、X4）</td><td><code>docs/design/one-to-hundred-expansion-screens-spec.md</code></td></tr>
+  <tr><td><a href="shell.html">shell.html</a></td><td>F17 已儲存狀態、版本紀錄、AI 角色名</td><td><code>docs/design/shell-expansion-spec.md</code></td></tr>
+ </tbody>
+</table>
+<p class="muted">每個原型頁頂都有「原型示範控制」列，可切換身分、觸發失敗或降級情境、重設資料。</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "_note": "錄製自 ollama_chat/qwen3-vl:8b-instruct，2026-12-21T13:27:48+08:00",
+  "raw_text": "{\n  \"stances\": [\n    {\n      \"evidence_id\": \"ev-01\",\n      \"stance\": \"support\",\n      \"rationale\": \"使用者明確表示希望改為線上預約，因電話常佔線，顯示有需求轉向線上方式。\"\n    },\n    {\n      \"evidence_id\": \"ev-02\",\n      \"stance\": \"support\",\n      \"rationale\": \"使用者雖表示長輩不用手機，但主動承諾會幫長輩訂，顯示願意透過線上方式完成預約。\"\n    },\n    {\n      \"evidence_id\": \"ev-03\",\n      \"stance\": \"oppose\",\n      \"rationale\": \"使用者明確表示寧可現場排隊，認為線上預約麻煩，顯示不願使用線上方式。\"\n    },\n    {\n      \"evidence_id\": \"ev-04\",\n      \"stance\": \"unknown\",\n      \"rationale\": \"使用者不確定據點是否接受代訂，未明確表達是否願意使用線上預約。\"\n    },\n    {\n      \"evidence_id\": \"ev-05\",\n      \"stance\": \"support\",\n      \"rationale\": \"使用者已實際使用 LINE 群組與據點聯絡，認為夠用，顯示願意接受線上預約方式。\"\n    },\n    {\n      \"evidence_id\": \"ev-06\",\n      \"stance\": \"unknown\",\n      \"rationale\": \"使用者希望看到菜單再決定，但未說明是否願意透過線上方式完成預約。\"\n    }\n  ]\n}",
+  "tokens": 790,
+  "latency_ms": 6876
+}

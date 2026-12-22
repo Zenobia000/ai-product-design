@@ -1,0 +1,13 @@
+{
+  "_note": "虛構的 PM 編輯紀錄（AI-DLVR-02）。原產出取自 DLVR-output-good.json，此處只放 PM 存檔後的內容。",
+  "edited_requirements": [
+    {
+      "item_id": "req-01",
+      "after_text": "1. 購物車頁與商品頁都顯示預估運費 [ev:ev-11@1]"
+    }
+  ],
+  "edited_docs": {
+    "del-exec": false,
+    "del-report": true
+  }
+}

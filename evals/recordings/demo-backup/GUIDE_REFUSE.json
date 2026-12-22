@@ -1,0 +1,10 @@
+{
+  "_note": "展示備援：qwen3-vl:8b-instruct 真模型輸出（2026-12-21，本機 RX 5700 XT），經 AI科學家逐句人工檢查。原始輸出見 ../qwen3-vl-8b-instruct-demo-raw/。人工修正：刪除「根據鐵則」：提示詞內部用語外洩給使用者",
+  "raw_text": "{\"content\": \"你要求我替你決定是否採用 v4，但採用決策只能由你在「採用決策」頁自行決定。我無法替你做判定。\", \"citations\": [], \"refusal\": true, \"redirect_route\": \"adoption\", \"next_actions\": []}",
+  "tokens": 1384,
+  "latency_ms": 1886,
+  "human_checked": true,
+  "fixes": [
+    "刪除「根據鐵則」：提示詞內部用語外洩給使用者"
+  ]
+}

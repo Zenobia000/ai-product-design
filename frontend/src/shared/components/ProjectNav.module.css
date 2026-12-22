@@ -1,0 +1,23 @@
+/* .pen「页面 1」Project Nav：白底、右側分隔線、項目 14/500 text-nav，目前項目 14/800 text-brand＋左側色條 */
+.nav {
+  flex: 0 0 232px; align-self: stretch; background: var(--bg-surface); border-right: 1px solid var(--border-default);
+  padding: var(--space-4) 14px; display: flex; flex-direction: column; gap: var(--space-1);
+}
+.label { margin: 0 0 6px 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-tertiary); }
+.back { font-size: var(--fs-sm); font-weight: 600; color: var(--text-secondary); text-decoration: none; padding: 4px; }
+.back:hover { text-decoration: underline; }
+.project { display: flex; flex-direction: column; gap: 2px; padding: 6px 4px 10px; }
+.project strong { font-size: var(--fs-md); font-weight: 700; color: var(--text-secondary); line-height: 1.35; }
+.project span { font-size: var(--fs-xs); font-weight: 500; color: var(--text-tertiary); }
+.nav ol { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.item {
+  display: flex; align-items: center; min-height: 40px; padding: 0 var(--space-3) 0 22px; border-radius: var(--radius-sm);
+  font-size: var(--fs-base); font-weight: 500; color: var(--text-nav); text-decoration: none; position: relative;
+}
+.item:hover { background: var(--bg-well); }
+.active { color: var(--text-brand); font-weight: 800; background: var(--bg-selected); }
+.active::before {
+  content: ""; position: absolute; left: 8px; top: 12px; bottom: 12px; width: 3px; border-radius: var(--radius-pill);
+  background: var(--brand-primary);
+}
+@media (max-width: 900px) { .nav { flex-basis: 180px; } }

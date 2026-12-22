@@ -26,3 +26,16 @@ Thumbs.db
 tmp/
 *.tmp
 *.bak
+
+# Python venv（本機環境，不提交）
+.venv/
+.pytest_cache/
+.import_linter_cache/
+.ruff_cache/
+*.egg-info/
+
+# 前端建置與測試產物
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+frontend/*.tsbuildinfo

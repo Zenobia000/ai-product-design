@@ -1,0 +1,7 @@
+原型版本：$prototype_version
+授權範圍：$authorized_scope
+
+操作紀錄（trace）：
+$trace
+
+請列出候選問題。
