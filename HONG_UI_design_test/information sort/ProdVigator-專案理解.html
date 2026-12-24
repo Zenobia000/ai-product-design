@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ProdVigator 專案理解</title>
+<style>body{margin:0;background:#FBFAFB;color:#18171C;font:16px/1.75 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+main{max-width:920px;margin:0 auto;padding:48px 20px 96px}
+h1{font-size:34px;margin:0 0 8px;border-bottom:5px solid #E28F40;padding-bottom:12px}
+h2{font-size:25px;margin:56px 0 16px;color:#A55F25}
+h3{font-size:19px;margin:32px 0 8px}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 24px}
+nav a{padding:6px 14px;border:1px solid #E2E2DE;border-radius:999px;background:#fff;color:#18171C;text-decoration:none;font-size:14px}
+nav a:hover{background:#FDF6ED;border-color:#E28F40}
+.t{overflow-x:auto;background:#fff;border:1px solid #E2E2DE;border-radius:12px;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 14px;border-bottom:1px solid #E2E2DE}
+th{background:#FDF6ED;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+blockquote{margin:16px 0;padding:10px 16px;background:#FFF1CC;border-radius:8px;color:#6B4400}
+code{background:#F0F0EC;border-radius:4px;padding:1px 6px;font-size:.9em}
+@media print{nav{display:none}}</style>
+</head>
+<body><main>
+<h1>ProdVigator 專案理解</h1>
+<nav><a href="#s0">一、專案目標</a><a href="#s1">二、成品內容</a><a href="#s2">三、製作流程</a><a href="#s3">附：建議確認的地方</a></nav>
+<p>整理日期：2026-12-24<br>資料來源：<code>prodvigator-daybreak_v2.pen</code>（主要讀畫面文字）與 <code>images/</code> 資料夾</p>
+<blockquote>本文是依設計稿內容整理的理解，不是團隊正式的規格文件。推論的部分會標明「推論」。</blockquote>
+<h2 id="s0">一、專案目標</h2>
+<p><strong>ProdVigator</strong> 是一個 AI 產品研究與決策工作台。它要把「一句想法」或「一個現有產品」，一路帶到<strong>有真人證據支持的產品決策</strong>。</p>
+<h3>要解決的問題</h3>
+<p>設計稿的說法是「對手各做一段，這裡接成一條線」。Manus、Productboard Spark、Synthetic Users、Uxia、Dovetail 等工具各自涵蓋研究流程的一部分，ProdVigator 想把整條流程串起來。</p>
+<h3>兩個入口</h3>
+<div class="t"><table><thead><tr><th>入口</th><th>適合誰</th><th>起點</th></tr></thead><tbody><tr><td>0→1</td><td>只有想法的人</td><td>用講的說出想法，也可以丟檔案、錄音、圖片、網址</td></tr><tr><td>1→100</td><td>已有原型或產品的人</td><td>上傳 HTML 檔或貼 Figma 連結，再描述產品</td></tr></tbody></table></div>
+<h3>產品原則</h3>
+<ul><li><strong>AI 推測要標明</strong>：模擬人設、AI 內測的結果都不能當成真人證據。</li><li><strong>結論可回查</strong>：每個結論連回原文、訪談片段或問卷。</li><li><strong>隱私留在地端</strong>：錄音、照片等機敏資料在客戶環境處理，遮蔽個資後才送分析。</li><li><strong>人做決定</strong>：關鍵節點由使用者拍板，決策紀錄不能刪改。</li><li><strong>省使用者的力</strong>：一次只問一題，沒有設定表單。</li><li><strong>誠實呈現缺口</strong>：沒驗證的事、沒抓到的問題、失敗的步驟都照實列出。</li></ul>
+<h3>介面中的 AI 角色</h3>
+<div class="t"><table><thead><tr><th>角色</th><th>主要工作</th></tr></thead><tbody><tr><td>管理大師</td><td>整理需求、統籌任務</td></tr><tr><td>研究大師</td><td>找競品、整理證據、複測報告</td></tr><tr><td>設計大師</td><td>畫視覺提案與改版方案</td></tr><tr><td>開發大師</td><td>產出可互動原型與驗收條件</td></tr></tbody></table></div>
+<h2 id="s1">二、成品內容</h2>
+<h3>1. 目前手上的成品：UI 設計稿</h3>
+<div class="t"><table><thead><tr><th>項目</th><th>內容</th></tr></thead><tbody><tr><td>競品超越版</td><td>主要版本。三段流程的完整畫面，多數畫面寬 1440，附「對標誰、超越什麼」或設計概念說明</td></tr><tr><td>页面 1</td><td>另一套 8 個畫面（開始頁到交付文件），工作台版面。名為「航儀版 UI」的頁面只放了 <code>B 航儀.png</code> 和 logo 截圖</td></tr><tr><td>5W1H 方案探索</td><td>概念書呈現方式的 3 個提案：一句話拆解、情境故事線、證據雷達</td></tr><tr><td><code>B 航儀.png</code></td><td>另一套視覺方向「B 航儀 Bearing」的設計系統示意圖</td></tr><tr><td><code>persona-*.png</code></td><td>6 張人設頭像</td></tr><tr><td><code>participant-video.png</code>、<code>session-video.png</code></td><td>視訊訪談畫面素材</td></tr><tr><td><code>camp-self.png</code>、<code>camp-wait.png</code></td><td>「自己查的人」與「等人幫的人」插畫（用途為推論）</td></tr><tr><td>截圖</td><td>日出造型 logo，呼應 daybreak</td></tr></tbody></table></div>
+<p>主版本的品牌色是暖橘 <code>#E28F40</code>，主要文字色 <code>#18171C</code>，中文字體用 Noto Sans TC。</p>
+<h3>2. ProdVigator 會產出的東西</h3>
+<ul><li>需求草稿</li><li>社群痛點分群，附原文引述</li><li>Persona 辯論報告</li><li>競品缺口分析與專家問卷</li><li>需求驗證研究報告與證言片段</li><li>產品概念書（7 段骨架）</li><li>3 個視覺提案與單一 HTML 可互動原型</li><li>AI 內測報告（熱點圖、點擊圖、問題清單）</li><li>訪談計畫、逐字稿、去識別化結果</li><li>初測報告、改版方案、複測對照</li><li>決策紀錄與改版 PRD，可匯出 Markdown、CSV、唯讀連結</li></ul>
+<h3>3. 示範案例：藥問就問</h3>
+<p>給 65 歲以上、自己管藥的長輩用的查藥 App。一句話概念是「拍藥袋，3 步知道這顆怎麼吃」。</p>
+<div class="t"><table><thead><tr><th>項目</th><th>設計稿中的示範內容</th></tr></thead><tbody><tr><td>痛點</td><td>藥名太像、看不懂吃法、子女不在身邊、字太小、怕吃錯</td></tr><tr><td>MVP 功能</td><td>拍藥袋辨識、大字白話吃法、藥師覆核、用藥提醒</td></tr><tr><td>明確不做</td><td>子女代設（後續再做）、付費方案（第 9 週以後）、用藥建議（法規限制）</td></tr><tr><td>驗收指標</td><td>5 位裡 4 位在 3 步內查到吃法</td></tr><tr><td>商業模式假設</td><td>社區藥局付費導入，長輩免費用</td></tr></tbody></table></div>
+<p>案例裡的人名、數據、引述都是畫面示範內容，不應當成真實研究結果引用。</p>
+<h2 id="s2">三、製作流程</h2>
+<p>這裡指的是<strong>使用 ProdVigator 做出產品決策的流程</strong>。</p>
+<h3>階段一：0→1 找方向</h3>
+<div class="t"><table><thead><tr><th>步驟</th><th>做什麼</th><th>產出</th><th>使用者決定</th></tr></thead><tbody><tr><td>1. 說出想法</td><td>用語音或檔案丟入想法</td><td>原始輸入</td><td>選入口</td></tr><tr><td>2. 反問補齊需求</td><td>AI 一次問一題</td><td>需求草稿</td><td>回答或跳過</td></tr><tr><td>3. 社群痛點收集</td><td>整理 PTT、Dcard、Mobile01 抱怨</td><td>痛點分群</td><td>挑痛點</td></tr><tr><td>4. Persona 辯論</td><td>6 個 AI 人設辯論 3 輪</td><td>辯論報告、待驗證假設</td><td>先服務誰、驗證什麼</td></tr><tr><td>5. 競品缺口與專家問卷</td><td>比 4 個競品，查不到的才問專家</td><td>缺口分析、問卷</td><td>寄問卷或直接訪談</td></tr><tr><td>6. 真人證據與回查</td><td>整理問卷、訪談、試用</td><td>研究報告、證言片段</td><td>是否採納結論</td></tr><tr><td>7. 概念書與方向決策</td><td>彙整成 7 段概念書</td><td>概念書</td><td>開始設計或修改</td></tr><tr><td>8. 選視覺提案</td><td>3 個提案並排比較</td><td>選定風格</td><td>選 A、B 或 C</td></tr><tr><td>9. 可互動原型</td><td>生成單一 HTML 檔</td><td>原型 v1</td><td>送去測試</td></tr></tbody></table></div>
+<h3>階段二：1→100 做測試</h3>
+<div class="t"><table><thead><tr><th>步驟</th><th>做什麼</th><th>產出</th><th>使用者決定</th></tr></thead><tbody><tr><td>0. 上傳產品介面</td><td>直接走 1→100 的人從這裡開始</td><td>介面與產品描述</td><td>上傳內容</td></tr><tr><td>1. AI 內測</td><td>AI 人設照任務走一遍</td><td>熱點圖、問題清單</td><td>是否找真人測</td></tr><tr><td>2. 訪談</td><td>真人主訪，AI 當副手提醒離題、建議追問</td><td>訪綱、錄影、觀察紀錄</td><td>確認計畫並開始</td></tr><tr><td>3. 轉錄與去識別化</td><td>地端轉錄，人工確認遮蔽</td><td>遮蔽後逐字稿與影片</td><td>確認後才送分析</td></tr><tr><td>4. 初測報告</td><td>彙整卡點並連到片段</td><td>測試報告</td><td>是否改版</td></tr></tbody></table></div>
+<h3>階段三：1→100 做迭代</h3>
+<div class="t"><table><thead><tr><th>步驟</th><th>做什麼</th><th>產出</th><th>使用者決定</th></tr></thead><tbody><tr><td>1. 改版方案</td><td>依報告出 2 個方案，AI 修改介面</td><td>原型 v1.1</td><td>選方案、是否再測</td></tr><tr><td>2. 複測對照（MVP 先不做）</td><td>同一任務前後比較</td><td>複測報告</td><td>是否採納改版</td></tr><tr><td>3. 決策紀錄（MVP 先不做）</td><td>凍結每次決定的依據</td><td>不可刪改的紀錄</td><td>回查</td></tr><tr><td>4. 結案 PRD 與上線成效</td><td>需求連回證據，附驗收條件</td><td>改版 PRD</td><td>錄入上線數值、是否開下一輪</td></tr></tbody></table></div>
+<h3>關於開發 ProdVigator 本身</h3>
+<p>我讀到的畫面文字裡，沒有看到 ProdVigator 自己的開發時程、技術架構或分工。概念書中的 Roadmap 是示範案例「藥問就問」的，不是 ProdVigator 的。</p>
+<h2 id="s3">附：建議確認的地方</h2>
+<div class="t"><table><thead><tr><th>項目</th><th>看到的狀況</th></tr></thead><tbody><tr><td>原型版本號</td><td>改版完成寫 v1.1，複測、決策紀錄、PRD 寫 v2.1</td></tr><tr><td>受測者年齡</td><td>訪談名單 5 位都是 65 歲以上，但多處寫「65 歲以上只測到 1 位真人」</td></tr><tr><td>時間順序</td><td>訪談場次排在 12/18 至 12/24，但初測門檻寫 12/10 測試前定、12/11 已依初測結果採納方案 A</td></tr><tr><td>受訪者 4 年齡</td><td>訪談名單寫 80 歲，逐字稿寫「今年 71」</td></tr><tr><td>改版內容</td><td>方案 A 是拿掉「先選症狀」，PRD 需求 1 卻寫「改成先選症狀，再選藥」</td></tr><tr><td>產品名稱</td><td>目前沿用 ProdVigator（資料夾名稱是 insightdock，<code>B 航儀.png</code> 寫「B 航儀 Bearing」），定名後需同步</td></tr></tbody></table></div>
+</main></body>
+</html>

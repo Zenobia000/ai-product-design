@@ -1,0 +1,54 @@
+/* 手機版面。外層有 .m 時生效，靠元件上的 data-name 覆寫設計稿的固定尺寸。
+   產生的元件用行內樣式，所以這裡需要 !important。 */
+.m > div { width: 100% !important; height: auto !important; min-height: 100%; }
+.m div { max-width: 100%; }
+.m [style*='font-family'] { white-space: pre-wrap !important; flex-shrink: 1 !important; min-width: 0; overflow-wrap: anywhere; }
+
+/* 工作台：三欄改成上下排 */
+.m [data-name='Top Bar'] { flex-wrap: wrap; height: auto !important; padding: 12px 16px !important; row-gap: 12px !important; }
+.m [data-name='Top Bar'] [data-name='Logo'] { width: auto !important; }
+.m [data-name='Meta'] { display: none !important; }
+.m [data-name='Stage Rail'] { order: 3; flex: 0 0 100% !important; gap: 5px !important; justify-content: center !important; }
+.m [data-name='Stage Rail'] > div:not([style*='font-family']):not([data-name]) { flex-shrink: 1 !important; }
+.m [data-name='Body'] { flex-direction: column !important; align-items: stretch !important; flex: none !important; }
+.m [data-name='Project Nav'] { width: 100% !important; height: auto !important; flex-direction: row !important; align-self: stretch !important; overflow-x: auto; padding: 8px 12px !important; gap: 4px !important; }
+.m [data-name='Project Nav'] > * { display: none !important; }
+.m [data-name='Project Nav'] > [data-name^='Nav ']:not([data-name='Nav Label']) { display: flex !important; flex: 0 0 auto !important; width: auto !important; align-self: auto !important; padding: 0 12px !important; }
+.m [data-name='Project Nav'] [data-name^='Nav '] > * { padding-left: 0 !important; margin: 0 !important; }
+.m [data-name='Artifact Area'] { flex: none !important; width: 100% !important; height: auto !important; padding: 20px 16px !important; }
+.m [data-name='Steward Panel'] { width: 100% !important; height: auto !important; align-self: stretch !important; border-top: 8px solid #e9e8e4; }
+.m [data-name='Messages'] { flex: none !important; }
+
+/* 反問補齊需求 */
+.m [data-name='Card Header'], .m [data-name='Card Footer'], .m [data-name='File Chips'] { flex-wrap: wrap; row-gap: 8px !important; }
+.m [data-name='Field Row'] { flex-wrap: wrap; row-gap: 4px !important; }
+.m [data-name='Field Row'] > :first-child { flex: 0 0 100% !important; width: 100% !important; }
+.m [data-name='Field Row'] > :nth-child(2) { flex: 1 1 0 !important; min-width: 0; }
+
+/* AI 內測 */
+.m [data-name='Title Row'] { flex-wrap: wrap; row-gap: 12px !important; }
+.m [data-name='Subline'] { flex-wrap: wrap; }
+.m [data-name='Persona Filter'] { overflow-x: auto; align-self: stretch !important; }
+.m [data-name='Test Row'] { flex-direction: column !important; align-items: stretch !important; }
+.m [data-name='Test Main'], .m [data-name='Test Side'] { width: 100% !important; flex: none !important; }
+
+/* 開始頁 */
+.m [data-name='說出想法'] { min-height: 760px !important; }
+.m [data-name='Start Top Bar'] { padding: 16px !important; flex-wrap: wrap; row-gap: 10px; }
+.m [data-name='Start Stage'] { width: 100% !important; padding-left: 16px !important; padding-right: 16px !important; }
+.m [data-name='Heading Group'] { align-self: stretch; }
+.m [data-name='Heading Group'] > * { align-self: stretch !important; text-align: center !important; }
+.m [data-name='Heading Group'] > :first-child { font-size: 30px !important; }
+.m [data-name='Entry Chips'] { flex-direction: column !important; align-self: stretch !important; align-items: stretch !important; }
+.m [data-name='Entry Chips'] > * { justify-content: center !important; }
+/* 太陽與地平線置中 */
+.m [data-name='說出想法'] > :nth-child(1) { left: calc(50% - 760px) !important; max-width: none; }
+.m [data-name='說出想法'] > :nth-child(2) { left: calc(50% - 116px) !important; }
+.m [data-name='說出想法'] > :nth-child(3) { left: calc(50% - 1420px) !important; max-width: none; }
+
+/* 短標籤不換行 */
+.m [data-name='Stage Rail'] [style*='font-family'] { white-space: nowrap !important; flex-shrink: 0 !important; }
+.m [data-name='Persona Filter'] > * { flex: 0 0 auto !important; white-space: nowrap !important; }
+.m [data-name='Title Row'] > [data-name='Title Block'] { flex: 0 0 100% !important; }
+.m [data-name='Title Line'] { flex-wrap: wrap; row-gap: 6px !important; }
+.m [data-name='Heading Group'] > :first-child { font-size: 26px !important; }

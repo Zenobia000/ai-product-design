@@ -1,0 +1,17 @@
+import '@fontsource/manrope/400.css'
+import '@fontsource/manrope/600.css'
+import '@fontsource/manrope/700.css'
+import '@fontsource/manrope/800.css'
+import '@fontsource/noto-sans-tc/400.css'
+import '@fontsource/noto-sans-tc/500.css'
+import '@fontsource/noto-sans-tc/600.css'
+import '@fontsource/noto-sans-tc/700.css'
+import '@fontsource/noto-sans-tc/800.css'
+import '@fontsource/noto-sans-tc/900.css'
+import { createRoot } from 'react-dom/client'
+import App from './App'
+import './generated/variables.css'
+import './index.css'
+import './mobile.css'
+
+createRoot(document.getElementById('root')!).render(<App />)

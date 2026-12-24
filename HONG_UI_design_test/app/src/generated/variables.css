@@ -1,0 +1,28 @@
+:root {
+  --text-primary: #18171C;
+  --text-secondary: #55545E;
+  --text-muted: #62616B;
+  --text-nav: #6A6973;
+  --text-tertiary: #72717B;
+  --text-brand: #A55F25;
+  --brand-primary: #E28F40;
+  --bg-page: #FBFAFB;
+  --bg-surface: #FFFFFF;
+  --bg-muted: #F0F0EC;
+  --bg-well: #F4F4F2;
+  --bg-selected: #FDF6ED;
+  --border-default: #18171C14;
+  --border-card: #E2E2DE;
+  --border-strong: #18171C33;
+  --action-primary: #29262F;
+  --evidence-human: #45444C;
+  --success: #1F7A4D;
+  --success-bg: #E6F4EC;
+  --warning: #8A5A00;
+  --warning-bg: #FFF1CC;
+  --error: #B3261E;
+  --error-bg: #FCE9E7;
+  --start-text: #2B1D12;
+  --start-text-secondary: #6B5B4E;
+  --start-brand: #B4470A;
+}
