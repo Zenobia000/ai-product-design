@@ -4,7 +4,7 @@
 
 ## 執行
 
-Windows 可直接雙擊上一層的 `起動.bat`。手動執行：
+Windows 可直接雙擊上一層的 `測試版UI起動.bat`。手動執行：
 
 ```
 npm install      # 只需第一次
