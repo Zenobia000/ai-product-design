@@ -7,7 +7,7 @@ import pytest
 
 from backend.agents.common import llm
 from backend.agents.common.tests.test_llm_tools import claude, err, ok, think, use  # noqa: F401  (fixture)
-from backend.agents.testing import contracts, steps
+from backend.agents.testing import contracts, operate
 from backend.agents.testing.tests.test_asking import HAIKU, SONNET, models, says, sonnet  # noqa: F401  (fixture)
 
 VIEW = {"width": 1280, "height": 800, "deviceScaleFactor": 1}
@@ -32,15 +32,15 @@ def verdict(**kw):
 # ---------------------------------------------------------------- decide
 def test_the_two_turns_of_the_contract(claude):  # noqa: F811
     claude.script += [ok(think(), LOOK), ok(think(2), use("click", 2, elementId="e1", x=None, y=None, clickCount=1, reason="看到開放時間"))]
-    system, messages = steps.start(FIRST["input"])
-    one = steps.decide(system, messages, viewport=VIEW)
+    system, messages = operate.start(FIRST["input"])
+    one = operate.decide(system, messages, viewport=VIEW)
     contracts_reply = {"toolCall": {"name": one.name, "input": one.input}, "modelTurns": one.model_turns, "retryCount": one.retry_count}
     assert contracts_reply == example("decide.response") and len(messages) == 1
-    steps.answer(messages, one.content, NEXT["toolResult"], SHOT)
-    two = steps.decide(system, messages, viewport=VIEW, model=one.model)
+    operate.answer(messages, one.content, NEXT["toolResult"], SHOT)
+    two = operate.decide(system, messages, viewport=VIEW, model=one.model)
     a, b = claude.sent
     assert (two.name, a["model"], a["output_config"], a["max_tokens"]) == ("click", HAIKU, {"effort": "medium"}, 8000)
-    assert a["tools"] == b["tools"] == steps.tools() and a["system"] == b["system"] and "{{" not in a["system"] and "先看目前畫面，再捲動。" in a["system"]
+    assert a["tools"] == b["tools"] == operate.tools() and a["system"] == b["system"] and "{{" not in a["system"] and "先看目前畫面，再捲動。" in a["system"]
     assert not any(isinstance(m["content"], list) for m in a["messages"])                 # no screen on turn 1
     assert b["messages"][:1] == a["messages"] and b["messages"][1]["content"] == one.content
     result = b["messages"][2]["content"][0]["content"]
@@ -50,7 +50,7 @@ def test_the_two_turns_of_the_contract(claude):  # noqa: F811
 @pytest.mark.parametrize("extra", ["success_criteria", "action_limit", "page_url"])
 def test_decide_refuses_an_input_it_must_not_see(extra):
     with pytest.raises(ValueError):
-        steps.start({**FIRST["input"], extra: "x"})
+        operate.start({**FIRST["input"], extra: "x"})
 
 
 CLICK = {"elementId": None, "x": 10, "y": 10, "clickCount": 1, "reason": "r"}
@@ -68,17 +68,17 @@ TYPE = {"elementId": "e1", "text": "海邊", "credentialField": None, "clearFirs
     ("hover", {"elementId": None, "x": 5, "y": 5, "reason": "r"}, VIEW, True), ("finish_task", {"claim": "completed", "explanation": " "}, VIEW, False),
     ("finish_task", {"claim": "done", "explanation": "x"}, VIEW, False), ("open_url", {}, VIEW, False), ("click", None, VIEW, False)])
 def test_what_the_tester_can_carry_out(name, args, view, fine):
-    assert steps.usable(name, args, view) is fine
+    assert operate.usable(name, args, view) is fine
 
 
 def test_bad_replies_are_asked_again_and_counted_never_escalated(claude):  # noqa: F811
-    system, messages = steps.start(FIRST["input"])
+    system, messages = operate.start(FIRST["input"])
     bad = ok(use("click", 1, **{**CLICK, "x": 5000}))
     claude.script += [bad, ok(LOOK)]
-    assert steps.decide(system, messages, viewport=VIEW).model_turns == 2 and claude.sent[0] == claude.sent[1]
+    assert operate.decide(system, messages, viewport=VIEW).model_turns == 2 and claude.sent[0] == claude.sent[1]
     claude.script += [bad] * 3
     with pytest.raises(llm.LLMError) as e:
-        steps.decide(system, messages, viewport=VIEW)
+        operate.decide(system, messages, viewport=VIEW)
     assert e.value.turns == 3 and set(models(claude)) == {HAIKU}
 
 
@@ -86,9 +86,9 @@ def test_bad_replies_are_asked_again_and_counted_never_escalated(claude):  # noq
 def test_judge_request_and_round_two(claude):  # noqa: F811
     wrong = verdict(quote="星期六 09:00")
     claude.script += [says(wrong), says(verdict())]
-    one = steps.judge(JUDGE["input"], SHOTS)
+    one = operate.judge(JUDGE["input"], SHOTS)
     assert one.judgment == wrong                                            # citations are the tester's to judge
-    two = steps.judge(JUDGE["input"], SHOTS, follow_up=(one.content, example("judge-again.request")["problems"]))
+    two = operate.judge(JUDGE["input"], SHOTS, follow_up=(one.content, example("judge-again.request")["problems"]))
     assert two.judgment == verdict() and models(claude) == [HAIKU, HAIKU]
     a, b = claude.sent
     assert a["output_config"]["effort"] == "high" and "tools" not in a and "cache_control" not in a
@@ -100,8 +100,8 @@ def test_sonnet_judges_after_a_wrong_correction_only_when_set(claude, monkeypatc
     monkeypatch.setenv("LLM_ROUTE_OUTCOME_JUDGMENT", "default,default,strong")
     wrong = verdict(evidenceIds=["evd_fake"])
     claude.script += [says(wrong), says(wrong), says(verdict())]
-    one = steps.judge(JUDGE["input"], SHOTS)
-    two = steps.judge(JUDGE["input"], SHOTS, follow_up=(one.content, ["x"]))
+    one = operate.judge(JUDGE["input"], SHOTS)
+    two = operate.judge(JUDGE["input"], SHOTS, follow_up=(one.content, ["x"]))
     assert two.judgment == verdict() and models(claude) == [HAIKU, HAIKU, SONNET] and claude.sent[2]["messages"] == claude.sent[0]["messages"]
 
 
@@ -109,18 +109,18 @@ def test_judge_is_not_stopped_by_the_budget_but_decide_is(claude, monkeypatch): 
     monkeypatch.setattr(llm, "_budget_provider", lambda _pid: (1.0, 2.0))      # (limit, spent)
     state = {"project_id": "p1"}
     claude.script += [says(verdict())]
-    steps.judge(JUDGE["input"], SHOTS, state=state)
-    system, messages = steps.start(FIRST["input"])
+    operate.judge(JUDGE["input"], SHOTS, state=state)
+    system, messages = operate.start(FIRST["input"])
     with pytest.raises(llm.BudgetExceeded):
-        steps.decide(system, messages, viewport=VIEW, state=state)
+        operate.decide(system, messages, viewport=VIEW, state=state)
 
 
 def test_nothing_to_judge_and_failures(claude):  # noqa: F811
     empty = {**verdict(), "criteria": []}
     claude.script += [says(empty)]
-    j = steps.judge({**copy.deepcopy(JUDGE["input"]), "success_criteria": []}, SHOTS).judgment
+    j = operate.judge({**copy.deepcopy(JUDGE["input"]), "success_criteria": []}, SHOTS).judgment
     assert contracts.errors("model-outputs.schema.json#/$defs/successJudgment", j) == [] and j["criteria"][0]["criterionId"] == "none"
     claude.script += [err(529, "overloaded_error")] * 6
     with pytest.raises(llm.LLMError) as e:
-        steps.judge(JUDGE["input"], SHOTS)
+        operate.judge(JUDGE["input"], SHOTS)
     assert e.value.retries == 2
