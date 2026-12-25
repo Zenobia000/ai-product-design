@@ -41,7 +41,7 @@ def limits(said):
 def test_the_limit_is_the_answer_and_the_room_for_thinking():
     low, medium = llm.THINKING_ROOM["low"], llm.THINKING_ROOM["medium"]
     assert llm.out_limit(H, 800, "low") == 800 + low and llm.out_limit(H, 800) == 800 + medium and llm.out_limit(S, 800, more=2) == 2 * (800 + medium)
-    assert llm.out_limit("gemini/gemini-2.5-flash", 800, "low") == 800                 # not a model that thinks by default
+    assert llm.out_limit("gemini/gemini-2.5-flash", 800, "low") == 800                 # no room added yet; it may think all the same (to do)
     assert llm.out_limit(H, 40_000, "max", more=2) == llm.MAX_OUT
     assert llm.out_timeout(1_000) == 120 and 120 < llm.out_timeout(24_000) < 300 and llm.out_timeout(llm.MAX_OUT) == 300
 

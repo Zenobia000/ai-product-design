@@ -3,6 +3,7 @@ from pathlib import Path
 
 Run: cd <repo> && PYTHONPATH=. uv run --project backend pytest backend/agents/common/tests -q
 """
+import copy
 import os
 import tempfile
 

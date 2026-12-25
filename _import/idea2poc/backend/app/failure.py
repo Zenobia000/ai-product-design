@@ -35,6 +35,11 @@ PLAIN = {
 }
 
 
+def plain(e: BaseException) -> str:
+    """What a person reads about an error; the class name and the raw text belong in the log."""
+    return PLAIN.get(getattr(e, "error_kind", ""), PLAIN["exception"])
+
+
 def tb_text(e: BaseException) -> str:
     return "".join(traceback.format_exception(type(e), e, e.__traceback__))[-6000:]
 

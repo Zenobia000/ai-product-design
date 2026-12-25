@@ -319,7 +319,7 @@ def build(pid: str, poc: Optional[dict], brief: Optional[dict], design: Optional
         seen_gap.add(name)
         not_impl.append(TrialItem(id=f"gap-{i}", name=name, page=g.get("page") or None,
                                   source="custom_gap" if g.get("kind") == "custom" else "vocabulary_gap",
-                                  detail="原型做不到：" + (g.get("description") or "這個功能目前只以文字占位，還不能操作")))
+                                  detail=("原型做不到：" if g.get("kind") == "custom" else "") + (g.get("description") or "這個功能目前只以文字占位，還不能操作")))
     for page, comp in ref_sync.unsynced_saves(design or {}):
         name = f"{comp.get('label') or '用一句話登記'}：不會更新另一邊的狀態"
         if name not in seen_gap:

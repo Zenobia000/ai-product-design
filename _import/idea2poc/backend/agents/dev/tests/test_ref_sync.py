@@ -58,7 +58,7 @@ class InTheBrowser(unittest.TestCase):
         row = lambda n, text: {"action": "assert_text", "selector": f"css=[data-testid=row] >> nth={n}", "value": text}
         go = lambda h: {"action": "click", "selector": f"css=a[href='#{h}'] >> nth=0"}
         steps = [{"action": "goto", "value": "#/"}, row(0, free), row(1, free), row(2, taken),
-                 {"action": "click", "selector": f"css=[data-testid=row] >> nth=1 >> text={do}"},
+                 {"action": "click", "selector": f"css=[data-testid=row] >> nth=1 >> [data-kind=navigate]"},
                  {"action": "fill", "selector": "input[name=who]", "value": "小明"}, {"action": "click", "selector": "role=button[name=送出登記]"},
                  {"action": "wait", "value": "400"}, go("/"), row(0, free), row(1, taken),
                  {"action": "assert_count", "selector": "[data-testid=row] [data-kind=navigate]", "value": "1"},      # only the free one can still be taken
