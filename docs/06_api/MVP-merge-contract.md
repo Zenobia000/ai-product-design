@@ -176,7 +176,7 @@ stateDiagram-v2
 **與 `trial` 關卡的關係**
 
 - 停在 `trial` 時，專案是 `waiting`；內測不改專案狀態，所以**不會互鎖**。
-- 一輪正在跑時，`checkpoints/{cid}/decision` 與 `reopen` 回 `409 run_active`；因上限暫停的一輪不擋。`stop` 永遠可用，所以一定解得開。
+- 一輪正在跑時，`checkpoints/{cid}/decision`、`regenerate` 與 `reopen` 回 `409 run_active`；因上限暫停的一輪不擋。`stop` 永遠可用，所以一定解得開。
 - `select` 與 `finish` 用 `claim_decision` 搶佔 `trial`；別處已先作答就回 `409 trial_not_waiting`。
 - **`finish` 對 `trial` 送 `accept` 時，`text` 必須是空字串**：帶文字會被 `_apply_trial` 當成 `revise`。
 - **專案花費已到上限時，`select` 與內測後的直接修改回 `409 budget_exceeded`，不開始。** 開始後才到上限的（包括判斷回饋那一步），記成 `paused_budget`，調高後從停下的地方接續。
