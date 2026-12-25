@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import db, lifecycle
+from backend.app.testing import store
 from backend.app.main import app
 from backend.tests.test_mvp_contract import UPLOAD, client, code, drive  # noqa: F401
 
@@ -60,7 +61,8 @@ def test_closed_project_follows_the_table(client, closed):  # noqa: F811
 
 def test_allowed_actions_still_work_when_closed(client, closed):  # noqa: F811
     base = f"/api/projects/{closed}"
-    assert client.post(f"{base}/testing/runs/run_demo-running/stop").status_code == 202
+    r = store.create_run(closed, device="desktop", target_version=1, persona_version=1, plan_version=1, budget_usd=1, snapshot={"personas": [], "tasks": []}, progress={})
+    assert client.post(f"{base}/testing/runs/{r['id']}/stop").json()["status"] == "stopping"
     assert client.put(f"{base}/iteration/closing-prd", json={"base_version": 1, "outcome": {"metric": "x"}}).status_code == 200
     assert client.get(f"{base}/flow").json()["actions"] == ["reopen"]
 

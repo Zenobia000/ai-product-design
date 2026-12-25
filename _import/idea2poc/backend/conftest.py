@@ -5,6 +5,7 @@ import os
 import pytest
 
 os.environ.setdefault("IDEA2POC_ALLOWED_HOSTS", "testserver")      # TestClient 的預設主機名稱；正式環境只接受本機
+os.environ.setdefault("IDEA2POC_PREVIEW_AUTOSTART", "0")          # 測試會開很多次 app，不要佔用預覽埠
 
 
 @pytest.fixture(autouse=True)

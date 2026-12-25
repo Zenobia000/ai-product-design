@@ -481,7 +481,17 @@
                 "type": "null"
               }
             ],
+            "description": "沒完成的原因；completed 時也可能有值，例如有幾個問題因為對不上紀錄被拿掉，畫面要顯示",
             "title": "Message"
+          },
+          "models_used": {
+            "default": [],
+            "description": "整理問題用的模型；還沒整理時是空陣列",
+            "items": {
+              "type": "string"
+            },
+            "title": "Models Used",
+            "type": "array"
           },
           "status": {
             "enum": [
@@ -894,6 +904,15 @@
             "title": "Attempt Id",
             "type": "string"
           },
+          "blocked_connections": {
+            "default": [],
+            "description": "這次嘗試中被我們擋掉的連線；沒有就是空陣列",
+            "items": {
+              "$ref": "#/components/schemas/BlockedConnection"
+            },
+            "title": "Blocked Connections",
+            "type": "array"
+          },
           "evidence_ids": {
             "default": [],
             "items": {
@@ -1031,6 +1050,44 @@
           "label"
         ],
         "title": "BackTarget",
+        "type": "object"
+      },
+      "BlockedConnection": {
+        "additionalProperties": false,
+        "description": "受測網站想連、但被我們擋掉的位置。畫面缺東西可能是因為這個，不一定是網站的問題。",
+        "properties": {
+          "count": {
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "port": {
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port",
+            "type": "integer"
+          },
+          "reason": {
+            "enum": [
+              "not_allowed",
+              "internal_address",
+              "port_not_allowed"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "port",
+          "reason",
+          "count"
+        ],
+        "title": "BlockedConnection",
         "type": "object"
       },
       "BriefDraft": {
@@ -5386,6 +5443,18 @@
             "title": "Affected Persona Ids",
             "type": "array"
           },
+          "environment_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "這個問題的操作期間有圖片被測試環境擋下時的提醒，由程式加；不影響嚴重度",
+            "title": "Environment Note"
+          },
           "evidence_ids": {
             "items": {
               "type": "string"
@@ -6381,6 +6450,25 @@
           "owner"
         ],
         "title": "NoProgressItem",
+        "type": "object"
+      },
+      "NotDone": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "reason"
+        ],
+        "title": "NotDone",
         "type": "object"
       },
       "Observation": {
@@ -8608,6 +8696,15 @@
             "title": "Id",
             "type": "string"
           },
+          "not_done": {
+            "default": [],
+            "description": "這次沒有做到的項目；changes 只列有做到的",
+            "items": {
+              "$ref": "#/components/schemas/NotDone"
+            },
+            "title": "Not Done",
+            "type": "array"
+          },
           "note": {
             "anyOf": [
               {
@@ -8617,10 +8714,29 @@
                 "type": "null"
               }
             ],
+            "description": "使用者寫的說明；source=direct 時一定有",
             "title": "Note"
           },
           "proposal_id": {
-            "title": "Proposal Id",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "source=direct 時是 null",
+            "title": "Proposal Id"
+          },
+          "source": {
+            "default": "proposal",
+            "description": "direct＝在原型頁直接寫修改說明，沒有經過方案",
+            "enum": [
+              "proposal",
+              "direct"
+            ],
+            "title": "Source",
             "type": "string"
           },
           "stage": {
@@ -8675,7 +8791,6 @@
         "required": [
           "id",
           "status",
-          "proposal_id",
           "base_version",
           "created_at"
         ],
@@ -8699,6 +8814,12 @@
           "created_at": {
             "title": "Created At",
             "type": "string"
+          },
+          "demo": {
+            "default": false,
+            "description": "true＝操作與判定是示範用的假 AI，不是真的測試結果；畫面要標明",
+            "title": "Demo",
+            "type": "boolean"
           },
           "device": {
             "default": "desktop",
@@ -9936,6 +10057,17 @@
       "Testimony": {
         "additionalProperties": false,
         "properties": {
+          "external_ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Ok"
+          },
           "extracted_by": {
             "default": "ai",
             "enum": [
@@ -10649,12 +10781,23 @@
             "title": "Agent",
             "type": "string"
           },
+          "attempt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt Id"
+          },
           "completion_tokens": {
             "title": "Completion Tokens",
             "type": "integer"
           },
           "cost_unknown": {
-            "description": "有幾次請求沒收到完整回覆、實際費用不明；cost_usd 已用最壞金額暫計",
+            "description": "這次呼叫有幾次請求沒收到回覆、費用不明；cost_usd 已用最壞金額暫計",
             "title": "Cost Unknown",
             "type": "integer"
           },
@@ -10699,6 +10842,23 @@
             "title": "Prompt Tokens",
             "type": "integer"
           },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "內測那一輪；null＝算在專案上限",
+            "title": "Run Id"
+          },
+          "step": {
+            "description": "1→100 的步驟名稱；0→1 是空的",
+            "title": "Step",
+            "type": "string"
+          },
           "task_id": {
             "anyOf": [
               {
@@ -10730,7 +10890,10 @@
           "error",
           "created_at",
           "fallback_from",
-          "cost_unknown"
+          "cost_unknown",
+          "run_id",
+          "attempt_id",
+          "step"
         ],
         "title": "UsageCall",
         "type": "object"
@@ -11799,7 +11962,7 @@
                 }
               }
             },
-            "description": "project_closed、checkpoint_not_waiting、budget_exceeded"
+            "description": "project_closed、checkpoint_not_waiting、budget_exceeded、run_active"
           },
           "422": {
             "content": {
@@ -12310,7 +12473,7 @@
     },
     "/api/projects/{pid}/impact": {
       "get": {
-        "description": "退回把關點的重跑階段與花費是真的（沿用 reopen-preview）；其餘版本號是假資料。",
+        "description": "哪些已有的內容會標過期；退回把關點另附重跑階段與花費（沿用 reopen-preview）。",
         "operationId": "get_impact_api_projects__pid__impact_get",
         "parameters": [
           {
@@ -12746,7 +12909,7 @@
                 }
               }
             },
-            "description": "project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused、run_not_finished、no_issues、base_version_unavailable、revision_running、trial_not_waiting"
+            "description": "project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused、upload_preview_missing、run_not_finished、no_issues、issues_not_ready、base_version_unavailable、revision_running、trial_not_waiting"
           },
           "422": {
             "content": {
@@ -12757,6 +12920,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "tester_unavailable"
           }
         },
         "summary": "Next Step",
@@ -12897,7 +13070,7 @@
                 }
               }
             },
-            "description": "project_closed、run_not_finished、no_issues、base_version_unavailable、revision_running"
+            "description": "project_closed、run_not_finished、no_issues、issues_not_ready、base_version_unavailable、revision_running"
           },
           "422": {
             "content": {
@@ -12996,7 +13169,7 @@
                 }
               }
             },
-            "description": "project_closed、revision_running、trial_not_waiting、base_version_unavailable、not_editable、run_active"
+            "description": "project_closed、revision_running、trial_not_waiting、base_version_unavailable、not_editable、run_active、budget_exceeded"
           },
           "422": {
             "content": {
@@ -13156,6 +13329,73 @@
           }
         },
         "summary": "List Revisions",
+        "tags": [
+          "iteration"
+        ]
+      }
+    },
+    "/api/projects/{pid}/iteration/revisions/{revision_id}/{name}.png": {
+      "get": {
+        "description": "改版前後的對照圖；網址由 Revision.comparisons 給。",
+        "operationId": "revision_image_api_projects__pid__iteration_revisions__revision_id___name__png_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "title": "Revision Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "project_not_found、not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revision Image",
         "tags": [
           "iteration"
         ]
@@ -14165,7 +14405,7 @@
                 }
               }
             },
-            "description": "project_closed"
+            "description": "project_closed、prototype_not_ready"
           },
           "422": {
             "content": {
@@ -14487,7 +14727,7 @@
                 }
               }
             },
-            "description": "project_closed、personas_not_confirmed、personas_stale"
+            "description": "project_closed、prototype_not_ready、personas_not_confirmed、personas_stale"
           },
           "422": {
             "content": {
@@ -14623,7 +14863,7 @@
                 }
               }
             },
-            "description": "project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused"
+            "description": "project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused、upload_preview_missing"
           },
           "422": {
             "content": {
@@ -14634,6 +14874,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "tester_unavailable"
           }
         },
         "summary": "Create Run",
@@ -15013,7 +15263,7 @@
                 }
               }
             },
-            "description": "project_closed、run_not_paused、budget_too_low、run_active"
+            "description": "project_closed、run_not_paused、budget_too_low、run_active、prototype_not_ready"
           },
           "422": {
             "content": {
@@ -15167,7 +15417,7 @@
                 }
               }
             },
-            "description": "project_closed、external_not_allowed、wrong_mode、run_active"
+            "description": "project_closed、external_not_allowed、wrong_mode、run_active、revision_running"
           },
           "411": {
             "content": {

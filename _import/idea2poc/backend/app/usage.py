@@ -10,8 +10,17 @@ from . import db
 _ctx: contextvars.ContextVar[dict] = contextvars.ContextVar("usage_ctx", default={})
 
 
-def set_context(project_id: str, agent: str, task_id: Optional[int]) -> None:
-    _ctx.set({"project_id": project_id, "agent": agent, "task_id": task_id})
+def set_context(project_id: str, agent: str, task_id: Optional[int], run_id: Optional[str] = None, attempt_id: Optional[str] = None, step: str = "") -> None:
+    """run_id 有值時，花費算在那一輪內測，不算專案上限。"""
+    _ctx.set({"project_id": project_id, "agent": agent, "task_id": task_id, "run_id": run_id, "attempt_id": attempt_id, "step": step})
+
+
+def context() -> dict:
+    return _ctx.get()
+
+
+def restore(ctx: dict) -> None:
+    _ctx.set(ctx)
 
 
 def record_usage(model: str, prompt_tokens: int = 0, completion_tokens: int = 0, cost_usd: float = 0.0,
@@ -22,7 +31,8 @@ def record_usage(model: str, prompt_tokens: int = 0, completion_tokens: int = 0,
     if not pid:
         return
     db.add_usage(pid, agent or c.get("agent", ""), model, prompt_tokens, completion_tokens, cost_usd,
-                 tier, latency_ms, ok, error, c.get("task_id"), fallback_from or "", cost_unknown)
+                 tier, latency_ms, ok, error, c.get("task_id"), fallback_from or "", cost_unknown,
+                 run_id=c.get("run_id") if pid == c.get("project_id") else None, attempt_id=c.get("attempt_id"), step=c.get("step") or "")
 
 
 def sink(rec: dict) -> None:
@@ -45,10 +55,20 @@ def sink(rec: dict) -> None:
                  fallback_from=rec.get("fallback_from") or "", cost_unknown=int(rec.get("cost_unknown") or 0))
 
 
+def in_flight(key: str, rec: dict, cost_usd: float) -> None:
+    """給 llm.set_journal 用。沒有專案的請求不記，和 record_usage 一致。"""
+    c = _ctx.get()
+    pid = rec.get("project_id") or c.get("project_id", "")
+    if pid:
+        db.in_flight(key, pid, cost_usd, rec.get("agent") or c.get("agent", ""), rec.get("model", ""), rec.get("tier", ""), c.get("task_id"),
+                     run_id=c.get("run_id") if pid == c.get("project_id") else None, attempt_id=c.get("attempt_id"), step=c.get("step") or "")
+
+
 def try_register_sink() -> None:
     try:
         from backend.agents.common import llm  # type: ignore
         llm.set_usage_sink(sink)
+        llm.set_journal(in_flight, db.landed)
     except Exception:
         return
     try:                                   # 額度帳本先建好，不等第一次（可能同時好幾個）呼叫才建
@@ -74,6 +94,6 @@ def try_register_sink() -> None:
     try:                                   # 預算以後端為唯一標準（llm.py 實作 set_budget_provider 後自動生效）
         from . import budget
         if hasattr(llm, "set_budget_provider"):
-            llm.set_budget_provider(budget.provider)
+            llm.set_budget_provider(budget.provider, budget.scope)
     except Exception:
         pass

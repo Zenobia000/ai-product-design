@@ -81,7 +81,16 @@ def versions_dir() -> Path:
 
 
 def preview_base() -> str:
+    """舊式位址：預覽伺服器會把它轉到版本自己的主機名稱。只用在改寫匯入內容裡的舊網址。"""
     return f"http://127.0.0.1:{os.environ.get('POC_PREVIEW_PORT', '4173')}"
+
+
+def preview_url(pid: str, version: str) -> str:
+    runtime = str(Path(__file__).resolve().parents[2] / "poc-runtime")
+    if runtime not in sys.path:
+        sys.path.insert(0, runtime)
+    from pocrt.paths import preview_origin
+    return f"{preview_origin(pid, version)}/preview/{pid}/{version}/"
 
 
 def langgraph_db() -> str:
@@ -209,7 +218,7 @@ def export_project(pid: str, out: Optional[str] = None, with_graph: bool = True,
                 "attachments": "included" if with_attachments else "excluded", "attachment_count": n_att,   # 問答截圖：預設不帶（可能有個資）
                 # 預錄方式：live＝真 LLM；mock＝LLM_MOCK 佔位檔（Demo 前必須全部是 live，demo_check 會檢查）
                 "recorded_with": "mock" if os.environ.get("LLM_MOCK", "").lower() in ("1", "true", "yes") else "live",
-                "llm_cost_usd": round(sum(r["cost_usd"] or 0 for r in _table(pid, "llm_usage")), 6),
+                "llm_cost_usd": round(sum(r["cost_usd"] or 0 for r in _table(pid, "llm_usage") if r["tier"] != "fake"), 6),      # 示範用的假費用不算
                 "files": {k: hashlib.sha256(v).hexdigest() for k, v in members.items()}}
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -295,11 +304,13 @@ def _put(root: Path, rel: str, data: bytes) -> None:
 def delete_project(pid: str) -> None:
     safe_id(pid)
     with db.conn() as c:
-        for t in TABLES:
+        for t in (*TABLES, "llm_in_flight"):
             c.execute(f"DELETE FROM {t} WHERE project_id=?", (pid,))
         c.execute("DELETE FROM projects WHERE id=?", (pid,))
     for d in (versions_dir() / pid, files.base_dir() / pid, images.attach_dir() / pid, uploads.root() / pid):
         shutil.rmtree(d, ignore_errors=True)
+    from .testing import store                # 用到才載入：testing 也會用到這一層
+    store.delete_project(pid)
     if Path(langgraph_db()).exists():
         c = sqlite3.connect(langgraph_db(), timeout=30)
         try:
@@ -418,7 +429,7 @@ def _import(man: dict, members: dict[str, bytes], pid: str, new_id: bool, swap: 
             lc.close()
 
     def fix(text: str) -> str:
-        text = re.sub(r"http://127\.0\.0\.1:\d+/preview/", preview_base() + "/preview/", text)
+        text = re.sub(r"http://(?:127\.0\.0\.1|[A-Za-z0-9_.-]+\.localhost):\d+/preview/", preview_base() + "/preview/", text)
         if new_id:
             text = any_id.sub(lambda m: swapped.get(m[0], m[0]), text)
         return text
@@ -439,7 +450,7 @@ def _import(man: dict, members: dict[str, bytes], pid: str, new_id: bool, swap: 
         now = c.execute("SELECT status FROM projects WHERE id=?", (pid,)).fetchone()
         if now and now["status"] == "running":
             raise ProjectBusy(BUSY)
-        for t in TABLES:
+        for t in (*TABLES, "llm_in_flight"):
             c.execute(f"DELETE FROM {t} WHERE project_id=?", (pid,))
         c.execute("DELETE FROM projects WHERE id=?", (pid,))
         c.execute("INSERT INTO projects(id,title,idea,status,stage,round,waiting_for,options,error,created_at,updated_at)"
@@ -464,9 +475,9 @@ def _import(man: dict, members: dict[str, bytes], pid: str, new_id: bool, swap: 
             task_map[r["id"]] = cur.lastrowid
         for r in _rows(members, "db/llm_usage.jsonl"):
             c.execute("INSERT INTO llm_usage(project_id,task_id,agent,model,tier,prompt_tokens,completion_tokens,cost_usd,"
-                      "latency_ms,ok,error,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                      "latency_ms,ok,error,created_at,run_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                       (pid, task_map.get(r["task_id"]), r["agent"], r["model"], r["tier"], r["prompt_tokens"],
-                       r["completion_tokens"], _cost(r["cost_usd"]), r["latency_ms"], r["ok"], "", r["created_at"]))
+                       r["completion_tokens"], _cost(r["cost_usd"]), r["latency_ms"], r["ok"], "", r["created_at"], r.get("run_id")))      # 內測的花費匯入後仍不算專案上限
         for r in _rows(members, "db/checkpoints.jsonl"):
             r = json.loads(fix(json.dumps(r, ensure_ascii=False)))
             c.execute("INSERT INTO checkpoints(id,project_id,stage,kind,seq,question,options,multi_select,allow_text,"

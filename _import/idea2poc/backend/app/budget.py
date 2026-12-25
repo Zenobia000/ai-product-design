@@ -2,9 +2,11 @@
 上限：專案 options.budget_usd > 環境變數 IDEA2POC_BUDGET_USD > 預設 5 美元。"""
 from __future__ import annotations
 
+import math
 import os
 
-from . import db, events
+from . import db, events, usage
+from .testing import store
 
 DEFAULT_BUDGET = 5.0
 
@@ -20,7 +22,23 @@ def limit_for(options: dict | None) -> float:
 
 
 def spent(pid: str) -> float:
-    return db.usage_summary(pid)["total"]["cost_usd"]
+    """專案自己的花費；內測每一輪另有上限，不算在這裡。"""
+    return round(db.spent(pid), 6)
+
+
+def run_status(pid: str, run_id: str) -> dict:
+    lim, sp = store.run_budget(run_id), round(db.spent(pid, run_id), 6)
+    return {"limit_usd": lim, "spent_usd": sp, "remaining_usd": round(max(lim - sp, 0), 6), "exceeded": sp >= lim}
+
+
+def check_current(pid: str) -> None:
+    """依目前的用量情境檢查該檢查的那個上限；判定不檢查。"""
+    c = usage.context()
+    if not c.get("run_id"):
+        return check(pid)
+    st = run_status(pid, c["run_id"])
+    if st["exceeded"] and c.get("step") != "judge":
+        raise BudgetExceeded(f"這一輪已花費 ${st['spent_usd']}，到達上限 ${st['limit_usd']}")
 
 
 def status(pid: str, options: dict | None = None) -> dict:
@@ -46,8 +64,20 @@ def warn_if_near(pid: str, options: dict | None = None) -> None:
             events.emit(pid, "budget_warning", st)
 
 
+def scope(project_id: str) -> str:
+    """現在適用哪一個上限：內測那一輪自己的，或專案的（空字串）。和 provider 的判斷一致。"""
+    c = usage.context()
+    return c.get("run_id") or "" if c.get("project_id") == project_id else ""
+
+
 def provider(project_id: str) -> tuple[float, float]:
     """給 agents.common.llm.set_budget_provider 用：回傳 (上限 USD, 目前已花 USD)，以 DB 的 llm_usage 為準。
     後端執行時這是唯一的預算標準（options.budget_usd > IDEA2POC_BUDGET_USD > 預設 5）。"""
-    p = db.get_project(project_id)
-    return limit_for((p or {}).get("options")), spent(project_id)
+    c = usage.context()
+    if c.get("run_id") and c.get("project_id") == project_id:
+        st = run_status(project_id, c["run_id"])
+        return (math.inf if c.get("step") == "judge" else st["limit_usd"]), st["spent_usd"]
+    p = db.get_project(project_id) if project_id else {}        # 沒帶編號的請求（原型的問答與填寫）只受每日次數限制
+    if p is None:                                               # 不知道上限就不送，不退回環境變數的上限
+        raise LookupError("查無這個專案，不知道它的花費上限")
+    return limit_for(p.get("options")), spent(project_id)

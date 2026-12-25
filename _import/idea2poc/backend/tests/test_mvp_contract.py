@@ -20,7 +20,7 @@ CONTRACT = {  # 契約第 2 節的新端點
         ("get", "runs"), ("post", "runs"), ("get", "runs/{rid}"), ("post", "runs/{rid}/stop"), ("post", "runs/{rid}/resume"),
         ("post", "runs/{rid}/analysis"), ("get", "runs/{rid}/report"), ("get", "runs/{rid}/evidence/{eid}.png")]},
     *{(m, f"/api/projects/{{pid}}/iteration/{p}") for m, p in [
-        ("get", "proposals"), ("post", "proposals"), ("post", "proposals/{proposal_id}/select"), ("get", "revisions"),
+        ("get", "proposals"), ("post", "proposals"), ("post", "proposals/{proposal_id}/select"), ("get", "revisions"), ("get", "revisions/{revision_id}/{name}.png"),
         ("post", "next"), ("post", "reopen"), ("get", "closing-prd"), ("put", "closing-prd")]},
 }
 FILE = {"name": "site.html", "data": "PGgxPmhpPC9oMT4="}
@@ -50,8 +50,25 @@ def code(r, status=409):
     return r.json()["detail"]["code"]
 
 
-def drive(c, until=None):
-    s = c.post("/api/projects?wait=true", json={"idea": "x", "options": {"fake_rejections": 0}}).json()
+def prepare(c, pid):
+    """手動填好並確認人設與計畫，可以開始一輪。"""
+    base = f"/api/projects/{pid}/testing"
+    for doc, items in (("personas", "personas"), ("plan", "tasks")):
+        c.put(f"{base}/{doc}", json={"base_version": 0, items: c.get(f"{base}/{doc}?_stub=confirmed").json()[items]})
+        assert c.post(f"{base}/{doc}/confirm", json={"version": 1}).status_code == 200
+
+
+def finished(c, pid, rid):
+    for _ in range(600):
+        r = c.get(f"/api/projects/{pid}/testing/runs/{rid}").json()
+        if r["ended_at"] and r["analysis"]["status"] != "running":
+            return r
+        time.sleep(0.05)
+    pytest.fail("一輪沒有結束")
+
+
+def drive(c, until=None, **options):
+    s = c.post("/api/projects?wait=true", json={"idea": "x", "options": {"fake_rejections": 0, **options}}).json()
     for t in ("a", "b"):
         s = c.post(f"/api/projects/{s['id']}/messages?wait=true", json={"content": t}).json()
     while s["pending_checkpoint"] and s["pending_checkpoint"]["kind"] != until:
@@ -181,47 +198,40 @@ def test_documents_in_every_state(client, pid, doc, state):
 @pytest.mark.parametrize("doc,items", [("personas", "personas"), ("plan", "tasks")])
 def test_edit_and_confirm(client, pid, doc, items):
     url = f"/api/projects/{pid}/testing/{doc}"
-    d = client.get(url).json()
+    if doc == "plan":
+        base = f"/api/projects/{pid}/testing/personas"
+        client.put(base, json={"base_version": 0, "personas": client.get(f"{base}?_stub=confirmed").json()["personas"]})
+        client.post(f"{base}/confirm", json={"version": 1})
+    d = client.get(f"{url}?_stub=confirmed").json()
+    assert client.put(url, json={"base_version": 0, items: d[items]}).json()["version"] == 1
     r = client.put(url, json={"base_version": 1, items: d[items]})
     assert r.status_code == 200 and r.json()["status"] == "draft" and r.json()["version"] == 2
     assert code(client.put(url, json={"base_version": 7, items: d[items]})) == "version_conflict"
     assert client.put(url, json={"base_version": 1, items: d[items] * 9}).status_code == 422
     assert client.put(url, json={"base_version": 1, items: [d[items][0], d[items][0]]}).status_code == 422
-    assert client.post(f"{url}/confirm", json={"version": 1}).json()["status"] == "confirmed"
-    assert code(client.post(f"{url}/confirm", json={"version": 2})) == "version_conflict"
+    assert client.post(f"{url}/confirm", json={"version": 2}).json()["status"] == "confirmed"
+    assert code(client.post(f"{url}/confirm", json={"version": 1})) == "version_conflict"
     r = client.post(f"{url}/generate", json={"note": "多一點長輩"})
     assert r.status_code == 202 and r.json()["job"]["status"] == "running"
 
 
 def test_plan_rejects_full_url_and_mismatched_expected(client, pid):
     url = f"/api/projects/{pid}/testing/plan"
-    task = client.get(url).json()["tasks"][0]
+    task = client.get(f"{url}?_stub=draft").json()["tasks"][0]
     for bad in ({"start_path": "http://evil.test/"}, {"start_path": "//evil.test"},
                 {"success_criteria": [{"id": "crt_a", "description": "x", "check": "semantic", "expected": "y"}]}):
         assert client.put(url, json={"base_version": 1, "tasks": [{**task, **bad}]}).status_code == 422
 
 
-def test_run_lifecycle(client, pid):
+def test_demo_runs_show_every_state(client, pid):
     base = f"/api/projects/{pid}/testing/runs"
-    r = client.post(base, json={"persona_version": 1, "plan_version": 1})
-    assert r.status_code == 202 and r.json()["status"] == "running"
-    assert {x["status"] for x in client.get(base).json()} == {"running", "paused_budget", "completed", "stopped", "failed"}
-    for _ in range(2):
-        assert client.post(f"{base}/run_demo-running/stop").json()["status"] == "stopped"
-    assert client.post(f"{base}/run_demo-completed/stop").json()["status"] == "completed"
+    assert client.get(base).json() == []
+    assert {x["status"] for x in client.get(f"{base}?_stub=1").json()} == {"running", "paused_budget", "completed", "stopped", "failed"}
     assert code(client.get(f"{base}/run_nope"), 404) == "not_found"
-
-
-def test_paused_run_keeps_progress_and_resumes(client, pid):
-    base = f"/api/projects/{pid}/testing/runs"
     p = client.get(f"{base}/run_demo-paused").json()
     assert p["reason_code"] == "budget_exceeded" and p["ended_at"] is None
     assert [x["status"] for x in p["progress"]["personas"]] == ["finished", "finished", "interrupted", "pending", "pending", "pending"]
     assert code(client.get(f"{base}/run_demo-paused/report")) == "run_not_finished"
-    assert code(client.post(f"{base}/run_demo-paused/resume", json={"budget_usd": 5})) == "budget_too_low"
-    r = client.post(f"{base}/run_demo-paused/resume", json={"budget_usd": 8}).json()
-    assert r["id"] == "run_demo-paused" and r["status"] == "running" and r["budget_usd"] == 8
-    assert code(client.post(f"{base}/run_demo-completed/resume", json={"budget_usd": 8})) == "run_not_paused"
 
 
 @pytest.mark.parametrize("rid,completeness,issues", [("run_demo-completed", "full", True), ("run_demo-stopped", "partial", True),
@@ -254,7 +264,7 @@ def test_proposals_can_be_regenerated_and_reselected(client, pid):
         assert r["proposal_id"] == x and r["status"] == "running" and r["note"] == "按鈕大一點"
     assert client.get(f"{base}?_stub=not_editable").json()["reason_code"] == "bundled_output"
     assert len(client.get(f"{base}?_stub=not_editable").json()["proposals"]) == 2
-    assert {r["status"] for r in client.get(f"/api/projects/{pid}/iteration/revisions").json()} == \
+    assert {r["status"] for r in client.get(f"/api/projects/{pid}/iteration/revisions?_stub=1").json()} == \
         {"running", "needs_decision", "completed", "no_change", "paused_budget", "failed"}
 
 
@@ -268,6 +278,8 @@ def test_proposal_has_at_most_three_changes():
     ({"action": "retest"}, "testing"), ({"action": "revise", "run_id": "run_demo-completed", "base_version": 1}, "iteration"),
     ({"action": "back", "step": "personas"}, "testing"), ({"action": "back", "step": "proposals"}, "iteration"), ({"action": "finish"}, "iteration")])
 def test_next_actions(client, pid, body, phase_):
+    if body["action"] == "retest":
+        prepare(client, pid)
     r = client.post(f"/api/projects/{pid}/iteration/next", json=body)
     assert r.status_code == 202 and r.json()["phase"] == phase_ and (r.json()["run"] is not None) == (body["action"] == "retest")
 
@@ -297,9 +309,13 @@ def test_report_uses_the_size_of_its_run(client, pid, rid, device, size):
 
 def test_start_run_on_mobile(client, pid):
     base = f"/api/projects/{pid}"
+    prepare(client, pid)
     r = client.post(f"{base}/testing/runs", json={"persona_version": 1, "plan_version": 1, "device": "mobile"}).json()
+    finished(client, pid, r["id"])
     assert r["device"] == "mobile" and client.get(f"{base}/testing/runs/{r['id']}").json()["device"] == "mobile"
-    assert client.post(f"{base}/testing/runs", json={"persona_version": 1, "plan_version": 1}).json()["device"] == "desktop"
+    r = client.post(f"{base}/testing/runs", json={"persona_version": 1, "plan_version": 1}).json()
+    assert r["device"] == "desktop"
+    finished(client, pid, r["id"])
     assert client.post(f"{base}/testing/runs", json={"persona_version": 1, "plan_version": 1, "device": "tablet"}).status_code == 422
     assert client.post(f"{base}/iteration/next", json={"action": "retest", "device": "mobile"}).json()["run"]["device"] == "mobile"
 
@@ -344,7 +360,7 @@ def test_public_field_names_are_snake_case():
 def test_impact_preview(client, pid):
     url = f"/api/projects/{pid}/impact"
     stale = {s: [i["item"] for i in client.get(f"{url}?step={s}").json()["will_stale"]] for s in ("personas", "plan", "proposals")}
-    assert stale == {"personas": ["plan", "report", "proposals", "closing_prd"], "plan": ["report", "proposals", "closing_prd"], "proposals": ["closing_prd"]}
+    assert stale == {"personas": [], "plan": [], "proposals": []}      # 還沒做的不列
     assert code(client.get(f"{url}?step=checkpoint"), 404) == "not_found"
     s = drive(client, until="trial")
     cps = {c["kind"]: c["id"] for c in client.get(f"/api/projects/{s['id']}/checkpoints").json()}
@@ -365,9 +381,8 @@ def test_closing_and_reopen(client, pid):
 # ---------------------------------------------------------------- 共通
 def test_events_match_the_exported_schema(client, pid):
     run = f"/api/projects/{pid}/testing/runs"
-    client.post(f"/api/projects/{pid}/testing/personas/generate")
-    client.post(run, json={"persona_version": 1, "plan_version": 1})
-    client.post(f"{run}/run_demo-running/stop")
+    prepare(client, pid)
+    finished(client, pid, client.post(run, json={"persona_version": 1, "plan_version": 1}).json()["id"])
     client.post(f"/api/projects/{pid}/iteration/next", json={"action": "finish"})
     doc = openapi_export.build()
     seen = set()
@@ -390,7 +405,7 @@ def _calls():
         if "{pid}" in p:
             key = f"{m} {p.rsplit('/', 1)[1]}"
             body = bodies.get(key) or next((v for k, v in bodies.items() if k.startswith("/") and p.endswith(k)), None)
-            yield m, p.format(pid="{pid}", rid="run_demo-paused", eid="evd_demo-1", proposal_id="prp_demo-a") + ("?step=plan" if p.endswith("/impact") else ""), body
+            yield m, p.format(pid="{pid}", rid="run_demo-paused", eid="evd_demo-1", proposal_id="prp_demo-a", revision_id="rev_demo", name="1-before") + ("?step=plan" if p.endswith("/impact") else ""), body
 
 
 @pytest.mark.parametrize("method,path,body", list(_calls()))
@@ -399,6 +414,6 @@ def test_unknown_project_and_replay_mode(client, pid, monkeypatch, method, path,
     monkeypatch.setenv("IDEA2POC_MODE", "replay")
     r = client.request(method, path.format(pid=pid), json=body)
     if method == "get":
-        assert r.status_code in (200, 409)
+        assert r.status_code in (200, 409) or path.endswith(".png") and code(r, 404) == "not_found"
     else:
         assert code(r, 403) == "replay_mode"

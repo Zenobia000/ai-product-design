@@ -218,7 +218,8 @@ class RunProgress(Model):
 
 class Analysis(Model):
     status: Literal["not_started", "running", "paused_budget", "completed", "failed"]
-    message: Optional[str] = None
+    message: Optional[str] = Field(None, description="沒完成的原因；completed 時也可能有值，例如有幾個問題因為對不上紀錄被拿掉，畫面要顯示")
+    models_used: list[str] = Field([], description="整理問題用的模型；還沒整理時是空陣列")
 
 
 class Run(Model):
@@ -227,6 +228,7 @@ class Run(Model):
     status: RunStatus
     reason_code: Optional[str] = Field(None, description="stopped／failed／paused_budget 才有值；沿用 1→100 的原因碼")
     message: Optional[str] = None
+    demo: bool = Field(False, description="true＝操作與判定是示範用的假 AI，不是真的測試結果；畫面要標明")
     analysis: Analysis
     device: Device = DEVICE
     viewport: "Viewport"
@@ -250,6 +252,14 @@ class ModelsUsed(Model):
     judge: list[str] = Field([], description="判定結果的模型；升級後會有兩個")
 
 
+class BlockedConnection(Model):
+    """受測網站想連、但被我們擋掉的位置。畫面缺東西可能是因為這個，不一定是網站的問題。"""
+    host: str
+    port: int = Field(ge=1, le=65535)
+    reason: Literal["not_allowed", "internal_address", "port_not_allowed"]
+    count: int = Field(ge=1)
+
+
 class AttemptResult(Model):
     attempt_id: str
     persona_id: PersonaId
@@ -262,6 +272,7 @@ class AttemptResult(Model):
     message: Optional[str] = None
     needs_review: bool = Field(False, description="這個結果需要人工確認")
     models_used: ModelsUsed
+    blocked_connections: list[BlockedConnection] = Field([], description="這次嘗試中被我們擋掉的連線；沒有就是空陣列")
     action_count: int = 0
     evidence_ids: list[str] = []
 
@@ -301,6 +312,7 @@ class Issue(Model):
     impact: str
     possible_cause: Optional[str] = Field(None, description="AI 推測，畫面要標明")
     recommendation: str
+    environment_note: Optional[str] = Field(None, description="這個問題的操作期間有圖片被測試環境擋下時的提醒，由程式加；不影響嚴重度")
     affected_persona_ids: list[PersonaId]
     related_action_ids: list[str] = Field(min_length=1)
     markers: list["IssueMarker"] = Field([], description="卡點圖的位置；問題對不到畫面位置時為空陣列")

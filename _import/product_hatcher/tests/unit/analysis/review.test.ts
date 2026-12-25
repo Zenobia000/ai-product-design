@@ -241,12 +241,38 @@ describe("測試工具造成的情況不是網站問題", () => {
     expect(result.problems.join()).toContain("測試工具");
   });
   test.each([
-    ["點了沒反應，下一步不是在同一欄輸入", record(click, { target: { ...target, label: "備註" } })],
     ["不是輸入欄位", record({ ...click, target: { ...target, role: "button" } }, {})],
     ["網頁沒有保留填入的值", record(refused("已填入，但網頁沒有保留這個值，欄位目前的內容請看畫面。", true))],
     ["欄位唯讀", record(refused("這個欄位不能直接輸入。", false))],
   ])("%s：照樣列為問題", (_name, data) => {
     expect(review(data, [issue]).issues).toHaveLength(1);
+  });
+  // 一個任務依序的操作；沒寫的欄位沿用第一筆。
+  const attempt = (...steps: object[]) => {
+    const copy = structuredClone(full), id = minor.affectedAttemptIds[0], base = copy.actions.find((a: any) => a.actionId === own[index])!;
+    copy.actions = [...copy.actions.filter((a: any) => a.attemptId !== id || a.phase !== "task"), ...steps.map((s, i) => ({ ...structuredClone(base), actionId: `act_t-${i}`, sequence: 100 + i, target, kind: "click", status: "succeeded", noProgressStreak: 1, ...s }))];
+    return copy;
+  };
+  const cite = (...ids: number[]) => ({ ...minor, relatedActionIds: ids.map((i) => `act_t-${i}`), reproductionSteps: [{ text: "點日期", actionId: `act_t-${ids[0]}` }] });
+  const again = { noProgressStreak: 2 }, third = { noProgressStreak: 3 }, typed = { kind: "type_text", progressResult: "progress", noProgressStreak: 0 };
+  test.each([
+    ["連點三次再輸入", attempt({}, again, third, typed), [0, 1, 2]],
+    ["點了、按鍵、捲動、停留再輸入", attempt({}, { kind: "press_key" }, { kind: "scroll", target: null }, { kind: "hover", target: null }, typed), [0, 1, 2, 3]],
+  ])("%s：不列問題", (_name, data, ids) => {
+    expect(review(data, [cite(...ids)])).toMatchObject({ issues: [], observations: [], dropped: 1 });
+  });
+  test.each([
+    ["連點三次都沒輸入", attempt({}, again, third)],
+    ["點了日期，改在別的欄位輸入", attempt({}, { ...typed, target: { ...target, label: "備註" } })],
+  ])("%s：改列為觀察，註明可能是工具限制", (_name, data) => {
+    const result = review(data, [cite(0)]);
+    expect(result).toMatchObject({ issues: [], dropped: 0 });
+    expect(result.observations[0]!.whyUnverified).toContain("測試工具的限制");
+  });
+  test("點欄位之外的無進展操作照算，但不加上工具造成的次數", () => {
+    const button = { target: { ...target, role: "button", label: "送出" } };
+    expect(review(attempt({}, again, third, typed, button), [cite(0, 1, 2, 4)]).issues).toMatchObject([{ severity: "minor" }]);
+    expect(review(attempt({}, typed, button, { ...button, ...again }), [cite(0, 2, 3)]).issues).toMatchObject([{ severity: "major" }]);
   });
 });
 

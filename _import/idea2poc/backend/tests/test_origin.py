@@ -150,9 +150,9 @@ def preview(tmp_path, monkeypatch):
 
 
 def test_preview_serves_pages_that_cannot_call_the_api(preview):
-    for host in (f"127.0.0.1:{preview.port}", "prj-v1.localhost:4174"):
-        status, headers, _ = preview("GET", "/preview/prj/v1/", Host=host)
-        assert status == 200 and "connect-src 'self'" in headers["Content-Security-Policy"] and "form-action 'self'" in headers["Content-Security-Policy"]
+    status, headers, _ = preview("GET", "/preview/prj/v1/", Host="prj-v1.localhost:4174")
+    assert status == 200 and "connect-src 'self'" in headers["Content-Security-Policy"] and "form-action 'self'" in headers["Content-Security-Policy"]
+    assert preview("GET", "/preview/prj/v1/")[0] == 302                # the old address only redirects to the version's own host
 
 
 def test_preview_refuses_rebound_hosts_and_foreign_posts(preview):
@@ -163,9 +163,12 @@ def test_preview_refuses_rebound_hosts_and_foreign_posts(preview):
 
 
 def test_preview_still_forwards_for_prototypes(preview):
-    for o in ({}, {"Origin": "null"}, {"Origin": f"http://127.0.0.1:{preview.port}"}):      # null：前端把原型放在 sandbox iframe 裡
-        status, _, body = preview("POST", "/_fill", **o)
+    host = f"prj-v1.localhost:{preview.port}"
+    for o in ({}, {"Origin": f"http://{host}"}):
+        status, _, body = preview("POST", "/_fill", Host=host, **o)
         assert status == 200 and json.loads(body)["source"] == "off"
+    for o in ("null", f"http://127.0.0.1:{preview.port}"):
+        assert preview("POST", "/_fill", Host=host, Origin=o)[0] == 403
 
 
 def test_fill_proxy_passes_the_guard():
@@ -178,8 +181,8 @@ def test_fill_proxy_passes_the_guard():
 
 
 @pytest.mark.parametrize("path", ["/_fill", "/_ask"])
-def test_ai_proxies_need_a_real_project(preview, monkeypatch, path):
-    """別的網站可以用 sandbox iframe 送出 Origin: null；沒有真實專案編號就不轉給後端，不花額度。"""
+def test_ai_proxies_take_the_project_from_the_host_name(preview, monkeypatch, path):
+    """花誰的額度由主機名決定：內容裡寫什麼都不算，舊網址與沒有這一版的主機名不轉給後端。"""
     import urllib.request
     sent = []
 
@@ -188,9 +191,9 @@ def test_ai_proxies_need_a_real_project(preview, monkeypatch, path):
         raise OSError("off")
     monkeypatch.setattr(urllib.request, "urlopen", backend)
     ask = {"question": "x", "fields": [{"name": "a"}]}
-    for extra in ({}, {"project_id": "nope"}, {"project_id": ".."}, {"project_id": "."}, {"project_id": "*"}, {"project_id": ["prj"]}, {"project_id": 1}):
-        status, _, body = preview("POST", path, json.dumps({**ask, **extra}), Origin="null")
-        assert status == 200 and "不屬於任何專案" in json.loads(body)["reason"], extra
+    assert preview("POST", path, json.dumps({**ask, "project_id": "prj"}))[0] == 403
+    assert preview("POST", path, json.dumps(ask), Host="nope-v1.localhost")[0] == 404
     assert sent == []
-    preview("POST", path, json.dumps({**ask, "project_id": "prj"}), Origin="null")
-    assert sent == ["prj"]
+    for extra in ({}, {"project_id": "nope"}, {"project_id": ".."}):
+        assert preview("POST", path, json.dumps({**ask, **extra}), Host="prj-v1.localhost")[0] == 200
+    assert sent == ["prj"] * 3

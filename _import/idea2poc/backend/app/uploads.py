@@ -79,7 +79,10 @@ def accept(pid_for, name: str, data: str) -> tuple[str, dict]:
         try:
             site = read(name, decode(data))
             pid = pid_for()
-            return pid, save(pid, site)
+            saved = save(pid, site)
+            from .testing import site_support          # site_support → tester → uploads，所以在這裡才載入
+            site_support.check_later(pid, saved["version"])
+            return pid, saved
         finally:
             _slots.release()
     finally:
@@ -207,7 +210,14 @@ def _entry(files: dict[str, bytes]) -> str:
 
 
 # ---------------------------------------------------------------- 保存
-def save(pid: str, site: Site) -> dict:
+def unpack(data: bytes) -> dict[str, bytes]:
+    """同樣的檢查，但不去掉最上層資料夾，也不重新找首頁：內容來自已經收下的版本。"""
+    if len(data) > MAX_UNPACKED_BYTES:
+        raise UploadError("upload_too_large", max_bytes=MAX_UNPACKED_BYTES)
+    return _unzip(data)
+
+
+def save(pid: str, site: Site, revision_id: str = "") -> dict:
     """存成下一版。先寫到暫存資料夾再改名，所以不會出現寫到一半的版本；失敗時不留紀錄也不留檔案。"""
     base = root() / pid
     base.mkdir(parents=True, exist_ok=True)
@@ -228,7 +238,8 @@ def save(pid: str, site: Site) -> dict:
             shutil.rmtree(final, ignore_errors=True)                # 上次當機留下、沒有紀錄的資料夾
             os.replace(tmp, final)
             try:
-                return db.save_artifact(pid, ARTIFACT, {"entry": site.entry, "file_count": len(site.files), "bytes": sum(map(len, site.files.values()))}, "user")
+                return db.save_artifact(pid, ARTIFACT, {"entry": site.entry, "file_count": len(site.files), "bytes": sum(map(len, site.files.values())), "revision_id": revision_id},
+                                        "ai" if revision_id else "user", unless_closed=True)
             except Exception:
                 shutil.rmtree(final, ignore_errors=True)
                 raise
