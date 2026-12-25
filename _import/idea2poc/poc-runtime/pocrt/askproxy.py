@@ -23,7 +23,7 @@ class AskProxy:
     def too_big(self) -> tuple[int, dict, bytes]:
         return _off("問題太長了，請縮短")
 
-    def handle(self, body: bytes, referer: str = "") -> tuple[int, dict, bytes]:
+    def handle(self, body: bytes, referer: str = "", project_id: str | None = None) -> tuple[int, dict, bytes]:
         if len(body or b"") > MAX_BODY:
             return self.too_big()
         try:
@@ -32,7 +32,9 @@ class AskProxy:
                 return _off("沒有問題可以問")
         except ValueError:
             return _off("請求格式不對")
-        if not req.get("project_id"):
+        if project_id:
+            req["project_id"] = project_id                 # the server knows it from the host name; what the page says does not count
+        elif not req.get("project_id"):
             m = _PID.search(referer or "")
             if m:
                 req["project_id"] = m.group(1)

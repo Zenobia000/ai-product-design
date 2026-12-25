@@ -86,7 +86,7 @@ def world(tmp_path, monkeypatch):
     api_port, site_port, app_port = free_port(), free_port(), free_port()
     app_url = f"http://127.0.0.1:{app_port}/"
     for key, value in {"IDEA2POC_DB": str(tmp_path / "t.db"), "UPLOADS_DIR": str(tmp_path / "uploads"), "IDEA2POC_AGENTS": "fake",
-                       "IDEA2POC_SITE_PREVIEW": "1", "IDEA2POC_SITE_PORT": str(site_port), "IDEA2POC_ALLOWED_ORIGINS": app_url.rstrip("/")}.items():
+                       "IDEA2POC_SITE_PREVIEW": "1", "POC_PREVIEW_PORT": str(site_port), "IDEA2POC_ALLOWED_ORIGINS": app_url.rstrip("/")}.items():
         monkeypatch.setenv(key, value)
     monkeypatch.delenv("UXT_TESTER_URL", raising=False)
     from backend.app.main import app
@@ -98,12 +98,11 @@ def world(tmp_path, monkeypatch):
     other_url = site_preview.url(other, 1)
     probe = PROBE.replace("__API__", f"http://127.0.0.1:{api_port}").replace("__OTHER__", other_url).replace("__APP__", app_url)
     evil_url = site_preview.url(make_site({"index.html": EVIL, "probe.js": probe}), 1)
-    site = site_preview.serve()
-    threading.Thread(target=site.serve_forever, daemon=True).start()
+    site = site_preview.server(root=tmp_path / "versions", port=site_port).start()
     parent = page_server(app_port, f'<h1>MAIN</h1><iframe src="{evil_url}" sandbox="allow-scripts allow-forms allow-same-origin"></iframe>'.encode())
     yield {"app": app_url, "evil": evil_url, "other": other_url, "api": f"http://127.0.0.1:{api_port}"}
     parent.shutdown()
-    site.shutdown()
+    site.stop()
     api.should_exit = True
 
 

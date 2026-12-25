@@ -1,6 +1,7 @@
-"""上傳網站的預覽伺服器（契約 §3.4）：`python -m backend.app.site_preview`。
+"""預覽伺服器（契約 §3.4）：`python -m backend.app.site_preview`。原型與上傳網站同一個程序、同一個埠，依主機名稱分派；
+這個檔案管上傳網站那一邊，原型那一邊在 pocrt/preview.py。
 
-上傳內容一律視為惡意，所以和 API、前端、原型預覽都不同來源，而且每個版本一個主機名稱 `<專案>-v<N>.localhost`。
+上傳內容一律視為惡意，所以和 API、前端、其他版本都不同來源：每個版本一個主機名稱 `<專案>-v<N>.localhost`。
 只讀那一個版本資料夾；沒有任何代轉（/_fill、/_ask、/_tts 都沒有）。
 放行條件全部通過之前預設關閉，`IDEA2POC_SITE_PREVIEW=1` 才提供內容。
 """
@@ -8,13 +9,17 @@ from __future__ import annotations
 
 import os
 import re
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import sys
 from pathlib import Path
 from typing import Optional
 from urllib.parse import quote, unquote, urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "poc-runtime"))
+from pocrt.paths import preview_origin                      # noqa: E402
+from pocrt.preview import PreviewServer, host_label         # noqa: E402
+
 from . import db, uploads
-from .origin import allowed_origins, hostname
+from .origin import allowed_origins
 
 TYPES = {
     ".html": "text/html", ".htm": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript",
@@ -32,30 +37,18 @@ def enabled() -> bool:
     return os.environ.get("IDEA2POC_SITE_PREVIEW") == "1"
 
 
-def port() -> int:
-    return int(os.environ.get("IDEA2POC_SITE_PORT") or 4174)
-
-
-def suffixes() -> tuple[str, ...]:
-    """容器裡的瀏覽器會把 *.localhost 固定連到自己，所以可以多設一個尾碼。"""
-    extra = (os.environ.get("IDEA2POC_SITE_SUFFIX") or "").strip().strip(".").lower()
-    return ("localhost", extra) if extra else ("localhost",)
-
-
 def url(pid: str, version: int) -> Optional[str]:
     """這個上傳版本的預覽網址；沒開放或沒有這一版回 None。"""
     a = db.get_artifact(pid, uploads.ARTIFACT, version) if enabled() and version else None
     if not a:
         return None
     entry = "" if a["entry"] == "index.html" else quote(a["entry"])
-    return f"http://{pid}-v{int(version)}.localhost:{port()}/{entry}"
+    return f"{preview_origin(pid, f'v{int(version)}')}/{entry}"
 
 
 def site_root(host: str) -> Optional[Path]:
     """Host 必須對應一個真實存在的上傳版本。網址裡不帶專案或版本，所以讀不到別人的。"""
-    name = hostname(host)
-    label = next((name[:-len(s) - 1] for s in suffixes() if name.endswith("." + s)), "")
-    m = _LABEL.match(label)
+    m = _LABEL.match(host_label(host))
     if not m or not db.get_artifact(m[1], uploads.ARTIFACT, int(m[2])):
         return None
     folder = uploads.version_dir(m[1], int(m[2]))
@@ -76,57 +69,34 @@ def find(base: Path, path: str) -> Optional[Path]:
         return None
 
 
-class Handler(BaseHTTPRequestHandler):
-    server_version, sys_version = "site-preview", ""
-    timeout = 30
-
-    def end_headers(self) -> None:
-        # 每一個回應都要有，包含 404、405 和內建的錯誤頁
-        self.send_header("Content-Security-Policy", f"{CSP}; frame-ancestors {' '.join(sorted(allowed_origins())) or chr(39) + 'none' + chr(39)}")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Cross-Origin-Resource-Policy", "same-origin")      # 別的版本不能用 <script>、<img> 載這裡的檔案
-        self.send_header("Cache-Control", "no-store")
-        super().end_headers()
-
-    def reply(self, status: int, body: bytes = b"", kind: str = "text/plain; charset=utf-8", **headers: str) -> None:
-        self.send_response(status)
-        self.send_header("Content-Type", kind)
-        self.send_header("Content-Length", str(len(body)))
-        for k, v in headers.items():
-            self.send_header(k, v)
-        self.end_headers()
-        if self.command != "HEAD":
-            self.wfile.write(body)
-
-    def do_GET(self) -> None:
-        if self.headers.get("Service-Worker") is not None:      # 瀏覽器留下 service worker，之後開別版會看到舊內容
-            return self.reply(403)
-        hosts = self.headers.get_all("Host") or []
-        base = site_root(hosts[0]) if enabled() and len(hosts) == 1 else None
-        parts = urlsplit(self.path) if self.path.startswith("/") and not self.path.startswith("//") else None
-        target = find(base, parts.path) if base and parts else None
-        if target and target.is_dir():
-            if not parts.path.endswith("/"):
-                return self.reply(307, Location=parts.path + "/" + (f"?{parts.query}" if parts.query else ""))
-            target = find(base, parts.path + "index.html")
-        if not target or not target.is_file():
-            return self.reply(404, "這個版本沒有這個檔案。".encode())
-        self.reply(200, target.read_bytes(), TYPES.get(target.suffix.lower(), "application/octet-stream"))
-
-    do_HEAD = do_GET
-
-    def refuse(self) -> None:
-        self.close_connection = True                             # 不讀請求內容
-        self.reply(405, Allow="GET, HEAD")
-
-    do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = refuse
-
-    def log_message(self, *args) -> None:
-        pass
+def headers() -> dict[str, str]:
+    """每一個回應都要有，包含 404。"""
+    return {"Content-Security-Policy": f"{CSP}; frame-ancestors {' '.join(sorted(allowed_origins())) or chr(39) + 'none' + chr(39)}",
+            "X-Content-Type-Options": "nosniff",
+            "Cross-Origin-Resource-Policy": "same-origin",          # 別的版本不能用 <script>、<img> 載這裡的檔案
+            "Cache-Control": "no-store"}
 
 
-def serve() -> ThreadingHTTPServer:
-    return ThreadingHTTPServer((os.environ.get("IDEA2POC_SITE_BIND") or "127.0.0.1", port()), Handler)
+def respond(host: str, request_path: str) -> tuple[int, bytes, str, dict[str, str], dict[str, str]]:
+    """一個讀取請求 →（狀態, 內容, 類型, 固定標頭, 這次的標頭）。"""
+    def reply(status: int, body: bytes = b"", kind: str = "text/plain; charset=utf-8", **extra: str):
+        return status, body, kind, headers(), extra
+
+    base = site_root(host) if enabled() else None
+    parts = urlsplit(request_path) if request_path.startswith("/") and not request_path.startswith("//") else None
+    target = find(base, parts.path) if base and parts else None
+    if target and target.is_dir():
+        if not parts.path.endswith("/"):
+            return reply(307, Location=parts.path + "/" + (f"?{parts.query}" if parts.query else ""))
+        target = find(base, parts.path + "index.html")
+    if not target or not target.is_file():
+        return reply(404, "這個版本沒有這個檔案。".encode())
+    return reply(200, target.read_bytes(), TYPES.get(target.suffix.lower(), "application/octet-stream"))
+
+
+def server(**options) -> PreviewServer:
+    """原型與上傳網站共用的預覽伺服器。"""
+    return PreviewServer(site=respond, **options)
 
 
 if __name__ == "__main__":
@@ -135,4 +105,4 @@ if __name__ == "__main__":
         load_dotenv(find_dotenv(usecwd=True))
     except ImportError:
         pass
-    serve().serve_forever()
+    server().start(background=False)

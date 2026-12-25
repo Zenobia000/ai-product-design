@@ -25,7 +25,7 @@ class FillProxy:
     def too_big(self) -> tuple[int, dict, bytes]:
         return _off("圖片太大（縮小後仍超過 1 MB），請換一張")
 
-    def handle(self, body: bytes, referer: str = "") -> tuple[int, dict, bytes]:
+    def handle(self, body: bytes, referer: str = "", project_id: str | None = None) -> tuple[int, dict, bytes]:
         try:
             req = json.loads(body or b"{}")
             if not isinstance(req, dict) or not req.get("fields"):
@@ -38,7 +38,9 @@ class FillProxy:
                 return _off("圖片格式不支援（請用 PNG、JPG 或 WebP）")
         elif len(body or b"") > MAX_TEXT_BODY:
             return _off("請求太大")
-        if not req.get("project_id"):
+        if project_id:
+            req["project_id"] = project_id                 # the server knows it from the host name; what the page says does not count
+        elif not req.get("project_id"):
             m = _PID.search(referer or "")
             if m:
                 req["project_id"] = m.group(1)
