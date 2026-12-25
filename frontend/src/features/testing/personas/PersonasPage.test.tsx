@@ -172,6 +172,6 @@ test("原型還沒做好：產生按鈕一開始就停用，寫原因並可回�
   );
   renderApp(PATH);
   expect(await screen.findByRole("link", { name: "回原型頁" })).toHaveAttribute("href", "/projects/demo-upload/discovery/prototype");
-  expect(screen.getByText(message)).toBeInTheDocument();
+  expect(screen.getByRole("main")).toContainElement(screen.getByText(message));
   expect(screen.getByRole("button", { name: "產生人設" })).toBeDisabled();
 });
