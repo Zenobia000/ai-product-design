@@ -9,7 +9,7 @@ import type { Schemas } from "../../../shared/api/types";
 import { Button, ConfirmDecision, DecisionCard, EmptyState, LinkButton, Notice, Select, Skeleton, StaleBanner, Tag, ClosedNotice, useClosed } from "../../../shared/ui";
 import { screenGroupNames } from "../logic/chart";
 import { actionResult, actionText, DEVICE, RESULT, SEVERITY } from "../logic/labels";
-import { finishedPersonas, numberIssues } from "../logic/report";
+import { BLOCKED_REASON, blockedConnections, finishedPersonas, numberIssues } from "../logic/report";
 import type { Report } from "../logic/types";
 import { Stage, type Spot } from "./Stage";
 import s from "./ReportPage.module.css";
@@ -114,6 +114,7 @@ function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: Body
   const models = new Set(report.results.map((r) => modelText(r.models_used)).filter(Boolean));
   const sameModels = models.size === 1 ? [...models][0] : undefined;
   const analyzed = report.analysis.status === "completed";
+  const blocked = blockedConnections(report.results);
   const counts = (["blocker", "major", "minor"] as const)
     .map((k) => [k, all.filter((i) => i.severity === k).length] as const)
     .filter(([, n]) => n > 0)
@@ -196,6 +197,15 @@ function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: Body
         ? <StaleBanner reasons={report.stale_reasons.map((r) => r.message)} rerunLabel="測目前版本" onRerun={onTestCurrent} />
         : <Notice tone="warn" title="這份結果依舊版產生">{report.stale_reasons.map((r) => <p key={r.code}>{r.message}</p>)}</Notice>)}
       {report.completeness === "partial" && <Notice tone="warn" title={`這是部分結果：${finished}／${total} 位跑完`} />}
+      {blocked.length > 0 && (
+        <Notice tone="info" title="部分外部內容被我們擋下">
+          <p>是測試工具擋的，不一定是受測網站的問題。AI 看到的畫面可能因此少了圖片、字型或部分功能。</p>
+          <details>
+            <summary>擋下了哪些（{blocked.length}）</summary>
+            <ul>{blocked.map((b) => <li key={JSON.stringify([b.host, b.port, b.reason])} className={s.reason}>{b.host}:{b.port}・{BLOCKED_REASON[b.reason]}・{b.count} 次</li>)}</ul>
+          </details>
+        </Notice>
+      )}
       {!analyzed && (
         <Notice tone="info" title={report.analysis.status === "running" ? "正在整理問題與建議" : (report.analysis.message ?? "問題還沒有整理")}
           actions={report.analysis.status !== "running" && <LinkButton to={runPath}>回這一輪處理</LinkButton>} />
@@ -238,6 +248,7 @@ function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: Body
             <li key={r.attempt_id}>
               {r.persona_name}・{r.task_name}：{RESULT[r.outcome ?? (r.status === "interrupted" ? "interrupted" : "not_run")]}
               {r.message && `（${r.message}）`}
+              {blockedConnections([r]).length > 0 && <span className={s.reason}>　有外部內容被我們擋下</span>}
               {!sameModels && modelText(r.models_used) && <span className={s.reason}>　{modelText(r.models_used)}</span>}
             </li>
           ))}

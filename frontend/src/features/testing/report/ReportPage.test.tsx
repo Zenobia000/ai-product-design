@@ -72,3 +72,21 @@ test("在點擊圖點建議先看的問題，會切回卡點圖", async () => {
   await user.click(await screen.findByRole("button", { name: /^1\. 找不到預約入口.*位人設/ }));
   expect(router.state.location.search).toBe("?view=stuck");
 });
+
+test("被擋下的連線說明是工具擋的，整輪合併；主機名稱只當文字", async () => {
+  const report = testReport("run_demo-completed");
+  const row = { host: "<img src=x>.example", port: 443, reason: "not_allowed", count: 2 };
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, results: report.results.map((r) => ({ ...r, blocked_connections: [row] })) })));
+  renderApp(PATH);
+  expect(await screen.findByRole("heading", { name: "部分外部內容被我們擋下" })).toBeInTheDocument();
+  expect(screen.getByText("<img src=x>.example:443・不在可連線的範圍・4 次")).toBeInTheDocument();
+  expect(screen.getAllByText("有外部內容被我們擋下")).toHaveLength(2);
+});
+
+test("沒有這個欄位或是空的就不顯示", async () => {
+  const report = testReport("run_demo-completed");
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, results: report.results.map((r, i) => (i ? { ...r, blocked_connections: [] } : r)) })));
+  renderApp(PATH);
+  expect(await screen.findByRole("button", { name: "1. 找不到預約入口" })).toBeInTheDocument();
+  expect(screen.queryByText(/被我們擋下/)).not.toBeInTheDocument();
+});
