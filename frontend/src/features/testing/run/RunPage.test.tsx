@@ -1,7 +1,7 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { renderApp } from "../../../test/renderApp";
 import { server } from "../../../test/server";
 import { testRun } from "../fixtures";
@@ -64,4 +64,30 @@ test("開一輪已經跑完的，不會跳走", async () => {
 test("停止後仍可看部分結果", async () => {
   renderApp(path("run_demo-stopped"));
   expect(await screen.findByRole("link", { name: "看目前結果" })).toHaveAttribute("href", `${path("run_demo-stopped")}/report`);
+});
+
+test("SSE 斷線期間狀態變了，重連後以 GET 的結果為準", async () => {
+  let source: FakeEventSource | undefined;
+  class FakeEventSource {
+    onopen: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    constructor() { source = this; }
+    addEventListener() {}
+    close() {}
+  }
+  vi.stubGlobal("EventSource", FakeEventSource);
+  let rid: "run_demo-running" | "run_demo-stopped" = "run_demo-running";
+  server.use(http.get(RUN, () => HttpResponse.json({ ...testRun(rid), id: "run_demo-running" })));
+  renderApp(path("run_demo-running"));
+  expect(await screen.findByRole("button", { name: "停止內測" })).toBeInTheDocument();
+
+  act(() => source!.onerror!());
+  expect(screen.getByText("進度暫時無法更新，正在重新連線")).toBeInTheDocument();
+  rid = "run_demo-stopped";
+  expect(screen.getByRole("button", { name: "停止內測" })).toBeInTheDocument(); // 斷線中保留最後畫面
+
+  act(() => source!.onopen!());
+  expect(await screen.findByRole("heading", { level: 1, name: "已停止" })).toBeInTheDocument();
+  expect(screen.queryByText("進度暫時無法更新，正在重新連線")).not.toBeInTheDocument();
+  vi.unstubAllGlobals();
 });
