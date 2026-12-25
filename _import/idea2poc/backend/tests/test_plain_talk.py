@@ -43,6 +43,8 @@ def test_anything_that_may_be_the_users_words_is_left_alone(text):
     {"messages": [{"role": "user", "content": "票選 MVP 的 POC"}]},
     {"pm": {"answers": {"q1": "MVP 投票；POC"}}},
     {"idea_brief": {"title": "MVP 票選", "one_liner": "POC"}},
+    {"regenerate_note": "MVP 投票要先出現在 POC"},
+    {"idea": "ＭＶＰ 投票，先做 ｐｏｃ"},
 ])
 def test_a_word_the_user_used_is_never_replaced(where):
     assert clean("重新選 MVP 範圍，POC 會更新", {**S, **where}) == "重新選 MVP 範圍，POC 會更新"
@@ -53,7 +55,7 @@ def test_a_model_name_the_user_gave_is_not_a_criterion():
 
 
 def test_without_a_count_nothing_is_invented():
-    assert clean("我依你選的 4 項 MVP 設計") == "我依你選的 4 項功能設計" and clean(None) == ""
+    assert clean("我依你選的 4 項 MVP 設計了畫面") == "我依你選的 4 項功能設計了畫面" and clean(None) == ""
 
 
 def test_the_users_own_notes_are_quoted_and_kept(monkeypatch):
@@ -67,3 +69,20 @@ def test_the_users_own_notes_are_quoted_and_kept(monkeypatch):
     graph._apply_pain(s, {}, {"option_ids": ["pain-1"], "text": note})
     graph._apply_style(s, {}, {"option_ids": ["a"], "text": note})
     assert len(said) == 2 and all(f"「{note}」" in t for t in said)
+
+
+def test_a_number_about_some_of_the_features_is_not_touched():
+    s = {**S, "selected_mvp": [{"id": str(i)} for i in range(5)]}
+    assert clean("你選的 2 項功能驗收沒過，其他 3 項通過", s) == "你選的 2 項功能驗收沒過，其他 3 項通過"
+    assert clean("我依你選的 4 項 MVP 設計了 6 個頁面", s) == "我依你選的 5 項功能設計了 6 個頁面"
+
+
+def test_a_criterion_the_system_wrote_from_feedback_is_not_the_users_wording():
+    def said(source):
+        return clean("POC 會更新", {**S, "idea_brief": {"acceptance_criteria": [{"id": "AC-9", "description": "POC 首頁有搜尋", "source": source}]}})
+    assert said("feedback") == "原型會更新" and said("brief") == "POC 會更新"
+
+
+def test_a_code_the_user_wrote_in_another_width_or_case_is_kept():
+    for own in ("ａｃ-9 這款機器", "ac-9"):
+        assert clean("AC-9 已記下", {**S, "regenerate_note": own}) == "AC-9 已記下"

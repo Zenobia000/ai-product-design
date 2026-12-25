@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 
 _OPEN, _CLOSE = "「『“", "」』”"
 _SKIP = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*://[^\s「」『』“”，。；、（）]+|`[^`]*`")
@@ -40,9 +41,13 @@ def _split(text: str) -> list[tuple[bool, str]] | None:
 
 def _users_words(s: dict) -> str:
     brief = {k: v for k, v in (s.get("idea_brief") or {}).items() if k != "constraints"}      # constraints 是程式與 AI 寫的限制
-    said = [m.get("content") for m in s.get("messages") or [] if isinstance(m, dict) and m.get("role") == "user"]
-    return json.dumps([s.get("idea"), said, (s.get("pm") or {}).get("answers"), s.get("pain_note"), s.get("style_note"), s.get("user_feedback"), brief],
-                      ensure_ascii=False, default=str).upper()
+    brief["acceptance_criteria"] = [c for c in brief.get("acceptance_criteria") or [] if not (isinstance(c, dict) and c.get("source") == "feedback")]      # 系統依回饋補的條件；原話在下面
+    return _norm([_said(s), brief])
+
+
+def _norm(x: object) -> str:
+    """比對用：全形與半形、大小寫視為相同。"""
+    return unicodedata.normalize("NFKC", json.dumps(x, ensure_ascii=False, default=str)).upper()
 
 
 def _word(w: str) -> str:
@@ -53,11 +58,11 @@ def _word(w: str) -> str:
 def _outside(t: str, s: dict, users: str) -> str:
     n = sum(1 for m in s.get("selected_mvp") or [] if not (isinstance(m, dict) and m.get("user_note")))
     if n:
-        t = re.sub(r"你選的\s*\d+\s*項\s*(?:MVP|功能)(?:\s*功能)?\s?", f"你選的 {n} 項功能", t)       # 項數由程式算
+        t = re.sub(r"依你選的\s*\d+\s*項\s*(?:MVP|功能)(?:\s*功能)?\s*(?=設計了)", f"依你選的 {n} 項功能", t)       # 只認講全部功能的這一句；別句的數字可能本來就對
     t = re.sub(r"\s?#\d+\s*(PM|UIUX|設計|研究|開發)\s*Agent\s?", lambda m: _WHO[m[1]], t)
     for c in (s.get("idea_brief") or {}).get("acceptance_criteria") or []:
         cid = str(c.get("id") or "") if isinstance(c, dict) else ""
-        if re.fullmatch(r"AC-\d+", cid) and not re.search(_word(cid), json.dumps(_said(s), ensure_ascii=False)):
+        if re.fullmatch(r"AC-\d+", cid) and not re.search(_word(cid), _norm(_said(s))):
             t = re.sub(r"\s?" + _word(cid) + r"\s?", f"第 {cid[3:]} 條驗收條件", t)
     if "UIUX" not in users:
         t = re.sub(r"\s?" + _word("UIUX") + r"\s?", "設計", t)
@@ -70,7 +75,7 @@ def _outside(t: str, s: dict, users: str) -> str:
 
 def _said(s: dict) -> list:
     """使用者自己打的字（不含需求書；需求書的條件編號本來就是 AC-n）。"""
-    return [s.get("idea"), (s.get("pm") or {}).get("answers"), s.get("user_feedback"),
+    return [s.get("idea"), (s.get("pm") or {}).get("answers"), s.get("user_feedback"), s.get("pain_note"), s.get("style_note"), s.get("regenerate_note"),
             *[m.get("content") for m in s.get("messages") or [] if isinstance(m, dict) and m.get("role") == "user"]]
 
 

@@ -230,6 +230,9 @@ def test_acceptance_vocabulary_gap_is_unknown_not_dev(monkeypatch, tmp_path):
     next(c for c in after["idea_brief"]["acceptance_criteria"] if c["id"] == "AC-7")["description"] += "（改過）"      # another condition under the same number
     other = {r["criterion_id"]: r for r in acc.run({**after, "round": 0}, None, _fake_tool())["acceptance_report"]["results"]}["AC-7"]
     assert other["owner"] == "uiux"
+    late = {**after, "round": 1, "acceptance": {**after["acceptance"], "sent_back": {"AC-7": "以前的條件"}}}       # this text was never given back
+    late = {r["criterion_id"]: r for r in acc.run(late, None, _fake_tool())["acceptance_report"]["results"]}["AC-7"]
+    assert late["status"] == "unknown" and "設計已修改過一次" not in late["note"]
     st["round"] = 1                                                # still a placeholder after that: the prototype cannot do it
     rep = acc.run(st, None, _fake_tool())["acceptance_report"]
     got = {r["criterion_id"]: r for r in rep["results"]}
