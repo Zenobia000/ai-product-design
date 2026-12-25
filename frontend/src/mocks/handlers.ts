@@ -1,0 +1,30 @@
+import { http, HttpResponse } from "msw";
+import { iterationHandlers } from "../features/iteration/mocks";
+import { testingHandlers } from "../features/testing/mocks";
+import type { ProjectSummary } from "../shared/api/types";
+
+const stages = (current: number, status: "running" | "waiting"): ProjectSummary["stages"] =>
+  (["clarify", "research", "design", "develop", "verify"] as const).map((key, i) => ({
+    key, label: ["需求", "研究", "設計", "開發", "測試"][i]!, status: i < current ? "done" : i === current ? status : "pending",
+  }));
+
+/** 假資料一律用中性名稱，不帶設計稿的示範專案。 */
+export const mockProjects: ProjectSummary[] = [
+  {
+    id: "demo-discovery", title: "範例專案甲", entry: "discovery", phase: "discovery", status_label: "等你回答",
+    stages: stages(0, "waiting"), updated_at: "2026-12-25T02:00:00Z",
+    pending_action: { type: "answer", kind: "confirm_brief", label: "等你回答", short: "回答問題", question: "主要給誰用？", checkpoint_id: null },
+  },
+  { id: "demo-upload", title: "範例專案乙", entry: "upload", phase: "testing", status_label: "準備測試計畫", updated_at: "2026-12-24T09:00:00Z" },
+  { id: "demo-iteration", title: "範例專案丙", entry: "discovery", phase: "iteration", status_label: "內測完成", updated_at: "2026-12-23T09:00:00Z" },
+];
+
+export const handlers = [
+  http.get("/api/projects", () => HttpResponse.json(mockProjects)),
+  http.get("/api/projects/:pid", ({ params }) => {
+    const project = mockProjects.find((p) => p.id === params.pid);
+    return project ? HttpResponse.json(project) : HttpResponse.json({ detail: "找不到專案", code: "not_found" }, { status: 404 });
+  }),
+  ...testingHandlers,
+  ...iterationHandlers,
+];
