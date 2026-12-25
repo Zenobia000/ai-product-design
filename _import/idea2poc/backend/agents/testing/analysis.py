@@ -10,7 +10,7 @@ import re
 from typing import Any, Callable, Iterable, Optional
 
 from . import contracts
-from .asking import Checked, ask, fill, image, prompt
+from .asking import Checked, ask, fill, image, prompt, neutral_hosts
 
 AGENT, PROMPT = "testing", "issue-analysis"
 log = logging.getLogger(__name__)
@@ -56,12 +56,13 @@ _HOST = re.compile(r"[A-Za-z0-9._:\[\]-]{1,253}")
 def blocked_connections(attempts: list[dict]) -> list[dict]:
     """What our own network rules stopped (an attempt recorded before that field existed has none).
     The page chooses the host name, so it is page text: data only, and dropped when it does not look like a host name."""
-    out: dict[tuple, int] = {}              # the tester has one row per resource type; which type it was is not the model's to weigh
+    per: dict[str, dict[tuple, int]] = {}   # the tester has one row per resource type; which type it was is not the model's to weigh
     for a in attempts:
-        for b in (a.get("blockedConnections") or [])[:20]:
-            key = (a["attemptId"], b["host"] if _HOST.fullmatch(b["host"]) else "（名稱不是正常的主機名稱）", _WHY_BLOCKED.get(b["reason"], b["reason"]))
-            out[key] = out.get(key, 0) + b["count"]
-    return [{"attemptId": i, "host": h, "reason": r, "count": n} for (i, h, r), n in out.items()]
+        for b in a.get("blockedConnections") or []:
+            key = (b["host"] if _HOST.fullmatch(b["host"]) else "（名稱不是正常的主機名稱）", _WHY_BLOCKED.get(b["reason"], b["reason"]))
+            of = per.setdefault(a["attemptId"], {})
+            of[key] = of.get(key, 0) + b["count"]
+    return [{"attemptId": i, "host": h, "reason": r, "count": n} for i, of in per.items() for (h, r), n in list(of.items())[:20]]
 
 
 def inputs(*, project_brief: str, personas: list[dict], tasks: list[dict], result: dict) -> dict:
@@ -447,7 +448,7 @@ def analyze_run(*, project_brief: str, personas: list[dict], tasks: list[dict], 
     Asked of Sonnet only (routes.py): when it is not available this raises, and the user can run the analysis again. models = what really answered.
     state should carry the run id, so the cost counts towards the run's cap. → {issues, observations, dropped, notes, message, prompt_version, models, cost_usd}."""
     version, _, template = prompt(PROMPT)
-    content: list[dict] = [{"type": "text", "text": fill(template, inputs(project_brief=project_brief, personas=personas, tasks=tasks, result=result))}]
+    content: list[dict] = [{"type": "text", "text": fill(template, neutral_hosts(inputs(project_brief=project_brief, personas=personas, tasks=tasks, result=result)))}]
     size = 0
     for e in relevant_screens(result):
         png = read_png(e["evidenceId"])

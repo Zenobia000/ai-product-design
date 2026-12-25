@@ -106,12 +106,13 @@ def analyze_in(**kw):
 def test_analyze_gives_the_contract_form_on_sonnet_only(claude):  # noqa: F811
     i = analyze_in()
     i.attempts[0]["blockedConnections"] = [{"host": "fonts.example.com", "port": 443, "reason": "not_allowed", "count": n, "resourceType": t, "actionIds": None} for n, t in ((3, "font"), (4, "image"))]
+    i.attempts[0]["blockedConnections"] += [{"host": f"h{n // 5}.example.com", "port": 443, "reason": "not_allowed", "count": 1, "resourceType": str(n)} for n in range(98)]
     claude.script += [says({"issues": [BLOCKER], "observations": []})]
     out = ai.call("analyze", "p1", i, "run_1")
     assert contracts.errors("model-outputs.schema.json#/$defs/analysis", out.analysis) == [] and out.analysis["issues"][0]["title"] == BLOCKER["title"]
     assert set(models(claude)) == {SONNET} and out.models == ["anthropic/" + SONNET]
     text = sent_text(claude.sent[0])
-    assert text.count("fonts.example.com") == 1 and '"count":7' in text and "不在這次測試允許連線的範圍" in text and "不會真的寄信" in text and "BACKGROUND-MARK" not in text
+    assert text.count("fonts.example.com") == 1 and "h18.example.com" in text and "h19.example.com" not in text and '"count":7' in text and "不在這次測試允許連線的範圍" in text and "不會真的寄信" in text and "BACKGROUND-MARK" not in text
 
 
 def test_the_cost_goes_to_the_run_and_step_that_asked(claude, monkeypatch):  # noqa: F811
