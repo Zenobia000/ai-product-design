@@ -136,3 +136,11 @@ describe("下一步指引", () => {
     expect(await screen.findByRole("link", { name: "前往：選痛點" })).toHaveAttribute("href", "/projects/demo-pains/discovery/pains");
   });
 });
+
+describe("P11 驗收摘要", () => {
+  it("分開沒過與無法判定，預設收合", async () => {
+    renderApp("/projects/demo-prototype/discovery/prototype");
+    const summary = await screen.findByText("驗收：1 條沒過、1 條無法判定（仍可送去測試）");
+    expect(summary.closest("details")).not.toHaveAttribute("open");
+  });
+});

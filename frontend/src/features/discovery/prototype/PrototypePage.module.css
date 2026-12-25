@@ -1,3 +1,6 @@
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pv-space-12); }
 .lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--pv-space-12); }
 .lists section { padding: var(--pv-space-16); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-card); background: var(--pv-bg-surface); }
+.unmet { padding: var(--pv-space-12) var(--pv-space-16); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-16); background: var(--pv-bg-surface); }
+.unmet summary { cursor: pointer; font: var(--pv-type-label); }
+.unmet ul { margin: var(--pv-space-8) 0 0; padding-left: var(--pv-space-20); }

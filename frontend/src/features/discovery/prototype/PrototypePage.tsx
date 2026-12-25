@@ -7,15 +7,26 @@ import { projectKey } from "../../../shared/api/queries";
 import { Button } from "../../../shared/ui/Button";
 import { DecisionCard } from "../../../shared/ui/DecisionCard";
 import { TextArea } from "../../../shared/ui/Field";
-import { Notice } from "../../../shared/ui/Notice";
 import { FileBar, PrototypeFrame, VersionSelect } from "../../../shared/ui/Prototype";
 import { EmptyState } from "../../../shared/ui/States";
 import { DiscoveryShell } from "../DiscoveryShell";
 import { pendingOf, useDecide } from "../data";
-import type { Checkpoint, Project, TrialNotes } from "../types";
+import type { Checkpoint, Project, TrialNotes, UnmetCriterion } from "../types";
 import s from "./PrototypePage.module.css";
 
 type Control = { label?: string; page?: string };
+
+/** 驗收摘要：一行帶過、展開看條目。「無法判定」不是「沒過」。 */
+function Unmet({ items }: { items: UnmetCriterion[] }) {
+  const failed = items.filter((u) => u.status === "fail").length;
+  const counts = [failed && `${failed} 條沒過`, items.length - failed && `${items.length - failed} 條無法判定`].filter(Boolean).join("、");
+  return (
+    <details className={s.unmet}>
+      <summary>驗收：{counts}（仍可送去測試）</summary>
+      <ul>{items.map((u) => <li key={u.id}>{u.status === "fail" ? "沒過" : "無法判定"}：{u.description}</li>)}</ul>
+    </details>
+  );
+}
 
 function Viewer({ p }: { p: Project }) {
   const builds = p.poc_builds;
@@ -39,13 +50,8 @@ function Viewer({ p }: { p: Project }) {
         <Button small onClick={() => setReload((n) => n + 1)}>重新載入</Button>
         <a href={`/api/projects/${p.id}/deliverable.zip`} download>下載交付包</a>
       </div>
-      {unmet.length > 0 && (
-        <Notice tone="warn" title={`還有 ${unmet.length} 條驗收條件沒過`}>
-          <ul>{unmet.map((u) => <li key={u.id}>{u.description}</li>)}</ul>
-          <p>仍然可以送去測試。</p>
-        </Notice>
-      )}
       <PrototypeFrame key={reload} src={build.preview_url} title={`原型 v${build.version} 預覽`} />
+      {unmet.length > 0 && <Unmet items={unmet} />}
       <div className={s.lists}>
         <section aria-label="功能對照">
           <h2>這一版做了什麼</h2>

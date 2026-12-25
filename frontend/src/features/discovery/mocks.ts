@@ -44,6 +44,10 @@ gates["demo-concept"] = gate("cp-mvp", "select_mvp", "請勾選第一版功能",
 gates["demo-style"] = gate("cp-style", "select_style", "請選定介面風格", [{ id: "a", label: "清爽", preview: { bg: "#ffffff", primary: "#2f6f5e", ink: "#111111" } }, { id: "b", label: "溫暖", preview: { bg: "#fff8f0", primary: "#a0581f", ink: "#221100" } }, { id: "c", label: "沉穩", preview: { bg: "#f4f6fa", primary: "#2a3f6f", ink: "#10141f" } }]);
 gates["demo-style"] = { ...gates["demo-style"]!, context: { style_previews: Object.fromEntries([["a", "#2f6f5e"], ["b", "#a0581f"], ["c", "#2a3f6f"]].map(([id, color]) => [id, { screens: ["首頁", "新增", "摘要"].map((name) => ({ name, image_url: shot(color!, name) })), metrics: { body_px: 16, contrast: 7.1 } }])) } } as ReturnType<typeof gate>;
 gates["demo-prototype"] = gate("cp-trial", "trial", "請試用原型", [{ id: "accept", label: "交付" }, { id: "revise", label: "修改" }]);
+gates["demo-prototype"] = { ...gates["demo-prototype"]!, context: { trial_notes: { unmet_criteria: [
+  { id: "AC-1", status: "fail", description: "搜尋後只顯示符合的項目", reason: "" },
+  { id: "AC-2", status: "unknown", description: "送出後出現成功提示", reason: "" },
+] } } } as ReturnType<typeof gate>;
 for (const [id, cp] of Object.entries(gates)) {
   snapshots[id] = { ...base, id, title: "範例專案戊", idea: "做一個記帳工具", status: "waiting", stage: id === "demo-style" ? "design" : id === "demo-prototype" ? "develop" : "research", status_label: "等你決定", stages: stages(id === "demo-style" ? 2 : id === "demo-prototype" ? 3 : 1), waiting_for: { type: "checkpoint", checkpoint_id: cp.id }, pending_checkpoint: cp, pending_action: { type: "decide", kind: cp.kind, label: "等你決定", short: "前往", question: cp.question, checkpoint_id: cp.id } };
 }
