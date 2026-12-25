@@ -31,6 +31,8 @@ test("切到點擊圖；選人設後看得到操作步驟與 AI 自述", async (
   await user.selectOptions(screen.getByLabelText("只看哪位人設"), "per_demo-2");
   expect(screen.getByRole("heading", { name: "範例人設二 的操作步驟" })).toBeInTheDocument();
   expect(screen.getByText("AI 自述：首頁沒有看到預約，先往下找。")).toBeInTheDocument();
+  expect(screen.getByText(/往下捲 600 px/)).toBeInTheDocument();
+  expect(screen.getByText(/操作模型：claude-haiku-5-5/)).toBeInTheDocument();
 });
 
 test("改介面帶著這一輪的編號到方案頁", async () => {
@@ -58,8 +60,8 @@ test("還沒結束的一輪導回進度", async () => {
 });
 
 test("手機尺寸的一輪不另放建議先看，座標照手機的 viewport", async () => {
-  renderApp("/projects/demo-upload/testing/runs/run_demo-phone/report");
-  expect(await screen.findByText(/手機尺寸・2／2 位人設跑完/)).toBeInTheDocument();
+  renderApp("/projects/demo-upload/testing/runs/run_demo-mobile/report");
+  expect(await screen.findByText(/手機尺寸（不是真手機）・2／2 位人設跑完/)).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "建議先看" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: /問題 1：找不到預約入口/ })).toHaveStyle({ left: "50%", top: "25%" });
 });

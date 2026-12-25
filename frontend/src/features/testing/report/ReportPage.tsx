@@ -8,7 +8,7 @@ import { projectKey } from "../../../shared/api/queries";
 import type { Schemas } from "../../../shared/api/types";
 import { Button, ConfirmDecision, DecisionCard, EmptyState, LinkButton, Notice, Select, Skeleton, StaleBanner, Tag, ClosedNotice, useClosed } from "../../../shared/ui";
 import { screenGroupNames } from "../logic/chart";
-import { actionResult, actionText, RESULT, SEVERITY } from "../logic/labels";
+import { actionResult, actionText, DEVICE, RESULT, SEVERITY } from "../logic/labels";
 import { finishedPersonas, numberIssues } from "../logic/report";
 import type { Report } from "../logic/types";
 import { Stage, type Spot } from "./Stage";
@@ -62,7 +62,7 @@ export function ReportPage() {
         <Body report={report} plan={plan} runPath={`${base}/runs/${rid}`} round={index < 0 ? undefined : index + 1} onTestCurrent={closed ? undefined : toPlan}
           roundSelect={runs && runs.length > 1 && (
             <Select label="看哪一輪" value={rid} onChange={(e) => void navigate(`${base}/runs/${e.target.value}/report`)}>
-              {runs.map((r, i) => <option key={r.id} value={r.id}>第 {i + 1} 輪・{RUN_STATUS[r.status]}</option>)}
+              {runs.map((r, i) => <option key={r.id} value={r.id}>第 {i + 1} 輪・{DEVICE[r.device]}・{RUN_STATUS[r.status]}</option>)}
             </Select>
           )} />
       )}
@@ -106,7 +106,7 @@ function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: Body
     if (view !== "stuck") setParams({ view: "stuck" }, { replace: true });
     document.getElementById("stage-title")?.scrollIntoView?.({ behavior: "smooth" });
   };
-  const phone = Boolean(group && group.viewport.width < 768);
+  const phone = report.device === "mobile";
   const analyzed = report.analysis.status === "completed";
   const counts = (["blocker", "major", "minor"] as const)
     .map((k) => [k, all.filter((i) => i.severity === k).length] as const)
@@ -185,7 +185,7 @@ function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: Body
   return (
     <>
       {analyzed && all.length > 0 && <p className={s.summary}>找到 {all.length} 個問題：{counts.join("、")}</p>}
-      <p className={s.meta}>{[round && `第 ${round} 輪`, group && (phone ? "手機尺寸" : "網頁"), `${finished}／${total} 位人設跑完`].filter(Boolean).join("・")}</p>
+      <p className={s.meta}>{[round && `第 ${round} 輪`, phone ? "手機尺寸（不是真手機）" : "網頁", `${finished}／${total} 位人設跑完`].filter(Boolean).join("・")}</p>
       {report.stale && (onTestCurrent
         ? <StaleBanner reasons={report.stale_reasons.map((r) => r.message)} rerunLabel="測目前版本" onRerun={onTestCurrent} />
         : <Notice tone="warn" title="這份結果依舊版產生">{report.stale_reasons.map((r) => <p key={r.code}>{r.message}</p>)}</Notice>)}
@@ -232,6 +232,12 @@ function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: Body
             <li key={r.attempt_id}>
               {r.persona_name}・{r.task_name}：{RESULT[r.outcome ?? (r.status === "interrupted" ? "interrupted" : "not_run")]}
               {r.message && `（${r.message}）`}
+              {r.models_used.decide.length + r.models_used.judge.length > 0 && (
+                <span className={s.reason}>　{[
+                  r.models_used.decide.length && `操作模型：${r.models_used.decide.join("、")}`,
+                  r.models_used.judge.length && `判定模型：${r.models_used.judge.join("、")}`,
+                ].filter(Boolean).join("；")}</span>
+              )}
             </li>
           ))}
         </ul>
