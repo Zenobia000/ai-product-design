@@ -149,6 +149,25 @@ export type TaskSpecification = {
    */
   createdAt: string;
 };
+/**
+ * 電腦 1280×800 或手機寬度 390×844；一輪只用一種。後者是手機寬度的桌面瀏覽器，不是真手機。
+ */
+export type Viewport = {
+  width: 1280 | 390;
+  height: 800 | 844;
+  deviceScaleFactor: 1;
+} & (
+  | {
+      width?: 1280;
+      height?: 800;
+      [k: string]: unknown;
+    }
+  | {
+      width?: 390;
+      height?: 844;
+      [k: string]: unknown;
+    }
+);
 
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
@@ -217,7 +236,7 @@ export interface RunSnapshot {
      */
     verification: "candidate" | "verified";
     /**
-     * 鍵為 promptId。整輪只用同一個 modelId，不自動改用其他模型。
+     * 鍵為 promptId。modelId 是這一輪開始時的模型；模型由 backend 選擇，可能依規則升級，每次嘗試實際用過的模型記在公開報告的 models_used。
      */
     steps: {
       "action-decision": ModelStep;
@@ -438,11 +457,6 @@ export interface Limits {
   noiseSampleIntervalMs: number;
   attemptTimeoutMs: number;
   maxConsecutiveExecutionErrors: number;
-}
-export interface Viewport {
-  width: 1280;
-  height: 800;
-  deviceScaleFactor: 1;
 }
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
