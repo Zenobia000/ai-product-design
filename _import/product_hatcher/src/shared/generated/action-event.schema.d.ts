@@ -116,6 +116,40 @@ export type ActionEvent = {
   endedAt: string | null;
 };
 /**
+ * 電腦 1280×800 或手機寬度 390×844；一輪只用一種。後者是手機寬度的桌面瀏覽器，不是真手機。
+ */
+export type Viewport = {
+  width: 1280 | 390;
+  height: 800 | 844;
+  deviceScaleFactor: 1;
+} & (
+  | {
+      width?: 1280;
+      height?: 800;
+      [k: string]: unknown;
+    }
+  | {
+      width?: 390;
+      height?: 844;
+      [k: string]: unknown;
+    }
+);
+export type Image = {
+  width: 1280 | 390;
+  height: 800 | 844;
+} & (
+  | {
+      width?: 1280;
+      height?: 800;
+      [k: string]: unknown;
+    }
+  | {
+      width?: 390;
+      height?: 844;
+      [k: string]: unknown;
+    }
+);
+/**
  * targeting=point 時為模型指定的點；element 時為 null。
  *
  * This interface was referenced by `undefined`'s JSON-Schema
@@ -133,16 +167,11 @@ export interface Box {
   height: number;
 }
 /**
- * 視窗座標，CSS px，原點在視窗左上角。
+ * 視窗座標，CSS px，原點在視窗左上角。上限是兩種視窗的最大值；是否在該輪的視窗內另由點擊欄位與規則 R09 檢查。
  */
 export interface Point {
   x: number;
   y: number;
-}
-export interface Viewport {
-  width: 1280;
-  height: 800;
-  deviceScaleFactor: 1;
 }
 /**
  * 主文件捲動位置，CSS px，四捨五入為整數。
@@ -150,10 +179,6 @@ export interface Viewport {
 export interface Scroll {
   x: number;
   y: number;
-}
-export interface Image {
-  width: 1280;
-  height: 800;
 }
 /**
  * This interface was referenced by `undefined`'s JSON-Schema

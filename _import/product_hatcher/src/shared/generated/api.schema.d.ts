@@ -14,17 +14,17 @@ export type AccessConditions = {
   credentialRef: string | null;
 }[];
 /**
- * @minItems 6
- * @maxItems 6
+ * @minItems 1
+ * @maxItems 8
  */
-export type Personas = [Persona, Persona, Persona, Persona, Persona, Persona, ...Persona[]];
+export type Personas = [Persona, ...Persona[]];
 /**
  * 陣列順序就是執行順序。
  *
- * @minItems 3
+ * @minItems 1
  * @maxItems 5
  */
-export type Tasks = [Task, Task, Task, ...Task[]];
+export type Tasks = [Task, ...Task[]];
 export type PersonaSet = {
   /**
    * 契約格式版本，與資料本身的版本（version）不同。
@@ -120,8 +120,8 @@ export type Run = {
   /**
    * completed 只表示排程跑完，不表示任務成功。
    */
-  status: "pending" | "running" | "stopping" | "stopped" | "completed" | "failed";
-  stopReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  status: "pending" | "running" | "paused" | "stopping" | "stopped" | "completed" | "failed";
+  stopReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   error: RunError | null;
   analysisStatus: "not_started" | "running" | "completed" | "failed";
   snapshot: RunSnapshot;
@@ -173,6 +173,25 @@ export type TestTarget =
       entryHtml: string;
       previewOrigin: "http://127.0.0.1:4312";
     };
+/**
+ * 電腦 1280×800 或手機寬度 390×844；一輪只用一種。後者是手機寬度的桌面瀏覽器，不是真手機。
+ */
+export type Viewport = {
+  width: 1280 | 390;
+  height: 800 | 844;
+  deviceScaleFactor: 1;
+} & (
+  | {
+      width?: 1280;
+      height?: 800;
+      [k: string]: unknown;
+    }
+  | {
+      width?: 390;
+      height?: 844;
+      [k: string]: unknown;
+    }
+);
 export type TaskAttempt = {
   /**
    * 契約格式版本，與資料本身的版本（version）不同。
@@ -183,11 +202,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -226,6 +245,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -359,11 +379,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -402,6 +422,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -535,11 +556,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -578,6 +599,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -711,11 +733,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -754,6 +776,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -887,11 +910,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -930,6 +953,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -1063,11 +1087,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -1106,6 +1130,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -1239,11 +1264,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -1282,6 +1307,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -1415,11 +1441,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -1458,6 +1484,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -1591,11 +1618,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -1634,6 +1661,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -1767,11 +1795,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -1810,6 +1838,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -1943,11 +1972,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -1986,6 +2015,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -2119,11 +2149,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -2162,6 +2192,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -2295,11 +2326,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -2338,6 +2369,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -2471,11 +2503,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -2514,6 +2546,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -2647,11 +2680,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -2690,6 +2723,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -2823,11 +2857,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -2866,6 +2900,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -2999,11 +3034,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -3042,6 +3077,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -3175,11 +3211,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -3218,6 +3254,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -3351,11 +3388,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -3394,6 +3431,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -4163,6 +4201,7 @@ export interface RunError {
         | "model_context_exceeded"
         | "idle_turn_limit_reached"
         | "storage_failed"
+        | "internal_error"
       )
     | "app_interrupted";
   message: string;
@@ -4209,7 +4248,7 @@ export interface RunSnapshot {
      */
     verification: "candidate" | "verified";
     /**
-     * 鍵為 promptId。整輪只用同一個 modelId，不自動改用其他模型。
+     * 鍵為 promptId。modelId 是這一輪開始時的模型；模型由 backend 選擇，可能依規則升級，每次嘗試實際用過的模型記在公開報告的 models_used。
      */
     steps: {
       "action-decision": ModelStep;
@@ -4218,11 +4257,6 @@ export interface RunSnapshot {
     };
     toolsVersion: "1.1.0";
   };
-}
-export interface Viewport {
-  width: 1280;
-  height: 800;
-  deviceScaleFactor: 1;
 }
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
@@ -4286,7 +4320,7 @@ export interface RunSummary {
   issueCount: Count | null;
   runId: string;
   projectId: string;
-  status: "pending" | "running" | "stopping" | "stopped" | "completed" | "failed";
+  status: "pending" | "running" | "paused" | "stopping" | "stopped" | "completed" | "failed";
   analysisStatus: "not_started" | "running" | "completed" | "failed";
   /**
    * UTC，RFC 3339，結尾為 Z。

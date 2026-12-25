@@ -17,10 +17,10 @@ export type PersonaSet = {
   status: "draft" | "confirmed" | "superseded";
   confirmation: Confirmation | null;
   /**
-   * @minItems 6
-   * @maxItems 6
+   * @minItems 1
+   * @maxItems 8
    */
-  personas: [Persona, Persona, Persona, Persona, Persona, Persona, ...Persona[]];
+  personas: [Persona, ...Persona[]];
   /**
    * 簡介資訊不足時模型所做的假設，供使用者確認前檢視。
    *

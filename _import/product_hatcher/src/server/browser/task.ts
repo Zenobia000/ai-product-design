@@ -17,9 +17,9 @@ import { Noise } from "./noise.ts";
 import { isScreen, keepKnown, maskPng } from "./png.ts";
 import type { Refusal } from "./gate.ts";
 import { createEngine, type Look, type SessionOptions, type Tab } from "./session.ts";
-import { childFrames, place, snapshot, VIEWPORT, type Located, type Redact, type Snapshot } from "./snapshot.ts";
+import { childFrames, place, snapshot, type Located, type Redact, type Snapshot } from "./snapshot.ts";
 
-export type TaskBrowserOptions = Pick<SessionOptions, "signal" | "blockedPorts" | "publicAssets" | "previewUpstream"> & {
+export type TaskBrowserOptions = Pick<SessionOptions, "signal" | "viewport" | "blockedPorts" | "publicAssets" | "previewUpstream"> & {
   /** 該輪快照中的限制。 */
   limits: Pick<Limits, "actionTimeoutMs" | "navigationTimeoutMs" | "settleTimeoutMs" | "noiseSampleIntervalMs">;
   /** 只在測修改版時傳入 4312；其餘情況預覽埠一律封鎖。 */
@@ -83,7 +83,7 @@ type Hit = { frame: Frame; prefix: string; chain: Link[] };
 type Prepared = { target: Target; point?: Point; navigation?: boolean; opens?: string; send: (stopped: () => boolean) => Promise<unknown> };
 
 const now = () => new Date().toISOString(), sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-const CENTER = { x: VIEWPORT.width / 2, y: VIEWPORT.height / 2 }, WAIT_MS = 1000;
+const WAIT_MS = 1000;
 /** 逐字輸入會觸發網頁的鍵盤事件；太長的文字改成一次貼入，以免超過操作時限。 */
 const TYPE_LIMIT = 200;
 const ACCESS_STOP: Record<AccessResult["status"], StopReason | null> = { reachable: null, unreachable: "site_unreachable", login_required: "login_required", access_denied: "access_denied", human_verification_required: "human_verification_required" };
@@ -135,11 +135,11 @@ async function fillPicker(field: Field, value: string, timeout: number): Promise
   if (kept !== null && kept !== value) throw new Refused("target_not_editable", { text: "已填入，但網頁沒有保留這個值，欄位目前的內容請看畫面。" });
 }
 
-export async function createTaskBrowser({ signal, blockedPorts, publicAssets, previewUpstream, previewPort, limits }: TaskBrowserOptions): Promise<TaskBrowser> {
+export async function createTaskBrowser({ signal, viewport: wanted, blockedPorts, publicAssets, previewUpstream, previewPort, limits }: TaskBrowserOptions): Promise<TaskBrowser> {
   let allowed: ReadonlySet<string> = new Set(), prefix = "/", blocked = 0;
   const limitsMet = previewPort ? createLimits(`http://127.0.0.1:${previewPort}`) : null;
   const engine = await createEngine({
-    ...(signal && { signal }), ...(blockedPorts && { blockedPorts }), ...(publicAssets !== undefined && { publicAssets }), ...(previewUpstream && { previewUpstream }), ...(previewPort && { previewPort }),
+    ...(signal && { signal }), ...(wanted && { viewport: wanted }), ...(blockedPorts && { blockedPorts }), ...(publicAssets !== undefined && { publicAssets }), ...(previewUpstream && { previewUpstream }), ...(previewPort && { previewPort }),
     navigationTimeoutMs: limits.navigationTimeoutMs, settleTimeoutMs: limits.settleTimeoutMs, sampleIntervalMs: limits.noiseSampleIntervalMs,
     allow: { check({ url, mainFrame, resourceType }) {
       if (resourceType === "websocket") limitsMet?.outside(url);
@@ -150,7 +150,7 @@ export async function createTaskBrowser({ signal, blockedPorts, publicAssets, pr
     } },
   });
   limitsMet?.watch(engine.context);
-  const { view, current, step } = engine;
+  const { view, current, step, viewport } = engine, center = { x: viewport.width / 2, y: viewport.height / 2 };
 
   async function start(scope: TaskScope): Promise<TaskSession> {
     const noise = new Noise(), evidenceById = new Map<string, Evidence>(), actions: ActionEvent[] = [], ids: Ids = { runId: scope.runId, personaId: scope.personaId, taskId: scope.taskId, attemptId: scope.attemptId };
@@ -179,7 +179,7 @@ export async function createTaskBrowser({ signal, blockedPorts, publicAssets, pr
         made = { screenshot: png, evidence: buildEvidence(ids, phase, { png, url, title: snap.title, observation, scroll: snap.content.scroll, canScroll: snap.content.canScroll, layers: snap.layers, regions, noiseRegionCount: noiseCount, maskedRegionCount: snap.masks.length, downloads, controlsBelow: snap.below.controls }) };
         noise.saved(snap);
       } else if (observation.dialog) {
-        const known = shot && shot.tab === tab && shot.snap.url === address ? shot : null, raw = tab.frame && isScreen(tab.frame) ? tab.frame : known?.raw;
+        const known = shot && shot.tab === tab && shot.snap.url === address ? shot : null, raw = tab.frame && isScreen(tab.frame, viewport) ? tab.frame : known?.raw;
         if (!raw) return null;
         const masks = known?.snap.masks ?? [];
         const { png, masked } = scope.credential ? keepKnown(raw, known?.raw ?? null, masks) : { png: maskPng(raw, masks), masked: masks.length };
@@ -257,7 +257,7 @@ export async function createTaskBrowser({ signal, blockedPorts, publicAssets, pr
     function guardBoundary(labels: (string | null)[]): void {
       if (atBoundary(labels, scope.stopBoundaries)) throw new Refused("stop_boundary", { rejected: true });
     }
-    const inView = (p: Point): Point => ({ x: Math.min(Math.max(p.x, 0), VIEWPORT.width - 0.01), y: Math.min(Math.max(p.y, 0), VIEWPORT.height - 0.01) });
+    const inView = (p: Point): Point => ({ x: Math.min(Math.max(p.x, 0), viewport.width - 0.01), y: Math.min(Math.max(p.y, 0), viewport.height - 0.01) });
 
     type Found = { index: number; where: Located; latest: Snapshot; element: ModelObservation["elements"][number]; target: Target };
     async function findElement(look: Look, elementId: string, note: (t: Target) => void): Promise<Found> {
@@ -299,7 +299,7 @@ export async function createTaskBrowser({ signal, blockedPorts, publicAssets, pr
         return { target, send: () => keyboard.press(key) };
       }
       if (kind === "scroll") {
-        const found = elementId === null ? null : await findElement(look, elementId, note), point = found ? (await aim(found)).point : CENTER;
+        const found = elementId === null ? null : await findElement(look, elementId, note), point = found ? (await aim(found)).point : center;
         const amount = params.amountPx as number, [dx, dy] = { up: [0, -amount], down: [0, amount], left: [-amount, 0], right: [amount, 0] }[params.direction as "up"]!;
         return { target: found?.target ?? null, send: async (stopped) => { await mouse.move(point.x, point.y); if (!stopped()) await mouse.wheel(dx!, dy!); } };
       }

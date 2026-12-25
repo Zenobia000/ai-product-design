@@ -216,7 +216,7 @@ export type ScheduleStatus = "pending" | "running" | "finished" | "interrupted" 
  * This interface was referenced by `CommonDefinitions`'s JSON-Schema
  * via the `definition` "runStatus".
  */
-export type RunStatus = "pending" | "running" | "stopping" | "stopped" | "completed" | "failed";
+export type RunStatus = "pending" | "running" | "paused" | "stopping" | "stopped" | "completed" | "failed";
 /**
  * This interface was referenced by `CommonDefinitions`'s JSON-Schema
  * via the `definition` "analysisStatus".
@@ -270,12 +270,13 @@ export type ExecutionErrorReason =
   | "model_output_invalid"
   | "model_context_exceeded"
   | "idle_turn_limit_reached"
-  | "storage_failed";
+  | "storage_failed"
+  | "internal_error";
 /**
  * This interface was referenced by `CommonDefinitions`'s JSON-Schema
  * via the `definition` "scheduleReason".
  */
-export type ScheduleReason = "user_stopped" | "run_failed" | "app_interrupted";
+export type ScheduleReason = "user_stopped" | "run_failed" | "app_interrupted" | "budget_paused";
 /**
  * 任務迴圈因規則或 Persona 回報而結束。
  *
@@ -388,6 +389,17 @@ export type TestTarget =
       entryHtml: RelativePath;
       previewOrigin: "http://127.0.0.1:4312";
     };
+export type Viewport =
+  | {
+      width?: 1280;
+      height?: 800;
+      [k: string]: unknown;
+    }
+  | {
+      width?: 390;
+      height?: 844;
+      [k: string]: unknown;
+    };
 
 /**
  * 所有契約共用的識別碼、列舉與小型結構。狀態與原因碼只在此定義一次。
@@ -406,13 +418,9 @@ export interface Confirmation {
    */
   contentSha256: string;
 }
-/**
- * This interface was referenced by `CommonDefinitions`'s JSON-Schema
- * via the `definition` "viewport".
- */
-export interface Viewport {
-  width: 1280;
-  height: 800;
+export interface Viewport1 {
+  width: 1280 | 390;
+  height: 800 | 844;
   deviceScaleFactor: 1;
 }
 /**
@@ -438,7 +446,7 @@ export interface Box {
   height: number;
 }
 /**
- * 視窗座標，CSS px，原點在視窗左上角。
+ * 視窗座標，CSS px，原點在視窗左上角。上限是兩種視窗的最大值；是否在該輪的視窗內另由點擊欄位與規則 R09 檢查。
  *
  * This interface was referenced by `CommonDefinitions`'s JSON-Schema
  * via the `definition` "point".

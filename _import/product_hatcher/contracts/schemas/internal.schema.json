@@ -66,17 +66,6 @@
       "contentEncoding": "base64",
       "description": "zip 的 base64；路徑以網站根目錄為準。"
     },
-    "runStatus": {
-      "anyOf": [
-        {
-          "$ref": "common.schema.json#/$defs/runStatus"
-        },
-        {
-          "const": "paused"
-        }
-      ],
-      "description": "paused 併入 common 的 runStatus 後，改成直接引用。"
-    },
     "createRunRequest": {
       "type": "object",
       "additionalProperties": false,
@@ -161,7 +150,7 @@
           "$ref": "common.schema.json#/$defs/runId"
         },
         "status": {
-          "$ref": "#/$defs/runStatus"
+          "$ref": "common.schema.json#/$defs/runStatus"
         },
         "stopReason": {
           "anyOf": [
@@ -327,6 +316,7 @@
       "additionalProperties": false,
       "required": [
         "pageTitle",
+        "access",
         "observation",
         "screenshot"
       ],
@@ -340,6 +330,28 @@
               "type": "null"
             }
           ]
+        },
+        "access": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "message"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "reachable",
+                "login_required",
+                "access_denied",
+                "human_verification_required"
+              ]
+            },
+            "message": {
+              "$ref": "common.schema.json#/$defs/text"
+            }
+          },
+          "description": "打不開時不回這個格式，改回 502 site_unreachable。"
         },
         "observation": {
           "$ref": "observation.schema.json"

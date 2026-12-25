@@ -32,7 +32,7 @@
         "currentMaxActions": { "type": ["integer", "null"], "minimum": 1 },
         "counts": {
           "type": "object", "additionalProperties": false, "required": ["pending", "running", "finished", "interrupted", "not_run"],
-          "properties": { "pending": { "type": "integer", "minimum": 0 }, "running": { "type": "integer", "minimum": 0, "maximum": 1 }, "finished": { "type": "integer", "minimum": 0 }, "interrupted": { "type": "integer", "minimum": 0, "maximum": 1 }, "not_run": { "type": "integer", "minimum": 0 } }
+          "properties": { "pending": { "type": "integer", "minimum": 0 }, "running": { "type": "integer", "minimum": 0, "maximum": 1 }, "finished": { "type": "integer", "minimum": 0 }, "interrupted": { "type": "integer", "minimum": 0 }, "not_run": { "type": "integer", "minimum": 0 } }
         }
       }
     }

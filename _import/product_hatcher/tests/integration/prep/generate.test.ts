@@ -35,13 +35,13 @@ test("只送契約允許的輸入：不含網址、專案名稱、說明文字�
 });
 
 test("不合格的回覆重送，仍不合格就回錯誤且不留下內容", async () => {
-  const five = personaDraft(); five.personas.pop();
-  const s = await start(open, [draft(five), message("end_turn", [{ type: "text", text: "{" }]), draft(personaDraft())]), at = `/projects/${await s.project()}/persona-set`;
+  const none = personaDraft(); none.personas = [];
+  const s = await start(open, [draft(none), message("end_turn", [{ type: "text", text: "{" }]), draft(personaDraft())]), at = `/projects/${await s.project()}/persona-set`;
   expect((await s.call("POST", `${at}/generate`, { baseVersion: null })).status).toBe(201);
   expect(s.claude.requests).toHaveLength(3);
   expect(s.claude.requests[1]!.body).toEqual(s.claude.requests[0]!.body); // 原樣重送，不夾帶錯誤內容
 
-  const bad = await start(open, [draft(five)]), path = `/projects/${await bad.project()}/persona-set`;
+  const bad = await start(open, [draft(none)]), path = `/projects/${await bad.project()}/persona-set`;
   expect(await bad.call("POST", `${path}/generate`, { baseVersion: null })).toMatchObject({ status: 502, code: "model_output_invalid" });
   expect(bad.claude.requests).toHaveLength(3);
   expect(await bad.call("GET", path)).toMatchObject({ code: "not_found" });

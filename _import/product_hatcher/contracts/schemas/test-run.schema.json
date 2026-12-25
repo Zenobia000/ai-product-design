@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.local/v1/test-run.schema.json",
+  "title": "TestRun",
+  "description": "執行器自己保存的一輪測試（runs/<runId>/test-run.json）。對外的格式是 internal.schema.json 的 runView。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "runId",
+    "request",
+    "requestSha256",
+    "status",
+    "stopReason",
+    "error",
+    "pause",
+    "createdAt",
+    "startedAt",
+    "stopRequestedAt",
+    "endedAt"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "$ref": "common.schema.json#/$defs/schemaVersion"
+    },
+    "runId": {
+      "$ref": "common.schema.json#/$defs/runId"
+    },
+    "request": {
+      "$ref": "internal.schema.json#/$defs/createRunRequest"
+    },
+    "requestSha256": {
+      "$ref": "common.schema.json#/$defs/sha256",
+      "description": "用來分辨同一輪重送與編號衝突。"
+    },
+    "status": {
+      "$ref": "common.schema.json#/$defs/runStatus"
+    },
+    "stopReason": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/scheduleReason"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "run.schema.json#/$defs/runError"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "pause": {
+      "$ref": "internal.schema.json#/$defs/runView/properties/pause"
+    },
+    "createdAt": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "startedAt": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "stopRequestedAt": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "endedAt": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

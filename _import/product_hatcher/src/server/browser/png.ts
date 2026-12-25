@@ -60,7 +60,7 @@ function fill(image: Image, box: Box): void {
   }
 }
 
-export const isScreen = (png: Buffer): boolean => png.length > 33 && png.readUInt32BE(16) === 1280 && png.readUInt32BE(20) === 800;
+export const isScreen = (png: Buffer, { width, height }: { width: number; height: number }): boolean => png.length > 33 && png.readUInt32BE(16) === width && png.readUInt32BE(20) === height;
 
 /** 塗掉指定範圍；沒有範圍時原樣回傳。 */
 export function maskPng(png: Buffer, boxes: readonly Box[]): Buffer {

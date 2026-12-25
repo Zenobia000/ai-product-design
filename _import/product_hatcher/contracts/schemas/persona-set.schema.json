@@ -12,7 +12,7 @@
     "version": { "$ref": "common.schema.json#/$defs/version" },
     "status": { "enum": ["draft", "confirmed", "superseded"] },
     "confirmation": { "anyOf": [{ "$ref": "common.schema.json#/$defs/confirmation" }, { "type": "null" }] },
-    "personas": { "type": "array", "minItems": 6, "maxItems": 6, "items": { "$ref": "#/$defs/persona" } },
+    "personas": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/$defs/persona" } },
     "assumptions": { "type": "array", "maxItems": 10, "items": { "$ref": "common.schema.json#/$defs/text" }, "description": "簡介資訊不足時模型所做的假設，供使用者確認前檢視。" },
     "promptVersion": { "$ref": "common.schema.json#/$defs/promptVersion" },
     "createdAt": { "$ref": "common.schema.json#/$defs/timestamp" }
