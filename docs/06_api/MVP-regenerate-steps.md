@@ -83,4 +83,6 @@ context.regen_failure  上一次重新產生失敗時的 {kind, message, note}
 5. 兩個端點列進 `lifecycle.AFTER_CLOSE` 的規則；錯誤用 `fail(代碼)`：`project_closed`、`replay_mode`、`run_active`、`checkpoint_not_found`、`checkpoint_not_waiting`、`feedback_required`。
 6. 只新增節點和邊，不改既有節點名稱；測試用示範專案舊快照退回 `select_style` 仍能走完。
 
-提示詞與 `agents/` 由 AI科學家改（分支 `mvp/regen-prompts`）：節點呼叫前設 `state["regenerate_note"]`、做完或失敗後移除；有這個欄位時 agent 失敗一律丟例外。說明還沒進模型的步驟（目前 P05、P06），後端不給 `context.attempt`，畫面就沒有按鈕。
+提示詞與 `agents/` 由 AI科學家改（分支 `mvp/regen-prompts`）：節點呼叫前設 `state["regenerate_note"]`、做完或失敗後移除；有這個欄位時 agent 失敗一律丟例外。四步的說明都已進到模型（`mvp/regen-prompts` 已併入 `mvp/regenerate-steps`），四步都開放。
+
+實作與本文不同的地方：`context` 的說明欄位叫 `regen_note`（`select_pain` 的 `note` 原本就有用途）；`regenerating` 另有 `started_at`；重做後的概念書把新的候選功能寫進 MVP 段（原本概念書不含候選功能，重做完看起來會沒變）；`run_active` 沒有實作，這條分支還沒有內測的執行狀態可查。
