@@ -12,6 +12,7 @@ dependencies = [
   "pytest>=8",
   # AI 工程師（backend/agents/common/requirements.txt）
   "litellm>=1.50",
+  "anthropic==2.25.0",        # 內測的工具呼叫（common/llm_tools.py）；0→1 仍用 litellm。原因見 docs/ai/llm-tool-calls.md
   "python-dotenv>=1.0",
   "beautifulsoup4>=4.12",
   "ddgs>=9.0",

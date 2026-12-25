@@ -1,0 +1,406 @@
+"""Multi-turn tool use on Claude: tool calls, prompt caching, thinking blocks sent back unchanged. Companion of llm.py.
+
+`converse()`       one request on a conversation the caller keeps (the tester asks for one browser step per HTTP request)
+`append_results()` adds the reply and its tool results to that conversation
+`ask_until_usable()` the same, asking again when the reply cannot be used
+`run_tool_loop()`  the whole loop, for agents whose tools run in this process
+
+Why the anthropic SDK and not LiteLLM (1.113.4; evidence: docs/ai/llm-tool-calls.md): its chat path (llm.complete) reorders thinking
+blocks, drops `strict` and reports schema_enforcement_failed as "stop". Its native Messages path sends the body as given, but on some
+400 answers it removes all thinking blocks, or `strict` from every tool, sends again and reports success; the first cannot be
+switched off. Here a request goes out unchanged or fails. Messages, system and tools are in Anthropic's own format.
+
+Shared with llm.py, not copied: model names per tier, budget cap, quota ledger, concurrency cap, step time limit, usage records.
+On purpose different from llm.complete(): no backup model. Thinking blocks belong to the model that wrote them, and a run whose
+model changes halfway cannot be compared.
+
+Failures are LLMErrors; `reason_of(e)` gives the 1→100 reason code (contracts/schemas/common.schema.json executionErrorReason,
+plus budget_exceeded from the merge contract).
+"""
+from __future__ import annotations
+
+import json
+import os
+import random
+import re
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any, Callable, Iterable, Optional, Union
+from urllib.parse import urlsplit
+
+from . import llm
+from .llm import (BudgetExceeded, CreditExhausted, LLMError, ModelUnavailable, QuotaExceeded, RateLimited, StepDeadline)
+
+MAX_RETRY_WAIT_S = 60      # told to wait longer than this: report it instead of looking frozen (same as the Node version)
+NOT_RUN = "一次只能做一個動作，這個沒有執行。"
+
+
+# ------------------------------------------------------------------ failures
+class ModelRefused(LLMError):
+    """stop_reason "refusal" (HTTP 200): a safety classifier declined. `category` may be None."""
+    reason = "model_refused"
+    category: Optional[str] = None
+
+
+class OutputInvalid(LLMError):
+    """The reply cannot be used: cut off at max_tokens, schema_enforcement_failed, no usable tool call. `stop_reason` says which."""
+    reason = "model_output_invalid"
+    stop_reason: str = ""
+
+
+class ContextExceeded(LLMError):
+    """The conversation is too long (rejected as too long, or the reply filled the context window)."""
+    reason = "model_context_exceeded"
+
+
+class AuthFailed(LLMError):
+    """The key is missing, wrong, or may not use this model (401 / 403 / 404)."""
+    reason = "model_auth_failed"
+
+
+class CallTimeout(LLMError):
+    """No reply in time on every attempt. Anthropic may still bill the request; the usage record cannot show that cost."""
+    error_kind = "timeout"
+    reason = "model_timeout"
+
+
+_REASONS: tuple[tuple[type[LLMError], str], ...] = (
+    (BudgetExceeded, "budget_exceeded"), (QuotaExceeded, "model_quota_exceeded"),      # CreditExhausted is a QuotaExceeded
+    (StepDeadline, "model_timeout"), (RateLimited, "model_unavailable"), (ModelUnavailable, "model_unavailable"))
+
+
+def reason_of(e: BaseException) -> str:
+    """The 1→100 reason code of a failure from this module or llm.py."""
+    own = getattr(e, "reason", None)
+    if isinstance(own, str) and isinstance(e, LLMError):
+        return own
+    return next((code for cls, code in _REASONS if isinstance(e, cls)), "model_unavailable")
+
+
+_TOO_LONG = re.compile(r"prompt is too long|request_too_large", re.I)
+_SPEND = re.compile(r"spend_limit_reached|you have reached your specified", re.I)
+
+
+def _failure(e: Exception, model: str) -> tuple[LLMError, bool]:
+    """(what to raise, may it be retried). Status codes first; the text only where Anthropic gives no code."""
+    if isinstance(e, LLMError):
+        return e, False
+    import anthropic
+    text = llm.redact(llm.scrub_images(str(e)))[:300]
+    name = llm._short(model)
+    if isinstance(e, anthropic.APITimeoutError):
+        return CallTimeout(f"{name}：等不到回覆：{text}"), True
+    if isinstance(e, anthropic.APIConnectionError):
+        return ModelUnavailable(f"{name}：連不上：{text}"), True
+    status = getattr(e, "status_code", None)
+    if status is None:
+        return LLMError(f"{type(e).__name__}: {text}"), False
+    if status == 413 or (status == 400 and _TOO_LONG.search(text)):
+        return ContextExceeded(f"{name}：對話太長：{text}"), False
+    if status == 402 or (status == 400 and llm._CREDIT.search(text)):
+        return CreditExhausted(f"{llm.CREDIT_MSG}｜{name}：{text}"), False
+    if status in (400, 429) and _SPEND.search(text):
+        return QuotaExceeded(f"{name}：已達 Anthropic 設定的花費上限：{text}"), False
+    if status in (401, 403, 404):
+        return AuthFailed(f"{name}：金鑰無效或沒有這個模型的權限（{status}）：{text}"), False
+    if status in (408, 504):
+        return CallTimeout(f"{name}：等不到回覆：{text}"), True
+    if status == 429:
+        return RateLimited(f"{name}：被限速：{text}"), True
+    if status >= 500:                                                   # 529 = overloaded
+        return ModelUnavailable(f"{name}：暫時無法使用（{status}）：{text}"), True
+    return LLMError(f"{name}：請求被拒絕（{status}）：{text}"), False
+
+
+def _retry_after(e: Exception) -> Optional[float]:
+    try:
+        return max(0.0, float(e.response.headers["retry-after"]))
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+
+
+# ------------------------------------------------------------------ transport
+_clients: dict[tuple[str, str], Any] = {}
+_clients_lock = threading.Lock()
+
+
+def _client() -> Any:
+    """Shared client (thread-safe, keeps connections). Same variables as llm.py; the SDK's other sign-in methods are not used."""
+    import anthropic                    # here, so that llm.py's users do not need the package
+    key = os.getenv("ANTHROPIC_API_KEY", "").strip()
+    if not key:
+        raise AuthFailed("沒有設定 ANTHROPIC_API_KEY")
+    base = os.getenv("ANTHROPIC_API_BASE") or os.getenv("ANTHROPIC_BASE_URL") or "https://api.anthropic.com"
+    if os.getenv("PYTEST_CURRENT_TEST") and os.getenv("LLM_ALLOW_REAL_IN_TESTS") != "1" and urlsplit(base).hostname not in ("127.0.0.1", "localhost"):
+        raise LLMError("pytest must not make real LLM calls: point ANTHROPIC_API_BASE at a local fake server")
+    with _clients_lock:
+        if (key, base) not in _clients:
+            # max_retries=0: retries are done in converse(), where the budget and the step time limit are checked again.
+            _clients[key, base] = anthropic.Anthropic(api_key=key, base_url=base, max_retries=0)
+        return _clients[key, base]
+
+
+def _send(*, model: str, timeout: float, **request: Any) -> dict:
+    """The only place that sends. Returns the reply's JSON as received, not the SDK's typed copy, so it can go back unchanged."""
+    raw = _client().messages.with_raw_response.create(model=model.split("/", 1)[1], timeout=timeout, **request)
+    return raw.http_response.json()
+
+
+# ------------------------------------------------------------------ one request
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    input: dict
+
+
+@dataclass
+class Reply:
+    content: list[dict]                 # exactly as returned, thinking included: send it back unchanged
+    stop_reason: str                    # end_turn | tool_use
+    model: str
+    cost_usd: float
+    usage: dict
+    retries: int
+    calls: list[ToolCall] = field(default_factory=list)
+
+    @property
+    def text(self) -> str:
+        return "".join(b.get("text", "") for b in self.content if b.get("type") == "text")
+
+
+def _raw(content: Any) -> str:
+    """What may be stored: text and tool calls. Thinking blocks are left out (their signatures are only useful to the API)."""
+    blocks = [b for b in content or [] if isinstance(b, dict) and b.get("type") not in ("thinking", "redacted_thinking")]
+    return llm.redact(json.dumps(blocks, ensure_ascii=False)) if blocks else ""
+
+
+def _check_stop(msg: dict) -> None:
+    stop, content = msg.get("stop_reason") or "", msg.get("content")
+    if stop in ("end_turn", "tool_use") and isinstance(content, list):
+        return
+    if stop == "refusal":
+        err: LLMError = ModelRefused("Claude 拒絕回答這個請求")
+        err.category = (msg.get("stop_details") or {}).get("category")
+    elif stop == "model_context_window_exceeded":
+        err = ContextExceeded("回覆把模型的長度上限用完了")
+    else:
+        what = {"max_tokens": "輸出達到 max_tokens，被截斷", "schema_enforcement_failed": "輸出不符合指定格式"}.get(stop, f"無法使用的回覆（{stop or '沒有停止原因'}）")
+        err = OutputInvalid(what)
+        err.stop_reason = stop
+    raise err
+
+
+def converse(
+    messages: list[dict],
+    *,
+    system: str,
+    tools: Optional[list[dict]] = None,
+    json_schema: Optional[dict] = None,
+    tier: str = "default",
+    model: Optional[str] = None,
+    effort: str = "medium",
+    max_tokens: int = 8000,
+    timeout: float = 120,
+    max_retries: int = 2,
+    agent: str = "unknown",
+    state: Optional[dict] = None,
+    tag: str = "",
+    mock_reply: Union[dict, Callable[[list[dict]], dict], None] = None,
+) -> Reply:
+    """One request, one usage record (retries included). Returns only end_turn / tool_use replies; everything else is raised.
+
+    messages / tools: Anthropic format. Within one conversation only ever append to messages and keep system and tools the same:
+        an edit makes earlier thinking blocks invalid (Sonnet 5.6 answers 400) and misses the cache.
+    json_schema: structured output instead of tools (output_config.format).
+    model: pin the model of a conversation (default: the tier's model). Must be an Anthropic model.
+    At most one tool call per reply is asked for (disable_parallel_tool_use); tool_choice is auto because Sonnet 5.6 rejects forcing.
+    mock_reply (LLM_MOCK=1): {"content": [...], "stop_reason": ...} or a function of the messages."""
+    model = model or llm.model_for(tier)
+    if not model.startswith("anthropic/"):
+        raise LLMError(f"converse() only supports Claude models, got {model}")
+    output_config: dict[str, Any] = {"effort": effort}
+    if json_schema is not None:
+        output_config["format"] = {"type": "json_schema", "schema": json_schema}
+    request: dict[str, Any] = {"model": model, "max_tokens": max_tokens, "system": system, "messages": list(messages),
+                               "output_config": output_config, "cache_control": {"type": "ephemeral"}}
+    if tools:
+        request["tools"] = tools
+        request["tool_choice"] = {"type": "auto", "disable_parallel_tool_use": True}
+
+    project_id = (state or {}).get("project_id", "") or ""
+    mock, t0 = llm.is_mock(), time.perf_counter()
+    rec: dict[str, Any] = {
+        "project_id": project_id, "agent": agent, "model": model, "tier": tier, "prompt_tokens": 0, "completion_tokens": 0,
+        "cost_usd": 0.0, "latency_ms": 0, "ok": True, "error": "", "error_kind": "", "retries": 0, "rate_limited_ms": 0,
+        "cost_basis": "mock" if mock else (os.getenv("LLM_COST_MODE") or "equivalent").lower(), "tag": tag, "mock": mock,
+        "created_at": datetime.now(timezone.utc).isoformat(), "fallback_from": "", "fallback_tried": [],
+        "cache_read_tokens": 0, "cache_write_tokens": 0, "stop_reason": "", "reason": ""}
+    llm._check_budget(state)            # like complete(): a call stopped by the budget is not a call, so no usage record
+    try:
+        while True:
+            left = llm._call_timeout(timeout, state, "呼叫模型" if not rec["retries"] else "重試")
+            try:
+                if mock:
+                    given = mock_reply(request["messages"]) if callable(mock_reply) else mock_reply
+                    if given is None:
+                        raise LLMError(f"LLM_MOCK=1 but this call ({agent}/{tier}) has no mock_reply")
+                    msg = {"stop_reason": "tool_use", "usage": {}, **given}
+                else:
+                    rec["rate_limited_ms"] += int(llm._acquire(model, project_id, agent) * 1000)
+                    left = llm._call_timeout(timeout, state, "呼叫模型（等待限速後時間不夠）")
+                    with llm._semaphore():
+                        msg = _send(timeout=left, **request)
+                break
+            except Exception as e:
+                failure, again = _failure(e, model)
+                told = _retry_after(e)
+                wait = (told if told is not None else 2.0 * 2 ** rec["retries"]) + random.uniform(0, 0.5)
+                if not again or rec["retries"] >= max_retries or (told or 0) > MAX_RETRY_WAIT_S or not llm._can_wait(wait, state):
+                    raise failure from (None if failure is e or llm.scrub_images(str(e)) != str(e) else e)
+                rec["retries"] += 1
+                llm._notify(project_id, agent, f"模型暫時沒有回應，等待 {wait:.0f} 秒後重試（第 {rec['retries']} 次）")
+                if isinstance(failure, RateLimited):
+                    rec["rate_limited_ms"] += int(wait * 1000)
+                time.sleep(wait)
+                llm._check_budget(state)        # other calls of the project may have used it up meanwhile
+        # The reply is paid for whatever its stop_reason: count it before judging it.
+        usage = msg.get("usage") or {}
+        rec["cache_read_tokens"] = int(usage.get("cache_read_input_tokens") or 0)
+        rec["cache_write_tokens"] = int(usage.get("cache_creation_input_tokens") or 0)
+        rec["prompt_tokens"] = int(usage.get("input_tokens") or 0) + rec["cache_read_tokens"] + rec["cache_write_tokens"]
+        rec["completion_tokens"] = int(usage.get("output_tokens") or 0)
+        rec["cost_usd"] = llm._cost(msg)
+        rec["stop_reason"] = msg.get("stop_reason") or ""
+        rec["raw_output"] = _raw(msg.get("content"))
+        _check_stop(msg)
+        content = msg["content"]
+        calls = [ToolCall(b["id"], b["name"], b.get("input")) for b in content if b.get("type") == "tool_use"]
+        return Reply(content, msg["stop_reason"], model, rec["cost_usd"], dict(usage), rec["retries"], calls)
+    except LLMError as e:
+        rec.update(ok=False, error=llm.scrub_images(str(e))[:500], error_kind=e.error_kind, reason=reason_of(e))
+        e.call_retries, e.call_cost_usd, e.received = rec["retries"], rec["cost_usd"], bool(rec["stop_reason"])
+        raise
+    finally:
+        rec["latency_ms"] = int((time.perf_counter() - t0) * 1000)
+        llm._record(rec, state)
+
+
+# ------------------------------------------------------------------ conversation
+@dataclass
+class ToolOutput:
+    """What a tool gives back. content: text, or Anthropic content blocks (text / image)."""
+    content: Union[str, list[dict]]
+    is_error: bool = False
+
+
+def append_results(messages: list[dict], reply: Reply, output: Union[ToolOutput, str, list[dict]]) -> None:
+    """Add the reply (unchanged) and the result of its first tool call, both or neither. Further calls are answered "not run":
+    the API needs one result per call."""
+    if not reply.calls:
+        raise ValueError("this reply has no tool call to answer")
+    out = output if isinstance(output, ToolOutput) else ToolOutput(output)
+    results = [{"type": "tool_result", "tool_use_id": c.id, "content": NOT_RUN if i else out.content,
+                **({"is_error": True} if i or out.is_error else {})} for i, c in enumerate(reply.calls)]
+    messages += [{"role": "assistant", "content": reply.content}, {"role": "user", "content": results}]
+
+
+def ask_until_usable(
+    messages: list[dict],
+    *,
+    tools: list[dict],
+    accept: Optional[Callable[[ToolCall], bool]] = None,
+    require_tool: bool = True,
+    max_invalid: int = 3,
+    max_turns: Optional[int] = None,
+    **kw: Any,
+) -> tuple[Optional[Reply], int, int, float]:
+    """One step: ask until the reply can be used. Returns (reply, replies received, request retries, cost).
+    This is what the tester's "decide" needs: the replies received are its `modelTurns`.
+
+    A reply cut off or off-schema, naming an unknown tool, refused by `accept`, or (with require_tool) without a tool call is dropped
+    and the same request is sent again; `max_invalid` in a row raise OutputInvalid (same as 1→100). reply is None if max_turns ran out.
+    An LLMError raised here says how many replies and retries there were in `.turns` / `.retries`."""
+    names = {t["name"] for t in tools}
+    turns, retries, invalid, cost = 0, 0, 0, 0.0
+    try:
+        while max_turns is None or turns < max_turns:
+            try:
+                reply = converse(messages, tools=tools, **kw)
+            except LLMError as e:               # converse() says what the failed request used
+                turns, retries = turns + getattr(e, "received", False), retries + getattr(e, "call_retries", 0)
+                cost += getattr(e, "call_cost_usd", 0.0)
+                if not isinstance(e, OutputInvalid):
+                    raise
+                problem = e
+            else:
+                turns, retries, cost = turns + 1, retries + reply.retries, cost + reply.cost_usd
+                call = reply.calls[0] if reply.calls else None
+                if call is None and not require_tool:
+                    return reply, turns, retries, cost
+                if call is not None and call.name in names and isinstance(call.input, dict) and (accept is None or accept(call)):
+                    return reply, turns, retries, cost
+                problem = OutputInvalid("回覆沒有工具呼叫" if call is None else f"工具呼叫不能用（{call.name}）")
+            invalid += 1
+            if invalid >= max_invalid:
+                raise problem
+        return None, turns, retries, cost
+    except LLMError as e:
+        e.turns, e.retries, e.cost_usd = turns, retries, cost
+        raise
+
+
+@dataclass
+class LoopResult:
+    messages: list[dict]
+    stop: str = ""                      # final_tool | end_turn | turn_limit
+    turns: int = 0                      # replies received, unusable ones included
+    cost_usd: float = 0.0               # every reply received, unusable ones included
+    retries: int = 0
+    call: Optional[ToolCall] = None     # the final tool's call
+    text: str = ""
+
+
+def run_tool_loop(
+    messages: list[dict],
+    *,
+    system: str,
+    tools: list[dict],
+    execute: Callable[[ToolCall], Union[ToolOutput, str, list[dict]]],
+    final_tools: Iterable[str] = (),
+    require_tool: bool = False,
+    max_turns: int = 30,
+    **kw: Any,
+) -> LoopResult:
+    """Ask, run the tool, send its result, until a final tool is called, Claude answers without a tool, or max_turns is reached.
+
+    execute: an exception from it ends the loop; return ToolOutput(..., is_error=True) to let Claude see a failure.
+    The caller's list is not changed. An LLMError raised here has the state so far in `.progress` (a LoopResult).
+    kw goes to ask_until_usable() (accept, max_invalid) and converse()."""
+    kw["model"] = kw.get("model") or llm.model_for(kw.get("tier", "default"))      # one model for the whole conversation
+    final = set(final_tools)
+    out = LoopResult(list(messages))
+    try:
+        while out.turns < max_turns:
+            reply, turns, retries, cost = ask_until_usable(out.messages, system=system, tools=tools, require_tool=require_tool,
+                                                           max_turns=max_turns - out.turns, **kw)
+            out.turns, out.retries, out.cost_usd = out.turns + turns, out.retries + retries, out.cost_usd + cost
+            if reply is None:
+                break
+            if not reply.calls:
+                out.stop, out.text = "end_turn", reply.text
+                return out
+            call = reply.calls[0]
+            if call.name in final:
+                out.stop, out.call, out.text = "final_tool", call, reply.text
+                return out
+            append_results(out.messages, reply, execute(call))
+        out.stop = "turn_limit"
+        return out
+    except LLMError as e:
+        out.turns, out.retries, out.cost_usd = (out.turns + getattr(e, "turns", 0), out.retries + getattr(e, "retries", 0),
+                                                out.cost_usd + getattr(e, "cost_usd", 0.0))
+        e.progress = out
+        raise

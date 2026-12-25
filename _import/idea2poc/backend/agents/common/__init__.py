@@ -28,3 +28,16 @@ from .llm import (  # noqa: F401
     set_usage_sink,
     budget_status,
 )
+from .llm_tools import (  # noqa: F401
+    AuthFailed,
+    CallTimeout,
+    ContextExceeded,
+    ModelRefused,
+    OutputInvalid,
+    ToolOutput,
+    append_results,
+    ask_until_usable,
+    converse,
+    reason_of,
+    run_tool_loop,
+)
