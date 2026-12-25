@@ -122,7 +122,7 @@ class FixFlow(unittest.TestCase):
         seen = {}
         llm.complete = lambda prompt, system="", **kw: seen.update(kw) or "{}"
         agent.build_poc(SPEC, project_id="t", store=self.store, base_version="v1", acceptance_feedback=DEV_ISSUE, serve=False)
-        self.assertLessEqual(seen["timeout"], 120); self.assertGreaterEqual(seen["timeout"], 10)
+        self.assertLessEqual(seen["timeout"], 240); self.assertGreaterEqual(seen["timeout"], 10)
 
     GOOD = lambda self: json.dumps({"summary": "ok", "files": [{"path": "src/generated/FIXLOG.json", "content": "fixed"}]})
     @property

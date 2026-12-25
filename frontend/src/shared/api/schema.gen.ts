@@ -4775,7 +4775,7 @@ export interface components {
             blocked_reason: string | null;
             /**
              * Estimated Cost Usd
-             * @description 這一步上一次成功的實際花費；沒有紀錄是 null
+             * @description 這一步上一次成功的實際花費，和實測過的金額取較大的；沒有紀錄是 null
              */
             estimated_cost_usd: number | null;
             /** Remaining Usd */

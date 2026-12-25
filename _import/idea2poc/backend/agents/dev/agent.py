@@ -24,7 +24,7 @@ from . import codegen, fixer, llm                                               
 MAX_FIX_ATTEMPTS = 3
 # Wall-clock budget for ALL LLM calls of one build/fix (the shared layer retries each call up to 3x on failure, so
 # without this a bad provider day could blow past the node timeout). Builds themselves take ~1 s.
-LLM_TIME_BUDGET_SEC = float(os.environ.get("DEV_LLM_BUDGET_SEC", "420"))
+LLM_TIME_BUDGET_SEC = float(os.environ.get("DEV_LLM_BUDGET_SEC", "600"))
 
 
 class _LLMClock:
@@ -35,8 +35,8 @@ class _LLMClock:
         remaining = self.deadline - time.monotonic()
         if remaining < 10:
             raise TimeoutError(f"LLM 時間預算已用完（上限 {LLM_TIME_BUDGET_SEC:.0f} 秒）")
-        # the shared layer makes up to 3 attempts, so give each attempt a third of what is left (max 120 s)
-        return llm.complete(prompt, system=system, state=state, tier=tier, tag=tag, timeout=min(120.0, max(10.0, remaining / 3)))
+        # room for one more attempt after a slow one: half of what is left each. A long file takes minutes (llm.TOKENS_PER_S)
+        return llm.complete(prompt, system=system, state=state, tier=tier, tag=tag, timeout=min(240.0, max(10.0, remaining / 2)))
 
 
 def _demo_patch(source, issues) -> str | None:

@@ -197,7 +197,7 @@ def generate_edits(*, plan_items: list[dict], source_files: list[dict], note: Op
     version, _, template = prompt(EDITS)
     text = fill(template, {"confirmed_plan_items": plan_items, "source_files": {p: for_model(t) for p, t in files.items()}, "user_note": note, "previous_edits": list(previous_edits), "problem": problem})
     asked = ask(EDITS, [{"type": "text", "text": text}], contracts.output_schema("fileEdits"), lambda d: accept_edits(d, items=plan_items, files=files), agent=AGENT, state=state,
-                mock=_mock_edits(plan_items, files), longest=32_000)
+                mock=_mock_edits(plan_items, files))
     return {"edits": asked.value, "prompt_version": f"{EDITS}-{version}", "models": asked.models, "cost_usd": asked.cost_usd}
 
 

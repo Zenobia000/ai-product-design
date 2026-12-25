@@ -111,7 +111,7 @@ def test_the_answer_after_a_lost_one_is_used_and_both_are_booked(wire, claude): 
     wire("close", {**GOOD, "usage": {"input_tokens": 1000, "output_tokens": 100}})
     assert text() == "ok"
     rec = claude.records[-1]
-    assert rec["cost_unknown"] == 1 and rec["cost_usd"] == pytest.approx(llm._worst_cost(H, HI, 4000) + 1000 * 0.1e-6 + 100 * 0.5e-6)
+    assert rec["cost_unknown"] == 1 and rec["cost_usd"] == pytest.approx(llm._worst_cost(H, HI, llm.out_limit(H, 4000)) + 1000 * 0.1e-6 + 100 * 0.5e-6)
 
 
 # ---------------------------------------------------------------- replies that do not say what they used

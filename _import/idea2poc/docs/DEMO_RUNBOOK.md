@@ -133,6 +133,7 @@ Demo 已就緒，Ctrl-C 結束。
 | --- | --- |
 | 啟動時「`:8000 已被占用`」 | `lsof -i :8000` 找出行程；確認是自己先前開的舊 demo 才 `kill <PID>`，再重跑 |
 | 前端空白或打不開 | 看 `$TMPDIR/idea2poc-frontend.log`；確認 `frontend/node_modules` 存在；埠被占用可改 `FRONT_PORT=5180 ./backend/demo_up.sh` |
+| 想同時開兩個後端 | 兩個後端**不可共用同一個資料庫檔**（`IDEA2POC_DB` 要不同），否則後啟動的會把另一個還在進行的請求再記一次費用 |
 | 後端行為怪、想看 log | `$TMPDIR/idea2poc-backend.log`（`echo $TMPDIR` 看路徑） |
 | POC 預覽框空白／連不上 | 預覽伺服器掛了：另開終端 `cd poc-runtime && python3 -m pocrt.preview`（或重跑 `demo_up.sh`，會自己補起來） |
 | 專案列表是髒的（彩排留下太多專案） | 關掉 demo_up → `rm backend/data/demo.db backend/data/demo.db.langgraph*` → 重跑（只會留 1 個預錄專案）。**只刪 demo 的 DB，不要動 `app.db`** |

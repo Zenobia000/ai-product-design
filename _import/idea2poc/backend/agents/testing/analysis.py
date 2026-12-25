@@ -15,7 +15,6 @@ from .asking import Checked, ask, fill, image, prompt
 AGENT, PROMPT = "testing", "issue-analysis"
 log = logging.getLogger(__name__)
 PER_ATTEMPT, TOTAL, MAX_BYTES = 4, 20, 20_000_000       # screenshots: one request may be 32 MB, base64 included
-LONGEST = 32_000                 # tokens, thinking included. One persona took up to 4,900 (3 live runs, 2026-12-25); a listed item is about 500 to 700
 MAJOR_EXTRA_ACTIONS, MAJOR_NO_PROGRESS_STREAK = 3, 2     # candidate values from 1→100, not calibrated yet
 
 _INPUTS = {"project_brief": "text", "personas_and_strategies": "personasForAnalysis", "task_specification": "tasks",
@@ -56,12 +55,13 @@ _HOST = re.compile(r"[A-Za-z0-9._:\[\]-]{1,253}")
 def blocked_connections(attempts: list[dict]) -> list[dict]:
     """What our own network rules stopped (an attempt recorded before that field existed has none).
     The page chooses the host name, so it is page text: data only, and dropped when it does not look like a host name."""
-    out: dict[tuple, int] = {}              # the tester has one row per resource type; which type it was is not the model's to weigh
+    per: dict[str, dict[tuple, int]] = {}   # the tester has one row per resource type; which type it was is not the model's to weigh
     for a in attempts:
-        for b in (a.get("blockedConnections") or [])[:20]:
-            key = (a["attemptId"], b["host"] if _HOST.fullmatch(b["host"]) else "（名稱不是正常的主機名稱）", _WHY_BLOCKED.get(b["reason"], b["reason"]))
-            out[key] = out.get(key, 0) + b["count"]
-    return [{"attemptId": i, "host": h, "reason": r, "count": n} for (i, h, r), n in out.items()]
+        for b in a.get("blockedConnections") or []:
+            key = (b["host"] if _HOST.fullmatch(b["host"]) else "（名稱不是正常的主機名稱）", _WHY_BLOCKED.get(b["reason"], b["reason"]))
+            of = per.setdefault(a["attemptId"], {})
+            of[key] = of.get(key, 0) + b["count"]
+    return [{"attemptId": i, "host": h, "reason": r, "count": n} for i, of in per.items() for (h, r), n in list(of.items())[:20]]
 
 
 def inputs(*, project_brief: str, personas: list[dict], tasks: list[dict], result: dict) -> dict:
@@ -463,7 +463,7 @@ def analyze_run(*, project_brief: str, personas: list[dict], tasks: list[dict], 
         if checked.value is not None:
             claimed = max(claimed, len(draft["issues"]))
         return checked
-    asked = ask(PROMPT, content, contracts.output_schema("analysis"), check, agent=AGENT, state=state, mock={"issues": [], "observations": []}, longest=LONGEST)
+    asked = ask(PROMPT, content, contracts.output_schema("analysis"), check, agent=AGENT, state=state, mock={"issues": [], "observations": []})
     if asked.value.get("notes"):
         log.info("run %s: observations about the test itself, not shown: %s", result["run"]["runId"] if "run" in result else "?", asked.value["notes"])
     listed = len(asked.value["issues"])

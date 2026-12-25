@@ -45,8 +45,8 @@ class OutputInvalid(LLMError):
     stop_reason: str = ""
 
 
-class OutputCut(OutputInvalid):
-    """The reply reached max_tokens and stops halfway. No part of it is used."""
+class OutputCut(OutputInvalid, llm.OutputCut):
+    """The reply reached max_tokens and stops halfway. No part of it is used. (Raised for every cut-off reply: asking again is asking.ask's job.)"""
     error_kind = "truncated"
 
 
@@ -407,10 +407,10 @@ def ask_until_usable(
     This is what the tester's "decide" needs: the replies received are its `modelTurns`.
 
     A reply cut off or off-schema, naming an unknown tool, refused by `accept`, or (with require_tool) without a tool call is dropped
-    and the same request is sent again; `max_invalid` in a row raise OutputInvalid (same as 1→100). reply is None if max_turns ran out.
+    and the same request is sent again (after a cut-off one with twice the room; cut off again raises OutputCut); `max_invalid` in a row raise OutputInvalid (same as 1→100). reply is None if max_turns ran out.
     An LLMError raised here says how many replies and retries there were in `.turns` / `.retries`."""
     names = {t["name"] for t in tools}
-    turns, retries, invalid, cost = 0, 0, 0, 0.0
+    turns, retries, invalid, cost, cut = 0, 0, 0, 0.0, False
     try:
         while max_turns is None or turns < max_turns:
             try:
@@ -420,6 +420,11 @@ def ask_until_usable(
                 cost += getattr(e, "call_cost_usd", 0.0)
                 if not isinstance(e, OutputInvalid):
                     raise
+                if isinstance(e, OutputCut):    # the same limit would cut it off again: twice the room, once
+                    if cut:
+                        raise
+                    cut, kw["max_tokens"] = True, min(kw.get("max_tokens", 8000) * 2, llm.MAX_OUT)
+                    kw["timeout"] = max(kw.get("timeout", 120), llm.out_timeout(kw["max_tokens"]))
                 problem = e
             else:
                 turns, retries, cost = turns + 1, retries + reply.retries, cost + reply.cost_usd

@@ -309,7 +309,7 @@ def test_truncated_json_retries_once_with_concise_prompt(monkeypatch):
     st = {"project_id": "trunc"}
     out = llm.complete_json([{"role": "user", "content": "design"}], tier="default", state=st, max_tokens=8000)
     assert out == {"pages": [{"name": "首頁"}, {"name": "找書"}]}
-    assert len(calls) == 2 and calls[1]["max_tokens"] == 12000
+    assert len(calls) == 2 and calls[1]["max_tokens"] == 16000
     assert "被截斷" in calls[1]["messages"][-1]["content"]
     assert calls[0]["response_format"] == {"type": "json_object"}          # Gemini uses JSON mode
 
