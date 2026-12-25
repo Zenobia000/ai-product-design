@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sqlite3
+import time
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -62,14 +63,26 @@ def new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:10]}"
 
 
+def _wal(c: sqlite3.Connection) -> None:
+    """全新的資料庫第一次切到 WAL 時，SQLite 不等待就回 locked（timeout 對它無效），所以自己重試；之後都只是讀取設定。"""
+    for left in range(100, -1, -1):
+        try:
+            c.execute("PRAGMA journal_mode=WAL")
+            return
+        except sqlite3.OperationalError as e:
+            if "locked" not in str(e) or not left:
+                raise
+            time.sleep(0.05)
+
+
 @contextmanager
 def conn():
     p = db_path()
     Path(p).parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(p, timeout=30)
     c.row_factory = sqlite3.Row
-    c.execute("PRAGMA journal_mode=WAL")
     try:
+        _wal(c)
         yield c
         c.commit()
     finally:

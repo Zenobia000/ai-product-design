@@ -21,6 +21,9 @@ def quick(monkeypatch):
     yield
     for r in fake_tester._runs.values():
         r.stop.set()
+    for t in threading.enumerate():                  # 等背景工作收完，才換下一個測試的資料庫
+        if t.name.startswith(("run-", "analyze-", "personas-", "plan-")):
+            t.join(10)
 
 
 def begin(c, pid, **over):
