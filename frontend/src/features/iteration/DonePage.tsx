@@ -159,14 +159,14 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
           <ul>{notDone.map((n) => <li key={n.text}>{n.text}：{n.reason}</li>)}</ul>
         </Notice>
       )}
-      {revision.acceptance_verdict === "fail" && <Notice tone="warn" title="已改好，但自動驗收沒有全部通過" />}
+      {revision.acceptance_verdict === "fail" && <Notice tone="warn" title="自動驗收沒有全部通過" />}
       {versions.length > 1 && <VersionSelect label="看哪一版" versions={versions} value={version} onChange={(x) => void navigate(`${base}/iteration/revisions/${x}`)} />}
       {file?.preview_url
         ? <FileBar key={file.preview_url} name={`改版 v${version}`} url={file.preview_url} downloadUrl={file.download_url ?? undefined} />
         : file?.download_url && <a href={file.download_url} download>下載 HTML</a>}
       {all && !file?.preview_url && (
         <Notice tone="info" title="這一版還不能預覽" level={2}>
-          <p>改了什麼看下面的清單{!closed && "，也可以直接再測一輪"}。{!file?.download_url && "檔案也還不能下載。"}</p>
+          <p>{noneDone ? !closed && "可以直接再測一輪。" : `要求改的項目列在下面${closed ? "" : "，也可以直接再測一輪"}。`}{!file?.download_url && "檔案也還不能下載。"}</p>
         </Notice>
       )}
       {file?.preview_url && !file.download_url && <p>這一版還不能下載。</p>}
@@ -183,13 +183,13 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
               </div>
             </figure>
           ))}
-          {missing > 0 && <p>{missing} 頁沒有拍到前後畫面，請看預覽確認。</p>}
+          {missing > 0 && <p>{missing} 頁沒有拍到前後畫面{file?.preview_url ? "，請看預覽確認" : ""}。</p>}
         </section>
       )}
       {!noneDone && (
         <>
           <h2>{changesTitle}</h2>
-          <p>{notDone.length ? "AI 沒有回報做不到。有沒有改好，請看預覽確認" : "有沒有改好，請看預覽確認"}</p>
+          <p>{notDone.length > 0 && "AI 沒有回報做不到。"}有沒有改好，{file?.preview_url ? "請看預覽確認" : "請再測一輪確認"}</p>
           <ul>
             {revision.changes?.map((c) => (
               <li key={c.text}>{c.text}{issuesPath && !!c.issue_ids?.length && <>　<Link to={issuesPath}>看對應的問題</Link></>}</li>
