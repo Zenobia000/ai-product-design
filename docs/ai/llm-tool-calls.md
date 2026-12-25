@@ -161,3 +161,12 @@ node --env-file-if-exists=.env tests/live/compare.ts run --site all
 - 評分只用程式比對引用的操作、畫面與關鍵字。「預期以外的問題」可能是誤報，也可能是網站真的有問題，要由人看截圖判斷。
 - 累計花費記在 `results/ledger.jsonl`，這支腳本的所有執行合計不超過 US$2（`TOTAL_MAX_USD`）。`npm run test:live` 與 `eval:live` 沒有接這本帳。
 - 費用估計：文字大小、token 換算與輸出長度來自 F01 實測；回合數與問題整理的大小是**假設**。
+
+## 沒有金鑰時的示範 AI
+
+`IDEA2POC_AGENTS=fake` 加上 `UXT_FAKE_AI=scripted`：不呼叫模型，照劇本真的操作示範原型「書換書」（`backend/app/testing/scripted_ai.py`）。需要接上執行器與原型預覽，啟動方式見 `_import/idea2poc/scripts/link/start.sh`。
+
+- 只適用「書換書」。其他網站找不到對應的文字時會放棄，不會假裝完成。
+- 人設、計畫、操作、判定、整理問題有自己的內容；改版方案、修改檔案、結案 PRD 仍是固定的假資料。
+- 每次回答記一筆假費用，`UXT_SCRIPTED_COST_USD` 可設定，預設 0.01 美元。花費上限照算，可以示範暫停與續跑；用量明細標 `demo/scripted`、`tier=fake`，不列入用量合計，換回真 AI 後也不佔額度。
+- 少了 `IDEA2POC_AGENTS=fake` 會直接報錯，避免和真 AI 混用。
