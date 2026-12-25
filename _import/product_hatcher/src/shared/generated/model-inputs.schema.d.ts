@@ -191,6 +191,16 @@ export type AnalysisActions = {
 export type EvidenceTexts = {
   evidenceId: string;
   visibleText: string;
+  /**
+   * Evidence.pageFacts 加上 canScroll.down；只給問題整理。
+   */
+  page?: {
+    loaded: boolean | null;
+    canScrollDown: boolean;
+    moreBelowPx: number | null;
+    controlsVisible: number | null;
+    controlsBelow: number | null;
+  };
 }[];
 /**
  * This interface was referenced by `ModelInputs`'s JSON-Schema

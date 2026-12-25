@@ -8,7 +8,7 @@ import { cut, VIEWPORT, type Redact } from "./snapshot.ts";
 export type Ids = Pick<Evidence, "runId" | "personaId" | "taskId" | "attemptId">;
 export type Shot = {
   png: Buffer; url: string; title: string | null; observation: ModelObservation; scroll: Evidence["scroll"]; canScroll: Evidence["canScroll"];
-  layers: string[]; regions: Record<string, string>; noiseRegionCount: number; maskedRegionCount: number; downloads: string[];
+  layers: string[]; regions: Record<string, string>; noiseRegionCount: number; maskedRegionCount: number; downloads: string[]; controlsBelow?: number;
 };
 
 /** 遮蔽網址中的機密，並轉成契約接受的格式（瀏覽器允許的某些字元不是標準網址字元）。 */
@@ -43,6 +43,7 @@ export function buildEvidence(ids: Ids, phase: Evidence["phase"], s: Shot): Evid
     // 彈窗名稱取自畫面文字，文字已在 regions 中，這裡只看種類。
     progressSha256: hashJson({ url: s.url, scroll: s.scroll, layers: s.layers.map((x) => x.split("：")[0]!), regions: s.regions, dialog: o.dialog, openTabs: o.openTabs, downloads: s.downloads.map(sha256).sort() }),
     screenGroupId: screenGroupId(stateKeySha256), visibleText, visibleTextTruncated: o.visibleTextTruncated, canScroll: s.canScroll,
+    ...(o.page && { pageFacts: { ...o.page, controlsVisible: o.elements.length, controlsBelow: s.controlsBelow ?? null } }),
     noiseRegionCount: s.noiseRegionCount, maskedRegionCount: s.maskedRegionCount,
   };
 }

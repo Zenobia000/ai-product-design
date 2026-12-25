@@ -63,6 +63,7 @@ const VALID = {
   "api/error.response.json": ["error.schema.json"],
   "api/settings.response.json": ["api.schema.json#/$defs/settings"],
   "model/observation.json": ["observation.schema.json"],
+  "model/observation.dialog.json": ["observation.schema.json"],
   "model/tool-result.json": ["observation.schema.json#/$defs/toolResult"],
   "model/success-judgment.json": ["model-outputs.schema.json#/$defs/successJudgment"],
   "model/persona-draft.json": ["model-outputs.schema.json#/$defs/personaDraft"],

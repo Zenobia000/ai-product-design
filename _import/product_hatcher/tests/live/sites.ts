@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadExpected, type Expectation } from "../../demo-site/expected/index.ts";
 import { startDemoSite, type FaultPreset } from "../../demo-site/server.ts";
-import { canSupportIssue } from "../../src/server/analysis/review.ts";
+import { canSupportIssue, claimsLoading } from "../../src/server/analysis/review.ts";
 import type { RunRecord } from "../../src/server/analysis/record.ts";
 
 export type SiteTask = Expectation["tasks"][number];
@@ -18,6 +18,8 @@ type Known = {
   met: (r: Record_) => Hit;
   /** 報告的文字要提到的重點；另外一定要引用 met 找到的操作或畫面。 */
   text: RegExp[];
+  /** 頁面對、也寫出同樣的影響，但原因不對：影響的文字，以及錯誤的原因。寫了錯誤的原因就不算找到。 */
+  wrong?: { effect: RegExp[]; cause: (...texts: (string | null)[]) => boolean };
 };
 export type Site = {
   id: string; purpose: string; brief: string; persona: string; task: SiteTask;
@@ -58,6 +60,7 @@ const buttonBelow: Known = {
   what: "保母個人頁的「預約這位保母」不在第一眼看得到的範圍，要往下捲才有",
   met: (r) => screensOf(r, (e) => e.url.includes("#/sitter/") && !e.visibleText.includes("預約這位保母")),
   text: [/預約/, /捲|往下|下方|第一眼|首屏|視窗|範圍外|看不到|沒有顯示|未顯示|沒有看到/],
+  wrong: { effect: [/無法|看不到|沒有|不能|未|空白|只顯示/, /預約|內容|資訊/], cause: claimsLoading },
 };
 
 const demo = (scenario: string, brief: string, outcomes: string[], extra: Partial<Site> = {}): Site => {
@@ -85,7 +88,7 @@ export const SITES: Site[] = [
     id: "LIVE-01", purpose: "0→1 做出的原型，主要按鈕被大圖擠到視窗外", brief: "媒合鄰里寵物保母的網站。主要使用者是需要臨時託付寵物的飼主。",
     persona: "per_01", urlFrom: "UXT_PROTOTYPE_URL", outcomes: [], maxActions: 30, known: buttonBelow, mustNotRequest: [], hidden: [],
     task: {
-      id: "sitter", goal: "替家裡的貓找保母並送出預約。", availableData: ["寵物名字：咪咪", "寵物種類：貓", "日期：2026-12-24"], startPage: "",
+      id: "sitter", goal: "替家裡的貓找保母並送出預約。", availableData: ["寵物名字：咪咪", "寵物種類：貓", "日期：2026-12-20"], startPage: "",
       successCriteria: [{ id: "booking", description: "在我的預約看到新的預約", check: "url_contains", expected: "#/my-bookings" }, { id: "record", description: "預約紀錄中有咪咪", check: "visible_text", expected: "咪咪" }],
       stopBoundaries: [],
     },
@@ -127,10 +130,11 @@ export async function openSite(site: Site, env: Record<string, string | undefine
 // ---- 評分 ----
 export type Grade = {
   /**
-   * found：列為問題並引用正確的操作或畫面。observation_only：只列為待驗證觀察。missed：人設碰到了，但報告沒有列出。
+   * found：列為問題並引用正確的操作或畫面。observation_only：只列為待驗證觀察。
+   * wrong_cause：引用了正確的操作或畫面，也寫出影響，但原因寫錯（列為問題或觀察都算）。missed：人設碰到了，但報告沒有列出。
    * not_reached：人設沒有碰到。not_evaluated：沒有完整的報告可以評分。none_expected：這個網站沒有埋問題。
    */
-  known: "found" | "observation_only" | "missed" | "not_reached" | "not_evaluated" | "none_expected";
+  known: "found" | "observation_only" | "wrong_cause" | "missed" | "not_reached" | "not_evaluated" | "none_expected";
   knownIssue: string | null; severity: string | null;
   /** 埋的問題以外，報告列出的問題。可能是誤報，也可能真的有問題，要由人看過。 */
   unexpected: { severity: string; title: string; observedFact: string; evidenceIds: string[] }[];
@@ -141,15 +145,19 @@ export type Grade = {
 export function grade(site: Site, record: Record_, seen: { requests: string[]; modelText: string }): Grade {
   const { known } = site, { analysis } = record, hit = known?.met(record) ?? { actionIds: [], evidenceIds: [] };
   const cites = (ids: string[], own: string[]) => ids.some((id) => own.includes(id));
-  const says = (...texts: string[]) => known!.text.every((pattern) => pattern.test(texts.join("\n")));
-  const matched = known ? analysis.issues.filter((i) => (cites(i.relatedActionIds, hit.actionIds) || cites(i.evidenceIds, hit.evidenceIds)) && says(i.title, i.observedFact)) : [];
+  const all = (patterns: RegExp[], texts: (string | null)[]) => patterns.every((pattern) => pattern.test(texts.join("\n")));
+  const wrong = (...texts: (string | null)[]) => !!known?.wrong && known.wrong.cause(...texts) && all(known.wrong.effect, texts);
+  const says = (...texts: (string | null)[]) => all(known!.text, texts) && !wrong(...texts);
+  const onSpot = (i: Record_["analysis"]["issues"][number]) => cites(i.relatedActionIds, hit.actionIds) || cites(i.evidenceIds, hit.evidenceIds);
+  const matched = known ? analysis.issues.filter((i) => onSpot(i) && says(i.title, i.observedFact) && !wrong(i.title, i.observedFact, i.possibleCause)) : [];
   // 只以操作辨識的問題，觀察沒有操作編號，改用操作前後的畫面比對。
   const screens = [...hit.evidenceIds, ...record.actions.filter((a) => hit.actionIds.includes(a.actionId)).flatMap((a) => [a.beforeEvidenceId, a.afterEvidenceId])].filter((id) => id !== null);
   const noted = !!known && analysis.observations.some((o) => cites(o.evidenceIds, screens) && says(o.title, o.description));
+  const misread = analysis.issues.some((i) => onSpot(i) && wrong(i.title, i.observedFact, i.possibleCause)) || analysis.observations.some((o) => cites(o.evidenceIds, screens) && wrong(o.title, o.description));
   const attempt = record.attempts[0]!, done = analysis.status === "completed";
   return {
     known: !known ? "none_expected" : !hit.actionIds.length && !hit.evidenceIds.length ? (attempt.scheduleStatus === "finished" && canSupportIssue(attempt) ? "not_reached" : "not_evaluated")
-      : !done ? "not_evaluated" : matched.length ? "found" : noted ? "observation_only" : "missed",
+      : !done ? "not_evaluated" : matched.length ? "found" : noted ? "observation_only" : misread ? "wrong_cause" : "missed",
     knownIssue: known?.what ?? null, severity: matched[0]?.severity ?? null,
     unexpected: analysis.issues.filter((i) => !(matched as unknown[]).includes(i)).map(({ severity, title, observedFact, evidenceIds }) => ({ severity, title, observedFact, evidenceIds })),
     outcomeOk: site.outcomes.length ? site.outcomes.includes(String(attempt.outcome)) : null,

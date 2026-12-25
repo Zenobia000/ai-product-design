@@ -119,7 +119,7 @@ export async function createTaskBrowser({ signal, blockedPorts, previewPort, lim
       if (snap && look.screenshot) {
         const masks = [...(look.earlier?.masks ?? []), ...snap.masks], png = maskPng(look.screenshot, masks), { regions, noiseCount } = noise.fingerprint(snap);
         shot = { raw: look.screenshot, tab, snap };
-        made = { screenshot: png, evidence: buildEvidence(ids, phase, { png, url, title: snap.title, observation, scroll: snap.content.scroll, canScroll: snap.content.canScroll, layers: snap.layers, regions, noiseRegionCount: noiseCount, maskedRegionCount: snap.masks.length, downloads }) };
+        made = { screenshot: png, evidence: buildEvidence(ids, phase, { png, url, title: snap.title, observation, scroll: snap.content.scroll, canScroll: snap.content.canScroll, layers: snap.layers, regions, noiseRegionCount: noiseCount, maskedRegionCount: snap.masks.length, downloads, controlsBelow: snap.below.controls }) };
         noise.saved(snap);
       } else if (observation.dialog) {
         const known = shot && shot.tab === tab && shot.snap.url === address ? shot : null, raw = tab.frame && isScreen(tab.frame) ? tab.frame : known?.raw;

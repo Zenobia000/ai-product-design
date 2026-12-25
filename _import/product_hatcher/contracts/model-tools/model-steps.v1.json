@@ -30,7 +30,7 @@
       {"name":"task_specification","schema":"model-inputs.schema.json#/$defs/tasks","source":"TaskSpecification.tasks"},
       {"name":"attempt_results","schema":"model-inputs.schema.json#/$defs/attemptResults","source":"TaskAttempt"},
       {"name":"action_logs","schema":"model-inputs.schema.json#/$defs/analysisActions","source":"ActionEvent，phase=task"},
-      {"name":"evidence","schema":"model-inputs.schema.json#/$defs/evidenceTexts","source":"Evidence.visibleText；另附相關截圖"} ] },
+      {"name":"evidence","schema":"model-inputs.schema.json#/$defs/evidenceTexts","source":"Evidence.visibleText 與 pageFacts；另附相關截圖"} ] },
     { "promptId": "static-change-plan", "output": "changePlan", "effort": "high", "maxTokens": 16000, "inputs": [
       {"name":"confirmed_issues","schema":"model-inputs.schema.json#/$defs/confirmedIssues","source":"Analysis.issues"},
       {"name":"source_version_note","schema":"model-inputs.schema.json#/$defs/sourceVersionNote","source":"Source.correspondence；以修改版為基礎時說明是第幾版"},

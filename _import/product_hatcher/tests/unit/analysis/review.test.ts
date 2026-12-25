@@ -200,3 +200,21 @@ describe("evals/cases/issues.json", () => {
     expect(review(record, [{ ...issue, impact: expected.allowed_count_wording }]).issues).toHaveLength(1);
   });
 });
+
+describe("原因不可以和程式量到的頁面狀態矛盾", () => {
+  const measured = (loaded: boolean | null, visibleText?: string) => {
+    const record = structuredClone(full);
+    for (const e of record.evidence) if (blocker.evidenceIds.includes(e.evidenceId)) Object.assign(e, { pageFacts: { loaded, moreBelowPx: 356, controlsVisible: 3, controlsBelow: 1 } }, visibleText !== undefined && { visibleText });
+    return record;
+  };
+  const loading = { ...blocker, observedFact: "頁面停在載入狀態，沒有內容" };
+  test("已載入完成卻寫成載入中：要求修正，仍不改就降為觀察", () => {
+    const result = review(measured(true, "保母個人頁"), [loading]);
+    expect(result.issues).toEqual([]);
+    expect(result.problems.join()).toContain("page.loaded");
+    expect(result.observations[0]!.whyUnverified).toContain("已載入完成");
+  });
+  test.each([["還在載入", measured(false, "保母個人頁"), loading], ["沒有量到", measured(null, "保母個人頁"), loading], ["畫面上寫著讀取中", measured(true, "資料讀取中"), loading], ["寫明不是載入中", measured(true, "保母個人頁"), { ...blocker, observedFact: "頁面不是載入中，下方還有內容" }]])("%s：照樣列為問題", (_name, record, issue) => {
+    expect(review(record, [issue]).issues).toHaveLength(1);
+  });
+});
