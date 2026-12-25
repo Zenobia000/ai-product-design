@@ -13,6 +13,7 @@ dependencies = [
   # AI 工程師（backend/agents/common/requirements.txt）
   "litellm>=1.50",
   "anthropic==2.25.0",        # 內測的工具呼叫（common/llm_tools.py）；0→1 仍用 litellm。原因見 docs/ai/llm-tool-calls.md
+  "jsonschema>=4.26",         # 內測的契約檢查（agents/testing/contracts.py）
   "python-dotenv>=1.0",
   "beautifulsoup4>=4.12",
   "ddgs>=9.0",
@@ -24,7 +25,7 @@ dependencies = [
 
 [tool.pytest.ini_options]
 pythonpath = [".."]
-testpaths = ["tests", "agents/common/tests", "agents/dev/tests", "agents/uiux/tests"]
+testpaths = ["tests", "agents/common/tests", "agents/dev/tests", "agents/uiux/tests", "agents/testing/tests"]
 addopts = "-m 'not slow'"
 markers = [
   "real_llm: 明確允許打真模型的測試（預設所有測試強制 LLM_MOCK=1；還要自己設 LLM_ALLOW_REAL_IN_TESTS=1）",

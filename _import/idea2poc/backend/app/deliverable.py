@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from . import bundle, db, files, trial_notes
+from . import bundle, db, files, trial_notes, versions
 
 
 class DeliverableError(ValueError):
@@ -182,8 +182,8 @@ def build(pid: str) -> tuple[bytes, str]:
     vdir = bundle.versions_dir() / pid / vname
     if not vdir.is_dir():
         raise DeliverableError(f"找不到 POC 檔案（{vname}）；可能已被清除")
-    brief, report = db.current_artifact(pid, "idea_brief"), db.current_artifact(pid, "research_report")
-    design, acc = db.current_artifact(pid, "design_spec"), db.current_artifact(pid, "acceptance_report")
+    then = versions.materials(pid, poc["version"])       # 從舊版改起後，最新一份可能是別的版本的
+    brief, report, design, acc = (then[t] or None for t in ("idea_brief", "research_report", "design_spec", "acceptance_report"))
 
     members: dict[str, bytes] = {}
     for f in bundle._walk(vdir):                      # 不含 node_modules／.git、不跟隨 symlink
@@ -219,7 +219,7 @@ def build(pid: str) -> tuple[bytes, str]:
             by_hash[digest] = shots[ev] = name
             members[f"screenshots/{name}"] = data
 
-    notes = trial_notes.build(pid, poc, brief, design, acc, lookup_data=db.current_artifact(pid, "lookup_data"))
+    notes = trial_notes.build(pid, poc, brief, design, acc, lookup_data=then["lookup_data"] or None)
     members["README.md"] = readme_md(p, poc, vname, has_dist, acc, brief, notes).encode()
     if brief:
         members["需求書.md"] = brief_md(brief).encode()

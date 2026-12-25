@@ -86,6 +86,21 @@
 - `judge` 呼叫 `converse()` 時用 `check_budget=False, cache=False`：契約 §2.5 規定不受上限擋下，而且後面沒有請求會讀快取。
 - 內測的正常回覆不寫 `raw_output`，只有不能用的回覆才寫。`llm_raw` 每個專案只留 20 筆，否則 0→1 的除錯紀錄會被擠掉。
 
+### 1→100 各步驟用哪個模型
+
+使用者 2026-12-25 決定。設定在 `backend/agents/testing/routes.py`，也可以用環境變數 `LLM_ROUTE_<步驟>` 改，例如 `LLM_ROUTE_ISSUE_ANALYSIS`；仍然不能填 Opus。
+
+| 步驟 | 依序使用的模型 | 失敗時 |
+|---|---|---|
+| 操作（action-decision） | Haiku 5.5 | 同一次嘗試不換模型 |
+| 判定（outcome-judgment） | Haiku 5.5，檢查不過時由它修正一次 | 兩次都不能用就標「無法判定」 |
+| 整理內測報告（issue-analysis） | Sonnet 5.6，檢查不過時由它修正一次 | 回報失敗，可重新整理；不會改用 Haiku |
+| 人設、計畫、改版方案、修改檔案、結案 PRD | Haiku 5.5 → 修正一次 → Sonnet 5.6 | 回報失敗 |
+
+整理報告的輸出上限是 16,000 token（含思考）。被截斷的回覆整份丟棄，再用 32,000 問一次；仍被截斷就失敗並提示可重新整理，不會存半份報告。沒有分批整理：分批會讓同一個問題在不同批重複出現，也無法合併不同人設的紀錄。
+
+結果的 `models` 是實際問過的模型。整理報告不需要設定 `LLM_MODEL_STRONG`；人設與計畫沒有設定它時，只用 Haiku。
+
 ## 0→1 的拒答與輸出檢查
 
 PM 2026-12-25 決定，已實作：
@@ -159,3 +174,12 @@ node --env-file-if-exists=.env tests/live/compare.ts run --site all
 - 回覆沒有寫用量時記最壞金額，並計入 `cost_unknown`，不記 0 元。
 - 讀不到上限就不送。花費記錄寫不進資料庫時，已付費的回覆照用，但同一專案的下一次呼叫會先補寫；補不進去就停下，錯誤種類 `budget_unknown`。待補的記錄只在記憶體裡，後端重開會遺失。
 - 原型的語音填寫與問答帶著專案編號時受專案上限限制；沒帶編號的請求只受每日次數限制。
+
+## 沒有金鑰時的示範 AI
+
+`LLM_MOCK=1` 加上 `UXT_FAKE_AI=scripted`：不呼叫模型，照劇本真的操作示範原型「書換書」（`backend/app/testing/scripted_ai.py`）。需要接上執行器與原型預覽，啟動方式見 `_import/idea2poc/scripts/link/start.sh`。
+
+- 只適用「書換書」。其他網站找不到對應的文字時會放棄，不會假裝完成。
+- 人設、計畫、操作、判定、整理問題有自己的內容；改版方案、修改檔案、結案 PRD 仍是固定的假資料。
+- 每次回答記一筆假費用，`UXT_SCRIPTED_COST_USD` 可設定，預設 0.01 美元。花費上限照算，可以示範暫停與續跑；用量明細標 `demo/scripted`、`tier=fake`，不列入用量合計，換回真 AI 後也不佔額度。
+- 沒有開 `LLM_MOCK` 時後端不啟動，避免和真 AI 混用。`IDEA2POC_AGENTS` 用 `auto`，原型才會真的建置。

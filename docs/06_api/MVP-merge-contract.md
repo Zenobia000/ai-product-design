@@ -4,7 +4,7 @@
 > 語域：L2／L3。名詞對照：內測＝testing、改版＝iteration、執行器＝tester、方案＝proposal、過期＝stale、輪＝run、一次嘗試＝attempt（一位人設 × 一個任務）。
 > 標「待 C 線」「待 D 線」「待 E 線」的是規則已定、程式還沒做的部分；骨架目前只回假資料。
 
-> **資料前提：MVP 只用虛構資料。** 0→1 不詢問能否送雲端，想法、附件與逐字稿直接送 Claude（使用者 2026-12-25 決定）；只有上傳專案要確認 `external_ok`。正式環境使用真實資料前必須重新評估，D-006「機敏資料不外送」仍有效。
+> **資料前提：MVP 只用虛構資料。** 0→1 不詢問能否送雲端，想法、附件與逐字稿直接送 Claude（使用者 2026-12-25 決定）；只有上傳專案要確認 `external_ok`。**結案 PRD 引用真人證言是例外**（PM 2026-12-25）：只傳已核可、而且那一則標明 `external_ok=true` 的原話，沒標明就不傳，並在 PRD 說明有幾則沒納入。正式環境使用真實資料前必須重新評估，D-006「機敏資料不外送」仍有效。
 
 ## 1. 誰擁有什麼資料
 
@@ -124,17 +124,21 @@ stateDiagram-v2
 - **點擊圖**：`chart` 的欄位同 `chart.schema.json`，每一步在 `actions`，點擊座標在 `actions[].click`，用 `click_action_ids` 對應。`chart` 回全部人設，篩選由前端做。問題在畫面上的位置是 `issues[].markers`；對不到位置時為空陣列。
 - **裝置**：每一輪選一種。`desktop` 是 1280×800（預設），`mobile` 是 390×844，`deviceScaleFactor` 都是 1。**手機是「手機寬度的桌面瀏覽器」，不是真手機**，沒有觸控、手機系統鍵盤與手機瀏覽器的差異；畫面與報告要這樣寫。`Run`、`Report`、`chart.groups[]` 與 `actions[].click` 都帶實際 `viewport`，前端不寫死比例。兩種裝置的畫面不會混在同一組，因為 `stateKeySha256` 已含 viewport。
 - **畫面分組的名稱**：0→1 原型每一頁的標題都相同，所以要同時顯示 `page_title` 與 `page_key`。`page_key` 保留網址中的 `#`。
+- **產生人設或計畫**：沒有可測的版本時回 `409 prototype_not_ready`。內測執行器沒開時，工作以 `tester_unavailable` 失敗；使用假 AI 時不看畫面，所以不需要執行器。因專案上限停下的工作，`POST /budget` 調高後自動接著做；後端重啟會把沒做完的標成失敗，再按一次即可。
 - **操作參數**：`actions[].input` 說明輸入的文字、按鍵、捲動方向與距離、選項、導覽目的地、對話框回應。`sensitive=true` 時不提供文字。
 - **需要登入的版本**：MVP 不能測。產生計畫時發現起始頁要登入，計畫的 `job.error.code` 是 `login_not_supported`；確認計畫或開始一輪時回 409 同一個代碼。上傳當下還沒打開網站，所以無法在上傳時判斷。測到一半才遇到登入頁的任務，結果是 `blocked_precondition`＋`login_required`。
-- **模型**：先用 Haiku 5.5，必要時升到 Sonnet 5.6，不用 Opus（使用者 2026-12-25）。由 backend 選擇，tester 不參與。每次嘗試實際用過的模型在 `results[].models_used`，操作（`decide`）與判定（`judge`）分開記，由 backend 從花費紀錄組出。
-- **升級條件（草案，待實測確認）**：等埋有問題的示範站跑出數據再定案。
-  - `decide`：同一次嘗試只用一個模型。Haiku 過載時只重試 Haiku，仍失敗或連續給出無效輸出，就判執行錯誤，不升級也不重跑。
-  - `judge`、問題整理、人設、計畫、方案：格式或引用檢查不過，先用 Haiku 修正一次，再不過才用 Sonnet 從原始請求重問一次。Haiku 過載且重試無效時，也改用 Sonnet。
+- **模型**：先用 Haiku 5.5，必要時升到 Sonnet 5.6，不用 Opus（使用者 2026-12-25）。由 backend 選擇，tester 不參與。每次嘗試實際用過的模型在 `results[].models_used`，操作（`decide`）與判定（`judge`）分開記；整理問題用的模型在報告的 `analysis.models_used`。
+- **各步驟用哪個模型**（使用者 2026-12-25 同意）：
+  - `decide`、`judge`：用 Haiku。`decide` 同一次嘗試不換模型：Haiku 過載時只重試 Haiku，仍失敗或連續給出無效輸出，就判執行錯誤，不升級也不重跑。
+  - 問題整理（`analyze`）：固定用 Sonnet。Sonnet 不能用時，整理標成失敗、可以重做，**不會**自動改用 Haiku。
+  - `judge`：只用 Haiku，不升級（PM 2026-12-25 確認）。格式或引用檢查不過就修正一次；仍不能用時，每項條件都判「無法確認」，不當成執行錯誤。
+  - 人設、計畫、方案、改檔、結案 PRD：格式或引用檢查不過，先用 Haiku 修正一次，再不過才用 Sonnet 從原始請求重問一次。Haiku 過載且重試無效時，也改用 Sonnet。
   - 不升級：拒答、花費到上限、金鑰錯誤、使用者停止。
   - 任務沒完成、人設放棄、沒有進展、判定不符合，都是測試結果，不升級也不重跑。
 - **操作理由**：`actions[].model_reason` 與 `run_progress` 的 `last_reason` 是 AI 自述，不是證據。
 - 停止或失敗的一輪仍可看已完成的部分，`completeness=partial`。還在跑或暫停時，報告回 `409 run_not_finished`。
-- 0→1 專案必須停在 `trial` 關卡才能開始，否則 `409 prototype_not_ready`。
+- 0→1 專案必須正停在 `trial` 關卡才能開始或續跑（`resume`），否則 `409 prototype_not_ready`。退回前面步驟、改從別的版本出發、改版途中都不能開始。
+- 續跑後拿不到最後結果時，這一輪是 `failed`，報告仍是暫停前的那一份。
 
 ### 2.4 改版 `/iteration`
 
@@ -160,7 +164,11 @@ stateDiagram-v2
 **改版的狀態**：`running`、`needs_decision`、`completed`、`no_change`、`paused_budget`、`failed`。後五種來自 0→1 的實際行為：
 
 - `needs_decision`：分流把方案判成新功能時，流程會停在 `select_mvp`、`select_style`。附 `checkpoint_id`，前端用既有的決定端點作答。
-- `no_change`：分流判定做不到，直接回到 `trial`，沒有新版本。
+- `no_change`：沒有改到任何東西，`to_version` 是空的，原因在 `error`。`unsupported_capability`＝分流判定做不到，沒有新版本；`not_applied`＝流程產生了新的版本號，但兩版產生的原始碼完全相同；只改設計或配色也算有改到。
+- 每一版的需求、設計與驗收報告取自該版 `trial` 的流程快照；從舊版改起時，內測、方案與下載不會拿到別版的規格。沒有快照的匯入專案用目前的一份。
+- `completed` 但只做到一部分：沒做到的在 `not_done`（`{text, reason}[]`），`changes` 只列有做到的。
+- 0→1 改版 `failed` 後，`/flow` 會有 `select_proposal`：再選同一案且沒改說明與出發版，從中斷處接續，是同一筆改版；否則回到出發版的 `trial` 重新開始，是新的一筆。
+- 產生方案時，問題還沒整理好或整理失敗回 `409 issues_not_ready`；`no_issues` 只表示整理完、沒有問題。
 - 自動驗收三輪沒過也會回到 `trial`：狀態是 `completed`，`acceptance_verdict=fail`，畫面要說明。
 - 一次改版可能產生好幾個 `poc_build` 版本，`to_version` 取回到 `trial` 時的那一版。
 
@@ -169,17 +177,36 @@ stateDiagram-v2
 **與 `trial` 關卡的關係**
 
 - 停在 `trial` 時，專案是 `waiting`；內測不改專案狀態，所以**不會互鎖**。
-- 一輪正在跑時，`checkpoints/{cid}/decision` 與 `reopen` 回 `409 run_active`（待 C 線）。`stop` 永遠可用，所以一定解得開。
-- `select` 與 `finish` 用`claim_decision` 搶佔 `trial`；別處已先作答就回 `409 trial_not_waiting`。
+- 一輪正在跑時，`checkpoints/{cid}/decision`、`regenerate` 與 `reopen` 回 `409 run_active`；因上限暫停的一輪不擋。`stop` 永遠可用，所以一定解得開。
+- `select` 與 `finish` 用 `claim_decision` 搶佔 `trial`；別處已先作答就回 `409 trial_not_waiting`。
 - **`finish` 對 `trial` 送 `accept` 時，`text` 必須是空字串**：帶文字會被 `_apply_trial` 當成 `revise`。
+- **專案花費已到上限時，`select` 與內測後的直接修改回 `409 budget_exceeded`，不開始。** 開始後才到上限的（包括判斷回饋那一步），記成 `paused_budget`，調高後從停下的地方接續。
+- **上傳專案**：靜態網站可以自動修改，成功才存成新的一版（`versions` 的 `source=revision`），原本的版本不動。不能改時方案照常產生，`editable=false`，`reason_code` 為 `framework_source`、`bundled_output`，或 `not_checked`（執行器沒開、還沒判斷）。能不能改以選案時出發的那一版為準。
+- 上傳專案改檔時，backend 自己核對三件事：只改方案內的檔案、錯誤訊息把 `planItemId` 換成項目名稱、執行器回來的檔案照上傳的規則重新檢查，而且必須等於「原檔加上核准的修改」。整個回應驗完才存檔。檢查沒過會請 AI 再改一次，仍不過就 `failed`，不產生新版本。後端重啟時改到一半的，記為失敗，要重新選案。改版進行中不能上傳新檔（`409 revision_running`）。
+- 前後對照圖由 `comparisons[].before_url`、`after_url` 給，沒有圖就是 `null`。0→1 的改版目前沒有對照圖。
+- 改版的狀態由流程實際停在哪裡推出來，所以重試、調高上限與後端重啟後都會自己對上。
 - **每個方案最多 3 項修改**：`_fix_acs` 只會把前 3 項寫成驗收條件，第 4 項起不會被驗收。
 - 先產生結案 PRD 再送 `accept`。PRD 失敗時仍停在 `trial`，可以重試，不會出現「已結案但沒有 PRD」。
+
+**直接修改**（0→1，PM 2026-12-25 決定；C5 實作）
+
+進入內測、但**還沒有報告**時，P11 的「修改」仍可直接回覆 `trial`（`option_ids: ["revise"]`＋`text`）。後端會把它也記成一筆改版，P18 才看得到：
+
+| 欄位 | 方案改版 | 直接修改 |
+|---|---|---|
+| `source` | `proposal` | `direct` |
+| `proposal_id` | 方案編號 | `null` |
+| `note` | 選填的補充 | 使用者寫的說明 |
+| `base_version`、`to_version`、`status`、`checkpoint_id`、`acceptance_verdict` | 相同 | 相同 |
+| `changes` | 方案列的修改 | 空陣列：沒有事先列出的修改，畫面顯示 `note` |
+
+已經有報告時，P11 的修改導去 P16（UIUX設計 定案），走方案改版。還沒開始內測（`phase=discovery`）時的修改不記，照舊只在版本清單。
 
 **`base_version` 從舊版出發**
 
 - 上傳專案：任何一版都可以。
 - 0→1：只有曾經停在 `trial` 的版本，清單在 `selectable_base_versions`；其他回 `409 base_version_unavailable`。做法是用該次 `trial` 的 LangGraph 快照分叉，再以方案回覆。
-- 既有 `reopen` 會拒絕已作廢的把關點，因此 v3→v4、退回 v3→v5 之後，就回不了 v4。快照其實還在；C 線要為改版另寫一條內部路徑放寬這項檢查。**這是「可任選舊版」成立的前提，還沒驗證。**
+- 既有 `reopen` 會拒絕已作廢的把關點，因此 v3→v4、退回 v3→v5 之後，就回不了 v4。快照還在，所以改版另走內部路徑（`app/iteration/fork.py`），不受這項檢查限制。**已用假 AI 驗證**：v1→v4、v3→v5、再從 v4→v6，每次的底稿都對；換起點不重跑 Agent、不花錢。真 AI 還沒跑過。
 
 **改版途中退回概念書或選風格（0→1）**
 
@@ -262,7 +289,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | `/internal/files/inspect`、`/internal/files/apply` | `inspectRequest`、`applyRequest` | `inspectResponse`、`applyResponse` |
 | `/internal/agent-steps/decide`、`…/judge` | `decideRequest`、`judgeRequest` | `decideResponse`、`judgeResponse` |
 
-- 錯誤一律用 `error`。HTTP 狀態：`unauthorized` 401、`validation_failed` 422、`not_found` 404；`run_conflict`、`run_already_active`、`run_not_active`、`run_not_finished`、`turn_conflict`、`turn_out_of_order` 409；`budget_exceeded` 402；`site_unreachable`、`browser_crashed` 與各種 `model_*` 502；`source_unsupported` 422；其餘 500。**呼叫端看 `code`，不看狀態碼。**
+- 錯誤一律用 `error`。HTTP 狀態：`unauthorized` 401、`validation_failed` 422、`not_found` 404；`run_conflict`、`run_already_active`、`run_not_active`、`run_not_finished`、`turn_conflict`、`turn_out_of_order` 409；`budget_exceeded` 402；`site_unreachable`、`browser_crashed` 與各種 `model_*` 502；`source_unsupported`、`result_too_large` 422（後者是 `files/apply` 或 `runs/{rid}/result` 的回應超過 40,000,000 位元組，重試沒有用；`files/apply` 會先拿掉對照圖再量一次，拿掉時回應帶 `imagesOmitted: "too_large"`）；其餘 500。**呼叫端看 `code`，不看狀態碼。**
 - `decide`、`judge` 的 `input` 欄位名稱是提示詞的正式輸入名稱（`persona_profile` 等），保持 snake_case。
 - `toolCall.input` 要另外用 `tools.v1.json` 同名工具的 `input_schema` 驗證；`internal.schema.json` 只檢查它是物件。
 - MVP 不支援測試帳號：不收 `logged_in` 的任務，`credentialRef` 一律為 `null`。
@@ -285,6 +312,25 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 - 兩個 token 都不進日誌、錯誤訊息、事件、結果、資料庫與匯出檔；tester 啟動 Chromium 時只傳列出的環境變數。
 
 **殘餘風險**：Chromium 沙箱（隔離設計 C2）完成前，被攻破的瀏覽器仍可能讀到 `UXT_BACKEND_TOKEN`，並直接連到 backend。沒有 `Origin` 的請求會被當成命令列放行，所以**公開 API 也連得到**，光靠 token 分開擋不住。因此 compose 要讓 tester 只連得到 backend 的 `/internal/agent-steps/*`：backend 對 control 網路另開一個只提供這兩個端點的埠，公開 API 的埠不接這個網路。
+
+### 3.0.1 環境變數
+
+| 變數 | 設在哪裡 | 用途 |
+|---|---|---|
+| `UXT_TESTER_URL` | backend | 執行器的位址。沒設時，假 AI 用程式裡的假執行器；真 AI 一律回 `503 tester_unavailable` |
+| `UXT_STEPS_BIND`、`UXT_STEPS_PORT` | backend | agent-steps 另開的埠，預設 `127.0.0.1:8001`；只有設了 `UXT_TESTER_URL` 才開，token 沒設好 backend 不啟動 |
+| `UXT_PREVIEW_URL` | backend | 執行器看到的預覽網址樣板，必須含 `{host}`，例如 `http://{host}.localhost:4173`；原型與上傳的網站共用 |
+| `UXT_SITE_URL` | backend | 只在上傳的網站另外架時才設，格式同上 |
+| `IDEA2POC_SITE_PREVIEW` | 預覽伺服器、backend | 設 `1` 才提供上傳的網站 |
+| `UXT_FAKE_AI=scripted` | backend | 內測與改版改用劇本假 AI；必須同時設 `LLM_MOCK=1`，否則 backend 不啟動 |
+| `UXT_BACKEND_URL` | tester | agent-steps 的位址，只收 `http://主機:埠`；一律自動列入封鎖 |
+| `UXT_BLOCKED_HOSTS` | tester | 不能受測的產品服務：公開 API、前端等。沒設時擋本機 8000。`localhost`、`*.localhost`、`127.x`、`0.0.0.0`、`::1` 視為同一台，所以預覽不可以放在本機的 8000、8001、4310 埠 |
+| `UXT_TARGET_HOSTS` | tester | `127.0.0.1`、`localhost`、`*.localhost` 以外可以受測的主機 |
+| `UXT_PREVIEW_UPSTREAM` | tester | `*.localhost` 實際要連的 `主機:埠` |
+
+現成環境：`_import/idea2poc/scripts/link/start.sh`（不呼叫模型、原型真的建置、只聽本機）；`scripts/link/run.py proto` 或 `upload` 會自己走完一圈。
+
+**目標在內部或外部（已定，待 D 線改 schema 後兩邊一起上）：** `target` 加必填的 `network`，值為 `preview`（我們自己的預覽）或 `external`。首版 backend 一律送 `preview`；tester 收到 `external` 回 `422 validation_failed`。漏送也要擋，不可以猜。
 
 ### 3.1 backend → tester
 
@@ -349,6 +395,8 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 
 錯誤碼沿用 1→100 的原因碼，另加 `budget_exceeded`。它**不屬於** `executionErrorReason`：tester 收到時把正在跑的人設標 `interrupted`、整輪標 `paused`，關閉瀏覽器並保留進度，不計入連續錯誤次數，也不判任務失敗。
 
+**tester 端已確認的行為**（2026-12-25 對接）：成功一律回 200，包含建立；已停止的一輪重送 `stop` 回同樣結果，已完成或失敗的回 `409 run_not_active`；執行中重送 `resume` 回目前狀態；暫停中的一輪撐得過 tester 重啟；連不上 backend 滿 60 秒，整輪 `failed`＋`internal_error`；同時只跑一輪，暫停中的不佔名額。`success_criteria` 可以是空陣列，表示只問有沒有被擋住。
+
 ### 3.4 網址與隔離（待 C、D 線）
 
 - 既有 `preview_url` 寫死 `127.0.0.1:4173`，在 tester 容器裡會連到自己。送出快照時要換成內部主機名稱。
@@ -402,6 +450,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 **被擋的連線**放在 `task-attempt` 的 `blockedConnections`（主機、埠、原因、次數），公開報告是 `results[].blocked_connections`。
 
 - 只記主機與埠，不記路徑與查詢字串，避免把網頁內容帶進報告。
+- 主機名稱仍是受測網頁自己選的文字，可能寫成一句指令。交給模型時和網頁文字一樣當**不可信資料**，不可以放進說明；報告只當純文字顯示。
 - 不改變 `outcome`，也不自動判成執行錯誤；報告在該次嘗試旁註明「部分外部內容被我們擋下」。
 - 問題整理要看得到這份清單，不可把被擋掉造成的破版列為網站問題。輸入欄位由 AI科學家定。
 
@@ -415,6 +464,8 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 
 - 部署設定可以切成完全不連公開網路；請求不能指定。
 - 殘餘風險：GET 的網址仍能把網頁看得到的內容帶出去。它看得到的只有受測網站與 AI 編的資料。
+
+**每個版本要有自己的來源。** 0→1 原型和上傳的網站都是每版一個主機名稱（`<專案>-v<N>`＋尾碼）。`pathPrefix` 只限制人設走得到的頁面，**不是專案之間的隔離**：同一個來源底下的網頁可以讀彼此的內容。
 
 **內測時執行器放行的來源：** 首版 `allowedOrigins` 只有一個值，就是受測版本自己的來源；網站自己的 API 若在別的來源，首版不支援。人設只能走到 `target.allowedOrigins`（該版本自己的來源）裡、符合 `pathPrefix` 的頁面；公開網路的子資源依上表。API、前端、原型預覽與 tester 自己的位址**一律封鎖**，即使出現在 `allowedOrigins` 也一樣；沿用既有 `gate.ts` 在連線當下檢查的作法，封鎖對象要從本機的埠改成 compose 內的主機名稱與埠（待 D 線）。
 
@@ -454,19 +505,19 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | 改版逐項進度（G2） | 只給 `stage` |
 | 分流途中碰到專案上限時原地暫停 | 現在做不到：`triage_feedback` 會吞掉例外，改走「新功能」。要改 `graph.py` |
 | 退回 0→1 前段 | 會重跑下游並產生費用，因此要 `acknowledge_cost` |
-| 匯出上傳專案、匯出內測證據 | 既有專案包不含這些；上傳專案匯出回 409，0→1 專案包不含內測資料 |
+| 匯出整個上傳專案 | 首版不做：上傳專案匯出回 409，0→1 專案包不含內測資料 |
+| 下載單一輪的離線報告 | 使用者 2026-12-25 決定要做，排在 C6 之後。預定端點 `GET /testing/runs/{rid}/report.zip`，還沒結束回 `409 run_not_finished`；在做好之前不出現在 OpenAPI。內容沿用成果包的規則：只收這個專案、這一輪自己的截圖，檔名清理，不含金鑰與本機路徑 |
 | 真手機內測 | 做不到；`mobile` 只是手機寬度的桌面瀏覽器 |
 
 ## 6. 待確認
 
 - 每輪上限 US$5、專案上限 US$3 是暫定值（程式現在的專案預設是 US$5），P0 實測後再定。
-- 從 Haiku 升到 Sonnet 的條件（§2.3 是草案）。
-- 待辦（和 PM 一起做，寫 compose 時）：原型的建置改在**獨立程序、獨立使用者**執行，碰不到資料庫、上傳檔與金鑰。目前建置會在解析後檢查 CSS 與 import，擋下已知寫法；之後不再逐一追新的繞法，剩下的風險由這層隔離處理。
 - **匯入預設關閉**：`POST /api/projects/import` 回 `403 import_disabled`，不讀內容；命令列只能載入隨附的示範專案，以寫在程式裡的 SHA-256 核對。設 `IDEA2POC_ALLOW_IMPORT=1` 才會打開。**打開之前必須先完成：**
   - 流程快照裡的 `project_id` 沒有核對，可能指到別的專案；`Send` 物件不會被清理。
   - 匯入時要檢查每個欄位的型別與內容；現在只做到專案清單遇到壞資料時不會整個打不開。
   - 大型匯入會拖住其他專案的寫入。
   - 使用者送出決定的瞬間，同時以 `force` 匯入同一個專案，決定可能套到新匯入的內容。
   - 換資料夾途中被強制關閉時不會自動復原；啟動時要處理殘留。
+- 待辦（和 PM 一起做，寫 compose 時）：原型的建置改在**獨立程序、獨立使用者**執行，碰不到資料庫、上傳檔與金鑰。目前建置會在解析後檢查 CSS 與 import，擋下已知寫法；之後不再逐一追新的繞法，剩下的風險由這層隔離處理。
 - 待辦：匯入專案目前沒有畫面。做這個畫面時，覆蓋同編號的專案（`force=true`）前一定要請使用者確認，並標明是否已結案；預設與自動重試都不可以帶 `force`。
 - Haiku 5.5、Sonnet 5.6 的 thinking 往返在 LiteLLM 的實際行為，由 E1 在移植前先驗證。

@@ -400,6 +400,9 @@ class UsageCall(Body):
     created_at: str
     fallback_from: str
     cost_unknown: int = Field(description="有幾次請求沒收到完整回覆、實際費用不明；cost_usd 已用最壞金額暫計")
+    run_id: Optional[str] = Field(description="內測那一輪；null＝算在專案上限")
+    attempt_id: Optional[str]
+    step: str = Field(description="1→100 的步驟名稱；0→1 是空的")
 
 
 class UsageTotal(Body):

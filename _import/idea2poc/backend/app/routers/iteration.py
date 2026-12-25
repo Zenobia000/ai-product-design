@@ -1,70 +1,72 @@
-"""改版與結案端點（契約 §2.4）。目前回固定假資料：寫入不會保存，GET 不會跟著變。
+"""改版與結案端點（契約 §2.4）。方案與改版是真的；結案 PRD 目前回固定假資料（C6）。
 
-看其他狀態：方案加 ?_stub=none|generating|ready|not_editable；結案 PRD 加 ?_stub=none|generating|ready|stale。
+前端要直接看各種狀態時：方案加 ?_stub=none|generating|ready|not_editable；改版加 ?_stub=1；結案 PRD 加 ?_stub=none|generating|ready|stale。
 """
 from __future__ import annotations
 
+import asyncio
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Body, Query, Request
+from fastapi import APIRouter, Body, Query, Request, Response
 
-from .. import db, events, lifecycle
-from ..iteration import stubs
-from ..iteration.schemas import (ClosingPrd, ClosingPrdPut, IterationUpdated, NextBody, NextResult, ProposalCreate, ProposalSelect,
+from .. import db, lifecycle
+from ..iteration import changes, site_edit, stubs
+from ..iteration.schemas import (ClosingPrd, ClosingPrdPut, NextBody, NextResult, ProposalCreate, ProposalSelect,
                                  ProposalSet, ReopenBody, Revision)
 from ..testing.stubs import RUN_STATES
 from .common import READ, WRITE, errors, fail, need, need_write
-from .testing import START, start_run
+from ..testing import runs, store
+from .testing import START
 
 router = APIRouter(prefix="/api/projects/{pid}/iteration", tags=["iteration"])
 VERSION = Query(None, ge=1, description="看舊版；不填＝最新版")
-PROPOSE = (*WRITE, "not_found", "run_not_finished", "no_issues", "base_version_unavailable", "revision_running")
+PROPOSE = (*WRITE, "not_found", "run_not_finished", "no_issues", "issues_not_ready", "base_version_unavailable", "revision_running")
 
 
 def _updated(pid: str, item: str, ref: str, status: str) -> None:
-    events.emit(pid, "iteration_updated", IterationUpdated(item=item, ref=ref, status=status).model_dump())
+    changes.notify(pid, item, ref, status)
 
 
-def _base(version: Optional[int]) -> None:
-    if version not in (None, 1):
-        raise fail("base_version_unavailable", selectable_base_versions=[1])
+def _demo(ref: str, kind: str) -> bool:
+    return ref.startswith(f"{kind}_demo-")
 
 
-def _propose(pid: str, body: ProposalCreate) -> ProposalSet:
+def _propose(pid: str, body: ProposalCreate, orch) -> ProposalSet:
+    if not _demo(body.run_id, "run"):
+        return changes.propose(need(pid), body, orch)
     if body.run_id not in RUN_STATES:
         raise fail("not_found")
     if RUN_STATES[body.run_id] in ("running", "paused_budget"):
         raise fail("run_not_finished")
-    _base(body.base_version)
+    if body.base_version not in (None, 1):
+        raise fail("base_version_unavailable", selectable_base_versions=[1])
     d = stubs.proposals("generating")
     _updated(pid, "proposals", str(d.version), "running")
     return d
 
 
 @router.post("/proposals", status_code=202, response_model=ProposalSet, responses=errors(*PROPOSE))
-def create_proposals(pid: str, body: ProposalCreate):
+def create_proposals(pid: str, body: ProposalCreate, request: Request):
     need_write(pid)
-    return _propose(pid, body)
+    return _propose(pid, body, request.app.state.orch)
 
 
 @router.get("/proposals", response_model=ProposalSet, responses=errors("project_not_found", "not_found"))
-def get_proposals(pid: str, version: Optional[int] = VERSION,
+def get_proposals(pid: str, request: Request, version: Optional[int] = VERSION,
                   stub: Optional[Literal["none", "generating", "ready", "not_editable"]] = Query(None, alias="_stub", include_in_schema=False)):
-    need(pid)
-    if (version or 1) != 1:
-        raise fail("not_found")
-    return stubs.proposals(stub or "ready")
+    p = need(pid)
+    return stubs.proposals(stub) if stub else changes.read(p, request.app.state.orch, version)
 
 
 @router.post("/proposals/{proposal_id}/select", status_code=202, response_model=Revision,
-             responses=errors(*WRITE, "not_found", "revision_running", "trial_not_waiting", "base_version_unavailable", "not_editable", "run_active"))
-def select_proposal(pid: str, proposal_id: str, body: Optional[ProposalSelect] = None):
+             responses=errors(*WRITE, "not_found", "revision_running", "trial_not_waiting", "base_version_unavailable", "not_editable", "run_active", "budget_exceeded"))
+def select_proposal(pid: str, proposal_id: str, request: Request, body: Optional[ProposalSelect] = None):
     """改版後可以再選另一案；舊組的方案也可選。"""
-    need_write(pid)
-    if proposal_id not in {p.id for p in stubs.proposals().proposals}:
+    p, body = need_write(pid), body or ProposalSelect()
+    if not _demo(proposal_id, "prp"):
+        return changes.select(p, proposal_id, body, request.app.state.orch)
+    if proposal_id not in {x.id for x in stubs.proposals().proposals}:
         raise fail("not_found")
-    body = body or ProposalSelect()
-    _base(body.base_version)
     r = next(r for r in stubs.revisions(pid) if r.status == "running")
     r = r.model_copy(update={"proposal_id": proposal_id, "base_version": body.base_version or 1, "note": body.note})
     _updated(pid, "revision", r.id, r.status)
@@ -72,29 +74,43 @@ def select_proposal(pid: str, proposal_id: str, body: Optional[ProposalSelect] =
 
 
 @router.get("/revisions", response_model=list[Revision], responses=READ)
-def list_revisions(pid: str):
+def list_revisions(pid: str, stub: Optional[str] = Query(None, alias="_stub", include_in_schema=False)):
     need(pid)
-    return stubs.revisions(pid)
+    return stubs.revisions(pid) if stub else [changes.public(pid, r) for r in store.list_revisions(pid)]
+
+
+@router.get("/revisions/{revision_id}/{name}.png", response_class=Response, responses={200: {"content": {"image/png": {}}}, **errors("project_not_found", "not_found")})
+def revision_image(pid: str, revision_id: str, name: str):
+    """改版前後的對照圖；網址由 Revision.comparisons 給。"""
+    need(pid)
+    f = site_edit.path(pid, revision_id, name)
+    if not f or not f.is_file():
+        raise fail("not_found")
+    return Response(f.read_bytes(), media_type="image/png")
 
 
 @router.post("/next", status_code=202, response_model=NextResult, responses=errors(*dict.fromkeys((*START, *PROPOSE, "trial_not_waiting"))))
-def next_step(pid: str, body: NextBody = Body()):
+def next_step(pid: str, request: Request, body: NextBody = Body()):
     """再測、再改、回到前面某一步、結案。"""
-    need_write(pid)
+    p = need_write(pid)
     if body.action == "retest":
-        return NextResult(action="retest", phase="testing", run=start_run(pid, body.budget_usd, body.target_version, body.device))
+        return NextResult(action="retest", phase="testing", run=runs.retest(p, body.budget_usd, body.target_version, body.device))
     if body.action == "revise":
-        _propose(pid, body)
+        _propose(pid, body, request.app.state.orch)
         return NextResult(action="revise", phase="iteration")
     if body.action == "finish":
         _updated(pid, "closing_prd", "0", "running")
         return NextResult(action="finish", phase="iteration")      # PRD 產生成功後才會變成 closed
     if body.step == "checkpoint":
+        from .. import main
         cp = db.get_checkpoint(body.checkpoint_id)
         if not cp or cp["project_id"] != pid:
             raise fail("not_found")
-        return NextResult(action="back", phase="discovery")         # 假資料：不會真的撤回
-    return NextResult(action="back", phase="iteration" if body.step == "proposals" else "testing")
+        if any(r["status"] == "running" for r in store.list_revisions(pid)):
+            raise fail("revision_running")
+        asyncio.run(main.reopen(pid, cp["id"], main.ReopenBody(reason=body.reason, acknowledge_cost=True), request))      # 與「撤回決定」同一套
+        return NextResult(action="back", phase="discovery")
+    return NextResult(action="back", phase="iteration" if body.step == "proposals" else "testing")      # 只是回到那一頁；改了內容才會標過期
 
 
 @router.post("/reopen", status_code=202, response_model=NextResult, responses=errors("project_not_found", "replay_mode", "project_not_closed", "reopen_unavailable", "reopen_failed"))

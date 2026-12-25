@@ -6,8 +6,15 @@ import s from "./Prototype.module.css";
 export type Device = "phone" | "tablet" | "web";
 const WIDTH: Record<Device, string> = { phone: "375px", tablet: "768px", web: "100%" };
 
+/** 原型裡的程式要當自己的來源才載得到自己的檔案；但只有來源和主畫面不同時才給，同源加上 allow-scripts 等於沒有沙箱。 */
+const sandboxFor = (src: string) => {
+  const url = new URL(src, location.href);
+  const separate = (url.protocol === "http:" || url.protocol === "https:") && url.origin !== location.origin;
+  return `allow-scripts allow-forms${separate ? " allow-same-origin" : ""}`;
+};
+
 export function PrototypeFrame({ src, title, device = "phone", height = 640 }: { src: string; title: string; device?: Device; height?: number }) {
-  return <div className={s.frame} style={{ maxWidth: WIDTH[device] }}><iframe src={src} title={title} height={height} sandbox="allow-scripts allow-forms" /></div>;
+  return <div className={s.frame} style={{ maxWidth: WIDTH[device] }}><iframe src={src} title={title} height={height} sandbox={sandboxFor(src)} /></div>;
 }
 
 export function FileBar({ name, url, downloadUrl }: { name: string; url: string; downloadUrl?: string | undefined }) {
