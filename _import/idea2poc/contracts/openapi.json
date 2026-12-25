@@ -5443,6 +5443,18 @@
             "title": "Affected Persona Ids",
             "type": "array"
           },
+          "environment_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "這個問題的操作期間有圖片被測試環境擋下時的提醒，由程式加；不影響嚴重度",
+            "title": "Environment Note"
+          },
           "evidence_ids": {
             "items": {
               "type": "string"

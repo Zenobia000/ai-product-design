@@ -304,37 +304,20 @@ def test_the_user_is_told_what_was_taken_out():
     assert r["issues"] == [] and r["message"] == "有 1 項因為對不上操作紀錄，沒有列出；有 1 個問題的部分引用對不上操作紀錄，改列為待驗證觀察；有 1 項不能由這次測試證明，或是測試工具造成的，沒有列出。"
 
 
-@pytest.mark.parametrize("text, missing", [("首頁的圖片沒有顯示", True), ("地圖無法載入", True), ("頁面上有破圖", True), ("看不到照片", True), ("預約按鈕沒有反應", False), ("圖片下方有預約按鈕", False),
-                                           ("送出按鈕沒有反應，頁面上有圖片", False), ("首頁有圖片，按鈕沒有出現", False)])
-def test_a_picture_we_blocked_is_not_the_sites_fault(text, missing):
+@pytest.mark.parametrize("title", ["無法從地圖選擇門市", "照片上傳後沒有顯示成功訊息", "商品圖片沒有顯示"])
+@pytest.mark.parametrize("moved", ["progress", "no_progress"])
+def test_blocked_connections_never_take_an_issue_off_the_list_or_lower_it(title, moved):
+    """What the words say about pictures decides nothing. The report adds a line where a picture was blocked (app/testing/report.py)."""
     record = copy.deepcopy(FULL)
     for a in record["actions"]:
         if a["actionId"] in BLOCKER["relatedActionIds"]:
-            a["progressResult"] = "progress"
-    item = {**BLOCKER, "title": text, "observedFact": text}
-    assert len(review(record, [item])["issues"]) == 1                      # nothing was blocked: the site's own
+            a["progressResult"] = moved
+    item = {**BLOCKER, "title": title, "observedFact": title}
+    free = review(record, [item])
     for a in record["attempts"]:
-        if a["attemptId"] in BLOCKER["affectedAttemptIds"]:
-            a["blockedConnections"] = [{"host": "cdn.example", "port": 443, "reason": "not_allowed", "count": 2}]
+        a["blockedConnections"] = [{"host": "cdn.example", "port": 443, "reason": "not_allowed", "count": 2}]
     r = review(record, [item])
-    assert len(r["issues"]) == (not missing) and (not missing or "測試環境" in r["observations"][0]["whyUnverified"])
-    assert r["message"] == ("有 1 個問題可能是測試環境擋下外部連線造成的，改列為待驗證觀察。" if missing else "")
-    seen = review(record, [], [{**OBSERVATION, "title": text, "description": text, "relatedAttemptIds": BLOCKER["affectedAttemptIds"], "evidenceIds": []}])["observations"][0]
-    assert ("測試環境" in seen["whyUnverified"]) == missing and OBSERVATION["whyUnverified"] in seen["whyUnverified"]
-
-
-@pytest.mark.parametrize("title, fact, stuck", [
-    ("送出按鈕沒有反應", "送出按鈕沒有反應；頁面圖片也沒有顯示。", True), ("送出按鈕沒有反應", "送出按鈕沒有反應；頁面圖片也沒有顯示。", False),      # a picture in passing
-    ("圖片沒有顯示", "點圖片後沒有反應。", True)])                                                                                            # something tried did nothing
-def test_a_real_problem_is_not_hidden_by_a_blocked_picture(title, fact, stuck):
-    record = copy.deepcopy(FULL)
-    for a in record["attempts"]:
-        a["blockedConnections"] = [{"host": "cdn.example", "port": 443, "reason": "not_allowed", "count": 1}]
-    for a in record["actions"]:
-        if a["actionId"] in BLOCKER["relatedActionIds"]:
-            a["progressResult"] = "no_progress" if stuck else "progress"
-    r = review(record, [{**BLOCKER, "title": title, "observedFact": fact}])
-    assert [i["severity"] for i in r["issues"]] == ["blocker"] and r["message"] == ""
+    assert r == free and [(i["title"], i["severity"]) for i in r["issues"]] == [(title, "blocker")] and r["message"] == ""
 
 
 # ------------------------------------------------------------------ not on the first screen

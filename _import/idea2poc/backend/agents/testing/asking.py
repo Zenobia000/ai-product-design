@@ -39,10 +39,15 @@ def prompt(prompt_id: str) -> tuple[str, str, str]:
     return entry["version"], parts["系統提示"], parts["使用者訊息範本"]
 
 
+# The version under test runs at <project>-v<n>.localhost (app/site_preview.py). The model never opens an address, so it gets a neutral name: our numbers do not end up in an issue.
+_OWN_HOST = re.compile(r"(?<![A-Za-z0-9_])prj_[a-z0-9_]{1,60}-v[1-9][0-9]{0,5}\.localhost(?::\d{1,5})?", re.I)
+SITE = "site.test"
+
+
 def _masked(value: Any) -> Any:
-    """Key-like text on a page or typed by the user does not leave. Ids stay as they are, or the model could not cite them."""
+    """Key-like text on a page or typed by the user does not leave, nor does the host name of the version under test. Ids stay as they are, or the model could not cite them."""
     if isinstance(value, str):
-        return llm._KEYLIKE.sub("〔已遮蔽〕", value)
+        return llm._KEYLIKE.sub("〔已遮蔽〕", _OWN_HOST.sub(SITE, value))
     if isinstance(value, list):
         return [_masked(v) for v in value]
     if isinstance(value, dict):

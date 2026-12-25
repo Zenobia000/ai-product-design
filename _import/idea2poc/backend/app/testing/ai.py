@@ -127,7 +127,7 @@ class AnalyzeIn(M):
     product: Product
     personas: list[TestPersona]
     tasks: list[TestTask]
-    attempts: list[dict] = Field(description="task-attempt.schema.json，含 blockedConnections；被我們擋掉的連線不可列為網站的問題")
+    attempts: list[dict] = Field(description="task-attempt.schema.json，含 blockedConnections；被我們擋掉的連線本身不是網站的問題")
     actions: list[dict] = Field(description="action-event.schema.json")
     evidence: list[dict] = Field(description="evidence.schema.json")
     device: Device

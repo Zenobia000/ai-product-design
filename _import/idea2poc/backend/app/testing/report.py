@@ -30,9 +30,21 @@ def _page_key(url: str, prefix: str) -> str:
 
 
 def _blocked(rows: Iterable[dict]) -> list[BlockedConnection]:
-    """主機名是受測網頁自己選的字串：含空白或控制字元的不是主機名，丟掉。"""
-    return [BlockedConnection(host=r["host"][:253], port=r["port"], reason=r["reason"], count=r["count"])
-            for r in rows if r["host"] and r["host"].isprintable() and not any(c in r["host"] for c in " /?#@")]
+    """主機名是受測網頁自己選的字串：含空白或控制字元的不是主機名，丟掉。執行器依資源類型分筆，這裡同一個位置只列一次。"""
+    seen: dict[tuple, int] = {}
+    for r in rows:
+        if r["host"] and r["host"].isprintable() and not any(c in r["host"] for c in " /?#@"):
+            key = (r["host"][:253], r["port"], r["reason"])
+            seen[key] = seen.get(key, 0) + r["count"]
+    return [BlockedConnection(host=h, port=p, reason=why, count=n) for (h, p, why), n in seen.items()]
+
+
+IMAGE_BLOCKED = "測試時有圖片被擋下，這個問題可能是測試環境造成的，請自己打開網站確認。"
+
+
+def _images_blocked_during(attempts: Iterable[dict]) -> set[str]:
+    """操作編號：執行期間有圖片請求被我們擋下。只看執行器記的資源類型與操作，不看文字；沒有記的（舊紀錄）就不提醒。"""
+    return {i for a in attempts for b in a.get("blockedConnections") or [] if b.get("resourceType") == "image" for i in b.get("actionIds") or []}
 
 
 def _results(attempts: list[dict], names: Mapping[str, str], tasks: Mapping[str, str], shots: dict[str, list[str]],
@@ -73,7 +85,7 @@ def _chart(chart: dict, prefix: str, have: set[str]) -> ClickChart:
                       totals=ChartTotals(click_count=t["clickCount"], persona_count=t["personaCount"], task_count=t["taskCount"]))
 
 
-def _findings(analysis: dict, actions: dict[str, Action], attempts: dict[str, str], have: set[str]) -> tuple[list[Issue], list[Observation]]:
+def _findings(analysis: dict, actions: dict[str, Action], attempts: dict[str, str], have: set[str], image_blocked: set[str]) -> tuple[list[Issue], list[Observation]]:
     """對不到任何操作或截圖的問題，降為待驗證觀察（analysis.schema.json 的規定）。"""
     issues, observations = [], []
     for o in analysis.get("observations") or []:
@@ -94,7 +106,7 @@ def _findings(analysis: dict, actions: dict[str, Action], attempts: dict[str, st
         issues.append(Issue(
             id=raw.get("issueId") or f"iss_{len(issues) + 1}", severity=raw["severity"], title=raw["title"],
             observed_fact=raw["observedFact"], impact=raw["impact"], possible_cause=raw["possibleCause"],
-            recommendation=raw["recommendation"], affected_persona_ids=people, related_action_ids=[a.action_id for a in acts],
+            recommendation=raw["recommendation"], environment_note=IMAGE_BLOCKED if image_blocked & set(raw["relatedActionIds"]) else None, affected_persona_ids=people, related_action_ids=[a.action_id for a in acts],
             markers=[IssueMarker(screen_group_id=g, point=p, persona_ids=list(dict.fromkeys(who))) for g, (p, who) in marks.items()],
             evidence_ids=shots))
     return issues, [Observation(id=f"obs_{n}", **o) for n, o in enumerate(observations, 1)]
@@ -118,7 +130,7 @@ def build(run: Run, result: dict, analysis: Optional[dict] = None, *, task_names
     actions = [_action(x) for x in result["actions"] if x["phase"] == "task" and x["status"] != "in_progress" and x["attemptId"] in ours]
     order = {a["attemptId"]: a["order"] for a in attempts}
     actions.sort(key=lambda a: (order[a.attempt_id], a.sequence))
-    issues, observations = _findings(analysis or {}, {a.action_id: a for a in actions}, ours, have)
+    issues, observations = _findings(analysis or {}, {a.action_id: a for a in actions}, ours, have, _images_blocked_during(attempts))
     names = {p.persona_id: p.name for p in run.progress.personas}
     reasons = list(stale_reasons) or run.stale_reasons
     return Report(

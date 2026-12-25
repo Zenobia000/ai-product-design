@@ -182,7 +182,7 @@ node --env-file-if-exists=.env tests/live/compare.ts run --site all
 - 操作與判定在 `routes.py` 直接寫死 Haiku 型號，不看 `LLM_MODEL_DEFAULT`；`LLM_ROUTE_ACTION_DECISION`、`LLM_ROUTE_OUTCOME_JUDGMENT` 設成其他型號時，後端不啟動。
 - 第二次整理的報告如果留下的問題比第一次少，保留第一次的。被拿掉的數量寫在 `AnalyzeOut.message`。
 - 點了文字或日期欄位、之後在同一欄輸入：中間的重複點擊、按鍵、捲動、停留都不算網站問題，也不計入連續無進展。一直沒有輸入：只列為觀察。Node 版 `src/shared/derive.ts` 相同。
-- 任務有被測試環境擋下的連線時，標題寫「圖片、字型或樣式沒有出現」的問題只列為觀察，並寫進 `AnalyzeOut.message`；引用的操作有任何一個沒有進展時不降級。只有 Python 版有這條。
+- 有連線被測試環境擋下時，問題照樣留在清單、保留等級，不看文字判斷。只有「被擋的是圖片」而且發生在問題引用的操作期間，報告才在該問題加 `environment_note`。這需要執行器在 `blockedConnections` 記 `resourceType` 與 `actionIds`；格式已和執行器負責人對好；**執行器那邊的變更併入前，提醒不會出現**。操作結束後才載入的圖片不算，所以可能少提醒。
 - 結案 PRD 只送 `review_status` 是 `verified` 而且 `external_ok` 是 `true` 的真人證言，少一個欄位就不送；沒納入的則數在 `ClosingOut.testimonies_left_out`，也寫進「還沒驗證的事」。
 - 改檔的外部網址檢查看不到執行時才拼出來的網址，也看不到 `srcset` 第二個以後的 `//主機`；這些靠測試時的連線限制擋下。
 

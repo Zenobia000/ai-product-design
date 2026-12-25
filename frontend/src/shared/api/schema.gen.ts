@@ -3559,6 +3559,11 @@ export interface components {
         Issue: {
             /** Affected Persona Ids */
             affected_persona_ids: string[];
+            /**
+             * Environment Note
+             * @description 這個問題的操作期間有圖片被測試環境擋下時的提醒，由程式加；不影響嚴重度
+             */
+            environment_note?: string | null;
             /** Evidence Ids */
             evidence_ids: string[];
             /** Id */
