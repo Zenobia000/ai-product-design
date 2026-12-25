@@ -2,6 +2,7 @@ import { zipSync, strToU8 } from "fflate";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { buildApp } from "../../../src/server/app.ts";
 import { loadConfig } from "../../../src/server/config.ts";
+import { readArchive, writeArchive } from "../../../src/server/internal/archive.ts";
 import { validator } from "../../../src/shared/contracts.ts";
 import { AUTH } from "../../fixtures/tokens.ts";
 import { tempDir } from "./helpers.ts";
@@ -52,4 +53,40 @@ test("不是壓縮檔、缺欄位、沒有 token、帶 Origin", async () => {
   const browser = await inspect({ "index.html": page }, { ...HEADERS, origin: "http://evil.example" });
   expect([bad, empty, anonymous, browser].map((r) => r.statusCode)).toEqual([422, 422, 401, 403]);
   for (const response of [bad, empty, anonymous, browser]) expect(isError(response.json()), response.body).toBe(true);
+});
+
+// ---- 套用修改：沒有開瀏覽器就能決定的情形；其餘在 internal/apply/browser.test.ts ----
+const apply = (files: Record<string, string>, edits: object[], entryHtml = "index.html") => app.inject({ method: "POST", url: "/internal/files/apply", headers: HEADERS, payload: { archive: archive(files), entryHtml, edits } });
+const change = (oldText: string, newText: string, path = "index.html") => ({ planItemId: "pit_01", path, oldText, newText });
+
+test.each([
+  ["找不到要改的內容", [change("沒有這段", "x")], "找不到"],
+  ["出現不只一次", [change("<", "x")], "不只一次"],
+  ["沒有這個檔案", [change("a", "b", "other.js")], "檔案不存在"],
+  ["加入原本沒有的外部主機", [change("訂閱", "<img src='https://evil.example/x.png'>")], "外部網址"],
+  ["改了等於沒改", [change("訂閱", "訂閱")], "無法安全完成"],
+])("套用失敗是正常結果：%s", async (_, edits, message) => {
+  const response = await apply({ "index.html": page, "app.js": "1" }, edits), body = response.json();
+  expect(response.statusCode, response.body).toBe(200);
+  expect(body).toMatchObject({ status: "failed", archive: null, files: [], comparisons: [] });
+  expect(body.checks.filter((c: { status: string }) => c.status === "failed")).toEqual([{ name: "within_scope", status: "failed", message: expect.stringContaining(message) }]);
+});
+
+test.each([
+  ["框架原始碼", { "index.html": page, "src/App.jsx": "x" }, "source_unsupported"],
+  ["入口不存在", { "other.html": page }, "validation_failed"],
+  ["Windows 裝置名稱", { "index.html": page, "con.js": "1" }, "validation_failed"],
+  ["只差大小寫的檔名", { "index.html": page, "A.js": "1", "a.js": "2" }, "validation_failed"],
+])("不接受這份檔案：%s", async (_, files, code) => {
+  const response = await apply(files, [change("訂閱", "立即訂閱")]);
+  expect([response.statusCode, response.json().error.code]).toEqual([422, code]);
+  expect(isError(response.json())).toBe(true);
+});
+
+test("特殊檔名 __proto__ 當成一般檔案，讀進來再寫出去不會少", async () => {
+  // 一般工具做不出這種檔名，所以直接改壓縮檔裡的名稱。
+  const crafted = Buffer.from(Buffer.from(archive({ "index.html": page, "aaprotoaa": "1" }), "base64").toString("latin1").replaceAll("aaprotoaa", "__proto__"), "latin1").toString("base64");
+  const { files } = readArchive(crafted), again = readArchive(await writeArchive(files));
+  expect(again.paths).toEqual(["index.html", "__proto__"]);
+  expect(Buffer.from(again.files.get("__proto__")!).toString()).toBe("1");
 });

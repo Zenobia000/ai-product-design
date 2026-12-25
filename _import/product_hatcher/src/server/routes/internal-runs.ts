@@ -3,7 +3,7 @@ import type { FastifyPluginAsync } from "fastify";
 import type { CreateRunRequest, ObserveRequest } from "../../shared/generated/internal.schema.d.ts";
 import { InternalError, sendInternalError } from "../internal/errors.ts";
 import type { InternalServices } from "../internal/index.ts";
-import { sendEvents } from "./events.ts";
+import { sendEvents, whenGone } from "./events.ts";
 
 const format = (name: string) => ({ $ref: `internal.schema.json#/$defs/${name}` });
 type Run = { Params: { runId: string } };
@@ -24,9 +24,5 @@ export const internalRunRoutes: FastifyPluginAsync<{ services: InternalServices 
   app.get<Item>("/runs/:runId/evidence/:evidenceId", { schema: { response: { 200: { $ref: "evidence.schema.json" } } } }, (request) => runs.evidence(request.params.runId, request.params.evidenceId));
   app.get<Item>("/runs/:runId/evidence/:evidenceId/image", async (request, reply) => reply.type("image/png").header("x-content-type-options", "nosniff").send(await runs.image(request.params.runId, request.params.evidenceId)));
 
-  app.post<{ Body: ObserveRequest }>("/observe", { schema: { body: format("observeRequest"), response: { 200: format("observeResponse") } } }, (request, reply) => {
-    const gone = new AbortController();
-    reply.raw.on("close", () => { if (!reply.raw.writableFinished) gone.abort(); }); // 沒有人等結果了，就不留著瀏覽器
-    return observe(request.body, gone.signal);
-  });
+  app.post<{ Body: ObserveRequest }>("/observe", { schema: { body: format("observeRequest"), response: { 200: format("observeResponse") } } }, (request, reply) => observe(request.body, whenGone(reply)));
 };

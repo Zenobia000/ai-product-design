@@ -1,9 +1,10 @@
 // /internal 的服務：依部署設定組出測試執行、觀察與不可受測的位址。
 import type { Config } from "../config.ts";
-import { BrowserError, createTaskBrowser, hostPort, openAndObserve, underPrefix, type SessionOptions } from "../browser/index.ts";
+import { BrowserError, createTaskBrowser, hostPort, openAndObserve, openPreviewPage, underPrefix, type SessionOptions } from "../browser/index.ts";
 import { sha256 } from "../../shared/derive.ts";
-import type { ObserveRequest, ObserveResponse } from "../../shared/generated/internal.schema.d.ts";
+import type { ApplyRequest, ApplyResponse, ObserveRequest, ObserveResponse } from "../../shared/generated/internal.schema.d.ts";
 import type { Storage } from "../storage/index.ts";
+import { applyToArchive } from "./apply.ts";
 import { createBackend } from "./backend.ts";
 import { InternalError } from "./errors.ts";
 import { createInternalRuns, type InternalRunsOptions } from "./runs.ts";
@@ -24,8 +25,15 @@ export function createInternal({ config, storage, onError, openBrowser }: Option
     storage, isBlocked, onError, redact, backend: createBackend({ url: config.backendUrl, token: config.backendToken }),
     openBrowser: openBrowser ?? ((options) => createTaskBrowser({ ...network, ...options } as Parameters<typeof createTaskBrowser>[0])),
   });
+  /** 一次只做一份修改：每一頁要同時開兩個瀏覽器。 */
+  let applying: Promise<unknown> = Promise.resolve();
   return {
     runs,
+    apply(request: ApplyRequest, signal: AbortSignal): Promise<ApplyResponse> {
+      const work = applying.then(() => { signal.throwIfAborted(); return applyToArchive(request, { signal, openPage: (url, options) => openPreviewPage(url, { ...options, blockedPorts: [config.port], publicAssets: config.publicAssets }) }); });
+      applying = work.catch(() => {});
+      return work;
+    },
     async observe({ target, viewport }: ObserveRequest, signal: AbortSignal): Promise<ObserveResponse> {
       const allowed = target.allowedOrigins.map((o) => new URL(o).origin);
       if (!allowed.includes(new URL(target.startUrl).origin) || !underPrefix(target.startUrl, target.pathPrefix) || allowed.some(isBlocked)) throw new InternalError("validation_failed");

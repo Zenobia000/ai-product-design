@@ -101,7 +101,7 @@ async function createApp({ config, logStream, webRoot = WEB_ROOT, openBrowser }:
     app.log.error({ runId, code, err: safeError(error instanceof Error ? error : new Error("unknown")) }, "run problem");
   } });
   await app.register(internalRunRoutes, { prefix: "/internal", services });
-  await app.register(internalFileRoutes, { prefix: "/internal", config, storage, secrets, model });
+  await app.register(internalFileRoutes, { prefix: "/internal", services });
 
   const hasWeb = existsSync(join(webRoot, "index.html"));
   if (hasWeb) await app.register(fastifyStatic, { root: webRoot });

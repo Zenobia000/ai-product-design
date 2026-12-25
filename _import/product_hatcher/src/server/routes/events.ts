@@ -13,6 +13,13 @@ function sequence(value: string): number {
   return Number(value);
 }
 
+/** 對方斷線時取消：沒有人等結果了，就不留著瀏覽器。 */
+export function whenGone(reply: FastifyReply): AbortSignal {
+  const gone = new AbortController();
+  reply.raw.on("close", () => { if (!reply.raw.writableFinished) gone.abort(); });
+  return gone.signal;
+}
+
 export async function sendEvents(request: FastifyRequest, reply: FastifyReply, follow: Follow): Promise<FastifyReply | undefined> {
   const { raw } = reply, resume = request.headers["last-event-id"], after = sequence(String(resume || ((request.query as { after?: string | string[] }).after ?? "0")));
   let started = false, gone = false, waiting = "";
