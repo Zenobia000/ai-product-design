@@ -62,6 +62,10 @@ const VALID = {
   "api/run-view.response.json": ["api.schema.json#/$defs/runView"],
   "api/error.response.json": ["error.schema.json"],
   "api/settings.response.json": ["api.schema.json#/$defs/settings"],
+  "internal/create-run-mobile.request.json": ["internal.schema.json#/$defs/createRunRequest"],
+  "internal/evidence-mobile.response.json": ["evidence.schema.json"],
+  "internal/action-mobile.json": ["action-event.schema.json"],
+  "internal/decide-failed.error.json": ["internal.schema.json#/$defs/error"],
   "internal/create-run.request.json": ["internal.schema.json#/$defs/createRunRequest"],
   "internal/run-paused.response.json": ["internal.schema.json#/$defs/runView"],
   "internal/run-result.response.json": ["internal.schema.json#/$defs/runResult"],
@@ -243,10 +247,10 @@ for (const [k, v] of Object.entries(common.limits.properties)) if (snap.limits[k
 for (const [id, x] of Object.entries(snap.model.steps)) { const want = steps.steps.find((y) => y.promptId === id); if (x.effort !== want.effort || x.maxTokens !== want.maxTokens) fail("model", `範例的 ${id} 設定不等於候選預設`); }
 
 // 7. 座標換算：不同顯示寬度的往返誤差
-const vp = { width: 1280, height: 800 }; let worst = 0;
-for (const width of [320, 641, 960, 1280, 1919, 2560]) for (const p of [{ x: 0, y: 0 }, { x: 160.5, y: 60 }, { x: 640, y: 524 }, { x: 1279.5, y: 799.5 }]) {
-  const shown = { width, height: (width * 800) / 1280 }, at = d.toDisplay(p, vp, shown);
-  worst = Math.max(worst, Math.abs((at.x / shown.width) * 1280 - p.x), Math.abs((at.y / shown.height) * 800 - p.y));
+let worst = 0;
+for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) for (const width of [320, 641, 960, 1280, 1919, 2560]) for (const p of [{ x: 0, y: 0 }, { x: 160.5, y: 60 }, { x: vp.width / 2, y: 524 }, { x: vp.width - 0.5, y: vp.height - 0.5 }]) {
+  const shown = { width, height: (width * vp.height) / vp.width }, at = d.toDisplay(p, vp, shown);
+  worst = Math.max(worst, Math.abs((at.x / shown.width) * vp.width - p.x), Math.abs((at.y / shown.height) * vp.height - p.y));
 }
 if (worst > 0.001) fail("coordinate", `往返誤差 ${worst} px`);
 report("座標往返最大誤差 px", worst.toExponential(1));

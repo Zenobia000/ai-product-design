@@ -228,6 +228,19 @@ def feedback_info(log: list[dict], pages: Optional[list[dict]] = None) -> tuple[
     return fb, unmet
 
 
+_GAP_NAME = re.compile(r"^驗收條件 (\S+) 的缺口$")          # uiux 自動標示的缺口；名稱給程式比對用
+_GAP_NOTE = re.compile(r"（[^（）]*要由功能產生[^（）]*）|（畫面文字）")
+_CRASH = re.compile(r"node:internal|\bat .+:\d+:\d+|Traceback|Error \[|ERR_[A-Z_]+|/node_modules/")
+
+
+def _plain(it: TrialItem, desc: dict[str, str]) -> TrialItem:
+    """給使用者看的名稱與說明。放在最後才換：前面的比對要用原本的名稱。"""
+    m = _GAP_NAME.match(it.name)
+    if not m:
+        return it
+    return it.model_copy(update={"name": desc.get(m[1]) or "需求裡的一項功能", "detail": _GAP_NOTE.sub("", it.detail)})
+
+
 def unmet_criteria(brief: Optional[dict], acc: Optional[dict]) -> list[UnmetCriterion]:
     """驗收整體不是 pass 時，列出沒通過（fail）與無法判定（unknown）的需求驗收條件；不含 SMOKE-*（巡檢另列在尚未實作）。"""
     if not acc or acc.get("verdict") == "pass":
@@ -240,6 +253,10 @@ def unmet_criteria(brief: Optional[dict], acc: Optional[dict]) -> list[UnmetCrit
             continue
         unk = r["status"] == "unknown"
         note = (r.get("note") or "").strip()
+        if _CRASH.search(note):                                          # 工具當掉的原始訊息留在驗收報告，不放到試用卡
+            note = "驗收工具沒有跑完，這一條還沒有檢查，需要你親自確認"
+        elif "｜詞彙表缺口｜" in note:                                    # 驗收報告給程式與開發看的寫法
+            note = "這一條要用到的功能這一版還沒做，畫面上先用文字說明代替，需要你親自確認"
         out.append(UnmetCriterion(id=cid, description=desc.get(cid, ""), status=r["status"], owner=None if unk else r.get("owner"),
                                   reason=note or ("AI 無法判定這一條，需要你親自確認" if unk else "驗收沒有通過（沒有留下說明）"),
                                   evidence_screenshot=r.get("evidence_screenshot")))
@@ -373,6 +390,8 @@ def build(pid: str, poc: Optional[dict], brief: Optional[dict], design: Optional
         if it.source == "lookup_empty":
             not_impl.append(it)
     looked_up = [i for i in looked_up if i.source == "lookup"]
+    desc = {c.get("id"): c.get("description") or "" for c in (brief or {}).get("acceptance_criteria") or [] if isinstance(c, dict)}
+    not_impl = [_plain(it, desc) for it in not_impl]
     return TrialNotes(usable=usable, not_implemented=not_impl, simulated=simulated, smoke=summary,
                       looked_up=looked_up, lookup_not_found=lk_missing, lookup_disclaimer=(lookup_data or {}).get("disclaimer") if looked_up or lk_missing else None, feedback=fb,
                       unmet_criteria=unmet_criteria(brief, acc), by_feature=feat_rows, auto_fixed=auto_fixed(design)).model_dump(mode="json")

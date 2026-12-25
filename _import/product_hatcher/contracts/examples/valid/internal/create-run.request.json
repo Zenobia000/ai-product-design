@@ -76,5 +76,10 @@
     "noiseSampleIntervalMs": 500,
     "attemptTimeoutMs": 1200000,
     "maxConsecutiveExecutionErrors": 3
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 800,
+    "deviceScaleFactor": 1
   }
 }

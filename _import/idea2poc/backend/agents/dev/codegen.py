@@ -36,11 +36,19 @@ def at(v) -> str:
     return js(v) if isinstance(v, str) else "{" + js(v) + "}"
 
 
+def gap_text(page: str, kind: str, name: str) -> str:
+    """The sentence the user reads (P11). Component types and "驗收條件 AC-9 的缺口" (uiux's own label) mean nothing to them;
+    the exact kind / name / description stay in vocabulary_gaps. research/acceptance.py `_GAP` reads the page name from it."""
+    what = "一項功能" if kind == "未知元件類型" or re.fullmatch(r"驗收條件 \S+ 的缺口", name) else f"「{name}」"
+    return f"「{page}」的{what}這一版還沒做，畫面上先用文字說明代替"
+
+
 def normalize_component(c, spec: dict, warnings: list[str], gaps: list | None = None, page: str = "") -> dict:
     """Map a spec component onto the vocabulary. Anything outside it becomes a text placeholder and, when `gaps`
     is given, a structured vocabulary-gap record (phase 0 of the 'custom component' idea: collect evidence)."""
     def gap(kind: str, name: str, desc: str = "", ids=None):
-        warnings.append(f"[詞彙表缺口] 頁面「{page}」{kind}「{name}」超出詞彙表，暫以文字占位呈現" + (f"：{desc[:80]}" if desc else ""))
+        if (line := gap_text(page, kind, name)) not in warnings:      # two unnamed gaps on one page read the same
+            warnings.append(line)
         if gaps is not None:
             gaps.append({"page": page, "kind": kind, "name": name, "description": desc, "acceptance_ids": list(ids or [])})
 

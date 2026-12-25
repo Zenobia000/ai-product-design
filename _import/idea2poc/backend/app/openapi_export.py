@@ -16,12 +16,17 @@ from .iteration.schemas import EVENTS as ITERATION_EVENTS
 from .testing.schemas import EVENTS as TESTING_EVENTS
 
 DEFAULT_OUT = Path(__file__).resolve().parents[2] / "contracts" / "openapi.json"
+# 0→1 與內測各有一個 Evidence，FastAPI 會改用帶模組路徑的長名。內測的已有前端在用，保留原名。
+NAMES = {"backend__app__testing__schemas__Evidence": "Evidence", "shared__schemas__models__Evidence": "ResearchEvidence"}
 EVENTS = {**TESTING_EVENTS, **ITERATION_EVENTS}
 
 
 def build() -> dict:
     from .main import app
-    doc = json.loads(json.dumps(app.openapi()))          # 複製一份，不動到 app 快取的內容
+    text = json.dumps(app.openapi())                     # 複製一份，不動到 app 快取的內容
+    for long, short in NAMES.items():
+        text = text.replace(f'"{long}"', f'"{short}"').replace(f'schemas/{long}"', f'schemas/{short}"')
+    doc = json.loads(text)
     schemas = doc["components"]["schemas"]
     _, extra = models_json_schema([(m, "serialization") for m in EVENTS.values()], ref_template="#/components/schemas/{model}")
     for name, schema in extra["$defs"].items():

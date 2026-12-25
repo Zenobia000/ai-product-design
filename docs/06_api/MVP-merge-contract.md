@@ -30,6 +30,8 @@ tester 不再有自己的專案、人設、任務、分析、設定與金鑰功�
 
 **錯誤**：新端點一律 `{"detail": {"code", "message", ...}}`，與既有的 `replay_mode` 同形。既有 0→1 端點仍可能回字串。`422` 是欄位格式錯誤，沿用 FastAPI 的清單格式。回放模式下，所有寫入端點回 `403 replay_mode`。
 
+**0→1 既有端點的回應格式**寫在 `backend/app/discovery_schemas.py`，只供 `openapi.json` 與前端型別使用，不過濾也不補值，所以回傳內容不變。改了既有端點的回傳內容，要一起改這個檔；測試會拿真的回應比對，多一個或少一個鍵都會失敗。
+
 ### 2.1 專案與流程
 
 | 方法 | 路徑 | 說明 |
@@ -48,7 +50,7 @@ tester 不再有自己的專案、人設、任務、分析、設定與金鑰功�
 - `external_ok` 不是 `true` 就回 `409 external_not_allowed`：不建專案、不存檔、不呼叫模型。
 - 上傳的錯誤碼：`upload_too_large`（413）、`upload_bad_format`、`upload_no_entry_html`、`upload_unsafe_path`、`upload_too_many_files`（422）。
 - 檢查全部在記憶體完成，任何一項不合格就整包拒收；合格才寫檔，寫完才改名成 `v<N>`，不會出現寫到一半的版本。沒有 `Content-Length`，或帶了 `Transfer-Encoding`，回 411，超過上限在讀內容之前就回 413。
-- 上限：上傳檔 20 MB、解開後單檔 25 MB、總量 100 MB、2000 個檔案、路徑 32 層與 240 字元。以實際解出的量計算，不信任檔頭。同時最多處理 2 份，其餘排隊；磁碟剩不到 1 GB 時回 507 `storage_full`。
+- 上限：上傳檔 20 MB、解開後單檔 25 MB、總量 100 MB、2000 個檔案、5000 個資料夾、路徑 32 層與 240 字元。以實際解出的量計算，不信任檔頭。同時最多處理 2 份，另外 4 份可以排隊，最多等 20 秒；超過回 `503 upload_busy`；磁碟剩不到 1 GB 時回 507 `storage_full`。
 - `external_ok` 只收布林值：`false` 回 409 `external_not_allowed`；`"yes"`、`1` 等回 422（FastAPI 的欄位錯誤格式）。
 - 首頁取最淺的 `index.html`；沒有時，只有一個 HTML 才採用它。整包只有一個外層資料夾時會去掉。
 - 上傳的網站還不能預覽（`preview_url=null`）：要先做好 §3.4 的隔離與 CORS。`editable=null` 表示還沒判斷 AI 能不能改。
@@ -93,7 +95,7 @@ tester 不再有自己的專案、人設、任務、分析、設定與金鑰功�
 | POST | `/testing/personas/generate`、`/testing/plan/generate` | 202；可帶 `note`。產生中再按，回同一個工作 |
 | PUT | `/testing/personas`、`/testing/plan` | 整份儲存，帶 `base_version`，成為新的草稿；版本舊了回 `409 version_conflict` |
 | POST | `/testing/personas/confirm`、`/testing/plan/confirm` | 帶 `version`，避免確認到沒看過的版本 |
-| POST | `/testing/runs` | 202；帶 `persona_version`、`plan_version`，選填 `target_version`、`budget_usd` |
+| POST | `/testing/runs` | 202；帶 `persona_version`、`plan_version`，選填 `target_version`、`device`、`budget_usd` |
 | GET | `/testing/runs`、`/testing/runs/{rid}` | 清單與單輪狀態 |
 | POST | `/testing/runs/{rid}/stop` | 202；重複呼叫結果相同 |
 | POST | `/testing/runs/{rid}/resume` | 202；調高上限並繼續，`budget_usd` 必須高於已花費 |
@@ -120,6 +122,16 @@ stateDiagram-v2
 - **整台機器同時只跑一輪**，因為 tester 只有一個瀏覽器執行序。別的專案在跑也回 `409 run_active`，並附那一輪的專案與編號。`paused_budget` 不佔用瀏覽器，不擋其他專案；同一專案要先繼續或停止它，否則回 `409 run_paused`。
 - **測完不等於報告好了。** 問題整理是獨立狀態 `analysis.status`。它失敗或因上限暫停時，測試結果仍可看，可以只重做整理。
 - **點擊圖**：`chart` 的欄位同 `chart.schema.json`，每一步在 `actions`，點擊座標在 `actions[].click`，用 `click_action_ids` 對應。`chart` 回全部人設，篩選由前端做。問題在畫面上的位置是 `issues[].markers`；對不到位置時為空陣列。
+- **裝置**：每一輪選一種。`desktop` 是 1280×800（預設），`mobile` 是 390×844，`deviceScaleFactor` 都是 1。**手機是「手機寬度的桌面瀏覽器」，不是真手機**，沒有觸控、手機系統鍵盤與手機瀏覽器的差異；畫面與報告要這樣寫。`Run`、`Report`、`chart.groups[]` 與 `actions[].click` 都帶實際 `viewport`，前端不寫死比例。兩種裝置的畫面不會混在同一組，因為 `stateKeySha256` 已含 viewport。
+- **畫面分組的名稱**：0→1 原型每一頁的標題都相同，所以要同時顯示 `page_title` 與 `page_key`。`page_key` 保留網址中的 `#`。
+- **操作參數**：`actions[].input` 說明輸入的文字、按鍵、捲動方向與距離、選項、導覽目的地、對話框回應。`sensitive=true` 時不提供文字。
+- **需要登入的版本**：MVP 不能測。產生計畫時發現起始頁要登入，計畫的 `job.error.code` 是 `login_not_supported`；確認計畫或開始一輪時回 409 同一個代碼。上傳當下還沒打開網站，所以無法在上傳時判斷。測到一半才遇到登入頁的任務，結果是 `blocked_precondition`＋`login_required`。
+- **模型**：先用 Haiku 5.5，必要時升到 Sonnet 5.6，不用 Opus（使用者 2026-12-25）。由 backend 選擇，tester 不參與。每次嘗試實際用過的模型在 `results[].models_used`，操作（`decide`）與判定（`judge`）分開記，由 backend 從花費紀錄組出。
+- **升級條件（草案，待實測確認）**：等埋有問題的示範站跑出數據再定案。
+  - `decide`：同一次嘗試只用一個模型。Haiku 過載時只重試 Haiku，仍失敗或連續給出無效輸出，就判執行錯誤，不升級也不重跑。
+  - `judge`、問題整理、人設、計畫、方案：格式或引用檢查不過，先用 Haiku 修正一次，再不過才用 Sonnet 從原始請求重問一次。Haiku 過載且重試無效時，也改用 Sonnet。
+  - 不升級：拒答、花費到上限、金鑰錯誤、使用者停止。
+  - 任務沒完成、人設放棄、沒有進展、判定不符合，都是測試結果，不升級也不重跑。
 - **操作理由**：`actions[].model_reason` 與 `run_progress` 的 `last_reason` 是 AI 自述，不是證據。
 - 停止或失敗的一輪仍可看已完成的部分，`completeness=partial`。還在跑或暫停時，報告回 `409 run_not_finished`。
 - 0→1 專案必須停在 `trial` 關卡才能開始，否則 `409 prototype_not_ready`。
@@ -140,7 +152,7 @@ stateDiagram-v2
 
 | `action` | 參數 | 效果 |
 |---|---|---|
-| `retest` | 選填 `target_version` | 沿用目前確認的人設與計畫開新的一輪，規則同 `POST /testing/runs` |
+| `retest` | 選填 `target_version`、`device` | 沿用目前確認的人設與計畫開新的一輪，規則同 `POST /testing/runs` |
 | `revise` | `run_id`，選填 `base_version`、`note` | 同 `POST /iteration/proposals` |
 | `back` | `step`；`step=checkpoint` 時另帶 `checkpoint_id` 與 `acknowledge_cost=true` | 回到人設、計畫、方案，或 0→1 的任一把關點 |
 | `finish` | 無 | 產生結案 PRD，成功後才結案 |
@@ -179,7 +191,21 @@ stateDiagram-v2
 | 人設、計畫 | 只有它依據的決定被撤回才過期；例如退回選風格，兩者都不過期 |
 | `phase` | 回到 `discovery`，再次停在 `trial` 後可繼續內測 |
 
-**重新打開結案**：0→1 撤回最後一次 `accept`，回到 `trial`；上傳專案只改狀態。PRD 保留並標過期，下次結案產生新版，人填的 `outcome` 帶到新版。未重新打開前，寫入端點回 `409 project_closed`。
+**兩種 reopen 不要混淆**
+
+| 動作 | 端點 | 做什麼 | 花費 | 結案後 |
+|---|---|---|---|---|
+| 撤回決定 | `POST /checkpoints/{cid}/reopen` | 回到 0→1 的某一步重做，之後的內容標過期 | 會重跑，先看 `reopen-preview` | 拒絕，回 `409 project_closed` |
+| 重新打開專案 | `POST /iteration/reopen` | 只解除結案，回到結案前的階段 | 不呼叫模型 | 允許；沒結案時回 `409 project_not_closed` |
+
+- **重新打開**：版本、報告、花費紀錄都不動。0→1 作廢最後一次 `accept`，在 `trial` 重新等使用者決定；上傳專案只改狀態。之後才能用「撤回決定」回到某一步。次數不限。
+- **結案 PRD** 保留並標過期（`project_reopened`），下次結案產生新版，人填的 `outcome` 帶到新版。
+- **時間紀錄**：每次結案與重新打開都列在 `/flow` 的 `history`。
+- 用新編號匯入的專案沒有流程紀錄，不能重新打開，回 `409 reopen_unavailable`。
+- 重新打開途中出錯時，專案恢復成已結案，回 `409 reopen_failed`，可以再試一次。
+- 結案時還在擷取的真人資料不會存進去；重新打開後可以再擷取一次。
+- 匯入時，同編號的專案正在執行或正在擷取真人資料，回 `409`。回放模式不能匯入，回 `403 replay_mode`。
+- **結案後哪些寫入端點可用**，以 `backend/app/lifecycle.py` 的 `AFTER_CLOSE` 為準，測試會逐一走過；新增端點沒有列入，測試就失敗。結案後允許的只有：重新打開、填上線成效、停止一輪、重送同一個決定，以及原型裡的 AI 功能（不改專案資料，另有自己的上限）。其餘一律先回 `409 project_closed`，不檢查欄位。
 
 ### 2.5 花費上限＝暫停
 
@@ -187,10 +213,12 @@ stateDiagram-v2
 
 | 上限 | 管什麼 | 調高並繼續 |
 |---|---|---|
-| 專案 | 0→1 各步與改版 | `POST /budget` |
+| 專案 | 0→1 各步、改版、人設、測試計畫、方案、結案 PRD | `POST /budget` |
 | 每一輪 | 一輪內測與它的問題整理 | `POST /testing/runs/{rid}/resume`；整理用 `/analysis` |
 
 - 現在 `budget.spent(pid)` 會加總專案的全部用量。內測若記在同一本帳，測一輪就可能用完專案上限，接著改版直接失敗。`llm_usage` 要加 `run_id`，專案上限只算 `run_id` 為空的（待 C、E 線）。
+- **判斷方式只有一條：`run_id` 為空的呼叫算專案上限，有 `run_id` 的算該輪上限。** 產生人設、計畫、方案與結案 PRD 沒有 `run_id`；操作決策、判定、問題整理有。
+- 上傳專案也有專案上限。產生人設或計畫時到達上限，該文件的 `job.status` 是 `paused_budget`，專案快照的 `paused` 與 0→1 同格式。調高上限一樣用 `POST /budget`。
 - 0→1 超過上限時，資料庫狀態仍是 `failed`＋`kind=budget`，不改 `graph.py`。快照另給 `paused={reason, limit_usd, spent_usd}`，前端看到它就顯示暫停，不顯示失敗。
 - **只在 `decide` 之前檢查上限**，`judge` 一律放行：操作都做完了，只差判定，此時停下會整段白做。因此可能略微超過上限。
 
@@ -260,7 +288,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | POST | `/internal/agent-steps/judge` | `runId`、`attemptId`、`round`；第 1 次附 `outcome-judgment` 的七項輸入與截圖；第 2 次只附程式核對出的 `problems` | `successJudgment` 與 `retryCount` |
 
 1. **第一次不附畫面**：原設計要模型先要求觀察，網頁內容才只會出現在工具結果裡，降低被網頁文字操控的風險。
-2. **壞回覆由 backend 重問。** 原程式是 tester 丟掉壞回覆再送一次；有了防重送，重送會拿到同一個壞答案，永遠卡住。改為 backend 驗證工具名稱與參數，不合就自己重問，最多 `maxInvalidModelOutputs` 次，才回 `model_output_invalid`。`modelTurns` 把這些次數算進去，tester 才能照舊限制總回合數。
+2. **壞回覆由 backend 重問。** 原程式是 tester 丟掉壞回覆再送一次；有了防重送，重送會拿到同一個壞答案，永遠卡住。改為 backend 做完下列檢查才回 200：`tools.v1.json` 的 `input_schema`、`elementId` 格式、`action-event.schema.json` 的 `*Params`、`type_text` 與 `select_option` 必須有 `elementId`、座標在該輪的視窗內、`finish_task` 的 `explanation` 不是空白（與 tester 的 `planAction` 相同）。不合就自己重問，最多 `maxInvalidModelOutputs` 次，才回 `model_output_invalid`。`modelTurns` 把這些次數算進去，tester 才能照舊限制總回合數。
 3. **引用核對分兩回合**：引用是否屬實由 tester 用證據核對，不符就以 `round=2` 要求更正一次。
 4. **資訊隔離**：`decide` 的輸入不可有成功條件、次數上限、網址與停止標籤。輸入一律用 schema 驗證，多一個欄位就拒絕。
 
@@ -281,7 +309,8 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 - **backend 重啟**：tester 以同一個 `turn` 重試，最多等 60 秒；backend 從 SQLite 重建歷史後接續。模型已回、還沒寫入就中斷的那一次會重問，最多多付一次。
 - **tester 重啟**：瀏覽器沒了，不能接續。該輪標 `failed`＋`app_interrupted`，已完成的保留，可看部分報告。
 - backend 啟動時逐一向 tester 核對未結束的輪；tester 查無此輪就標 `failed`＋`app_interrupted`。
-- **停止**：tester 中斷 `decide` 連線，backend 同時取消模型請求。
+- **停止**：tester 中斷 `decide` 連線。已送出的模型請求**不取消**：backend 讓它跑完、丟棄結果、照樣記帳，不重問也不再送下一次。因此停止後最多多花一次呼叫的費用。
+- **失敗時**：`decide` 與 `judge` 的錯誤帶 `modelTurns`、`retryCount`，tester 的紀錄需要這兩個數字。
 - **逾時**：backend 一次 `decide` 或 `judge` 的總時限 300 秒，含重試與重問；tester 等 330 秒。原本單次 120 秒 × 重試 3 次 × 重問 3 次可達 18 分鐘，所以要設總時限。
 
 錯誤碼沿用 1→100 的原因碼，另加 `budget_exceeded`。它**不屬於** `executionErrorReason`：tester 收到時把正在跑的人設標 `interrupted`、整輪標 `paused`，關閉瀏覽器並保留進度，不計入連續錯誤次數，也不判任務失敗。
@@ -291,6 +320,8 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 - 既有 `preview_url` 寫死 `127.0.0.1:4173`，在 tester 容器裡會連到自己。送出快照時要換成內部主機名稱。
 - **上傳的網站必須放在來源的根路徑。** 許多網站與 Vite 預設編譯檔用 `/assets/...`，放在 `/preview/<專案>/` 底下會整頁空白。建議每版一個主機名稱（`<專案>-v<N>.localhost`），P0 先驗證 tester 開得到。
 - 0→1 的原型共用同一個來源，只限制來源的話，人設可能走到別的專案。tester 要加路徑前綴限制。
+
+**啟動檢查**：`GET /api/health` 的 `screenshot.ok` 說明驗收能不能截圖。缺 playwright 或 Chromium 時是 `false` 並附原因，啟動紀錄也會有錯誤；部署的健康檢查要一起看這個欄位。
 
 **誰可以呼叫 API（已實作，`backend/app/origin.py`）。** 本工具沒有登入，來源檢查是唯一的一道門。不合格一律回 403 `request_not_allowed`，而且在讀內容之前就拒絕。
 
@@ -308,7 +339,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 - 存下來的截圖與附件以 `Content-Security-Policy: sandbox` 與 `nosniff` 回應：匯入的專案包可能夾帶 HTML，直接打開時不可執行。
 - `/docs` 頁面的「Try it out」因此不能送出寫入請求，除非把後端自己的來源加進清單。
 
-**原型的預覽伺服器（已實作）。** 與 API 不同來源（埠不同）。每個回應都帶 `connect-src 'self' data: blob:; form-action 'self'; base-uri 'self'; object-src 'none'`。`Host` 只收本機、`*.localhost` 與設定的名稱；POST 只收自己的來源與 `null`（前端把原型放在 sandbox iframe 裡）。殘餘風險：別的網站也能用 sandbox iframe 送出 `null`，所以仍能消耗 `/_fill`、`/_ask` 的額度，由既有的每日上限擋住；它們不能改專案資料。
+**原型的預覽伺服器（已實作）。** 與 API 不同來源（埠不同）。每個回應都帶 `connect-src 'self' data: blob:; form-action 'self'; base-uri 'self'; object-src 'none'`。`Host` 只收本機、`*.localhost` 與設定的名稱；POST 只收自己的來源與 `null`；任何網站都能送出 `null`，所以 `/_fill`、`/_ask` 另外要求帶一個真實存在的專案編號，沒有就不轉給後端（前端把原型放在 sandbox iframe 裡）。殘餘風險：別的網站也能用 sandbox iframe 送出 `null`，所以仍能消耗 `/_fill`、`/_ask` 的額度，由既有的每日上限擋住；它們不能改專案資料。
 
 **上傳網站的預覽（還沒做，實作時必須符合）：**
 
@@ -317,6 +348,20 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 3. 網址只解碼一次，解碼後再確認仍在該版本的資料夾內；`entry` 放進網址前要編碼。
 4. 前端用 `sandbox="allow-scripts allow-forms allow-same-origin"` 的 iframe 顯示：來源與前端不同，所以 `allow-same-origin` 只讓網站用自己的儲存空間，碰不到前端。不給 `allow-top-navigation` 與 `allow-popups`。
 5. CSP 擋不住圖片與頁面導向送出的 GET。這些請求讀不到內容，寫入則由上表擋下，所以 **GET 端點不可改資料**。
+
+**開放預覽上傳網站的放行條件：全部完成之前，`/versions` 對上傳專案的 `preview_url` 一律回 `null`，前端不顯示預覽。**
+
+| # | 條件 | 誰做 |
+|---|---|---|
+| 1 | 前端移除 `vite.config.ts` 的 `/live` 代理。代理會讓原型和前端變成同一個來源，原型的程式就能讀寫所有專案 | 工程開發1、工程開發2 |
+| 2 | 固定網址改為後端的 `GET /live/<專案>/`，只回 302 轉到目前版本的 `preview_url`，**本身不送任何網站內容**；沒有可看的版本回 404 | C 線 |
+| 3 | 獨立預覽伺服器：另一個埠、每版一個主機名稱、只收 GET 與 HEAD、沒有 `/_fill`、`/_ask`、`/_tts`；`Host` 必須對應真實存在的版本，否則 404 | C 線 |
+| 4 | 所有回應（含 404 與轉址）都帶 CSP、`frame-ancestors`、`nosniff`，不送 `Access-Control-Allow-Origin` | C 線 |
+| 5 | 執行器只能連到受測版本 | D 線 |
+| 6 | `/internal/*` 驗 `X-Internal-Token`；沒有設定 token 時 backend 與 tester 都拒絕啟動 | C、D 線 |
+| 7 | 用真瀏覽器上傳一個惡意網站驗收：讀寫 API、呼叫 AI、跳出 iframe、讀別的版本，全部要失敗 | 稽核 |
+
+前端取得網址的方式：iframe 與「開新分頁」都用 `/versions` 的 `preview_url`（完整網址，不同來源）；要給別人看的固定網址用 `http://127.0.0.1:8000/live/<專案>/`。不要自己組網址。
 
 **內測時執行器放行的來源：** 只有 `target.allowedOrigins`（該版本自己的來源），再加 `pathPrefix`。API、前端、原型預覽與 tester 自己的位址**一律封鎖**，即使出現在 `allowedOrigins` 也一樣；沿用既有 `gate.ts` 在連線當下檢查的作法，封鎖對象要從本機的埠改成 compose 內的主機名稱與埠（待 D 線）。
 
@@ -356,10 +401,17 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | 分流途中碰到專案上限時原地暫停 | 現在做不到：`triage_feedback` 會吞掉例外，改走「新功能」。要改 `graph.py` |
 | 退回 0→1 前段 | 會重跑下游並產生費用，因此要 `acknowledge_cost` |
 | 匯出上傳專案、匯出內測證據 | 既有專案包不含這些；上傳專案匯出回 409，0→1 專案包不含內測資料 |
-| 手機尺寸內測 | tester 固定 1280×800；畫面有手機版，不等於測過手機 |
+| 真手機內測 | 做不到；`mobile` 只是手機寬度的桌面瀏覽器 |
 
 ## 6. 待確認
 
 - 每輪上限 US$5、專案上限 US$3 是暫定值（程式現在的專案預設是 US$5），P0 實測後再定。
+- 從 Haiku 升到 Sonnet 的條件（§2.3 是草案）。
+- **匯入預設關閉**：`POST /api/projects/import` 回 `403 import_disabled`，不讀內容；命令列只能載入隨附的示範專案，以寫在程式裡的 SHA-256 核對。設 `IDEA2POC_ALLOW_IMPORT=1` 才會打開。**打開之前必須先完成：**
+  - 流程快照裡的 `project_id` 沒有核對，可能指到別的專案；`Send` 物件不會被清理。
+  - 匯入時要檢查每個欄位的型別與內容；現在只做到專案清單遇到壞資料時不會整個打不開。
+  - 大型匯入會拖住其他專案的寫入。
+  - 使用者送出決定的瞬間，同時以 `force` 匯入同一個專案，決定可能套到新匯入的內容。
+  - 換資料夾途中被強制關閉時不會自動復原；啟動時要處理殘留。
+- 待辦：匯入專案目前沒有畫面。做這個畫面時，覆蓋同編號的專案（`force=true`）前一定要請使用者確認，並標明是否已結案；預設與自動重試都不可以帶 `force`。
 - Haiku 5.5、Sonnet 5.6 的 thinking 往返在 LiteLLM 的實際行為，由 E1 在移植前先驗證。
-- 內測是否需要手機尺寸。

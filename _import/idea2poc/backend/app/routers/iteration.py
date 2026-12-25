@@ -6,9 +6,9 @@ from __future__ import annotations
 
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Body, Query
+from fastapi import APIRouter, Body, Query, Request
 
-from .. import db, events
+from .. import db, events, lifecycle
 from ..iteration import stubs
 from ..iteration.schemas import (ClosingPrd, ClosingPrdPut, IterationUpdated, NextBody, NextResult, ProposalCreate, ProposalSelect,
                                  ProposalSet, ReopenBody, Revision)
@@ -82,7 +82,7 @@ def next_step(pid: str, body: NextBody = Body()):
     """再測、再改、回到前面某一步、結案。"""
     need_write(pid)
     if body.action == "retest":
-        return NextResult(action="retest", phase="testing", run=start_run(pid, body.budget_usd, body.target_version))
+        return NextResult(action="retest", phase="testing", run=start_run(pid, body.budget_usd, body.target_version, body.device))
     if body.action == "revise":
         _propose(pid, body)
         return NextResult(action="revise", phase="iteration")
@@ -97,18 +97,21 @@ def next_step(pid: str, body: NextBody = Body()):
     return NextResult(action="back", phase="iteration" if body.step == "proposals" else "testing")
 
 
-@router.post("/reopen", status_code=202, response_model=NextResult, responses=errors("project_not_found", "replay_mode", "project_not_closed"))
-def reopen_project(pid: str, body: Optional[ReopenBody] = None):
-    """重新打開結案。結案 PRD 保留並標過期。"""
+@router.post("/reopen", status_code=202, response_model=NextResult, responses=errors("project_not_found", "replay_mode", "project_not_closed", "reopen_unavailable", "reopen_failed"))
+def reopen_project(pid: str, request: Request, body: Optional[ReopenBody] = None):
+    """重新打開已結案的專案：回到結案前的階段，不重跑、不花錢。與撤回決定的 /checkpoints/{cid}/reopen 是兩回事。"""
     need_write(pid)
-    _updated(pid, "project", "iteration", "reopened")
-    return NextResult(action="back", phase="iteration")
+    lifecycle.reopen(pid, request.app.state.orch, body.reason if body else "")
+    from .. import main
+    phase = main.snapshot(pid)["phase"]
+    _updated(pid, "project", phase, "reopened")
+    return NextResult(action="back", phase=phase)
 
 
 @router.get("/closing-prd", response_model=ClosingPrd, responses=READ)
 def get_closing_prd(pid: str, stub: Optional[Literal["none", "generating", "ready", "stale"]] = Query(None, alias="_stub", include_in_schema=False)):
     need(pid)
-    return stubs.closing_prd(stub or "ready")
+    return stubs.closing_prd(stub or ("stale" if any(h["action"] == "reopened" for h in lifecycle.history(pid)[-1:]) else "ready"))
 
 
 @router.put("/closing-prd", response_model=ClosingPrd, responses=errors("project_not_found", "replay_mode", "version_conflict"))

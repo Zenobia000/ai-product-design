@@ -140,9 +140,10 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
 
 class PreviewServer:
     def __init__(self, root: Path | None = None, host=PREVIEW_HOST, port=PREVIEW_PORT, tts_cache: Path | None = None, fill_backend: str | None = None):
-        self.fill = FillProxy(fill_backend)
-        self.ask = AskProxy(fill_backend)
         self.root, self.host, self.port = Path(root or VERSIONS_DIR), host, port
+        # Origin "null" has to be accepted (sandboxed iframe), but any site can produce it. The random project id is what an outsider does not know.
+        known = lambda pid: isinstance(pid, str) and bool(re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", pid)) and any((self.root / pid).glob("v*/dist"))      # noqa: E731
+        self.fill, self.ask = FillProxy(fill_backend, known), AskProxy(fill_backend, known)
         self.httpd = None
         # sentence-speech cache: <root>/.tts-cache/ — inside the (git-ignored) versions root but outside every <project>/<version> directory
         default = self.root / ".tts-cache"

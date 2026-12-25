@@ -8,6 +8,7 @@ import base64
 import binascii
 import errno
 import io
+import logging
 import os
 import re
 import shutil
@@ -31,6 +32,9 @@ MAX_DEPTH = 32                          # 路徑層數；深層路徑的每一�
 MAX_PATH = 240                          # Windows 路徑總長約 260
 MIN_FREE_BYTES = 1_000_000_000          # 存檔後磁碟至少要剩這麼多
 MAX_PARALLEL = 2                        # 同時解壓的份數；每份最多佔用約 100 MB
+MAX_FOLDERS = 5000                      # 建資料夾比寫檔慢；少量檔案配很深的路徑可以變出好幾萬個
+MAX_WAITING = 4                         # 等處理名額的份數；每份等待都佔住一個執行緒，太多會拖慢其他請求
+SLOT_WAIT = 20.0                        # 最多等幾秒
 MAX_ENTRIES = 20_000                    # 含資料夾與會略過的項目
 MAX_BODY_BYTES = MAX_UPLOAD_BYTES * 4 // 3 + 100_000
 ARTIFACT = "site_version"
@@ -40,6 +44,8 @@ _DEVICE = re.compile(r"^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9
 _BAD_CHAR = re.compile(r'[\\:*?"<>|\x00-\x1f\x7f]')
 _lock = threading.Lock()
 _slots = threading.BoundedSemaphore(MAX_PARALLEL)
+_line = threading.BoundedSemaphore(MAX_PARALLEL + MAX_WAITING)
+log = logging.getLogger(__name__)
 
 
 class UploadError(ValueError):
@@ -64,11 +70,20 @@ def version_dir(pid: str, version: int) -> Path:
 
 
 def accept(pid_for, name: str, data: str) -> tuple[str, dict]:
-    """檢查並保存；pid_for() 在檔案合格之後才呼叫，所以不合格不會留下空專案。同時處理的份數有上限，其餘排隊。"""
-    with _slots:
-        site = read(name, decode(data))
-        pid = pid_for()
-        return pid, save(pid, site)
+    """檢查並保存；pid_for() 在檔案合格之後才呼叫，所以不合格不會留下空專案。同時處理的份數有上限，少數幾份可以排隊，其餘請使用者稍後再試。"""
+    if not _line.acquire(blocking=False):
+        raise UploadError("upload_busy")
+    try:
+        if not _slots.acquire(timeout=SLOT_WAIT):
+            raise UploadError("upload_busy")
+        try:
+            site = read(name, decode(data))
+            pid = pid_for()
+            return pid, save(pid, site)
+        finally:
+            _slots.release()
+    finally:
+        _line.release()
 
 
 # ---------------------------------------------------------------- 檢查
@@ -143,6 +158,8 @@ def _unzip(data: bytes) -> dict[str, bytes]:
             raise UploadError("upload_unsafe_path")
         if name.endswith("/") or kind == stat.S_IFDIR:
             folders.add("/".join(parts).casefold())
+            if len(folders) > MAX_FOLDERS:
+                raise UploadError("upload_too_many_files")
             continue
         key = "/".join(parts).casefold()
         if key in seen:                                 # 只差大小寫也算重複：在不分大小寫的系統上會互相覆蓋
@@ -153,6 +170,8 @@ def _unzip(data: bytes) -> dict[str, bytes]:
         if len(files) >= MAX_FILES:
             raise UploadError("upload_too_many_files")
         folders.update("/".join(parts[:i]).casefold() for i in range(1, len(parts)))      # 只記會留下的檔案，而且在檔案數檢查之後
+        if len(folders) > MAX_FOLDERS:
+            raise UploadError("upload_too_many_files")
         if info.flag_bits & 0x1 or info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):   # 加密或少見的壓縮法
             raise UploadError("upload_bad_format")
         cap = min(MAX_FILE_BYTES, left)
@@ -214,6 +233,7 @@ def save(pid: str, site: Site) -> dict:
                 shutil.rmtree(final, ignore_errors=True)
                 raise
     except OSError as e:
+        log.warning("upload save failed: project=%s %s errno=%s", pid, type(e).__name__, errno.errorcode.get(e.errno or 0, e.errno))      # 下面會換成給使用者看的代碼；不記檔名
         if e.errno in (errno.ENOSPC, errno.EDQUOT):
             raise UploadError("storage_full") from None
         if e.errno in (errno.ENAMETOOLONG, errno.EEXIST, errno.ENOENT, errno.ENOTDIR, errno.EISDIR, errno.EINVAL, errno.EILSEQ):

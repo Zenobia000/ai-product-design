@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import re
 from urllib.parse import quote
@@ -10,19 +11,23 @@ from contextlib import asynccontextmanager
 import threading
 from typing import Any, Literal, Optional, Union
 
-from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from shared.schemas import ARTIFACT_TYPES, SCHEMA_VERSION, Stage
 
-from . import budget, bundle, concept, db, docs, failure, faults, files, images, poc_ask, poc_fill, trial_notes, usage, validation
+from .discovery_schemas import responses as documented
+from . import budget, bundle, concept, db, docs, failure, faults, files, images, lifecycle, poc_ask, poc_fill, toolcheck, trial_notes, usage, validation
 from . import phase as phase_mod
 from . import deliverable as deliverable_pkg
 from .origin import LocalCORS, LocalOriginGuard
 from .routers import iteration as iteration_router, projects as projects_router, testing as testing_router
+from .routers.common import fail
 from .orchestrator import Orchestrator
 
+log = logging.getLogger(__name__)
 STAGES = [("clarify", "釐清需求"), ("research", "研究"), ("design", "設計"), ("develop", "開發"), ("verify", "驗收")]
 WAIT_TIMEOUT = 30.0
 
@@ -37,7 +42,8 @@ async def lifespan(app: FastAPI):
     db.init_db()
     usage.try_register_sink()
     app.state.orch = Orchestrator()
-    for p in db.list_projects():           # 後端重啟前正在執行的專案：標成失敗，使用者可按「重試」從中斷處續跑
+    threading.Thread(target=toolcheck.screenshot, daemon=True).start()      # 缺截圖工具時，啟動紀錄就會有錯誤
+    for p in db.list_project_rows():       # 只看狀態、不解讀內容：一筆壞資料不可以讓後端開不起來。後端重啟前正在執行的專案：標成失敗，使用者可按「重試」從中斷處續跑
         if p["status"] == "running":
             msg = "後端重啟，執行被中斷；按「重試」會從中斷的步驟繼續"
             db.update_project(p["id"], status="failed", error=msg, waiting_for=None)
@@ -45,7 +51,15 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Idea→POC Backend", version=SCHEMA_VERSION, lifespan=lifespan)
+app = FastAPI(title="Idea→POC Backend", version=SCHEMA_VERSION, lifespan=lifespan,
+              dependencies=[Depends(lifecycle.guard)])               # 結案後擋寫入，規則在 lifecycle.AFTER_CLOSE
+@app.exception_handler(db.ProjectClosed)
+async def _closed_meanwhile(request: Request, exc: db.ProjectClosed):
+    """檢查時還沒結案、寫入時已經結案：和 lifecycle.guard 回一樣的錯誤。"""
+    e = fail("project_closed")
+    return JSONResponse({"detail": e.detail}, status_code=e.status_code)
+
+
 app.add_middleware(LocalCORS, allow_methods=["*"], allow_headers=["*"],
                    expose_headers=["Content-Disposition"])    # 前端跨來源下載要讀得到檔名
 app.add_middleware(LocalOriginGuard)                          # 最後加＝最外層：不合格的請求在讀內容之前就拒絕
@@ -220,10 +234,11 @@ def _require_live() -> None:
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "schema_version": SCHEMA_VERSION, "mode": mode()}
+    """ok＝後端活著；screenshot.ok＝驗收能不能截圖。部署時兩個都要檢查。"""
+    return {"ok": True, "schema_version": SCHEMA_VERSION, "mode": mode(), "screenshot": toolcheck.screenshot()}
 
 
-@app.post("/api/projects", status_code=201)
+@app.post("/api/projects", status_code=201, responses=documented("post", "/api/projects"))
 async def create_project(body: CreateProject, request: Request, wait: bool = False):
     _require_live()
     opts = {"fake_rejections": 1, **body.options}
@@ -242,16 +257,50 @@ async def create_project(body: CreateProject, request: Request, wait: bool = Fal
     return snapshot(p["id"])
 
 
-@app.get("/api/projects")
+@app.get("/api/projects", responses=documented("get", "/api/projects"))
 def list_projects():
-    return [snapshot(p["id"]) for p in db.list_projects()]
+    """一筆資料壞掉時只標示那一筆，不讓整個清單打不開。"""
+    out = []
+    for raw in db.list_project_rows():
+        try:
+            item = jsonable_encoder(snapshot(raw["id"]))
+            json.dumps(item, allow_nan=False).encode("utf-8")
+        except Exception:  # noqa: BLE001
+            log.exception("專案資料讀不出來：%r", raw["id"])
+            item = _broken(raw)
+        out.append(item)
+    return out
 
 
-@app.get("/api/projects/{pid}/poc/controls")
+def _readable(pid: str, build):
+    """資料壞掉時回看得懂的錯誤，不回空白的 500。"""
+    try:
+        out = build()
+        json.dumps(jsonable_encoder(out), allow_nan=False).encode("utf-8")
+        return out
+    except HTTPException:
+        raise
+    except Exception:  # noqa: BLE001
+        log.exception("專案資料讀不出來：%r", pid)
+        raise fail("project_unreadable") from None
+
+
+def _broken(raw: dict) -> dict:
+    """欄位和 snapshot 相同，但不解讀任何內容。"""
+    text = {k: v if isinstance(v, str) else "" for k, v in raw.items()}
+    title = text["title"].encode("utf-8", "replace").decode() or "（沒有名稱）"
+    msg = "這個專案的資料有問題，無法顯示"
+    return {"id": text["id"], "title": title, "idea": "", "status": "failed", "stage": "clarify", "short_title": title, "mode": MODE, "status_label": msg,
+            "pending_action": None, "stale_artifacts": [], "round": 0, "stages": [{"key": k, "label": label, "status": "pending"} for k, label in STAGES],
+            "waiting_for": None, "pending_checkpoint": None, "error": msg, "failure": None, "phase": "discovery", "paused": None,
+            "created_at": text["created_at"], "updated_at": text["updated_at"]}
+
+
+@app.get("/api/projects/{pid}/poc/controls", responses=documented("get", "/api/projects/{pid}/poc/controls"))
 def poc_controls(pid: str, version: Optional[int] = None):
     """第 9 步「這一頁可以點哪裡」：POC 版本的功能巡檢控制項（驗收時存進 poc_meta.json 的 audit_controls）。沒有資料時 available:false（200）。"""
     _need(pid)
-    poc = db.get_artifact(pid, "poc_build", version)
+    poc = db.get_artifact(pid, "poc_build", version) if version else db.current_artifact(pid, "poc_build")
     if not poc:
         return {"available": False, "version": version, "controls": [], "summary": None}
     ctl, summ = trial_notes.meta_audit(pid, poc)
@@ -304,13 +353,13 @@ def interview_md(pid: str):
 
 
 # 第 6 步真人資料（注意：不用 /evidence，那條路徑已經是驗收截圖）。檔案內容用 JSON 的 text 傳（前端讀成文字）；音訊／影片／圖片不收。
-@app.get("/api/projects/{pid}/real-evidence")
+@app.get("/api/projects/{pid}/real-evidence", responses=documented("get", "/api/projects/{pid}/real-evidence"))
 def get_real_evidence(pid: str):
     _need(pid)
-    return validation.load(pid)
+    return validation.current(pid)
 
 
-@app.post("/api/projects/{pid}/real-evidence/files")
+@app.post("/api/projects/{pid}/real-evidence/files", responses=documented("post", "/api/projects/{pid}/real-evidence/files"))
 def upload_real_evidence(pid: str, body: EvidenceUpload):
     _require_live()
     _need(pid)
@@ -321,7 +370,7 @@ def upload_real_evidence(pid: str, body: EvidenceUpload):
         raise HTTPException(int(code), msg)
 
 
-@app.get("/api/projects/{pid}/interview")
+@app.get("/api/projects/{pid}/interview", responses=documented("get", "/api/projects/{pid}/interview"))
 def get_interview(pid: str):
     """第 6 步「進行訪談」頁的資料：大綱題目（q1…）、要驗證的假設、已完成的訪談。還沒有缺口分析 → 404。"""
     _need(pid)
@@ -331,7 +380,7 @@ def get_interview(pid: str):
     return page
 
 
-@app.post("/api/projects/{pid}/interview/sessions")
+@app.post("/api/projects/{pid}/interview/sessions", responses=documented("post", "/api/projects/{pid}/interview/sessions"))
 def post_interview_session(pid: str, body: InterviewSession):
     """訪談頁送出一位受訪者：組成逐字稿存成真人資料檔（之後擷取、審核同上傳的檔）。先驗證再寫檔。"""
     _require_live()
@@ -343,7 +392,7 @@ def post_interview_session(pid: str, body: InterviewSession):
         raise HTTPException(int(code), msg)
 
 
-@app.delete("/api/projects/{pid}/real-evidence/files/{fid}")
+@app.delete("/api/projects/{pid}/real-evidence/files/{fid}", responses=documented("delete", "/api/projects/{pid}/real-evidence/files/{fid}"))
 def delete_real_evidence(pid: str, fid: str):
     _require_live()
     _need(pid)
@@ -352,7 +401,7 @@ def delete_real_evidence(pid: str, fid: str):
     return validation.load(pid)
 
 
-@app.get("/api/projects/{pid}/real-evidence/files/{fid}/raw")
+@app.get("/api/projects/{pid}/real-evidence/files/{fid}/raw", responses=documented("get", "/api/projects/{pid}/real-evidence/files/{fid}/raw"))
 def real_evidence_raw(pid: str, fid: str, line: Optional[int] = None):
     """原文（回查證言用）：line 給了就只回那一行前後 2 行，並標出行號。"""
     _need(pid)
@@ -366,28 +415,43 @@ def real_evidence_raw(pid: str, fid: str, line: Optional[int] = None):
     return {"file_id": fid, "line": line, "from": a, "lines": [{"n": n, "text": rows[n - 1]} for n in range(a, b + 1)]}
 
 
-@app.post("/api/projects/{pid}/real-evidence/extract", status_code=202)
+@app.post("/api/projects/{pid}/real-evidence/extract", status_code=202, responses=documented("post", "/api/projects/{pid}/real-evidence/extract"))
 def extract_real_evidence(pid: str):
     _require_live()
     _need(pid)
     r = validation.load(pid)
     if not r["files"]:
         raise HTTPException(422, "還沒有上傳任何檔案")
-    if r.get("extract_status") == "running":
+    if not validation.begin_extract(pid):
         return {"status": "running"}
+    from . import events
     from .registry import get_extractor
 
     def run() -> None:
-        fn, _real = get_extractor()
-        tid = db.start_task(pid, "research", "evidence_extract", "research", 0)
-        usage.set_context(pid, "research", tid)
-        validation.extract(pid, fn)
-        db.finish_task(tid)
+        tid = None
+        try:
+            try:
+                fn, _real = get_extractor()
+                tid = db.start_task(pid, "research", "evidence_extract", "research", 0)
+                usage.set_context(pid, "research", tid)
+                done = validation.extract(pid, fn)
+                db.finish_task(tid)
+            except db.ProjectClosed:
+                raise
+            except Exception as e:  # noqa: BLE001      沒接住就會永遠停在 running
+                done = validation.fail_extract(pid, f"{type(e).__name__}: {e}")
+        except db.ProjectClosed:                # 擷取途中結案：結果不存，結案的內容不變
+            if tid:
+                db.finish_task(tid, "擷取途中專案已結案，結果沒有存", "interrupted")
+            return
+        finally:
+            validation.end_extract(pid)
+        events.emit(pid, "artifact", {"type": "evidence_report", "version": done["version"]})      # 前端收到就重讀，成功失敗都發
     threading.Thread(target=run, daemon=True).start()
     return {"status": "running"}
 
 
-@app.post("/api/projects/{pid}/real-evidence/testimonies/{tid}/review")
+@app.post("/api/projects/{pid}/real-evidence/testimonies/{tid}/review", responses=documented("post", "/api/projects/{pid}/real-evidence/testimonies/{tid}/review"))
 def review_real_evidence(pid: str, tid: str, body: EvidenceReview):
     _require_live()
     _need(pid)
@@ -397,7 +461,7 @@ def review_real_evidence(pid: str, tid: str, body: EvidenceReview):
     return r
 
 
-@app.get("/api/projects/{pid}/concept")
+@app.get("/api/projects/{pid}/concept", responses=documented("get", "/api/projects/{pid}/concept"))
 def get_concept(pid: str):
     """第 7 步概念書：唯讀、即時由 idea_brief／research_report／select_mvp 決定組出來（0 次 LLM）。需求書還沒產生時 404。"""
     _need(pid)
@@ -410,10 +474,10 @@ def get_concept(pid: str):
 def _poc_export(pid: str, version: Optional[int], fn_name: str, media: str, filename: str) -> Response:
     """POC 下載（HTML／Figma 用 SVG）：檔案由 Dev B 的 pocrt.export 產生（有快取，第一次可能要 10～40 秒）。"""
     _need(pid)
-    pb = db.get_artifact(pid, "poc_build")
+    pb = db.current_artifact(pid, "poc_build")
     if not pb:
         raise HTTPException(404, "這個專案還沒有產生 POC，所以沒有東西可以下載")
-    ver = version or pb["version"]
+    ver = version or int(deliverable_pkg._poc_dir_name(pb)[1:])          # 資料夾號碼可能和資料庫版本差一（建置中途失敗過）
     if not (bundle.versions_dir() / pid / f"v{ver}").is_dir():
         raise HTTPException(404, f"找不到第 {ver} 版的 POC 檔案，可能還沒產生或已被清掉")
     try:
@@ -480,7 +544,11 @@ def deliverable(pid: str):
 
 @app.post("/api/projects/import", status_code=201)
 async def import_project(request: Request, force: bool = False, new_id: bool = False):
-    """匯入專案包：body 直接放 zip 位元組（Content-Type: application/zip）。壞包／不安全的包整包拒收（422）。"""
+    """匯入專案包：body 直接放 zip 位元組（Content-Type: application/zip）。壞包／不安全的包整包拒收（422）；同編號的專案正在執行 409。
+    預設關閉，回 403 import_disabled；要打開得設 IDEA2POC_ALLOW_IMPORT=1。示範專案用命令列載入。"""
+    _require_live()
+    if not bundle.import_on():                  # 先於讀取內容
+        raise fail("import_disabled")
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/zip":      # 這個類型一定要先預檢
         raise HTTPException(415, "匯入要用 Content-Type: application/zip")
     n = int(request.headers.get("content-length") or 0)
@@ -488,23 +556,28 @@ async def import_project(request: Request, force: bool = False, new_id: bool = F
         raise HTTPException(413, "檔案太大")
     body = await request.body()
     try:
-        return await asyncio.to_thread(bundle.import_bundle, body, force, new_id)
+        return await asyncio.to_thread(bundle.import_bundle, body, force, new_id, request.app.state.orch.exclusive)
+    except bundle.ProjectBusy as e:
+        raise HTTPException(409, str(e))
     except bundle.BundleError as e:
         raise HTTPException(422, str(e))
 
 
-@app.get("/api/projects/{pid}")
-def get_project(pid: str):
-    return snapshot(pid)
+@app.get("/api/projects/{pid}", responses=documented("get", "/api/projects/{pid}"))
+def get_project(pid: str, stub: Optional[Literal["paused"]] = Query(None, alias="_stub", include_in_schema=False)):
+    def build():
+        p = _need(pid)
+        return projects_router.upload_snapshot(p, stub) if p["mode"] == "1to100" else snapshot(pid)
+    return _readable(pid, build)
 
 
-@app.get("/api/projects/{pid}/messages")
+@app.get("/api/projects/{pid}/messages", responses=documented("get", "/api/projects/{pid}/messages"))
 def get_messages(pid: str):
     _need(pid)
     return db.list_messages(pid)
 
 
-@app.post("/api/projects/{pid}/messages", status_code=202)
+@app.post("/api/projects/{pid}/messages", status_code=202, responses=documented("post", "/api/projects/{pid}/messages"))
 async def post_message(pid: str, body: PostMessage, request: Request, wait: bool = False):
     _require_live()
     p = _need(pid)
@@ -539,13 +612,13 @@ async def post_message(pid: str, body: PostMessage, request: Request, wait: bool
     return snapshot(pid)
 
 
-@app.get("/api/projects/{pid}/checkpoints")
+@app.get("/api/projects/{pid}/checkpoints", responses=documented("get", "/api/projects/{pid}/checkpoints"))
 def get_checkpoints(pid: str):
     _need(pid)
     return db.list_checkpoints(pid)
 
 
-@app.post("/api/projects/{pid}/checkpoints/{cid}/decision", status_code=202)
+@app.post("/api/projects/{pid}/checkpoints/{cid}/decision", status_code=202, responses=documented("post", "/api/projects/{pid}/checkpoints/{cid}/decision"))
 async def post_decision(pid: str, cid: str, body: PostDecision, request: Request, wait: bool = False):
     _require_live()
     p = _need(pid)
@@ -560,6 +633,8 @@ async def post_decision(pid: str, cid: str, body: PostDecision, request: Request
         same = cp["user_decision"] == {"option_ids": mine["option_ids"], "text": mine["text"]}
         if same:
             return snapshot(pid)
+        if lifecycle.is_closed(p):
+            raise fail("project_closed")
         raise HTTPException(409, "checkpoint already decided with a different decision")
     if not (p["status"] == "waiting" and (p["waiting_for"] or {}).get("checkpoint_id") == cid):
         raise HTTPException(409, f"project not waiting on this checkpoint yet (status={p['status']})")
@@ -591,7 +666,7 @@ async def post_decision(pid: str, cid: str, body: PostDecision, request: Request
 
 
 STAGE_LABEL = dict(STAGES)
-REOPEN_OK = ("waiting", "delivered", "failed")
+REOPEN_OK = ("waiting", "failed")
 
 
 _TRIAL_SCENARIOS = [
@@ -626,6 +701,8 @@ def _reopen_plan(pid: str, cid: str) -> tuple[dict, dict, dict]:
     blocked = None
     if mode() == "replay":
         blocked = REPLAY_MSG + "；要示範撤回請用 MODE=live"
+    elif lifecycle.is_closed(p):
+        blocked = "專案已結案，請先重新打開"
     elif p["status"] not in REOPEN_OK:
         blocked = f"專案正在執行（status={p['status']}），請等它暫停或失敗後再撤回"
     elif b["exceeded"]:
@@ -649,7 +726,7 @@ def _reopen_plan(pid: str, cid: str) -> tuple[dict, dict, dict]:
     return p, cp, plan
 
 
-@app.get("/api/projects/{pid}/checkpoints/{cid}/reopen-preview")
+@app.get("/api/projects/{pid}/checkpoints/{cid}/reopen-preview", responses=documented("get", "/api/projects/{pid}/checkpoints/{cid}/reopen-preview"))
 def reopen_preview(pid: str, cid: str):
     """撤回前的提示：會重跑哪些階段、預估花費、哪些交接物會標成過期、是否被預算擋住。"""
     return _reopen_plan(pid, cid)[2]
@@ -660,7 +737,7 @@ class ReopenBody(BaseModel):
     acknowledge_cost: bool = False      # 前端提示並經使用者確認後才送 true
 
 
-@app.post("/api/projects/{pid}/checkpoints/{cid}/reopen", status_code=202)
+@app.post("/api/projects/{pid}/checkpoints/{cid}/reopen", status_code=202, responses=documented("post", "/api/projects/{pid}/checkpoints/{cid}/reopen"))
 async def reopen(pid: str, cid: str, body: ReopenBody, request: Request, wait: bool = False):
     _require_live()
     p, cp, plan = _reopen_plan(pid, cid)
@@ -686,7 +763,7 @@ async def reopen(pid: str, cid: str, body: ReopenBody, request: Request, wait: b
     return snapshot(pid)
 
 
-@app.post("/api/projects/{pid}/retry", status_code=202)
+@app.post("/api/projects/{pid}/retry", status_code=202, responses=documented("post", "/api/projects/{pid}/retry"))
 async def retry(pid: str, request: Request, wait: bool = False):
     _require_live()
     p = _need(pid)
@@ -697,30 +774,31 @@ async def retry(pid: str, request: Request, wait: bool = False):
     return snapshot(pid)
 
 
-@app.get("/api/projects/{pid}/artifacts")
+@app.get("/api/projects/{pid}/artifacts", responses=documented("get", "/api/projects/{pid}/artifacts"))
 def list_artifacts(pid: str):
     _need(pid)
     return [{**r, "stale": bool(r["stale"])} for r in db.list_artifact_rows(pid)]
 
 
-@app.get("/api/projects/{pid}/artifacts/{type_}")
+@app.get("/api/projects/{pid}/artifacts/{type_}", responses=documented("get", "/api/projects/{pid}/artifacts/{type_}"))
 def get_artifact(pid: str, type_: str, version: Optional[int] = None):
     _need(pid)
     if type_ not in ARTIFACT_TYPES:
         raise HTTPException(404, f"unknown artifact type; one of {ARTIFACT_TYPES}")
-    a = db.get_artifact(pid, type_, version)
+    a = db.get_artifact(pid, type_, version) if version else db.current_artifact(pid, type_)      # 撤回到 v1 後，沒指定版本就是 v1
     if not a:
         raise HTTPException(404, "artifact not produced yet")
     return a
 
 
-@app.get("/api/projects/{pid}/full")
+@app.get("/api/projects/{pid}/full", responses=documented("get", "/api/projects/{pid}/full"))
 def full(pid: str):
-    """一次拿快照＋對話＋把關點＋各交接物最新版（前端組合 Project 用）。"""
-    snap = snapshot(pid)
-    arts = {t: db.get_artifact(pid, t) for t in ARTIFACT_TYPES}
-    return {**snap, "messages": db.list_messages(pid), "checkpoints": db.list_checkpoints(pid),
-            "artifacts": {k: v for k, v in arts.items() if v}}
+    """一次拿快照＋對話＋把關點＋各交接物目前這一版（前端組合 Project 用）。"""
+    def build():
+        arts = {t: db.current_artifact(pid, t) for t in ARTIFACT_TYPES}
+        return {**snapshot(pid), "messages": db.list_messages(pid), "checkpoints": db.list_checkpoints(pid),
+                "artifacts": {k: v for k, v in arts.items() if v}}
+    return _readable(pid, build)
 
 
 # 匯入的專案包可能夾帶 HTML 或 SVG：直接打開時不可執行程式，否則就等於和 API 同來源
@@ -747,13 +825,13 @@ def evidence(pid: str, rel: str):
     return FileResponse(f, headers=_INERT)
 
 
-@app.get("/api/projects/{pid}/tasks")
+@app.get("/api/projects/{pid}/tasks", responses=documented("get", "/api/projects/{pid}/tasks"))
 def get_tasks(pid: str):
     _need(pid)
     return db.list_tasks(pid)
 
 
-@app.get("/api/projects/{pid}/usage")
+@app.get("/api/projects/{pid}/usage", responses=documented("get", "/api/projects/{pid}/usage"))
 def get_usage(pid: str):
     p = _need(pid)
     return {**db.usage_summary(pid), "budget": budget.status(pid, p["options"])}

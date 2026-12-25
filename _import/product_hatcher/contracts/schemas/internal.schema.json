@@ -32,7 +32,8 @@
           }
         },
         "pathPrefix": {
-          "$ref": "#/$defs/path"
+          "$ref": "#/$defs/path",
+          "description": "以 / 開頭的網址路徑，不含查詢字串與 #。0→1 原型用 # 切換頁面，紀錄中的網址必須保留完整的 #。"
         }
       },
       "description": "受測版本在內部網路的位置。人設只能走到 allowedOrigins 裡、路徑以 pathPrefix 開頭的頁面；上傳的網站為 /。"
@@ -82,6 +83,7 @@
       "required": [
         "runId",
         "target",
+        "viewport",
         "personas",
         "tasks",
         "limits"
@@ -92,6 +94,9 @@
         },
         "target": {
           "$ref": "#/$defs/target"
+        },
+        "viewport": {
+          "$ref": "common.schema.json#/$defs/viewport"
         },
         "personas": {
           "type": "array",
@@ -304,11 +309,16 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "target"
+        "target",
+        "viewport"
       ],
       "properties": {
         "target": {
           "$ref": "#/$defs/target"
+        },
+        "viewport": {
+          "$ref": "common.schema.json#/$defs/viewport",
+          "description": "與要測的裝置相同；產生人設與計畫時用電腦尺寸。"
         }
       }
     },
@@ -658,7 +668,7 @@
             },
             "input": {
               "type": "object",
-              "description": "已通過 tools.v1.json 中同名工具的 input_schema。"
+              "description": "backend 已驗過：tools.v1.json 的 input_schema、elementId 格式、action-event.schema.json 的 *Params、座標在該輪視窗內；finish_task 的 explanation 不是空白。"
             }
           }
         },
@@ -852,6 +862,16 @@
             },
             "retryable": {
               "type": "boolean"
+            },
+            "modelTurns": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "decide 失敗時已用掉的模型回合。"
+            },
+            "retryCount": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "decide 或 judge 失敗時已重試的次數。"
             }
           }
         }

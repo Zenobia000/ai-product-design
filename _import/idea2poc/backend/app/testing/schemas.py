@@ -9,6 +9,8 @@ from shared.schemas.models import GroundedQuote
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+Device = Literal["desktop", "mobile"]
+DEVICE = Field("desktop", description="desktop＝1280×800；mobile＝390×844，是手機寬度的桌面瀏覽器，不是真手機")
 Level = Literal["low", "medium", "high"]
 DocStatus = Literal["none", "draft", "confirmed"]
 
@@ -185,6 +187,7 @@ class RunCreate(Model):
     persona_version: int = Field(ge=1)
     plan_version: int = Field(ge=1)
     target_version: Optional[int] = Field(None, ge=1, description="不填＝目前版本")
+    device: Device = DEVICE
     budget_usd: float = Field(5.0, gt=0, le=100)
 
 
@@ -225,6 +228,8 @@ class Run(Model):
     reason_code: Optional[str] = Field(None, description="stopped／failed／paused_budget 才有值；沿用 1→100 的原因碼")
     message: Optional[str] = None
     analysis: Analysis
+    device: Device = DEVICE
+    viewport: "Viewport"
     target_version: int
     persona_version: int
     plan_version: int
@@ -239,6 +244,12 @@ class Run(Model):
 
 
 # ---------------------------------------------------------------- 報告
+class ModelsUsed(Model):
+    """這次嘗試實際用過的模型，依第一次使用的順序；還沒呼叫時是空陣列。"""
+    decide: list[str] = Field([], description="決定操作的模型，也就是由誰扮演人設；同一次嘗試不會中途換")
+    judge: list[str] = Field([], description="判定結果的模型；升級後會有兩個")
+
+
 class AttemptResult(Model):
     attempt_id: str
     persona_id: PersonaId
@@ -249,15 +260,20 @@ class AttemptResult(Model):
     outcome: Optional[Outcome] = None
     reason_code: Optional[str] = None
     message: Optional[str] = None
-    needs_review: bool = False
+    needs_review: bool = Field(False, description="這個結果需要人工確認")
+    models_used: ModelsUsed
     action_count: int = 0
     evidence_ids: list[str] = []
 
 
 class Viewport(Model):
-    width: Literal[1280] = 1280
-    height: Literal[800] = 800
+    """截圖與座標的實際尺寸；前端不要寫死比例。"""
+    width: Literal[1280, 390]
+    height: Literal[800, 844]
     device_scale_factor: Literal[1] = 1
+
+
+VIEWPORTS: dict[str, Viewport] = {"desktop": Viewport(width=1280, height=800), "mobile": Viewport(width=390, height=844)}
 
 
 class Scroll(Model):
@@ -268,7 +284,7 @@ class Scroll(Model):
 class Point(Model):
     """視窗座標，CSS px，原點在截圖左上角。"""
     x: float = Field(ge=0, lt=1280)
-    y: float = Field(ge=0, lt=800)
+    y: float = Field(ge=0, lt=844)
 
 
 class IssueMarker(Model):
@@ -305,11 +321,24 @@ class ActionTarget(Model):
     label: Optional[str] = Field(None, description="畫面上看得到的文字；純圖示為 null")
 
 
+class ActionInput(Model):
+    """這一步填了什麼；只有該種操作用得到的欄位有值。"""
+    text: Optional[str] = Field(None, description="type_text 輸入的文字，或 respond_dialog 填的文字；sensitive 時一定是 null")
+    sensitive: bool = Field(False, description="輸入的是敏感內容，不提供文字")
+    clear_first: Optional[bool] = Field(None, description="type_text：先清空欄位")
+    key: Optional[str] = Field(None, description="press_key，例如 Enter、Shift+Tab")
+    direction: Optional[Literal["up", "down", "left", "right"]] = Field(None, description="scroll")
+    amount_px: Optional[int] = Field(None, ge=1, le=3200, description="scroll 的距離")
+    option_label: Optional[str] = Field(None, description="select_option 選了哪個選項")
+    destination: Optional[Literal["back", "reload", "start_page", "previous_tab"]] = Field(None, description="navigate")
+    response: Optional[Literal["accept", "dismiss"]] = Field(None, description="respond_dialog：確定或取消")
+
+
 class ActionClick(Model):
     """只有真的送到瀏覽器的點擊才有。"""
     point: Point
     click_count: Literal[1, 2]
-    viewport: Viewport = Viewport()
+    viewport: Viewport
     scroll: Scroll = Scroll()
     screen_group_id: str
 
@@ -323,6 +352,7 @@ class Action(Model):
     sequence: int = Field(ge=1)
     kind: Literal["click", "type_text", "press_key", "scroll", "hover", "select_option", "navigate", "respond_dialog"]
     target: Optional[ActionTarget] = None
+    input: ActionInput
     model_reason: Optional[str] = Field(None, description="AI 自述，不是證據")
     status: Literal["succeeded", "failed", "rejected", "unknown"]
     progress_result: Literal["progress", "no_progress", "indeterminate"]
@@ -341,10 +371,10 @@ class ChartFilter(Model):
 
 class ScreenGroup(Model):
     screen_group_id: str
-    page_key: str = Field(description="相對於受測版本根目錄的路徑")
+    page_key: str = Field(description="相對於受測版本根目錄的路徑，保留 #（例如 /#/book）。0→1 原型每一頁的 page_title 都相同，分組名稱要一起顯示它")
     page_title: Optional[str] = None
     open_layers: list[str] = []
-    viewport: Viewport = Viewport()
+    viewport: Viewport
     scroll: Scroll = Scroll()
     representative_evidence_id: str
     click_action_ids: list[str]
@@ -378,6 +408,8 @@ class Evidence(Model):
 class Report(Model):
     run_id: RunId
     target_version: int
+    device: Device = DEVICE
+    viewport: Viewport
     completeness: Literal["full", "partial"]
     is_synthetic: Literal[True] = Field(True, description="AI 模擬的使用者，不是真人證據")
     stale: bool = False

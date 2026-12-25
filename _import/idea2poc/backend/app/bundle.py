@@ -15,25 +15,36 @@ import base64
 import hashlib
 import io
 import json
+import logging
 import os
 import re
 import shutil
 import sqlite3
 import stat
 import sys
+import uuid
 import zipfile
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Callable, ContextManager, Optional
 
 from shared.schemas import SCHEMA_VERSION
 
-from . import db, files, images, uploads
+from . import budget, db, files, images, snapshots, untrusted, uploads, validation
 
+log = logging.getLogger(__name__)
 FORMAT = "idea2poc-bundle"
 FORMAT_VERSION = 1
 MAX_UNPACKED_BYTES = int(os.environ.get("IDEA2POC_BUNDLE_MAX_BYTES", 50 * 1024 * 1024))
 MAX_FILES = 5000
+PRJ_ID = re.compile(r"prj_[A-Za-z0-9_-]{1,60}")
+DEMO_SHA256 = {      # 隨附的示範專案；換檔案時要一起改
+    "d6daee48c294146955ed7e19d3d3883fede6e6258cacc0a24a6b7350c1ecda5e": "textbook.i2p.zip",
+}
+IMPORT_OFF = "匯入功能沒有開啟，目前只能載入隨附的示範專案"
+CP_ID = re.compile(r"cp_[A-Za-z0-9]{1,40}")
+BUSY = "這個專案正在執行，請等它停下來再匯入"
 SAFE_ID = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 TABLES = ("messages", "artifacts", "tasks", "checkpoints", "llm_usage", "events")
 SKIP_DIRS = {"node_modules", ".git"}
@@ -49,6 +60,20 @@ LG_COLUMNS = {
 
 class BundleError(ValueError):
     pass
+
+
+class ProjectBusy(BundleError):
+    """同編號的專案正在執行，現在覆蓋會被舊工作污染。"""
+
+
+def import_on() -> bool:
+    """打開之前還有待辦（契約 §6）：匯入的內容是別人寫的，還有沒檢查到的地方。"""
+    return os.environ.get("IDEA2POC_ALLOW_IMPORT") == "1"
+
+
+def check_allowed(data: bytes) -> None:
+    if not import_on() and hashlib.sha256(data).hexdigest() not in DEMO_SHA256:
+        raise BundleError(IMPORT_OFF)
 
 
 def versions_dir() -> Path:
@@ -270,7 +295,7 @@ def _put(root: Path, rel: str, data: bytes) -> None:
 def delete_project(pid: str) -> None:
     safe_id(pid)
     with db.conn() as c:
-        for t in ("messages", "artifacts", "tasks", "checkpoints", "llm_usage", "events"):
+        for t in TABLES:
             c.execute(f"DELETE FROM {t} WHERE project_id=?", (pid,))
         c.execute("DELETE FROM projects WHERE id=?", (pid,))
     for d in (versions_dir() / pid, files.base_dir() / pid, images.attach_dir() / pid, uploads.root() / pid):
@@ -288,7 +313,12 @@ def delete_project(pid: str) -> None:
             c.close()
 
 
-def import_bundle(data: bytes, force: bool = False, new_id: bool = False) -> dict:
+def import_bundle(data: bytes, force: bool = False, new_id: bool = False,
+                  exclusive: Callable[[str], ContextManager[bool]] = lambda pid: nullcontext(True)) -> dict:
+    """匯入專案包。force=True 才會覆蓋同編號的專案（包含已結案的）。
+
+    新檔案先寫到暫存資料夾，資料庫（含流程快照）全在同一個交易裡，最後才換資料夾並提交；任何一步失敗，舊專案原封不動。
+    exclusive：後端執行時傳 orchestrator 的專案鎖；命令列沒有流程在跑，只靠資料庫的狀態判斷。"""
     man, members = read_bundle(data)
     old = man["project_id"]
     pid = db.new_id("prj") if new_id else old
@@ -297,18 +327,121 @@ def import_bundle(data: bytes, force: bool = False, new_id: bool = False) -> dic
     elif db.get_project(pid):
         if not force:
             return {"project_id": pid, "status": "skipped", "reason": "已存在（--force 覆蓋、--new-id 換新 id）"}
-        delete_project(pid)
+    with exclusive(pid) as free, validation.LOCK:
+        if not free or validation.extracting(pid):
+            raise ProjectBusy(BUSY)
+        return _replace(man, members, pid, new_id)
+
+
+def _replace(man: dict, members: dict[str, bytes], pid: str, new_id: bool) -> dict:
+    swap = _Swap(pid)
+    try:
+        out = _import(man, members, pid, new_id, swap)
+    except BaseException as e:
+        swap.undo()
+        if isinstance(e, (KeyError, TypeError, ValueError, AttributeError, sqlite3.IntegrityError)) and not isinstance(e, BundleError):
+            raise BundleError(f"專案包的內容不完整或互相衝突，沒有匯入（{type(e).__name__}）") from e
+        raise
+    swap.finish()
+    return out
+
+
+class _Swap:
+    """一個專案的資料夾：新的先放旁邊，全部備妥才對調，失敗就換回來。"""
+
+    def __init__(self, pid: str):
+        self.tag = f".import-{uuid.uuid4().hex[:12]}"
+        self.live = [d / pid for d in (versions_dir(), files.base_dir(), images.attach_dir(), uploads.root())]
+        self.moved: list[tuple[Path, Path]] = []            # (搬去哪裡, 原本在哪裡)
+
+    def _side(self, live: Path, kind: str) -> Path:
+        return live.parent / self.tag / kind
+
+    def put(self, k: int, rel: str, data: bytes) -> None:
+        _put(self._side(self.live[k], f"new{k}"), rel, data)
+
+    def _move(self, src: Path, dst: Path) -> None:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(src, dst)
+        self.moved.append((dst, src))
+
+    def go(self) -> None:
+        for k, live in enumerate(self.live):
+            if live.exists():
+                self._move(live, self._side(live, f"old{k}"))
+            if self._side(live, f"new{k}").exists():
+                self._move(self._side(live, f"new{k}"), live)
+
+    def undo(self) -> None:
+        ok = True
+        for now, before in reversed(self.moved):
+            try:
+                os.replace(now, before)
+            except OSError:
+                ok = False
+                log.exception("匯入失敗後，資料夾沒有換回來：%s 應該搬回 %s", now, before)
+        if ok:                                              # 有東西沒換回來時不清，舊檔案還在暫存資料夾
+            self.finish()
+
+    def finish(self) -> None:
+        for live in self.live:
+            shutil.rmtree(live.parent / self.tag, ignore_errors=True)
+
+
+def _cost(v) -> float:
+    """花費不可為負，否則等於放大花費上限。"""
+    return float(v) if type(v) in (int, float) and v > 0 else 0.0
+
+
+def _import(man: dict, members: dict[str, bytes], pid: str, new_id: bool, swap: _Swap) -> dict:
+    old = man["project_id"]
+    # 決定的編號全站唯一：換新編號匯入時也要換，否則會搶走原專案的決定
+    ids = [r["id"] for r in _rows(members, "db/checkpoints.jsonl")]
+    if not all(isinstance(x, str) and CP_ID.fullmatch(x) for x in ids) or not PRJ_ID.fullmatch(old):
+        raise BundleError("專案或決定的編號格式不對，整包拒收")       # 太短的編號會到處命中，取代後記憶體暴增
+    swapped = {old: pid, **{x: db.new_id("cp") for x in ids}}
+    any_id = re.compile(rf"{re.escape(old)}|cp_[A-Za-z0-9]+")
+    for name, blob in members.items():
+        if name.startswith("poc/"):
+            swap.put(0, name[4:], blob)
+        elif name.startswith("evidence/"):
+            swap.put(1, name[9:], blob)
+        elif name.startswith("attachments/") and images.ANY_NAME_RE.match(name[12:]):
+            swap.put(2, name[12:], blob)
+    # LangGraph 快照（--new-id 時快照內嵌舊 id，不匯入 → 只能展示、不能續跑／撤回）
+    graph_ok = bool(man.get("with_graph")) and not new_id
+    if graph_ok:
+        lc = sqlite3.connect(langgraph_db(), timeout=30, check_same_thread=False)
+        try:
+            snapshots.saver(lc).setup()
+        finally:
+            lc.close()
 
     def fix(text: str) -> str:
         text = re.sub(r"http://127\.0\.0\.1:\d+/preview/", preview_base() + "/preview/", text)
-        return text.replace(old, pid) if new_id else text
+        if new_id:
+            text = any_id.sub(lambda m: swapped.get(m[0], m[0]), text)
+        return text
 
     project = json.loads(fix(members["db/project.json"].decode()))
     project["id"] = pid
-    opts = project.get("options") or {}
+    opts = project["options"] if isinstance(project.get("options"), dict) else {}
     opts["imported"] = True
+    want, cap = opts.pop("budget_usd", None), budget.limit_for(None)
+    if type(want) in (int, float) and 0 < want:                       # 包裡的花費上限只能比預設低；NaN 也會被擋下
+        opts["budget_usd"] = min(want, cap)
+    if project["status"] not in ("waiting", "delivered", "failed"):   # 匯出時不可能在執行；照收會變成永遠執行中
+        project["status"], project["error"] = "failed", "匯入時狀態不完整，按「重試」可以繼續"
     task_map: dict[int, int] = {}
     with db.conn() as c:
+        c.execute("ATTACH DATABASE ? AS lg", (langgraph_db(),))
+        c.execute("BEGIN IMMEDIATE")                                   # 先拿寫入鎖再看狀態：之後別的請求改不了
+        now = c.execute("SELECT status FROM projects WHERE id=?", (pid,)).fetchone()
+        if now and now["status"] == "running":
+            raise ProjectBusy(BUSY)
+        for t in TABLES:
+            c.execute(f"DELETE FROM {t} WHERE project_id=?", (pid,))
+        c.execute("DELETE FROM projects WHERE id=?", (pid,))
         c.execute("INSERT INTO projects(id,title,idea,status,stage,round,waiting_for,options,error,created_at,updated_at)"
                   " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                   (pid, project["title"], project["idea"], project["status"], project["stage"], project["round"],
@@ -317,11 +450,11 @@ def import_bundle(data: bytes, force: bool = False, new_id: bool = False) -> dic
         for r in _rows(members, "db/messages.jsonl"):
             r = json.loads(fix(json.dumps(r, ensure_ascii=False)))
             c.execute("INSERT INTO messages(project_id,role,agent,content,meta,created_at) VALUES(?,?,?,?,?,?)",
-                      (pid, r["role"], r["agent"], r["content"], r["meta"], r["created_at"]))
+                      (pid, r["role"], r["agent"], r["content"], untrusted.clean_json(r["meta"], pid), r["created_at"]))
         for r in _rows(members, "db/artifacts.jsonl"):
             r = json.loads(fix(json.dumps(r, ensure_ascii=False)))
             c.execute("INSERT INTO artifacts(project_id,type,version,data,created_by,created_at,stale) VALUES(?,?,?,?,?,?,?)",
-                      (pid, r["type"], r["version"], r["data"], r["created_by"], r["created_at"], r.get("stale") or 0))
+                      (pid, r["type"], r["version"], untrusted.clean_json(r["data"], pid), r["created_by"], r["created_at"], r.get("stale") or 0))
         for r in _rows(members, "db/tasks.jsonl"):
             r = json.loads(fix(json.dumps(r, ensure_ascii=False)))
             cur = c.execute("INSERT INTO tasks(project_id,agent,task,stage,round,status,error,error_kind,started_at,finished_at)"
@@ -333,43 +466,36 @@ def import_bundle(data: bytes, force: bool = False, new_id: bool = False) -> dic
             c.execute("INSERT INTO llm_usage(project_id,task_id,agent,model,tier,prompt_tokens,completion_tokens,cost_usd,"
                       "latency_ms,ok,error,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                       (pid, task_map.get(r["task_id"]), r["agent"], r["model"], r["tier"], r["prompt_tokens"],
-                       r["completion_tokens"], r["cost_usd"], r["latency_ms"], r["ok"], "", r["created_at"]))
+                       r["completion_tokens"], _cost(r["cost_usd"]), r["latency_ms"], r["ok"], "", r["created_at"]))
         for r in _rows(members, "db/checkpoints.jsonl"):
             r = json.loads(fix(json.dumps(r, ensure_ascii=False)))
-            c.execute("INSERT OR REPLACE INTO checkpoints(id,project_id,stage,kind,seq,question,options,multi_select,allow_text,"
+            c.execute("INSERT INTO checkpoints(id,project_id,stage,kind,seq,question,options,multi_select,allow_text,"
                       "status,context,decision,created_at,decided_at,applied,lg_checkpoint_id,superseded,reopened_from)"
                       " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                      (r["id"], pid, r["stage"], r["kind"], r["seq"], r["question"], r["options"], r["multi_select"],
-                       r["allow_text"], r["status"], r["context"], r["decision"], r["created_at"], r["decided_at"],
+                      (r["id"], pid, r["stage"], r["kind"], r["seq"], r["question"], untrusted.clean_json(r["options"], pid), r["multi_select"],
+                       r["allow_text"], r["status"], untrusted.clean_json(r["context"], pid), untrusted.clean_json(r["decision"], pid), r["created_at"], r["decided_at"],
                        r.get("applied") or 0, None if new_id else r.get("lg_checkpoint_id"), r.get("superseded") or 0,
                        r.get("reopened_from")))
         for r in _rows(members, "db/events.jsonl"):
             r = json.loads(fix(json.dumps(r, ensure_ascii=False)))
             c.execute("INSERT INTO events(project_id,type,data,created_at) VALUES(?,?,?,?)",
-                      (pid, r["type"], r["data"], r["created_at"]))
-    # 檔案
-    for name, blob in members.items():
-        if name.startswith("poc/"):
-            _put(versions_dir() / pid, name[4:], blob)
-        elif name.startswith("evidence/"):
-            _put(files.base_dir() / pid, name[9:], blob)
-        elif name.startswith("attachments/") and images.ANY_NAME_RE.match(name[12:]):
-            _put(images.attach_dir() / pid, name[12:], blob)
-    # LangGraph 快照（--new-id 時快照內嵌舊 id，不匯入 → 只能展示、不能續跑／撤回）
-    graph_ok = False
-    if man.get("with_graph") and not new_id:
-        from langgraph.checkpoint.sqlite import SqliteSaver
-        lc = sqlite3.connect(langgraph_db(), timeout=30, check_same_thread=False)
-        try:
-            SqliteSaver(lc).setup()
-            for t, cols in LG_COLUMNS.items():
-                for r in _rows(members, f"graph/{t}.jsonl"):
-                    vals = [base64.b64decode(r[k]) if k in r.get("__blobs", []) and r[k] is not None else r[k] for k in cols]
-                    lc.execute(f"INSERT OR REPLACE INTO {t}({','.join(cols)}) VALUES({','.join('?' * len(cols))})", vals)
-            lc.commit()
-            graph_ok = True
-        finally:
-            lc.close()
+                      (pid, r["type"], untrusted.clean_json(r["data"], pid), r["created_at"]))
+        have = {r[0] for r in c.execute("SELECT name FROM lg.sqlite_master WHERE type='table'")}
+        for t, cols in LG_COLUMNS.items():
+            if t in have:
+                c.execute(f"DELETE FROM lg.{t} WHERE thread_id=?", (pid,))
+            for r in _rows(members, f"graph/{t}.jsonl") if graph_ok else []:
+                if r["thread_id"] != pid:
+                    raise BundleError("流程快照不屬於這個專案，整包拒收")
+                if r["type"] not in snapshots.TYPES:
+                    raise BundleError("流程快照的格式不支援，整包拒收")
+                r = {**r, **{k: base64.b64decode(r[k]) for k in r.get("__blobs", []) if r[k] is not None}}
+                body = "checkpoint" if t == "checkpoints" else "value"
+                if r["type"] == "msgpack":      # 用安全設定讀出來、清掉不可信的網址與路徑，再重新寫：包裡夾帶的函式呼叫不會進資料庫
+                    r["type"], r[body] = snapshots.SERDE.dumps_typed(untrusted.clean(snapshots.SERDE.loads_typed(("msgpack", r[body])), pid))
+                vals = [r[k] for k in cols]
+                c.execute(f"INSERT INTO lg.{t}({','.join(cols)}) VALUES({','.join('?' * len(cols))})", vals)
+        swap.go()                                           # 放在提交之前：換資料夾失敗時，資料庫也不會變
     return {"project_id": pid, "status": "imported", "title": man["title"], "project_status": project["status"],
             "poc_versions": man.get("poc_versions", []), "graph": graph_ok}
 
@@ -392,7 +518,9 @@ def _main(argv: list[str]) -> int:
             print(f"exported {a.project_id} -> {a.out} ({len(data) / 1024:.0f} KB)")
         elif a.cmd == "import":
             for f in a.files:
-                r = import_bundle(Path(f).read_bytes(), force=a.force, new_id=a.new_id)
+                data = Path(f).read_bytes()
+                check_allowed(data)
+                r = import_bundle(data, force=a.force, new_id=a.new_id)
                 print(f"{Path(f).name}: {r['status']} {r['project_id']}" + (f" ({r['reason']})" if r.get("reason") else ""))
         else:
             for p in db.list_projects():

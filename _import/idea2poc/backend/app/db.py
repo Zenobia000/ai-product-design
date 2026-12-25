@@ -118,6 +118,12 @@ def get_project(pid: str) -> Optional[dict]:
                     ("waiting_for", "options"))
 
 
+def list_project_rows() -> list[dict]:
+    """原始欄位，不解析 JSON；資料壞掉的專案也列得出來。"""
+    with conn() as c:
+        return [dict(r) for r in c.execute("SELECT id,title,status,stage,created_at,updated_at FROM projects ORDER BY created_at DESC")]
+
+
 def list_projects() -> list[dict]:
     with conn() as c:
         rows = c.execute("SELECT * FROM projects ORDER BY created_at DESC").fetchall()
@@ -152,9 +158,18 @@ def list_messages(pid: str) -> list[dict]:
 
 
 # ---- artifacts
-def save_artifact(pid: str, type_: str, data: dict, created_by: str) -> dict:
-    """自動遞增版本；回傳蓋章後的 data。"""
+class ProjectClosed(RuntimeError):
+    """寫入時專案已經結案。"""
+
+
+def save_artifact(pid: str, type_: str, data: dict, created_by: str, unless_closed: bool = False) -> dict:
+    """自動遞增版本；回傳蓋章後的 data。unless_closed：在同一個交易裡確認還沒結案，已結案就丟 ProjectClosed、不寫入。"""
     with conn() as c:
+        if unless_closed:
+            c.execute("BEGIN IMMEDIATE")
+            p = c.execute("SELECT status FROM projects WHERE id=?", (pid,)).fetchone()
+            if p and p["status"] == "delivered":
+                raise ProjectClosed(pid)
         v = (c.execute("SELECT MAX(version) m FROM artifacts WHERE project_id=? AND type=?",
                        (pid, type_)).fetchone()["m"] or 0) + 1
         data = {**data, "project_id": pid, "version": v, "created_by": created_by,
@@ -175,6 +190,19 @@ def get_artifact(pid: str, type_: str, version: Optional[int] = None) -> Optiona
     with conn() as c:
         r = c.execute(q, args).fetchone()
     return json.loads(r["data"]) if r else None
+
+
+def current_artifact(pid: str, type_: str) -> Optional[dict]:
+    """流程目前用的那一版，不一定是最新的：撤回到 v1 之後，v2、v3 還在，但目前是 v1。
+    原型以最近一次試用關卡的版本為準；關卡之後又做出新的（例如修改中），就用新的。都過期時回最新一版。"""
+    with conn() as c:
+        fresh = c.execute("SELECT version,created_at FROM artifacts WHERE project_id=? AND type=? AND COALESCE(stale,0)=0 ORDER BY version DESC LIMIT 1", (pid, type_)).fetchone()
+        trial = c.execute("SELECT context,created_at FROM checkpoints WHERE project_id=? AND kind='trial' AND COALESCE(superseded,0)=0 ORDER BY created_at DESC LIMIT 1",
+                          (pid,)).fetchone() if type_ == "poc_build" else None
+    v = fresh["version"] if fresh else None
+    if trial and (not fresh or fresh["created_at"] <= trial["created_at"]):
+        v = (json.loads(trial["context"] or "{}") or {}).get("poc_version") or v
+    return (get_artifact(pid, type_, v) if v else None) or get_artifact(pid, type_)
 
 
 # ---- tasks
@@ -327,6 +355,17 @@ def claim_waiting(pid: str, type_: str) -> bool:
                         "WHERE id=? AND status='waiting' AND waiting_for LIKE ?",
                         (now(), pid, f'%"type": "{type_}"%'))
         return cur.rowcount == 1
+
+
+def claim_closed(pid: str, status: str) -> bool:
+    """原子地解除結案；用來擋重複按「重新打開」。"""
+    with conn() as c:
+        return c.execute("UPDATE projects SET status=?,updated_at=? WHERE id=? AND status='delivered'", (status, now(), pid)).rowcount == 1
+
+
+def supersede_checkpoint(cid: str) -> None:
+    with conn() as c:
+        c.execute("UPDATE checkpoints SET superseded=1 WHERE id=?", (cid,))
 
 
 # ---- llm_usage

@@ -8,7 +8,7 @@ state out: poc_build (POCBuild dict: version, preview_url, source_path, features
            known_limitations, build_log) ; on failure also state["error"] for #0.
 """
 from __future__ import annotations
-import hashlib, json, os, re, sys, time
+import hashlib, html, json, os, re, sys, time
 from pathlib import Path
 
 _RT = Path(__file__).resolve().parents[3] / "poc-runtime"
@@ -253,7 +253,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
             if rel not in files:
                 store.write_file(info, rel, src)
         idx = info.path / "index.html"
-        idx.write_text(idx.read_text(encoding="utf-8").replace("<title>POC</title>", f"<title>{spec.get('app_name', 'POC')}</title>"), encoding="utf-8")
+        idx.write_text(idx.read_text(encoding="utf-8").replace("<title>POC</title>", f"<title>{html.escape(str(spec.get('app_name') or 'POC'), quote=False)}</title>"), encoding="utf-8")
         speech = _add_speech(info, spec, speech_notes)
     else:
         speech = base_meta.get("speech") or {}
@@ -365,11 +365,18 @@ def _unmet_from_rejections(rejections: list[dict], issues: list[dict]) -> list[s
 _POC_FIELDS = ("preview_url", "source_path", "features_implemented", "known_limitations", "build_log")
 
 
+def _current_version(state, store: VersionStore, pid: str) -> str | None:
+    """The version the flow is at. After going back to an older version the newest folder belongs to the branch the user left."""
+    have = store.list_versions(pid)
+    at = str((_plain(_get(state, "poc_build")) or {}).get("source_path") or "").replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+    return at if at in have else (have or [None])[-1]
+
+
 def run(state):
     """Agent interface: run(state) -> state.
 
     task=build : generate from state["design_spec"] as a new version.
-    task=fix   : same, seeded from the latest existing version; state["feedback_for"]["issues"] are
+    task=fix   : same, seeded from the version the flow is at (state["poc_build"]), which is not always the newest one; state["feedback_for"]["issues"] are
                  recorded in known_limitations (auto-applying them needs LLM mode).
     Writes state["poc_build"] with content fields only (schema is extra=forbid; the orchestrator stamps
     project_id/version/created_by). Raises RuntimeError when the build still fails after the fix attempts.
@@ -381,8 +388,8 @@ def run(state):
     pid = _get(state, "project_id") or (_plain(spec) or {}).get("project_id") or "poc"
     fix = _get(state, "task") == "fix"
     issues = (_plain(_get(state, "feedback_for")) or {}).get("issues") if fix else None
-    base = (store.list_versions(pid) or [None])[-1] if fix else None
-    prev = (store.list_versions(pid) or [None])[-1]
+    prev = _current_version(state, store, pid)
+    base = prev if fix else None
     build = build_poc(spec, project_id=pid, store=store, base_version=base, acceptance_feedback=issues, state=state if isinstance(state, dict) else None, prev_version=prev)
     if build["status"] != "success":
         raise RuntimeError(f"[dev] POC build 失敗（{build['failed_step']}），專案 {pid}。最後的 build log：\n{build['build_log'][-1500:]}")
