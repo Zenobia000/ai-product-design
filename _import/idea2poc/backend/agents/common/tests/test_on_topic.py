@@ -71,6 +71,22 @@ def test_two_efforts_are_compared_on_the_same_kept_input(monkeypatch, brief, tmp
     assert len(list(tmp_path.glob("cluster-*.json"))) == 1
 
 
+def test_the_paid_script_takes_one_value_and_never_shows_it(monkeypatch, tmp_path, capsys):
+    from backend.agents.research.eval import run_paid
+    env = tmp_path / "keys"
+    env.write_text("OTHER_SECRET=other-value\nexport ANTHROPIC_API_KEY='made-up-value'\n", "utf-8")
+    ran = []
+    monkeypatch.setattr(run_paid.subprocess, "run", lambda cmd, env: ran.append((cmd, env)) or type("R", (), {"returncode": 0}))
+    monkeypatch.setattr(run_paid, "SOURCE", tmp_path)
+    assert run_paid.main([str(tmp_path / "d.json"), str(tmp_path / "m.json"), "--key-file", str(env)]) == 0
+    cmd, given = ran[0]
+    assert given["ANTHROPIC_API_KEY"] == "made-up-value" and "other-value" not in str(given) and "OTHER_SECRET" not in given
+    assert "made-up-value" not in " ".join(cmd) and cmd[cmd.index("ANTHROPIC_API_KEY") - 1] == "-e" and "made-up-value" not in capsys.readouterr().out
+    monkeypatch.setattr(run_paid, "key_of", lambda p: pytest.fail("the rehearsal opened the key file"))
+    run_paid.main([str(tmp_path / "d.json"), str(tmp_path / "m.json"), "--fake", "--key-file", str(env)])
+    assert "ANTHROPIC_API_KEY" not in ran[1][0] and "ANTHROPIC_API_KEY" not in ran[1][1] and "none" in ran[1][0]
+
+
 # ---------------------------------------------------------------- the messages of the design step
 STATE = {"idea": "工具共享，用 LINE 登入", "idea_brief": {**BRIEF, "acceptance_criteria": [{"id": "AC-5", "description": "在借出清單頁可看到借出日期"}, {"id": "AC-8", "description": "卡片顯示目前狀態"}]}}
 SPEC = {"pages": [{"name": "工具列表", "route": "/"}, {"name": "借出清單", "route": "/loans"}]}

@@ -204,7 +204,7 @@ Claude 5 的思考也算在 `max_tokens` 裡。0→1 的呼叫端只給**答案*
 
 1. 真跑時設 `IDEA2POC_CLUSTER_DUMP=<資料夾>`，分群的輸入會存成一個 JSON（內容是公開網頁的抱怨，不要提交到 repo）。
 2. 不花錢先看題目與編號：`python -m backend.agents.research.eval.cluster_compare <檔案>`。由人標出離題的編號，存成 `[3, 7]` 這樣的 JSON；**先標再看結果**。
-3. 由 PM 執行、會付費：同一指令加 `--pay --off-topic <標記檔>`。low 與 medium 各一次，列出分群、排除、漏掉與誤排的編號、秒數與費用。
+3. 會付費，由使用者在自己的終端機執行：`python _import/idea2poc/backend/agents/research/eval/run_paid.py <檔案> <標記檔> --key-file <.env 路徑>`。只取 `ANTHROPIC_API_KEY` 一個值，不顯示、不寫檔；low 與 medium 各一次，單次比較的上限 US$0.10，列出分群、排除、漏掉與誤排的編號、秒數與費用。先加 `--fake` 可以預演，不讀金鑰。費用不會自動併入專案花費，要另外加總。
 4. 決定方式：medium 的「離題卻留下」加「切題卻排除」比 low 少，才改成 medium；一樣就留 low。各跑一次只能看出明顯差別。設定是 `IDEA2POC_CLUSTER_EFFORT`。
 
 ### 花費上限與同時送出的請求
