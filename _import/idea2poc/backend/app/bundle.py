@@ -28,7 +28,7 @@ from typing import Optional
 
 from shared.schemas import SCHEMA_VERSION
 
-from . import db, files, images
+from . import db, files, images, uploads
 
 FORMAT = "idea2poc-bundle"
 FORMAT_VERSION = 1
@@ -273,7 +273,7 @@ def delete_project(pid: str) -> None:
         for t in ("messages", "artifacts", "tasks", "checkpoints", "llm_usage", "events"):
             c.execute(f"DELETE FROM {t} WHERE project_id=?", (pid,))
         c.execute("DELETE FROM projects WHERE id=?", (pid,))
-    for d in (versions_dir() / pid, files.base_dir() / pid, images.attach_dir() / pid):
+    for d in (versions_dir() / pid, files.base_dir() / pid, images.attach_dir() / pid, uploads.root() / pid):
         shutil.rmtree(d, ignore_errors=True)
     if Path(langgraph_db()).exists():
         c = sqlite3.connect(langgraph_db(), timeout=30)
