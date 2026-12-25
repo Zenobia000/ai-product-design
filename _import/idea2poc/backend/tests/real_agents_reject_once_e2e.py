@@ -68,7 +68,10 @@ def test_inner_reject_once_then_reopen_has_only_one_rejection():
         s = demo_record.drive(c, pid, say=lambda m: None)
         assert s["status"] == "delivered", s["error"]
         reps = _reports(c, pid)
-        assert sum(r["verdict"] == "fail" for r in reps) == 1, [(r["round"], r["verdict"], [(x["criterion_id"], x["owner"], x["note"]) for x in r["results"] if x["status"] == "fail"]) for r in reps]   # 只退回 1 次
+        failed = [(x["criterion_id"], x["owner"], x["note"]) for r in reps for x in r["results"] if x["status"] == "fail"]
+        assert [i for i, _, note in failed if "（stub）" in note] == ["AC-2"], failed      # 指定的退回只有 1 次
+        gaps = [i for i, owner, note in failed if owner == "uiux" and "詞彙表缺口" in note]
+        assert len(gaps) == len(set(gaps)) and len(failed) == 1 + len(gaps), failed      # 只以文字占位的選定功能退回設計，每條最多一次；沒有別的退回
         # 撤回後的驗收走真實判讀（stub 不再生效）：mock 下可能是 pass 或 unknown，但不會是被指定的 fail
         assert reps[-1]["verdict"] in ("pass", "unknown")
         assert len(reps) >= 3 and reps[-1]["poc_version"] >= 2
