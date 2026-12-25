@@ -136,9 +136,9 @@ def preview(tmp_path, monkeypatch):
     d.mkdir(parents=True)
     (d / "index.html").write_text("<h1>hi</h1>")
     s = PreviewServer(tmp_path, port=0, fill_backend="http://127.0.0.1:9").start()
-    def call(method, path, **headers):
+    def call(method, path, content="{}", **headers):
         c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=10)
-        c.request(method, path, body=b"{}" if method == "POST" else None, headers={k.replace("_", "-"): v for k, v in headers.items()})
+        c.request(method, path, body=content.encode() if method == "POST" else None, headers={k.replace("_", "-"): v for k, v in headers.items()})
         r = c.getresponse()
         out = r.status, dict(r.getheaders()), r.read()
         c.close()
@@ -174,3 +174,22 @@ def test_fill_proxy_passes_the_guard():
     for m in (fillproxy, askproxy):
         assert "urllib.request.Request" in inspect.getsource(m) and "Origin" not in inspect.getsource(m)
     assert not origin.refused("POST", "/api/poc/fill", [(b"host", b"127.0.0.1:8000"), (b"content-type", b"application/json"), (b"user-agent", b"Python-urllib/3.12")])
+
+
+@pytest.mark.parametrize("path", ["/_fill", "/_ask"])
+def test_ai_proxies_need_a_real_project(preview, monkeypatch, path):
+    """別的網站可以用 sandbox iframe 送出 Origin: null；沒有真實專案編號就不轉給後端，不花額度。"""
+    import urllib.request
+    sent = []
+
+    def backend(req, timeout=None):
+        sent.append(json.loads(req.data)["project_id"])
+        raise OSError("off")
+    monkeypatch.setattr(urllib.request, "urlopen", backend)
+    ask = {"question": "x", "fields": [{"name": "a"}]}
+    for extra in ({}, {"project_id": "nope"}, {"project_id": ".."}, {"project_id": "."}, {"project_id": "*"}, {"project_id": ["prj"]}, {"project_id": 1}):
+        status, _, body = preview("POST", path, json.dumps({**ask, **extra}), Origin="null")
+        assert status == 200 and "不屬於任何專案" in json.loads(body)["reason"], extra
+    assert sent == []
+    preview("POST", path, json.dumps({**ask, "project_id": "prj"}), Origin="null")
+    assert sent == ["prj"]
