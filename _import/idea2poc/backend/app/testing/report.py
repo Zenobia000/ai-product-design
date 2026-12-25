@@ -39,6 +39,12 @@ def _blocked(rows: Iterable[dict]) -> list[BlockedConnection]:
     return [BlockedConnection(host=h, port=p, reason=why, count=n) for (h, p, why), n in seen.items()]
 
 
+def _cut(a: dict) -> bool:
+    """執行器說清單不完整，或上面丟掉了名稱不正常的主機。舊紀錄沒有這個欄位，視為完整。"""
+    rows = a.get("blockedConnections") or []
+    return bool(a.get("blockedConnectionsTruncated")) or any(not _blocked([r]) for r in rows)
+
+
 IMAGE_BLOCKED = "測試時有圖片被擋下，這個問題可能是測試環境造成的，請自己打開網站確認。"
 
 
@@ -70,7 +76,7 @@ def _results(attempts: list[dict], names: Mapping[str, str], tasks: Mapping[str,
         task_id=a["taskId"], task_name=tasks.get(a["taskId"], a["taskId"]), status=a["scheduleStatus"], outcome=a["outcome"],
         reason_code=a["outcomeReason"] or a["stopReason"] or a["scheduleReason"], message=a["outcomeMessage"],
         needs_review=bool(a["reviewReasons"]), models_used=ModelsUsed(**models.get(a["attemptId"], {})),
-        blocked_connections=_blocked(a.get("blockedConnections") or []), action_count=a["actionCount"],
+        blocked_connections=_blocked(a.get("blockedConnections") or []), blocked_connections_truncated=_cut(a), action_count=a["actionCount"],
         evidence_ids=shots.get(a["attemptId"], [])) for a in sorted(attempts, key=lambda a: a["order"])]
 
 

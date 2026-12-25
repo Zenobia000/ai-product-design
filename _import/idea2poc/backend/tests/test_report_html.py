@@ -129,6 +129,9 @@ def test_the_prototype_host_and_unknown_names_hide_internal_ids():
     out = render(r)
     assert "prj_abc" not in out.lower() and "受測網站自己:5000（不允許的連接埠" in out and "內部網路位址" in out
     assert "http://受測網站自己:4173/preview/" in out and "my-v2.localhost" in out
+    assert "沒有列出" not in out
+    first.blocked_connections_truncated = True
+    assert render(r).count("還有其他連線被擋下，沒有列出") == 1
     assert "未知人設" in out and "未知任務" in out and first.persona_id not in out and first.task_id not in out
 
 

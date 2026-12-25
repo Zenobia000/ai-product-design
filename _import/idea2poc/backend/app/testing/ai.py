@@ -231,7 +231,7 @@ def _charged(pid: str, step: str, run_id: Optional[str], attempt_id: Optional[st
 
 
 def call(step: str, pid: str, inp: M, run_id: Optional[str] = None, attempt_id: Optional[str] = None) -> Any:
-    """呼叫一個步驟並檢查輸出型別。先檢查上限；judge 例外（操作都做完了，只差判定，見契約 §2.5）。"""
+    """呼叫一個步驟並檢查輸出型別。先檢查上限；judge 另有一小筆額度（操作都做完了，只差判定，見契約 §2.5）。"""
     want, out = STEPS[step]
     if not isinstance(inp, want):
         raise TypeError(f"{step} 要的輸入是 {want.__name__}")

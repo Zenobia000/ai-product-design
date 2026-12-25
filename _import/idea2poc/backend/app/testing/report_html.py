@@ -191,7 +191,7 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
     for r in report.results:
         outcome = r.outcome or ("interrupted" if r.status == "interrupted" else "not_run")
         notes = [r.message or ""] + (["需要人工確認"] if r.needs_review else []) + [
-            f"擋下外部連線 {b.host}:{b.port}（{_BLOCKED.get(b.reason, '被擋下')}，{b.count} 次）" for b in r.blocked_connections]
+            f"擋下外部連線 {b.host}:{b.port}（{_BLOCKED.get(b.reason, '被擋下')}，{b.count} 次）" for b in r.blocked_connections] + (["還有其他連線被擋下，沒有列出"] if r.blocked_connections_truncated else [])
         add(f"<tr><td>{_e(people[r.persona_id])}</td><td>{_e(tasks[r.task_id])}</td><td>{_OUTCOME.get(outcome, '原因不明')}</td>"
             f"<td>{'<br>'.join(_e(n) for n in notes if n)}</td></tr>")
     add("</table>")
