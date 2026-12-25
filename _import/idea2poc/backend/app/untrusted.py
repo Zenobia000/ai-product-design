@@ -32,7 +32,7 @@ def version_name(d: dict) -> Optional[str]:
 def preview_url(pid: str, d: dict) -> str:
     from . import bundle
     v = version_name(d)
-    return f"{bundle.preview_base()}/preview/{pid}/{v}/" if v else ""
+    return bundle.preview_url(pid, v) if v else ""
 
 
 def clean(v: Any, pid: str, key: str = "") -> Any:
@@ -45,7 +45,7 @@ def clean(v: Any, pid: str, key: str = "") -> Any:
         out = {k: clean(x, pid, k if isinstance(k, str) else "") for k, x in v.items()}
         if v.get("preview_url"):
             style = re.search(rf"/preview/({re.escape(pid)[:200]}-style-[A-Za-z0-9_-]{{1,40}})/(v\d{{1,6}})/?$", str(v["preview_url"]))
-            out["preview_url"] = f"{bundle.preview_base()}/preview/{style[1]}/{style[2]}/" if style else preview_url(pid, v)
+            out["preview_url"] = bundle.preview_url(style[1], style[2]) if style else preview_url(pid, v)
         if v.get("source_path"):
             name = version_name(v)
             out["source_path"] = str(bundle.versions_dir() / pid / name) if name else ""

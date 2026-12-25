@@ -565,7 +565,7 @@ def _style_previews(s: dict) -> dict:
     def work() -> None:
         try:
             from backend.agents.dev.style_previews import build_style_previews      # 延後載入：沒開的時候不碰 poc-runtime／瀏覽器
-            box["raw"] = build_style_previews(spec, spec["style_options"], s["project_id"], base_url=bundle.preview_base(), time_limit=limit)
+            box["raw"] = build_style_previews(spec, spec["style_options"], s["project_id"], time_limit=limit)
         except Exception:  # noqa: BLE001
             box["raw"] = None
     th = threading.Thread(target=work, daemon=True)

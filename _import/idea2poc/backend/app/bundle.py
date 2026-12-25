@@ -81,7 +81,16 @@ def versions_dir() -> Path:
 
 
 def preview_base() -> str:
+    """舊式位址：預覽伺服器會把它轉到版本自己的主機名稱。只用在改寫匯入內容裡的舊網址。"""
     return f"http://127.0.0.1:{os.environ.get('POC_PREVIEW_PORT', '4173')}"
+
+
+def preview_url(pid: str, version: str) -> str:
+    runtime = str(Path(__file__).resolve().parents[2] / "poc-runtime")
+    if runtime not in sys.path:
+        sys.path.insert(0, runtime)
+    from pocrt.paths import preview_origin
+    return f"{preview_origin(pid, version)}/preview/{pid}/{version}/"
 
 
 def langgraph_db() -> str:
@@ -420,7 +429,7 @@ def _import(man: dict, members: dict[str, bytes], pid: str, new_id: bool, swap: 
             lc.close()
 
     def fix(text: str) -> str:
-        text = re.sub(r"http://127\.0\.0\.1:\d+/preview/", preview_base() + "/preview/", text)
+        text = re.sub(r"http://(?:127\.0\.0\.1|[A-Za-z0-9_.-]+\.localhost):\d+/preview/", preview_base() + "/preview/", text)
         if new_id:
             text = any_id.sub(lambda m: swapped.get(m[0], m[0]), text)
         return text

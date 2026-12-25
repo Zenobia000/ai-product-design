@@ -3,7 +3,6 @@ import base64
 import http.client
 import io
 import os
-import threading
 import zipfile
 
 import pytest
@@ -21,7 +20,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("IDEA2POC_DB", str(tmp_path / "t.db"))
     monkeypatch.setenv("UPLOADS_DIR", str(tmp_path / "uploads"))
     monkeypatch.setenv("IDEA2POC_SITE_PREVIEW", "1")
-    monkeypatch.setenv("IDEA2POC_SITE_PORT", "0")
+    monkeypatch.setenv("POC_PREVIEW_PORT", "4174")
     monkeypatch.setenv("IDEA2POC_AGENTS", "fake")
     monkeypatch.delenv("UXT_TESTER_URL", raising=False)
     monkeypatch.delenv("IDEA2POC_SITE_SUFFIX", raising=False)
@@ -42,12 +41,10 @@ def upload(client, files=FILES):
 
 
 @pytest.fixture
-def server():
-    s = site_preview.serve()
-    threading.Thread(target=s.serve_forever, daemon=True).start()
-    yield s.server_address[1]
-    s.shutdown()
-    s.server_close()
+def server(tmp_path):
+    s = site_preview.server(root=tmp_path / "versions", port=0).start()
+    yield s.port
+    s.stop()
 
 
 def ask(port, host, path="/", method="GET", headers=None):
@@ -88,8 +85,9 @@ def test_serves_only_the_version_named_by_the_host(client, server):
 def test_unknown_hosts_get_nothing(client, server, host):
     pid = upload(client)
     status, headers, body = ask(server, host.format(p=pid))
-    assert status == 404 and b"hi" not in body
-    guarded(headers)
+    assert status in (403, 404) and b"hi" not in body          # 不是本機名稱的 403
+    if host.endswith(".localhost"):
+        guarded(headers)
 
 
 @pytest.mark.parametrize("path", ["/../t.db", "/%2e%2e/%2e%2e/t.db", "/..%2f..%2ft.db", "/..%5c..%5ct.db", "//etc/passwd",
@@ -126,7 +124,7 @@ def test_only_get_and_head(client, server, method):
 def test_no_service_worker_and_an_extra_suffix(client, server, monkeypatch):
     pid = upload(client)
     assert ask(server, f"{pid}-v1.localhost", headers={"Service-Worker": "script"})[0] == 403
-    assert ask(server, f"{pid}-v1.sites.internal")[0] == 404
+    assert ask(server, f"{pid}-v1.sites.internal")[0] == 403
     monkeypatch.setenv("IDEA2POC_SITE_SUFFIX", "sites.internal")
     assert ask(server, f"{pid}-v1.sites.internal:4174")[0] == 200
 
@@ -140,7 +138,6 @@ def test_closed_by_default(client, server, monkeypatch):
 
 
 def test_live_and_versions_point_at_a_url_built_by_the_backend(client, monkeypatch):
-    monkeypatch.setenv("IDEA2POC_SITE_PORT", "4174")
     pid = upload(client, {"my page.html": b"x"})
     url = f"http://{pid}-v1.localhost:4174/my%20page.html"
     assert client.get(f"/api/projects/{pid}/versions").json()[0]["preview_url"] == url
@@ -173,4 +170,4 @@ def test_live_rebuilds_the_prototype_url(client):
     assert client.get(f"/live/{pid}/", follow_redirects=False).status_code == 404
     db.save_artifact(pid, "poc_build", {"preview_url": "http://evil.example/preview/x/v1/"}, "system")
     location = client.get(f"/live/{pid}/", follow_redirects=False).headers["location"]
-    assert location == f"http://127.0.0.1:4173/preview/{pid}/v1/"
+    assert location == f"http://{pid}-v1.localhost:4174/preview/{pid}/v1/"
