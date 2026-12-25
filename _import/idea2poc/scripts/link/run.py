@@ -1,4 +1,4 @@
-"""對接執行器。不給參數：建立示範專案並真的建置一個原型。給專案編號：產生人設與計畫、開始一輪、等它結束、印出報告摘要。"""
+"""對接執行器。不給參數：建立示範專案並真的建置一個原型。給專案編號（可再給這一輪的花費上限，例如 0.05，會暫停後自動續跑）：產生人設與計畫、開始一輪、等它結束、印出報告摘要。"""
 import json
 import sys
 import time
@@ -53,7 +53,7 @@ def prepare():
     print(f"READY 專案 {s['id']}　原型 {built['preview_url']}", flush=True)
 
 
-def go(pid):
+def go(pid, usd):
     base = f"/projects/{pid}/testing"
     docs = {}
     for kind in ("personas", "plan"):
@@ -62,8 +62,14 @@ def go(pid):
         if docs[kind]["job"]["status"] != "idle":
             sys.exit(json.dumps(docs[kind]["job"], ensure_ascii=False))
         call("POST", f"{base}/{kind}/confirm", {"version": docs[kind]["version"]})
-    r = call("POST", f"{base}/runs", {"persona_version": docs["personas"]["version"], "plan_version": docs["plan"]["version"]})
-    r = until(f"{base}/runs/{r['id']}", lambda r: r["ended_at"] and r["analysis"]["status"] != "running")
+    r = call("POST", f"{base}/runs", {"persona_version": docs["personas"]["version"], "plan_version": docs["plan"]["version"], "budget_usd": usd})
+    while True:
+        r = until(f"{base}/runs/{r['id']}", lambda r: r["status"] == "paused_budget" or r["ended_at"] and r["analysis"]["status"] != "running")
+        if r["status"] != "paused_budget":
+            break
+        print("   花費到上限，暫停；已花", r["cost_usd"], "，5 秒後調高到 2 續跑", flush=True)
+        time.sleep(5)
+        call("POST", f"{base}/runs/{r['id']}/resume", {"budget_usd": 2})
     print(json.dumps({k: r[k] for k in ("id", "status", "reason_code", "message", "analysis")}, ensure_ascii=False, indent=1))
     rep = call("GET", f"{base}/runs/{r['id']}/report")
     ok = 0
@@ -75,4 +81,4 @@ def go(pid):
 
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
-    go(sys.argv[1]) if len(sys.argv) > 1 else prepare()
+    go(sys.argv[1], float((sys.argv[2:] or [2])[0])) if len(sys.argv) > 1 else prepare()

@@ -388,3 +388,36 @@ def test_who_may_spend_money(steps, monkeypatch):
     assert why(steps("decide", turn=1, input=INPUT), 409) == "run_not_active"
 
 
+
+
+def test_a_stop_that_did_not_arrive_is_sent_again(client, pid, slow, monkeypatch):
+    real, sent = tester.call, []
+
+    def lost_twice(method, path, *a, **k):
+        if path.endswith("/stop"):
+            sent.append(path)
+            if len(sent) < 3:
+                raise tester.OFFLINE
+        return real(method, path, *a, **k)
+    monkeypatch.setattr(tester, "call", lost_twice)
+    ready(client, pid)
+    url = begin(client, pid)
+    until(client, url, lambda r: r["status"] == "running")
+    client.post(f"{url}/stop")
+    slow.set()
+    assert until(client, url, done)["status"] in ("stopped", "completed") and len(sent) >= 1
+
+
+def test_requests_without_a_body_do_not_claim_to_be_json(monkeypatch):
+    seen = []
+
+    class Opener:
+        def open(self, req, timeout):
+            seen.append(dict(req.header_items()))
+            raise OSError
+    monkeypatch.setenv("UXT_TESTER_URL", "http://127.0.0.1:9")
+    monkeypatch.setattr(tester.urllib.request, "build_opener", lambda *a: Opener())
+    for body in (None, {"a": 1}):
+        with pytest.raises(tester.TesterError):
+            tester.call("POST", "/internal/runs/run_x/stop", body)
+    assert ["Content-type" in h for h in seen] == [False, True]

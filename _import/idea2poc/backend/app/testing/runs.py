@@ -166,11 +166,13 @@ def resume(r: dict, budget_usd: float) -> Run:
     return public(moved)
 
 
-def _quietly(method: str, path: str) -> None:
+def _quietly(method: str, path: str) -> bool:
     try:
         tester.call(method, path)
+        return True
     except tester.TesterError as e:
         log.warning("執行器沒有完成 %s：%s", path, e.code)
+        return False
 
 
 # ---------------------------------------------------------------- 看著一輪跑完
@@ -222,8 +224,7 @@ def _follow(rid: str, first: Optional[str]) -> None:
         if r["status"] != "stopping" and (not p or lifecycle.is_closed(p)):      # 測到一半結案：停下，不再花錢
             r = store.move_run(rid, ("pending", "running"), status="stopping") or r
         if r["status"] == "stopping" and not told_stop:
-            _quietly("POST", f"/internal/runs/{rid}/stop")
-            told_stop = True
+            told_stop = _quietly("POST", f"/internal/runs/{rid}/stop")      # 沒送到就下一次再送
         try:
             view = tester.call("GET", f"/internal/runs/{rid}")
             seen_at = time.monotonic()
