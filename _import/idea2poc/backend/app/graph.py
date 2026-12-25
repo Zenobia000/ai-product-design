@@ -119,7 +119,7 @@ def agent_node(key: str, stage: str, outputs: list[str], task: str | None = None
                 kind = "timeout"
             elif isinstance(e, contracts.ContractError):
                 kind = "validation"
-            elif getattr(e, "error_kind", None) in failure.PLAIN and e.error_kind != "budget":     # llm.py 的例外；budget 在下面處理，要多發一個事件
+            elif getattr(e, "error_kind", None) in failure.PLAIN and e.error_kind not in ("budget", "llm"):     # llm.py 的例外；budget 在下面處理，要多發一個事件；llm 是「其他」，先看文字認不認得出來
                 kind = e.error_kind
             elif re.search(r"RateLimit|429|RESOURCE_EXHAUSTED|quota|Too Many Requests", f"{type(e).__name__} {e}", re.I):
                 kind = "quota" if re.search(r"per.?day|daily", str(e), re.I) else "rate_limit"
@@ -127,6 +127,8 @@ def agent_node(key: str, stage: str, outputs: list[str], task: str | None = None
                 kind = "budget"
                 if not isinstance(e, budget.BudgetExceeded):
                     events.emit(pid, "budget_exceeded", budget.status(pid))
+            elif getattr(e, "error_kind", None) == "llm":
+                kind = "llm"
             db.finish_task(tid, str(e), kind)
             if kind == "validation" and isinstance(out, dict):      # 留下被擋下的原始輸出（截斷），事後才查得到 AI 到底回了什麼
                 events.emit(pid, "agent_output_rejected", {"agent": agent, "task": label, "step": key,

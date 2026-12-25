@@ -500,7 +500,7 @@ def off_preview(tool_steps: list[dict], res: dict, preview_url: str) -> list[str
 
 
 # ------------------------------------------------------------------ why a criterion did not pass (PM 12/22; shared/schemas CriterionResult.cause)
-AI_DOWN = {"quota", "rate_limit", "unavailable", "budget", "billing"}   # billing: Claude credit used up
+AI_DOWN = {"quota", "rate_limit", "unavailable", "budget", "billing", "connection", "auth"}   # billing: Claude credit used up
 CAUSES = ("poc", "tool", "ai_unavailable", "template_limit")
 CAUSE_LABEL = {"poc": "POC 的問題", "tool": "驗收工具", "ai_unavailable": "AI 暫時不能用", "template_limit": "模板做不到"}
 

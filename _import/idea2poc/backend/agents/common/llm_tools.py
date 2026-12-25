@@ -32,7 +32,7 @@ from typing import Any, Callable, Iterable, Iterator, Optional, Union
 from urllib.parse import urlsplit
 
 from . import llm
-from .llm import (BudgetExceeded, CreditExhausted, LLMError, ModelRefused, ModelUnavailable, QuotaExceeded, RateLimited, SpendLimit, StepDeadline)
+from .llm import (AuthFailed, BudgetExceeded, CreditExhausted, LLMError, ModelRefused, ModelUnavailable, QuotaExceeded, RateLimited, SpendLimit, StepDeadline)
 
 MAX_RETRY_WAIT_S = 60      # told to wait longer than this: report it instead of looking frozen (same as the Node version)
 NOT_RUN = "一次只能做一個動作，這個沒有執行。"
@@ -54,12 +54,6 @@ class ContextExceeded(LLMError):
     """The conversation is too long (rejected as too long, or the reply filled the context window)."""
     error_kind = "context"
     reason = "model_context_exceeded"
-
-
-class AuthFailed(LLMError):
-    """The key is missing, wrong, or may not use this model (401 / 403 / 404)."""
-    error_kind = "auth"
-    reason = "model_auth_failed"
 
 
 class CallTimeout(LLMError):

@@ -30,7 +30,7 @@ TAG = "image_read"
 MAX_TEXT = 800
 MAX_IMAGES = 6                    # per run: more than this waits for the next turn (each is one call)
 _EVIDENCE = re.compile(r"證據|佐證|出處|來源|當作?依據|引用")
-AI_DOWN = {"quota", "rate_limit", "unavailable", "budget", "billing"}   # billing: Claude credit used up
+AI_DOWN = {"quota", "rate_limit", "unavailable", "budget", "billing", "connection", "auth"}   # billing: Claude credit used up
 
 SYSTEM = """使用者在對話裡貼了一張圖（截圖或照片），當作補充資料。請讀出圖上的重點，只輸出 JSON。
 
@@ -87,7 +87,7 @@ def read_one(state: dict, agent: str, mime: str, data: bytes, said: str = "") ->
     except LLMError as e:
         kind = getattr(e, "error_kind", "")
         why = ("Claude 帳戶的預付額度用完了，這張圖還沒讀" if kind == "billing"
-               else "AI 暫時不能用（額度、限速或過載），這張圖還沒讀" if kind in AI_DOWN else "讀圖失敗")
+               else "AI 暫時不能用（額度、限速、連線或設定），這張圖還沒讀" if kind in AI_DOWN else "讀圖失敗")
         return {"ok": False, "kind": "", "text": "", "why": why, "down": kind in AI_DOWN}
     except Exception:  # noqa: BLE001 — a reply that is not JSON: honest, not fatal
         return {"ok": False, "kind": "", "text": "", "why": "讀圖的回覆看不懂"}

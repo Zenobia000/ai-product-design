@@ -184,6 +184,29 @@ def test_step_deadline_escaping_agent_shows_as_timeout_and_retryable(monkeypatch
         assert t["error_kind"] == "timeout"
 
 
+@pytest.mark.parametrize("cls, text, kind, says, again", [
+    ("LLMError", "JSON output still invalid after 2 rewrites", "llm", "AI 這次的回覆沒辦法採用，請再試一次", True),
+    ("LLMError", "litellm.RateLimitError: 429 Too Many Requests", "rate_limit", "限速", True),
+    ("ConnectionFailed", "APIConnectionError: x", "connection", "連不上 AI 服務，請確認網路，或稍後再試", True),
+    ("AuthFailed", "AuthenticationError: invalid x-api-key", "auth", "要先改好設定，再試才有用", False)])
+def test_what_went_wrong_with_the_ai_is_said_plainly(monkeypatch, cls, text, kind, says, again):
+    from backend.agents.common import llm
+    from backend.app import registry
+    monkeypatch.setenv("IDEA2POC_AGENTS", "fake")
+
+    good = registry.FAKES["pm_clarify"]
+
+    def boom(state):
+        raise getattr(llm, cls)(text)
+    monkeypatch.setitem(registry.FAKES, "pm_clarify", boom)
+    with TestClient(app) as c:
+        f = c.post("/api/projects?wait=true", json={"idea": "x"}).json()["failure"]
+        assert (f["kind"], f["retryable"]) == (kind, again) and says in f["message"]
+        pid = c.get("/api/projects").json()[0]["id"]
+        monkeypatch.setitem(registry.FAKES, "pm_clarify", good)      # the setting was put right: the same step runs, also when `retryable` is false
+        assert c.post(f"/api/projects/{pid}/retry?wait=true").json()["status"] != "failed"
+
+
 def test_credit_exhausted_shows_as_billing_and_not_retryable(monkeypatch):
     """Claude 預付額度用完（llm.CreditExhausted, error_kind=billing）→ 失敗頁 kind=billing、不可重試、白話要加值（不是「程式出錯」）。"""
     from backend.agents.common import llm

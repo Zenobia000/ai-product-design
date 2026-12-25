@@ -266,7 +266,7 @@ def test_the_host_of_the_version_under_test_has_a_neutral_name_in_the_analysis()
 
 
 # ---------------------------------------------------------------- a request that ran out of time
-@pytest.mark.parametrize("prompt_id, expected", [("outcome-judgment", [HAIKU, HAIKU]), ("issue-analysis", [SONNET]), ("closing-prd", [HAIKU, SONNET])])
+@pytest.mark.parametrize("prompt_id, expected", [("outcome-judgment", [HAIKU, HAIKU]), ("issue-analysis", [SONNET]), ("closing-prd", [HAIKU])])
 def test_only_short_requests_are_sent_again_after_a_timeout(claude, monkeypatch, prompt_id, expected):  # noqa: F811
     monkeypatch.setattr(asking.llm_tools.time, "sleep", lambda s: None)
     claude.script += ["hang"] * 6

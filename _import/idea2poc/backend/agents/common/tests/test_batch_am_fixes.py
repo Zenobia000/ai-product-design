@@ -213,6 +213,23 @@ def test_no_time_for_strong_hands_over_the_lite_brief_with_a_warning(monkeypatch
     assert b.title and pm.NO_TIME_TO_ESCALATE in b.quality_warnings
 
 
+def test_a_repair_without_an_answer_says_so_and_keeps_the_brief(monkeypatch):
+    from shared.schemas import IdeaBrief
+    llm, _ = _models(monkeypatch)
+    pm = _pm_never_satisfied(monkeypatch)
+    real, calls = pm.complete_json, []
+
+    def ask(*a, **k):
+        calls.append(k.get("tier"))
+        if len(calls) > 1:
+            raise llm.NoReply("AI 等太久沒有回覆，沒有再送")
+        return real(*a, **k)
+    monkeypatch.setattr(pm, "complete_json", ask)
+    out = pm.run({"project_id": "voice", "idea": IDEA_VOICE, "pm": {"start_now": True}})
+    b = IdeaBrief.model_validate(out["idea_brief"])
+    assert len(calls) == 2 and b.title and pm.NO_REPLY in b.quality_warnings
+
+
 # ---------------------------------------------------------------- 3. a click the plan skipped is inserted by code
 _CLUB_HOME = {"name": "首頁", "route": "/", "components": [
     {"type": "navbar", "lang_switch": True},

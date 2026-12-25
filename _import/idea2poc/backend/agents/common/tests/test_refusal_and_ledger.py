@@ -129,3 +129,50 @@ def test_the_backend_creates_the_ledger_at_startup(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_QUOTA_DB", str(tmp_path / "new" / "q.db"))
     usage.try_register_sink()
     assert (tmp_path / "new" / "q.db").exists()
+
+
+# ---------------------------------------------------------------- what was found before a timeout is kept (PM 2026-12-26)
+def _ctx_and_brief(**state):
+    from backend.agents.pm.mock import BRIEF
+    from backend.agents.research import agent
+    from shared.schemas import IdeaBrief
+    return agent, agent._Ctx({"project_id": "t1", **state}, None), IdeaBrief.model_validate(BRIEF)
+
+
+def _two_then_silence(monkeypatch, agent, reply):
+    def ask(msgs, model, **k):
+        if reply is not None:
+            with pytest.raises(Exception):
+                model.model_validate(reply)
+        raise llm.NoReply("AI 等太久沒有回覆，沒有再送")
+    monkeypatch.setattr(agent, "complete_json", ask)
+    monkeypatch.delenv("IDEA2POC_ANALYSIS_TIER", raising=False)
+
+
+def test_two_competitors_survive_a_timeout_of_the_rewrite(monkeypatch):
+    agent, ctx, brief = _ctx_and_brief()
+    _two_then_silence(monkeypatch, agent, {"competitors": [{"name": "甲"}, {"name": "乙"}]})
+    assert [c.name for c in agent.competitors([], [], [], brief, ctx)] == ["甲", "乙"]
+    assert any("沒有回覆" in w and "2 家" in w for w in ctx.warnings)
+
+
+def test_no_competitor_yet_or_a_regeneration_still_fails(monkeypatch):
+    agent, ctx, brief = _ctx_and_brief()
+    _two_then_silence(monkeypatch, agent, None)
+    with pytest.raises(llm.NoReply):
+        agent.competitors([], [], [], brief, ctx)
+    agent, ctx, brief = _ctx_and_brief(regenerate_note="多找一點")
+    _two_then_silence(monkeypatch, agent, {"competitors": [{"name": "甲"}, {"name": "乙"}]})
+    with pytest.raises(llm.NoReply):
+        agent.competitors([], [], [], brief, ctx)
+
+
+def test_pains_with_sources_survive_a_timeout_of_the_last_part(monkeypatch):
+    from shared.schemas import Evidence, PainPoint
+    agent, ctx, brief = _ctx_and_brief()
+    _two_then_silence(monkeypatch, agent, None)
+    found = PainPoint(summary="借了沒還", frequency=1, evidence=[Evidence(url="https://example.com/1", quote="沒還", source_type="搜尋")])
+    assert agent.synthesize(brief, [found], [], ctx)[1] == [] and any("沒有整理完" in w for w in ctx.warnings)
+    with pytest.raises(llm.NoReply):
+        agent.synthesize(brief, [PainPoint(summary="猜的", frequency=0, evidence=[], unsupported=True)], [], ctx)
+

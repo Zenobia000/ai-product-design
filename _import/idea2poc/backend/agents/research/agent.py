@@ -34,6 +34,7 @@ from shared.schemas import Competitor, Differentiator, Evidence, IdeaBrief, MvpS
 
 from ..common import (BudgetExceeded, LLMError, ModelRefused, ModelUnavailable, QuotaExceeded, RateLimited, StepDeadline, can_use, complete_json, is_mock,
                       progress_handler, time_for)
+from ..common.llm import ConnectionFailed
 from ..common.robust import as_dict, as_list, dicts, texts
 from ..common import attachments, image_notes, regen
 from . import differentiators as diffs_mod
@@ -422,9 +423,13 @@ def competitors(apps: list[dict], comp_docs: list[Document], complaints: list[di
             msgs, model, retries=retries, tier=tier, agent=AGENT, state=ctx.state, max_tokens=4000,
             mock_response=mock.COMPETITORS)).model_dump()
     except LLMError as e:
-        if type(e) is not LLMError or regen.note(ctx.state):   # a regeneration fails instead of degrading; quota / rate limit / overload / budget keep their own kind
+        found = _usable(seen.get("last"), "competitors", _CompetitorDraft)
+        late = isinstance(e, (StepDeadline, ConnectionFailed)) and bool(found)     # a rewrite that got no answer does not take what was found before it
+        if regen.note(ctx.state) or not (late or type(e) is LLMError):   # a regeneration fails instead of degrading; quota / rate limit / overload / budget keep their own kind
             raise
-        out = {"competitors": _usable(seen.get("last"), "competitors", _CompetitorDraft)}
+        out = {"competitors": found}
+        if late:
+            _warn(ctx, f"AI 後來沒有回覆，競品比較只用先前已經找到的 {len(found)} 家")
         bad = _n_items(seen.get("last"), "competitors") - len(out["competitors"])
         if bad:
             _warn(ctx, f"競品比較的回覆裡有 {bad} 家資料格式不對，已略過")
@@ -487,8 +492,11 @@ def synthesize(brief: IdeaBrief, pains: list[PainPoint], comps: list[Competitor]
             msgs, model, retries=retries, tier=tier, agent=AGENT, state=ctx.state, max_tokens=4500,
             mock_response=mock.SYNTH)).model_dump()
     except LLMError as e:
-        if type(e) is not LLMError or regen.note(ctx.state):
+        late = isinstance(e, (StepDeadline, ConnectionFailed)) and any(p.evidence for p in pains)      # opinions with sources are worth handing over without this last part
+        if regen.note(ctx.state) or not (late or type(e) is LLMError):
             raise
+        if late:
+            _warn(ctx, "AI 沒有回覆，差異化重點與功能建議沒有整理完；痛點與競品照常保留")
         last = seen.get("last")
         last = last[0] if isinstance(last, list) and last else last
         out = {"opportunities": texts(as_dict(last).get("opportunities")), "mvp_suggestions": _usable(last, "mvp_suggestions", _MvpDraft),

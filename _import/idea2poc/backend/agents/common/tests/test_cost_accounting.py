@@ -311,8 +311,9 @@ def test_a_lost_answer_is_asked_for_once_more_and_no_further(claude, monkeypatch
         asked = answers(monkeypatch, *[llm.litellm.Timeout(message="timed out", model=H, llm_provider="anthropic")] * 6)
         with pytest.raises(llm.LLMError):
             llm.complete(HI, state={"project_id": "p1"})
-        assert len(asked) == 2                              # the backup, not the same request again
-    assert claude.records[-1]["cost_unknown"] == 2 and claude.records[-1]["retries"] == (1 if path == "tools" else 0)
+        assert len(asked) == 1                              # waited out: stops there (PM 2026-12-26)
+    n = 2 if path == "tools" else 1
+    assert claude.records[-1]["cost_unknown"] == n and claude.records[-1]["retries"] == n - 1
 
 
 def test_judging_is_not_stopped_but_others_see_it(monkeypatch):
