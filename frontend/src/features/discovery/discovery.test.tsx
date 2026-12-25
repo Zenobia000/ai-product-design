@@ -55,3 +55,25 @@ describe("P08 真人證據", () => {
     expect(adopt).toHaveAccessibleDescription("還沒有已核可的證言，不能採納");
   });
 });
+
+describe("P09 概念書", () => {
+  it("功能預設不勾，勾了之後要再次確認", async () => {
+    renderApp("/projects/demo-concept/discovery/concept");
+    const go = await screen.findByRole("button", { name: "開始設計介面" });
+    expect(go).toBeDisabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: /拍照記帳/ }));
+    await userEvent.click(go);
+    expect(await screen.findByRole("dialog", { name: "採用這份概念書？" })).toHaveTextContent("尚未用真人驗證");
+  });
+});
+
+describe("P11 原型", () => {
+  it("送去測試只換頁，不回覆 trial 關卡", async () => {
+    let decided = false;
+    server.use(http.post("/api/projects/:pid/checkpoints/:cid/decision", () => { decided = true; return HttpResponse.json({}); }));
+    const { router } = renderApp("/projects/demo-prototype/discovery/prototype");
+    await userEvent.click(await screen.findByRole("button", { name: "送去測試" }));
+    expect(router.state.location.pathname).toBe("/projects/demo-prototype/testing/personas");
+    expect(decided).toBe(false);
+  });
+});
