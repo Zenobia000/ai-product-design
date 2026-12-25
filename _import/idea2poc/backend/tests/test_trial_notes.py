@@ -429,3 +429,8 @@ def test_an_audit_that_did_not_finish_is_said_in_the_notes_and_the_report():
     n = trial_notes.build("p1", POC, BRIEF, DESIGN, old)
     assert n["audit_note"] == "" and "功能巡檢" not in deliverable.notes_md(n) and "沒有完成" not in deliverable.acceptance_md(old, None, {})
     assert trial_notes.build("p1", POC, BRIEF, DESIGN, {**ACC, "audit_error": ""})["audit_note"] == ""
+    part = {**acc, "results": [*acc["results"], {"criterion_id": "SMOKE-1", "status": "pass", "note": "works｜刊登｜"}]}      # numbers, but not all of it
+    n = trial_notes.build("p1", POC, BRIEF, DESIGN, part)
+    assert "只檢查了一部分" in n["audit_note"] and n["smoke"]["total"] == 1 and "只檢查了一部分" in deliverable.notes_md(n)
+    md = deliverable.acceptance_md(part, None, {})
+    assert md.count("只檢查了一部分") == 2 and "沒有完成" not in md

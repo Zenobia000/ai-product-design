@@ -1135,7 +1135,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         causes = {k: sum(r.status != "pass" and (r.cause or "poc") == k for r in results) for k in CAUSES}   # contracts recounts the same way
         report = AcceptanceReport(project_id=state.get("project_id", ""), created_by=AGENT, poc_version=poc_version,
                                   results=results, verdict=verdict, round=round_no, cause_counts=causes,
-                                  audit_error=str((acc.get("smoke_summary") or {}).get("error") or ""))
+                                  audit_error=audit_error(acc))
         state["acceptance_report"] = report.model_dump(mode="json")
         n = {k: sum(r.status == k for r in results) for k in ("pass", "fail", "unknown")}
         why = "、".join(f"{CAUSE_LABEL[k]} {v}" for k, v in causes.items() if v)
@@ -1146,6 +1146,8 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
     if tool is None or not build.get("preview_url"):
         why = "截圖工具無法使用" if tool is None else "POCBuild 沒有預覽網址"
         log(why)
+        if (state.get("options") or {}).get("smoke", True) is not False:
+            acc["smoke_summary"] = {"error": why}
         return finish([CriterionResult(criterion_id=cid, status="unknown", cause="tool", note=f"無法自動驗收：{why}") for cid in crits])
 
     stub = _stub_cfg(state)
@@ -1153,10 +1155,11 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         log("測試模式：使用指定的驗收結果（acceptance_stub）")
     theme = theme_check(spec, build)
     acc["theme_check"] = theme
+    sent_back = acc.setdefault("sent_back", {})      # {criterion id: its text}: given back to the design once in this project
     gaps = vocabulary_gaps(build, spec, brief)
     if gaps:
         acc["vocabulary_gaps"] = gaps
-        log(f"有 {len(gaps)} 條條件碰到詞彙表缺口（自訂元件以文字占位）{'；選定的功能退回設計改一次' if round_no == 1 else '，標為原型做不到'}")
+        log(f"有 {len(gaps)} 條條件碰到詞彙表缺口（自訂元件以文字占位）{'；還沒退過的選定功能會退回設計改一次' if round_no == 1 else '，標為原型做不到'}")
     degraded = degraded_features(build, spec)
     if degraded:
         acc["degraded"] = degraded
@@ -1379,13 +1382,14 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
             v = {"status": "fail", "owner": "dev",
                  "note": f"{route}｜{'F' if c.type == 'functional' else 'V4'}｜點擊「{d['label']}」後應有反應｜"
                          f"點擊後網址、畫面文字與 DOM 都沒有變化，按鈕沒有作用（程式判定{'，改用文字點擊重試' if d['probe'] else ''}）"}
-        elif cid in gaps and c.maps_to_feature and round_no == 1:      # a chosen feature left as a placeholder: the design gets one chance to build it
+        elif cid in gaps and c.maps_to_feature and round_no == 1 and sent_back.get(cid) != c.description:      # a chosen feature left as a placeholder: the design gets one chance to build it
+            sent_back[cid] = c.description               # the round restarts at 1 after every feedback, this does not
             v = {"status": "fail", "owner": "uiux",
                  "note": f"{_route((res.get('steps') or [{}])[-1].get('url', ''))}｜詞彙表缺口｜{gaps[cid]}｜這是選定的功能「{c.maps_to_feature}」，"
                          "要換成做得到的元件；做完一件事、另一筆的狀態要跟著改時，用 form 與 row_actions 的 ref_set"}
         elif cid in gaps:
             v = {"status": "unknown", "owner": None,
-                 "note": f"{_route((res.get('steps') or [{}])[-1].get('url', ''))}｜詞彙表缺口｜{gaps[cid]}｜原型做不到（{'設計已修改過一次，' if round_no > 1 else ''}已知限制，非 dev 錯誤），請人工確認"}
+                 "note": f"{_route((res.get('steps') or [{}])[-1].get('url', ''))}｜詞彙表缺口｜{gaps[cid]}｜原型做不到（{'設計已修改過一次，' if cid in sent_back else ''}已知限制，非 dev 錯誤），請人工確認"}
             cause = "template_limit"
         else:
             v = deterministic_verdict(c, plan, res, url_checks, theme)
@@ -1468,6 +1472,12 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
     if auditor and not stub:
         results += _smoke(state, acc, spec, build, auditor, log)
     return finish(results)
+
+
+def audit_error(acc: dict) -> str:
+    """Why the feature audit did not check everything; "" = it did, or it is switched off."""
+    s = acc.get("smoke_summary") or {}
+    return str(s.get("error") or ("已達時間或數量上限，只檢查了一部分" if s.get("truncated") else ""))
 
 
 def _smoke(state: dict, acc: dict, spec: Optional[dict], build: dict, auditor: smoke.Auditor, log) -> list[CriterionResult]:

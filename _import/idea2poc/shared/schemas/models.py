@@ -274,7 +274,7 @@ class AcceptanceReport(ArtifactBase):
     verdict: Literal["pass", "fail", "unknown"]
     round: int = 1                            # 第幾輪驗收（1 起算）
     cause_counts: dict[str, int] = {}         # 程式算：沒通過項各原因類別的數量，四個鍵一定都有 {poc,tool,ai_unavailable,template_limit}；cause 為 null 的沒通過項算 poc；舊資料沒有這欄＝{}
-    audit_error: str = ""                     # 功能巡檢（逐一操作每個按鈕）這一輪沒有完成的原因；空字串＝有完成、專案關掉巡檢，或舊資料
+    audit_error: str = ""                     # 功能巡檢（逐一操作每個按鈕）這一輪沒有完成或只做一部分的原因；空字串＝有完成、專案關掉巡檢，或舊資料
 
 
 # ---------------------------------------------------------------- TrialNotes  (試用把關：試用前告訴使用者的三份清單)

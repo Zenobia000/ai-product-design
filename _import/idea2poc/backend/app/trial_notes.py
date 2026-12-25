@@ -29,6 +29,7 @@ COMPONENT_DETAIL = {   # 與 agents/pm/simulated.py 的說明一致
     "photo_capture": "會開啟相機實際拍照，辨識結果為示範資料",
 }
 AUDIT_NOTE = "功能巡檢沒有完成：這一版還沒有逐一操作過每個按鈕，送測前請自己多點幾個地方。"
+AUDIT_PARTIAL = "功能巡檢只檢查了一部分：還有按鈕沒有操作過，送測前請自己多點幾個地方。"
 SMOKE_OUTCOMES = ("works", "no_effect", "error", "dead_link", "nav_only_action", "fake_page")
 _OUTCOME = re.compile(r"\b(" + "|".join(SMOKE_OUTCOMES) + r")\b")
 BAD_OUTCOME = {"no_effect": "按了沒有反應", "error": "操作時會出錯", "dead_link": "連結沒有對應的頁面", "fake_page": "這個功能目前只有一個換頁的空殼頁面"}
@@ -138,6 +139,13 @@ def by_feature(features: list[str], pages: list[dict], usable_names: list[str], 
         st, note = min(cands, key=lambda c: _RANK[c[0]])
         out.append(FeatureStatus(feature=f, pages=names, routes=routes, status=st, note=note, checked=checked))
     return out
+
+
+def audit_note(acc: Optional[dict]) -> str:
+    """功能巡檢沒有做完時的一句話：完全沒有結果，或有結果但只做了一部分；做完、關掉或舊報告是空字串。"""
+    if not (acc or {}).get("audit_error"):
+        return ""
+    return AUDIT_PARTIAL if any(str(r.get("criterion_id", "")).startswith("SMOKE-") for r in acc.get("results") or []) else AUDIT_NOTE
 
 
 def parse_smoke(results: list[dict]) -> list[dict]:
@@ -430,7 +438,7 @@ def build(pid: str, poc: Optional[dict], brief: Optional[dict], design: Optional
     looked_up = [i for i in looked_up if i.source == "lookup"]
     desc = {c.get("id"): c.get("description") or "" for c in (brief or {}).get("acceptance_criteria") or [] if isinstance(c, dict)}
     not_impl = [_plain(it, desc) for it in not_impl]
-    return TrialNotes(usable=usable, not_implemented=not_impl, simulated=simulated, smoke=summary, audit_note=AUDIT_NOTE if (acc or {}).get("audit_error") else "",
+    return TrialNotes(usable=usable, not_implemented=not_impl, simulated=simulated, smoke=summary, audit_note=audit_note(acc),
                       looked_up=looked_up, lookup_not_found=lk_missing, lookup_disclaimer=(lookup_data or {}).get("disclaimer") if looked_up or lk_missing else None, feedback=fb,
                       lost_fixes=lost_fixes(pid, poc, acc, desc), unmet_criteria=unmet_criteria(brief, acc), by_feature=feat_rows, auto_fixed=auto_fixed(design)).model_dump(mode="json")
 

@@ -220,8 +220,16 @@ def test_acceptance_vocabulary_gap_is_unknown_not_dev(monkeypatch, tmp_path):
                                             '"acceptance_ids": ["AC-7"]}]}', "utf-8")
     st["poc_build"]["source_path"] = str(tmp_path)
     # round 1: AC-7 belongs to a chosen feature, so the design gets one chance to replace the placeholder
-    first = {r["criterion_id"]: r for r in acc.run(copy.deepcopy(st), None, _fake_tool())["acceptance_report"]["results"]}["AC-7"]
+    after = acc.run(copy.deepcopy(st), None, _fake_tool())
+    first = {r["criterion_id"]: r for r in after["acceptance_report"]["results"]}["AC-7"]
     assert (first["status"], first["owner"]) == ("fail", "uiux") and "ref_set" in first["note"]
+    # the user gives feedback: the graph starts the rounds again at 0, but AC-7 has had its chance
+    after = json.loads(json.dumps({**after, "round": 0}))
+    again = {r["criterion_id"]: r for r in acc.run(after, None, _fake_tool())["acceptance_report"]["results"]}["AC-7"]
+    assert again["status"] == "unknown" and again["owner"] is None and "設計已修改過一次" in again["note"]
+    next(c for c in after["idea_brief"]["acceptance_criteria"] if c["id"] == "AC-7")["description"] += "（改過）"      # another condition under the same number
+    other = {r["criterion_id"]: r for r in acc.run({**after, "round": 0}, None, _fake_tool())["acceptance_report"]["results"]}["AC-7"]
+    assert other["owner"] == "uiux"
     st["round"] = 1                                                # still a placeholder after that: the prototype cannot do it
     rep = acc.run(st, None, _fake_tool())["acceptance_report"]
     got = {r["criterion_id"]: r for r in rep["results"]}
@@ -1231,7 +1239,12 @@ def test_acceptance_appends_smoke_results_and_stays_contract_valid(monkeypatch):
     assert st["acceptance_report"]["audit_error"] == "node missing"
     empty = acc.run(_acc_state(), None, _fake_tool(), auditor=lambda url, **kw: {**_AUDIT, "controls": []})
     assert "沒有找到" in empty["acceptance_report"]["audit_error"]            # nothing checked is not "all fine"
-    assert acc.run(st, None, _fake_tool(), auditor=lambda url, **kw: _AUDIT)["acceptance_report"]["audit_error"] == ""      # the next round starts clean
+    assert acc.run(empty, None, _fake_tool(), auditor=lambda url, **kw: _AUDIT)["acceptance_report"]["audit_error"] == ""      # the next round starts clean
+    part = acc.run(_acc_state(), None, _fake_tool(), auditor=lambda url, **kw: {**_AUDIT, "truncated": True})["acceptance_report"]
+    assert "一部分" in part["audit_error"] and any(r["criterion_id"].startswith("SMOKE-") for r in part["results"])
+    monkeypatch.setattr(acc, "_default_tool", lambda: None)
+    assert acc.run(_acc_state())["acceptance_report"]["audit_error"] == "截圖工具無法使用"
+    assert acc.run({**_acc_state(), "options": {"smoke": False}})["acceptance_report"]["audit_error"] == ""
     assert not any(r["criterion_id"].startswith("SMOKE-") for r in st["acceptance_report"]["results"])
     assert st["acceptance_report"]["verdict"] != "fail" and "error" in st["acceptance"]["smoke_summary"]   # report unchanged
 

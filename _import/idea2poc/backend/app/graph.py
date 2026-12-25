@@ -437,7 +437,7 @@ def _apply_pain(s: dict, cp: dict, d: dict) -> None:
         s["pain_note"] = text
     left = len(cards) - len(chosen)
     _say(s, f"收到。這次往下做的痛點有 {len(chosen)} 個" + ("，" + f"另外 {left} 個先不做" if left else "") + "：" + "；".join(chosen)
-         + ("。你的補充我也記下了：" + text if text else "。"))
+         + (f"。你的補充我也記下了：「{text}」" if text else "。"))
 
 
 # ---------------------------------------------------------------- 第 4～6 步（驗證；options.validation="on" 才會跑）
@@ -680,7 +680,7 @@ def _apply_style(s: dict, cp: dict, d: dict) -> None:
     note = (d.get("text") or "").strip()
     s["style_note"] = note                                   # 選風格＋一句調整：沒有新的關卡、不重跑風格提案；uiux finalize 讀它
     if note:
-        _say(s, f"你選了「{chosen['name']}」，並要求調整：{note}")
+        _say(s, f"你選了「{chosen['name']}」，並要求調整：「{note}」")
 
 
 def _escalated(s: dict) -> bool:

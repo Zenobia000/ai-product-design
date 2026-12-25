@@ -42,6 +42,12 @@ pytestmark = pytest.mark.skipif(
     reason="needs node + poc-runtime/.deps (Dev B's build environment)")
 
 
+def _by_ip(url: str) -> urllib.request.Request:
+    """A browser resolves *.localhost by itself; Python asks the system, which may not know it."""
+    host = url.split("/")[2]
+    return urllib.request.Request(url.replace(host, f"127.0.0.1:{host.rsplit(':', 1)[1]}", 1), headers={"Host": host})
+
+
 def test_inner_record_export_import_replay_reopen():
     out = str(_TMP / "textbook.i2p.zip")
     rec = demo_record.record(demo_record.topic_idea("textbook"), out, say=lambda m: None)
@@ -61,7 +67,7 @@ def test_inner_record_export_import_replay_reopen():
         s = c.get(f"/api/projects/{pid}").json()
         assert s["status"] == "delivered" and not s["stale_artifacts"]
         build = c.get(f"/api/projects/{pid}/artifacts/poc_build").json()
-        with urllib.request.urlopen(build["preview_url"], timeout=10) as resp:          # 匯入後預覽可開
+        with urllib.request.urlopen(_by_ip(build["preview_url"]), timeout=10) as resp:          # 匯入後預覽可開
             assert resp.status == 200 and b"<html" in resp.read(2000).lower()
         rep = c.get(f"/api/projects/{pid}/artifacts/acceptance_report").json()
         shot = next(x["evidence_screenshot"] for x in rep["results"] if x.get("evidence_screenshot"))
