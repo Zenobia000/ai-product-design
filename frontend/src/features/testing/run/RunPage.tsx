@@ -59,7 +59,7 @@ export function RunPage() {
       title={run && analyzing(run) ? "整理報告中" : run ? TITLE[run.status] : "內測執行中"}
       aside={
         <>
-          {run && paused && !stayed && <BudgetPausedCard spentUsd={run.cost_usd} limitUsd={run.budget_usd} onRaise={raise} onStay={() => setStayed(true)} />}
+          {run && paused && !stayed && <BudgetPausedCard scope="run" {...(runPaused && { note: "停下時正在跑的那位人設會從頭重跑，會再花一次錢。" })} spentUsd={run.cost_usd} limitUsd={run.budget_usd} onRaise={raise} onStay={() => setStayed(true)} />}
           {run && (active(run) || analyzing(run)) && <Notice tone="info" title="離開這頁也會繼續跑，結果會留在這裡" />}
         </>
       }
