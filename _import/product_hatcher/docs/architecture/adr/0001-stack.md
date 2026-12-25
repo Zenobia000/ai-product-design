@@ -29,7 +29,7 @@ npm run build
 npm start        # 啟動後開啟 http://127.0.0.1:4310
 ```
 
-後端只綁定 `127.0.0.1`。Node 26 可直接執行只含可抹除語法的 TypeScript，後端因此不需建置；前端由 Vite 建置後交給後端提供。
+後端預設只綁定 `127.0.0.1`；在容器內可用 `UXT_HOST` 與 `UXT_ALLOWED_HOSTS` 改變（見 `api-and-events.md`）。Node 26 可直接執行只含可抹除語法的 TypeScript，後端因此不需建置；前端由 Vite 建置後交給後端提供。
 
 ## 為何這樣選
 

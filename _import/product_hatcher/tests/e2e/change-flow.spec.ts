@@ -1,5 +1,4 @@
 // 真前後端：報告 → 來源 → 計畫 → 確認 → 前後對照 → 差異 → 匯出。真正的後端與測試瀏覽器；只有 Claude 是本機假伺服器。
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -11,7 +10,7 @@ import { files, openStorage } from "../../src/server/storage/index.ts";
 import { seed } from "../integration/export/support.ts";
 import * as cases from "../unit/report/fixtures.ts";
 import { hashes, startProduct, writeTree, type Product, type Script } from "../integration/revision/product.ts";
-import { checkLayout, watch } from "./helpers.ts";
+import { checkLayout, unzip, watch } from "./helpers.ts";
 
 // 這個檔案的每個測試都會真的開啟 4311、4312；整台電腦同時只能有一個測試使用，等候時間算在 15 分鐘的時限內。
 const { browserTurn }: { browserTurn: (kind: string) => Promise<() => void | Promise<void>> } = await import(new URL("../../scripts/browser-turn.mjs", import.meta.url).href);
@@ -98,8 +97,7 @@ test("報告 → 計畫 → 確認 → 對照 → 匯出：原始檔不變，修
     await button("下載修改檔 ZIP").click();
     await (await zip).saveAs(join(dir, "revision.zip"));
     const out = join(dir, "out");
-    mkdirSync(out);
-    execFileSync(join(process.env.SystemRoot!, "System32", "tar.exe"), ["-xf", join(dir, "revision.zip"), "-C", out]);
+    unzip(join(dir, "revision.zip"), out);
     const script = readdirSync(out, { recursive: true, withFileTypes: true }).find((f) => f.name === "app.js")!;
     expect(readFileSync(join(script.parentPath, script.name), "utf8")).toBe(SITE["app.js"]!.replace("'clik'", "'click'"));
 
