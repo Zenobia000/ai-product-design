@@ -364,3 +364,15 @@ def test_trial_notes_carry_by_feature_and_poc_controls_endpoint(monkeypatch, tmp
         assert r["available"] and r["version"] == ver and r["controls"][0]["label"] == "按鈕0" and r["summary"]["usable"] == 1
         assert c.get(f"/api/projects/{pid}/poc/controls?version={ver}").json()["available"]
         graph._save_audit({"project_id": pid, "acceptance": {}})          # 沒有巡檢結果：什麼都不做，不丟例外
+
+
+def test_internal_wording_and_crash_logs_stay_off_the_trial_card(monkeypatch, tmp_path):
+    monkeypatch.setattr(trial_notes, "_meta_gaps", lambda pid, poc: [{"name": "驗收條件 AC-9 的缺口", "page": "首頁", "kind": "",
+                        "description": "示範版還做不到：「指定用書」（操作之後才出現的字，要由功能產生，不能寫死在說明字裡）"}])
+    brief = {"acceptance_criteria": [{"id": "AC-9", "description": "選了課程就看到指定用書"}, {"id": "AC-2", "description": "能匯出"}]}
+    crash = "沒有截圖可判讀：node:internal/modules/esm/resolve:873 Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'playwright'"
+    acc = {"verdict": "unknown", "results": [{"criterion_id": "AC-2", "status": "unknown", "note": crash}]}
+    n = trial_notes.build("p", {"version": 1}, brief, None, acc)
+    item = n["not_implemented"][0]
+    assert item["name"] == "選了課程就看到指定用書" and item["detail"] == "示範版還做不到：「指定用書」"
+    assert "node" not in n["unmet_criteria"][0]["reason"] and "親自確認" in n["unmet_criteria"][0]["reason"]
