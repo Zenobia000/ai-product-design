@@ -1,14 +1,15 @@
 /** 「先前的修正沒有保留」提示，P11 與 P18 共用（mvp-screens.md P18）。和「沒做到」同時出現時合成一張。 */
 import type { ReactNode } from "react";
+import type { Schemas } from "../api/types";
 import { Notice } from "./Notice";
 
-export type LostFix = { version: number; text?: string | null | undefined };
+export type LostFix = Schemas["LostFix"];
 
-// 欄位名稱待後端契約定案；型別檔有了之後只改這裡
-export const lostFixesOf = (source: object | null | undefined): LostFix[] => (source as { lost_fixes?: LostFix[] | null } | null | undefined)?.lost_fixes ?? [];
+// version 0＝不知道是哪一版修的
+const fixedIn = (fix: LostFix) => (fix.version ? `v${fix.version} ` : "先前");
 
-export const lostFixName = (fix: LostFix) => (fix.text ? `v${fix.version} 修過：「${fix.text}」` : `v${fix.version} 的一項修正（沒有留下說明）`);
-export const lostFixUnverified = (fix: LostFix) => (fix.text ? `v${fix.version} 修過的「${fix.text}」可能沒有保留` : `v${fix.version} 的一項修正（沒有留下說明）可能沒有保留`);
+export const lostFixName = (fix: LostFix) => (fix.text ? `${fixedIn(fix)}修過：「${fix.text}」` : `${fixedIn(fix)}的一項修正（沒有留下說明）`);
+export const lostFixUnverified = (fix: LostFix) => (fix.text ? `${fixedIn(fix)}修過的「${fix.text}」可能沒有保留` : `${fixedIn(fix)}的一項修正（沒有留下說明）可能沒有保留`);
 
 const WHY = "同一頁重新產生時沒有帶到，原本的問題可能又出現。";
 

@@ -8,7 +8,7 @@ import { projectKey, useFlow, useProject } from "../../../shared/api/queries";
 import { Button } from "../../../shared/ui/Button";
 import { useClosed } from "../../../shared/ui/Closed";
 import { DecisionCard } from "../../../shared/ui/DecisionCard";
-import { LostFixes, lostFixesOf } from "../../../shared/ui/LostFixes";
+import { LostFixes } from "../../../shared/ui/LostFixes";
 import { TextArea } from "../../../shared/ui/Field";
 import { FileBar, PrototypeFrame, VersionSelect } from "../../../shared/ui/Prototype";
 import { Notice } from "../../../shared/ui/Notice";
@@ -72,7 +72,7 @@ function Viewer({ p }: { p: Project }) {
         </Notice>
       )}
       {/* 放在預覽上方：第一屏就要看得到，使用者才不會不知情就送測 */}
-      {isCurrent && <LostFixes version={build.version!} lost={lostFixesOf(build)} advice={closed ? undefined : "先在下面的原型試一次；問題還在，可以再改一次。"} />}
+      {isCurrent && <LostFixes version={build.version!} lost={notes?.lost_fixes ?? []} advice={closed ? undefined : "先在下面的原型試一次；問題還在，可以再改一次。"} />}
       {unmet.length > 0 && <Unmet items={unmet} />}
       <PrototypeFrame key={reload} src={build.preview_url} title={`原型 v${build.version} 預覽`} />
       <div className={s.lists}>

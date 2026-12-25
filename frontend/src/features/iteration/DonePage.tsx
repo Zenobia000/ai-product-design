@@ -7,7 +7,7 @@ import { post } from "../../shared/api/client";
 import { useFlow } from "../../shared/api/queries";
 import type { Schemas } from "../../shared/api/types";
 import { Button, ConfirmDecision, DecisionCard, Notice, ReopenDialog, Select, Skeleton, TextArea, type ReopenPreview, ClosedNotice, useClosed } from "../../shared/ui";
-import { LostFixes, lostFixesOf, lostFixUnverified } from "../../shared/ui/LostFixes";
+import { LostFixes, lostFixUnverified } from "../../shared/ui/LostFixes";
 import { FileBar, PrototypeFrame, VersionSelect } from "../../shared/ui/Prototype";
 import { gatePath, useDoc, useRefresh, type Revision } from "./common";
 import { failureText } from "./ProposalsPage";
@@ -147,7 +147,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
   // not_done 只收 AI 回報做不到的項目；沒回報不等於改好了，所以任何情況都不寫「改了」。
   const notDone = revision.not_done ?? [];
   const count = revision.changes?.length ?? 0;
-  const lost = lostFixesOf(revision);
+  const lost = revision.lost_fixes ?? [];
   const noneDone = notDone.length > 0 && count === 0;
   const changesTitle = notDone.length ? `其餘 ${count} 項` : `這次要求改的 ${count} 項`;
   const title = noneDone ? `要求改的項目都沒做到：v${version}` : notDone.length ? `改版完成，部分沒做到：v${version}`
