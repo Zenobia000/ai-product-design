@@ -2,7 +2,7 @@
 import { useFlow } from "../../shared/api/queries";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useParams } from "react-router";
-import { isTested, pendingPath } from "../../app/nav";
+import { isTested, lastDecided, pendingPath } from "../../app/nav";
 import { ProjectShell } from "../../app/ProjectShell";
 import { Attachments, NO_ATTACHMENTS, hasAttachments } from "../../shared/ui/Attachments";
 import { Button, LinkButton } from "../../shared/ui/Button";
@@ -163,16 +163,21 @@ function Failed({ p }: { p: Project }) {
   // 拒答：重試多半還是被拒。需求釐清沒有前一步可撤回，帶著原文字另開專案；研究則回需求確認改內容。
   const refused = kind === "refused";
   const step = p.failure?.step;
+  const { pathname } = useLocation();
+  // 重試多半再失敗時的出路：回上一個做過決定的步驟重做
+  const back = closed ? undefined : lastDecided(p.id, p.checkpoints);
   return (
     <Notice tone="bad" title="這一步失敗了" live="alert"
       actions={!closed && (
         <>
           {retryable && <Button small busy={retry.isPending} onClick={() => retry.mutate()}>再試一次</Button>}
           {refused && step === "pm_clarify" && <LinkButton to="/" state={{ idea: p.idea }}>修改想法後另開專案</LinkButton>}
+          {back && back.path !== pathname && <LinkButton to={back.path}>回上一步：{back.name}</LinkButton>}
         </>
       )}>
       <p>{knownReason(kind) ?? p.failure?.message ?? p.error ?? reasonText(kind)}</p>
-      {refused && <p>{step === "research" ? "可以重試一次；仍被拒絕時，到產品需求按「重做這一步」修改內容。" : "可以重試一次；仍被拒絕時，請修改內容。原專案會保留。"}</p>}
+      {refused && !back && <p>{step === "research" ? "可以重試一次；仍被拒絕時，到產品需求按「重做這一步」修改內容。" : "可以重試一次；仍被拒絕時，請修改內容。原專案會保留。"}</p>}
+      {back && <p>{retryable ? "再試仍失敗時，可以" : "可以"}{back.path === pathname ? "" : `回「${back.name}」`}按「重做這一步」換個選擇；送出前會先列出影響與花費。</p>}
       {retry.isError && <p>{retry.error.message || "沒有重試成功"}</p>}
     </Notice>
   );

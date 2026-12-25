@@ -304,7 +304,7 @@ def _put(root: Path, rel: str, data: bytes) -> None:
 def delete_project(pid: str) -> None:
     safe_id(pid)
     with db.conn() as c:
-        for t in TABLES:
+        for t in (*TABLES, "llm_in_flight"):
             c.execute(f"DELETE FROM {t} WHERE project_id=?", (pid,))
         c.execute("DELETE FROM projects WHERE id=?", (pid,))
     for d in (versions_dir() / pid, files.base_dir() / pid, images.attach_dir() / pid, uploads.root() / pid):
@@ -450,7 +450,7 @@ def _import(man: dict, members: dict[str, bytes], pid: str, new_id: bool, swap: 
         now = c.execute("SELECT status FROM projects WHERE id=?", (pid,)).fetchone()
         if now and now["status"] == "running":
             raise ProjectBusy(BUSY)
-        for t in TABLES:
+        for t in (*TABLES, "llm_in_flight"):
             c.execute(f"DELETE FROM {t} WHERE project_id=?", (pid,))
         c.execute("DELETE FROM projects WHERE id=?", (pid,))
         c.execute("INSERT INTO projects(id,title,idea,status,stage,round,waiting_for,options,error,created_at,updated_at)"

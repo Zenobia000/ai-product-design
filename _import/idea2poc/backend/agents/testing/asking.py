@@ -39,6 +39,11 @@ def prompt(prompt_id: str) -> tuple[str, str, str]:
     return entry["version"], parts["系統提示"], parts["使用者訊息範本"]
 
 
+# The version under test runs at <project>-v<n>.localhost (app/site_preview.py)
+_OWN_HOST = re.compile(r"(?<![A-Za-z0-9_])prj_[a-z0-9_]{1,60}-v[1-9][0-9]{0,5}\.localhost(?::\d{1,5})?", re.I)
+SITE = "site.test"
+
+
 def _masked(value: Any) -> Any:
     """Key-like text on a page or typed by the user does not leave. Ids stay as they are, or the model could not cite them."""
     if isinstance(value, str):
@@ -48,6 +53,16 @@ def _masked(value: Any) -> Any:
     if isinstance(value, dict):
         return {k: v if re.search(r"Ids?$", k) else _masked(v) for k, v in value.items()}
     return value
+
+
+def neutral_hosts(value: Any) -> Any:
+    """The host of the version under test under a neutral name, so that our numbers do not end up in an issue. Only for the analysis: what operating,
+    judging and planning quote is compared with the tester's own record, where the page may show its address."""
+    if isinstance(value, str):
+        return _OWN_HOST.sub(SITE, value)
+    if isinstance(value, list):
+        return [neutral_hosts(v) for v in value]
+    return {k: neutral_hosts(v) for k, v in value.items()} if isinstance(value, dict) else value
 
 
 def fill(template: str, inputs: dict[str, Any]) -> str:
@@ -75,6 +90,11 @@ class Checked:
     """What the program makes of one reply. value None = nothing usable; problems = what the model is told."""
     value: Any = None
     problems: list[str] = field(default_factory=list)
+    kept: int = 0               # how much of the reply survived the check, where that can differ (issues of the report)
+
+    def better_than(self, other: Optional["Checked"]) -> bool:
+        """A correction may throw away what was right the first time. Equal: the later one."""
+        return other is None or (self.kept, -len(self.problems)) >= (other.kept, -len(other.problems))
 
 
 @dataclass
@@ -118,8 +138,9 @@ def ask(prompt_id: str, content: list[dict], schema: dict, check: Callable[[Any]
             if tier == "strong" and not (llm.can_use("strong") and llm.time_for("strong", state)):
                 break
             messages = original
-        if model not in models:
-            models.append(model)
+        name = llm.MOCK_MODEL if llm.is_mock() else model
+        if name not in models:
+            models.append(name)
         try:
             reply = llm_tools.converse(messages, system=system, json_schema=schema, tier=tier, model=model, effort=effort, max_tokens=max_tokens, timeout=timeout,
                                        agent=agent, state=state, tag=prompt_id + (":escalated" if escalated else ""), cache=False, check_budget=check_budget,
@@ -148,7 +169,8 @@ def ask(prompt_id: str, content: list[dict], schema: dict, check: Callable[[Any]
         except json.JSONDecodeError:
             result = Checked(problems=["回覆不是一份完整的 JSON"])
         if result.value is not None:
-            best, kept = result, reply.content
+            if result.better_than(best):
+                best, kept = result, reply.content
             if not result.problems:
                 break
         failure = OutputInvalid("；".join(result.problems)[:500] or "回覆不能使用")

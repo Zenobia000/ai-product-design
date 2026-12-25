@@ -9,7 +9,7 @@ import { sha256 } from "../../../src/shared/derive.ts";
 import type { CreateRunRequest, DecideRequest, ObserveResponse, RunResult, RunView } from "../../../src/shared/generated/internal.schema.d.ts";
 import { fakeBackend, type Script } from "../../fixtures/fake-backend.ts";
 import { AUTH } from "../../fixtures/tokens.ts";
-import { noBrowsersLeft } from "../browser/support.ts";
+import { noBrowsersLeft, serve } from "../browser/support.ts";
 import { tempDir } from "../server/helpers.ts";
 
 const LONG = 240_000, LOOK = { name: "wait_and_observe", input: { reason: "先看畫面" } }, DONE = { name: "finish_task", input: { claim: "completed", explanation: "看到了課程時間" } };
@@ -83,6 +83,44 @@ test("花費到上限時關閉瀏覽器，續跑用新的瀏覽器從頭做", { 
   await t.call("POST", "/runs/run_real/resume");
   expect((await t.until("completed")).attempts.map((a) => [a.order, a.scheduleStatus, a.outcome])).toEqual([[1, "interrupted", null], [2, "finished", "completed"]]);
   expect(t.visits()).toBe(2);
+});
+
+/** 受測網頁連 8 個主機、各 5 個埠。每個主機列 3 個位置，所以 20 個位置會用完。 */
+async function noisy(t: Awaited<ReturnType<typeof world>>) {
+  const site = await serve((req, res) => {
+    res.setHeader("content-type", "text/html; charset=utf-8");
+    res.end(req.url!.endsWith("/courses.html") ? `<p>${EXPECTED}</p>` : `<a href="courses.html">課程表</a><script>for (let h = 0; h < 8; h++) for (let p = 9001; p < 9006; p++) fetch("http://x" + h + ".example:" + p + "/", { mode: "no-cors" }).catch(() => {});</script>`);
+  });
+  onTestFinished(() => site.close());
+  const text = JSON.stringify(t.request).replaceAll(new URL(t.target.startUrl).origin, site.origin);
+  return JSON.parse(text) as typeof t.request;
+}
+const listed = (run: RunView) => run.attempts.map((a) => [a.scheduleStatus, a.blockedConnections?.length, a.blockedConnectionsTruncated]);
+
+test("被擋清單不完整的標記：跑完、一般網站、中途停止", { timeout: 300_000 }, async () => {
+  const quiet = await world(findCourse);
+  await quiet.call("POST", "/runs", quiet.request);
+  expect(listed(await quiet.until("completed"))).toEqual([["finished", 0, false]]);
+  const full = await world(findCourse);
+  await full.call("POST", "/runs", await noisy(full));
+  expect(listed(await full.until("completed"))).toEqual([["finished", 20, true]]);
+  const { attempts } = await full.call<RunResult>("GET", "/runs/run_real/result");
+  expect(attempts[0]!.blockedConnectionsTruncated).toBe(true);
+  const stopped = await world((body) => (body.turn === 2 ? "hang" : findCourse(body)));
+  await stopped.call("POST", "/runs", await noisy(stopped));
+  await vi.waitFor(() => expect(stopped.backend.seen.length).toBeGreaterThanOrEqual(2), { timeout: LONG, interval: 50 });
+  await stopped.call("POST", "/runs/run_real/stop");
+  expect(listed(await stopped.until("stopped"))).toEqual([["interrupted", 20, true]]);
+});
+
+test("被擋清單不完整的標記：暫停後仍在，續跑的那一次重新計算", { timeout: 300_000 }, async () => {
+  let budget = true;
+  const t = await world((body) => (budget && body.turn === 2 ? { error: "budget_exceeded", status: 402 } : findCourse(body)));
+  await t.call("POST", "/runs", await noisy(t));
+  expect(listed(await t.until("paused"))).toEqual([["interrupted", 20, true]]);
+  budget = false;
+  await t.call("POST", "/runs/run_real/resume");
+  expect(listed(await t.until("completed"))).toEqual([["interrupted", 20, true], ["finished", 20, true]]);
 });
 
 test("observe：開一次起始頁，回標題、文字與截圖；打不開是 site_unreachable", { timeout: 300_000 }, async () => {

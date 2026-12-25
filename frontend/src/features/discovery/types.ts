@@ -176,6 +176,8 @@ export interface UnmetCriterion { id: string; description: string; status: 'fail
 
 export interface TrialNotes {
   version: number
+  /** 這一版目前仍缺的先前修正；升級前產生的卡片沒有 */
+  lost_fixes?: { text: string | null; version: number }[]
   usable: TrialItem[]
   by_feature?: { feature: string; status: string; note: string }[]
   not_implemented: TrialItem[]

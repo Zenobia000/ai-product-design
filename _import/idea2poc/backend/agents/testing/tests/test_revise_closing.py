@@ -76,6 +76,20 @@ def edits_in(**kw):
     return ai.EditsIn(**{**dict(plan_items=[ITEM], source_files=[{"path": "index.html", "content": PAGE}, {"path": "other.js", "content": "OTHER-MARK"}]), **kw})
 
 
+# the same list as 1→100 tests/unit/revision/edits.test.ts
+@pytest.mark.parametrize("address", ['https://a@evil.example/x', 'https:\\/\\/evil.example\\/x', 'https:\\\\evil.example', 'https:/evil.example', 'https:evil.example', 'https://ok.example@evil.example', 'https://ok.example:80@evil.example:443/', '&#104;ttps://evil.example', 'https&colon;//evil.example', 'https:\\u002f\\u002fevil.example', '\\x68ttps://evil.example', 'https://[2001:db8::1]/x', 'https://evil', 'wss:\\/\\/a@evil.example'])
+def test_a_disguised_address_is_found(address):
+    changed, problems = revise.apply_edits([{**ITEM, "files": ["a.js"]}], {"a.js": "go('https://ok.example/a') // one"}, [edit("one", f"'{address}'", path="a.js")])
+    assert changed == {} and "外部網址" in problems[0]
+
+
+def test_an_address_completed_by_the_edit_is_found_and_our_own_is_fine():
+    item = [{**ITEM, "files": ["a.js"]}]
+    assert "外部網址" in revise.apply_edits(item, {"a.js": "go('https://' + x)"}, [edit("' + x", "evil.example'", path="a.js")])[1][0]
+    for text in (r"'https:\/\/ok.example\/b'", "'https://me@ok.example:443/b'", "a // 說明", "'/images/a.png'", "a:b"):
+        assert revise.apply_edits(item, {"a.js": "go('https://ok.example/a') // one"}, [edit("one", text, path="a.js")])[1] == []
+
+
 def test_edits_are_corrected_and_see_the_last_failure(claude):  # noqa: F811
     claude.script += [says({"edits": [edit("沒有這段")]}), says({"edits": [edit()]})]
     out = ai.call("edits", "p1", edits_in(problem="上次找不到", previous_edits=[edit("PREVIOUS-MARK")]))
@@ -112,9 +126,21 @@ def body(out, title):
     return next(s.body for s in out.sections if title in s.title)
 
 
+SAID = {"id": "tst_1", "quote": "我找不到", "review_status": "verified", "external_ok": True}
+
+
+@pytest.mark.parametrize("change", [{"review_status": "pending"}, {"review_status": "rejected"}, {"review_status": None}, {"external_ok": None}, {"external_ok": False}, {"external_ok": "true"}, "no fields"])
+def test_only_approved_and_agreed_words_are_sent(claude, change):  # noqa: F811
+    other = {"id": "tst_2", "quote": "SECRET-MARK"} if change == "no fields" else {**SAID, "id": "tst_2", "quote": "SECRET-MARK", **change}
+    wrong = prd(req(testimonyIds=["tst_2"]), req(testimonyIds=["tst_1"]))
+    out = close(claude, wrong, wrong, wrong, human_testimonies=[SAID, other])
+    assert "SECRET-MARK" not in json.dumps(claude.sent, ensure_ascii=False) and "我找不到" in sent_text(claude.sent[0])
+    assert [r.source for r in out.requirements] == ["ai_inference", "human_evidence"] and out.testimonies_left_out == 1 and "有 1 則真人證言沒有納入" in body(out, "還沒驗證")
+
+
 def test_the_program_decides_the_source_and_writes_the_numbers(claude):  # noqa: F811
     answer = prd(req(issueIds=["iss_1"], attemptIds=["att_1"]), req(testimonyIds=["tst_1"], issueIds=["iss_1"]), req(), req(attemptIds=["att_2"]))
-    out = close(claude, answer, human_testimonies=[{"id": "tst_1", "quote": "我找不到", "respondent_label": "NAME-MARK"}])
+    out = close(claude, answer, human_testimonies=[{**SAID, "respondent_label": "NAME-MARK"}])
     assert [(r.source, r.evidence_ids, r.run_id, r.version) for r in out.requirements] == [("ai_test", ["evd_1", "evd_9"], "run_1", 3), ("human_evidence", ["tst_1"], None, 3), ("ai_inference", [], None, 3), ("ai_inference", [], None, 3)]
     got = body(out, "內測結果")
     assert "第 2 版（手機尺寸）" in got and "共 3 次嘗試：完成 1 次，沒有完成 1 次，另外 1 次沒有有效結果" in got and "問題1（重大阻礙）" in got and "不是真人" in got

@@ -97,7 +97,7 @@ export interface CreateRunRequest {
   limits: Limits;
 }
 /**
- * 受測版本在內部網路的位置。人設只能走到 allowedOrigins 裡、路徑以 pathPrefix 開頭的頁面；上傳的網站為 /。首版的 allowedOrigins 只放一個值：該版本自己的來源，與 startUrl 相同。
+ * 受測版本在內部網路的位置。人設只能走到 allowedOrigins 裡、路徑以 pathPrefix 開頭的頁面；上傳的網站為 /。allowedOrigins 只能有一個值：該版本自己的來源，必須與 startUrl 的來源相同，否則回 422 validation_failed。
  */
 export interface Target {
   /**
@@ -110,7 +110,7 @@ export interface Target {
   startUrl: string;
   /**
    * @minItems 1
-   * @maxItems 10
+   * @maxItems 1
    */
   allowedOrigins: [string, ...string[]];
   /**

@@ -44,6 +44,9 @@ CREATE TABLE IF NOT EXISTS llm_usage(
   id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, task_id INTEGER, agent TEXT, model TEXT,
   tier TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, cost_usd REAL,
   latency_ms INTEGER, ok INTEGER, error TEXT, created_at TEXT, fallback_from TEXT DEFAULT '', cost_unknown INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS llm_in_flight(      -- 已送出、還沒記帳的請求；正常結束就刪
+  key TEXT PRIMARY KEY, project_id TEXT, task_id INTEGER, agent TEXT, model TEXT, tier TEXT, cost_usd REAL,
+  run_id TEXT, attempt_id TEXT, step TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS llm_raw(
   id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, task_id INTEGER, agent TEXT, model TEXT, ok INTEGER, error TEXT,
   output TEXT, created_at TEXT);
@@ -433,6 +436,28 @@ def add_usage(pid: str, agent: str, model: str, prompt_tokens: int = 0, completi
                   "cost_usd,latency_ms,ok,error,created_at,fallback_from,cost_unknown,run_id,attempt_id,step) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (pid, task_id, agent, model, tier, prompt_tokens, completion_tokens, cost_usd,
                    latency_ms, int(ok), error, now(), fallback_from or "", cost_unknown, run_id or None, attempt_id or None, step))
+
+
+def in_flight(key: str, pid: str, cost_usd: float, agent: str = "", model: str = "", tier: str = "", task_id: Optional[int] = None,
+              run_id: Optional[str] = None, attempt_id: Optional[str] = None, step: str = "") -> None:
+    """送出前寫下這個請求最多可能花多少；同一個 key 再寫就更新。"""
+    with conn() as c:
+        c.execute("INSERT OR REPLACE INTO llm_in_flight(key,project_id,task_id,agent,model,tier,cost_usd,run_id,attempt_id,step,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                  (key, pid, task_id, agent, model, tier, cost_usd, run_id or None, attempt_id or None, step, now()))
+
+
+def landed(key: str) -> None:
+    with conn() as c:
+        c.execute("DELETE FROM llm_in_flight WHERE key=?", (key,))
+
+
+def book_cut_off() -> int:
+    """啟動時：上次關閉時還在進行中的請求可能已計費，補記最壞金額。回傳補了幾筆。"""
+    with conn() as c:
+        n = c.execute("INSERT INTO llm_usage(project_id,task_id,agent,model,tier,prompt_tokens,completion_tokens,cost_usd,latency_ms,ok,error,created_at,cost_unknown,run_id,attempt_id,step) "
+                      "SELECT project_id,task_id,agent,model,tier,0,0,cost_usd,0,0,'後端在請求進行中關閉，費用不明，以最壞金額補記',created_at,1,run_id,attempt_id,step FROM llm_in_flight").rowcount
+        c.execute("DELETE FROM llm_in_flight")
+    return n
 
 
 def spent(pid: str, run_id: Optional[str] = None) -> float:

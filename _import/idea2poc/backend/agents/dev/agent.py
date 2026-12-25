@@ -244,7 +244,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
             if gone:
                 lost.append({**h, "files": gone})
             if survive:
-                history_out.append({**h, "files": survive})
+                history_out.append({**h, "files": survive, **({"gone": [*h.get("gone", []), *gone]} if gone else {})})
             elif gone:
                 history_out.append({**h, "lost": True})
     history = history_out
@@ -317,8 +317,8 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
                 if rel not in files and (info.path / rel).exists():
                     (info.path / rel).unlink()
             notes.append("沿用的修正和新產生的檔案合不起來（build 失敗），改為全部依規格重新產生：" + "、".join(sorted(kept)) + " 的修正沒有保留")
-            lost.append({"version": old_ver, "files": sorted(kept), "summary": "沿用後 build 失敗"})
-            history = [h for h in history if not set(h.get("files", [])) & set(kept)] + [{"version": old_ver, "files": sorted(kept), "lost": True}]
+            lost += [{**h, "why": "沿用後 build 失敗"} for h in history if not h.get("lost") and set(h.get("files", [])) & set(kept)]
+            history = [{**h, "lost": True} if set(h.get("files", [])) & set(kept) else h for h in history]
             kept = {}
             ok, res = _build_loop(info, store, spec, files, log, notes, state=state, clock=clock)
 
@@ -351,13 +351,18 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
         "known_limitations": limits, "build_log": "\n".join(log)[-8000:],
         "created_by": "dev", "failed_step": failed_step, "spec_sha": sha, "gen_sha": gen_sha, "internal_warnings": internal,
         "vocabulary_gaps": gaps, "fix_patch_files": patch_files, "fix_summary": fix_summary,
-        "fix_history": history + ([{"version": info.version, "files": patch_files, "summary": fix_summary}] if patch_files else []),
+        "fix_history": history + ([{"version": info.version, "files": patch_files, "summary": fix_summary, "issues": _asked(issues)}] if patch_files else []),
         "speech": speech, "fix_lost": lost, "fix_rejections": rejections, "fix_attempts": attempts, "fix_escalated": any(x["tier"] == "strong" and x["outcome"] != "skipped（Flash 沒有一般額度或未設定）" for x in attempts), "fix_llm_reply": (raw_reply or "")[:30000],
     }
     store.write_meta(info, build)
     if ok and serve:
         ensure_preview_server()
     return build
+
+
+def _asked(issues: list[dict]) -> list[dict]:
+    """The problems a patch was made for, in their own words. Kept with the patch: a later rebuild that drops it can say what came back, and do it again."""
+    return [{"criterion_id": str(i.get("criterion_id") or ""), "note": str(i.get("note") or i.get("description") or i.get("detail") or i.get("summary") or "").strip()[:500]} for i in issues]
 
 
 def _unmet_from_rejections(rejections: list[dict], issues: list[dict]) -> list[str]:

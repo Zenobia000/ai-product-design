@@ -125,7 +125,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，合計 100 筆，超過就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -141,7 +141,7 @@ export type TaskAttempt = {
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
     /**
-     * Playwright 的資源類型，其他的記為 other；null：看不到類型，例如 service worker 送出的。舊紀錄沒有這一項。
+     * Playwright 的資源類型；other：其他類型，或同一位置類型太多而合併的；null：看不到類型，例如 service worker 送出的。舊紀錄沒有這一項。
      */
     resourceType?:
       | "document"
@@ -163,6 +163,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -512,7 +516,7 @@ export interface Internal {
   [k: string]: unknown;
 }
 /**
- * 受測版本在內部網路的位置。人設只能走到 allowedOrigins 裡、路徑以 pathPrefix 開頭的頁面；上傳的網站為 /。首版的 allowedOrigins 只放一個值：該版本自己的來源，與 startUrl 相同。
+ * 受測版本在內部網路的位置。人設只能走到 allowedOrigins 裡、路徑以 pathPrefix 開頭的頁面；上傳的網站為 /。allowedOrigins 只能有一個值：該版本自己的來源，必須與 startUrl 的來源相同，否則回 422 validation_failed。
  *
  * This interface was referenced by `Internal`'s JSON-Schema
  * via the `definition` "target".
@@ -528,7 +532,7 @@ export interface Target {
   startUrl: string;
   /**
    * @minItems 1
-   * @maxItems 10
+   * @maxItems 1
    */
   allowedOrigins: [string, ...string[]];
   /**

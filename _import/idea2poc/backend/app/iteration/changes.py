@@ -74,7 +74,7 @@ def _work(p: dict, job: dict) -> None:
         store.finish_job(pid, "proposals", job["token"], "ready", runner.within(STEP_SECONDS, _generate, p, job["input"]), [{"kind": "run", "ref": job["input"]["run_id"]}])
         status = "ready"
     except Exception as e:  # noqa: BLE001      沒接住就會永遠停在產生中
-        log.exception("產生方案失敗：%s", pid)
+        documents.log_failure("產生方案失敗", pid)
         status, error = documents.explain(e)
         store.fail_job(pid, "proposals", job["token"], status, error)
     now = db.get_project(pid)
@@ -288,7 +288,18 @@ def _where(p: dict, r: dict) -> tuple[str, dict]:
         return "no_change", {"checkpoint_id": None, "error": {"code": "not_applied", "message": f"AI 這次沒有成功改到原型，內容和出發的版本相同。{why}"}}
     skipped, not_done = _left_out(pid, r, told, context)
     verdict = context.get("acceptance_verdict")
-    return "completed", {"checkpoint_id": None, "error": None, "to_version": context.get("poc_version"), "skipped": skipped, "not_done": not_done, "acceptance_verdict": verdict if verdict in ("pass", "fail") else None}
+    return "completed", {"checkpoint_id": None, "error": None, "to_version": context.get("poc_version"), "skipped": skipped, "not_done": not_done,
+                         "lost_fixes": _lost(pid, base, context), "acceptance_verdict": verdict if verdict in ("pass", "fail") else None}
+
+
+def _lost(pid: str, base: int, context: dict) -> list[dict]:
+    """這次改版才弄丟的修正；出發的那一版就已經沒有的不重複說。"""
+    now = (context.get("trial_notes") or {}).get("lost_fixes") or []
+    if not now:
+        return []
+    desc = {c["id"]: c.get("description") or "" for c in (db.current_artifact(pid, "idea_brief") or {}).get("acceptance_criteria") or []}
+    before = trial_notes.lost_fixes(pid, db.get_artifact(pid, "poc_build", base), desc=desc)
+    return [x for x in now if x not in before]
 
 
 def _source(pid: str, version: Optional[int]) -> Optional[dict[str, bytes]]:
@@ -397,7 +408,7 @@ def public(pid: str, r: dict) -> Revision:
     if r["status"] == "running":
         stage = d.get("stage") or "checking" if d.get("stage") or (db.get_project(pid) or {}).get("stage") == "verify" else "editing"
     return Revision(id=r["id"], status=r["status"], stage=stage, source=d["source"], proposal_id=r["proposal_id"] or None, created_at=r["created_at"],
-                    **{k: d[k] for k in ("note", "base_version", "to_version", "changes", "not_done", "unverified", "checkpoint_id", "acceptance_verdict", "comparisons", "error") if d.get(k) is not None})
+                    **{k: d[k] for k in ("note", "base_version", "to_version", "changes", "not_done", "lost_fixes", "unverified", "checkpoint_id", "acceptance_verdict", "comparisons", "error") if d.get(k) is not None})
 
 
 def last_step(pid: str) -> Optional[str]:

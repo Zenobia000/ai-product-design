@@ -102,6 +102,7 @@ tester 不再有自己的專案、人設、任務、分析、設定與金鑰功�
 | POST | `/testing/runs/{rid}/analysis` | 202；只重做問題整理，不重測 |
 | GET | `/testing/runs/{rid}/report` | 每位人設的結果、問題、點擊圖、`completeness` |
 | GET | `/testing/runs/{rid}/evidence/{eid}.png` | 截圖 |
+| GET | `/testing/runs/{rid}/report.html` | 下載單一 HTML 的 AI 測試報告（標明「AI 模擬」、沒有指令碼與外連、含截圖，上限 30 MB，放不下的寫明張數；不含花費與內部編號）；沒跑完回 `409 run_not_finished`，結案後仍可下載 |
 
 **一輪的狀態**
 
@@ -167,6 +168,7 @@ stateDiagram-v2
 - `no_change`：沒有改到任何東西，`to_version` 是空的，原因在 `error`。`unsupported_capability`＝分流判定做不到，沒有新版本；`not_applied`＝流程產生了新的版本號，但兩版產生的原始碼完全相同；只改設計或配色也算有改到。
 - 每一版的需求、設計與驗收報告取自該版 `trial` 的流程快照；從舊版改起時，內測、方案與下載不會拿到別版的規格。沒有快照的匯入專案用目前的一份。
 - `completed` 但只做到一部分：沒做到的在 `not_done`（`{text, reason}[]`），`changes` 只列有做到的。
+- 只改設計時，頁面會依新設計重新產生，先前對同一頁的程式修正可能沒有保留。這些列在 `lost_fixes`（`{text, version}[]`：當時的問題、修好它的那一版；舊版本沒有存問題時 `text` 是 null），不放進 `not_done`，因為不是這次要求的項目。只列這次改版才弄丟的；試用卡的 `trial_notes.lost_fixes` 列出這一版目前仍缺的全部。有內容時，標題不可以寫成全部完成，要建議重測。
 - 0→1 改版 `failed` 後，`/flow` 會有 `select_proposal`：再選同一案且沒改說明與出發版，從中斷處接續，是同一筆改版；否則回到出發版的 `trial` 重新開始，是新的一筆。
 - 產生方案時，問題還沒整理好或整理失敗回 `409 issues_not_ready`；`no_issues` 只表示整理完、沒有問題。
 - 自動驗收三輪沒過也會回到 `trial`：狀態是 `completed`，`acceptance_verdict=fail`，畫面要說明。
@@ -506,7 +508,6 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | 分流途中碰到專案上限時原地暫停 | 現在做不到：`triage_feedback` 會吞掉例外，改走「新功能」。要改 `graph.py` |
 | 退回 0→1 前段 | 會重跑下游並產生費用，因此要 `acknowledge_cost` |
 | 匯出整個上傳專案 | 首版不做：上傳專案匯出回 409，0→1 專案包不含內測資料 |
-| 下載單一輪的離線報告 | 使用者 2026-12-25 決定要做，排在 C6 之後。預定端點 `GET /testing/runs/{rid}/report.zip`，還沒結束回 `409 run_not_finished`；在做好之前不出現在 OpenAPI。內容沿用成果包的規則：只收這個專案、這一輪自己的截圖，檔名清理，不含金鑰與本機路徑 |
 | 真手機內測 | 做不到；`mobile` 只是手機寬度的桌面瀏覽器 |
 
 ## 6. 待確認

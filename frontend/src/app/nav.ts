@@ -19,6 +19,17 @@ const PENDING_PAGE: Record<string, string> = {
   evidence: "discovery/evidence", select_mvp: "discovery/concept", select_style: "discovery/style", trial: "discovery/prototype",
 };
 
+const BACK_NAME: Record<string, string> = {
+  confirm_brief: "產品需求", select_pain: "痛點收集", debate_decide: "人設辯論", expert_decide: "競品缺口與專家問卷",
+  evidence: "真人證據", select_mvp: "產品概念書", select_style: "設計方案", trial: "開發原型",
+};
+
+/** 失敗時可以回去重做的上一步：最近一個已決定、還有效的把關點。 */
+export function lastDecided(projectId: string, checkpoints: { kind: string; status: string; superseded?: boolean | null }[]): { path: string; name: string } | undefined {
+  const last = [...checkpoints].reverse().find((c) => c.status === "decided" && !c.superseded && PENDING_PAGE[c.kind]);
+  return last && { path: `/projects/${projectId}/${PENDING_PAGE[last.kind]}`, name: BACK_NAME[last.kind]! };
+}
+
 /** 等使用者處理的那一頁；沒有等待事項回 undefined。 */
 export function pendingPath(project: ProjectSummary): string | undefined {
   const action = project.pending_action;

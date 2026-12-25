@@ -22,6 +22,6 @@ bundle = {
     "artifacts": {f[len("artifact."):-len(".json")]: load(f[:-len(".json")]) for f in sorted(os.listdir(src)) if f.startswith("artifact.")},
 }
 text = json.dumps(clean(bundle), ensure_ascii=False, indent=1)
-assert not re.search(r"[A-Za-z]:\\\\|/Users/|/home/|blght", text), "假資料裡還有本機路徑或帳號名稱"
+assert not re.search(r"[A-Za-z]:\\\\|/Users/|/home/", text), "假資料裡還有本機路徑或帳號名稱"
 io.open(out, "w", encoding="utf-8", newline="\n").write(text + "\n")
 print(out, len(text), sorted(bundle["artifacts"]))

@@ -171,7 +171,7 @@ test("部分沒做到：標題與提示都列出來，可以直接加註再改",
   expect(screen.getByText("產生了 v2，但有 1 項沒做到")).toBeInTheDocument();
   expect(screen.getByText("加上通知信：原型不能寄信")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "其餘 1 項" })).toBeInTheDocument();
-  expect(screen.getByText("AI 沒有回報做不到。有沒有改好，請再測一輪確認")).toBeInTheDocument();
+  expect(await screen.findByText("AI 沒有回報做不到。有沒有改好，請再測一輪確認")).toBeInTheDocument();
   await user.click(await screen.findByRole("button", { name: "加註意見再改" }));
   expect(screen.getByLabelText("意見")).toBeInTheDocument();
 });
@@ -179,7 +179,7 @@ test("部分沒做到：標題與提示都列出來，可以直接加註再改",
 test("後端沒有給「沒做到」欄位時，不把要求改的清單說成改好了", async () => {
   renderApp(`${PATH}/revisions/2`);
   expect(await screen.findByRole("heading", { name: "這次要求改的 1 項" })).toBeInTheDocument();
-  expect(screen.getByText("有沒有改好，請再測一輪確認")).toBeInTheDocument();   // 上傳專案的範例沒有預覽
+  expect(await screen.findByText("有沒有改好，請再測一輪確認")).toBeInTheDocument();   // 上傳專案的範例沒有預覽
 });
 
 test("改版中收不到事件也會自己讀到完成", async () => {
@@ -237,4 +237,10 @@ test("有預覽時請使用者看預覽確認", async () => {
   server.use(http.get("/api/projects/:pid/versions", () => HttpResponse.json(versions)));
   renderApp(`${PATH}/revisions/2`);
   expect(await screen.findByText("有沒有改好，請看預覽確認")).toBeInTheDocument();
+});
+
+test("已結案又沒有預覽時不叫人再測一輪", async () => {
+  renderApp("/projects/demo-closed/iteration/revisions/2");
+  expect(await screen.findByText("還沒有確認有沒有改好")).toBeInTheDocument();
+  expect(screen.queryByText(/請再測一輪確認/)).not.toBeInTheDocument();
 });

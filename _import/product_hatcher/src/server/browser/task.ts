@@ -59,6 +59,7 @@ export type TaskSession = {
   uploadAsked(): boolean;
   /** 這個任務中被我們擋下的連線；報告用來分辨是網站壞了還是被擋掉。 */
   refused(): Refusal[];
+  refusedTruncated(): boolean;
   /** 目前為止的操作與證據，可直接交給 derive.ts。 */
   actions(phase?: ActionEvent["phase"]): ActionEvent[];
   evidenceById: ReadonlyMap<string, Evidence>;
@@ -578,7 +579,7 @@ export async function createTaskBrowser({ signal, viewport: wanted, blockedPorts
     const access: AccessResult = { ...opened.access, finalUrl: opened.access.finalUrl && safeUrl(opened.access.finalUrl, scope.redact), ...(outside && { status: "unreachable", message: "這個網址會轉到操作範圍以外的網站。" }) };
     return {
       started: { access, evidence: saved?.evidence ?? null, observation: first?.observation ?? null, screenshot: saved?.screenshot ?? null, stopReason: ACCESS_STOP[access.status] },
-      act: (call, context) => alone(() => act(call, context)), waitAndObserve: () => alone(waitAndObserve), uploadAsked, refused: engine.refused,
+      act: (call, context) => alone(() => act(call, context)), waitAndObserve: () => alone(waitAndObserve), uploadAsked, refused: engine.refused, refusedTruncated: engine.refusedTruncated,
       actions: (phase = "task") => actions.filter((a) => a.phase === phase), evidenceById, previewLimits: () => limitsMet?.list() ?? [],
     };
   }

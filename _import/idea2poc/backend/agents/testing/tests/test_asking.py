@@ -233,8 +233,12 @@ def test_a_report_that_was_cut_off_gets_more_room_once_and_is_never_kept_in_part
     out = analysis.analyze_run(**given(FULL), read_png=lambda _: None)
     assert len(out["issues"]) == 1 and [b["max_tokens"] for b in claude.sent] == [16000, 32000] and claude.sent[0]["messages"] == claude.sent[1]["messages"]
     claude.script += [half, half]
-    with pytest.raises(asking.OutputInvalid, match="可以重新整理") as e:
+    with pytest.raises(asking.OutputInvalid) as e:
         analysis.analyze_run(**given(FULL), read_png=lambda _: None)
+    from backend.app.testing import agent_steps, documents
+    status, error = documents.explain(e.value)                              # what the user reads: not the same as for a reply in a wrong format
+    assert status == "failed" and "太長" in error["message"] and error["message"] != documents.explain(asking.OutputInvalid("x"))[1]["message"]
+    assert agent_steps._error(e.value).code == "model_output_invalid"
     assert e.value.stop_reason == "max_tokens" and e.value.cost_usd > 0 and len(claude.sent) == 4
 
 
@@ -251,3 +255,11 @@ def test_a_date_not_seen_on_the_site_is_flagged_for_the_user():
     task = {"id": "tsk_1", "available_data": ["寵物名字：咪咪", "日期：2026-12-24"]}
     assert "2026-12-24" in unseen_dates([task], "可托育日期 12/18 12/20")[0]["message"]
     assert unseen_dates([task], "可托育日期 12/20 12/24") == [] and unseen_dates([task], "12月24日") == []
+
+
+def test_the_host_of_the_version_under_test_has_a_neutral_name_in_the_analysis():
+    given = {"url": "http://prj_0a1b2c3d4e-v12.localhost:4173/books?q=1", "visibleText": "連到 PRJ_0a1b2c3d4e-v12.localhost 與 https://shop.example/prj_x", "n": 3}
+    sent = asking.neutral_hosts(given)
+    assert sent == {"url": "http://site.test/books?q=1", "visibleText": "連到 site.test 與 https://shop.example/prj_x", "n": 3}
+    assert given["url"].startswith("http://prj_")                     # the caller's own record, with the address that is really opened, stays
+    assert json.loads(asking.fill("{{page}}", {"page": given})) == given         # the other steps quote the page as it is
