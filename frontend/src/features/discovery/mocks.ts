@@ -48,8 +48,9 @@ gates["demo-prototype"] = { ...gates["demo-prototype"]!, context: { trial_notes:
   { id: "AC-1", status: "fail", description: "搜尋後只顯示符合的項目", reason: "" },
   { id: "AC-2", status: "unknown", description: "送出後出現成功提示", reason: "" },
 ] } } } as ReturnType<typeof gate>;
+gates["demo-lost-trial"] = gates["demo-prototype"]!;
 for (const [id, cp] of Object.entries(gates)) {
-  snapshots[id] = { ...base, id, title: "範例專案戊", idea: "做一個記帳工具", status: "waiting", stage: id === "demo-style" ? "design" : id === "demo-prototype" ? "develop" : "research", status_label: "等你決定", stages: stages(id === "demo-style" ? 2 : id === "demo-prototype" ? 3 : 1), waiting_for: { type: "checkpoint", checkpoint_id: cp.id }, pending_checkpoint: cp, pending_action: { type: "decide", kind: cp.kind, label: "等你決定", short: "前往", question: cp.question, checkpoint_id: cp.id } };
+  snapshots[id] = { ...base, id, title: "範例專案戊", idea: "做一個記帳工具", status: "waiting", stage: id === "demo-style" ? "design" : cp.kind === "trial" ? "develop" : "research", status_label: "等你決定", stages: stages(id === "demo-style" ? 2 : cp.kind === "trial" ? 3 : 1), waiting_for: { type: "checkpoint", checkpoint_id: cp.id }, pending_checkpoint: cp, pending_action: { type: "decide", kind: cp.kind, label: "等你決定", short: "前往", question: cp.question, checkpoint_id: cp.id } };
 }
 
 const persona = (id: string, name: string) => ({ id, name, role: "上班族", age: 28, background: "", grounded_in: [{ pain_index: 0, quote: "太麻煩", url: null }] });
@@ -86,7 +87,8 @@ const poc = { version: 1, preview_url: "/demo-prototype.html", features_implemen
 export const discoveryHandlers = [
   http.get("/api/projects/:pid/concept", () => HttpResponse.json(concept)),
   http.get("/api/projects/:pid/poc/controls", () => HttpResponse.json({ available: true, controls: [{ page: "首頁", label: "新增支出" }, { page: "首頁", label: "新增支出" }] })),
-  http.get("/api/projects/:pid/artifacts/:type", ({ params }) => HttpResponse.json(params.type === "poc_build" ? poc : (artifacts[params.type as string] ?? {}))),
+  http.get("/api/projects/:pid/artifacts/:type", ({ params }) => HttpResponse.json(params.type !== "poc_build" ? (artifacts[params.type as string] ?? {})
+      : params.pid === "demo-lost-trial" ? { ...poc, version: 3, lost_fixes: [{ version: 2, text: "存檔後沒有任何提示" }] } : poc)),
   http.get("/api/projects/:pid/real-evidence", () => HttpResponse.json(evidenceReport)),
   http.get("/api/projects/:pid/interview", () => HttpResponse.json({ title: "訪談", hypotheses: [], questions: [{ id: "s1", text: "你通常什麼時候記帳？" }], consent_suggestions: ["專案內部"], sessions: [] })),
   http.get("/api/projects/:pid", ({ params }) => {
@@ -109,7 +111,7 @@ export const discoveryHandlers = [
       : [{ id: "m1", role: "user", content: "做一個記帳工具", created_at: AT }])),
   http.get("/api/projects/:pid/checkpoints", ({ params }) => HttpResponse.json(params.pid === "demo-pains" ? [painGate] : gates[params.pid as string] ? [gates[params.pid as string]] : [])),
   http.get("/api/projects/:pid/artifacts", ({ params }) =>
-    HttpResponse.json(params.pid === "demo-debate" ? [{ type: "persona_debate", version: 1, created_at: AT }] : params.pid === "demo-gap" ? [{ type: "gap_questionnaire", version: 1, created_at: AT }] : params.pid === "demo-prototype" ? [{ type: "poc_build", version: 1, created_at: AT }] : [])),
+    HttpResponse.json(params.pid === "demo-debate" ? [{ type: "persona_debate", version: 1, created_at: AT }] : params.pid === "demo-gap" ? [{ type: "gap_questionnaire", version: 1, created_at: AT }] : params.pid === "demo-prototype" ? [{ type: "poc_build", version: 1, created_at: AT }] : params.pid === "demo-lost-trial" ? [{ type: "poc_build", version: 3, created_at: AT }] : [])),
   http.get("/api/projects/:pid/tasks", () => HttpResponse.json([])),
   http.post("/api/projects/:pid/messages", () => HttpResponse.json({}, { status: 202 })),
   http.post("/api/projects/:pid/checkpoints/:cid/decision", () => HttpResponse.json({}, { status: 202 })),

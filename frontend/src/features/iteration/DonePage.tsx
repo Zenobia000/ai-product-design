@@ -7,6 +7,7 @@ import { post } from "../../shared/api/client";
 import { useFlow } from "../../shared/api/queries";
 import type { Schemas } from "../../shared/api/types";
 import { Button, ConfirmDecision, DecisionCard, Notice, ReopenDialog, Select, Skeleton, TextArea, type ReopenPreview, ClosedNotice, useClosed } from "../../shared/ui";
+import { LostFixes, lostFixesOf, lostFixUnverified } from "../../shared/ui/LostFixes";
 import { FileBar, PrototypeFrame, VersionSelect } from "../../shared/ui/Prototype";
 import { gatePath, useDoc, useRefresh, type Revision } from "./common";
 import { failureText } from "./ProposalsPage";
@@ -146,19 +147,18 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
   // not_done 只收 AI 回報做不到的項目；沒回報不等於改好了，所以任何情況都不寫「改了」。
   const notDone = revision.not_done ?? [];
   const count = revision.changes?.length ?? 0;
+  const lost = lostFixesOf(revision);
   const noneDone = notDone.length > 0 && count === 0;
   const changesTitle = notDone.length ? `其餘 ${count} 項` : `這次要求改的 ${count} 項`;
-  const title = noneDone ? `要求改的項目都沒做到：v${version}` : notDone.length ? `改版完成，部分沒做到：v${version}` : `改版完成：v${version}`;
+  const title = noneDone ? `要求改的項目都沒做到：v${version}` : notDone.length ? `改版完成，部分沒做到：v${version}`
+    : lost.length ? `改版完成，先前的修正沒有保留：v${version}` : `改版完成：v${version}`;
   const issuesPath = proposals?.run_id ? `${base}/testing/runs/${proposals.run_id}/report` : undefined;
 
   return (
     <ProjectShell title={title} actions={<PrototypeLink pid={pid} />} aside={aside}>
-      {notDone.length > 0 && (
-        <Notice tone="warn" title={`產生了 v${version}，但有 ${notDone.length} 項沒做到`}
-          actions={!closed && <Button small onClick={() => { setNext("revise"); setHow("note"); }}>加註意見再改</Button>}>
-          <ul>{notDone.map((n) => <li key={n.text}>{n.text}：{n.reason}</li>)}</ul>
-        </Notice>
-      )}
+      <LostFixes version={version} lost={lost} notDone={notDone}
+        advice={closed || !all ? undefined : file?.preview_url ? "先在預覽試一次，或再測一輪；問題還在，就再改一次。" : "可以再測一輪；問題還在，就再改一次。"}
+        actions={!closed && <Button small onClick={() => { setNext("revise"); setHow("note"); }}>加註意見再改</Button>} />
       {revision.acceptance_verdict === "fail" && <Notice tone="warn" title="自動驗收沒有全部通過" />}
       {versions.length > 1 && <VersionSelect label="看哪一版" versions={versions} value={version} onChange={(x) => void navigate(`${base}/iteration/revisions/${x}`)} />}
       {file?.preview_url
@@ -213,7 +213,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
       )}
       {finishing && (
         <ConfirmDecision title="結案並產生 PRD？" confirm="結案" busy={send.isPending}
-          basis={(revision.changes ?? []).map((c) => `要求改：${c.text}`)} unverified={[...notDone.map((n) => `沒做到：${n.text}`), ...(revision.unverified ?? [])]}
+          basis={(revision.changes ?? []).map((c) => `要求改：${c.text}`)} unverified={[...notDone.map((n) => `沒做到：${n.text}`), ...lost.map(lostFixUnverified), ...(revision.unverified ?? [])]}
           next="產生結案 PRD。之後仍可重新打開。"
           onConfirm={() => go({ action: "finish" }, () => `${base}/iteration/closing-prd`)} onClose={() => setFinishing(false)} />
       )}
