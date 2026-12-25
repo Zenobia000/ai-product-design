@@ -44,14 +44,14 @@ export function useTesting(pid: string) {
   const startRun = useMutation({
     // 版本在別處變過（例如 409 personas_stale、plan_stale）時重新讀取。
     onError: () => void client.invalidateQueries({ queryKey: projectKey(pid) }),
-    mutationFn: async () => {
+    mutationFn: async (device: Schemas["RunCreate"]["device"]) => {
       let current = plan.data!;
       if (current.status !== "confirmed" || current.stale) {
         current = await post<TestPlan>(`${base}/testing/plan/confirm`, { version: current.version });
         keep("plan")(current);
       }
       const body: Schemas["RunCreate"] = {
-        persona_version: personas.data!.version, plan_version: current.version, budget_usd: flow.data!.default_run_budget_usd,
+        persona_version: personas.data!.version, plan_version: current.version, device, budget_usd: flow.data!.default_run_budget_usd,
       };
       return post<Schemas["Run"]>(`${base}/testing/runs`, body);
     },

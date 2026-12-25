@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { OpenPage } from "../../../src/server/prep/index.ts";
-import { ROOT } from "../server/helpers.ts";
+import { DPAPI, ROOT } from "../server/helpers.ts";
 import { draft, personaDraft, start, taskDraft } from "./helpers.ts";
 
 const open = vi.hoisted(() => vi.fn<OpenPage>());
@@ -103,7 +103,7 @@ test("改到一半中斷：下次開啟自動補完", async () => {
   expect(JSON.parse(readFileSync(join(s.config.dataDir, "projects", id, "persona-sets", "v1.json"), "utf8")).status).toBe("superseded");
 });
 
-test("需要登入：沒選帳號可存草稿、不可確認；選好後可以；帳號刪除後不可", async () => {
+test.runIf(DPAPI)("需要登入：沒選帳號可存草稿、不可確認；選好後可以；帳號刪除後不可", async () => {
   const { s, id, at, made, personas, saveTasks } = await ready(taskDraft((t) => { t[0].login = "logged_in"; }));
   expect(made.taskSpecification.reviewItems).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "missing_credential", source: "program" }), expect.objectContaining({ kind: "missing_condition", source: "model" })]));
   expect(contractErrors(made)).toEqual([]);

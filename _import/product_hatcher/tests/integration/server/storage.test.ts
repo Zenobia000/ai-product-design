@@ -139,10 +139,10 @@ describe.concurrent("檔案", () => {
 });
 
 describe.concurrent("單一程序", () => {
-  test("使用中時拒絕，換大小寫也一樣；另一個程序被強制結束後，不會殘留鎖而擋住", async ({ expect, onTestFinished }) => {
+  test("使用中時拒絕，換寫法也一樣（Windows 含大小寫）；另一個程序被強制結束後，不會殘留鎖而擋住", async ({ expect, onTestFinished }) => {
     const dir = tempDir(onTestFinished);
     const other = await otherProcess(dir, `await openStorage(dir); console.log("ready"); setInterval(() => {}, 1000);`);
-    try { for (const same of [dir, dir.toUpperCase(), join(dir, "x", "..")]) await expect(openStorage(same)).rejects.toThrow(StorageLockedError); } finally { await other.stop(); }
+    try { for (const same of [dir, ...(process.platform === "win32" ? [dir.toUpperCase()] : []), join(dir, "x", "..")]) await expect(openStorage(same)).rejects.toThrow(StorageLockedError); } finally { await other.stop(); }
     const s = await openStorage(dir);
     await expect(openStorage(dir)).rejects.toThrow(StorageLockedError);
     await s.close();

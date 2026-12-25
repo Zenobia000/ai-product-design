@@ -9,7 +9,7 @@ import { projectKey } from "../../../shared/api/queries";
 import type { Schemas } from "../../../shared/api/types";
 import { BudgetPausedCard, Button, LinkButton, Notice, ProgressCard, Skeleton, reasonText, type ProgressStep, ClosedNotice, useClosed } from "../../../shared/ui";
 import { usd } from "../../../shared/time";
-import { STAGE } from "../logic/labels";
+import { DEVICE, STAGE } from "../logic/labels";
 
 type Run = Schemas["Run"];
 type PersonaStatus = Run["progress"]["personas"][number]["status"];
@@ -79,6 +79,7 @@ export function RunPage() {
                 <Notice tone="warn" title="這一輪用的是舊版內容">{run.stale_reasons.map((r) => <p key={r.code}>{r.message}</p>)}</Notice>
               )}
               {run.status === "failed" && <Notice tone="bad" title={run.message ?? reasonText(run.reason_code)} live="alert"><p>已完成的紀錄會保留。</p></Notice>}
+              <p>{DEVICE[run.device]}{run.device === "mobile" && "（手機寬度的瀏覽器，不是真手機）"}</p>
               <Progress run={run} connection={connection} onStop={closed ? undefined : async () => { await stop.mutateAsync(); }} />
               {stop.isError && <Notice tone="bad" title="沒有收到結果，請先重新讀取" live="alert" />}
               {run.analysis.status === "failed" && (

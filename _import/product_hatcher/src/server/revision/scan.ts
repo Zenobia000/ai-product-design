@@ -29,6 +29,9 @@ export function isInside(dir: string, path: string): boolean {
   return !isAbsolute(rest) && !/^\.\.([\\/]|$)/.test(rest);
 }
 
+/** 兩個真實路徑是否相同。只有 Windows 不分大小寫；在 Linux 上，只差大小寫就是另一個資料夾。 */
+const samePath = (a: string, b: string): boolean => (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
+
 /** Windows 會把這些名稱當成裝置，或默默去掉結尾，複製後可能變成別的檔案。 */
 export const isSafePath = (path: string): boolean =>
   isPath(path) && path.isWellFormed() && path.split("/").every((name) => !/[. ]$/.test(name) && !/^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)/i.test(name));
@@ -62,7 +65,7 @@ async function walk({ dir, only }: Root): Promise<{ found: Found[]; reasons: Set
         if (!isInside(dir, target)) { reasons.add("link_outside_root"); continue; }
         if (relative(dir, target).split(/[\\/]/).some((name) => SKIPPED.has(name.toLowerCase()))) continue;
         if (!(await stat(target)).isDirectory()) await add(path, target);
-        else if (!chain.some((x) => x.toLowerCase() === target.toLowerCase())) await visit(target, `${path}/`, [...chain, target]);
+        else if (!chain.some((x) => samePath(x, target))) await visit(target, `${path}/`, [...chain, target]);
       } catch (error) {
         if (!(error as NodeJS.ErrnoException).code) throw error;
         reasons.add("unreadable");
@@ -86,7 +89,7 @@ export async function scan(root: Root): Promise<Scan> {
   try {
     const real = await realpath(root.dir);
     // 資料夾本身被換成指向別處的捷徑
-    if (real.toLowerCase() !== root.dir.toLowerCase()) return { status: "refused", reasons: ["link_outside_root"], sha256: sha256(real) };
+    if (!samePath(real, root.dir)) return { status: "refused", reasons: ["link_outside_root"], sha256: sha256(real) };
     if (root.only !== null && !isInside(root.dir, await realpath(join(root.dir, root.only)))) return { status: "refused", reasons: ["link_outside_root"], sha256: sha256(real) };
     walked = await walk(root);
   } catch (error) {

@@ -1,9 +1,14 @@
 // 後端設定，只在啟動時讀一次環境變數。金鑰不放在這裡，避免被一起印出或回傳。
+import { isIPv4 } from "node:net";
 import { homedir } from "node:os";
 import { join, relative, resolve, isAbsolute } from "node:path";
 
 export type Config = {
+  /** API 監聽的位址；修改預覽（4311、4312）不受影響，一律只聽 127.0.0.1。 */
+  host: string;
   port: number;
+  /** 可接受的主機名稱（小寫）；沒有寫埠的，就是 port。 */
+  allowedHosts: readonly string[];
   /** 專案、測試紀錄與修改版。 */
   dataDir: string;
   /** 加密後的金鑰與測試帳號；依 ADR-0003 不可放在 dataDir 內。 */
@@ -14,6 +19,16 @@ export type Config = {
 };
 
 export const HOST = "127.0.0.1";
+
+/** 預設只聽本機。給其他容器連線時改 UXT_HOST，並且一定要列出它們使用的主機名稱，否則 Host 檢查會擋下所有請求。 */
+function listenOn(env: NodeJS.ProcessEnv): Pick<Config, "host" | "allowedHosts"> {
+  const host = env.UXT_HOST || HOST, names = (env.UXT_ALLOWED_HOSTS ?? "").split(",").map((name) => name.trim().toLowerCase()).filter(Boolean);
+  if (!isIPv4(host)) throw new Error("UXT_HOST 必須是 IPv4 位址，例如 0.0.0.0");
+  const wrong = names.find((name) => !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/.test(name));
+  if (wrong) throw new Error(`UXT_ALLOWED_HOSTS 只能是主機名稱或「名稱:埠」，用逗號分開；不接受 ${wrong}`);
+  if (!host.startsWith("127.") && !names.length) throw new Error("UXT_HOST 不是本機時，必須用 UXT_ALLOWED_HOSTS 列出可接受的主機名稱，例如 tester");
+  return { host, allowedHosts: [HOST, "localhost", ...names] };
+}
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const home = join(env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "ux-agent-tester");
@@ -26,6 +41,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const modelBaseUrl = env.UXT_MODEL_BASE_URL || "https://api.anthropic.com";
   if (env.UXT_MODEL_BASE_URL && !/^http:\/\/127\.0\.0\.1:\d+$/.test(modelBaseUrl)) throw new Error("UXT_MODEL_BASE_URL 只能是 http://127.0.0.1:<埠>，供測試使用");
   return {
+    ...listenOn(env),
     port,
     dataDir,
     secretsDir,

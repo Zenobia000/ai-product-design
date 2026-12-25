@@ -1,6 +1,7 @@
 // 對外出口：直接以 SOCKS5 連線檢查，不需要啟動瀏覽器。
 import { once } from "node:events";
 import { connect } from "node:net";
+import { networkInterfaces } from "node:os";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { startGate, type Gate } from "../../../src/server/browser/gate.ts";
 import { serve } from "./support.ts";
@@ -35,6 +36,16 @@ test.for<[string, Buffer]>([
   ["127.0.0.1", v4(127, 0, 0, 1)], ["127.1.2.3", v4(127, 1, 2, 3)], ["0.0.0.0", v4(0, 0, 0, 0)], ["::1", v6("1")], ["::ffff:127.0.0.1", v6("ffff7f000001")],
   ["localhost", name("localhost")], ["LOCALHOST.", name("LOCALHOST.")], ["app.localhost", name("app.localhost")],
 ])("封鎖的埠：%s 連不到", async ([, address]) => { expect(await request(blocked, address, site.port)).toBe("refused"); });
+
+test("封鎖的埠：從這台電腦（容器）自己的網路位址也連不到；其他埠不受影響", async ({ skip }) => {
+  const own = Object.values(networkInterfaces()).flatMap((list) => list ?? []).find((a) => !a.internal && a.family === "IPv4")?.address;
+  if (!own) return skip("這台電腦沒有對外的網路位址");
+  const wide = await serve((_, res) => res.end("hello"), "0.0.0.0"), gate = await startGate([wide.port]), bytes = own.split(".").map(Number);
+  try {
+    expect(await request(open, v4(...bytes), wide.port)).toContain("hello");
+    for (const address of [v4(...bytes), name(own), v6(`ffff${Buffer.from(bytes).toString("hex")}`)]) expect(await request(gate, address, wide.port)).toBe("refused");
+  } finally { gate.close(); await wide.close(); }
+});
 
 test("本產品的埠預設就封鎖", async () => {
   for (const port of [4310, 4311, 4312]) expect(await request(open, v4(127, 0, 0, 1), port)).toBe("refused");

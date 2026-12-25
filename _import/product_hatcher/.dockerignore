@@ -1,0 +1,10 @@
+**/node_modules
+dist
+test-results
+playwright-report
+evals/results
+.env
+.env.*
+!.env.example
+Dockerfile
+.dockerignore

@@ -52,6 +52,11 @@ describe("首頁", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/projects/demo-discovery/discovery/intake"));
     vi.unstubAllGlobals();
   });
+  it("帶著原文字回首頁時填進輸入框", async () => {
+    const { router } = renderApp("/projects");
+    await act(() => router.navigate("/", { state: { idea: "記帳工具" } }));
+    expect(await screen.findByRole("textbox", { name: "你的想法" })).toHaveValue("記帳工具");
+  });
   it("附件鈕按下才出現附加方式", async () => {
     const user = userEvent.setup();
     renderApp("/");

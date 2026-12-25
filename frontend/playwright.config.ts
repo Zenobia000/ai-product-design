@@ -1,7 +1,7 @@
 /** 畫面檢查：Vite dev server＋MSW 假資料，用本機已安裝的 Chrome。 */
 import { defineConfig } from "@playwright/test";
 
-const PORT = 5174;
+const PORT = Number(process.env.E2E_PORT ?? 5174); // 多個工作目錄同時跑時，用 E2E_PORT 錯開
 
 export default defineConfig({
   testDir: "./e2e",

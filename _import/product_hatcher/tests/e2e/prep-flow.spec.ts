@@ -23,6 +23,7 @@ test.describe("示範站與真正的測試瀏覽器", () => {
   test.afterAll(async () => { await Promise.all([app?.close(), site?.close()]); });
 
   test("建立專案 → 檢查網址 → 確認人設 → 補上帳號 → 確認任務", async ({ page }) => {
+    test.skip(process.platform !== "win32", "這個流程要保存測試帳號，靠 Windows 帳號加密（DPAPI），Linux 沒有");
     test.setTimeout(400_000);
     const seen = watch(page);
     await create(page, app, site.url("F01"), "圖書館");

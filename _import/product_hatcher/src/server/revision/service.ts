@@ -44,6 +44,7 @@ type Check = Revision["checks"][number];
 
 const SCHEMA_VERSION = "1.2.0";
 const BEFORE_URL = "http://127.0.0.1:4311";
+const WINDOWS = process.platform === "win32", LOCAL_PATH = WINDOWS ? /^[A-Za-z]:[\\/]/ : /^\/(?!\/)/;
 const now = () => new Date().toISOString();
 const invalid = (path: string, message: string) => new ApiError("validation_failed", { details: [{ path, message }] });
 const errno = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code;
@@ -141,10 +142,10 @@ export function createRevisions({ dataDir, secretsDir, storage, secrets, model, 
   // ---- 來源 ----
   async function locate(path: string): Promise<{ root: Root; displayName: string }> {
     // 只接受本機磁碟；網路路徑會讓電腦向外連線並送出登入資訊。
-    if (!/^[A-Za-z]:[\\/]/.test(path)) throw invalid("/path", "請輸入這台電腦上的完整路徑，例如 C:\\網站。");
+    if (!LOCAL_PATH.test(path)) throw invalid("/path", `請輸入這台電腦上的完整路徑，例如 ${WINDOWS ? "C:\\網站" : "/home/me/site"}。`);
     let real: string, folder: boolean;
     try { real = await realpath(path); folder = (await stat(real)).isDirectory(); } catch { throw invalid("/path", "找不到或無法讀取這個路徑。"); }
-    if (!/^[A-Za-z]:[\\/]/.test(real)) throw invalid("/path", "只能使用這台電腦上的資料夾。");
+    if (!LOCAL_PATH.test(real)) throw invalid("/path", "只能使用這台電腦上的資料夾。");
     if (!folder && !/\.html?$/i.test(real)) throw invalid("/path", "請選擇資料夾或一個 HTML 檔。");
     const own = [home, await realpath(secretsDir).catch(() => secretsDir)];
     if (own.some((dir) => isInside(dir, real) || (folder && isInside(real, dir)))) throw invalid("/path", "不能使用包含本工具資料的資料夾。");

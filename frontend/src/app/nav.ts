@@ -94,6 +94,8 @@ function stagesOf(project: ProjectSummary): StageItem[] {
     if (project.phase !== "discovery") {
       return id === "develop" ? { id, state: "current", to: `${base}/testing/personas` } : { id, state: "done", to: last[id] };
     }
+    // 原型做好在等確認時，後端把各站都記成完成；這時仍停在「開發」
+    if (id === "develop" && project.pending_action?.kind === "trial") return { id, state: "waiting", to: last[id] };
     const status = project.stages.find((s) => s.key === id)?.status ?? "pending";
     const active = status === "running" || status === "waiting" || status === "failed";
     const state = active && project.paused ? "paused" : status === "running" ? "current" : status === "pending" ? (upload && id === "develop" ? "current" : "idle") : status;
