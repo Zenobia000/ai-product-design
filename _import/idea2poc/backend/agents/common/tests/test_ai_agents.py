@@ -6,6 +6,8 @@ Run: cd <repo> && PYTHONPATH=. uv run --project backend pytest backend/agents/co
 import os
 import tempfile
 
+import pytest
+
 os.environ["LLM_MOCK"] = "1"
 os.environ["IDEA2POC_AGENTS"] = "auto"
 os.environ["IDEA2POC_DB"] = os.path.join(tempfile.mkdtemp(), "t.db")
@@ -20,6 +22,13 @@ from backend.agents.pm import agent as pm_agent  # noqa: E402
 from backend.agents.pm.mock import BRIEF  # noqa: E402
 from backend.agents.pm.quality import validate_brief  # noqa: E402
 from shared.schemas import IdeaBrief  # noqa: E402
+
+
+@pytest.fixture
+def no_project(monkeypatch):
+    """A step on its own, without a project in the database: with the backend's budget provider a project nobody knows is refused."""
+    from backend.agents.common import llm
+    monkeypatch.setattr(llm, "_budget_provider", None)
 
 
 def test_registry_uses_real_nodes(monkeypatch):
@@ -124,6 +133,7 @@ def test_acceptance_program_pass_skips_vlm(monkeypatch):
     assert not [u for u in st.get("llm_usage", []) if u["tier"] == "vision"]      # no VLM call at all
 
 
+@pytest.mark.usefixtures("no_project")
 def test_acceptance_failed_assert_goes_to_vlm_not_auto_fail(monkeypatch):
     acc = _plans(monkeypatch, lambda c: {"criterion_id": c.id, "deterministic": True,
                                          "steps": [{"action": "assert_text", "value": "不存在的字"}]})
@@ -132,6 +142,7 @@ def test_acceptance_failed_assert_goes_to_vlm_not_auto_fail(monkeypatch):
     assert st["acceptance_report"]["verdict"] == "unknown"                # mock VLM = unknown
 
 
+@pytest.mark.usefixtures("no_project")
 def test_acceptance_wrong_url_goes_to_vlm(monkeypatch):
     acc = _plans(monkeypatch, lambda c: {"criterion_id": c.id, "deterministic": True,
                                          "steps": [{"action": "click", "selector": "text=刊登"}, {"action": "assert_url", "value": "#/browse"}]})
@@ -309,7 +320,7 @@ def test_truncated_json_retries_once_with_concise_prompt(monkeypatch):
     st = {"project_id": "trunc"}
     out = llm.complete_json([{"role": "user", "content": "design"}], tier="default", state=st, max_tokens=8000)
     assert out == {"pages": [{"name": "首頁"}, {"name": "找書"}]}
-    assert len(calls) == 2 and calls[1]["max_tokens"] == 12000
+    assert len(calls) == 2 and calls[1]["max_tokens"] == 16000
     assert "被截斷" in calls[1]["messages"][-1]["content"]
     assert calls[0]["response_format"] == {"type": "json_object"}          # Gemini uses JSON mode
 
@@ -372,6 +383,7 @@ def test_guard_blocks_real_calls_under_pytest(monkeypatch):
         llm.complete([{"role": "user", "content": "hi"}], state={"project_id": "g"})
 
 
+@pytest.mark.usefixtures("no_project")
 def test_mock_mode_never_waits_on_rpm(monkeypatch):
     from backend.agents.common import llm
     monkeypatch.setenv("LLM_RPM", "1")
@@ -821,6 +833,7 @@ def _triage_state(fb):
                                       {"name": "提醒設定", "route": "/reminders", "components": [{"type": "form"}]}]}}
 
 
+@pytest.mark.usefixtures("no_project")
 def test_triage_mock_and_contract_shape():
     from backend.agents.pm import triage
     from backend.app import contracts

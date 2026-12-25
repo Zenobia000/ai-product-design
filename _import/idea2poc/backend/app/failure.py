@@ -12,7 +12,7 @@ from . import db
 
 STAGE_LABEL = {"clarify": "釐清需求", "research": "研究", "design": "設計", "develop": "開發", "verify": "驗收"}
 # 不重試也沒用的種類：額度用完、預算超過；其餘（限速、過載、逾時、驗證沒過、程式例外）都可以重試這一步
-NOT_RETRYABLE = ("budget", "quota", "billing")
+NOT_RETRYABLE = ("budget", "quota", "billing", "spend_limit", "price_unknown", "model_setting")
 PLAIN = {
     "rate_limit": "模型服務暫時限速，等一下再試",
     "unavailable": "模型服務暫時過載，等一下再試",
@@ -23,9 +23,18 @@ PLAIN = {
     "quota": "今天的模型額度用完了，重試也沒用，要等隔天（或改看預錄的 Demo）",
     "budget": "這個專案的預算用完了",
     "budget_unknown": "讀不到或寫不進花費記錄，為了不超支先停下；檢查磁碟空間與資料庫後再重試",
+    "spend_limit": "已達 Anthropic 帳戶設定的花費上限，要先到 Anthropic Console 調整，重試才有用",
+    "price_unknown": "查不到 AI 型號的單價，無法計算花費，所以沒有送出；要先檢查型號設定",
+    "model_setting": "AI 型號設定錯誤，用了這個專案不使用的型號；要先檢查設定",
+    "truncated": "內容太長，AI 沒有寫完；已經加大長度再試過一次。可以重試，或把內容縮短一點再試",
     "interrupted": "後端重啟，執行被中斷",
     "exception": "這一步程式出錯",
 }
+
+
+def plain(e: BaseException) -> str:
+    """What a person reads about an error; the class name and the raw text belong in the log."""
+    return PLAIN.get(getattr(e, "error_kind", ""), PLAIN["exception"])
 
 
 def tb_text(e: BaseException) -> str:

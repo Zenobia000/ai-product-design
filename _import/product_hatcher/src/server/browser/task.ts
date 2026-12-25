@@ -59,6 +59,7 @@ export type TaskSession = {
   uploadAsked(): boolean;
   /** 這個任務中被我們擋下的連線；報告用來分辨是網站壞了還是被擋掉。 */
   refused(): Refusal[];
+  refusedTruncated(): boolean;
   /** 目前為止的操作與證據，可直接交給 derive.ts。 */
   actions(phase?: ActionEvent["phase"]): ActionEvent[];
   evidenceById: ReadonlyMap<string, Evidence>;
@@ -493,6 +494,7 @@ export async function createTaskBrowser({ signal, viewport: wanted, blockedPorts
         if (prepared) {
           const { send, navigation, opens } = prepared as Prepared, tab = current();
           await scope.recorder.action(event({ status: "in_progress", dispatched: true, settled: false, error: null, endedAt: null }, null));
+          engine.during(base.actionId);
           blocked = 0;
           Object.assign(tab, { main: null, loadFailed: false });
           await film(async () => {
@@ -524,7 +526,7 @@ export async function createTaskBrowser({ signal, viewport: wanted, blockedPorts
         if (!(error instanceof BrowserError)) throw error;
         await crashed(error);
         look = null;
-      }
+      } finally { engine.during(null); }
 
       // 3. 存下操作後的畫面與結果。瀏覽器自己的錯誤頁不是網站內容，不當成證據，也不交給模型。
       const usable = look && !(look as Look).tab.page.url().startsWith("chrome-error:") ? look as Look : null;
@@ -577,7 +579,7 @@ export async function createTaskBrowser({ signal, viewport: wanted, blockedPorts
     const access: AccessResult = { ...opened.access, finalUrl: opened.access.finalUrl && safeUrl(opened.access.finalUrl, scope.redact), ...(outside && { status: "unreachable", message: "這個網址會轉到操作範圍以外的網站。" }) };
     return {
       started: { access, evidence: saved?.evidence ?? null, observation: first?.observation ?? null, screenshot: saved?.screenshot ?? null, stopReason: ACCESS_STOP[access.status] },
-      act: (call, context) => alone(() => act(call, context)), waitAndObserve: () => alone(waitAndObserve), uploadAsked, refused: engine.refused,
+      act: (call, context) => alone(() => act(call, context)), waitAndObserve: () => alone(waitAndObserve), uploadAsked, refused: engine.refused, refusedTruncated: engine.refusedTruncated,
       actions: (phase = "task") => actions.filter((a) => a.phase === phase), evidenceById, previewLimits: () => limitsMet?.list() ?? [],
     };
   }

@@ -102,6 +102,7 @@ tester 不再有自己的專案、人設、任務、分析、設定與金鑰功�
 | POST | `/testing/runs/{rid}/analysis` | 202；只重做問題整理，不重測 |
 | GET | `/testing/runs/{rid}/report` | 每位人設的結果、問題、點擊圖、`completeness` |
 | GET | `/testing/runs/{rid}/evidence/{eid}.png` | 截圖 |
+| GET | `/testing/runs/{rid}/report.html` | 下載單一 HTML 的 AI 測試報告（標明「AI 模擬」、沒有指令碼與外連、含截圖，上限 30 MB，放不下的寫明張數；不含花費與內部編號）；沒跑完回 `409 run_not_finished`，結案後仍可下載 |
 
 **一輪的狀態**
 
@@ -248,7 +249,7 @@ stateDiagram-v2
 - **判斷方式只有一條：`run_id` 為空的呼叫算專案上限，有 `run_id` 的算該輪上限。** 產生人設、計畫、方案與結案 PRD 沒有 `run_id`；操作決策、判定、問題整理有。
 - 上傳專案也有專案上限。產生人設或計畫時到達上限，該文件的 `job.status` 是 `paused_budget`，專案快照的 `paused` 與 0→1 同格式。調高上限一樣用 `POST /budget`。
 - 0→1 超過上限時，資料庫狀態仍是 `failed`＋`kind=budget`，不改 `graph.py`。快照另給 `paused={reason, limit_usd, spent_usd}`，前端看到它就顯示暫停，不顯示失敗。
-- **只在 `decide` 之前檢查上限**，`judge` 一律放行：操作都做完了，只差判定，此時停下會整段白做。因此可能略微超過上限。
+- **`decide` 到這一輪的上限就停；`judge` 可以再多用上限的 20%**（`UXT_JUDGE_EXTRA`，PM 2026-12-26 暫定）：操作都做完了，只差判定，此時停下會整段白做。額外的也用完就暫停，並在 `message` 說明。每次呼叫前檢查，所以最多超過一次呼叫的費用。
 
 **一輪的續跑以「一位人設」為單位。** 瀏覽器的頁面、登入與輸入內容無法跨暫停保存，同一位人設的任務又可能共用同一個瀏覽器。所以：
 
@@ -319,6 +320,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | 變數 | 設在哪裡 | 用途 |
 |---|---|---|
 | `UXT_TESTER_URL` | backend | 執行器的位址。沒設時，假 AI 用程式裡的假執行器；真 AI 一律回 `503 tester_unavailable` |
+| `UXT_JUDGE_EXTRA` | backend | 判定可以超過這一輪上限的比例，0 到 1，預設 0.2；設錯時用預設值 |
 | `UXT_STEPS_BIND`、`UXT_STEPS_PORT` | backend | agent-steps 另開的埠，預設 `127.0.0.1:8001`；只有設了 `UXT_TESTER_URL` 才開，token 沒設好 backend 不啟動 |
 | `UXT_PREVIEW_URL` | backend | 執行器看到的預覽網址樣板，必須含 `{host}`，例如 `http://{host}.localhost:4173`；原型與上傳的網站共用 |
 | `UXT_SITE_URL` | backend | 只在上傳的網站另外架時才設，格式同上 |
@@ -331,13 +333,13 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 
 現成環境：`_import/idea2poc/scripts/link/start.sh`（不呼叫模型、原型真的建置、只聽本機）；`scripts/link/run.py proto` 或 `upload` 會自己走完一圈。
 
-**目標在內部或外部（已定，待 D 線改 schema 後兩邊一起上）：** `target` 加必填的 `network`，值為 `preview`（我們自己的預覽）或 `external`。首版 backend 一律送 `preview`；tester 收到 `external` 回 `422 validation_failed`。漏送也要擋，不可以猜。
+**目標在內部或外部（backend 與 tester 必須同一批上線；只換一邊，內測就開始不了）：** `target` 加必填的 `network`，值為 `preview`（我們自己的預覽）或 `external`。首版 backend 一律送 `preview`；tester 收到 `external` 回 `422 validation_failed`。漏送也要擋，不可以猜。
 
 ### 3.1 backend → tester
 
 | 方法 | 路徑 | 說明 |
 |---|---|---|
-| POST | `/internal/runs` | 完整快照：`runId`、`target`（起始網址、允許的來源與路徑前綴）、`personas`、`tasks`、`limits`；同一 `runId` 重送回同一輪 |
+| POST | `/internal/runs` | 完整快照：`runId`、`target`（`network`、起始網址、允許的來源與路徑前綴）、`personas`、`tasks`、`limits`；同一 `runId` 重送回同一輪 |
 | GET | `/internal/runs/{runId}` | 狀態與每次嘗試的結果 |
 | GET | `/internal/runs/{runId}/result` | 報告要用的操作、證據與點擊圖；暫停或結束後可取，backend 不必從事件拼 |
 | GET | `/internal/runs/{runId}/events?after=` | SSE；backend 轉成 §2.6 的事件 |
@@ -360,6 +362,19 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 4. **資訊隔離**：`decide` 的輸入不可有成功條件、次數上限、網址與停止標籤。輸入一律用 schema 驗證，多一個欄位就拒絕。
 
 ### 3.3 防重送、重啟與停止
+
+**執行器說的話只當成請求**（它會開別人寫的網頁，要假設 token 可能外流）。backend 依開始時存下的快照檢查，每次呼叫模型前都查：
+
+| 檢查 | 不符時 |
+|---|---|
+| 專案存在、沒有結案；這一輪在執行中 | `not_found`、`run_not_active`、`budget_exceeded`（暫停中） |
+| 嘗試的人設與任務在快照裡；第一次使用後不能改掛別的人設、任務或輪次 | `not_found` |
+| 同一位人設、同一個任務最多 1 ＋「使用者按續跑的次數」次嘗試 | `not_found` |
+| `decide` 第 1 次的六項輸入、`judge` 的任務目標與成功條件，和快照完全相同 | `validation_failed` |
+| 一次嘗試最多 `maxActions × modelTurnsPerAction ＋ extraModelTurns` 次 `decide`（和執行器的回合上限同一個算法）；`judge` 最多 2 次。同一次請求重送用同一個編號，不多算 | `turn_out_of_order`、`validation_failed` |
+| `judge` 的操作紀錄、錯誤與畫面證據的筆數，單一畫面文字 20,000 字 | `validation_failed` |
+
+操作紀錄與畫面內容本身仍只能相信執行器。
 
 以 `(attemptId, turn)` 為鍵存在 SQLite；`judge` 用 `(attemptId, round)`。
 
@@ -448,7 +463,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 
 **預覽伺服器與網路**：預覽伺服器和 backend 是不同程序、不同容器，只接 `site` 網路；資料庫檔案不掛給它，版本資料夾唯讀。`control` 網路只有 backend 與 tester。compose 由 PM 寫。`/_fill`、`/_ask` 需要連 backend，所以 0→1 原型在內測時這兩項會失敗，要記成限制，不算原型的問題（**待確認**：是否改由 backend 代轉）。
 
-**被擋的連線**放在 `task-attempt` 的 `blockedConnections`（主機、埠、原因、次數），公開報告是 `results[].blocked_connections`。
+**被擋的連線**放在 `task-attempt` 的 `blockedConnections`（主機、埠、原因、次數、資源類型 `resourceType`、當時的操作 `actionIds`；後兩項可為 null，舊紀錄沒有），公開報告是 `results[].blocked_connections`。清單放不下時 `blockedConnectionsTruncated` 是 true（選填，沒有視為 false），公開報告是 `results[].blocked_connections_truncated`；backend 丟掉名稱不正常的主機時也是 true。下載的報告與問題整理的 AI 都會被告知清單不完整，但不提供沒列出的數量。
 
 - 只記主機與埠，不記路徑與查詢字串，避免把網頁內容帶進報告。
 - 主機名稱仍是受測網頁自己選的文字，可能寫成一句指令。交給模型時和網頁文字一樣當**不可信資料**，不可以放進說明；報告只當純文字顯示。
@@ -507,7 +522,6 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | 分流途中碰到專案上限時原地暫停 | 現在做不到：`triage_feedback` 會吞掉例外，改走「新功能」。要改 `graph.py` |
 | 退回 0→1 前段 | 會重跑下游並產生費用，因此要 `acknowledge_cost` |
 | 匯出整個上傳專案 | 首版不做：上傳專案匯出回 409，0→1 專案包不含內測資料 |
-| 下載單一輪的離線報告 | 使用者 2026-12-25 決定要做，排在 C6 之後。預定端點 `GET /testing/runs/{rid}/report.zip`，還沒結束回 `409 run_not_finished`；在做好之前不出現在 OpenAPI。內容沿用成果包的規則：只收這個專案、這一輪自己的截圖，檔名清理，不含金鑰與本機路徑 |
 | 真手機內測 | 做不到；`mobile` 只是手機寬度的桌面瀏覽器 |
 
 ## 6. 待確認

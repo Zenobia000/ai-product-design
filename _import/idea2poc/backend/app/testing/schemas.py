@@ -273,6 +273,7 @@ class AttemptResult(Model):
     needs_review: bool = Field(False, description="這個結果需要人工確認")
     models_used: ModelsUsed
     blocked_connections: list[BlockedConnection] = Field([], description="這次嘗試中被我們擋掉的連線；沒有就是空陣列")
+    blocked_connections_truncated: bool = Field(False, description="清單不完整：還有其他連線被擋下、沒有列出")
     action_count: int = 0
     evidence_ids: list[str] = []
 
@@ -312,6 +313,7 @@ class Issue(Model):
     impact: str
     possible_cause: Optional[str] = Field(None, description="AI 推測，畫面要標明")
     recommendation: str
+    environment_note: Optional[str] = Field(None, description="這個問題的操作期間有圖片或其他外部連線被測試環境擋下時的提醒，由程式加；不影響嚴重度")
     affected_persona_ids: list[PersonaId]
     related_action_ids: list[str] = Field(min_length=1)
     markers: list["IssueMarker"] = Field([], description="卡點圖的位置；問題對不到畫面位置時為空陣列")

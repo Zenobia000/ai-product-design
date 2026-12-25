@@ -59,9 +59,9 @@ History: smoke on 2026-12-13 used the `-latest` aliases (actual versions 3.8-fla
 - Override: `LLM_FALLBACK_<TIER>=a,b` (or `none` = old long retries), `LLM_FALLBACK_STRONG=0`. `quota_status()["fallbacks"]` shows the chains
 - Usage records: `model` = the model really called, `fallback_from` = the tier's model, `fallback_tried` = what happened to each model given up on (JSONL log and `state["llm_usage"]`; the DB `llm_usage` table has no column for them yet)
 
-**Claude path (user 12/22: Haiku 5.5 everyday, Sonnet 5.6 for analysis / design)**
+**Claude path (user 12/22: Haiku 5.5 everyday, Sonnet 5.6 when needed)**
 - Settings when switching: `LLM_PROVIDER=anthropic`, `LLM_MODEL_CHEAP` / `LLM_MODEL_DEFAULT=anthropic/claude-haiku-5-5`,
-  `LLM_MODEL_STRONG=anthropic/claude-sonnet-5-6`, `IDEA2POC_ANALYSIS_TIER=strong`, `IDEA2POC_DESIGN_TIER=strong`. Vision follows
+  `LLM_MODEL_STRONG=anthropic/claude-sonnet-5-6`, `IDEA2POC_ANALYSIS_TIER` / `IDEA2POC_DESIGN_TIER` stay `cheap` (Haiku first; `strong` = Sonnet, only when asked for). Vision follows
   default (Haiku). Without `LLM_MODEL_*`, the anthropic defaults are Haiku 5.5 for cheap and default. A leftover global
   `LLM_RPM` (8 in the current `.env`) also caps Claude at 8 calls a minute; set `LLM_RPM_CLAUDE_HAIKU_5_5` /
   `LLM_RPM_CLAUDE_SONNET_5_6` to the account's real limits (Console → Limits) instead.

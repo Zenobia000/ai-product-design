@@ -72,7 +72,7 @@ function check({ target, personas, tasks }: CreateRunRequest, isBlocked: (url: s
   const allowed = new Set(target.allowedOrigins.map((o) => new URL(o).origin)), unique = (ids: string[]) => new Set(ids).size === ids.length;
   const inside = (url: string) => allowed.has(new URL(url).origin) && underPrefix(url, target.pathPrefix);
   const earlier = new Set<string>();
-  const ok = inside(target.startUrl) && ![...allowed].some(isBlocked) && unique(personas.map((p) => p.personaId)) && unique(tasks.map((t) => t.taskId))
+  const ok = target.network === "preview" && inside(target.startUrl) && ![...allowed].some(isBlocked) && unique(personas.map((p) => p.personaId)) && unique(tasks.map((t) => t.taskId))
     && tasks.every(({ taskId, startConditions, allowedScope }) => {
       const good = inside(startConditions.startUrl) && allowedScope.origins.every((o) => allowed.has(new URL(o).origin)) && startConditions.prerequisiteTaskIds.every((id) => earlier.has(id));
       earlier.add(taskId);

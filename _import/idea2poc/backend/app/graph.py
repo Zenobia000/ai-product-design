@@ -119,7 +119,7 @@ def agent_node(key: str, stage: str, outputs: list[str], task: str | None = None
                 kind = "timeout"
             elif isinstance(e, contracts.ContractError):
                 kind = "validation"
-            elif getattr(e, "error_kind", None) in ("quota", "billing", "rate_limit", "unavailable", "timeout", "refused"):     # llm.py 的 QuotaExceeded／CreditExhausted(billing)／RateLimited／服務端過載(503)／StepDeadline（步驟時限快到）／ModelRefused（拒答）
+            elif getattr(e, "error_kind", None) in failure.PLAIN and e.error_kind != "budget":     # llm.py 的例外；budget 在下面處理，要多發一個事件
                 kind = e.error_kind
             elif re.search(r"RateLimit|429|RESOURCE_EXHAUSTED|quota|Too Many Requests", f"{type(e).__name__} {e}", re.I):
                 kind = "quota" if re.search(r"per.?day|daily", str(e), re.I) else "rate_limit"

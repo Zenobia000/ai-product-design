@@ -1,7 +1,8 @@
 """tester → backend 的兩個端點：決定下一步、判定結果（契約 §3.2、§3.3）。
 
 這是另一個 app、另一個埠，不掛在公開 API 上：執行器會開別人寫的網頁，要假設它的 token 可能外流。
-規則：同一次請求只問一次模型；答案先寫進資料庫才回覆；這一輪停止後，還在路上的答案丟棄，但照樣記帳。
+規則：執行器說的話只當成請求，能不能花錢由這裡的紀錄決定：人設、任務與成功條件要和開始時的快照相同，次數與花費都有上限。
+同一次請求只問一次模型；答案先寫進資料庫才回覆；這一輪停止後，還在路上的答案丟棄，但照樣記帳。
 """
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ import os
 import shutil
 import socket
 import threading
+import traceback
 from pathlib import Path
 from typing import Any, Literal, Optional
 
@@ -20,16 +22,17 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .. import budget, db, runner
+from .. import budget, db, lifecycle, runner
 from . import ai, store
 
 log = logging.getLogger(__name__)
-STEP_SECONDS = 300
+STEP_SECONDS, MAX_TEXT = 300, 20_000      # 一個畫面的可見文字上限，同 observation.schema.json
 STATUS = {"unauthorized": 401, "validation_failed": 422, "not_found": 404, "run_not_active": 409, "turn_conflict": 409, "turn_out_of_order": 409,
-          "budget_exceeded": 402, "internal_error": 500}      # 其餘 model_* 是 502
+          "budget_exceeded": 402, "storage_failed": 500, "internal_error": 500}      # 其餘 model_* 是 502
 # common/llm.py 的 error_kind → 內部錯誤碼
-KINDS = {"budget": "budget_exceeded", "rate_limit": "model_unavailable", "unavailable": "model_unavailable", "timeout": "model_timeout", "refused": "model_refused",
-         "auth": "model_auth_failed", "billing": "model_quota_exceeded", "quota": "model_quota_exceeded", "llm": "model_output_invalid"}
+KINDS = {"budget": "budget_exceeded", "budget_unknown": "storage_failed", "rate_limit": "model_unavailable", "unavailable": "model_unavailable", "timeout": "model_timeout", "refused": "model_refused",
+         "auth": "model_auth_failed", "context": "model_context_exceeded", "billing": "model_quota_exceeded", "quota": "model_quota_exceeded", "spend_limit": "model_quota_exceeded",
+         "truncated": "model_output_invalid", "llm": "model_output_invalid"}
 
 
 class StepError(RuntimeError):
@@ -160,19 +163,66 @@ _locks: dict[tuple, threading.Lock] = {}
 _guard = threading.Lock()
 
 
-def _open(run_id: str, attempt_id: str) -> dict:
-    """這一輪還在跑、嘗試屬於這一輪，才可以花錢。"""
+def decide_input(persona: dict, task: dict) -> dict:
+    """decide 第 1 次的六項輸入，由快照算出。執行器送來的要完全相同。"""
+    from backend.agents.testing import contracts
+    rules = []
+    for f in contracts.catalog()["fields"]:
+        v = persona["strategy"][f["field"]]
+        rules.append(next(o["ruleText"] for o in f["options"] if o["value"] == v).replace("{n}", str(v)))
+    return {"persona_profile": {k: persona[k] for k in PersonaProfile.model_fields}, "strategy_rules": rules, "task_goal": task["goal"], "available_data": task["availableData"],
+            "allowed_scope": task["allowedScope"]["description"], "stop_boundaries": [b["description"] for b in task["stopBoundaries"]]}
+
+
+def judge_criteria(task: dict) -> list[dict]:
+    """要 AI 看畫面判斷的成功條件；其他的由執行器用程式核對。"""
+    return [{k: c[k] for k in ("criterionId", "description")} for c in task["successCriteria"] if c["check"] == "semantic"]
+
+
+def max_turns(task: dict, limits: dict) -> int:
+    """一次嘗試最多問幾次，和執行器的回合上限同一個算法。同一回合重送不會多算。"""
+    return task["maxActions"] * limits["modelTurnsPerAction"] + limits["extraModelTurns"]
+
+
+def _check(body: DecideBody | JudgeBody, persona: dict, task: dict, limits: dict) -> None:
+    """內容和次數都要符合這一輪開始時存下的快照。"""
+    turns = max_turns(task, limits)
+    if isinstance(body, DecideBody):
+        if body.turn > turns:
+            raise StepError("turn_out_of_order", f"這次嘗試最多問 {turns} 次")
+        ok = body.input is None or body.input.model_dump(mode="json") == decide_input(persona, task)
+    elif body.input is None:
+        return
+    else:
+        i = body.input
+        ok = (i.task_goal == task["goal"] and i.success_criteria == judge_criteria(task) and len(i.action_log) <= task["maxActions"] + 1 and len(i.executor_errors) <= task["maxActions"] + 2
+              and len(i.evidence) <= 2 * turns + 2 and all(len(str(e.get("visibleText", ""))) <= MAX_TEXT for e in i.evidence))
+    if not ok:
+        raise StepError("validation_failed", "內容和這一輪開始時的人設或任務不同，或紀錄太多")
+
+
+def _open(run_id: str, attempt_id: str) -> tuple[dict, dict, dict]:
+    """這一輪還在跑、嘗試是快照裡的人設與任務，才可以花錢。回傳（這一輪, 人設, 任務）。"""
     from . import runs
     r = store.get_run(run_id)
     if not r:
         raise StepError("not_found", "沒有這一輪")
+    p = db.get_project(r["project_id"])
+    if not p:
+        raise StepError("not_found", "沒有這個專案")
+    if lifecycle.is_closed(p):                                # 不等輪詢把這一輪改成停止中
+        raise StepError("run_not_active", "這個專案已經結案")
     if r["status"] == "paused_budget":
         raise StepError("budget_exceeded", "這一輪的花費已達上限")
     if r["status"] not in ("pending", "running"):
         raise StepError("run_not_active", "這一輪已經停止或結束")
-    if attempt_id not in runs.attempt_ids(r) and attempt_id not in runs.attempt_ids(runs.refresh(run_id) or r):
+    a = runs.attempt(r, attempt_id) or runs.attempt(runs.refresh(run_id) or r, attempt_id)
+    request = r["snapshot"].get("request") or {}
+    persona = next((x for x in request.get("personas", []) if a and x["personaId"] == a["personaId"]), None)
+    task = next((x for x in request.get("tasks", []) if a and x["taskId"] == a["taskId"]), None)
+    if not persona or not task or not store.bind_attempt(run_id, attempt_id, persona["personaId"], task["taskId"]):
         raise StepError("not_found", "這次嘗試不屬於這一輪")
-    return r
+    return r, persona, task
 
 
 def _error(e: Exception) -> StepError:
@@ -182,7 +232,8 @@ def _error(e: Exception) -> StepError:
         return StepError(e.code)
     code = "budget_exceeded" if isinstance(e, budget.BudgetExceeded) else KINDS.get(getattr(e, "error_kind", None) or "", "internal_error")
     if code == "internal_error":
-        log.error("AI 步驟出錯", exc_info=e)
+        from backend.agents.common import llm
+        log.error("AI 步驟出錯\n%s", llm.mask("".join(traceback.format_exception(e)))[-llm.RAW_MAX:])
     used = {k: v for k, v in (("modelTurns", getattr(e, "turns", None)), ("retryCount", getattr(e, "retries", None))) if isinstance(v, int)}
     return StepError(code, retryable=code in ("model_unavailable", "model_timeout"), **used)
 
@@ -190,11 +241,13 @@ def _error(e: Exception) -> StepError:
 def _once(step: Literal["decide", "judge"], body: DecideBody | JudgeBody, n: int, ask) -> dict:
     """同一次請求只問一次：第二個相同的請求等第一個做完，拿同一個答案。失敗不存，重送會重問。"""
     sha, key = store.request_sha(body.model_dump(mode="json", exclude_unset=True)), (body.attemptId, step, n)
-    with _guard:
-        lock = _locks.setdefault(key, threading.Lock())
     try:
+        r, persona, task = _open(body.runId, body.attemptId)      # 先檢查才建立鎖：亂編的編號不會佔記憶體
+        _check(body, persona, task, r["snapshot"]["request"]["limits"])
+        with _guard:
+            lock = _locks.setdefault(key, threading.Lock())
         with lock:
-            r = _open(body.runId, body.attemptId)
+            r, *_ = _open(body.runId, body.attemptId)
             old = store.answered(body.attemptId, step, n, sha)
             if old:
                 return old["reply"]

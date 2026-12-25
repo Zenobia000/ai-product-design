@@ -119,22 +119,42 @@ export function frictionLevel({ extraActions, maxNoProgressStreak }: Friction): 
   if (extraActions >= FRICTION.majorExtraActions || maxNoProgressStreak >= FRICTION.majorNoProgressStreak) return "major";
   return extraActions >= 1 ? "minor" : null;
 }
-// 工具本身造成、不能算網站問題的無進展操作：
-// 1. 點文字、日期或時間欄位後，下一步就在同一欄輸入：點一下本來就只會取得焦點。
-// 2. 日期或時間的寫法不對，工具沒有送出（訊息以 NOT_TYPED 開頭）。
+// 工具本身造成、不能算網站問題的無進展操作（與 Python 版 agents/testing/analysis.py 相同）：
+// certain：1. 點文字、日期或時間欄位，之後在同一欄輸入：點一下本來就只會取得焦點，連點幾次、中間按鍵或捲動都一樣。
+//          2. 日期或時間的寫法不對，工具沒有送出（訊息以 NOT_TYPED 開頭）。
+// onlyClicked：點了欄位卻一直沒有在裡面輸入。可能是工具的限制，也可能是網站的問題，只能列為觀察。
 export const NOT_TYPED = "沒有輸入：";
-export function toolEffects(all: ActionEvent[]): Set<string> {
-  return new Set(all.filter((a, i) => {
-    if (a.progressResult !== "no_progress") return false;
-    if (a.kind === "type_text") return !a.dispatched && !!a.error?.message.startsWith(NOT_TYPED);
-    const next = all[i + 1];
-    return a.kind === "click" && a.status === "succeeded" && a.target?.role === "textbox" && next?.kind === "type_text" && next.target?.role === "textbox" && next.target.label === a.target.label && next.url === a.url;
-  }).map((a) => a.actionId));
+export function toolEffects(all: ActionEvent[]): { certain: Set<string>; onlyClicked: Set<string> } {
+  const certain = new Set<string>(), onlyClicked = new Set<string>();
+  let field: { label: string | null; url: string } | null = null, clicks: string[] = [], between: string[] = [];
+  const leave = (typed: boolean) => {
+    if (typed) for (const id of [...clicks, ...between]) certain.add(id);
+    else for (const id of clicks) onlyClicked.add(id);
+    field = null; clicks = []; between = [];
+  };
+  for (const a of all) {
+    const stuck = a.progressResult === "no_progress", here = a.target?.role === "textbox" ? { label: a.target.label, url: a.url } : null;
+    const current = field as { label: string | null; url: string } | null, same = !!here && !!current && here.label === current.label && here.url === current.url;
+    if (a.kind === "type_text" && stuck && !a.dispatched && a.error?.message.startsWith(NOT_TYPED)) certain.add(a.actionId);
+    if (a.kind === "click" && a.status === "succeeded" && here) {
+      if (!same) { leave(false); field = here; }
+      if (stuck) clicks.push(a.actionId);
+    } else if (a.kind === "type_text" && same) leave(true);
+    else if (current && ["press_key", "scroll", "hover"].includes(a.kind) && a.url === current.url) { if (stuck) between.push(a.actionId); }
+    else leave(false);
+  }
+  leave(false);
+  return { certain, onlyClicked };
 }
 // related：同一個 attempt 內歸因於某問題的操作；all：該 attempt 的全部操作，依序。
 export function friction(related: ActionEvent[], all: ActionEvent[], evidenceById: EvidenceById): Friction {
-  const back = returnedActionIds(all, evidenceById), ours = toolEffects(all), counted = related.filter((a) => !ours.has(a.actionId));
-  return { extraActions: counted.filter((a) => a.progressResult === "no_progress" || back.has(a.actionId)).length, maxNoProgressStreak: Math.max(0, ...counted.map((a) => a.noProgressStreak)) };
+  const back = returnedActionIds(all, evidenceById), { certain, onlyClicked } = toolEffects(all), ours = new Set([...certain, ...onlyClicked]), counted = related.filter((a) => !ours.has(a.actionId));
+  // 同一串連續無進展中，工具造成的不算。
+  const streak = (a: ActionEvent) => {
+    const at = all.findIndex((x) => x.actionId === a.actionId);
+    return Math.max(0, a.noProgressStreak - all.slice(Math.max(0, at + 1 - a.noProgressStreak), at + 1).filter((x) => ours.has(x.actionId)).length);
+  };
+  return { extraActions: counted.filter((a) => a.progressResult === "no_progress" || back.has(a.actionId)).length, maxNoProgressStreak: Math.max(0, ...counted.map(streak)) };
 }
 
 // contracts/catalog/persona-strategy.v1.json 的格式。

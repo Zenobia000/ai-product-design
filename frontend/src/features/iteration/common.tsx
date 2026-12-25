@@ -9,8 +9,7 @@ import { BudgetPausedCard, Button, Notice } from "../../shared/ui";
 export const useDoc = <T,>(pid: string, key: (string | number)[], path: string, enabled = true) =>
   useQuery({ queryKey: [...projectKey(pid), ...key], queryFn: () => api<T>(`/projects/${pid}${path}`), enabled });
 
-/** 後端會多給的欄位；contracts 更新、型別重生後改用 Schemas["Revision"]。 */
-export type Revision = Schemas["Revision"] & { not_done?: { text: string; reason: string }[] };
+export type Revision = Schemas["Revision"];
 
 export const useRefresh = (pid: string) => {
   const client = useQueryClient();

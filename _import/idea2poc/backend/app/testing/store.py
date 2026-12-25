@@ -27,13 +27,15 @@ CREATE TABLE IF NOT EXISTS runs(
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL, status TEXT NOT NULL, reason_code TEXT, message TEXT,
   analysis TEXT NOT NULL, device TEXT NOT NULL, target_version INTEGER NOT NULL, persona_version INTEGER NOT NULL,
   plan_version INTEGER NOT NULL, budget_usd REAL NOT NULL, snapshot TEXT NOT NULL, progress TEXT NOT NULL,
-  result TEXT, report TEXT, stale_reasons TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL, started_at TEXT, ended_at TEXT);
+  result TEXT, report TEXT, stale_reasons TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL, started_at TEXT, ended_at TEXT, resumes INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS ix_runs_p ON runs(project_id,created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_runs_active ON runs((1)) WHERE status IN {ACTIVE};
 CREATE UNIQUE INDEX IF NOT EXISTS ux_runs_unfinished ON runs(project_id) WHERE status IN {UNFINISHED};
 CREATE TABLE IF NOT EXISTS ai_turns(
   attempt_id TEXT NOT NULL, step TEXT NOT NULL, n INTEGER NOT NULL, run_id TEXT NOT NULL, request_sha TEXT NOT NULL,
   response TEXT NOT NULL, append TEXT NOT NULL DEFAULT '[]', model TEXT, created_at TEXT NOT NULL, PRIMARY KEY(attempt_id,step,n));
+CREATE TABLE IF NOT EXISTS run_attempts(
+  attempt_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, persona_id TEXT NOT NULL, task_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS revisions(
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL, proposal_version INTEGER NOT NULL, proposal_id TEXT NOT NULL, status TEXT NOT NULL,
   data TEXT NOT NULL, created_at TEXT NOT NULL);
@@ -193,7 +195,7 @@ def interrupted_jobs(error: dict) -> list[dict]:
 
 # ---------------------------------------------------------------- 內測的每一輪
 _RUN = ("analysis", "snapshot", "progress", "result", "report", "stale_reasons")
-_RUN_FIELDS = {"status", "reason_code", "message", "analysis", "budget_usd", "progress", "result", "report", "started_at", "ended_at"}
+_RUN_FIELDS = {"status", "reason_code", "message", "analysis", "budget_usd", "progress", "result", "report", "started_at", "ended_at", "resumes"}
 
 
 def _busy(c: sqlite3.Connection, pid: str) -> Optional[Conflict]:
@@ -270,6 +272,23 @@ def request_sha(body: dict) -> str:
     return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
 
 
+def bind_attempt(rid: str, attempt_id: str, persona_id: str, task_id: str) -> bool:
+    """第一次要花錢時，記下這次嘗試是哪一輪、哪位人設、哪個任務，之後不能換。
+    每位人設的每個任務最多 1 ＋ 續跑次數：執行器只有在使用者按續跑時才會重做。False＝換了對象或超過次數。"""
+    who = (rid, persona_id, task_id)
+    with db.conn() as c:
+        c.execute("BEGIN IMMEDIATE")
+        r = c.execute("SELECT run_id,persona_id,task_id FROM run_attempts WHERE attempt_id=?", (attempt_id,)).fetchone()
+        if r:
+            return tuple(r) == who
+        used = c.execute("SELECT COUNT(*) FROM run_attempts WHERE run_id=? AND persona_id=? AND task_id=?", who).fetchone()[0]
+        run = c.execute("SELECT resumes FROM runs WHERE id=?", (rid,)).fetchone()
+        if not run or used > run["resumes"]:
+            return False
+        c.execute("INSERT INTO run_attempts(attempt_id,run_id,persona_id,task_id) VALUES(?,?,?,?)", (attempt_id, *who))
+        return True
+
+
 def answered(attempt_id: str, step: str, n: int, sha: str) -> Optional[dict]:
     """已經答過就回存好的答案；內容不同丟 turn_conflict；跳號丟 turn_out_of_order；還沒答過回 None。"""
     with db.conn() as c:
@@ -316,7 +335,8 @@ def delete_project(pid: str) -> None:
     for rid in rids:
         agent_steps.forget(rid)
     with db.conn() as c:
-        c.execute("DELETE FROM ai_turns WHERE run_id IN (SELECT id FROM runs WHERE project_id=?)", (pid,))
+        for t in ("ai_turns", "run_attempts"):
+            c.execute(f"DELETE FROM {t} WHERE run_id IN (SELECT id FROM runs WHERE project_id=?)", (pid,))
         for t in ("docs", "jobs", "runs", "revisions"):
             c.execute(f"DELETE FROM {t} WHERE project_id=?", (pid,))
     shots.delete(pid)

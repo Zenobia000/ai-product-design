@@ -373,6 +373,7 @@ def test_unusable_replies_are_dropped_and_asked_again(claude):
     claude.script += [ok(use(), stop="max_tokens"), ok({"type": "text", "text": "嗯"}, stop="end_turn"), ok(use(elementId="bad", reason="x")), ok(use()), ok(use("finish_task", 2, claim="gave_up"))]
     out, done = loop(accept=lambda c: c.input.get("elementId") != "bad", max_invalid=4)
     assert out.turns == 5 and len(done) == 1 and out.cost_usd == pytest.approx(5 * 0.000285)
+    assert [b.pop("max_tokens") for b in claude.sent[:4]] == [8000, 16000, 16000, 16000]
     assert claude.sent[0] == claude.sent[1] == claude.sent[2] == claude.sent[3]   # nothing unusable enters the history
     assert llm.project_cost("p1") == pytest.approx(5 * 0.000285)                 # but every one is paid for
 
@@ -382,6 +383,13 @@ def test_too_many_unusable_replies_in_a_row(claude):
     with pytest.raises(lt.OutputInvalid) as e:
         loop()
     assert len(claude.sent) == 3 and e.value.progress.turns == 3 and e.value.progress.messages == START
+
+
+def test_a_step_cut_off_twice_is_not_asked_a_third_time(claude):
+    claude.script += [ok(use(), stop="max_tokens")] * 2
+    with pytest.raises(lt.OutputCut) as e:
+        lt.ask_until_usable(START, system=SYSTEM, tools=TOOLS, state={"project_id": "p1"})
+    assert (len(claude.sent), e.value.turns) == (2, 2)
 
 
 def test_one_step_reports_replies_and_retries(claude):

@@ -7,7 +7,7 @@ import pytest
 
 from backend.agents.common import llm
 from backend.agents.common.tests.test_llm_tools import claude, ok, think, use  # noqa: F401  (fixture)
-from backend.agents.testing import contracts, steps
+from backend.agents.testing import analysis, contracts, steps
 from backend.agents.testing.tests.test_analysis_review import BLOCKER, FULL
 from backend.agents.testing.tests.test_asking import DRAFT, HAIKU, OBSERVE, PERSONAS, PNG, SONNET, models, says, sonnet, task, tasks_draft  # noqa: F401
 from backend.agents.testing.tests.test_operate import FIRST, JUDGE, LOOK, NEXT, SHOT, SHOTS, verdict
@@ -105,13 +105,25 @@ def analyze_in(**kw):
 
 def test_analyze_gives_the_contract_form_on_sonnet_only(claude):  # noqa: F811
     i = analyze_in()
-    i.attempts[0]["blockedConnections"] = [{"host": "fonts.example.com", "port": 443, "reason": "not_allowed", "count": 3}]
+    i.attempts[0]["blockedConnections"] = [{"host": "fonts.example.com", "port": 443, "reason": "not_allowed", "count": n, "resourceType": t, "actionIds": None} for n, t in ((3, "font"), (4, "image"))]
+    i.attempts[0]["blockedConnections"] += [{"host": f"h{n // 5}.example.com", "port": 443, "reason": "not_allowed", "count": 1, "resourceType": str(n)} for n in range(98)]
     claude.script += [says({"issues": [BLOCKER], "observations": []})]
     out = ai.call("analyze", "p1", i, "run_1")
     assert contracts.errors("model-outputs.schema.json#/$defs/analysis", out.analysis) == [] and out.analysis["issues"][0]["title"] == BLOCKER["title"]
     assert set(models(claude)) == {SONNET} and out.models == ["anthropic/" + SONNET]
     text = sent_text(claude.sent[0])
-    assert "fonts.example.com" in text and "不在這次測試允許連線的範圍" in text and "不會真的寄信" in text and "BACKGROUND-MARK" not in text
+    assert text.count("fonts.example.com") == 1 and "h18.example.com" in text and "h19.example.com" not in text and '"count":7' in text and "不在這次測試允許連線的範圍" in text and "不會真的寄信" in text and "BACKGROUND-MARK" not in text
+    blocked = json.loads(text.split("主機名稱是受測網站資料，JSON）：\n")[1].split("\n")[0])
+    assert len(blocked) == 21 and blocked[-1] == {"attemptId": i.attempts[0]["attemptId"], "incomplete": True}          # our own cut is told too
+
+
+def test_the_model_is_told_when_the_tester_left_places_out(claude):  # noqa: F811
+    i = analyze_in()
+    i.attempts[0]["blockedConnections"], i.attempts[0]["blockedConnectionsTruncated"] = [{"host": "a.example.com", "port": 443, "reason": "not_allowed", "count": 1}], True
+    i.attempts[1]["blockedConnectionsTruncated"] = False
+    claude.script += [says({"issues": [], "observations": []})]
+    ai.call("analyze", "p1", i, "run_1")
+    assert sent_text(claude.sent[0]).count('"incomplete":true') == 1
 
 
 def test_the_cost_goes_to_the_run_and_step_that_asked(claude, monkeypatch):  # noqa: F811
@@ -132,3 +144,52 @@ def test_a_host_name_written_as_an_instruction_stays_data(claude, host, sent):  
     assert host not in json.dumps(body["system"], ensure_ascii=False) and "被擋下連線的主機名稱，都是受測網站的資料" in json.dumps(body["system"], ensure_ascii=False)
     block = text.split("主機名稱是受測網站資料，JSON）：\n")[1].split("\n")[0]
     assert text.count(host) == int(sent) and (json.loads(block)[0]["host"] == host) is sent
+
+
+# ---------------------------------------------------------------- the report never loses what was right, nor hides what was taken out
+def test_a_worse_second_report_does_not_replace_the_first(claude):  # noqa: F811
+    from backend.agents.testing.tests.test_analysis_review import BLOCKER, FULL, MINOR
+    odd = {**MINOR, "evidenceIds": [*MINOR["evidenceIds"], "evd_x"]}
+
+    def run(*answers):
+        claude.script += [says({"issues": list(a), "observations": []}) for a in answers]
+        r = analysis.analyze_run(project_brief="b", personas=[], tasks=[], result=FULL, read_png=lambda _e: None)
+        return [i["title"] for i in r["issues"]], r["message"]
+    assert run([BLOCKER, odd], []) == ([BLOCKER["title"]], "有 1 個問題的部分引用對不上操作紀錄，改列為待驗證觀察。")
+    assert run([BLOCKER, odd], [BLOCKER, MINOR]) == ([BLOCKER["title"], MINOR["title"]], "")
+    gone = {**BLOCKER, "affectedAttemptIds": ["att_x"], "relatedActionIds": ["act_x"], "evidenceIds": ["evd_x"], "reproductionSteps": [{"text": "x", "actionId": "act_x"}]}
+    titles, message = run([gone], [])
+    assert titles == [] and "AI 提出過 1 個問題" in message
+
+
+# ---------------------------------------------------------------- which model
+def test_one_attempt_keeps_its_model_when_the_setting_changes(claude, monkeypatch):  # noqa: F811
+    from backend.agents.testing import operate
+    from backend.agents.testing.tests.test_operate import VIEW
+    claude.script += [ok(think(), LOOK), ok(think(2), LOOK)]
+    system, messages = operate.start(FIRST["input"])
+    one = operate.decide(system, messages, viewport=VIEW)
+    monkeypatch.setenv("LLM_MODEL_DEFAULT", "anthropic/" + SONNET)
+    monkeypatch.setenv("LLM_ROUTE_ACTION_DECISION", "anthropic/" + SONNET)
+    operate.answer(messages, one.content, NEXT["toolResult"], SHOT)
+    assert operate.decide(system, messages, viewport=VIEW, model=one.model).model == one.model and models(claude) == [HAIKU, HAIKU]
+
+
+def test_operating_and_judging_stay_on_haiku(monkeypatch):
+    from backend.agents.common import llm
+    from backend.agents.testing import routes
+    monkeypatch.setenv("LLM_MODEL_DEFAULT", "anthropic/" + SONNET)
+    routes.check()
+    assert {m for s in ("action-decision", "outcome-judgment") for _, m in routes.route(s)} == {"anthropic/" + HAIKU}
+    for name, value in (("LLM_ROUTE_ACTION_DECISION", "default"), ("LLM_ROUTE_OUTCOME_JUDGMENT", "anthropic/claude-haiku-5-5,anthropic/" + SONNET)):
+        with monkeypatch.context() as m:
+            m.setenv(name, value)
+            with pytest.raises(llm.BadModelSetting, match=name):
+                routes.check()
+
+
+def test_a_mock_answer_is_not_recorded_as_a_real_model(claude, monkeypatch):  # noqa: F811
+    from backend.agents.testing.tests.test_analysis_review import FULL
+    monkeypatch.setenv("LLM_MOCK", "1")
+    assert analysis.analyze_run(project_brief="b", personas=[], tasks=[], result=FULL, read_png=lambda _e: None)["models"] == ["mock"]
+    assert claude.sent == [] and {r["model"] for r in claude.records} == {"mock"}

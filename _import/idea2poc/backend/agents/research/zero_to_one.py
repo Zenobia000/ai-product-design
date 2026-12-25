@@ -600,7 +600,7 @@ def extract_evidence(state: dict, file: dict, text: str, start_no: int = 1) -> d
     for off, piece in pieces:
         user = json.dumps({"hypotheses": [{"id": h["id"], "text": h["text"]} for h in hyps], "transcript": piece}, ensure_ascii=False)
         raw = complete_json([{"role": "system", "content": EVIDENCE_SYSTEM}, {"role": "user", "content": user}],
-                            tier="default", agent=AGENT, state=state, max_tokens=3000, mock_response=mock.evidence_for(piece),
+                            tier="default", agent=AGENT, state=state, max_tokens=3000, mock_response=mock.evidence_for(piece), effort="low",
                             tag="evidence_extract")
         t, f, d = build_testimonies(raw if isinstance(raw, dict) else {}, text, file, hyp_ids, start_no + len(tests))
         tests += t

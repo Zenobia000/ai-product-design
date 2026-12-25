@@ -88,16 +88,19 @@ export function reviewDraft(draft: Draft, { attempts, actions, evidence }: Pick<
   }
 
   const taskActions = (attemptId: string) => actions.filter((x) => x.attemptId === attemptId && x.phase === "task").sort((x, y) => x.sequence - y.sequence);
-  /** 引用的操作中，沒有進展或走回頭路的都只是工具造成的。 */
-  function onlyToolEffects(affected: TaskAttempt[], related: ActionEvent[]): boolean {
-    const ours = new Set<string>(), back = new Set<string>();
+  /** 引用的操作中，沒有進展或走回頭路的都只是工具造成的；其中有點了欄位卻一直沒輸入的，是 onlyClicked。 */
+  function onlyToolEffects(affected: TaskAttempt[], related: ActionEvent[]): "certain" | "onlyClicked" | null {
+    const certain = new Set<string>(), onlyClicked = new Set<string>(), back = new Set<string>();
     for (const { attemptId } of affected) {
       const all = taskActions(attemptId);
-      for (const id of toolEffects(all)) ours.add(id);
+      const found = toolEffects(all);
+      for (const id of found.certain) certain.add(id);
+      for (const id of found.onlyClicked) onlyClicked.add(id);
       for (const id of returnedActionIds(all, evidenceById)) back.add(id);
     }
     const stuck = related.filter((x) => x.progressResult === "no_progress" || back.has(x.actionId));
-    return stuck.length > 0 && stuck.every((x) => ours.has(x.actionId));
+    if (!stuck.length || !stuck.every((x) => certain.has(x.actionId) || onlyClicked.has(x.actionId))) return null;
+    return stuck.some((x) => onlyClicked.has(x.actionId)) ? "onlyClicked" : "certain";
   }
 
   /** 「阻斷」需要模型指出它造成任務失敗，並有不需複核的未完成任務；其餘等級只看已完成任務的多餘操作（規則 R12）。 */
@@ -142,7 +145,9 @@ export function reviewDraft(draft: Draft, { attempts, actions, evidence }: Pick<
       reject("引用的畫面不是相關操作當時的畫面，無法互相印證。", "evidenceIds 沒有任何一個是 relatedActionIds 操作當時的畫面");
 
     const ours = onlyToolEffects(affected, related), severity = ours ? null : severityOf(item.severity, affected, related);
-    if (ours) reject("", "引用的無進展操作都是測試工具造成的：點輸入欄位本來就只會取得焦點，或日期寫法不對而沒有送出。這不是網站問題，請移除；網站自己有錯誤提示時，才引用出現提示的操作");
+    if (ours === "onlyClicked") reject("AI 點了輸入欄位，但一直沒有在裡面輸入。點欄位本來就只會取得焦點，這可能是測試工具的限制，不一定是網站問題。",
+      "引用的操作只是點了輸入欄位、之後沒有輸入，不能證明網站有問題，請改列為待驗證觀察，並註明可能是測試工具的限制");
+    else if (ours) reject("", "引用的無進展操作都是測試工具造成的：點輸入欄位本來就只會取得焦點，或日期寫法不對而沒有送出。這不是網站問題，請移除；網站自己有錯誤提示時，才引用出現提示的操作");
     else if (!severity) reject(eligible.some((a) => a.reviewReasons.length) ? "相關任務的結果需要人工複核，還不能確定是介面造成。" : "紀錄中的操作不足以判定影響程度。", "引用的任務與操作不足以支持任何等級，請改列為待驗證觀察");
     else if (item.severity === "blocker" && severity !== "blocker") tell(`引用的任務不能支持 blocker，依操作計算為 ${severity}`);
     const overclaimed = overclaims(item.title, item.observedFact, item.impact, item.possibleCause, item.recommendation, ...item.reproductionSteps.map((s) => s.text));
@@ -161,7 +166,7 @@ export function reviewDraft(draft: Draft, { attempts, actions, evidence }: Pick<
       reject("內容格式不完整，無法列為問題。", "文字空白、過長，或缺少受影響任務的重現步驟");
     }
     // 還有真實紀錄可以對照的，降為待驗證觀察；其餘不列出。
-    const kept = !overclaimed && !ours && related.length + screens.length > 0 && addObservation({
+    const kept = !overclaimed && ours !== "certain" && related.length + screens.length > 0 && addObservation({
       title: item.title, description: item.observedFact, whyUnverified: [...reasons].join(""), howToVerify: "對照相關任務的操作紀錄與畫面，或用相同任務再測一次，確認是否再次發生。",
       relatedAttemptIds: eligible.map((a) => a.attemptId), evidenceIds: screens.map((e) => e.evidenceId),
     });

@@ -57,6 +57,19 @@ def test_daily_quota_stops_and_keeps_project(monkeypatch, tmp_path):
     assert (tmp_path / "z.i2p.zip").exists()
 
 
+@pytest.mark.parametrize("kind", ["spend_limit", "billing", "price_unknown", "model_setting"])
+def test_what_waiting_cannot_fix_stops_at_once(monkeypatch, tmp_path, kind):
+    calls = []
+
+    def dead(state):
+        calls.append(1)
+        raise type("Stopped", (RuntimeError,), {"error_kind": kind})("429 rate limit")      # the text alone looks temporary
+    monkeypatch.setitem(registry.FAKES, "research", dead)
+    with pytest.raises(RuntimeError, match="沒有交付"):
+        demo_record.record("x", str(tmp_path / "y.i2p.zip"), say=lambda m: None, backoff=0)
+    assert len(calls) == 1
+
+
 def test_retry_and_message_flip_status_before_responding(monkeypatch):
     """競態根因：POST /retry、/messages 回應時狀態必須已是 running，不能留著舊的 failed／waiting 給馬上輪詢的人讀。"""
     import threading

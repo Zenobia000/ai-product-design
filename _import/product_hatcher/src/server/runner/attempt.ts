@@ -101,7 +101,7 @@ export async function runTask({ plan, attemptId, log, browser: openBrowser, step
   }
   const blockedConnections = () => (current?.refused() ?? []).map((x) => ({ ...x, host: redact(x.host) }));
   /** 每一種結束方式都要帶上，包含中途停止。 */
-  const counts = () => ({ blockedConnections: blockedConnections(), actionCount: trail.actions("task").length, preparationActionCount: trail.actions("preparation").length, deadEndCount: deadEndCount(trail.actions("task"), trail.evidenceById) });
+  const counts = () => ({ blockedConnections: blockedConnections(), blockedConnectionsTruncated: current?.refusedTruncated() ?? false, actionCount: trail.actions("task").length, preparationActionCount: trail.actions("preparation").length, deadEndCount: deadEndCount(trail.actions("task"), trail.evidenceById) });
   const interrupted = (scheduleReason: "user_stopped" | "budget_paused" = "user_stopped") => finish({ ...draft, ...counts(), scheduleStatus: "interrupted", scheduleReason, personaReport: null, endedAt: now() }, []);
 
   // ---- 起始條件 ----

@@ -59,6 +59,24 @@
           "port": 8000,
           "reason": "internal_address",
           "count": 3
+        },
+        {
+          "host": "cdn.example",
+          "port": 443,
+          "reason": "not_allowed",
+          "count": 1,
+          "resourceType": "image",
+          "actionIds": [
+            "act_full-001"
+          ]
+        },
+        {
+          "host": "fonts.example",
+          "port": 443,
+          "reason": "not_allowed",
+          "count": 1,
+          "resourceType": null,
+          "actionIds": null
         }
       ]
     },

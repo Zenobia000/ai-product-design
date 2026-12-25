@@ -10,8 +10,15 @@ cd "$ROOT"
 export PYTHONPATH="$ROOT"
 PREVIEW_PORT="${POC_PREVIEW_PORT:-4173}"
 PREVIEW_PID=""
+# 後端啟動時也會開預覽伺服器，不要它就要兩邊一起關
+if [ -n "$NO_PREVIEW" ]; then export IDEA2POC_PREVIEW_AUTOSTART=0; fi
 if [ -z "$NO_PREVIEW" ] && [ -d poc-runtime/pocrt ]; then
   if (exec 3<>/dev/tcp/127.0.0.1/"$PREVIEW_PORT") 2>/dev/null; then
+    # 只沿用同一版的預覽伺服器：舊版沒有按版本隔離
+    if ! uv run --project backend python -c "import sys; sys.path.insert(0, 'poc-runtime'); from pocrt.preview import _alive; sys.exit(not _alive('127.0.0.1', int(sys.argv[1])))" "$PREVIEW_PORT"; then
+      echo "[run.sh] :$PREVIEW_PORT is taken by something that is not this version of the preview server. Stop it, then run again." >&2
+      exit 1
+    fi
     echo "[run.sh] preview server already on :$PREVIEW_PORT"
   else
     # 原型與上傳網站同一個程序、同一個埠；上傳網站要 IDEA2POC_SITE_PREVIEW=1 才有內容

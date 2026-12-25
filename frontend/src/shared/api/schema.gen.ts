@@ -1089,6 +1089,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/testing/runs/{rid}/report.html": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Report
+         * @description AI 模擬測試報告。內容和 /report 同一份；沒有指令碼、沒有外連，不含花費與內部編號。
+         */
+        get: operations["download_report_api_projects__pid__testing_runs__rid__report_html_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/testing/runs/{rid}/resume": {
         parameters: {
             query?: never;
@@ -1582,6 +1602,12 @@ export interface components {
              * @default []
              */
             blocked_connections: components["schemas"]["BlockedConnection"][];
+            /**
+             * Blocked Connections Truncated
+             * @description 清單不完整：還有其他連線被擋下、沒有列出
+             * @default false
+             */
+            blocked_connections_truncated: boolean;
             /**
              * Evidence Ids
              * @default []
@@ -3559,6 +3585,11 @@ export interface components {
         Issue: {
             /** Affected Persona Ids */
             affected_persona_ids: string[];
+            /**
+             * Environment Note
+             * @description 這個問題的操作期間有圖片或其他外部連線被測試環境擋下時的提醒，由程式加；不影響嚴重度
+             */
+            environment_note?: string | null;
             /** Evidence Ids */
             evidence_ids: string[];
             /** Id */
@@ -4777,7 +4808,7 @@ export interface components {
             blocked_reason: string | null;
             /**
              * Estimated Cost Usd
-             * @description 這一步上一次成功的實際花費；沒有紀錄是 null
+             * @description 這一步上一次成功的實際花費，和實測過的金額取較大的；沒有紀錄是 null
              */
             estimated_cost_usd: number | null;
             /** Remaining Usd */
@@ -5904,7 +5935,7 @@ export interface components {
             completion_tokens: number;
             /**
              * Cost Unknown
-             * @description 有幾次請求沒收到完整回覆、實際費用不明；cost_usd 已用最壞金額暫計
+             * @description 這次呼叫有幾次請求沒收到回覆、費用不明；cost_usd 已用最壞金額暫計
              */
             cost_unknown: number;
             /** Cost Usd */
@@ -8809,6 +8840,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Report"];
+                };
+            };
+            /** @description project_not_found、not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description run_not_finished */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_report_api_projects__pid__testing_runs__rid__report_html_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 可離線開啟的單一 HTML 報告（下載） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": unknown;
                 };
             };
             /** @description project_not_found、not_found */
