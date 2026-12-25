@@ -104,3 +104,28 @@ describe("0→1 失敗與過期", () => {
     expect(screen.queryByText("這份結果依舊版產生")).not.toBeInTheDocument();
   });
 });
+
+describe("P09 選擇保留", () => {
+  it("開啟報告再關掉，勾選與備註都還在", async () => {
+    renderApp("/projects/demo-concept/discovery/concept");
+    await userEvent.click(await screen.findByRole("checkbox", { name: /拍照記帳/ }));
+    await userEvent.type(screen.getByRole("textbox", { name: /想補充/ }), "要能離線");
+    await userEvent.click(screen.getByRole("button", { name: "開啟報告" }));
+    expect(screen.getByRole("checkbox", { name: /拍照記帳/ })).toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "關閉" }));
+    expect(screen.getByRole("checkbox", { name: /拍照記帳/ })).toBeChecked();
+    expect(screen.getByRole("textbox", { name: /想補充/ })).toHaveValue("要能離線");
+  });
+});
+
+describe("進行中", () => {
+  it("原型建置中不說「原型還沒做好」", async () => {
+    server.use(
+      http.get("/api/projects/:pid", () => HttpResponse.json({ id: "demo-pains", title: "丁", idea: "記帳", mode: "0to1", phase: "discovery", status: "running", stage: "develop", updated_at: "2026-12-25T00:00:00Z", stages: [{ key: "develop", label: "開發", status: "running" }] })),
+      http.get("/api/projects/:pid/artifacts", () => HttpResponse.json([])),
+    );
+    renderApp("/projects/demo-pains/discovery/prototype");
+    expect(await screen.findByText("正在開發，完成後會出現在這裡。")).toBeInTheDocument();
+    expect(screen.queryByText("原型還沒做好")).not.toBeInTheDocument();
+  });
+});

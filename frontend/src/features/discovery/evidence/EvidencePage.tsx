@@ -91,7 +91,7 @@ export function EvidencePage() {
     const none = !report || report.testimonies.length === 0;
     const choose = (option: string) => decide.mutate({ checkpointId: gate.id, optionIds: [option] }, { onSuccess: view.close });
     return (
-      <DecisionCard kind="decide" title={none ? "要略過真人驗證嗎？" : "要用這份研究結論往下做嗎？"}
+      <DecisionCard kind="decide" title={none ? "沒有訪談資料，要先往下嗎？" : "要用這份研究結論往下做嗎？"}
         primary={{ label: "採納結論", onClick: () => choose("adopt"), blockedReason: verified ? undefined : "還沒有已核可的證言，不能採納" }}
         secondary={{ label: "略過", onClick: () => choose("skip") }}
         busy={decide.isPending} error={decide.isError ? "沒有收到結果，請先重新讀取" : undefined}
@@ -112,6 +112,7 @@ export function EvidencePage() {
         const gate = pendingOf(p, "evidence");
         return (
           <>
+            <p>這裡放你已經做過的訪談資料，不是請真人來測原型。</p>
             {evidence.isPending && <Skeleton />}
             {evidence.isError && <Notice tone="warn" title="讀不到真人資料" live="alert" actions={<Button small onClick={() => void evidence.refetch()}>再試一次</Button>} />}
             {report?.extract_status === "running" && <Notice tone="info" title="AI 正在擷取證言" live="status" />}

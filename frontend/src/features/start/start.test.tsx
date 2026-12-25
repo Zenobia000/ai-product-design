@@ -17,7 +17,7 @@ describe("首頁", () => {
     expect(screen.getByRole("button", { name: "送出" })).toBeDisabled();
     await userEvent.type(screen.getByRole("textbox", { name: "你的想法" }), "記帳工具{Enter}");
     await waitFor(() => expect(router.state.location.pathname).toBe("/projects/demo-discovery/discovery/intake"));
-    expect(body).toEqual({ idea: "記帳工具" });
+    expect(body).toEqual({ idea: "記帳工具", options: { validation: "on" } });
   });
   it("建立失敗時文字保留", async () => {
     server.use(http.post("/api/projects", () => HttpResponse.json({ detail: "x" }, { status: 500 })));
