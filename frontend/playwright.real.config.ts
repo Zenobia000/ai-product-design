@@ -2,7 +2,7 @@
 import { defineConfig } from "@playwright/test";
 
 // 後端預設只接受 127.0.0.1:5173 的來源
-const PORT = 5173;
+const PORT = Number(process.env.E2E_REAL_PORT ?? 5173); // 5173 被展示環境佔用時改用別的埠；後端的 IDEA2POC_ALLOWED_ORIGINS 要跟著改
 
 export default defineConfig({
   testDir: "./e2e-real",
