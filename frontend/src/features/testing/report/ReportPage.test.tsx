@@ -48,7 +48,7 @@ test("部分結果有說明；沒有問題時不寫「沒有問題」", async ()
   server.use(http.get(REPORT, () => HttpResponse.json({ ...report, analysis: { status: "completed", message: null }, issues: [] })));
   renderApp("/projects/demo-upload/testing/runs/run_demo-stopped/report");
   expect(await screen.findByText("這是部分結果：1／2 位跑完")).toBeInTheDocument();
-  expect(screen.getByText("這一輪沒有發現明顯卡點")).toBeInTheDocument();
+  expect(screen.getByText("已跑完的部分沒有發現明顯卡點")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "調整後再測" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "依這份報告改介面" })).not.toBeInTheDocument();
 });
@@ -89,4 +89,27 @@ test("沒有這個欄位或是空的就不顯示", async () => {
   renderApp(PATH);
   expect(await screen.findByRole("button", { name: "1. 找不到預約入口" })).toBeInTheDocument();
   expect(screen.queryByText(/被我們擋下/)).not.toBeInTheDocument();
+});
+
+const DROPPED = "有 2 則觀察引用了不存在的畫面，沒有列為問題";
+
+test("整理完成但有項目被拿掉：清單照列，並說明原因", async () => {
+  const report = testReport("run_demo-completed");
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, analysis: { status: "completed", message: DROPPED } })));
+  renderApp(PATH);
+  expect(await screen.findByText("有些 AI 觀察沒有列為問題")).toBeInTheDocument();
+  expect(screen.getByText(DROPPED)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "1. 找不到預約入口" })).toBeInTheDocument();
+});
+
+test("全部被拿掉時不寫「沒有發現明顯卡點」，結案依據也照實寫", async () => {
+  const user = userEvent.setup();
+  const report = testReport("run_demo-completed");
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, analysis: { status: "completed", message: DROPPED }, issues: [] })));
+  renderApp(PATH);
+  expect(await screen.findByText("沒有可列出的問題")).toBeInTheDocument();
+  expect(screen.getByText(/這不代表沒有卡點/)).toBeInTheDocument();
+  expect(screen.queryByText(/沒有發現明顯卡點/)).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "結案" }));
+  expect(screen.getByText("這一輪沒有可列出的問題，有些 AI 觀察被拿掉")).toBeInTheDocument();
 });

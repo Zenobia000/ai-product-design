@@ -8,7 +8,7 @@ import { useFlow } from "../../shared/api/queries";
 import type { Schemas } from "../../shared/api/types";
 import { Button, ConfirmDecision, DecisionCard, Notice, ReopenDialog, Select, Skeleton, TextArea, type ReopenPreview, ClosedNotice, useClosed } from "../../shared/ui";
 import { FileBar, PrototypeFrame, VersionSelect } from "../../shared/ui/Prototype";
-import { gatePath, useDoc, useRefresh } from "./common";
+import { gatePath, useDoc, useRefresh, type Revision } from "./common";
 import { failureText } from "./ProposalsPage";
 import { DEVICE } from "../testing/logic/labels";
 import { PrototypeLink } from "../testing/PrototypeLink";
@@ -23,7 +23,7 @@ const keyOf = (t: Back) => `${t.step}:${t.checkpoint_id ?? ""}`;
 export function DonePage() {
   const { pid = "", v = "" } = useParams();
   const version = Number(v);
-  const revisions = useDoc<Schemas["Revision"][]>(pid, ["revisions"], "/iteration/revisions");
+  const revisions = useDoc<Revision[]>(pid, ["revisions"], "/iteration/revisions");
   if (revisions.isPending) return <ProjectShell title="改版完成"><Skeleton /></ProjectShell>;
   if (revisions.isError) {
     return <ProjectShell title="改版完成"><Notice tone="warn" title="讀不到改版結果" live="alert" actions={<Button small onClick={() => void revisions.refetch()}>再試一次</Button>} /></ProjectShell>;
@@ -34,7 +34,7 @@ export function DonePage() {
   return <Done key={version} pid={pid} revision={revision} versions={done.map((r) => r.to_version!)} />;
 }
 
-function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Revision"]; versions: number[] }) {
+function Done({ pid, revision, versions }: { pid: string; revision: Revision; versions: number[] }) {
   const version = revision.to_version!;
   const navigate = useNavigate();
   const refresh = useRefresh(pid);
@@ -143,18 +143,30 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
     : `${base}/testing/personas`;
 
   const missing = revision.comparisons?.filter((c) => !c.before_url || !c.after_url).length ?? 0;
+  // not_done 只收 AI 回報做不到的項目；沒回報不等於改好了，所以任何情況都不寫「改了」。
+  const notDone = revision.not_done ?? [];
+  const count = revision.changes?.length ?? 0;
+  const noneDone = notDone.length > 0 && count === 0;
+  const changesTitle = notDone.length ? `其餘 ${count} 項` : `這次要求改的 ${count} 項`;
+  const title = noneDone ? `要求改的項目都沒做到：v${version}` : notDone.length ? `改版完成，部分沒做到：v${version}` : `改版完成：v${version}`;
   const issuesPath = proposals?.run_id ? `${base}/testing/runs/${proposals.run_id}/report` : undefined;
 
   return (
-    <ProjectShell title={`改版完成：v${version}`} actions={<PrototypeLink pid={pid} />} aside={aside}>
-      {revision.acceptance_verdict === "fail" && <Notice tone="warn" title="已改好，但自動驗收沒有全部通過" />}
+    <ProjectShell title={title} actions={<PrototypeLink pid={pid} />} aside={aside}>
+      {notDone.length > 0 && (
+        <Notice tone="warn" title={`產生了 v${version}，但有 ${notDone.length} 項沒做到`}
+          actions={!closed && <Button small onClick={() => { setNext("revise"); setHow("note"); }}>加註意見再改</Button>}>
+          <ul>{notDone.map((n) => <li key={n.text}>{n.text}：{n.reason}</li>)}</ul>
+        </Notice>
+      )}
+      {revision.acceptance_verdict === "fail" && <Notice tone="warn" title="自動驗收沒有全部通過" />}
       {versions.length > 1 && <VersionSelect label="看哪一版" versions={versions} value={version} onChange={(x) => void navigate(`${base}/iteration/revisions/${x}`)} />}
       {file?.preview_url
         ? <FileBar key={file.preview_url} name={`改版 v${version}`} url={file.preview_url} downloadUrl={file.download_url ?? undefined} />
         : file?.download_url && <a href={file.download_url} download>下載 HTML</a>}
       {all && !file?.preview_url && (
         <Notice tone="info" title="這一版還不能預覽" level={2}>
-          <p>改了什麼看下面的清單{!closed && "，也可以直接再測一輪"}。{!file?.download_url && "檔案也還不能下載。"}</p>
+          <p>{noneDone ? !closed && "可以直接再測一輪。" : `要求改的項目列在下面${closed ? "" : "，也可以直接再測一輪"}。`}{!file?.download_url && "檔案也還不能下載。"}</p>
         </Notice>
       )}
       {file?.preview_url && !file.download_url && <p>這一版還不能下載。</p>}
@@ -171,15 +183,20 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
               </div>
             </figure>
           ))}
-          {missing > 0 && <p>{missing} 頁沒有拍到前後畫面，修改本身已完成。</p>}
+          {missing > 0 && <p>{missing} 頁沒有拍到前後畫面{file?.preview_url ? "，請看預覽確認" : ""}。</p>}
         </section>
       )}
-      <h2>這次改了 {revision.changes?.length ?? 0} 項</h2>
-      <ul>
-        {revision.changes?.map((c) => (
-          <li key={c.text}>{c.text}{issuesPath && !!c.issue_ids?.length && <>　<Link to={issuesPath}>看對應的問題</Link></>}</li>
-        ))}
-      </ul>
+      {!noneDone && (
+        <>
+          <h2>{changesTitle}</h2>
+          <p>{notDone.length > 0 && "AI 沒有回報做不到。"}有沒有改好，{file?.preview_url ? "請看預覽確認" : "請再測一輪確認"}</p>
+          <ul>
+            {revision.changes?.map((c) => (
+              <li key={c.text}>{c.text}{issuesPath && !!c.issue_ids?.length && <>　<Link to={issuesPath}>看對應的問題</Link></>}</li>
+            ))}
+          </ul>
+        </>
+      )}
       {!!revision.unverified?.length && (
         <Notice tone="warn" title="還沒驗證"><ul>{revision.unverified.map((u) => <li key={u}>{u}</li>)}</ul></Notice>
       )}
@@ -196,7 +213,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
       )}
       {finishing && (
         <ConfirmDecision title="結案並產生 PRD？" confirm="結案" busy={send.isPending}
-          basis={(revision.changes ?? []).map((c) => c.text)} unverified={revision.unverified ?? []}
+          basis={(revision.changes ?? []).map((c) => `要求改：${c.text}`)} unverified={[...notDone.map((n) => `沒做到：${n.text}`), ...(revision.unverified ?? [])]}
           next="產生結案 PRD。之後仍可重新打開。"
           onConfirm={() => go({ action: "finish" }, () => `${base}/iteration/closing-prd`)} onClose={() => setFinishing(false)} />
       )}
