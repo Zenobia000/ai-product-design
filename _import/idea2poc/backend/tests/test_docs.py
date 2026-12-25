@@ -181,8 +181,8 @@ def test_poc_downloads_call_export_module_and_set_headers(tmp_path, monkeypatch)
     from backend.app import db
     with TestClient(app) as c:
         pid = _project_with_poc(c, tmp_path)
-        monkeypatch.setattr(db, "get_artifact", lambda p, t, v=None: {"version": 2} if t == "poc_build" else None)
-        (tmp_path / "v" / pid / "v2").mkdir(parents=True)
+        monkeypatch.setattr(db, "get_artifact", lambda p, t, v=None: {"version": 2, "preview_url": f"http://x/preview/{p}/v3/"} if t == "poc_build" and v in (None, 2) else None)      # 資料庫第 2 版放在資料夾 v3
+        (tmp_path / "v" / pid / "v3").mkdir(parents=True)
         pkg = types.ModuleType("pocrt.export")
         calls = []
         pkg.build_html = lambda store, p, v: (calls.append(("html", p, v)), b"<html>ok</html>")[1]
@@ -198,7 +198,8 @@ def test_poc_downloads_call_export_module_and_set_headers(tmp_path, monkeypatch)
         assert 'filename="poc.html"' in r.headers["content-disposition"]
         r = c.get(f"/api/projects/{pid}/poc-figma.svg")
         assert r.content == b"<svg/>" and r.headers["content-type"] == "image/svg+xml" and 'filename="poc-figma.svg"' in r.headers["content-disposition"]
-        assert calls == [("html", pid, 2), ("svg", pid, 2)]
+        assert calls == [("html", pid, 3), ("svg", pid, 3)]
+        assert c.get(f"/api/projects/{pid}/poc.html?version=2").status_code == 200 and calls[-1] == ("html", pid, 3)
         assert c.get(f"/api/projects/{pid}/poc.html?version=9").status_code == 404           # 沒有這一版
         pkg.build_html = lambda *a: (_ for _ in ()).throw(FileNotFoundError())
         assert c.get(f"/api/projects/{pid}/poc.html").status_code == 404

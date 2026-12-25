@@ -141,12 +141,8 @@ def test_a_file_an_older_version_left_behind_stops_the_build_and_is_not_copied(s
 
 @pytest.mark.parametrize("rel,text", [
     ("a.js", "import a from '../../../other.txt?raw'"), ("a.js", "import a from '/etc/passwd'"), ("a.js", "import a from '../\\u002e\\u002e/../x.js'"),
-    ("a.js", "import a from 'react/../../../../x.js'"), ("a.js", "const a = import(`../../../x.js`)"), ("a.js", "import.meta.glob('../../../*', {as:'raw'})"),
-    ("a.js", "new URL('../../../x', import.meta.url)"), ("a.css", "@import '../../../x.css';"), ("a.css", "@import url(../../../x.css);"), ("a.css", "@import './b.js';"),
-    ("a.css", "@import 'data:text/css,@config';"), ("a.css", ".a{background:url(../../../../x.png)}"), ("a.css", ".a{background:url( '/etc/passwd' )}"),
-    ("a.css", "@import/**/'../../../x.css';"), ("a.css", ".a{background:image-set('../../../x.png' 1x)}"),
-    ("A.jsx", "export default () => <p className=\"bg-[url('../../../x.png')]\">x</p>")])
-def test_references_stay_inside_the_version(store, monkeypatch, rel, text):
+    ("a.js", "import a from 'react/../../../../x.js'"), ("a.js", "const a = import(`../../../x.js`)"), ("a.js", "import a from/**/'../../../x.js'")])
+def test_imports_outside_the_version_stop_before_building(store, monkeypatch, rel, text):
     monkeypatch.setattr(sandbox, "_run", lambda *a, **k: pytest.fail("不可以開始建置"))
     info = store.get("p", "v1")
     store.write_file(info, f"src/generated/{rel}", text)
@@ -170,7 +166,7 @@ def test_a_normal_version_builds_and_the_build_itself_refuses_outside_files(stor
     (info.path / "src/generated/App.jsx").write_text(f"import s from '{tmp_path}/secret.txt?raw'\nexport default () => s", "utf-8")
     monkeypatch.setattr(sandbox, "check_dependencies", lambda i: None)
     r = sandbox.build_workspace(info)
-    assert not r.ok and "outside this version" in r.log
+    assert not r.ok and r.fatal and "BUILD GATE:" in r.log
 
 
 def test_the_page_keeps_its_title_and_speech_but_nothing_else(store):

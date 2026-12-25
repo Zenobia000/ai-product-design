@@ -124,7 +124,7 @@ class FixFlow(unittest.TestCase):
         agent.build_poc(SPEC, project_id="t", store=self.store, base_version="v1", acceptance_feedback=DEV_ISSUE, serve=False)
         self.assertLessEqual(seen["timeout"], 120); self.assertGreaterEqual(seen["timeout"], 10)
 
-    GOOD = lambda self: json.dumps({"summary": "ok", "files": [{"path": "src/generated/FIXLOG.md", "content": "fixed"}]})
+    GOOD = lambda self: json.dumps({"summary": "ok", "files": [{"path": "src/generated/FIXLOG.json", "content": "fixed"}]})
     @property
     def BAD(self):   # a syntax error that still keeps all existing wording (so the copy guard does not trip first)
         return json.dumps({"files": [{"path": "src/generated/pages/Page1.jsx", "content": self.page(self.base) + "\nfunction ({"}]})
@@ -145,7 +145,7 @@ class FixFlow(unittest.TestCase):
         self.assertIn("build 失敗", calls[1][1])                       # second prompt carries why the first failed
         self.assertEqual(b["fix_attempts"][-1]["outcome"], "ok")
         self.assertFalse(b["fix_escalated"])
-        self.assertEqual(b["fix_patch_files"], ["src/generated/FIXLOG.md"])
+        self.assertEqual(b["fix_patch_files"], ["src/generated/FIXLOG.json"])
 
     def test_escalates_to_strong_once_after_lite_exhausted_when_quota(self):
         llm.strong_allowed = lambda: True
@@ -153,7 +153,7 @@ class FixFlow(unittest.TestCase):
         self.assertEqual([c[0] for c in calls], ["default"] * 3 + ["strong"])
         self.assertEqual(self.kws[-1].get("tag"), "escalated_from=default")
         self.assertTrue(b["fix_escalated"])
-        self.assertEqual(b["fix_attempts"][-1], {"tier": "strong", "outcome": "ok", "files": ["src/generated/FIXLOG.md"]})
+        self.assertEqual(b["fix_attempts"][-1], {"tier": "strong", "outcome": "ok", "files": ["src/generated/FIXLOG.json"]})
 
     def test_connection_error_is_labelled_but_still_counts(self):
         class LLMError(RuntimeError): pass
@@ -217,7 +217,7 @@ class FixFlow(unittest.TestCase):
         finally:
             os.environ.pop("LLM_MOCK")
         self.assertEqual(b["status"], "success")
-        self.assertTrue((Path(b["source_path"]) / "src/generated/FIXLOG.md").exists())
+        self.assertTrue((Path(b["source_path"]) / "src/generated/FIXLOG.json").exists())
 
 
 if __name__ == "__main__":

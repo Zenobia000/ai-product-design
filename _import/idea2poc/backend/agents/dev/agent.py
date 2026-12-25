@@ -17,6 +17,7 @@ if str(_RT) not in sys.path:
 
 from pocrt import VersionStore, build_workspace, ensure_preview_server   # noqa: E402
 from pocrt.preview import preview_url                                       # noqa: E402
+from pocrt.versions import index_html                                      # noqa: E402
 from pocrt import tts                                                       # noqa: E402
 from . import codegen, fixer, llm                                                  # noqa: E402
 
@@ -144,9 +145,7 @@ def _add_speech(info, spec, notes) -> dict:
             notes.append(f"有 {len(texts) - len(nan_texts)} 則會唸出來的回覆沒有台語版（text_nan），選台語時改念國語並標示")
         if files:
             idx = info.path / "index.html"
-            h = idx.read_text(encoding="utf-8")
-            if 'name="tts-manifest"' not in h:
-                idx.write_text(h.replace("</head>", '    <meta name="tts-manifest" content="assets/tts/manifest.json" />\n  </head>', 1), encoding="utf-8")
+            idx.write_text(index_html(idx.read_text(encoding="utf-8"), speech=True), encoding="utf-8")
     except Exception as e:                           # noqa: BLE001 - never break a build
         meta["note"] = f"語音合成失敗：{str(e)[:100]}"
         notes.append(f"朗讀使用瀏覽器語音（{meta['note']}）")
@@ -253,7 +252,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
             if rel not in files:
                 store.write_file(info, rel, src)
         idx = info.path / "index.html"
-        idx.write_text(idx.read_text(encoding="utf-8").replace("<title>POC</title>", f"<title>{html.escape(str(spec.get('app_name') or 'POC'), quote=False)}</title>"), encoding="utf-8")
+        idx.write_text(index_html(f"<title>{html.escape(str(spec.get('app_name') or 'POC'), quote=False)}</title>"), encoding="utf-8")
         speech = _add_speech(info, spec, speech_notes)
     else:
         speech = base_meta.get("speech") or {}
