@@ -58,6 +58,7 @@ import random
 import re
 import threading
 import time
+import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -583,14 +584,14 @@ def hides(e: Optional[BaseException]) -> bool:
     return False
 
 
-_unwritten: dict[str, list[tuple[contextvars.Context, Callable[[dict], None], dict]]] = {}      # project → records its database refused
+_unwritten: dict[str, list[tuple[contextvars.Context, Callable[[dict], None], dict, str]]] = {}      # project → records its database refused
 
 
 def _write_down(pid: str) -> None:
     """Write what could not be written before. While that fails the money spent is not known, so nothing more is sent for this project."""
     with _sink_lock:
         waiting = _unwritten.pop(pid, [])
-    for n, (ctx, fn, rec) in enumerate(waiting):
+    for n, (ctx, fn, rec, key) in enumerate(waiting):
         try:
             ctx.copy().run(fn, rec)             # with the step, task and round it belongs to
         except Exception as e:  # noqa: BLE001
@@ -598,13 +599,33 @@ def _write_down(pid: str) -> None:
                 _unwritten[pid] = waiting[n:] + _unwritten.get(pid, [])
             log.error("usage of project %s still cannot be written: %s", pid, type(e).__name__)
             raise BudgetUnknown("花費記錄寫不進資料庫，不知道已經花了多少，所以先停下，沒有再送出。請檢查磁碟空間與資料庫後重試") from None
+        _erase(key)
 
 
-def _record(rec: dict, state: Optional[dict]) -> None:
+# What is on its way, kept where a restart finds it: a process that dies in the middle of a request never writes the usage record.
+_journal: Optional[tuple[Callable[[str, dict, float], None], Callable[[str], None]]] = None
+
+
+def set_journal(write: Callable[[str, dict, float], None], erase: Callable[[str], None]) -> None:
+    """Registered by the backend at startup. write(key, record so far, what it may have cost) before each request and after it;
+    erase(key) once the usage record is written. What is still there at the next start was cut off: the backend books it."""
+    global _journal
+    _journal = (write, erase)
+
+
+def _erase(key: str) -> None:
+    if _journal and key:
+        try:
+            _journal[1](key)
+        except Exception as e:  # noqa: BLE001 — left behind it is booked again at the next start: too much, not too little
+            log.error("a finished request could not be taken off the list: %s", type(e).__name__)
+
+
+def _record(rec: dict, state: Optional[dict], key: str = "") -> bool:
     """raw_output (the model's reply text) goes to the sinks only (architect: llm_raw table, kept on failure); the JSONL log and
     state["llm_usage"] never get it. A sink that fails does not lose the answer already paid for, but the record is kept and the next
-    call of the project has to get it written first (_write_down)."""
-    pid = rec["project_id"] or ""
+    call of the project has to get it written first (_write_down). False: not written yet. key: its entry in the journal."""
+    pid, written = rec["project_id"] or "", True
     slim = {k: v for k, v in rec.items() if k != "raw_output"}
     with _sink_lock:
         _project_cost[pid] = _project_cost.get(pid, 0.0) + rec["cost_usd"]
@@ -625,7 +646,9 @@ def _record(rec: dict, state: Optional[dict]) -> None:
             log.error("usage of project %s could not be written: %s", pid, type(e).__name__)
             if _budget_provider is not None:        # the backend counts what the project spent from these records
                 with _sink_lock:
-                    _unwritten.setdefault(pid, []).append((contextvars.copy_context(), fn, slim))
+                    _unwritten.setdefault(pid, []).append((contextvars.copy_context(), fn, slim, key))
+                written = False
+    return written
 
 
 def _record_invalid(text: str, err: Exception, *, project_id: str, agent: str, tier: str, tag: str) -> None:
@@ -848,7 +871,9 @@ class Hold:
     other through it: near the limit they go one after another, so the limit can be passed by one request at most, not by a whole batch.
     Within this process only. Use: before() each attempt, after() it, then done() with the usage record."""
 
-    def __init__(self, state: Optional[dict], gate: bool = True) -> None:
+    def __init__(self, state: Optional[dict], gate: bool = True, rec: Optional[dict] = None) -> None:
+        """rec: the call's usage record as it fills up; with it, the request is also in the journal while it is on its way."""
+        self.rec, self.key, self.listed = rec, uuid.uuid4().hex, False
         pid = (state or {}).get("project_id", "") or ""
         self.state, self.gate, self.paid, self.may_cost = state, gate, 0.0, 0.0
         self.scope = f"{pid}/{_budget_scope(pid) if _budget_provider and _budget_scope else ''}"
@@ -870,19 +895,35 @@ class Hold:
                 if left <= 0:
                     raise StepDeadline("花費快到上限，等其他呼叫結束等太久，未再呼叫模型")
                 _holds_changed.wait(min(left, 5.0))     # the time left is looked at again now and then
+            self._list(self.paid + may_cost)
             self.may_cost = may_cost
+
+    def _list(self, cost: float) -> None:
+        if _journal is None or self.rec is None or not (cost > 0 or self.listed):
+            return
+        try:
+            _journal[0](self.key, self.rec, cost)
+            self.listed = True
+        except Exception as e:  # noqa: BLE001
+            log.error("a request could not be written down before sending: %s", type(e).__name__)
+            raise BudgetUnknown("花費記錄寫不進資料庫，所以沒有送出。請檢查磁碟空間與資料庫後重試") from None
 
     def after(self, cost: float) -> None:
         """The attempt is over and cost this much."""
         with _holds_changed:
             self.paid, self.may_cost = self.paid + cost, 0.0
             _holds_changed.notify_all()
+            try:
+                self._list(self.paid)
+            except BudgetUnknown:           # still listed with the higher amount; the usage record comes next
+                pass
 
-    def done(self, record: Callable[[], None] = lambda: None) -> None:
-        """Write the usage record and let go in one move, so the cost is never counted twice or missed."""
+    def done(self, record: Callable[[], Optional[bool]] = lambda: None) -> None:
+        """Write the usage record and let go in one move, so the cost is never counted twice or missed. record() → False: could not be written."""
         with _holds_changed:
             try:
-                record()
+                if record() is not False and self.listed:
+                    _erase(self.key)
             finally:
                 _holds.get(self.scope, set()).discard(self)
                 if not _holds.get(self.scope):
@@ -971,7 +1012,7 @@ def complete(
     tried: list[str] = rec["fallback_tried"]                  # what happened to each model given up on (for the error and the log)
     out_of_quota = 0                                          # how many of those were given up for the day's quota
     grew = sent = False
-    hold = Hold(state)
+    hold = Hold(state, rec=rec)
     try:
         for i, cur in enumerate(order):
             backup = cur != model
@@ -1006,6 +1047,11 @@ def complete(
                 kwargs["timeout"] = _call_timeout(want, state, "呼叫模型" if attempt == 0 else "重試", heavy)   # each attempt
                 before = rec["cost_usd"]
                 hold.before(_may_cost(cur, messages, int(kwargs["max_tokens"])), kwargs["timeout"] if once else math.inf)
+                if once:                                    # a person is waiting: what the wait took comes off this attempt
+                    left = timeout - (time.perf_counter() - t0)
+                    if left <= 0:
+                        raise StepDeadline("等其他呼叫結束已用完時間，沒有送出")
+                    kwargs["timeout"] = min(kwargs["timeout"], left)
                 try:
                     rec["rate_limited_ms"] += int(_acquire(cur, project_id, agent, wait=not once) * 1000)   # every attempt (retries included) is counted
                 except QuotaExceeded:
@@ -1142,7 +1188,7 @@ def complete(
     finally:
         rec["latency_ms"] = int((time.perf_counter() - t0) * 1000)
         # stopped by the budget before anything was sent: not a call, so no usage record
-        hold.done(lambda: _record(rec, state) if sent or rec["error_kind"] not in ("budget", "budget_unknown") else None)
+        hold.done(lambda: _record(rec, state, hold.key) if sent or rec["error_kind"] not in ("budget", "budget_unknown") else None)
 
 
 _FENCE = re.compile(r"```[a-zA-Z]*\s*(.*?)```", re.S)

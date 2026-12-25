@@ -48,6 +48,8 @@ async def lifespan(app: FastAPI):
     llm.check_models()                     # 設了不使用的型號就不啟動，不要等到用到時才以「沒有額度」出現
     testing_ai.scripted()                  # 示範模式沒有關掉真 AI 就不啟動
     db.init_db()
+    if n := db.book_cut_off():             # 要在任何新請求之前
+        logging.getLogger(__name__).warning("上次關閉時有 %s 個請求還在進行中，已用最壞金額補記", n)
     usage.try_register_sink()
     app.state.orch = Orchestrator()
     documents.after_restart()

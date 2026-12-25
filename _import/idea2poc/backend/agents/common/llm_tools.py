@@ -290,7 +290,7 @@ def converse(
         "cache_read_tokens": 0, "cache_write_tokens": 0, "stop_reason": "", "reason": "",
         "cost_unknown": 0}              # attempts Anthropic may have billed without us seeing it: cost_usd holds the worst case for each
     received = booked = sent = False
-    hold = llm.Hold(state, gate=check_budget)
+    hold = llm.Hold(state, gate=check_budget, rec=rec)
 
     def book() -> None:
         nonlocal booked
@@ -298,7 +298,7 @@ def converse(
             booked = True
             rec["latency_ms"] = int((time.perf_counter() - t0) * 1000)
             # stopped by the budget before anything was sent: not a call, so no usage record
-            hold.done(lambda: llm._record(rec, state) if sent or rec["error_kind"] not in ("budget", "budget_unknown") else None)
+            hold.done(lambda: llm._record(rec, state, hold.key) if sent or rec["error_kind"] not in ("budget", "budget_unknown") else None)
 
     def count(msg: dict) -> None:
         """The reply is paid for whatever its stop_reason: count it before judging it."""

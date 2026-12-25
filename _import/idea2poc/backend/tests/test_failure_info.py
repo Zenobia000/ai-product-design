@@ -200,3 +200,18 @@ def test_credit_exhausted_shows_as_billing_and_not_retryable(monkeypatch):
         assert "加值" in f["message"] and "程式出錯" not in f["message"]
         t = [x for x in c.get(f"/api/projects/{s['id']}/tasks").json() if x["status"] == "failed"][0]
         assert t["error_kind"] == "billing"
+
+
+@pytest.mark.parametrize("error, kind, retryable, word", [("BudgetUnknown", "budget_unknown", True, "花費記錄"), ("SpendLimit", "spend_limit", False, "花費上限"),
+                                                          ("PriceUnknown", "price_unknown", False, "單價"), ("BadModelSetting", "model_setting", False, "型號設定")])
+def test_llm_errors_with_their_own_words_are_not_a_program_error(monkeypatch, error, kind, retryable, word):
+    from backend.agents.common import llm
+    from backend.app import registry
+    monkeypatch.setenv("IDEA2POC_AGENTS", "fake")
+
+    def boom(state):
+        raise getattr(llm, error)("x")
+    monkeypatch.setitem(registry.FAKES, "pm_clarify", boom)
+    with TestClient(app) as c:
+        f = c.post("/api/projects?wait=true", json={"idea": "x"}).json()["failure"]
+    assert (f["kind"], f["retryable"]) == (kind, retryable) and word in f["message"]
