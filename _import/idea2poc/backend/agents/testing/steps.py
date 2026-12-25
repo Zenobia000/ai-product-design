@@ -102,7 +102,7 @@ def analyze(i: ai.AnalyzeIn) -> ai.AnalyzeOut:
     # the numbers are the caller's to give
     found = {"issues": [{k: v for k, v in x.items() if k != "issueId"} for x in r["issues"]],
              "observations": [{k: v for k, v in x.items() if k != "observationId"} for x in r["observations"]]}
-    return ai.AnalyzeOut(analysis=found, models=r["models"], prompt_version=r["prompt_version"])
+    return ai.AnalyzeOut(analysis=found, message=r["message"], models=r["models"], prompt_version=r["prompt_version"])
 
 
 # ------------------------------------------------------------------ revision and closing
@@ -121,4 +121,4 @@ def edits(i: ai.EditsIn) -> ai.EditsOut:
 def closing_prd(i: ai.ClosingIn) -> ai.ClosingOut:
     r = closing.generate_closing(title=i.product.title, project_brief=_brief(i.product), acceptance_criteria=i.product.acceptance_criteria, final_version=i.final_version, run=i.run,
                                  revisions=i.revisions, testimonies=i.human_testimonies, state=_state())
-    return ai.ClosingOut(title=r["title"], sections=r["sections"], requirements=r["requirements"], models=r["models"], prompt_version=r["prompt_version"])
+    return ai.ClosingOut(title=r["title"], sections=r["sections"], requirements=r["requirements"], testimonies_left_out=r["testimonies_left_out"], models=r["models"], prompt_version=r["prompt_version"])

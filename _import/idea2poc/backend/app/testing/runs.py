@@ -397,7 +397,7 @@ def _analyze(r: dict) -> None:
             load_image=lambda eid: ai.Image(id=eid, data=png) if eid in own and (png := shots.read(r["project_id"], rid, eid)) else None), rid)
         store.move_run(rid, ENDED, report={"analysis": out.analysis, "prompt_version": out.prompt_version}, analysis={"status": "completed", "message": out.message or None, "models_used": out.models})
     except Exception as e:  # noqa: BLE001
-        log.exception("整理問題失敗：%s", rid)
+        documents.log_failure("整理問題失敗", rid)
         status, error = documents.explain(e)
         message = "這一輪的花費到達上限，問題還沒整理。調高上限後可以只重做整理" if status == "paused_budget" else error["message"]
         store.move_run(rid, ENDED, analysis={"status": status, "message": message})

@@ -51,3 +51,14 @@ test("Windows 換行：模型看到一般換行，寫回時還原；混用換行
     expect(applyEdits([A], new Map([["a.js", crlf]]), [edit("pit_a", "a.js", old, "a {\n  c\n  d")]).get("a.js")!.text).toBe("\ufeffa {\r\n  c\r\n  d\r\n}\r\n");
   expect(applyEdits([A], new Map([["a.js", mixed]]), [edit("pit_a", "a.js", "b\nc", "d")]).get("a.js")!.text).toBe("a\r\nd");
 });
+
+// 與 Python 版 agents/testing/tests/test_revise_closing.py 的清單相同。
+test.each(["https://a@evil.example/x", "https:\\/\\/evil.example\\/x", "https:\\\\evil.example", "https:/evil.example", "https:evil.example", "https://ok.example@evil.example", "https://ok.example:80@evil.example:443/", "&#104;ttps://evil.example", "https&colon;//evil.example", "https:\\u002f\\u002fevil.example", "\\x68ttps://evil.example", "https://[2001:db8::1]/x", "https://evil", "wss:\\/\\/a@evil.example"])("藏起來的外部網址也不可加入：%s", (address) => {
+  const known = new Map([["a.js", "go('https://ok.example/a') // one"]]);
+  expect(failure(() => applyEdits([A], known, [edit("pit_a", "a.js", "one", `'${address}'`)])).code).toBe("outside_confirmed_scope");
+});
+test("接在原有文字後面才湊成的外部網址也不可加入；自己的網址與一般文字可以", () => {
+  expect(failure(() => applyEdits([A], new Map([["a.js", "go('https://' + x)"]]), [edit("pit_a", "a.js", "' + x", "evil.example'")])).code).toBe("outside_confirmed_scope");
+  for (const text of ["'https:\\/\\/ok.example\\/b'", "'https://me@ok.example:443/b'", "a // 說明", "'/images/a.png'", "a:b"])
+    expect(applyEdits([A], new Map([["a.js", "go('https://ok.example/a') // one"]]), [edit("pit_a", "a.js", "one", text)]).size).toBe(1);
+});

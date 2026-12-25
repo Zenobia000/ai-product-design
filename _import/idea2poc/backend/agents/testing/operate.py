@@ -11,7 +11,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Optional
 
-from ..common import llm_tools
+from ..common import llm, llm_tools
 from . import contracts
 from .asking import Checked, OutputInvalid, _masked, ask, image, render
 from .routes import route
@@ -103,12 +103,13 @@ def answer(messages: list[dict], content: list[dict], tool_result: dict, screens
 def decide(system: str, messages: list[dict], *, viewport: dict, model: Optional[str] = None, max_invalid: int = MAX_INVALID, state: Optional[dict] = None) -> Decision:
     """Does not change messages. An LLMError says what was used in .turns / .retries (modelTurns / retryCount of the error reply)."""
     step = _step(DECIDE)
-    model = model or route(DECIDE)[0][1]
+    if not model or model == llm.MOCK_MODEL:
+        model = route(DECIDE)[0][1]
     reply, turns, retries, cost = llm_tools.ask_until_usable(
         messages, tools=tools(), accept=lambda c: usable(c.name, c.input, viewport), max_invalid=max_invalid, system=system, model=model,
         effort=step["effort"], max_tokens=step["maxTokens"], agent=AGENT, state=state, tag=DECIDE, mock_reply=_mock_decide)
     call = reply.calls[0]
-    return Decision(call.name, call.input, reply.content, model, turns, retries, cost)
+    return Decision(call.name, call.input, reply.content, reply.model, turns, retries, cost)
 
 
 def _mock_decide(messages: list[dict]) -> dict:
@@ -177,7 +178,7 @@ def judge(inputs: dict, screenshots: list[tuple[str, bytes]], *, follow_up: Opti
     except OutputInvalid as e:
         undecided = {"blockedReason": None, "blockedRationale": None, "blockedEvidenceIds": [], "criteria": [
             {"criterionId": c, "verdict": "uncertain", "rationale": "AI 的判定兩次都不能使用，無法判定。", "quote": None, "evidenceIds": []} for c in criteria or ["none"]]}
-        return Judged(undecided, [], [route(JUDGE)[0][1]], e.retries, e.cost_usd)
+        return Judged(undecided, [], list(dict.fromkeys(m for _, m in route(JUDGE))), e.retries, e.cost_usd)
     return Judged(asked.value, asked.content, asked.models, asked.retries, asked.cost_usd)
 
 

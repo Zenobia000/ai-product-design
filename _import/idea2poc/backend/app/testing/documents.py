@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import traceback
 from typing import Any, Literal, Optional
 
 from fastapi import HTTPException
@@ -22,8 +23,19 @@ log = logging.getLogger(__name__)
 # common/llm.py 的 error_kind → 給使用者的說明；沒列到的一律是「程式出錯」
 MODEL_ERRORS = {"rate_limit": "AI 服務暫時限速，請等一下再試", "unavailable": "AI 服務暫時過載，請等一下再試", "timeout": "等太久沒有回應，請再試一次",
                 "refused": "AI 拒絕回答這次的內容，請改寫意見後再試", "billing": "Claude 帳戶的額度用完了，請先加值再試", "quota": "今天的 AI 額度用完了，請明天再試",
+                "auth": "AI 服務的金鑰無效，或沒有使用這個模型的權限。再試也沒有用，請先檢查設定", "context": "內容太長，AI 一次處理不完，請減少內容後再試",
                 "budget_unknown": "讀不到或寫不進花費記錄，為了不超支先停下。請確認磁碟空間後再試",
+                "truncated": "內容太長，AI 沒有寫完，所以這次沒有存下任何部分。先前的資料都還在，請再試一次",
+                "spend_limit": "已達 Anthropic 帳戶設定的花費上限。再試也沒有用，請先到 Anthropic Console 調整",
+                "price_unknown": "查不到這個 AI 型號的單價，無法計算花費，所以沒有送出。再試也沒有用，請先檢查型號設定",
+                "model_setting": "AI 型號設定錯誤，用了這個專案不使用的型號，所以沒有送出。再試也沒有用，請先檢查設定",
                 "llm": "AI 的回覆不能用，請再試一次"}
+
+
+def log_failure(what: str, ref: str) -> None:
+    """在 except 裡用。錯誤內容可能帶著金鑰或貼上的圖片：先遮蔽、再截短，才寫進日誌。"""
+    from backend.agents.common import llm
+    log.error("%s：%s\n%s", what, ref, llm.mask(traceback.format_exc())[-llm.RAW_MAX:])
 
 
 # ---------------------------------------------------------------- 上游與過期
@@ -200,7 +212,7 @@ def _work(p: dict, kind: Doc, job: dict, up: list[dict]) -> None:
         status, data = runner.within(STEP_SECONDS, _personas if kind == "personas" else _plan, p, job["input"]["note"])
         store.finish_job(pid, kind, job["token"], status, data, up)       # 期間人改了內容也不會蓋掉：存成更新的一版，舊版仍可看
     except Exception as e:  # noqa: BLE001      沒接住就會永遠停在產生中
-        log.exception("產生 %s 失敗：%s", kind, pid)
+        log_failure(f"產生 {kind} 失敗", pid)
         store.fail_job(pid, kind, job["token"], *explain(e))
     now = db.get_project(pid)
     if now and not lifecycle.is_closed(now):

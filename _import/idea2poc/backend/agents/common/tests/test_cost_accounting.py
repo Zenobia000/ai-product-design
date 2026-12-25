@@ -253,14 +253,16 @@ def test_a_batch_passes_the_limit_by_one_request_at_most(claude, monkeypatch):  
     """Without holds all 12 are sent: they are checked before any of them is booked."""
     monkeypatch.setenv("LLM_BUDGET_USD", "0.01")
     monkeypatch.setenv("LLM_MAX_CONCURRENCY", "12")
-    most, now, lock = 0, 0, threading.Lock()
+    most, now, sent, lock = 0, 0, 0, threading.Lock()
+    pair = threading.Barrier(2)                             # the first two wait for each other: no guessing how busy the machine is
 
     def slow(**kw):
-        nonlocal most, now
+        nonlocal most, now, sent
         with lock:
-            now += 1
-            most = max(most, now)
-        time.sleep(0.05)
+            now, sent = now + 1, sent + 1
+            most, first = max(most, now), sent <= 2
+        if first:
+            pair.wait(30)
         with lock:
             now -= 1
         return NS(choices=[NS(message=NS(content="ok"), finish_reason="stop")], usage=NS(prompt_tokens=10, completion_tokens=5))
@@ -344,3 +346,117 @@ def test_waiting_for_the_others_ends_with_the_step(monkeypatch):
     with pytest.raises(llm.StepDeadline):
         second.before(0.5)
     first.done(), second.done()
+
+
+def test_a_person_waiting_does_not_wait_longer_because_of_the_limit(claude, monkeypatch):  # noqa: F811
+    """once=True: what the wait for the others took comes off the time the request itself gets."""
+    monkeypatch.setattr(llm, "_budget_provider", lambda _p: (1.0, 0.0))
+    monkeypatch.setattr(llm, "_worst_cost", lambda *a: 0.5)
+    asked = []
+
+    def reply(**kw):
+        asked.append(kw["timeout"])
+        return NS(choices=[NS(message=NS(content="ok"), finish_reason="stop")], usage=NS(prompt_tokens=10, completion_tokens=5))
+    monkeypatch.setattr(llm.litellm, "completion", reply)
+    other = llm.Hold({"project_id": "p1"})
+    other.before(0.9)
+    threading.Timer(0.6, other.done).start()
+    assert text(once=True, timeout=2) == "ok" and asked[0] < 1.6
+    other = llm.Hold({"project_id": "p1"})
+    other.before(0.9)
+    with pytest.raises(llm.StepDeadline):
+        text(once=True, timeout=0.3)
+    other.done()
+    assert len(asked) == 1
+
+
+# ---------------------------------------------------------------- the backend is closed while a request is on its way
+@pytest.fixture
+def backend(claude, monkeypatch, tmp_path):  # noqa: F811
+    monkeypatch.setenv("IDEA2POC_DB", str(tmp_path / "t.db"))
+    from backend.app import budget, db, usage
+    db.init_db()
+    monkeypatch.setattr(llm, "_sinks", [usage.sink])
+    monkeypatch.setattr(llm, "_unwritten", {})
+    monkeypatch.setattr(llm, "_budget_provider", budget.provider)
+    monkeypatch.setattr(llm, "_budget_scope", budget.scope)
+    monkeypatch.setattr(llm, "_journal", (usage.in_flight, db.landed))
+
+    def waiting():
+        with db.conn() as c:
+            return [dict(r) for r in c.execute("SELECT * FROM llm_in_flight")]
+    return NS(db=db, usage=usage, waiting=waiting, pid=db.create_project("想法", "標題", {"budget_usd": 5.0})["id"])
+
+
+class Killed(BaseException):
+    """The process ends: nothing after this point runs."""
+
+
+@pytest.mark.parametrize("path", ["text", "tools"])
+def test_a_request_cut_off_by_closing_is_booked_at_the_next_start(backend, claude, monkeypatch, path):  # noqa: F811
+    db, left = backend.db, []
+    monkeypatch.setattr(llm, "_worst_cost", lambda *a: 0.25)
+
+    def killed(**kw):
+        left.extend(backend.waiting())                      # what is on disk at the moment the request is on its way
+        raise Killed
+    monkeypatch.setattr(llm.litellm, "completion", killed)
+    monkeypatch.setattr(lt, "_client", lambda: NS(messages=NS(with_raw_response=NS(create=killed))))
+    with pytest.raises(Killed):
+        llm.complete(HI, state={"project_id": backend.pid}, agent="a") if path == "text" else ask(state={"project_id": backend.pid})
+    assert [(r["cost_usd"], r["project_id"]) for r in left] == [(0.25, backend.pid)]
+    with db.conn() as c:                                    # put the disk back to that moment
+        c.execute("DELETE FROM llm_usage")
+        c.execute("DELETE FROM llm_in_flight")
+    r = left[0]
+    db.in_flight(r["key"], r["project_id"], r["cost_usd"], r["agent"], r["model"], r["tier"])
+    assert db.book_cut_off() == 1 and backend.waiting() == []
+    call = db.usage_summary(backend.pid)["calls"][0]
+    assert (call["cost_usd"], call["cost_unknown"], call["ok"]) == (0.25, 1, 0) and db.spent(backend.pid) == 0.25
+    assert db.book_cut_off() == 0                           # once only
+
+
+def test_a_finished_request_leaves_nothing_behind(backend, monkeypatch):
+    answers(monkeypatch, ("one", "stop"))
+    assert llm.complete(HI, state={"project_id": backend.pid}) == "one"
+    assert backend.waiting() == [] and backend.db.book_cut_off() == 0 and len(backend.db.usage_summary(backend.pid)["calls"]) == 1
+
+
+def test_an_answer_whose_record_could_not_be_written_stays_on_the_list(backend, monkeypatch):
+    """Closed before it could be written after all: the next start still knows about it. Written later: it is taken off."""
+    answers(monkeypatch, ("one", "stop"), ("two", "stop"))
+    monkeypatch.setattr(llm, "_cost", lambda resp, model: 0.01)
+    add = backend.db.add_usage
+    monkeypatch.setattr(backend.db, "add_usage", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
+    llm.complete(HI, state={"project_id": backend.pid})
+    assert [r["cost_usd"] for r in backend.waiting()] == [pytest.approx(0.01)]        # what it really cost
+    monkeypatch.setattr(backend.db, "add_usage", add)
+    llm.complete(HI, state={"project_id": backend.pid})
+    assert backend.waiting() == [] and backend.db.spent(backend.pid) == pytest.approx(0.02)
+
+
+def test_nothing_is_sent_when_it_cannot_be_written_down_first(backend, monkeypatch):
+    asked = answers(monkeypatch, ("one", "stop"))
+    monkeypatch.setattr(backend.db, "in_flight", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(llm.BudgetUnknown, match="沒有送出"):
+        llm.complete(HI, state={"project_id": backend.pid})
+    assert asked == [] and not llm._holds
+
+
+def test_a_project_nobody_knows_is_not_sent_under_the_default_limit(backend, monkeypatch):
+    asked = answers(monkeypatch, ("one", "stop"))
+    with pytest.raises(llm.BudgetUnknown):
+        llm.complete(HI, state={"project_id": "gone"})
+    assert asked == []
+    assert llm.complete(HI, state={}) == "one"               # without a project: only the daily count limits it
+
+
+def test_a_cut_off_request_of_a_test_round_counts_for_that_round(backend):
+    db, usage = backend.db, backend.usage
+    before = usage.context()
+    usage.set_context(backend.pid, "a", None, run_id="run1", step="action")
+    llm.Hold({"project_id": backend.pid}, rec={"project_id": backend.pid, "agent": "a", "model": H, "tier": "fast"}).before(0.1)
+    usage.restore(before)
+    llm._holds.clear()
+    db.book_cut_off()
+    assert db.spent(backend.pid, "run1") == pytest.approx(0.1) and db.spent(backend.pid) == 0
