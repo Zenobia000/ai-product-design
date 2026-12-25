@@ -227,6 +227,8 @@ export async function createEngine(options: EngineOptions = {}) {
     page.on("download", (d) => { downloads.add(d.url()); });
     page.on("requestfinished", (r) => tab.busy.delete(r));
     page.on("response", (r) => {
+      // 網頁不讀錯誤回應的內容時，瀏覽器不會回報「請求完成」；不移除就會一直算成還在載入。
+      if (r.status() >= 400) tab.busy.delete(r.request());
       if (!r.request().isNavigationRequest() || r.frame() !== page.mainFrame() || REDIRECTS.includes(r.status())) return;
       tab.leaving = null;
       tab.main = { status: r.status(), challenge: r.headers()["cf-mitigated"] === "challenge" };
@@ -290,7 +292,7 @@ export async function createEngine(options: EngineOptions = {}) {
   const current = (): Tab => { const tab = tabs.at(-1); if (!tab) throw ended ?? new BrowserError("browser_tool_failed"); return tab; };
   const dialogOpened = () => new Promise<"dialog">((resolve) => { wakeOnDialog = () => resolve("dialog"); if (tabs.at(-1)?.dialog) resolve("dialog"); });
 
-  async function settle(tab: Tab): Promise<{ snap: Snapshot; earlier: Snapshot; screenshot: Buffer; settled: boolean }> {
+  async function settle(tab: Tab): Promise<{ snap: Snapshot; earlier: Snapshot; screenshot: Buffer; settled: boolean; loaded: boolean }> {
     const deadline = Date.now() + settleTimeoutMs, { noise } = view, shots: Snapshot[] = [];
     const same = (a: Snapshot, b: Snapshot) => (noise ? noise.same(a, b) : a.key === b.key);
     let previous: Snapshot | null = null, failures = 0;
@@ -305,7 +307,7 @@ export async function createEngine(options: EngineOptions = {}) {
           // 截圖前後的狀態相同，才能說截圖與觀察是同一個畫面。
           const { data } = await step("screenshot", (await tab.cdp).send("Page.captureScreenshot", { format: "png" }));
           const after = await step("collect again", snapshot(tab.page, view)), unchanged = same(snap, after);
-          if (unchanged || expired) return { snap: after, earlier: snap, screenshot: Buffer.from(data, "base64"), settled: unchanged && stable };
+          if (unchanged || expired) return { snap: after, earlier: snap, screenshot: Buffer.from(data, "base64"), settled: unchanged && stable, loaded: after.loaded && tab.busy.size === 0 };
           snap = after;
         }
         previous = snap;
@@ -345,7 +347,7 @@ export async function createEngine(options: EngineOptions = {}) {
           observation: { observationIndex, viewport: VIEWPORT, scroll: { x: 0, y: 0 }, canScroll: { up: false, down: false, left: false, right: false }, elements: [], visibleText: "", visibleTextTruncated: false, dialog: { kind, message: (view.redact ?? String)(dialog?.message() ?? "").slice(0, 4000) }, openTabs },
         };
       }
-      return { tab, snap: result.snap, earlier: result.earlier, screenshot: result.screenshot, settled: result.settled, observation: { observationIndex, viewport: VIEWPORT, ...result.snap.content, dialog: null, openTabs } };
+      return { tab, snap: result.snap, earlier: result.earlier, screenshot: result.screenshot, settled: result.settled, observation: { observationIndex, viewport: VIEWPORT, ...result.snap.content, page: { loaded: result.loaded, moreBelowPx: result.snap.below.px }, dialog: null, openTabs } };
     }
   }
 

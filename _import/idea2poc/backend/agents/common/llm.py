@@ -169,6 +169,10 @@ class ModelRefused(LLMError):
     category: Optional[str] = None
 
 
+class BadModelSetting(LLMError):
+    """A model this project does not use is set in the environment. Never hidden as "no quota" or "not configured"."""
+
+
 REFUSED_MSG = "模型拒絕回答這個請求（拒答），已停止，沒有重送。可以按重試；如果仍被拒絕，請改寫輸入內容"
 
 
@@ -206,6 +210,8 @@ def is_configured() -> bool:
         model_for("cheap")
         model_for("default")
         return True
+    except BadModelSetting:
+        raise
     except LLMError:
         return False
 
@@ -213,8 +219,18 @@ def is_configured() -> bool:
 def _allowed(model: str) -> str:
     """The user's rule (2026-12-25): Haiku 5.5 first, Sonnet 5.6 when needed, nothing above it. A setting that breaks it is an error."""
     if re.search(r"opus|fable|mythos", model, re.I):
-        raise LLMError(f"設定錯誤：本專案不使用 {model}（只用 Haiku，必要時升到 Sonnet）。請改 LLM_MODEL_* 或 LLM_FALLBACK_*")
+        raise BadModelSetting(f"設定錯誤：本專案不使用 {model}（只用 Haiku，必要時升到 Sonnet）。請改 LLM_MODEL_* 或 LLM_FALLBACK_*")
     return model
+
+
+def check_models() -> None:
+    """Called when the backend starts: every LLM_MODEL_* / LLM_FALLBACK_* that is set, whether or not anything uses it yet."""
+    for name, value in sorted(os.environ.items()):
+        if name.startswith(("LLM_MODEL_", "LLM_FALLBACK_")):
+            try:
+                _allowed(value)
+            except BadModelSetting as e:
+                raise BadModelSetting(f"{name}：{e}") from None
 
 
 def model_for(tier: str) -> str:
@@ -254,6 +270,8 @@ def _strong_backup(tier: str, chain: list[str]) -> Optional[str]:
         return None
     try:
         s = model_for("strong")
+    except BadModelSetting:
+        raise
     except LLMError:
         return None
     return None if s in chain or s.split("/", 1)[0] != chain[0].split("/", 1)[0] else s
@@ -388,6 +406,8 @@ def can_use(tier: str) -> bool:
         return True
     try:
         left = quota.remaining(model_for(tier))
+    except BadModelSetting:
+        raise
     except Exception:
         return False
     return left is None or left > 0
@@ -574,6 +594,48 @@ def _cost(resp: Any, model: str) -> float:
         return 0.0
 
 
+IMAGE_TOKENS = 5000         # assumed upper limit for one image; ours (1280x800) should be well below it
+
+
+def _worst_cost(model: str, sent: Any, max_tokens: int) -> float:
+    """What a request may have cost when its answer never arrived: every byte of text a token (it cannot be more), all written to the
+    cache (x1.25), and the whole output limit used. Too high on purpose: the budget has to stop at some point."""
+    if is_mock() or _cost_mode() == "zero":
+        return 0.0
+    images = 0
+
+    def size(x: Any) -> int:
+        nonlocal images
+        if isinstance(x, dict):
+            if x.get("type") in ("image", "image_url"):
+                images += 1
+                return 0
+            return sum(len(str(k)) + size(v) for k, v in x.items())
+        if isinstance(x, (list, tuple)):
+            return sum(map(size, x))
+        return len(str(x).encode("utf-8", "replace"))
+    text = size(sent)
+    try:
+        given, written = litellm.cost_per_token(model=model, prompt_tokens=text + images * IMAGE_TOKENS, completion_tokens=max_tokens)
+        return float(given) * 1.25 + float(written)
+    except Exception:  # noqa: BLE001
+        log.warning("worst cost of a %s request could not be calculated; booked as 0", model)
+        return 0.0
+
+
+def _answer_lost(e: Exception) -> bool:
+    """complete(): no answer came (timeout, connection lost), so it may have been billed. Not when no connection was made at all."""
+    lost = tuple(t for t in (getattr(litellm, n, None) for n in ("Timeout", "APIConnectionError")) if isinstance(t, type))
+    if not isinstance(e, lost):
+        return False
+    seen: list[str] = []
+    at: Optional[BaseException] = e
+    while at is not None and len(seen) < 10:
+        seen.append(type(at).__name__)
+        at = at.__cause__ or at.__context__
+    return not {"ConnectError", "ConnectTimeout", "ConnectionRefusedError", "gaierror"} & set(seen)
+
+
 # ------------------------------------------------------------------ budget
 _budget_provider: Optional[Callable[[str], tuple[float, float]]] = None
 
@@ -733,6 +795,7 @@ def complete(
         "cost_basis": "mock" if is_mock() else _cost_mode(),
         "tag": tag, "mock": is_mock(), "created_at": datetime.now(timezone.utc).isoformat(),
         "fallback_from": "", "fallback_tried": [],
+        "cost_unknown": 0,              # attempts whose answer was lost: cost_usd holds the worst case for each
     }
     max_retries = 0 if once else int(os.getenv("LLM_MAX_RETRIES") or 5)
     chain = [model] + ([] if once else fallback_chain(tier, model))
@@ -795,6 +858,9 @@ def complete(
                             resp = litellm.completion(num_retries=0, **kwargs)
                 except Exception as e:
                     kind = _classify(e)
+                    if _answer_lost(e):
+                        rec["cost_unknown"] += 1
+                        rec["cost_usd"] += _worst_cost(cur, messages, int(kwargs["max_tokens"]))
                     if kind == "billing":               # same account for every model: no backup, no retry
                         if not once:
                             _notify(project_id, agent, CREDIT_MSG)
@@ -1031,5 +1097,7 @@ def complete_json(
 def _strong_differs(tier: str) -> bool:
     try:
         return model_for("strong") != model_for(tier)
+    except BadModelSetting:
+        raise
     except LLMError:
         return False

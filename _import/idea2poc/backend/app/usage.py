@@ -25,13 +25,13 @@ def restore(ctx: dict) -> None:
 
 def record_usage(model: str, prompt_tokens: int = 0, completion_tokens: int = 0, cost_usd: float = 0.0,
                  tier: str = "", latency_ms: int = 0, ok: bool = True, error: str = "",
-                 project_id: str = "", agent: str = "", fallback_from: str = "") -> None:
+                 project_id: str = "", agent: str = "", fallback_from: str = "", cost_unknown: int = 0) -> None:
     c = _ctx.get()
     pid = project_id or c.get("project_id", "")
     if not pid:
         return
     db.add_usage(pid, agent or c.get("agent", ""), model, prompt_tokens, completion_tokens, cost_usd,
-                 tier, latency_ms, ok, error, c.get("task_id"), fallback_from or "",
+                 tier, latency_ms, ok, error, c.get("task_id"), fallback_from or "", cost_unknown,
                  run_id=c.get("run_id") if pid == c.get("project_id") else None, attempt_id=c.get("attempt_id"), step=c.get("step") or "")
 
 
@@ -52,7 +52,7 @@ def sink(rec: dict) -> None:
                  rec.get("cost_usd", 0.0), rec.get("tier", ""), rec.get("latency_ms", 0),
                  rec.get("ok", True), rec.get("error", "") or "",
                  project_id=rec.get("project_id", ""), agent=rec.get("agent", ""),
-                 fallback_from=rec.get("fallback_from") or "")
+                 fallback_from=rec.get("fallback_from") or "", cost_unknown=int(rec.get("cost_unknown") or 0))
 
 
 def try_register_sink() -> None:

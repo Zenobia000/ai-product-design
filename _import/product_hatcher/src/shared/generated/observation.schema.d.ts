@@ -19,6 +19,19 @@ export interface ModelObservation {
     right: boolean;
   };
   /**
+   * 程式量到的頁面狀態；對話框開著時沒有。2026-12-25 新增，舊紀錄沒有。
+   */
+  page?: {
+    /**
+     * 文件已載入完成（readyState 為 complete），而且觀察當時沒有進行中的文件、樣式、程式、XHR 或 fetch 請求。false 代表還在載入，或等到上限時仍有請求沒完成。
+     */
+    loaded: boolean;
+    /**
+     * 整個頁面在視窗下方還有多少高度的內容；0 代表頁面已到底或不能捲動。頁內自己的捲動區不計，所以 0 不代表沒有更多內容。
+     */
+    moreBelowPx: number;
+  };
+  /**
    * @maxItems 300
    */
   elements: {

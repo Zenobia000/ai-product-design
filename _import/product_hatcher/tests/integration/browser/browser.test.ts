@@ -104,7 +104,10 @@ describe.concurrent("真正的 Chromium", { timeout: 300_000 }, () => {
     expect(observation.canScroll).toEqual({ up: true, down: true, left: true, right: true });
     near(expect, observation.elements[0]!.box, { x: 300, y: 300, width: 120, height: 40 });
     near(expect, observation.elements[0]!.box, colorBox(png, RED));
-    expect(check(expect, locked!).observation.canScroll.down).toBe(false);
+    expect(observation.page!.loaded).toBe(true);
+    expect(observation.page!.moreBelowPx).toBeGreaterThan(0);
+    const still = check(expect, locked!).observation;
+    expect([still.canScroll.down, still.page!.moreBelowPx]).toEqual([false, 0]);
   });
 
   test("頁面內的彈窗：蓋住的按鈕不列", async ({ expect }) => {

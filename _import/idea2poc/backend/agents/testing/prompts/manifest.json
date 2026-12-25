@@ -1,0 +1,82 @@
+{
+  "prompts": [
+    {
+      "id": "persona-strategy",
+      "version": "3.1.0",
+      "file": "persona-strategy.v3.md",
+      "sha256": "4f9458200f509af0cae00a8ea97d65834813350d0c40cb9065849d87e2a8ce00",
+      "from": "1→100 persona-generation 2.0.0",
+      "inputs": [
+        "project_brief",
+        "persona_count",
+        "base_personas",
+        "user_note",
+        "start_page_observation",
+        "previous_personas"
+      ]
+    },
+    {
+      "id": "test-plan",
+      "version": "3.2.0",
+      "file": "test-plan.v3.md",
+      "sha256": "b683566d2a9290abf47e618c9389bd16ac2a8f860d168e800fe60ce636917fc9",
+      "from": "1→100 task-specification 2.0.0",
+      "inputs": [
+        "project_brief",
+        "task_count",
+        "acceptance_criteria",
+        "confirmed_personas",
+        "user_note",
+        "start_page_observation",
+        "previous_tasks"
+      ]
+    },
+    {
+      "id": "issue-analysis",
+      "version": "2.4.0",
+      "file": "issue-analysis.v2.4.md",
+      "sha256": "afb6191ce12a9920407552dd6ab7b2303271bd5df0b4266ce0075009df731a3c",
+      "from": "1→100 issue-analysis 2.3.0，加上已知限制與被擋下的連線",
+      "inputs": [
+        "project_brief",
+        "personas_and_strategies",
+        "task_specification",
+        "attempt_results",
+        "action_logs",
+        "evidence",
+        "blocked_connections"
+      ]
+    },
+    {
+      "id": "action-decision",
+      "version": "2.2.0",
+      "file": "action-decision.v2.2.md",
+      "sha256": "e306c259172893df920e3b91971f43acf7eebcff7edd3e1d880039383c7a5de7",
+      "from": "1→100 action-decision 2.2.0，內容相同",
+      "inputs": [
+        "persona_profile",
+        "strategy_rules",
+        "task_goal",
+        "available_data",
+        "allowed_scope",
+        "stop_boundaries"
+      ]
+    },
+    {
+      "id": "outcome-judgment",
+      "version": "2.0.0",
+      "file": "outcome-judgment.v2.md",
+      "sha256": "5c6beec605ad8ef61af55b452a75ddd609b250d8d428f1b9e7b1e5585392bffd",
+      "from": "1→100 outcome-judgment 2.0.0，內容相同",
+      "inputs": [
+        "task_goal",
+        "start_conditions",
+        "success_criteria",
+        "executor_stop_reason",
+        "executor_errors",
+        "action_log",
+        "evidence"
+      ]
+    }
+  ]
+}

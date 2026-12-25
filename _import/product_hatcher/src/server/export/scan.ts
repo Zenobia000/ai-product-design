@@ -32,14 +32,16 @@ function forms(text: string): string[] {
 
 const slashes = (text: string) => text.replace(/[\\/]+/g, "/").toLowerCase();
 const PROGRAM = fileURLToPath(new URL("../../../", import.meta.url));
-/** 這台電腦的資料夾、任何 Windows 使用者資料夾，以及 file: 網址。一般網站提到的其他路徑（例如 C:\Program Files）不算。 */
+// 網站自己的網址常有 /home/…、/users/…，所以先拿掉 http(s) 網址，也要求前面不是網址的一部分；macOS 的 /Users 要分大小寫。
+const WEB_URL = /https?:\/\/[^\s"'<>]+/gi, POSIX_HOME = /(?<![\w.~%:\/\]-])\/+(?:home|Users)\/+[^\/\s]/;
+/** 這台電腦的資料夾、任何人的使用者資料夾（Windows、Linux、macOS），以及 file: 網址。一般網站提到的其他路徑（例如 C:\Program Files）不算。 */
 export function localPathFinder(folders: string[]): (text: string) => boolean {
   const own = [homedir(), tmpdir(), PROGRAM, ...folders].map((f) => slashes(f).replace(/\/$/, "")).filter((f) => f.length > 3)
     // Linux 的資料夾（例如 /tmp）也可能是網址的一段，所以前後要有界線；Windows 有磁碟代號，不會弄混。
     .map((f) => (f.startsWith("/") ? new RegExp(`(?<![a-z0-9._-])${RegExp.escape(f)}(?![a-z0-9_-]|\\.[a-z0-9])`) : { test: (text: string) => text.includes(f) }));
   return (text) => forms(text).some((form) => {
     const plain = slashes(form);
-    return own.some((folder) => folder.test(plain)) || /(?<![a-z0-9])(?:[a-z]:\/users\/[^/\s]|file:\/[a-z]:)/.test(plain);
+    return own.some((folder) => folder.test(plain)) || /(?<![a-z0-9])(?:[a-z]:\/users\/[^/\s]|file:\/[^/\s])/.test(plain) || POSIX_HOME.test(form.replace(WEB_URL, " "));
   });
 }
 
