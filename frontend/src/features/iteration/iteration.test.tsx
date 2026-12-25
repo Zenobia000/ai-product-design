@@ -116,3 +116,9 @@ test("上傳專案沒有預覽與下載網址時寫明", async () => {
   expect(screen.getByText(/檔案也還不能下載/)).toBeInTheDocument();
   expect(screen.queryByTitle("v2 預覽")).not.toBeInTheDocument();
 });
+
+test("改版用的方案已不在目前這一組：寫舊版方案", async () => {
+  server.use(http.get(`${API}/revisions`, () => HttpResponse.json([{ ...revision("running"), proposal_id: "prp_demo-old" }])));
+  renderApp(`${PATH}/revising`);
+  expect(await screen.findByText("照舊版方案・從 v1 改起")).toBeInTheDocument();
+});
