@@ -33,10 +33,12 @@ export const useDecide = (pid: string) => {
   const [params] = useSearchParams();
   const project = useProject(pid).data;
   const revising = project?.phase === "iteration" && ["select_mvp", "select_style"].includes(project.pending_action?.kind ?? "");
+  // 做過人設後在原型頁直接寫的修改算一次改版：結果在 P17／P18，原型頁沒有入口可以過去
+  const trialInTesting = project?.phase !== "discovery" && project?.pending_action?.kind === "trial";
   return useWrite(pid, async ({ checkpointId, optionIds, text }: { checkpointId: string; optionIds: string[]; text?: string }) => {
     await post(`/projects/${pid}/checkpoints/${checkpointId}/decision`, { option_ids: optionIds, ...(text && { text }) });
     // 改版途中過來決定的（P17），送出後回改版頁
-    if (revising || params.get("from") === "revising") void navigate(`/projects/${pid}/iteration/revising`);
+    if (revising || (trialInTesting && optionIds.includes("revise")) || params.get("from") === "revising") void navigate(`/projects/${pid}/iteration/revising`);
   });
 };
 
