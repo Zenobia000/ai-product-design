@@ -86,13 +86,30 @@ def _conn() -> sqlite3.Connection:
     path = db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(str(path), timeout=30, isolation_level=None)
+    give_up = time.monotonic() + 30
+    while True:                 # switching a new file to WAL answers "database is locked" at once, without waiting for `timeout`
+        try:
+            _create(c)
+            return c
+        except sqlite3.OperationalError as e:
+            if "locked" not in str(e) or time.monotonic() >= give_up:
+                c.close()
+                raise
+            time.sleep(0.01)
+
+
+def init() -> None:
+    """Create the ledger file now (the backend does it at startup)."""
+    _conn().close()
+
+
+def _create(c: sqlite3.Connection) -> None:
     c.execute("PRAGMA journal_mode=WAL")
     c.execute("""CREATE TABLE IF NOT EXISTS attempts (
         id INTEGER PRIMARY KEY AUTOINCREMENT, model TEXT NOT NULL, ts REAL NOT NULL, day TEXT NOT NULL,
         agent TEXT DEFAULT '', project_id TEXT DEFAULT '', note TEXT DEFAULT '')""")
     c.execute("CREATE INDEX IF NOT EXISTS ix_attempts_model_day ON attempts(model, day)")
     c.execute("CREATE INDEX IF NOT EXISTS ix_attempts_model_ts ON attempts(model, ts)")
-    return c
 
 
 def _use_reserve() -> bool:

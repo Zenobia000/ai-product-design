@@ -1,7 +1,9 @@
 // 費用守門：送出前先保留最壞情況的金額，放不下就停止。沒有保留的請求一律擋在網路之前，包含 SDK 自己的重試。
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ModelRequest } from "../../src/server/model/index.ts";
+import type { Ledger } from "./ledger.ts";
 import { actualUsd, bound, inputTotal, usd, worstUsd, type Bound, type ModelId } from "./pricing.ts";
 
 export class BudgetStop extends Error {
@@ -21,7 +23,8 @@ type Ticket = { model: ModelId; maxTokens: number; worst: number; used: boolean;
 
 export type Meter = ReturnType<typeof createMeter>;
 
-export function createMeter({ baseURL, maxUsd, redact, onCall }: { baseURL: string; maxUsd: number; redact: (text: string) => string; onCall: (call: Call) => void }) {
+/** ledger：把每一筆寫進跨次執行的帳本；上限由呼叫的人先扣掉累計花費。 */
+export function createMeter({ baseURL, maxUsd, redact, onCall, ledger }: { ledger?: Ledger; baseURL: string; maxUsd: number; redact: (text: string) => string; onCall: (call: Call) => void }) {
   const tickets = new AsyncLocalStorage<Ticket>(), realFetch = globalThis.fetch, base = new URL(baseURL);
   let spent = 0, held = 0, stopped: string | null = null, wake: (() => void)[] = [];
   const stop = (reason: string): BudgetStop => { stopped ??= reason; return new BudgetStop(stopped); };
@@ -73,6 +76,8 @@ export function createMeter({ baseURL, maxUsd, redact, onCall }: { baseURL: stri
       };
       const ticket: Ticket = { model: about.model, maxTokens: request.max_tokens, worst, used: false, call }, started = performance.now();
       let value: T | null = null, failure: unknown = null;
+      const entry = randomUUID();
+      try { ledger?.hold(entry, worst, about); } catch (error) { held -= worst; throw error; } // 記不了帳就不送
       try { value = await tickets.run(ticket, work); } catch (error) { failure = error; }
       call.ms = Math.round(performance.now() - started);
       if (call.usage) call.costUsd = actualUsd(about.model, call.usage);
@@ -80,6 +85,7 @@ export function createMeter({ baseURL, maxUsd, redact, onCall }: { baseURL: stri
       const charge = !ticket.used ? 0 : call.costUsd ?? worst;
       held -= worst;
       spent += charge;
+      ledger?.settle(entry, charge);
       for (const resume of wake.splice(0)) resume();
       if (ticket.used) onCall(call);
       if (charge > worst || (call.usage && inputTotal(call.usage) > limit.inputTokens)) stop("實際用量超過事前估計的上限，表示估算方式有誤，為安全起見停止");

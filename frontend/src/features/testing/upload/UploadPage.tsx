@@ -7,6 +7,7 @@ import { CardJump } from "../../../app/CardJump";
 import { ApiFailure, api, post } from "../../../shared/api/client";
 import type { Schemas } from "../../../shared/api/types";
 import { Choice, ComingSoon, DecisionCard, Notice, TextArea, TextField, type StageItem } from "../../../shared/ui";
+import { uploadMessage } from "./errors";
 import s from "./UploadPage.module.css";
 
 // 上傳專案的前三站沒做過，不可打勾。
@@ -89,7 +90,7 @@ export function UploadPage() {
     : missing.length ? `還缺：${missing.join("、")}` : tooLarge;
 
   // 後端有回應的錯誤指在上傳區下方；沒收到回應的留在決定卡。
-  const rejected = create.error instanceof ApiFailure ? create.error.message : undefined;
+  const rejected = create.error instanceof ApiFailure ? uploadMessage(create.error) : undefined;
   const uploadError = fileError ?? tooLarge ?? rejected;
 
   return (

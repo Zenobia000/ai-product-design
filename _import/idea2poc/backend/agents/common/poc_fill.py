@@ -50,7 +50,7 @@ import unicodedata
 from datetime import date, timedelta
 from typing import Any, Callable, Optional
 
-from .llm import LLMError, complete, extract_json, model_for
+from .llm import LLMError, complete, extract_json, model_for, raise_if_refused
 
 AGENT = TAG = "poc_fill"
 AGENT_IMG = "poc_fill_img"       # the architect's usage name for a call with an image
@@ -577,9 +577,11 @@ def fill_fields(text: str, fields: list[dict], today: str, lang: str, page: Opti
         return {"values": {}, "records": [], "heard": NOTHING}
     day = _today(today)
     tier = "vision" if url else "default"
-    reply = complete(prompt(text, fl, day, lang, page, url), tier=tier, agent=AGENT_IMG if url else AGENT,
+    meta: dict = {}
+    reply = complete(prompt(text, fl, day, lang, page, url), tier=tier, meta=meta, agent=AGENT_IMG if url else AGENT,
                      tag=TAG, max_tokens=1800 if url else 1200, timeout=CALL_TIMEOUT_S, json_mode=True, once=True,
                      overload_retry_s=OVERLOAD_RETRY_S, mock_response=MOCK(text, fl), effort=_effort(tier))
+    raise_if_refused(meta)
     raw = extract_json(reply)
     if isinstance(raw, list):
         raw = {"records": raw}
