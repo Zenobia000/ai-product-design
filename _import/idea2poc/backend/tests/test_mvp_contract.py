@@ -1,5 +1,6 @@
 """MVP 融合契約（docs/06_api/MVP-merge-contract.md）：端點齊全、格式穩定、既有 0→1 不受影響。"""
 import json
+import threading
 import time
 
 import jsonschema
@@ -383,6 +384,9 @@ def test_events_match_the_exported_schema(client, pid):
     run = f"/api/projects/{pid}/testing/runs"
     prepare(client, pid)
     finished(client, pid, client.post(run, json={"persona_version": 1, "plan_version": 1}).json()["id"])
+    for t in threading.enumerate():       # 狀態先寫、事件後送：等背景工作收完，後面讀的序號才不會又多一筆
+        if t.name.startswith(("run-", "analyze-")):
+            t.join(10)
     client.post(f"/api/projects/{pid}/iteration/next", json={"action": "finish"})
     doc = openapi_export.build()
     seen = set()
