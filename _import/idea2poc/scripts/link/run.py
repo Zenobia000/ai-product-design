@@ -1,4 +1,4 @@
-"""對接用：自己走完一圈並印出每一步。`run.py proto` 從想法開始；`run.py upload` 上傳 book-site。最後一行是 OK 或停下的原因。
+"""對接用：自己走完一圈並印出每一步。`run.py proto` 從想法開始；`run.py upload` 上傳 book-site；`run.py prj_…` 從現有專案接著走（0→1 要停在原型頁）。最後一行是 OK 或停下的原因。
 一圈＝人設與計畫 → 內測 → 報告 → 選第一個方案 → 新版 → 用同樣的人設與計畫再測。"""
 import base64
 import io
@@ -118,7 +118,7 @@ def ready():
 if __name__ == "__main__":
     ready()
     kind = (sys.argv[1:] or ["proto"])[0]
-    pid = {"proto": proto, "upload": upload}[kind]()
+    pid = kind if kind.startswith("prj_") else {"proto": proto, "upload": upload}[kind]()
     say(kind, "專案", pid)
     rid, before = test(pid)
     if not before["issues"]:
