@@ -1,6 +1,6 @@
 /** /testing/* 的 MSW 假資料（線 B）。 */
 import { http, HttpResponse, type RequestHandler } from "msw";
-import { flow, personaSet, testPlan, testRun, type DemoRunId } from "./fixtures";
+import { flow, personaSet, testPlan, testReport, testRun, type DemoRunId } from "./fixtures";
 
 const DOCS = "/api/projects/:pid/testing";
 const running = { status: "running" as const };
@@ -21,6 +21,12 @@ export const testingHandlers: RequestHandler[] = [
     return HttpResponse.json({ ...testPlan("draft"), version: 2, tasks });
   }),
   http.post(`${DOCS}/plan/confirm`, () => HttpResponse.json(testPlan("confirmed"))),
+  http.get(`${DOCS}/runs`, () => HttpResponse.json((["run_demo-stopped", "run_demo-completed"] as const).map(testRun))),
+  http.get(`${DOCS}/runs/:rid/report`, ({ params }) => HttpResponse.json(testReport(params.rid as DemoRunId))),
+  // 假截圖：灰底的色塊，只用來看標記位置。
+  http.get(`${DOCS}/runs/:rid/evidence/:file`, () => new HttpResponse(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800"><rect width="1280" height="800" fill="#e8e8ec"/><rect x="520" y="200" width="240" height="80" rx="12" fill="#fff"/></svg>',
+    { headers: { "content-type": "image/svg+xml" } })),
   http.get(`${DOCS}/runs/:rid`, ({ params }) => HttpResponse.json(testRun(params.rid as DemoRunId))),
   http.post(`${DOCS}/runs/:rid/stop`, () => HttpResponse.json(testRun("run_demo-stopped"), { status: 202 })),
   http.post(`${DOCS}/runs/:rid/resume`, () => HttpResponse.json(testRun("run_demo-running"), { status: 202 })),
