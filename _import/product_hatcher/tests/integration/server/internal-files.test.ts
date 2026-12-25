@@ -99,7 +99,7 @@ function lie(files: Record<string, string>, level: 0 | 6, declared: (real: numbe
   for (let at = zip.indexOf("PK\x01\x02", 0, "latin1"); at >= 0; at = zip.indexOf("PK\x01\x02", at + 4, "latin1")) zip.writeUInt32LE(declared(zip.readUInt32LE(at + 24)), at + 24);
   return zip.toString("base64");
 }
-test.each([["沒壓縮、宣告 0", 0, () => 0], ["沒壓縮、宣告較大", 0, (n: number) => n + 1], ["有壓縮、宣告較大", 6, (n: number) => n + 100]] as const)("壓縮檔的兩個大小對不上就拒絕：%s", (_, level, declared) => {
+test.each([["沒壓縮、宣告 0", 0, () => 0], ["沒壓縮、宣告較大", 0, (n: number) => n + 1], ["有壓縮、宣告較大", 6, (n: number) => n + 100], ["有壓縮、宣告較小", 6, (n: number) => n - 5]] as const)("壓縮檔的兩個大小對不上就拒絕：%s", (_, level, declared) => {
   const files = { "index.html": page, "app.js": "let a = 1;".repeat(200) };
   expect(readArchive(lie(files, level, (n) => n)).files.size).toBe(2);
   expect(() => readArchive(lie(files, level, declared))).toThrow(expect.objectContaining({ code: "validation_failed" }));
@@ -111,6 +111,6 @@ test("回應太大：先拿掉前後對照圖，仍放不下才回 result_too_la
   const size = (x: object) => Buffer.byteLength(JSON.stringify(x));
   expect(withinLimit(response, size(response))).toBe(response);
   const smaller = withinLimit(response, size(response) - 1);
-  expect(smaller).toMatchObject({ archive: response.archive, comparisons: [{ pagePath: "index.html", before: null, after: null }] });
+  expect(smaller).toMatchObject({ imagesOmitted: "too_large", archive: response.archive, comparisons: [{ pagePath: "index.html", before: null, after: null }] });
   expect(() => withinLimit(response, size(smaller) - 1)).toThrow(expect.objectContaining({ code: "result_too_large" }));
 });

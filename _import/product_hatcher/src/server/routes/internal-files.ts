@@ -27,5 +27,5 @@ export const internalFileRoutes: FastifyPluginAsync<{ services: InternalServices
 
   app.post<{ Body: ApplyRequest }>("/files/apply", {
     bodyLimit: BODY_LIMIT, schema: { body: format("applyRequest"), response: { 200: format("applyResponse") } },
-  }, async (request, reply) => withinLimit(await services.apply(request.body, whenGone(reply)), BODY_LIMIT));
+  }, async (request, reply) => withinLimit(await services.apply(request.body, whenGone(reply))));
 };

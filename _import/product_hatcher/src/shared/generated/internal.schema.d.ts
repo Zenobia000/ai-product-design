@@ -1214,6 +1214,10 @@ export interface ApplyResponse {
     before: Image | null;
     after: Image | null;
   }[];
+  /**
+   * 回應放不下，所以每一頁的 before、after 都是 null；沒有這個欄位就是沒有為此省略。
+   */
+  imagesOmitted?: "too_large";
   omittedPages: string[];
 }
 /**

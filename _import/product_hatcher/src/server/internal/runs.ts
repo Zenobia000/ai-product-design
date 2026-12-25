@@ -97,11 +97,14 @@ export function createInternalRuns({ storage, backend, openBrowser, redact, isBl
 
   // ---- 讀取 ----
   async function saved(runId: string): Promise<{ run: TestRun; attempts: TaskAttempt[] }> {
-    const [run, attempts] = await Promise.all([storage.read(files.testRun(runId)), storage.read(files.attempts(runId)).catch((error: unknown) => { if (broken.has(runId)) return null; throw error; })]);
-    if (run && broken.has(runId)) return interrupted(run, attempts);
+    const run = await storage.read(files.testRun(runId)), lost = run && isLost(run);
+    const attempts = await storage.read(files.attempts(runId)).catch((error: unknown) => { if (lost) return null; throw error; });
+    if (lost) return interrupted(run, attempts);
     if (!run || !attempts) throw new InternalError("not_found");
     return { run, attempts: attempts.sort((a, b) => a.order - b.order) };
   }
+  /** 復原失敗、而且檔案寫著進行中（或已由下面補存為中斷）。啟動時剛好讀不到、其實是暫停或已結束的，照檔案上的狀態。 */
+  const isLost = (run: TestRun) => broken.has(run.runId) && (WORKING.includes(run.status) || run.stopReason === "app_interrupted");
   /** 復原失敗的一輪不會再有進展：一律當作程式中斷，每次查詢都再試著存檔。讀不到的任務紀錄不猜。 */
   async function interrupted(old: TestRun, stored: TaskAttempt[] | null): Promise<{ run: TestRun; attempts: TaskAttempt[] }> {
     const attempts = (stored ?? []).map((a): TaskAttempt => (a.scheduleStatus === "running" ? { ...a, scheduleStatus: "interrupted", scheduleReason: "app_interrupted", endedAt: startedAt }
@@ -190,6 +193,7 @@ export function createInternalRuns({ storage, backend, openBrowser, redact, isBl
     if (run.status !== "paused" || !run.pause) throw new InternalError("run_not_active");
     await noneWorking();
     const { personaId } = run.pause, highest = Math.max(...attempts.map((a) => a.order));
+    broken.delete(runId); // 從這裡起由記憶體裡的這一輪負責
     const next = await activate(run, attempts);
     // 上次續跑到一半就中斷時，可能已經有新增、但沒開始的任務。
     for (const a of attempts) if (a.personaId === personaId && a.scheduleStatus === "pending") await next.log.saveAttempt(notRun(a, "budget_paused"));
@@ -337,7 +341,7 @@ export function createInternalRuns({ storage, backend, openBrowser, redact, isBl
   const stopPaused = (runId: string): Promise<RunView> => inTurn(async () => {
     if (live.has(runId) && !live.get(runId)!.unsaved) return stop(runId); // 排隊期間剛好續跑了
     const { run, attempts } = await saved(runId);
-    if (broken.has(runId)) return get(runId); // 早就沒有在執行，直接回已中斷的結果
+    if (isLost(run)) return get(runId); // 早就沒有在執行，直接回已中斷的結果
     if (run.status === "stopped") return get(runId); // 重送停止：回同樣的結果
     if (run.status !== "paused") throw new InternalError("run_not_active");
     const active = await activate(run, attempts), at = now();

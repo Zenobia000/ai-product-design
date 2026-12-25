@@ -14,7 +14,7 @@ const CODES = {
   site_unreachable: [502, "無法開啟受測的頁面。"],
   browser_crashed: [502, "測試用的瀏覽器中途關閉。"],
   source_unsupported: [422, "不支援這種原始碼。"],
-  result_too_large: [422, "修改後的網站太大，無法傳回結果。"],
+  result_too_large: [422, "內容太大，無法傳回結果。"],
   storage_failed: [500, "無法保存畫面或紀錄。"],
   internal_error: [500, "測試程式發生問題，請再試一次。"],
 } as const satisfies Record<string, readonly [number, string]>;

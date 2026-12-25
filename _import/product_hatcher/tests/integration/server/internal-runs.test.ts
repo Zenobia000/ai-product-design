@@ -279,3 +279,24 @@ test.each([
   expect((await call("POST", "/runs", request(1, 1, "run_two"))).statusCode).toBe(200);
   await until("completed", "run_two");
 });
+
+test("啟動時剛好讀不到、其實是暫停中的一輪：維持暫停，續跑時每位人設都會測，停止會真的停止", async () => {
+  let paid = false;
+  const script: Script = { decide: (body) => (paid || body.turn === 1 ? happy(body) : { error: "budget_exceeded", status: 402 }) };
+  const file = (runId: string) => join(dir, "data", "runs", runId, "test-run.json");
+  await start(script);
+  for (const runId of ["run_one", "run_two"]) { await call("POST", "/runs", request(2, 1, runId)); await until("paused", runId); }
+  await app.close();
+  const kept = await Promise.all(["run_one", "run_two"].map((id) => readFile(file(id), "utf8")));
+  for (const id of ["run_one", "run_two"]) await writeFile(file(id), "{");
+  await start();
+  for (const [i, id] of ["run_one", "run_two"].entries()) await writeFile(file(id), kept[i]!);
+  expect((await view()).attempts.map((a) => a.scheduleStatus)).toEqual(["interrupted", "pending"]);
+  expect(await view()).toMatchObject({ status: "paused", stopReason: null });
+  expect((await call("POST", "/runs/run_two/stop")).json()).toMatchObject({ status: "stopped", stopReason: "user_stopped" });
+  expect(await view("run_two")).toMatchObject({ status: "stopped" });
+  paid = true;
+  expect((await call("POST", "/runs/run_one/resume")).statusCode).toBe(200);
+  const done = await until("completed");
+  expect(done.attempts.map((a) => [a.personaId, a.scheduleStatus])).toEqual([["per_01", "interrupted"], ["per_02", "finished"], ["per_01", "finished"]]);
+});

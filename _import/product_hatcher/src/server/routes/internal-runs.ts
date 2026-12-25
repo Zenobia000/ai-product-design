@@ -1,7 +1,8 @@
 // 內部 API：測試的建立、查詢、停止、續跑、證據，以及開一次起始頁（backend → tester，契約 §3.1）。
 import type { FastifyPluginAsync } from "fastify";
 import type { CreateRunRequest, ObserveRequest } from "../../shared/generated/internal.schema.d.ts";
-import { sendInternalError } from "../internal/errors.ts";
+import { fits } from "../internal/archive.ts";
+import { InternalError, sendInternalError } from "../internal/errors.ts";
 import type { InternalServices } from "../internal/index.ts";
 import { sendEvents, whenGone } from "./events.ts";
 
@@ -22,7 +23,11 @@ export const internalRunRoutes: FastifyPluginAsync<{ services: InternalServices 
   app.get<Run>("/runs/:runId", view, (request) => runs.get(request.params.runId));
   app.post<Run>("/runs/:runId/stop", view, (request) => runs.stop(request.params.runId));
   app.post<Run>("/runs/:runId/resume", view, (request) => runs.resume(request.params.runId));
-  app.get<Run>("/runs/:runId/result", { schema: { response: { 200: format("runResult") } } }, (request) => runs.result(request.params.runId));
+  app.get<Run>("/runs/:runId/result", { schema: { response: { 200: format("runResult") } } }, async (request) => {
+    const result = await runs.result(request.params.runId);
+    if (!fits(result)) throw new InternalError("result_too_large");
+    return result;
+  });
   app.get<Run>("/runs/:runId/events", { exposeHeadRoute: false }, (request, reply) => sendEvents(request, reply, (...args) => runs.follow(request.params.runId, ...args)));
   app.get<Item>("/runs/:runId/evidence/:evidenceId", { schema: { response: { 200: { $ref: "evidence.schema.json" } } } }, (request) => runs.evidence(request.params.runId, request.params.evidenceId));
   app.get<Item>("/runs/:runId/evidence/:evidenceId/image", async (request, reply) => reply.type("image/png").header("x-content-type-options", "nosniff").send(await runs.image(request.params.runId, request.params.evidenceId)));
