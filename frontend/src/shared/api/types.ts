@@ -1,5 +1,5 @@
-/** API 型別。後端還沒有 openapi.json，先依 docs/06_api/MVP-merge-contract.md 與 0→1 後端 snapshot() 手寫；
- *  有 OpenAPI 之後用 `npm run gen:api` 產生 schema.gen.ts，這裡改成 re-export。 */
+/** API 型別。有 schema 的型別由 contracts/openapi.json 產生（npm run gen:api）；
+ *  0→1 既有端點在契約裡沒有回應 schema，仍照後端 snapshot() 手寫。 */
 export type StageKey = "clarify" | "research" | "design" | "develop" | "verify";
 export type StageStatus = "pending" | "running" | "waiting" | "done" | "failed";
 /** 0to1＝從想法開始；1to100＝上傳既有介面 */
