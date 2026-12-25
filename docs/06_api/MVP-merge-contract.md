@@ -314,13 +314,16 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 |---|---|---|
 | `UXT_TESTER_URL` | backend | 執行器的位址。沒設時，假 AI 用程式裡的假執行器；真 AI 一律回 `503 tester_unavailable` |
 | `UXT_STEPS_BIND`、`UXT_STEPS_PORT` | backend | agent-steps 另開的埠，預設 `127.0.0.1:8001`；只有設了 `UXT_TESTER_URL` 才開，token 沒設好 backend 不啟動 |
-| `UXT_PREVIEW_URL` | backend | 受測原型的網址樣板，必須含 `{host}`，例如 `http://{host}.localhost:4173` |
+| `UXT_PREVIEW_URL` | backend | 執行器看到的預覽網址樣板，必須含 `{host}`，例如 `http://{host}.localhost:4173`；原型與上傳的網站共用 |
+| `UXT_SITE_URL` | backend | 只在上傳的網站另外架時才設，格式同上 |
+| `IDEA2POC_SITE_PREVIEW` | 預覽伺服器、backend | 設 `1` 才提供上傳的網站 |
+| `UXT_FAKE_AI=scripted` | backend | 內測與改版改用劇本假 AI；必須同時設 `LLM_MOCK=1`，否則 backend 不啟動 |
 | `UXT_BACKEND_URL` | tester | agent-steps 的位址，只收 `http://主機:埠`；一律自動列入封鎖 |
-| `UXT_BLOCKED_HOSTS` | tester | 不能受測的產品服務：公開 API、前端等 |
+| `UXT_BLOCKED_HOSTS` | tester | 不能受測的產品服務：公開 API、前端等。沒設時擋本機 8000。`localhost`、`*.localhost`、`127.x`、`0.0.0.0`、`::1` 視為同一台，所以預覽不可以放在本機的 8000、8001、4310 埠 |
 | `UXT_TARGET_HOSTS` | tester | `127.0.0.1`、`localhost`、`*.localhost` 以外可以受測的主機 |
 | `UXT_PREVIEW_UPSTREAM` | tester | `*.localhost` 實際要連的 `主機:埠` |
 
-對接用的現成環境：`_import/idea2poc/scripts/link/start.sh`（假 AI、示範原型、只聽本機）。
+現成環境：`_import/idea2poc/scripts/link/start.sh`（不呼叫模型、原型真的建置、只聽本機）；`scripts/link/run.py proto` 或 `upload` 會自己走完一圈。
 
 **目標在內部或外部（已定，待 D 線改 schema 後兩邊一起上）：** `target` 加必填的 `network`，值為 `preview`（我們自己的預覽）或 `external`。首版 backend 一律送 `preview`；tester 收到 `external` 回 `422 validation_failed`。漏送也要擋，不可以猜。
 
