@@ -20,6 +20,9 @@ const RUN_STATUS: Record<Schemas["Run"]["status"], string> = {
 };
 const TONE = { blocker: "bad", major: "warn", minor: "plain" } as const;
 
+/** 沒有完成的任務次數；沒有問題時用來判斷能不能說「沒有發現明顯卡點」。 */
+const unfinished = (report: Report) => report.results.filter((r) => r.outcome === "not_completed").length;
+
 export function ReportPage() {
   const { pid = "", rid = "" } = useParams();
   const navigate = useNavigate();
@@ -44,7 +47,9 @@ export function ReportPage() {
   const report = query.data;
   const notFinished = query.error instanceof ApiFailure && query.error.code === "run_not_finished";
   const analyzed = report?.analysis.status === "completed";
+  const lost = report ? unfinished(report) : 0;
   const noIssuesBasis = report && (report.analysis.message ? "這一輪沒有可列出的問題，有些 AI 觀察被拿掉"
+    : lost > 0 ? `沒有整理出問題，但有 ${lost} 次任務沒有完成`
     : report.completeness === "partial" ? "已跑完的部分沒有發現明顯卡點" : "這一輪內測沒有發現明顯卡點");
 
   const toProposals = () => void navigate(`/projects/${pid}/iteration/proposals?run_id=${rid}`);
@@ -149,6 +154,7 @@ function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }:
           </section>
         )
   );
+  const lost = unfinished(report);
   const lists = (
     <div className={s.lists}>
       {report.analysis.status === "completed" && (
@@ -157,6 +163,7 @@ function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }:
           {report.analysis.message && <Notice tone="warn" title="有些 AI 觀察沒有列為問題"><p>{report.analysis.message}</p></Notice>}
           {all.length === 0 && (report.analysis.message
             ? <EmptyState title="沒有可列出的問題">這不代表沒有卡點。可以看操作過程，或再測一輪</EmptyState>
+            : lost > 0 ? <EmptyState title={`沒有整理出問題，但有 ${lost} 次任務沒有完成`}>這不代表沒有卡點。可以看操作過程，或調整後再測</EmptyState>
             : <EmptyState title={report.completeness === "partial" ? "已跑完的部分沒有發現明顯卡點" : "這一輪沒有發現明顯卡點"} />)}
           <ol className={s.list}>
             {issues.map((i) => (

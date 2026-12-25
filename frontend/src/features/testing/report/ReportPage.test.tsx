@@ -185,3 +185,16 @@ test("問題有測試環境提醒時，原文顯示在該問題下", async () =>
   renderApp(PATH);
   expect((await screen.findAllByText(note)).length).toBe(report.issues.length);
 });
+
+test("沒有問題但有人沒完成時，寫出沒完成的次數，不寫「沒有發現明顯卡點」", async () => {
+  const user = userEvent.setup();
+  const report = testReport("run_demo-completed");
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, analysis: { status: "completed", message: null }, issues: [], results: report.results.map((r) => ({ ...r, outcome: "not_completed" })) })));
+  renderApp(PATH);
+  const said = `沒有整理出問題，但有 ${report.results.length} 次任務沒有完成`;
+  expect(await screen.findByText(said)).toBeInTheDocument();
+  expect(screen.getByText(/這不代表沒有卡點/)).toBeInTheDocument();
+  expect(screen.queryByText(/沒有發現明顯卡點/)).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "結案" }));
+  expect(screen.getAllByText(said).length).toBeGreaterThan(1);
+});

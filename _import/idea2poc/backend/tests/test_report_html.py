@@ -163,3 +163,14 @@ def test_no_circles_means_no_legend_about_circles():
     assert "這一輪的問題沒有對應的畫面位置，請看問題清單" in render(r) and "卡點圈" not in render(r)
     r.issues = []
     assert "沒有對應的畫面位置，請看問題清單" not in render(r) and "卡點圈" not in render(r)
+
+
+def test_no_issues_but_unfinished_tasks_is_not_called_smooth():
+    r = stubs.report("prj_abc", "run_demo-completed").model_copy(update={"issues": []})
+    r.analysis.message = None
+    for x in r.results:
+        x.outcome = "completed"
+    assert "沒有發現明顯卡點" in render(r)
+    r.results[0].outcome = "not_completed"
+    out = render(r)
+    assert "沒有整理出問題，但有 1 次任務沒有完成。這不代表沒有卡點。" in out and "沒有發現明顯卡點" not in out

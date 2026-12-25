@@ -171,8 +171,10 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
     else:
         if report.analysis.message:
             add(f'<div class="warn"><b>有些 AI 觀察沒有列為問題</b><p>{_e(report.analysis.message)}</p></div>')
+        lost = sum(r.outcome == "not_completed" for r in report.results)
         if not issues:
             add("<p>沒有可列出的問題。這不代表沒有卡點。</p>" if report.analysis.message else
+                f"<p>沒有整理出問題，但有 {lost} 次任務沒有完成。這不代表沒有卡點。</p>" if lost else
                 "<p>已跑完的部分沒有發現明顯卡點。</p>" if report.completeness == "partial" else "<p>這一輪沒有發現明顯卡點。</p>")
     for i in issues:
         add(f'<div class="card" id="issue-{index[i.id]}"><h3>{index[i.id]}. {_e(i.title)}（{_SEVERITY[i.severity]}）</h3>'

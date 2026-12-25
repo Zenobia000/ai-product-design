@@ -146,6 +146,9 @@ def _next(i: ai.DecideIn) -> tuple[str, dict, tuple[int, int, int]]:
         return "respond_dialog", {"response": "accept", "text": None, "reason": "先回應跳出來的對話框。"}, (at, tries, acted)
     if acted:
         at, tries = (at + 1, 0) if result["ok"] else (at, tries + 1)
+    language = next((e for e in seen["elements"] if e["enabled"] and (e["visibleLabel"] or "").strip() == "國語"), None)
+    if language and "請選擇語言" in seen["visibleText"] and tries <= UP:                     # 給長輩用的原型，第一頁是選語言
+        return "click", {"elementId": language["elementId"], "x": None, "y": None, "clickCount": 1, "reason": "畫面要先選語言，選國語。"}, (at, tries + 1, 0)
     steps = SCRIPTS[script_for(i.input["persona_profile"])]
     while at < len(steps) and not _fits(steps[at], seen):
         at, tries = at + 1, 0
