@@ -343,6 +343,24 @@ def claim_checkpoint(cid: str, decision: dict) -> bool:
         return cur.rowcount == 1
 
 
+def claim_regeneration(pid: str, cid: str, decision: dict) -> bool:
+    """重新產生的搶佔：決定、作廢舊卡、專案改成執行中在同一個交易裡，中途被關掉不會只做一半。"""
+    with conn() as c:
+        cur = c.execute("UPDATE checkpoints SET status='decided',decision=?,decided_at=?,superseded=1 WHERE id=? AND status='pending'",
+                        (_j(decision), now(), cid))
+        if cur.rowcount != 1:
+            return False
+        c.execute("UPDATE projects SET status='running',waiting_for=NULL,updated_at=? WHERE id=?", (now(), pid))
+        return True
+
+
+def unapplied_decision(pid: str) -> Optional[dict]:
+    """已經決定、流程還沒吃到的把關點（決定送出後後端就被關掉）。重試要用存下的決定接續。"""
+    with conn() as c:
+        return _cp(c.execute("SELECT * FROM checkpoints WHERE project_id=? AND status='decided' AND COALESCE(applied,0)=0 "
+                             "ORDER BY created_at DESC LIMIT 1", (pid,)).fetchone())
+
+
 def mark_checkpoint_applied(cid: str) -> None:
     with conn() as c:
         c.execute("UPDATE checkpoints SET applied=1 WHERE id=?", (cid,))

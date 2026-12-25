@@ -1,10 +1,16 @@
 """重新產生這一步（docs/06_api/MVP-regenerate-steps.md）。"""
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 from langgraph.errors import GraphInterrupt
 
+from backend.agents.common.regen import MAX_NOTE
 from backend.app import db, graph, main
+from backend.app.main import app
 from backend.tests.test_mvp_contract import client, code  # noqa: F401
 
 STEPS = list(graph.REGEN_TASK)
@@ -145,7 +151,7 @@ def test_steps_not_ready_get_no_attempt(client, monkeypatch):  # noqa: F811
 
 def test_second_click_runs_once(client, monkeypatch):  # noqa: F811
     s = until(client, "select_mvp")
-    monkeypatch.setattr(db, "claim_checkpoint", lambda *a: False)
+    monkeypatch.setattr(db, "claim_regeneration", lambda *a: False)
     assert client.post(url(s), json={"note": "a"}).status_code == 202
     assert not db.get_checkpoint(s["pending_checkpoint"]["id"])["superseded"]
 
@@ -196,3 +202,76 @@ def test_real_pm_agent_does_not_hide_a_model_failure(client, monkeypatch):  # no
     cp = s["pending_checkpoint"]
     assert cp["kind"] == "select_mvp" and cp["context"]["regen_failure"]["kind"] == "llm"
     assert cp["context"]["attempt"] == 1
+
+
+def _claim_without_running(c, s, monkeypatch, note="小一點"):
+    """搶到關卡、流程還沒往下走就被關掉。"""
+    with monkeypatch.context() as m:
+        m.setattr(app.state.orch, "resume", lambda *a: None)
+        assert c.post(url(s), json={"note": note}).status_code == 202
+
+
+def test_restart_after_claim_can_be_retried(client, monkeypatch):  # noqa: F811
+    s = until(client, "select_mvp")
+    old = s["pending_checkpoint"]["id"]
+    _claim_without_running(client, s, monkeypatch)
+    with TestClient(app) as again:                      # 啟動時把執行中的專案標成中斷
+        assert again.get(f"/api/projects/{s['id']}").json()["status"] == "failed"
+        s = again.post(f"/api/projects/{s['id']}/retry?wait=true").json()
+        cp = s["pending_checkpoint"]
+        assert cp["id"] != old and cp["status"] == "pending" and cp["context"]["attempt"] == 2, s["error"]
+        assert decide(again, s, [cp["options"][0]["id"]])["pending_checkpoint"]["kind"] == "select_style"
+
+
+def test_concept_during_a_second_redo_shows_the_previous_result(client, monkeypatch):  # noqa: F811
+    s = redo(client, until(client, "select_mvp"))
+    shown = client.get(f"/api/projects/{s['id']}/concept").json()["sections"]
+    _claim_without_running(client, s, monkeypatch, "再小一點")
+    assert client.get(f"/api/projects/{s['id']}/concept").json()["sections"] == shown
+
+
+@pytest.mark.parametrize("other", ["regenerate", "decision"])
+def test_two_requests_at_once_only_one_runs(client, other):  # noqa: F811
+    s = until(client, "select_mvp")
+    bodies = {"regenerate": {"note": "a"}, "decision": {"option_ids": [s["pending_checkpoint"]["options"][0]["id"]]}}
+    barrier = threading.Barrier(2)
+
+    def send(tail):
+        barrier.wait()
+        return client.post(url(s, tail) + "?wait=true", json=bodies[tail]).status_code
+
+    with ThreadPoolExecutor(2) as pool:
+        codes = list(pool.map(send, ["regenerate", other]))
+    assert all(x in (202, 409) for x in codes), codes
+    deadline = time.time() + 30
+    while client.get(f"/api/projects/{s['id']}").json()["status"] == "running" and time.time() < deadline:
+        time.sleep(0.2)
+    after = client.get(f"/api/projects/{s['id']}").json()
+    assert after["status"] == "waiting" and after["pending_checkpoint"]["status"] == "pending", after["error"]
+    ran = [t for t in db.list_tasks(s["id"]) if t["task"] in ("pm_mvp", "design")]
+    assert len(ran) == 2, "原本一次，兩個請求只有一個多跑一次"
+
+
+def test_timeout_keeps_the_old_result(client, monkeypatch):  # noqa: F811
+    s = until(client, "select_mvp")
+    with monkeypatch.context() as m:
+        break_agents(m, graph.runner.AgentTimeout("slow"))
+        s = redo(client, s)
+    assert s["pending_checkpoint"]["context"]["regen_failure"]["kind"] == "timeout"
+
+
+def test_note_length_and_closed_project(client):  # noqa: F811
+    s = until(client, "select_mvp")
+    cid = s["pending_checkpoint"]["id"]
+    assert code(client.post(url(s), json={"note": "字" * (MAX_NOTE + 1)}), 422) == "note_too_long"
+    assert client.post(url(s) + "?wait=true", json={"note": "字" * MAX_NOTE}).status_code == 202
+    db.update_project(s["id"], status="delivered", waiting_for=None)
+    assert code(client.post(f"/api/projects/{s['id']}/checkpoints/{cid}/regenerate", json={"note": "a"})) == "project_closed"
+
+
+def test_many_redos_in_a_row(client):  # noqa: F811
+    s = until(client, "select_mvp")
+    for n in range(2, 6):
+        s = redo(client, s, f"第{n}次")
+        assert s["pending_checkpoint"]["context"]["attempt"] == n
+    assert [c["kind"] for c in db.list_checkpoints(s["id"]) if c["status"] == "pending"] == ["select_mvp"]

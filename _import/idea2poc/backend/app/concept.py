@@ -26,10 +26,14 @@ def _selected_mvp(pid: str) -> Optional[list[dict]]:
 
 
 def _pending_regenerated(pid: str) -> list[dict]:
-    """停在 select_mvp 且這一版是重新產生的：回決定卡上的候選功能。"""
-    cps = [c for c in db.list_checkpoints(pid) if c["kind"] == "select_mvp" and not c.get("superseded")]
+    """停在 select_mvp 且這一版是重新產生的：回決定卡上的候選功能。
+    正在重做時，停著的那張已作廢，拿它（上一次的結果）。"""
+    cps = [c for c in db.list_checkpoints(pid) if c["kind"] == "select_mvp"]
     last = cps[-1] if cps else None
-    return last["options"] if last and last["status"] == "pending" and (last.get("context") or {}).get("regen_note") else []
+    if not last or not (last.get("context") or {}).get("regen_note"):
+        return []
+    redoing = (last.get("user_decision") or {}).get("option_ids") == ["regenerate"]
+    return last["options"] if redoing or (last["status"] == "pending" and not last.get("superseded")) else []
 
 
 def build(pid: str, regenerated: Optional[list[dict]] = None) -> Optional[dict]:

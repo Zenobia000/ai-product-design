@@ -227,5 +227,5 @@ def test_design_sends_the_note_in_the_real_request(monkeypatch):
 
 
 def test_note_is_clipped_and_blank_means_no_regeneration():
-    assert len(regen.note({"regenerate_note": "字" * 5000})) == regen.MAX_CHARS
+    assert len(regen.note({"regenerate_note": "字" * 5000})) == regen.MAX_NOTE
     assert regen.field({"regenerate_note": "  "}) == {} and regen.rule({}) == "" and regen.block({}) == ""

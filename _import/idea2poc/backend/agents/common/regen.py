@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-MAX_CHARS = 1000
+MAX_NOTE = 1000
 
 RULE = """
 
@@ -24,7 +24,7 @@ RULE = """
 
 def note(state: dict) -> str:
     n = state.get("regenerate_note")
-    return n.strip()[:MAX_CHARS] if isinstance(n, str) else ""
+    return n.strip()[:MAX_NOTE] if isinstance(n, str) else ""
 
 
 def field(state: dict, previous: Any = None) -> dict:

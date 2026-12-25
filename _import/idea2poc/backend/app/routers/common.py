@@ -49,6 +49,7 @@ CODES = {
     "checkpoint_not_waiting": (409, "目前不是停在這一步"),
     "budget_exceeded": (409, "花費到上限，調高後才能繼續"),
     "feedback_required": (422, "寫下要怎麼改"),
+    "note_too_long": (422, "說明太長"),
 }
 
 

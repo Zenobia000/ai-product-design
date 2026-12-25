@@ -7,6 +7,7 @@ from typing import Optional
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
+from ...agents.common.regen import MAX_NOTE      # 端點收的和模型看到的同一個上限
 from .. import budget, db, events, graph, lifecycle
 from .common import errors, fail, need, require_live
 
@@ -21,7 +22,7 @@ class RegeneratePreview(BaseModel):
 
 
 class RegenerateBody(BaseModel):
-    note: str = Field("", max_length=2000)
+    note: str = Field("", description=f"最多 {MAX_NOTE} 字")
 
 
 def _plan(pid: str, cid: str) -> tuple[dict, dict, Optional[tuple[str, str]]]:
@@ -58,7 +59,7 @@ def regenerate_preview(pid: str, cid: str):
 
 @router.post("/regenerate", status_code=202,
              responses=errors("project_not_found", "checkpoint_not_found", "replay_mode", "project_closed",
-                              "checkpoint_not_waiting", "budget_exceeded", "feedback_required"))
+                              "checkpoint_not_waiting", "budget_exceeded", "feedback_required", "note_too_long"))
 async def regenerate(pid: str, cid: str, body: RegenerateBody, request: Request, wait: bool = False):
     from .. import main
     require_live()
@@ -68,13 +69,15 @@ async def regenerate(pid: str, cid: str, body: RegenerateBody, request: Request,
     note = body.note.strip()
     if not note:
         raise fail("feedback_required")
+    if len(note) > MAX_NOTE:
+        raise fail("note_too_long", f"說明最多 {MAX_NOTE} 字，目前 {len(note)} 字")
     mine = {"option_ids": [graph.REGENERATE], "text": note}
-    if not db.claim_checkpoint(cid, mine):          # 連按兩次只跑一次
+    if not db.claim_regeneration(pid, cid, mine):   # 連按兩次、或同時送出決定：只有一個贏
         return main.snapshot(pid)
-    db.supersede_checkpoint(cid)                    # 不算「這一步決定過了」
-    db.update_project(pid, status="running", waiting_for=None)
-    db.add_message(pid, "user", f"（重新產生）{note}", meta={"checkpoint_id": cid, "regenerate": True})
-    events.emit(pid, "checkpoint_decided", db.get_checkpoint(cid))
-    fut = request.app.state.orch.resume(pid, {**mine, "images": []})
+    try:
+        db.add_message(pid, "user", f"（重新產生）{note}", meta={"checkpoint_id": cid, "regenerate": True})
+        events.emit(pid, "checkpoint_decided", db.get_checkpoint(cid))
+    finally:                                        # 紀錄寫不進去也要讓流程往下走，不然專案一直顯示執行中
+        fut = request.app.state.orch.resume(pid, {**mine, "images": []})
     await main._maybe_wait(fut, wait)
     return main.snapshot(pid)

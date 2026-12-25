@@ -778,7 +778,9 @@ async def retry(pid: str, request: Request, wait: bool = False):
     p = _need(pid)
     if p["status"] != "failed":
         raise HTTPException(409, "only failed projects can be retried")
-    fut = request.app.state.orch.retry(pid)
+    cp = db.unapplied_decision(pid)        # 流程還停在那張卡：直接重跑會拿回已決定的卡，每個動作都 409
+    orch = request.app.state.orch
+    fut = orch.resume(pid, {**cp["user_decision"], "images": []}) if cp else orch.retry(pid)
     await _maybe_wait(fut, wait)
     return snapshot(pid)
 
