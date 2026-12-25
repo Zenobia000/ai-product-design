@@ -21,8 +21,9 @@ export function useTesting(pid: string) {
   const keep = (kind: Kind) => (doc: PersonaSet | TestPlan) => client.setQueryData(key(kind), doc);
 
   const generate = useMutation({
-    mutationFn: (kind: Kind) => post<PersonaSet | TestPlan>(`${base}/testing/${kind}/generate`),
-    onSuccess: (doc, kind) => keep(kind)(doc),
+    mutationFn: ({ kind, note }: { kind: Kind; note?: string }) =>
+      post<PersonaSet | TestPlan>(`${base}/testing/${kind}/generate`, note ? { note } : undefined),
+    onSuccess: (doc, { kind }) => keep(kind)(doc),
   });
   const savePersonas = useMutation({
     mutationFn: (list: Persona[]) => put<PersonaSet>(`${base}/testing/personas`, { base_version: personas.data?.version ?? 0, personas: list }),
@@ -41,6 +42,8 @@ export function useTesting(pid: string) {
     },
   });
   const startRun = useMutation({
+    // 版本在別處變過（例如 409 personas_stale、plan_stale）時重新讀取。
+    onError: () => void client.invalidateQueries({ queryKey: projectKey(pid) }),
     mutationFn: async () => {
       let current = plan.data!;
       if (current.status !== "confirmed" || current.stale) {
@@ -53,9 +56,13 @@ export function useTesting(pid: string) {
       return post<Schemas["Run"]>(`${base}/testing/runs`, body);
     },
   });
+  const raiseBudget = useMutation({
+    mutationFn: (limit_usd: number) => post<Schemas["BudgetState"]>(`${base}/budget`, { limit_usd }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: projectKey(pid) }),
+  });
   const reload = () => {
     for (const m of [savePersonas, savePlan, confirmPersonas, startRun]) m.reset();
     void client.invalidateQueries({ queryKey: projectKey(pid) });
   };
-  return { personas, plan, flow, generate, savePersonas, savePlan, confirmPersonas, startRun, reload };
+  return { personas, plan, flow, raiseBudget, generate, savePersonas, savePlan, confirmPersonas, startRun, reload };
 }

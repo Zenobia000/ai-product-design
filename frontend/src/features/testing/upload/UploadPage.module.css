@@ -2,6 +2,6 @@
 .card { display: grid; gap: var(--pv-space-12); padding: var(--pv-space-20); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-card); background: var(--pv-bg-surface); }
 .drop { display: grid; gap: var(--pv-space-8); justify-items: start; padding: var(--pv-space-24); border: 1px dashed var(--pv-done); border-radius: var(--pv-radius-16); }
 .pick { display: inline-flex; align-items: center; min-height: 40px; padding: var(--pv-space-10) var(--pv-space-18); border: 1px solid var(--pv-border-strong); border-radius: var(--pv-radius-pill); background: var(--pv-bg-surface); font: var(--pv-type-button); cursor: pointer; }
-.drop input:focus-visible + .pick { outline: 2px solid var(--pv-focus-ring); outline-offset: 2px; }
+.drop input:focus-visible + .pick { box-shadow: var(--pv-focus-ring); }
 .form:disabled .pick { cursor: not-allowed; color: var(--pv-disabled-text); }
 .picked { overflow-wrap: anywhere; color: var(--pv-text-secondary); }

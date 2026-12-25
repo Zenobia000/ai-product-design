@@ -1,6 +1,6 @@
 /** P12 上傳產品介面（mvp-screens.md §1.4）。專案要送出後才建立，所以不套 ProjectShell。 */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type DragEvent } from "react";
+import { useEffect, useState, type DragEvent } from "react";
 import { useNavigate } from "react-router";
 import { AppShell } from "../../../app/AppShell";
 import { ApiFailure, api, post } from "../../../shared/api/client";
@@ -14,7 +14,7 @@ const STAGES: StageItem[] = [
   { id: "develop", state: "current" }, { id: "verify", state: "idle" },
 ];
 
-const ACCEPTED = /\.(html|zip)$/i;
+const DEFAULT_EXTENSIONS = [".html", ".zip"];
 
 const toBase64 = (file: File) =>
   new Promise<string>((resolve, reject) => {
@@ -42,6 +42,15 @@ export function UploadPage() {
   const tooLarge = file && limits && file.size > limits.max_bytes
     ? `「${file.name}」超過大小上限 ${megabytes(limits.max_bytes)}` : undefined;
 
+  const extensions = limits?.extensions ?? DEFAULT_EXTENSIONS;
+  // 檔案掉在虛線框外時，瀏覽器預設會開啟它而離開這一頁。
+  useEffect(() => {
+    const block = (event: Event) => event.preventDefault();
+    window.addEventListener("dragover", block);
+    window.addEventListener("drop", block);
+    return () => { window.removeEventListener("dragover", block); window.removeEventListener("drop", block); };
+  }, []);
+
   const create = useMutation({
     mutationFn: async (upload: File) => {
       const body: Schemas["UploadProject"] = {
@@ -60,9 +69,9 @@ export function UploadPage() {
   const choose = (next: File | undefined) => {
     if (!next) return;
     create.reset();
-    if (!ACCEPTED.test(next.name)) {
+    if (!extensions.some((x) => next.name.toLowerCase().endsWith(x))) {
       setFile(undefined);
-      setFileError(`「${next.name}」格式不對，只收 .html 或 .zip`);
+      setFileError(`「${next.name}」格式不對，只收 ${extensions.join(" 或 ")}`);
       return;
     }
     setFileError(undefined);
@@ -93,7 +102,7 @@ export function UploadPage() {
           title="填好就能建立測試計畫"
           busy={busy}
           error={create.error && !rejected ? "沒有收到結果，請先到全部專案確認是否已建立" : undefined}
-          primary={{ label: "建立測試計畫", blockedReason, onClick: () => { if (file) create.mutate(file); } }}
+          primary={{ label: busy ? "上傳中" : "建立測試計畫", blockedReason, onClick: () => { if (file) create.mutate(file); } }}
         >
           <p>建立後會請你確認受測人設與測試計畫。</p>
         </DecisionCard>
@@ -105,11 +114,11 @@ export function UploadPage() {
           <h2 id="upload-file">產品介面</h2>
           <div className={s.drop} onDragOver={(e) => e.preventDefault()} onDrop={drop}>
             <p>把 .html 或 .zip 檔拖到這裡，或</p>
-            {limits && <p>大小上限 {megabytes(limits.max_bytes)}</p>}
             {/* 原生選檔鈕的文字跟著作業系統語言，所以視覺隱藏，用 label 當按鈕；鍵盤焦點仍在 input。 */}
-            <input id="upload-input" className="sr-only" type="file" accept=".html,.zip" aria-describedby={uploadError ? "upload-error" : undefined}
-              onChange={(e) => choose(e.target.files?.[0])} />
+            <input id="upload-input" className="sr-only" type="file" accept={extensions.join(",")} aria-describedby={uploadError ? "upload-error" : undefined}
+              onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ""; }} />
             <label className={s.pick} htmlFor="upload-input">選擇檔案</label>
+            {limits && <p>大小上限 {megabytes(limits.max_bytes)}</p>}
             <p className={s.picked} role="status">{file ? `已選：${file.name}` : "尚未選擇檔案"}</p>
           </div>
           {uploadError && <div id="upload-error"><Notice tone="bad" title={uploadError} live="alert" /></div>}

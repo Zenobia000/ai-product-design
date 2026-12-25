@@ -16,9 +16,9 @@ export const blankTask = (): Task => ({
 
 const lines = (text: string) => text.split("\n").map((x) => x.trim()).filter(Boolean);
 
-type Props = { title: string; initial: Task; busy: boolean; error?: string | undefined; onSave(task: Task): void; onClose(): void };
+type Props = { title: string; initial: Task; busy: boolean; error?: string | undefined; onReload?: (() => void) | undefined; onSave(task: Task): void; onClose(): void };
 
-export function TaskDialog({ title, initial, busy, error, onSave, onClose }: Props) {
+export function TaskDialog({ title, initial, busy, error, onReload, onSave, onClose }: Props) {
   const [draft, setDraft] = useState(initial);
   const [data, setData] = useState((initial.available_data ?? []).join("\n"));
   const [tried, setTried] = useState(false);
@@ -58,7 +58,11 @@ export function TaskDialog({ title, initial, busy, error, onSave, onClose }: Pro
         onClick={() => set({ success_criteria: [...draft.success_criteria, newCriterion()] })}>新增成功條件</Button>
       <TextField label="最多操作次數" type="number" min={1} max={200} value={draft.max_actions ?? 30} onChange={(e) => set({ max_actions: Number(e.target.value) })} />
       <TextField label="連續沒有進展幾次就停" type="number" min={2} max={20} value={draft.no_progress_limit ?? 4} onChange={(e) => set({ no_progress_limit: Number(e.target.value) })} />
-      {error && <Notice tone="bad" title={error} live="alert" />}
+      {error && (
+        <Notice tone="bad" title={error} live="alert" level={3} actions={onReload && <Button small onClick={onReload}>載入最新內容</Button>}>
+          {onReload && <p>載入後，目前輸入的內容會被取代。</p>}
+        </Notice>
+      )}
     </Dialog>
   );
 }

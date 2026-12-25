@@ -3,7 +3,8 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ProjectShell } from "../../../app/ProjectShell";
 import { ApiFailure } from "../../../shared/api/client";
-import { Button, ConfirmDialog, DecisionCard, EmptyState, LinkButton, Notice, ProgressCard, Skeleton, Tag, reasonText } from "../../../shared/ui";
+import { useProject } from "../../../shared/api/queries";
+import { BudgetPausedCard, Button, ConfirmDialog, DecisionCard, Dialog, EmptyState, LinkButton, Notice, ProgressCard, Skeleton, Tag, TextArea, reasonText } from "../../../shared/ui";
 import { usd } from "../../../shared/time";
 import { groundedLabel, LEVEL, strategyText } from "../logic/labels";
 import { blankPersona, PersonaDialog } from "./PersonaDialog";
@@ -20,8 +21,11 @@ const failureText = (error: unknown, what: string) => {
   if (!(error instanceof ApiFailure)) return "沒有收到結果，請先重新讀取";
   if (error.code === "version_conflict") return `這份${what}在其他地方改過了`;
   if (error.code === "run_active") return "已有一輪內測在跑";
+  if (error.code === "personas_stale") return "先確認人設";
+  if (error.code === "plan_stale") return "先確認計畫";
   return error.message;
 };
+const isConflict = (error: unknown) => error instanceof ApiFailure && error.code === "version_conflict";
 const upsert = <T extends { id: string }>(list: T[], item: T) =>
   list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [...list, item];
 
@@ -34,11 +38,14 @@ export function PersonasPage() {
   const t = useTesting(pid);
   const [editing, setEditing] = useState<Editing>();
   const [removing, setRemoving] = useState<Removing>();
+  const [regenerating, setRegenerating] = useState<Kind>();
   const personas = t.personas.data;
   const plan = t.plan.data;
   const people = personas?.personas ?? [];
   const tasks = plan?.tasks ?? [];
 
+  const reloadFromDialog = () => { t.reload(); setEditing(undefined); setRemoving(undefined); };
+  const regenerate = (kind: Kind) => { t.generate.reset(); setRegenerating(kind); };
   const save = (kind: "persona" | "task", done: () => void) => ({
     persona: (value: Persona) => t.savePersonas.mutate(upsert(people, value), { onSuccess: done }),
     task: (value: Task) => t.savePlan.mutate(upsert(tasks, value), { onSuccess: done }),
@@ -51,7 +58,7 @@ export function PersonasPage() {
     >
       {({ connection }) => (
         <>
-          <Document kind="personas" doc={personas} query={t.personas} t={t} connection={connection} empty="還沒有受測人設">
+          <Document kind="personas" doc={personas} query={t.personas} t={t} connection={connection} empty="還沒有受測人設" onRegenerate={() => regenerate("personas")}>
             <ul className={s.cards}>
               {people.map((p) => (
                 <li key={p.id} className={s.card}>
@@ -80,7 +87,7 @@ export function PersonasPage() {
           </Document>
 
           {personas && personas.status !== "none" && (
-            <Document kind="plan" doc={plan} query={t.plan} t={t} connection={connection} empty="還沒有測試計畫">
+            <Document kind="plan" doc={plan} query={t.plan} t={t} connection={connection} empty="還沒有測試計畫" onRegenerate={() => regenerate("plan")}>
               {!!plan?.review_items?.length && (
                 <Notice tone="warn" title="開始前請看一下"><ul>{plan.review_items.map((r) => <li key={r.task_id + r.message}>{r.message}</li>)}</ul></Notice>
               )}
@@ -109,11 +116,16 @@ export function PersonasPage() {
 
           {editing?.kind === "persona" && (
             <PersonaDialog title={editing.isNew ? "新增人設" : "修改人設"} initial={editing.value} busy={t.savePersonas.isPending}
-              error={failureText(t.savePersonas.error, "人設")} onClose={() => setEditing(undefined)} onSave={save("persona", () => setEditing(undefined)) as (p: Persona) => void} />
+              error={failureText(t.savePersonas.error, "人設")} onReload={isConflict(t.savePersonas.error) ? reloadFromDialog : undefined} onClose={() => setEditing(undefined)} onSave={save("persona", () => setEditing(undefined)) as (p: Persona) => void} />
           )}
           {editing?.kind === "task" && (
             <TaskDialog title={editing.isNew ? "新增任務" : "修改任務"} initial={editing.value} busy={t.savePlan.isPending}
-              error={failureText(t.savePlan.error, "計畫")} onClose={() => setEditing(undefined)} onSave={save("task", () => setEditing(undefined)) as (task: Task) => void} />
+              error={failureText(t.savePlan.error, "計畫")} onReload={isConflict(t.savePlan.error) ? reloadFromDialog : undefined} onClose={() => setEditing(undefined)} onSave={save("task", () => setEditing(undefined)) as (task: Task) => void} />
+          )}
+          {regenerating && (
+            <RegenerateDialog kind={regenerating} busy={t.generate.isPending} error={failureText(t.generate.error, NAME[regenerating])}
+              onClose={() => setRegenerating(undefined)}
+              onConfirm={(note) => t.generate.mutate({ kind: regenerating, ...(note && { note }) }, { onSuccess: () => setRegenerating(undefined) })} />
           )}
           {removing && (
             <ConfirmDialog title={`刪除「${removing.name}」？`} confirm="刪除" busy={t.savePersonas.isPending || t.savePlan.isPending} onClose={() => setRemoving(undefined)}
@@ -123,7 +135,10 @@ export function PersonasPage() {
                 else t.savePlan.mutate(tasks.filter((x) => x.id !== removing.id), done);
               }}>
               <p>舊版本會保留。</p>
-              {(t.savePersonas.error ?? t.savePlan.error) && <Notice tone="bad" title={failureText(t.savePersonas.error ?? t.savePlan.error, "內容")!} live="alert" />}
+              {(t.savePersonas.error ?? t.savePlan.error) && (
+                <Notice tone="bad" title={failureText(t.savePersonas.error ?? t.savePlan.error, "內容")!} live="alert" level={3}
+                  actions={isConflict(t.savePersonas.error ?? t.savePlan.error) && <Button small onClick={reloadFromDialog}>載入最新內容</Button>} />
+              )}
             </ConfirmDialog>
           )}
         </>
@@ -139,17 +154,22 @@ type DocumentProps = {
   t: ReturnType<typeof useTesting>;
   connection: "live" | "reconnecting";
   empty: string;
+  onRegenerate(): void;
   children: React.ReactNode;
 };
 
 /** 人設與計畫共用的狀態：讀取、讀取失敗、產生中、產生失敗、還沒有、過期。 */
-function Document({ kind, doc, query, t, connection, empty, children }: DocumentProps) {
+function Document({ kind, doc, query, t, connection, empty, onRegenerate, children }: DocumentProps) {
   const title = kind === "personas" ? "受測人設" : "測試計畫";
-  const generate = () => t.generate.mutate(kind);
+  const generate = () => t.generate.mutate({ kind });
   const running = doc?.job?.status === "running";
+  const paused = doc?.job?.status === "paused_budget";
   return (
     <section aria-labelledby={`${kind}-title`} className={s.section}>
-      <h2 id={`${kind}-title`}>{title}</h2>
+      <div className={s.head}>
+        <h2 id={`${kind}-title`}>{title}</h2>
+        {doc && doc.status !== "none" && !running && !paused && <Button small onClick={onRegenerate}>重新產生<span className="sr-only">{NAME[kind]}</span></Button>}
+      </div>
       {query.isPending && <Skeleton />}
       {query.isError && <Notice tone="warn" title={`讀不到${title}`} live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
       {running && <ProgressCard title={`正在產生${NAME[kind]}`} connection={connection} />}
@@ -158,15 +178,15 @@ function Document({ kind, doc, query, t, connection, empty, children }: Document
         <Notice tone="bad" title={doc.job.error?.message ?? reasonText(doc.job.error?.code)} live="alert"
           actions={<Button small busy={t.generate.isPending} onClick={generate}>再試一次</Button>} />
       )}
-      {t.generate.error && t.generate.variables === kind && <Notice tone="bad" title={failureText(t.generate.error, NAME[kind])!} live="alert" />}
+      {t.generate.error && t.generate.variables?.kind === kind && <Notice tone="bad" title={failureText(t.generate.error, NAME[kind])!} live="alert" />}
       {doc?.stale && (
         <Notice tone="warn" title={kind === "plan" ? "計畫要重新確認" : "這份人設依舊版產生"}
-          actions={<Button small busy={t.generate.isPending} onClick={generate}>重新產生</Button>}>
+>
           {doc.stale_reasons?.map((r) => <p key={r.code}>{r.message}</p>)}
           <p>沿用的話，直接確認這一版即可。</p>
         </Notice>
       )}
-      {doc && doc.status === "none" && !running && doc.job?.status !== "failed" && (
+      {doc && doc.status === "none" && !running && !paused && doc.job?.status !== "failed" && (
         <EmptyState title={empty} action={<Button variant="primary" busy={t.generate.isPending} onClick={generate}>產生{NAME[kind]}</Button>} />
       )}
       {doc && doc.status !== "none" && children}
@@ -180,7 +200,24 @@ function Decision({ t, onStarted }: { t: ReturnType<typeof useTesting>; onStarte
   const personas = t.personas.data;
   const plan = t.plan.data;
   const flow = t.flow.data;
+  const project = useProject(pid).data;
+  const [stayed, setStayed] = useState(false);
   if (!personas || !plan || !flow) return null;
+
+  // 產生時花費到上限：暫停卡取代決定卡。
+  if (personas.job?.status === "paused_budget" || plan.job?.status === "paused_budget") {
+    const amounts = project?.paused;
+    if (amounts && !stayed) {
+      return <BudgetPausedCard scope="project" spentUsd={amounts.spent_usd} limitUsd={amounts.limit_usd} onStay={() => setStayed(true)}
+        onRaise={(limit) => t.raiseBudget.mutateAsync(limit).then(() => {})} />;
+    }
+    return (
+      <Notice tone="warn" title="已暫停：花費到上限了"
+        actions={amounts ? <Button small onClick={() => setStayed(false)}>調高上限並繼續</Button> : <Button small onClick={t.reload}>重新讀取金額</Button>}>
+        <p>目前的結果都已保存。</p>
+      </Notice>
+    );
+  }
 
   const active = flow.active_run_id ?? flow.paused_run_id;
   if (active) {
@@ -203,11 +240,25 @@ function Decision({ t, onStarted }: { t: ReturnType<typeof useTesting>; onStarte
     );
   }
   if (plan.status === "none" || plan.job?.status === "running") return null;
+  const oldPlan = plan.stale;
   return (
     <DecisionCard kind="decide" title="用這份計畫開始內測？" busy={t.startRun.isPending}
       error={failureText(t.startRun.error, "計畫")} secondary={reload(t.startRun.error)}
-      primary={{ label: "開始內測", onClick: () => t.startRun.mutate(undefined, { onSuccess: (run) => onStarted(run.id) }) }}>
+      primary={{ label: oldPlan ? "沿用這份計畫並開始內測" : "開始內測", onClick: () => t.startRun.mutate(undefined, { onSuccess: (run) => onStarted(run.id) }) }}>
+      {oldPlan && <p>這份計畫是依舊版人設寫的。</p>}
       <p>{personas.personas?.length ?? 0} 位人設 × {plan.tasks?.length ?? 0} 個任務。本輪花費上限 {usd(flow.default_run_budget_usd)}，到上限會暫停。</p>
     </DecisionCard>
+  );
+}
+
+function RegenerateDialog({ kind, busy, error, onConfirm, onClose }: { kind: Kind; busy: boolean; error?: string | undefined; onConfirm(note?: string): void; onClose(): void }) {
+  const [note, setNote] = useState("");
+  return (
+    <Dialog title={`重新產生${NAME[kind]}`} size="sm" busy={busy} dirty={note !== ""} onClose={onClose} onSubmit={() => onConfirm(note.trim() || undefined)}
+      footer={<><Button busy={busy} onClick={onClose}>取消</Button><Button type="submit" variant="primary" busy={busy}>{busy ? "送出中" : "重新產生"}</Button></>}>
+      <p>舊版本會保留。</p>
+      <TextArea label="希望這次怎麼改（選填）" value={note} onChange={(e) => setNote(e.target.value)} />
+      {error && <Notice tone="bad" title={error} live="alert" level={3} />}
+    </Dialog>
   );
 }

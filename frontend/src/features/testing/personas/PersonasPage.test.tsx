@@ -75,3 +75,51 @@ test("產生失敗保留舊內容並可再試", async () => {
   expect(screen.getByRole("heading", { name: "範例人設一" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "再試一次" })).toBeInTheDocument();
 });
+
+test("隨時可以重新產生，意見帶在 note", async () => {
+  let body: unknown;
+  server.use(http.post(`${API}/personas/generate`, async ({ request }) => {
+    body = await request.json();
+    return HttpResponse.json({ ...personaSet("confirmed"), job: { status: "running" } }, { status: 202 });
+  }));
+  const user = userEvent.setup();
+  renderApp(PATH);
+  await user.click(await screen.findByRole("button", { name: /重新產生.*人設/ }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText("舊版本會保留。")).toBeInTheDocument();
+  await user.type(dialog.getByLabelText("希望這次怎麼改（選填）"), "多一位長者");
+  await user.click(dialog.getByRole("button", { name: "重新產生" }));
+  await waitFor(() => expect(body).toEqual({ note: "多一位長者" }));
+});
+
+test("產生時到上限顯示已暫停，不給產生按鈕", async () => {
+  server.use(
+    http.get(`${API}/personas`, () => HttpResponse.json({ ...personaSet("none"), job: { status: "paused_budget" } })),
+    http.get("/api/projects/:pid", () => HttpResponse.json({
+      id: "demo-upload", title: "範例專案乙", mode: "1to100", phase: "testing", stages: [], updated_at: "2026-12-24T09:00:00Z",
+      paused: { reason: "budget_exceeded", limit_usd: 3, spent_usd: 3.1 },
+    })),
+  );
+  renderApp(PATH);
+  expect(await screen.findByLabelText("新的上限（US$）")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "產生人設" })).not.toBeInTheDocument();
+});
+
+test("計畫過期時按鈕寫明是沿用", async () => {
+  server.use(http.get(`${API}/plan`, () => HttpResponse.json({ ...testPlan("confirmed"), stale: true })));
+  renderApp(PATH);
+  expect(await screen.findByRole("button", { name: "沿用這份計畫並開始內測" })).toBeInTheDocument();
+  expect(screen.getByText("這份計畫是依舊版人設寫的。")).toBeInTheDocument();
+});
+
+test("彈窗內版本衝突可以載入最新內容", async () => {
+  server.use(http.put(`${API}/personas`, () => HttpResponse.json({ detail: { code: "version_conflict", message: "版本舊了" } }, { status: 409 })));
+  const user = userEvent.setup();
+  renderApp(PATH);
+  await user.click(await screen.findByRole("button", { name: /改.*範例人設一/ }));
+  const dialog = within(screen.getByRole("dialog"));
+  await user.click(dialog.getByRole("button", { name: "儲存" }));
+  expect(await dialog.findByText("載入後，目前輸入的內容會被取代。")).toBeInTheDocument();
+  await user.click(dialog.getByRole("button", { name: "載入最新內容" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});

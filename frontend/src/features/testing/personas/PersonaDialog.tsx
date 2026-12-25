@@ -17,9 +17,9 @@ export const blankPersona = (): Persona => ({
   strategy_summary: "",
 });
 
-type Props = { title: string; initial: Persona; busy: boolean; error?: string | undefined; onSave(persona: Persona): void; onClose(): void };
+type Props = { title: string; initial: Persona; busy: boolean; error?: string | undefined; onReload?: (() => void) | undefined; onSave(persona: Persona): void; onClose(): void };
 
-export function PersonaDialog({ title, initial, busy, error, onSave, onClose }: Props) {
+export function PersonaDialog({ title, initial, busy, error, onReload, onSave, onClose }: Props) {
   const [draft, setDraft] = useState(initial);
   const [tried, setTried] = useState(false);
   const set = (change: Partial<Persona>) => setDraft((d) => ({ ...d, ...change }));
@@ -60,7 +60,11 @@ export function PersonaDialog({ title, initial, busy, error, onSave, onClose }: 
         })}
       </details>
       <ComingSoon label="匯入自己的資料庫" />
-      {error && <Notice tone="bad" title={error} live="alert" />}
+      {error && (
+        <Notice tone="bad" title={error} live="alert" level={3} actions={onReload && <Button small onClick={onReload}>載入最新內容</Button>}>
+          {onReload && <p>載入後，目前輸入的內容會被取代。</p>}
+        </Notice>
+      )}
     </Dialog>
   );
 }
