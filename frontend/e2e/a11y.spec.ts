@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 const PAGES = [
-  "/", "/projects", "/projects/demo-discovery", "/projects/demo-upload", "/projects/demo-discovery/discovery/intake", "/projects/demo-pains/discovery/pains", "/upload",
+  "/", "/projects", "/projects/demo-discovery", "/projects/demo-upload", "/projects/demo-discovery/discovery/intake", "/projects/demo-pains/discovery/pains", "/projects/demo-debate/discovery/debate", "/projects/demo-debate/discovery/debate?view=report", "/projects/demo-gap/discovery/gap", "/projects/demo-evidence/discovery/evidence", "/projects/demo-evidence/discovery/evidence?view=report", "/upload",
   "/projects/demo-upload/testing/personas", "/projects/demo-iteration/iteration/proposals", "/projects/demo-upload/decisions", "/nope",
 ];
 

@@ -35,3 +35,23 @@ describe("P05 痛點", () => {
     await waitFor(() => expect(body).toEqual({ option_ids: ["pain-1"] }));
   });
 });
+
+describe("P06 辯論", () => {
+  it("開啟報告後只有一張決定卡，勾的內容關掉後還在", async () => {
+    renderApp("/projects/demo-debate/discovery/debate");
+    await userEvent.click(await screen.findByRole("checkbox", { name: /記帳步驟少一半/ }));
+    await userEvent.click(screen.getByRole("button", { name: "開啟報告" }));
+    expect(screen.getAllByRole("button", { name: "用問卷驗證假設" })).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "關閉" }));
+    expect(screen.getByRole("checkbox", { name: /記帳步驟少一半/ })).toBeChecked();
+  });
+});
+
+describe("P08 真人證據", () => {
+  it("沒有已核可的證言時不能採納，並寫出原因", async () => {
+    renderApp("/projects/demo-evidence/discovery/evidence");
+    const adopt = await screen.findByRole("button", { name: "採納結論" });
+    expect(adopt).toBeDisabled();
+    expect(adopt).toHaveAccessibleDescription("還沒有已核可的證言，不能採納");
+  });
+});
