@@ -444,7 +444,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 1. 每版一個主機名稱 `<專案>-v<N>.localhost`，用另一個埠，不與原型、前端、API 共用來源。只提供 GET 與 HEAD，**沒有** `/_fill`、`/_ask`、`/_tts`。
 2. 每個回應都帶上一段的標頭，另加 `frame-ancestors <前端來源>` 與 `X-Content-Type-Options: nosniff`，不送 `Access-Control-Allow-Origin`。
 3. 網址只解碼一次，解碼後再確認仍在該版本的資料夾內；`entry` 放進網址前要編碼。
-4. 前端用 `sandbox="allow-scripts allow-forms allow-same-origin"` 的 iframe 顯示：來源與前端不同，所以 `allow-same-origin` 只讓網站用自己的儲存空間，碰不到前端。不給 `allow-top-navigation` 與 `allow-popups`。也不給 `allow-downloads`；例外是 0→1 原型頁上我們自己產生的原型，它有「匯出」元件，不給的話檔案不會下載。
+4. 前端用 `sandbox="allow-scripts allow-forms allow-same-origin"` 的 iframe 顯示：來源與前端不同，所以 `allow-same-origin` 只讓網站用自己的儲存空間，碰不到前端。不給 `allow-top-navigation` 與 `allow-popups`。也不給 `allow-downloads`；例外是 0→1 專案（`mode` 為 `0to1`）的原型頁與改版完成頁：那是我們自己產生的原型，它有「匯出」元件，不給的話檔案不會下載。
 5. CSP 擋不住圖片與頁面導向送出的 GET。這些請求讀不到內容，寫入則由上表擋下，所以 **GET 端點不可改資料**。
 
 **開放預覽上傳網站的放行條件：全部完成之前，`/versions` 對上傳專案的 `preview_url` 一律回 `null`，前端不顯示預覽。**

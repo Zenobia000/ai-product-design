@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { ProjectShell } from "../../app/ProjectShell";
 import { post } from "../../shared/api/client";
-import { useFlow } from "../../shared/api/queries";
+import { useFlow, useProject } from "../../shared/api/queries";
 import type { Schemas } from "../../shared/api/types";
 import { Button, ConfirmDecision, DecisionCard, Notice, LinkButton, ReopenDialog, Select, Skeleton, TextArea, type ReopenPreview, ClosedNotice, useClosed } from "../../shared/ui";
 import { LostFixes, lostFixUnverified } from "../../shared/ui/LostFixes";
@@ -42,6 +42,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
   const base = `/projects/${pid}`;
   const closed = useClosed(pid);
   const flow = useFlow(pid).data;
+  const ours = useProject(pid).data?.mode === "0to1"; // 我們產生的原型才能下載檔案；上傳的網站、還沒讀到專案時都不給
   const all = useDoc<Schemas["Version"][]>(pid, ["versions"], "/versions").data;
   const file = all?.find((x) => x.version === version);
   const proposals = useDoc<Schemas["ProposalSet"]>(pid, ["proposals"], "/iteration/proposals").data;
@@ -179,7 +180,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
         </Notice>
       )}
       {file?.preview_url && !file.download_url && <p>這一版還不能下載。</p>}
-      {file?.preview_url && <PrototypeFrame src={file.preview_url} title={`v${version} 預覽`} device={device === "mobile" ? "phone" : "web"} height={420} />}
+      {file?.preview_url && <PrototypeFrame src={file.preview_url} title={`v${version} 預覽`} device={device === "mobile" ? "phone" : "web"} height={420} downloads={ours} />}
       {!!revision.comparisons?.length && (
         <section>
           <h2>前後畫面</h2>
