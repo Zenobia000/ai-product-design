@@ -142,9 +142,8 @@ def stop(r: dict) -> Run:
     """重複按、或已經結束，都回目前狀態。"""
     rid = r["id"]
     if r["status"] == "paused_budget":
-        if store.move_run(rid, ("paused_budget",), status="stopped", reason_code="user_stopped", message=STOPPED, ended_at=db.now()):      # 暫停時已經拿到結果，不必等執行器
+        if _end(rid, ("paused_budget",), status="stopped", reason_code="user_stopped", message=STOPPED):      # 暫停時已經拿到結果，不必等執行器
             threading.Thread(target=_quietly, args=("POST", f"/internal/runs/{rid}/stop"), daemon=True).start()
-            _ended(rid)
     elif store.move_run(rid, ("pending", "running"), status="stopping"):
         _emit(rid)
     return public(store.get_run(rid))
@@ -189,8 +188,7 @@ def refresh(rid: str) -> Optional[dict]:
 
 
 def _fail(rid: str, code: str, message: str) -> None:
-    if store.move_run(rid, store.UNFINISHED, status="failed", reason_code=code, message=message, ended_at=db.now()):
-        _ended(rid)
+    _end(rid, store.UNFINISHED, status="failed", reason_code=code, message=message)
 
 
 def _watch(rid: str, first: Optional[str]) -> None:
@@ -269,17 +267,22 @@ def _settle(rid: str, view: dict) -> None:
         _quietly("POST", f"/internal/runs/{rid}/stop")
     error = view.get("error") or {}
     code, message = {"stopped": ("user_stopped", STOPPED), "failed": (error.get("code") or "internal_error", error.get("message") or "測試程式發生問題，請再試一次")}.get(view["status"], (None, None))
-    if store.move_run(rid, store.ACTIVE, status=view["status"], reason_code=code, message=message, ended_at=view.get("endedAt") or db.now(), **keep):
-        _ended(rid)
+    _end(rid, store.ACTIVE, status=view["status"], reason_code=code, message=message, ended_at=view.get("endedAt") or db.now(), **keep)
 
 
-def _ended(rid: str) -> None:
+def _end(rid: str, frm: tuple[str, ...], **fields) -> bool:
+    """結束和「開始整理問題」同一次寫入，畫面不會先看到結束、又看到還沒整理。"""
+    r = {**store.get_run(rid), **fields}
+    p = db.get_project(r["project_id"])
+    state = _todo(r) if p and not lifecycle.is_closed(p) else r["analysis"]      # 結案後不再花錢
+    done = store.move_run(rid, frm, **{"ended_at": db.now(), "analysis": state, **fields})
+    if not done:
+        return False
     agent_steps.forget(rid)
     _emit(rid)
-    r = store.get_run(rid)
-    p = db.get_project(r["project_id"])
-    if p and not lifecycle.is_closed(p):
-        analyze(r)
+    if state["status"] == "running":
+        _spawn_analysis(done)
+    return True
 
 
 # ---------------------------------------------------------------- 整理問題：失敗或到上限都不影響測試結果，可以單獨重做
@@ -294,6 +297,16 @@ def tested(r: dict) -> dict:
     return {"attempts": attempts, **{k: [x for x in result.get(k, []) if x["attemptId"] in ids] for k in ("actions", "evidence")}, "chart": result.get("chart")}
 
 
+def _todo(r: dict) -> dict:
+    if any(a["scheduleStatus"] == "finished" for a in tested(r)["attempts"]):
+        return {"status": "running", "message": None}
+    return {"status": "not_started", "message": "沒有完成的任務可以整理"}
+
+
+def _spawn_analysis(r: dict) -> None:
+    threading.Thread(target=_analyze, args=(r,), daemon=True, name=f"analyze-{r['id']}").start()
+
+
 def analyze(r: dict, budget_usd: Optional[float] = None) -> Run:
     rid = r["id"]
     if r["status"] not in ENDED:
@@ -304,13 +317,10 @@ def analyze(r: dict, budget_usd: Optional[float] = None) -> Run:
     with _claim:
         if store.get_run(rid)["analysis"]["status"] == "running":
             return public(store.get_run(rid))
-        if not any(a["scheduleStatus"] == "finished" for a in tested(r)["attempts"]):
-            state = {"status": "not_started", "message": "沒有完成的任務可以整理"}
-        else:
-            state = {"status": "running", "message": None}
+        state = _todo(r)
         r = store.move_run(rid, ENDED, analysis=state, budget_usd=budget_usd or r["budget_usd"])
     if state["status"] == "running":
-        threading.Thread(target=_analyze, args=(r,), daemon=True, name=f"analyze-{rid}").start()
+        _spawn_analysis(r)
     return public(r)
 
 

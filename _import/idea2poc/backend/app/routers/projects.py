@@ -43,7 +43,7 @@ RUN_BUDGET_USD = 5.0
 
 def paused_state(p: dict, failed: Optional[dict]) -> Optional[dict]:
     """資料庫仍記 failed（graph.py 的行為不變）；前端看到 paused 就顯示暫停，不顯示失敗。"""
-    if (failed or {}).get("kind") != "budget":
+    if (failed or {}).get("kind") != "budget" and not store.paused_jobs(p["id"]):      # 人設、計畫等產生工作碰到上限時，專案本身沒有失敗
         return None
     b = budget.status(p["id"], p["options"])
     return {"reason": "budget_exceeded", "limit_usd": b["limit_usd"], "spent_usd": b["spent_usd"]}
@@ -124,10 +124,11 @@ def raise_budget(pid: str, body: BudgetBody, request: Request):
     p = need_write(pid)
     if body.limit_usd <= budget.spent(pid):
         raise fail("budget_too_low", spent_usd=budget.spent(pid))
-    paused = paused_state(p, failure.for_project(p)) is not None
+    failed = failure.for_project(p)
+    paused, stopped = paused_state(p, failed) is not None, (failed or {}).get("kind") == "budget"
     db.update_project(pid, options={**(p["options"] or {}), "budget_usd": body.limit_usd})
     resumed = testing_docs.resume_paused(db.get_project(pid))      # 因上限停下的人設或計畫
-    if paused and p["mode"] != "1to100":           # 上傳專案沒有 LangGraph 流程；重新開始產生工作由 C 線接
+    if stopped and p["mode"] != "1to100":          # 上傳專案沒有 LangGraph 流程；重新開始產生工作由 C 線接
         request.app.state.orch.retry(pid)          # LangGraph 從停下的節點接續，前面的結果不重做
     return BudgetState(**budget.status(pid), resumed=paused or resumed)
 
@@ -135,13 +136,22 @@ def raise_budget(pid: str, body: BudgetBody, request: Request):
 _ITEMS = [("personas", "人設"), ("plan", "測試計畫"), ("report", "內測報告"), ("proposals", "改版方案"), ("closing_prd", "結案 PRD")]
 
 
+def _later(pid: str, first: int) -> list[ImpactItem]:
+    """從第 first 項起，已經有內容的才會過期；還沒做的不列。"""
+    out = []
+    for item, label in _ITEMS[first:]:
+        n = sum(r["result"] is not None for r in store.list_runs(pid)) if item == "report" else (store.get_doc(pid, item) or {}).get("version", 0)
+        if n:
+            out.append(ImpactItem(item=item, label=label, version=None if item == "report" else n))
+    return out
+
+
 @router.get("/projects/{pid}/impact", response_model=Impact, responses=errors("project_not_found", "not_found"))
 def get_impact(pid: str, step: Literal["personas", "plan", "proposals", "checkpoint"], checkpoint_id: Optional[str] = None):
-    """退回把關點的重跑階段與花費是真的（沿用 reopen-preview）；其餘版本號是假資料。"""
+    """哪些已有的內容會標過期；退回把關點另附重跑階段與花費（沿用 reopen-preview）。"""
     need(pid)
     if step != "checkpoint":
-        after = {"personas": 1, "plan": 2, "proposals": 4}[step]      # 該步之後、會受影響的項目；換方案不影響已完成的報告
-        return Impact(step=step, will_stale=[ImpactItem(item=i, label=n, version=1) for i, n in _ITEMS[after:]])
+        return Impact(step=step, will_stale=_later(pid, {"personas": 1, "plan": 2, "proposals": 4}[step]))      # 換方案不影響已完成的報告
     from .. import main
     cp = db.get_checkpoint(checkpoint_id or "")
     if not cp or cp["project_id"] != pid:
@@ -153,7 +163,7 @@ def get_impact(pid: str, step: Literal["personas", "plan", "proposals", "checkpo
     reason = plan["blocked_reason"]
     keep = {"select_style": 2, "select_mvp": 1}.get(cp["kind"], 0)     # 契約 §2.2：只有依據的決定被撤回才過期
     return Impact(step=step, reruns=[r["label"] for r in plan["rerun_stages"]], estimated_cost_usd=plan["estimated_cost_usd"] if plan["rerun_stages"] else None,
-                  will_stale=[ImpactItem(item="discovery", label="0→1 後續結果")] + [ImpactItem(item=i, label=n, version=1) for i, n in _ITEMS[keep:]],
+                  will_stale=[ImpactItem(item="discovery", label="0→1 後續結果")] + _later(pid, keep),
                   blocked={"code": "reopen_blocked", "message": reason} if reason else None)
 
 

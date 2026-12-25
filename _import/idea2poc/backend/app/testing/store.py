@@ -148,6 +148,11 @@ def get_job(pid: str, kind: Kind) -> Optional[dict]:
         return _load(c.execute("SELECT * FROM jobs WHERE project_id=? AND kind=?", (pid, kind)).fetchone(), "input", "error")
 
 
+def paused_jobs(pid: str) -> list[str]:
+    with db.conn() as c:
+        return [r[0] for r in c.execute("SELECT kind FROM jobs WHERE project_id=? AND status='paused_budget'", (pid,))]
+
+
 def finish_job(pid: str, kind: Kind, token: str, status: str, data: dict, based_on: list[dict]) -> Optional[dict]:
     """存成新的一版並結束工作，兩件事同一個交易。工作已被取代或專案已結案，就丟棄結果並回 None。"""
     with db.conn() as c:

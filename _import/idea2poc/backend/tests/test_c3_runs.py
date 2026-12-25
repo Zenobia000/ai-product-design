@@ -96,6 +96,20 @@ def test_starting_needs_the_versions_the_user_saw(client, pid):
     assert code(client.post(url, json={"persona_version": 2, "plan_version": 1})) == "plan_stale"
 
 
+def test_editing_everything_first_does_not_block_the_start(client, pid):
+    """改過人設與計畫、版本不再是 1，仍然可以開始。"""
+    base = ready(client, pid)
+    assert client.get(f"/api/projects/{pid}/impact?step=personas").json()["will_stale"] == [{"item": "plan", "label": "測試計畫", "version": 1}]
+    for n in (2, 3):
+        for doc, items in (("personas", "personas"), ("plan", "tasks")):
+            d = client.get(f"{base}/{doc}").json()
+            assert client.put(f"{base}/{doc}", json={"base_version": n - 1, items: d[items]}).status_code == 200
+            assert client.post(f"{base}/{doc}/confirm", json={"version": n}).status_code == 200
+    r = until(client, begin(client, pid, persona_version=3, plan_version=3), done)
+    assert (r["status"], r["persona_version"], r["plan_version"]) == ("completed", 3, 3)
+    assert [i["item"] for i in client.get(f"/api/projects/{pid}/impact?step=plan").json()["will_stale"]] == ["report"]
+
+
 def test_a_discovery_prototype_is_only_tested_at_the_trial_step(client):
     s = drive(client, until="trial")
     ready(client, s["id"])

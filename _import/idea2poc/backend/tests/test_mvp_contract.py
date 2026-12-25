@@ -360,7 +360,7 @@ def test_public_field_names_are_snake_case():
 def test_impact_preview(client, pid):
     url = f"/api/projects/{pid}/impact"
     stale = {s: [i["item"] for i in client.get(f"{url}?step={s}").json()["will_stale"]] for s in ("personas", "plan", "proposals")}
-    assert stale == {"personas": ["plan", "report", "proposals", "closing_prd"], "plan": ["report", "proposals", "closing_prd"], "proposals": ["closing_prd"]}
+    assert stale == {"personas": [], "plan": [], "proposals": []}      # 還沒做的不列
     assert code(client.get(f"{url}?step=checkpoint"), 404) == "not_found"
     s = drive(client, until="trial")
     cps = {c["kind"]: c["id"] for c in client.get(f"/api/projects/{s['id']}/checkpoints").json()}

@@ -101,12 +101,19 @@ def test_pressing_twice_costs_once_and_edits_are_kept(client, pid, monkeypatch):
     assert len(client.get(f"{base}/personas?version=2").json()["personas"]) == 1
 
 
-def test_the_budget_pauses_and_raising_it_continues(client, pid, monkeypatch):
+@pytest.mark.parametrize("mode", ["1to100", "0to1"])
+def test_the_budget_pauses_and_raising_it_continues(client, pid, monkeypatch, mode):      # noqa: F811
+    if mode == "0to1":
+        pid = drive(client, until="trial")["id"]
+        monkeypatch.setattr(client.app.state.orch, "retry", lambda pid: pytest.fail("0→1 流程沒有失敗，不可以重跑"))
     base = f"/api/projects/{pid}/testing"
     db.update_project(pid, options={"budget_usd": 0})
     d = make(client, base, "personas", "多一點長輩")
     assert d["job"] == {"status": "paused_budget", "error": {"code": "budget_exceeded", "message": d["job"]["error"]["message"]}} and d["version"] == 0
+    before = client.get(f"/api/projects/{pid}").json()
+    assert before["paused"] == {"reason": "budget_exceeded", "limit_usd": 0, "spent_usd": budget.spent(pid)} and before["status"] != "failed"
     assert client.post(f"/api/projects/{pid}/budget", json={"limit_usd": 2}).json()["resumed"] is True
+    assert client.get(f"/api/projects/{pid}").json()["paused"] is None
     assert settled(client, base, "personas")["version"] == 1
 
 

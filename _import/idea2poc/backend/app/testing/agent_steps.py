@@ -87,7 +87,7 @@ class DecideBody(Strict):
 class JudgeInput(Strict):
     task_goal: str
     start_conditions: dict
-    success_criteria: list[dict] = Field(min_length=1)
+    success_criteria: list[dict]            # 空的＝沒有要看畫面判斷的條件，只問有沒有被擋住
     executor_stop_reason: str
     executor_errors: list[dict]
     action_log: list[dict]
