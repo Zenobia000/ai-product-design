@@ -96,7 +96,8 @@ def test_judge_request_and_round_two(claude):  # noqa: F811
     assert b["messages"][:2] == a["messages"] + [{"role": "assistant", "content": one.content}] and "引用的文字不在" in b["messages"][2]["content"]
 
 
-def test_sonnet_judges_when_the_correction_is_still_wrong(claude):  # noqa: F811
+def test_sonnet_judges_after_a_wrong_correction_only_when_set(claude, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("LLM_ROUTE_OUTCOME_JUDGMENT", "default,default,strong")
     wrong = verdict(evidenceIds=["evd_fake"])
     claude.script += [says(wrong), says(wrong), says(verdict())]
     one = steps.judge(JUDGE["input"], SHOTS)
@@ -122,4 +123,4 @@ def test_nothing_to_judge_and_failures(claude):  # noqa: F811
     claude.script += [err(529, "overloaded_error")] * 6
     with pytest.raises(llm.LLMError) as e:
         steps.judge(JUDGE["input"], SHOTS)
-    assert e.value.retries == 4
+    assert e.value.retries == 2

@@ -128,7 +128,7 @@ def case_record(i):
             key = (a["kind"], a["targetLabel"])
             streak = (streak + 1 if key == last else 1) if a["progressResult"] == "no_progress" else 0
             last = key
-            actions.append({**a, "phase": "task", "sequence": n, "settled": True, "beforeEvidenceId": None, "noProgressStreak": streak})
+            actions.append({"target": None, "dispatched": True, "error": None, "url": "u", **a, "phase": "task", "sequence": n, "settled": True, "beforeEvidenceId": None, "noProgressStreak": streak})
     owner = {a["afterEvidenceId"]: a["attemptId"] for a in actions}
     return {"attempts": i["attempt_results"], "actions": actions, "evidence": [{**e, "phase": "task", "progressSha256": e["evidenceId"], "attemptId": owner[e["evidenceId"]]} for e in i["evidence"]]}
 
@@ -224,3 +224,68 @@ def test_page_state_is_sent_only_when_it_was_measured():
     sent = {e["evidenceId"]: e for e in an.inputs(project_brief="x", personas=FULL["run"]["snapshot"]["personaSet"]["personas"], tasks=FULL["run"]["snapshot"]["taskSpecification"]["tasks"], result=record)["evidence"]}
     assert sent[BLOCKER["evidenceIds"][0]]["page"]["moreBelowPx"] == 356 and "canScrollDown" in sent[BLOCKER["evidenceIds"][0]]["page"]
     assert sum("page" in e for e in sent.values()) == len(BLOCKER["evidenceIds"])
+
+
+# ------------------------------------------------------------------ what the tester did, not the site
+def in_order(record, attempt_id):
+    return sorted((a for a in record["actions"] if a["attemptId"] == attempt_id and a["phase"] == "task"), key=lambda a: a["sequence"])
+
+
+DATE = {"elementId": "e9", "role": "textbox", "label": "托育日期 *", "region": "main", "box": None}
+CLICK = {"kind": "click", "status": "succeeded", "target": DATE}
+
+
+def refused(message, dispatched):
+    return {"kind": "type_text", "status": "failed", "dispatched": dispatched, "target": DATE, "error": {"code": "target_not_editable", "message": message}}
+
+
+def date_field(stuck, following=None):
+    record = copy.deepcopy(FULL)
+    own = in_order(record, MINOR["affectedAttemptIds"][0])
+    i = next(i for i, a in enumerate(own) if a["actionId"] in MINOR["relatedActionIds"] and a["progressResult"] == "no_progress")
+    own[i].update(stuck)
+    own[i + 1].update({"kind": "type_text", "target": DATE, "url": own[i]["url"], **(following or {})})
+    return review(record, [{**MINOR, "relatedActionIds": [own[i]["actionId"]]}])
+
+
+@pytest.mark.parametrize("stuck", [CLICK, refused("沒有輸入：這個欄位要填實際存在的日期或時間，寫法像 2026-12-24。", False)])
+def test_what_the_tester_caused_is_not_listed_at_all(stuck):
+    r = date_field(stuck)
+    assert (r["issues"], r["observations"], r["dropped"]) == ([], [], 1) and "測試工具" in "".join(r["problems"])
+
+
+@pytest.mark.parametrize("stuck, following", [
+    (CLICK, {"target": {**DATE, "label": "備註"}}), ({**CLICK, "target": {**DATE, "role": "button"}}, None),
+    (refused("已填入，但網頁沒有保留這個值，欄位目前的內容請看畫面。", True), None), (refused("這個欄位不能直接輸入。", False), None)],
+    ids=["typed somewhere else", "a button", "the site dropped the value", "read-only"])
+def test_what_the_site_caused_stays_an_issue(stuck, following):
+    assert len(date_field(stuck, following)["issues"]) == 1
+
+
+# ------------------------------------------------------------------ not on the first screen
+FACTS = {"loaded": True, "moreBelowPx": 356, "controlsVisible": 4, "controlsBelow": 2}
+
+
+def scrolled(facts=FACTS, first="保母個人頁"):
+    record = copy.deepcopy(FULL)
+    attempt = next(a for a in record["attempts"] if a["outcome"] == "completed" and len(in_order(record, a["attemptId"])) > 1)
+    scroll, press = in_order(record, attempt["attemptId"])[:2]
+    top, below = (next(e for e in record["evidence"] if e["evidenceId"] == a["beforeEvidenceId"]) for a in (scroll, press))
+    top.update(visibleText=first, canScroll={**top["canScroll"], "up": False}, **({"pageFacts": facts} if facts else {}))
+    below.update(visibleText="預約\n這位保母", url=top["url"])
+    scroll.update(kind="scroll", target=None)
+    press.update(kind="click", status="succeeded", target={"elementId": "e7", "role": "button", "label": "預約 這位保母", "region": "main", "box": None})
+    return record, attempt["attemptId"], [top["evidenceId"], below["evidenceId"]]
+
+
+def test_a_control_below_the_first_screen_is_listed_without_the_model():
+    record, attempt, shown = scrolled()
+    (o,) = review(record, [])["observations"]
+    assert o["title"] == "「預約 這位保母」不在第一屏，要往下捲才看得到" and "356px" in o["description"] and (o["relatedAttemptIds"], o["evidenceIds"]) == ([attempt], shown)
+    said = {**OBSERVATION, "title": "預約按鈕在首屏之下", "relatedAttemptIds": [attempt], "evidenceIds": shown[:1]}
+    assert len(review(record, [], [said])["observations"]) == 1
+
+
+@pytest.mark.parametrize("facts, first", [(None, "x"), ({**FACTS, "loaded": False}, "x"), ({**FACTS, "controlsBelow": 0}, "x"), (FACTS, "預約這位保母")])
+def test_otherwise_nothing_is_added(facts, first):
+    assert review(scrolled(facts, first)[0], [])["observations"] == []

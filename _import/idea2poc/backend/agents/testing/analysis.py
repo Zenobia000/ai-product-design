@@ -79,6 +79,27 @@ def returned_action_ids(actions: list[dict], evidence: dict[str, dict]) -> set[s
     return out
 
 
+NOT_TYPED = "沒有輸入："          # how the tester's message starts when it did not send a date or time it could not read
+
+
+def tool_effects(actions: list[dict]) -> set[str]:
+    """No progress because of the tester, not the site: a click on a text or date field just before typing in it (it only takes the focus),
+    and a date written in a way the tester did not send. Same rule as 1→100 src/shared/derive.ts toolEffects. actions: one attempt, in order."""
+    out: set[str] = set()
+    for a, following in zip(actions, [*actions[1:], None]):
+        if a["progressResult"] != "no_progress":
+            continue
+        if a["kind"] == "type_text":
+            ours = not a["dispatched"] and bool(a["error"]) and a["error"]["message"].startswith(NOT_TYPED)
+        else:
+            mine, then = a["target"] or {}, (following or {}).get("target") or {}
+            ours = (a["kind"] == "click" and a["status"] == "succeeded" and mine.get("role") == "textbox" and following is not None and following["kind"] == "type_text"
+                    and then.get("role") == "textbox" and then["label"] == mine["label"] and following["url"] == a["url"])
+        if ours:
+            out.add(a["actionId"])
+    return out
+
+
 def _own(actions: list[dict], attempt_id: str) -> list[dict]:
     return sorted((a for a in _in_task(actions) if a["attemptId"] == attempt_id), key=lambda a: a["sequence"])
 
@@ -135,6 +156,45 @@ def _loading_disproved(screens: list[dict]) -> bool:
     return True in loaded and False not in loaded and not any(re.search(r"載入|讀取|loading", e["visibleText"], re.I) for e in screens)
 
 
+def _plain(text: str) -> str:
+    return re.sub(r"\s+", "", text)
+
+
+def below_first_screen(result: dict, said: list[tuple[str, list[str]]]) -> list[dict]:
+    """Controls a task used that were not on the first screen: listed from the measurements, whether or not the model thought of it.
+    said: (text, evidence ids) of what is already listed; the same screen is not reported twice."""
+    screens = {e["evidenceId"]: e for e in result["evidence"]}
+    found: dict[str, list[tuple[dict, dict, dict]]] = {}
+    for attempt in filter(can_support_issue, result["attempts"]):
+        first = None
+        for a in _own(result["actions"], attempt["attemptId"]):
+            before = screens.get(a["beforeEvidenceId"])
+            facts = (before or {}).get("pageFacts") or {}
+            if a["kind"] == "scroll":
+                # Only from the top of a page that has loaded and was measured to have controls further down.
+                if first is None and facts.get("loaded") is True and facts.get("controlsBelow") and not before["canScroll"]["up"]:
+                    first = before
+                continue
+            label = (a["target"] or {}).get("label")
+            if (first and before and label and a["status"] == "succeeded" and first["url"] == before["url"]
+                    and _plain(label) not in _plain(first["visibleText"]) and _plain(label) in _plain(before["visibleText"])):
+                found.setdefault(label, []).append((attempt, first, before))
+            first = None
+    out = []
+    for label, seen in found.items():
+        tops = {first["evidenceId"] for _, first, _ in seen}
+        if any(tops & set(ids) and (_plain(label) in _plain(text) or re.search(r"第一屏|首屏|首個畫面|視窗下方|捲動", text)) for text, ids in said):
+            continue
+        facts, name = seen[0][1]["pageFacts"], label[:60]
+        out.append({
+            "title": f"「{name}」不在第一屏，要往下捲才看得到",
+            "description": f"程式量測：捲動前的視窗內沒有「{name}」，下方還有約 {facts['moreBelowPx']}px 的內容與 {facts['controlsBelow']} 個可操作項目。"
+                           f"本輪 {len({a['personaId'] for a, _, _ in seen})} 位模擬 Persona 往下捲動後才操作到它。",
+            "whyUnverified": "這裡只量到位置，無法判斷真人會不會因此找不到。", "howToVerify": "在真人測試中觀察參與者能不能自己找到，並用常見的螢幕高度各看一次。",
+            "relatedAttemptIds": _unique(a["attemptId"] for a, _, _ in seen), "evidenceIds": _unique(e["evidenceId"] for _, *pair in seen for e in pair)})
+    return out[:3]
+
+
 def _unique(ids: Iterable[str]) -> list[str]:
     return list(dict.fromkeys(ids))
 
@@ -168,12 +228,20 @@ def review(draft: dict, result: dict) -> dict:
         levels = set()
         for a in affected:
             if a["outcome"] == "completed":
-                back = returned_action_ids(_own(result["actions"], a["attemptId"]), all_evidence)
-                mine = [x for x in related if x["attemptId"] == a["attemptId"]]
+                own = _own(result["actions"], a["attemptId"])
+                back, ours = returned_action_ids(own, all_evidence), tool_effects(own)
+                mine = [x for x in related if x["attemptId"] == a["attemptId"] and x["actionId"] not in ours]
                 extra = sum(x["progressResult"] == "no_progress" or x["actionId"] in back for x in mine)
                 streak = max((x["noProgressStreak"] for x in mine), default=0)
                 levels.add("major" if extra >= MAJOR_EXTRA_ACTIONS or streak >= MAJOR_NO_PROGRESS_STREAK else "minor" if extra else None)
         return "major" if "major" in levels else "minor" if "minor" in levels else None
+
+    def only_tool_effects(affected: list[dict], related: list[dict]) -> bool:
+        """Every cited action without progress, or going back, is the tester's doing."""
+        own = [_own(result["actions"], a["attemptId"]) for a in affected]
+        ours, back = set().union(*map(tool_effects, own)), set().union(*(returned_action_ids(x, all_evidence) for x in own))
+        stuck = [x["actionId"] for x in related if x["progressResult"] == "no_progress" or x["actionId"] in back]
+        return bool(stuck) and set(stuck) <= ours
 
     for index, item in enumerate(draft["issues"]):
         reasons: list[str] = []             # any of them: not an issue. Shown to the user in whyUnverified.
@@ -216,8 +284,11 @@ def review(draft: dict, result: dict) -> dict:
         if not any(e["evidenceId"] in at_the_time for e in shown):
             reject("引用的畫面不是相關操作當時的畫面，無法互相印證。", "evidenceIds 沒有任何一個是 relatedActionIds 操作當時的畫面")
 
-        severity = severity_of(item["severity"], affected, related)
-        if not severity:
+        ours = only_tool_effects(affected, related)
+        severity = None if ours else severity_of(item["severity"], affected, related)
+        if ours:
+            reject("", "引用的無進展操作都是測試工具造成的：點輸入欄位本來就只會取得焦點，或日期寫法不對而沒有送出。這不是網站問題，請移除；網站自己有錯誤提示時，才引用出現提示的操作")
+        elif not severity:
             reject("相關任務的結果需要人工複核，還不能確定是介面造成。" if any(a["reviewReasons"] for a in eligible) else "紀錄中的操作不足以判定影響程度。",
                    "引用的任務與操作不足以支持任何等級，請改列為待驗證觀察")
         elif item["severity"] == "blocker" != severity:
@@ -238,7 +309,7 @@ def review(draft: dict, result: dict) -> dict:
                 continue
             reject("內容格式不完整，無法列為問題。", "文字空白、過長，或缺少受影響任務的重現步驟")
         # Still something real to compare with: keep it as an observation. Otherwise it is not listed at all.
-        if too_far or not (related or cited) or not observe({
+        if too_far or ours or not (related or cited) or not observe({
                 "title": item["title"], "description": item["observedFact"], "whyUnverified": "".join(_unique(reasons)),
                 "howToVerify": "對照相關任務的操作紀錄與畫面，或用相同任務再測一次，確認是否再次發生。",
                 "relatedAttemptIds": [a["attemptId"] for a in eligible], "evidenceIds": [e["evidenceId"] for e in cited]}):
@@ -270,6 +341,9 @@ def review(draft: dict, result: dict) -> dict:
         elif not observe({**_pick(item, "title", "description", "whyUnverified", "howToVerify"), "relatedAttemptIds": attempt_ids, "evidenceIds": evidence_ids}):
             tell("文字空白或過長")
             dropped += 1
+    said = [(i["title"] + i["observedFact"], i["evidenceIds"]) for i in issues] + [(o["title"] + o["description"], o["evidenceIds"]) for o in observations]
+    for fact in below_first_screen(result, said):
+        observe(fact)
     return {"issues": issues, "observations": observations, "problems": problems, "dropped": dropped}
 
 
@@ -284,6 +358,7 @@ def accept(draft: Any, result: dict) -> Checked:
 def analyze_run(*, project_brief: str, personas: list[dict], tasks: list[dict], result: dict, read_png: Callable[[str], Optional[bytes]],
                 state: Optional[dict] = None) -> dict:
     """personas / tasks: as sent to the tester. result: its runResult. read_png(evidence id): None when the file is gone (the text is still used).
+    Asked of Sonnet only (routes.py): when it is not available this raises, and the user can run the analysis again. models = what really answered.
     state should carry the run id, so the cost counts towards the run's cap. → {issues, observations, dropped, prompt_version, models, cost_usd}."""
     version, _, template = prompt(PROMPT)
     content: list[dict] = [{"type": "text", "text": fill(template, inputs(project_brief=project_brief, personas=personas, tasks=tasks, result=result))}]

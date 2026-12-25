@@ -31,10 +31,10 @@
     },
     {
       "id": "issue-analysis",
-      "version": "2.1.0",
-      "file": "issue-analysis.v2.1.md",
-      "sha256": "9d057f370bf1e5da68b3b479a40d7d5eb97d64e67e78903f4effe50733494516",
-      "from": "1→100 issue-analysis 2.1.0，內容相同",
+      "version": "2.2.0",
+      "file": "issue-analysis.v2.2.md",
+      "sha256": "6e6476d9d5789ab09684cf9965a1708c76211d18094d9c3cb4151fba62e86ddc",
+      "from": "1→100 issue-analysis 2.2.0，內容相同",
       "inputs": [
         "project_brief",
         "personas_and_strategies",
@@ -46,10 +46,10 @@
     },
     {
       "id": "action-decision",
-      "version": "2.1.0",
-      "file": "action-decision.v2.1.md",
-      "sha256": "8c31bdea417b78d4b90a262bc17db5d354ae38678f7f8e280a5b6c15fdbed6a0",
-      "from": "1→100 action-decision 2.1.0，內容相同",
+      "version": "2.2.0",
+      "file": "action-decision.v2.2.md",
+      "sha256": "e306c259172893df920e3b91971f43acf7eebcff7edd3e1d880039383c7a5de7",
+      "from": "1→100 action-decision 2.2.0，內容相同",
       "inputs": [
         "persona_profile",
         "strategy_rules",

@@ -86,6 +86,19 @@
 - `judge` 呼叫 `converse()` 時用 `check_budget=False, cache=False`：契約 §2.5 規定不受上限擋下，而且後面沒有請求會讀快取。
 - 內測的正常回覆不寫 `raw_output`，只有不能用的回覆才寫。`llm_raw` 每個專案只留 20 筆，否則 0→1 的除錯紀錄會被擠掉。
 
+### 1→100 各步驟用哪個模型
+
+使用者 2026-12-25 決定。設定在 `backend/agents/testing/routes.py`，也可以用環境變數 `LLM_ROUTE_<步驟>` 改，例如 `LLM_ROUTE_ISSUE_ANALYSIS`；仍然不能填 Opus。
+
+| 步驟 | 依序使用的模型 | 失敗時 |
+|---|---|---|
+| 操作（action-decision） | Haiku 5.5 | 同一次嘗試不換模型 |
+| 判定（outcome-judgment） | Haiku 5.5，檢查不過時由它修正一次 | 回報失敗 |
+| 整理內測報告（issue-analysis） | Sonnet 5.6，檢查不過時由它修正一次 | 回報失敗，可重新整理；不會改用 Haiku |
+| 人設、計畫 | Haiku 5.5 → 修正一次 → Sonnet 5.6 | 回報失敗 |
+
+結果的 `models` 是實際問過的模型。整理報告不需要設定 `LLM_MODEL_STRONG`；人設與計畫沒有設定它時，只用 Haiku。
+
 ## 0→1 的拒答與輸出檢查
 
 PM 2026-12-25 決定，已實作：

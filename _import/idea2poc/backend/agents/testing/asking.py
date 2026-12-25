@@ -1,7 +1,7 @@
 """Prompts and the asking rule shared by the 1→100 steps that are one independent request (personas, plan, issue analysis).
 
-Rule (merge contract §2.3, draft until measured): Haiku → Haiku once more, told what was wrong → Sonnet from the original request.
-Overloaded Haiku → Sonnet at once. A refusal, the budget, a bad key: no second model.
+Models per step: routes.py. The usual rule (merge contract §2.3): Haiku → Haiku once more, told what was wrong → Sonnet from the original request.
+Overloaded Haiku → the next model of the step, if there is one. A refusal, the budget, a bad key: no second model.
 Never escalated because of what a test found: that is the result, not a failure."""
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from typing import Any, Callable, Optional
 
 from ..common import llm, llm_tools
 from ..common.llm_tools import OutputInvalid
+from .routes import route
 
 PROMPTS = Path(__file__).with_name("prompts")
 MAX_PROBLEMS = 50
@@ -101,24 +102,25 @@ def ask(prompt_id: str, content: list[dict], schema: dict, check: Callable[[Any]
     models: list[str] = []
     kept: list[dict] = []
     cost, retries, messages = 0.0, 0, original
-    tiers = ["default", "default"] + (["strong"] if llm._strong_differs("default") else [])
+    steps = route(prompt_id)
+    first = steps[0][1]
     failure: Optional[llm.LLMError] = None
     step = 0
     if follow_up:
         step, messages = 1, original + [{"role": "assistant", "content": follow_up[0]}, correction(follow_up[1])]
-    while step < len(tiers):
-        tier = tiers[step]
+    while step < len(steps):
+        tier, model = steps[step]
         step += 1
-        if tier == "strong":
-            if not (llm.can_use("strong") and llm.time_for("strong", state)):
+        escalated = model != first
+        if escalated and model != steps[step - 2][1]:
+            if tier == "strong" and not (llm.can_use("strong") and llm.time_for("strong", state)):
                 break
             messages = original
-        model = llm.model_for(tier)
         if model not in models:
             models.append(model)
         try:
-            reply = llm_tools.converse(messages, system=system, json_schema=schema, tier=tier, effort=effort, max_tokens=max_tokens, timeout=timeout,
-                                       agent=agent, state=state, tag=prompt_id + (":escalated" if tier == "strong" else ""), cache=False, check_budget=check_budget,
+            reply = llm_tools.converse(messages, system=system, json_schema=schema, tier=tier, model=model, effort=effort, max_tokens=max_tokens, timeout=timeout,
+                                       agent=agent, state=state, tag=prompt_id + (":escalated" if escalated else ""), cache=False, check_budget=check_budget,
                                        mock_reply=None if mock is None else {"stop_reason": "end_turn", "content": [{"type": "text", "text": json.dumps(mock, ensure_ascii=False)}]})
         except llm.LLMError as e:
             cost += getattr(e, "call_cost_usd", 0.0)
@@ -128,9 +130,11 @@ def ask(prompt_id: str, content: list[dict], schema: dict, check: Callable[[Any]
             if isinstance(e, OutputInvalid):
                 messages = original                     # cut off or off-schema: there is no reply to correct
                 continue
-            if isinstance(e, (llm.ModelUnavailable, llm.RateLimited, llm_tools.CallTimeout)) and tier != "strong" and "strong" in tiers:
-                step = tiers.index("strong")
-                continue
+            if isinstance(e, (llm.ModelUnavailable, llm.RateLimited, llm_tools.CallTimeout)):
+                other = next((i for i in range(step, len(steps)) if steps[i][1] != model), None)
+                if other is not None:
+                    step = other
+                    continue
             if best is not None:
                 break
             raise

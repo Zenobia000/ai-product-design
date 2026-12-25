@@ -190,11 +190,31 @@ def test_analysis_is_corrected_once_and_counts_to_the_run(claude):  # noqa: F811
     wrong = {"issues": [{**copy.deepcopy(BLOCKER), "evidenceIds": ["evd_fake"]}], "observations": []}
     claude.script += [says(wrong), says({"issues": [BLOCKER], "observations": []})]
     out = analysis.analyze_run(**given(FULL), read_png=lambda _: PNG, state={"project_id": "p1", "run_id": "run_full"})
-    assert out["issues"] == [FULL["analysis"]["issues"][0]] and models(claude) == [HAIKU, HAIKU]
+    assert out["issues"] == [FULL["analysis"]["issues"][0]] and models(claude) == [SONNET, SONNET] and out["models"] == ["anthropic/" + SONNET]
     assert "evd_fake" in claude.sent[1]["messages"][2]["content"]
     content = claude.sent[0]["messages"][0]["content"]
     assert content[0]["type"] == "text" and sum(c["type"] == "image" for c in content) == len(analysis.relevant_screens(FULL))
     assert out["cost_usd"] > 0
+
+
+@pytest.mark.parametrize("strong", ["anthropic/" + SONNET, None])
+def test_the_report_is_never_written_by_haiku_when_sonnet_is_not_available(claude, monkeypatch, strong):  # noqa: F811
+    if strong is None:
+        monkeypatch.delenv("LLM_MODEL_STRONG")
+    claude.script += [err(529, "overloaded_error")] * 8
+    with pytest.raises(llm.LLMError):
+        analysis.analyze_run(**given(FULL), read_png=lambda _: None)
+    assert set(models(claude)) == {SONNET}
+
+
+def test_the_models_of_a_step_are_a_setting(claude, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("LLM_ROUTE_ISSUE_ANALYSIS", "default")
+    claude.script += [says({"issues": [], "observations": []})]
+    assert analysis.analyze_run(**given(FULL), read_png=lambda _: None)["models"] == ["anthropic/" + HAIKU]
+    for wrong in ("sonnet", "anthropic/claude-opus-5-6"):
+        monkeypatch.setenv("LLM_ROUTE_ISSUE_ANALYSIS", wrong)
+        with pytest.raises(llm.BadModelSetting):
+            analysis.analyze_run(**given(FULL), read_png=lambda _: None)
 
 
 def test_analysis_without_screens_or_with_huge_ones(claude):  # noqa: F811

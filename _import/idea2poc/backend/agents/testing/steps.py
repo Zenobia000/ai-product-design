@@ -4,16 +4,17 @@ No state is kept here. The backend stores the messages, orders the turns and ans
   decide: start(input) → (decide → store decision.content → answer(...) with the tool result) repeated
   judge:  judge(input, screenshots) → store .content → judge(..., follow_up=(content, problems)) if the tester found wrong citations
 
-Models: one attempt's decide calls all use the model of the first (pass it as `model`), never escalated. judge: Haiku → Haiku → Sonnet."""
+Models: one attempt's decide calls all use the model of the first (pass it as `model`), never escalated. judge: Haiku, corrected once by Haiku. Which models: routes.py."""
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass
 from typing import Any, Optional
 
-from ..common import llm, llm_tools
+from ..common import llm_tools
 from . import contracts
 from .asking import Checked, _masked, ask, image, render
+from .routes import route
 
 AGENT = "testing"
 DECIDE, JUDGE = "action-decision", "outcome-judgment"
@@ -102,7 +103,7 @@ def answer(messages: list[dict], content: list[dict], tool_result: dict, screens
 def decide(system: str, messages: list[dict], *, viewport: dict, model: Optional[str] = None, max_invalid: int = MAX_INVALID, state: Optional[dict] = None) -> Decision:
     """Does not change messages. An LLMError says what was used in .turns / .retries (modelTurns / retryCount of the error reply)."""
     step = _step(DECIDE)
-    model = model or llm.model_for("default")
+    model = model or route(DECIDE)[0][1]
     reply, turns, retries, cost = llm_tools.ask_until_usable(
         messages, tools=tools(), accept=lambda c: usable(c.name, c.input, viewport), max_invalid=max_invalid, system=system, model=model,
         effort=step["effort"], max_tokens=step["maxTokens"], agent=AGENT, state=state, tag=DECIDE, mock_reply=_mock_decide)
@@ -154,7 +155,7 @@ def citation_problems(draft: dict, criteria: list[str], evidence: dict[str, str]
 
 def judge(inputs: dict, screenshots: list[tuple[str, bytes]], *, follow_up: Optional[tuple[list[dict], list[str]]] = None, state: Optional[dict] = None) -> Judged:
     """screenshots: [(evidence id, PNG)]. Round 1 looks at the format only; the tester checks the citations and may ask for round 2 with follow_up =
-    (content of round 1, its problems). There the citations count too, and Sonnet is asked when Haiku's correction is still wrong.
+    (content of round 1, its problems). There the citations count too.
     Never stopped by the budget: the steps to judge are already paid for."""
     _, user = render(JUDGE, _checked(JUDGE, inputs))
     content = [{"type": "text", "text": user}]
