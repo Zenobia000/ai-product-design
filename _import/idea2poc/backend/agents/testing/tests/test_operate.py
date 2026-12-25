@@ -105,11 +105,15 @@ def test_sonnet_judges_after_a_wrong_correction_only_when_set(claude, monkeypatc
     assert two.judgment == verdict() and models(claude) == [HAIKU, HAIKU, SONNET] and claude.sent[2]["messages"] == claude.sent[0]["messages"]
 
 
-def test_judge_is_not_stopped_by_the_budget_but_decide_is(claude, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(llm, "_budget_provider", lambda _pid: (1.0, 2.0))      # (limit, spent)
-    state = {"project_id": "p1"}
+def test_judge_and_decide_both_stop_at_the_limit_they_are_given(claude, monkeypatch):  # noqa: F811
+    """The backend gives judge a little more than decide (budget.provider); past that nothing is sent."""
+    state, given = {"project_id": "p1"}, {"limit": 2.4}
+    monkeypatch.setattr(llm, "_budget_provider", lambda _pid: (given["limit"], 2.0))      # (limit, spent)
     claude.script += [says(verdict())]
     operate.judge(JUDGE["input"], SHOTS, state=state)
+    given["limit"] = 2.0
+    with pytest.raises(llm.BudgetExceeded):
+        operate.judge(JUDGE["input"], SHOTS, state=state)
     system, messages = operate.start(FIRST["input"])
     with pytest.raises(llm.BudgetExceeded):
         operate.decide(system, messages, viewport=VIEW, state=state)
