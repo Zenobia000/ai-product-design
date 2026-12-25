@@ -7,6 +7,7 @@ import { post } from "../../shared/api/client";
 import { useFlow, useProject } from "../../shared/api/queries";
 import type { Schemas } from "../../shared/api/types";
 import { Button, ConfirmDecision, DecisionCard, Notice, ReopenDialog, Select, Skeleton, TextArea, type ReopenPreview } from "../../shared/ui";
+import { FileBar, PrototypeFrame, VersionSelect } from "../../shared/ui/Prototype";
 import { ClosedNotice, useDoc, useRefresh } from "./common";
 import { failureText } from "./ProposalsPage";
 import s from "./iteration.module.css";
@@ -50,7 +51,6 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
   const [target, setTarget] = useState<string>();
   const [redoing, setRedoing] = useState<Back>();
   const [finishing, setFinishing] = useState(false);
-  const [copied, setCopied] = useState(false);
 
   const targets = flow?.back_targets ?? [];
   const chosen = targets.find((t) => keyOf(t) === target);
@@ -141,27 +141,16 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
   return (
     <ProjectShell title={`改版完成：v${version}`} aside={aside}>
       {revision.acceptance_verdict === "fail" && <Notice tone="warn" title="已改好，但自動驗收沒有全部通過" />}
-      {versions.length > 1 && (
-        <Select label="看哪一版" value={version} onChange={(e) => void navigate(`${base}/iteration/revisions/${e.target.value}`)}>
-          {versions.map((x) => <option key={x} value={x}>v{x}</option>)}
-        </Select>
-      )}
-      {(file?.preview_url || file?.download_url) && (
-        <div className={s.row}>
-          {file.preview_url && (
-            <Button small onClick={() => void navigator.clipboard.writeText(new URL(file.preview_url!, location.origin).href).then(() => setCopied(true))}>
-              <span role="status">{copied ? "已複製" : "複製連結"}</span>
-            </Button>
-          )}
-          {file.download_url && <a href={file.download_url} download>下載 HTML</a>}
-        </div>
-      )}
-      {file?.preview_url && <iframe className={s.frame} src={file.preview_url} title={`v${version} 預覽`} sandbox="allow-scripts" />}
+      {versions.length > 1 && <VersionSelect label="看哪一版" versions={versions} value={version} onChange={(x) => void navigate(`${base}/iteration/revisions/${x}`)} />}
+      {file?.preview_url
+        ? <FileBar key={file.preview_url} name={`改版 v${version}`} url={file.preview_url} downloadUrl={file.download_url ?? undefined} />
+        : file?.download_url && <a href={file.download_url} download>下載 HTML</a>}
+      {file?.preview_url && <PrototypeFrame src={file.preview_url} title={`v${version} 預覽`} device="web" height={420} />}
       {!!revision.comparisons?.length && (
         <section>
           <h2>前後畫面</h2>
           {revision.comparisons.filter((c) => c.before_url && c.after_url).map((c) => (
-            <figure key={c.page}>
+            <figure key={c.page} className={s.compare}>
               <figcaption>{c.page}</figcaption>
               <div className={s.shots}>
                 <img src={c.before_url!} alt={`${c.page} 修改前`} />
