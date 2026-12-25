@@ -28,6 +28,7 @@ AFTER_CLOSE: dict[tuple[str, str], tuple[Rule, str]] = {      # 每個非 GET �
     ("POST", f"{_P}/messages"): ("block", _REDO),
     ("POST", f"{_P}/checkpoints/{{cid}}/decision"): ("resend", "重送同一個決定只回目前狀態，讓斷線重試不會看到錯誤；不同的決定由端點拒絕"),
     ("POST", f"{_P}/checkpoints/{{cid}}/reopen"): ("block", _REDO + "；要先重新打開專案"),
+    ("POST", f"{_P}/checkpoints/{{cid}}/regenerate"): ("block", _REDO + "；要先重新打開專案"),
     ("POST", f"{_P}/retry"): ("block", _REDO),
     ("POST", f"{_P}/interview/sessions"): ("block", _EVIDENCE),
     ("POST", f"{_P}/real-evidence/files"): ("block", _EVIDENCE),
