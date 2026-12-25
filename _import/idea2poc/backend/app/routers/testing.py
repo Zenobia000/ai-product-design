@@ -1,4 +1,4 @@
-"""內測端點（契約 §2.3）。人設、計畫與每一輪是真的；報告目前只有假資料。
+"""內測端點（契約 §2.3）。都是真的；另有固定的假資料讓前端直接看各種狀態。
 
 看其他狀態：人設、計畫加 ?_stub=none|generating|failed|draft|confirmed|stale；
 單輪用編號 run_demo-running|paused|completed|stopped|failed|analyzing，清單加 ?_stub=1。這些都不在 OpenAPI 裡。
@@ -9,7 +9,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Path, Query, Response
 
-from ..testing import documents, runs, store, stubs
+from ..testing import documents, runs, shots, store, stubs
 from ..testing.schemas import AnalysisBody, ConfirmBody, GenerateBody, PersonaSet, PersonasPut, PlanPut, Report, Run, RunCreate, RunResume, TestPlan
 from .common import READ, WRITE, errors, fail, need, need_write
 
@@ -118,13 +118,11 @@ def analyze_run(pid: str, rid: str, body: Optional[AnalysisBody] = None):
 
 @router.get("/runs/{rid}/report", response_model=Report, responses=errors("project_not_found", "not_found", "run_not_finished"))
 def get_report(pid: str, rid: str):
-    """真的一輪的報告由 C4 接上（testing/report.py）；在那之前只有 run_demo-… 有內容。"""
     need(pid)
-    r = stubs.run(pid, rid) if _demo(rid) else runs.public(runs.need_run(pid, rid))
-    if r.ended_at is None:
-        raise fail("run_not_finished")
     if not _demo(rid):
-        raise fail("not_found", "這一輪的報告畫面還沒接上")
+        return runs.full_report(runs.need_run(pid, rid))
+    if stubs.run(pid, rid).ended_at is None:
+        raise fail("run_not_finished")
     return stubs.report(pid, rid)
 
 
@@ -133,7 +131,10 @@ def get_report(pid: str, rid: str):
 def get_evidence(pid: str, rid: str, eid: str = Path(pattern=r"^evd_[A-Za-z0-9-]{1,40}$")):
     need(pid)
     if not _demo(rid):
-        return Response(runs.image(runs.need_run(pid, rid), eid), media_type="image/png")
+        data = shots.read(pid, runs.need_run(pid, rid)["id"], eid)
+        if not data:
+            raise fail("not_found")
+        return Response(data, media_type="image/png")
     r = stubs.run(pid, rid)
     if eid not in {f"evd_demo-{i}" for i in range(1, 7)}:
         raise fail("not_found")

@@ -295,6 +295,19 @@ def last_decision(attempt_id: str) -> Optional[dict]:
     return json.loads(r[0])["reply"]["toolCall"] if r else None
 
 
+def delete_project(pid: str) -> None:
+    from . import agent_steps, shots
+    with db.conn() as c:
+        rids = [r[0] for r in c.execute("SELECT id FROM runs WHERE project_id=?", (pid,))]
+    for rid in rids:
+        agent_steps.forget(rid)
+    with db.conn() as c:
+        c.execute("DELETE FROM ai_turns WHERE run_id IN (SELECT id FROM runs WHERE project_id=?)", (pid,))
+        for t in ("docs", "jobs", "runs", "revisions"):
+            c.execute(f"DELETE FROM {t} WHERE project_id=?", (pid,))
+    shots.delete(pid)
+
+
 def attempts_with_history(run_id: str) -> list[str]:
     with db.conn() as c:
         return [r[0] for r in c.execute("SELECT DISTINCT attempt_id FROM ai_turns WHERE run_id=? AND append<>'[]'", (run_id,))]

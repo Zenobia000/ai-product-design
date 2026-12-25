@@ -11,8 +11,8 @@ from typing import Optional
 
 from .. import db, events, lifecycle, runner
 from ..routers.common import fail
-from . import agent_steps, ai, documents, store, tester
-from .schemas import (VIEWPORTS, Analysis, PersonaProgress, PersonaSet, Run, RunCreate, RunFinished, RunPaused, RunProgress, RunProgressEvent, TestPersona, TestPlan, TestTask)
+from . import agent_steps, ai, documents, report, shots, store, tester
+from .schemas import (VIEWPORTS, Analysis, PersonaProgress, PersonaSet, Report, Run, RunCreate, RunFinished, RunPaused, RunProgress, RunProgressEvent, TestPersona, TestPlan, TestTask)
 
 log = logging.getLogger(__name__)
 POLL_SECONDS, EMIT_SECONDS, OFFLINE_SECONDS, ANALYZE_SECONDS = 1.0, 2.0, 60.0, 900
@@ -259,6 +259,7 @@ def _result(rid: str) -> Optional[dict]:
 def _settle(rid: str, view: dict) -> None:
     """執行器說暫停或結束了：先拿結果，再改狀態，前端看到結束時報告一定拿得到。"""
     keep = {"progress": {"view": view}, "result": _result(rid), "started_at": view["startedAt"]}
+    shots.collect(store.get_run(rid)["project_id"], rid, keep["result"] or {})
     if view["status"] == "paused":
         if store.move_run(rid, ("pending", "running"), status="paused_budget", reason_code="budget_exceeded", message=PAUSED, **keep):
             agent_steps.forget(rid)          # 停下的人設會從頭重跑，舊對話用不到
@@ -332,7 +333,7 @@ def _analyze(r: dict) -> None:
         out = runner.within(ANALYZE_SECONDS, ai.call, "analyze", r["project_id"], ai.AnalyzeIn(
             product=ai.Product(**snap["product"]), personas=PersonaSet(version=1, status="draft", personas=snap["personas"]).personas, tasks=TestPlan(version=1, status="draft", tasks=snap["tasks"]).tasks,
             attempts=seen["attempts"], actions=seen["actions"], evidence=seen["evidence"], device=r["device"],
-            load_image=lambda eid: ai.Image(id=eid, data=png) if eid in own and (png := tester.image(rid, eid)) else None), rid)
+            load_image=lambda eid: ai.Image(id=eid, data=png) if eid in own and (png := shots.read(r["project_id"], rid, eid)) else None), rid)
         store.move_run(rid, ENDED, report={"analysis": out.analysis, "prompt_version": out.prompt_version}, analysis={"status": "completed", "message": None, "models_used": out.models})
     except Exception as e:  # noqa: BLE001
         log.exception("整理問題失敗：%s", rid)
@@ -342,13 +343,15 @@ def _analyze(r: dict) -> None:
     _emit(rid)
 
 
-def image(r: dict, eid: str) -> bytes:
-    if eid not in {e["evidenceId"] for e in (r["result"] or {}).get("evidence", [])}:
-        raise fail("not_found")
-    data = tester.image(r["id"], eid)
-    if not data:
-        raise fail("not_found", "截圖已經不在了")
-    return data
+def full_report(r: dict) -> Report:
+    if r["status"] not in ENDED:
+        raise fail("run_not_finished")
+    pid, snap = r["project_id"], r["snapshot"]
+    seen = {"runId": r["id"], **tested(r)}
+    if seen["chart"] is None:                          # 執行器沒有交出結果：只有空的報告
+        seen["chart"] = {"metric": "agent_click_density", "filter": {"personaIds": [], "taskIds": []}, "groups": [], "totals": {"clickCount": 0, "personaCount": 0, "taskCount": 0}}
+    return report.build(public(r), seen, (r["report"] or {}).get("analysis"), task_names={t["id"]: t["name"] for t in snap["tasks"]}, path_prefix=snap["request"]["target"]["pathPrefix"],
+                        models_used=store.models_used(r["id"]), stored=shots.stored(pid, r["id"], seen))
 
 
 # ---------------------------------------------------------------- 重啟後核對

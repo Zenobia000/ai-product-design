@@ -69,6 +69,10 @@ def collect(pid: str, rid: str, result: dict) -> set[str]:
     return have
 
 
+def stored(pid: str, rid: str, result: dict) -> set[str]:
+    return {e["evidenceId"] for e in result.get("evidence") or [] if (p := _path(pid, rid, str(e["evidenceId"]))) and p.is_file()}
+
+
 def delete(pid: str) -> None:
     if _PID.fullmatch(pid):
         shutil.rmtree(root() / pid, ignore_errors=True)

@@ -12077,7 +12077,7 @@
     },
     "/api/projects/{pid}/impact": {
       "get": {
-        "description": "退回把關點的重跑階段與花費是真的（沿用 reopen-preview）；其餘版本號是假資料。",
+        "description": "哪些已有的內容會標過期；退回把關點另附重跑階段與花費（沿用 reopen-preview）。",
         "operationId": "get_impact_api_projects__pid__impact_get",
         "parameters": [
           {
@@ -12513,7 +12513,7 @@
                 }
               }
             },
-            "description": "project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused、run_not_finished、no_issues、base_version_unavailable、revision_running、trial_not_waiting"
+            "description": "project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused、upload_preview_missing、run_not_finished、no_issues、base_version_unavailable、revision_running、trial_not_waiting"
           },
           "422": {
             "content": {
@@ -12524,6 +12524,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "tester_unavailable"
           }
         },
         "summary": "Next Step",
@@ -14390,7 +14400,7 @@
                 }
               }
             },
-            "description": "project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused"
+            "description": "project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused、upload_preview_missing"
           },
           "422": {
             "content": {
@@ -14401,6 +14411,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "tester_unavailable"
           }
         },
         "summary": "Create Run",

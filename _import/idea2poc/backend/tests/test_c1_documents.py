@@ -31,6 +31,18 @@ def ready(c, pid):
     return base
 
 
+def test_finishing_while_being_read_never_looks_done_but_empty(client, pid, monkeypatch):
+    real, (job, _) = store.get_doc, store.start_job(pid, "personas", {"note": ""})
+
+    def finishes_meanwhile(*a):
+        d = real(*a)
+        store.finish_job(pid, "personas", job["token"], "draft", {"personas": []}, [])
+        return d
+    monkeypatch.setattr(store, "get_doc", finishes_meanwhile)
+    d = client.get(f"/api/projects/{pid}/testing/personas").json()
+    assert (d["version"], d["job"]["status"]) == (0, "running")
+
+
 def test_an_uploaded_site_gets_ready_step_by_step(client, pid):
     base, flow = f"/api/projects/{pid}/testing", lambda: client.get(f"/api/projects/{pid}/flow").json()
     d = client.get(f"{base}/personas").json()

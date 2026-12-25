@@ -50,18 +50,6 @@ def _fake(*args: Any) -> Any:
         raise TesterError("not_found", "執行器沒有這一筆") from None
 
 
-def image(run_id: str, evidence_id: str) -> Optional[bytes]:
-    """一張截圖；沒有就回 None。"""
-    path = f"/internal/runs/{run_id}/evidence/{evidence_id}/image"
-    try:
-        data = call("GET", path, raw=True)
-    except TesterError as e:
-        if e.code == "not_found":
-            return None
-        raise
-    return data if data.startswith(b"\x89PNG") else None
-
-
 def call(method: str, path: str, body: Optional[dict] = None, timeout: float = 120, raw: bool = False) -> Any:
     available()
     if fake():
@@ -124,13 +112,4 @@ def observe(p: dict, version: int, device: Device = "desktop") -> tuple[dict, Op
 
 def fetch(path: str, limit: int, timeout: float = 60) -> bytes:
     """不是 JSON 的回應（截圖）。"""
-    if not configured():
-        raise OFFLINE
-    req = urllib.request.Request(os.environ["UXT_TESTER_URL"].rstrip("/") + path, headers={"X-Internal-Token": os.environ.get("UXT_INTERNAL_TOKEN", "")})
-    try:
-        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=timeout) as r:
-            return r.read(limit)
-    except urllib.error.HTTPError:
-        raise TesterError("not_found", "找不到這張截圖") from None
-    except (OSError, ValueError):
-        raise OFFLINE from None
+    return call("GET", path, timeout=timeout, raw=True)[:limit]

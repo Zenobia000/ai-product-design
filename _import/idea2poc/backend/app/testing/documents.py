@@ -50,15 +50,16 @@ def _job(pid: str, kind: Doc) -> Job:
 
 
 def read(pid: str, kind: Doc, version: Optional[int] = None) -> PersonaSet | TestPlan:
+    job = _job(pid, kind)                    # 先讀工作再讀內容：反過來的話，剛好在中間完成就會變成「做完了，但沒有內容」
     d = store.get_doc(pid, kind, version)
     cls = PersonaSet if kind == "personas" else TestPlan
     if d is None:
         if version:
             raise fail("not_found")
-        return cls(version=0, status="none", job=_job(pid, kind))
+        return cls(version=0, status="none", job=job)
     reasons = _stale(pid, kind, d["based_on"])
     return cls(version=d["version"], status=d["status"], based_on=d["based_on"], stale=bool(reasons), stale_reasons=reasons,
-               job=_job(pid, kind), confirmed_at=d["confirmed_at"], **d["data"])
+               job=job, confirmed_at=d["confirmed_at"], **d["data"])
 
 
 def notify(pid: str, kind: Doc) -> PersonaSet | TestPlan:

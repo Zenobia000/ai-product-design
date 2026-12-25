@@ -300,6 +300,8 @@ def delete_project(pid: str) -> None:
         c.execute("DELETE FROM projects WHERE id=?", (pid,))
     for d in (versions_dir() / pid, files.base_dir() / pid, images.attach_dir() / pid, uploads.root() / pid):
         shutil.rmtree(d, ignore_errors=True)
+    from .testing import store                # 用到才載入：testing 也會用到這一層
+    store.delete_project(pid)
     if Path(langgraph_db()).exists():
         c = sqlite3.connect(langgraph_db(), timeout=30)
         try:

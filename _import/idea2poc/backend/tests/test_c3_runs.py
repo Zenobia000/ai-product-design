@@ -73,6 +73,9 @@ def test_a_run_goes_from_start_to_finished_analysis(client, pid):
     assert {p["status"] for p in people} == {"finished"} and all(p["tasks_done"] == p["tasks_total"] for p in people) and r["progress"]["stage"] == "ended"
     row = store.get_run(r["id"])
     assert row["report"]["analysis"]["issues"] and {a["outcome"] for a in row["result"]["attempts"]} == {"completed", "not_completed"}
+    rep = client.get(f"{url}/report").json()
+    assert rep["completeness"] == "full" and rep["device"] == "mobile" and rep["issues"] and len(rep["results"]) == len(people) and rep["chart"]["totals"]["click_count"] == len(rep["actions"])
+    assert all(client.get(e["image_url"]).status_code == 200 for e in rep["evidence"]) and rep["results"][0]["models_used"] == {"decide": ["fake"], "judge": ["fake"]}
     shot = client.get(f"{url}/evidence/{row['result']['evidence'][0]['evidenceId']}.png")
     assert shot.status_code == 200 and shot.content.startswith(b"\x89PNG")
     assert client.get(f"{url}/evidence/evd_other-1.png").status_code == 404
@@ -125,6 +128,16 @@ def test_a_real_ai_never_runs_against_the_fake_tester(client, pid, monkeypatch):
     monkeypatch.setattr(ai, "get", lambda step: (real(step)[0], True))
     assert code(client.post(f"/api/projects/{pid}/testing/runs", json={"persona_version": 1, "plan_version": 1}), 503) == "tester_unavailable"
     assert store.list_runs(pid) == []
+
+
+def test_deleting_the_project_removes_its_runs_and_pictures(client, pid):
+    from backend.app import bundle
+    from backend.app.testing import shots
+    ready(client, pid)
+    r = until(client, begin(client, pid), done)
+    assert (shots.root() / pid / r["id"]).is_dir()
+    bundle.delete_project(pid)
+    assert not (shots.root() / pid).exists() and store.get_run(r["id"]) is None and store.get_doc(pid, "personas") is None and not store.models_used(r["id"])
 
 
 # ---------------------------------------------------------------- 同時只有一輪、停止
