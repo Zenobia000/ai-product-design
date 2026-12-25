@@ -58,6 +58,11 @@
       "AcceptanceReport": {
         "additionalProperties": false,
         "properties": {
+          "audit_error": {
+            "default": "",
+            "title": "Audit Error",
+            "type": "string"
+          },
           "cause_counts": {
             "additionalProperties": {
               "type": "integer"
@@ -10309,6 +10314,11 @@
       "TrialNotes": {
         "additionalProperties": false,
         "properties": {
+          "audit_note": {
+            "default": "",
+            "title": "Audit Note",
+            "type": "string"
+          },
           "auto_fixed": {
             "default": [],
             "items": {

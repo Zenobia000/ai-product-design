@@ -413,6 +413,11 @@
       ],
       "default": null
     },
+    "audit_note": {
+      "default": "",
+      "title": "Audit Note",
+      "type": "string"
+    },
     "feedback": {
       "anyOf": [
         {
