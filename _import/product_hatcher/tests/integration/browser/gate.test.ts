@@ -156,11 +156,17 @@ test("資源類型與操作：同一主機依類型分開列，操作不重複�
   expect(list()).toEqual([["image", 5, ["act_1", "act_2"]], ["script", 1, ["act_1"]], ["other", 1, ["act_1"]]]);
   for (let i = 3; i < 100; i++) { g.during(`act_${i}`); g.refuse(url, "image"); }
   expect(g.refused()[0]!.actionIds).toHaveLength(50);
-  for (let i = 0; i < 30; i++) for (const type of ["image", "script", "font", "fetch", "media"]) g.refuse(`http://x${i}.example/`, type);
-  expect([g.refused().length, new Set(g.refused().map((x) => x.host)).size]).toEqual([98, 20]); // 19 個主機各 5 種，加上原本的 3 筆
   g.allow([]);
   g.refuse(url, "image");
   expect(list()).toEqual([["image", 1, null]]);
+});
+
+test("一個主機用再多類型也只佔 5 筆，擠不掉別的主機；次數不漏算，圖片一定分開列", async () => {
+  const g = await gate(["http://target.example"]), types = ["script", "font", "fetch", "xhr", "media", "stylesheet", "document", "websocket", "ping", "image"];
+  for (let i = 0; i < 30; i++) for (const type of [...types, ...types]) g.refuse(`http://x${i}.example/`, type);
+  const rows = g.refused();
+  expect([rows.length, new Set(rows.map((x) => x.host)).size]).toEqual([100, 20]);
+  for (let i = 0; i < 20; i++) expect(rows.filter((x) => x.host === `x${i}.example`).map((x) => [x.resourceType, x.count])).toEqual([["script", 2], ["font", 2], ["fetch", 2], ["other", 12], ["image", 2]]);
 });
 
 test("核准過、連線時才發現指向內部的圖片：仍記得是圖片；同一主機核准過不同類型就不猜", async () => {

@@ -93,28 +93,30 @@ const REFUSED = Buffer.from([5, 5, 0, 1, 0, 0, 0, 0, 0, 0]); // 連線被拒絕
 const WEB_PORTS = new Set([80, 443]);
 /** Chromium 自己查詢表單自動填入用的主機，和受測網頁無關；一樣不能連，但不列入紀錄。 */
 const BROWSER_OWN = new Set(["content-autofill.googleapis.com"]);
-const TICKET_MS = 30_000, MAX_REFUSED = 20, MAX_ROWS = 100, MAX_ACTIONS = 50;
+const TICKET_MS = 30_000, MAX_REFUSED = 20, MAX_TYPES = 3, MAX_ACTIONS = 50;
 
 export async function startGate(options: GateOptions = {}): Promise<Gate> {
   const own = blockedPorts(options.blockedPorts, options.previewPort ?? null), clients = new Set<Socket>();
   /** 每個主機第一次解析到哪一類位址；換任務也不清除，否則網域可以趁換任務時改指到內部。 */
   const kinds = new Map<string, "public" | "internal">();
   let targets = new Set<string>(), refused = new Map<string, Refusal>(), tickets = new Map<string, { until: number; type: ResourceType | null }>(), acting: string | null = null;
-  /** 已經列出的主機、埠與原因。同一主機會依資源類型分成好幾筆，所以和筆數分開算上限，才不會少列主機。 */
-  let places = new Set<string>();
+  /** 已經列出的主機、埠與原因，以及各自分開列的類型。每個位置最多 5 筆：image、other 與最先出現的 3 種；一個位置用再多類型也擠不掉別的位置。 */
+  let places = new Map<string, Set<ResourceType | null>>();
   const ticket = (key: string) => { const found = tickets.get(key); return found && found.until > Date.now() ? found : null; };
 
   /** 只看字面判斷原因，不為了被擋下的網域去查 DNS，查詢本身也會把網域名稱送出去。 */
-  const note = (key: string, resourceType: ResourceType | null, resolvedInside = false) => {
+  const note = (key: string, seenType: ResourceType | null, resolvedInside = false) => {
     const at = key.lastIndexOf(":"), host = key.slice(0, at), port = Number(key.slice(at + 1));
     const inside = resolvedInside || (isIP(host) ? !isPublicAddress(host) : !host.includes(".") || host.endsWith(".localhost") || host.endsWith(".internal"));
-    const reason = inside ? "internal_address" : WEB_PORTS.has(port) ? "not_allowed" : "port_not_allowed", place = `${key} ${reason}`, id = `${place} ${resourceType}`, known = refused.get(id);
+    const reason = inside ? "internal_address" : WEB_PORTS.has(port) ? "not_allowed" : "port_not_allowed", place = `${key} ${reason}`, types = places.get(place) ?? new Set();
+    const resourceType = seenType === "image" || types.has(seenType) || types.size < MAX_TYPES ? seenType : "other", id = `${place} ${resourceType}`, known = refused.get(id);
     if (known) {
       known.count++;
       if (acting && !known.actionIds?.includes(acting) && (known.actionIds?.length ?? 0) < MAX_ACTIONS) known.actionIds = known.actionIds ? [...known.actionIds, acting] : [acting];
     }
-    else if (refused.size < MAX_ROWS && (places.has(place) || places.size < MAX_REFUSED) && host && host.length <= 253 && !/[\s/?#@]/.test(host) && port > 0) {
-      places.add(place);
+    else if ((places.has(place) || places.size < MAX_REFUSED) && host && host.length <= 253 && !/[\s/?#@]/.test(host) && port > 0) {
+      if (resourceType !== "image" && resourceType !== "other") types.add(resourceType);
+      places.set(place, types);
       refused.set(id, { host, port, reason, count: 1, resourceType, actionIds: acting ? [acting] : null });
     }
   };
@@ -181,7 +183,7 @@ export async function startGate(options: GateOptions = {}): Promise<Gate> {
   await once(server, "listening");
   return {
     server: `socks5://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    allow(origins) { targets = new Set(origins.map(hostPort)); refused = new Map(); places = new Set(); tickets = new Map(); acting = null; },
+    allow(origins) { targets = new Set(origins.map(hostPort)); refused = new Map(); places = new Map(); tickets = new Map(); acting = null; },
     isTarget: (url) => targets.has(hostPort(url)),
     admit(url, resourceType) {
       const key = hostPort(url), type = typeOf(resourceType), old = ticket(key);
