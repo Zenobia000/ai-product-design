@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "budget_exceeded",
+    "message": "這輪的花費已達上限。",
+    "retryable": false
+  }
+}

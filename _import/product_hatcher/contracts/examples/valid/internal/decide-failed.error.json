@@ -1,0 +1,9 @@
+{
+  "error": {
+    "code": "model_output_invalid",
+    "message": "AI 連續三次沒有給出可用的操作。",
+    "retryable": true,
+    "modelTurns": 3,
+    "retryCount": 0
+  }
+}

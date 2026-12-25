@@ -62,6 +62,26 @@ const VALID = {
   "api/run-view.response.json": ["api.schema.json#/$defs/runView"],
   "api/error.response.json": ["error.schema.json"],
   "api/settings.response.json": ["api.schema.json#/$defs/settings"],
+  "internal/create-run-mobile.request.json": ["internal.schema.json#/$defs/createRunRequest"],
+  "internal/evidence-mobile.response.json": ["evidence.schema.json"],
+  "internal/action-mobile.json": ["action-event.schema.json"],
+  "internal/decide-failed.error.json": ["internal.schema.json#/$defs/error"],
+  "internal/create-run.request.json": ["internal.schema.json#/$defs/createRunRequest"],
+  "internal/run-paused.response.json": ["internal.schema.json#/$defs/runView"],
+  "internal/run-result.response.json": ["internal.schema.json#/$defs/runResult"],
+  "internal/observe.request.json": ["internal.schema.json#/$defs/observeRequest"],
+  "internal/observe.response.json": ["internal.schema.json#/$defs/observeResponse"],
+  "internal/decide-first.request.json": ["internal.schema.json#/$defs/decideRequest"],
+  "internal/decide-next.request.json": ["internal.schema.json#/$defs/decideRequest"],
+  "internal/decide.response.json": ["internal.schema.json#/$defs/decideResponse"],
+  "internal/judge-first.request.json": ["internal.schema.json#/$defs/judgeRequest"],
+  "internal/judge-again.request.json": ["internal.schema.json#/$defs/judgeRequest"],
+  "internal/judge.response.json": ["internal.schema.json#/$defs/judgeResponse"],
+  "internal/inspect.request.json": ["internal.schema.json#/$defs/inspectRequest"],
+  "internal/inspect.response.json": ["internal.schema.json#/$defs/inspectResponse"],
+  "internal/apply.request.json": ["internal.schema.json#/$defs/applyRequest"],
+  "internal/apply-failed.response.json": ["internal.schema.json#/$defs/applyResponse"],
+  "internal/budget.error.json": ["internal.schema.json#/$defs/error"],
   "model/observation.json": ["observation.schema.json"],
   "model/tool-result.json": ["observation.schema.json#/$defs/toolResult"],
   "model/success-judgment.json": ["model-outputs.schema.json#/$defs/successJudgment"],
@@ -191,6 +211,7 @@ const tools = json("model-tools/tools.v1.json");
 for (const t of tools.tools) { strictSubset(t.definition.input_schema, t.definition.name); if (!t.definition.strict) fail("model", `${t.definition.name} 未設 strict`); ajv.compile(t.definition.input_schema); }
 equalSets("計數工具與 actionKind", tools.tools.filter((t) => t.counted).map((t) => t.definition.name), common.actionKind.enum);
 Object.entries(json("schemas/model-outputs.schema.json").$defs).forEach(([k, v]) => strictSubset(v, k));
+equalSets("內部 API 的工具名稱", json("schemas/internal.schema.json").$defs.decideResponse.properties.toolCall.properties.name.enum, tools.tools.map((t) => t.definition.name));
 report("模型工具", tools.tools.length);
 if (json("schemas/run.schema.json").$defs.snapshot.properties.model.properties.toolsVersion.const !== tools.toolsVersion) fail("model", "Run 記錄的 toolsVersion 與工具檔不同");
 equalSets("finish_task 的主張", tools.tools.find((t) => t.definition.name === "finish_task").definition.input_schema.properties.claim.enum, common.personaClaim.enum);
@@ -226,10 +247,10 @@ for (const [k, v] of Object.entries(common.limits.properties)) if (snap.limits[k
 for (const [id, x] of Object.entries(snap.model.steps)) { const want = steps.steps.find((y) => y.promptId === id); if (x.effort !== want.effort || x.maxTokens !== want.maxTokens) fail("model", `範例的 ${id} 設定不等於候選預設`); }
 
 // 7. 座標換算：不同顯示寬度的往返誤差
-const vp = { width: 1280, height: 800 }; let worst = 0;
-for (const width of [320, 641, 960, 1280, 1919, 2560]) for (const p of [{ x: 0, y: 0 }, { x: 160.5, y: 60 }, { x: 640, y: 524 }, { x: 1279.5, y: 799.5 }]) {
-  const shown = { width, height: (width * 800) / 1280 }, at = d.toDisplay(p, vp, shown);
-  worst = Math.max(worst, Math.abs((at.x / shown.width) * 1280 - p.x), Math.abs((at.y / shown.height) * 800 - p.y));
+let worst = 0;
+for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) for (const width of [320, 641, 960, 1280, 1919, 2560]) for (const p of [{ x: 0, y: 0 }, { x: 160.5, y: 60 }, { x: vp.width / 2, y: 524 }, { x: vp.width - 0.5, y: vp.height - 0.5 }]) {
+  const shown = { width, height: (width * vp.height) / vp.width }, at = d.toDisplay(p, vp, shown);
+  worst = Math.max(worst, Math.abs((at.x / shown.width) * vp.width - p.x), Math.abs((at.y / shown.height) * vp.height - p.y));
 }
 if (worst > 0.001) fail("coordinate", `往返誤差 ${worst} px`);
 report("座標往返最大誤差 px", worst.toExponential(1));

@@ -1,0 +1,9 @@
+.section { display: grid; gap: var(--pv-space-12); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--pv-space-12); margin: 0; padding: 0; list-style: none; }
+.tasks { display: grid; gap: var(--pv-space-12); margin: 0; padding: 0; list-style: none; }
+.card { display: grid; align-content: start; gap: var(--pv-space-8); padding: var(--pv-space-18); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-card); background: var(--pv-bg-surface); overflow-wrap: anywhere; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: var(--pv-space-8); }
+.meta { color: var(--pv-text-tertiary); font: var(--pv-type-caption); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pv-space-8); }
+.details summary { cursor: pointer; font: var(--pv-type-label); }
+.group { display: grid; gap: var(--pv-space-8); margin: 0; padding: var(--pv-space-12); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-12); min-width: 0; }

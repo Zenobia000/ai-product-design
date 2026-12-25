@@ -82,7 +82,8 @@ def init_db() -> None:
         for table, col, ddl in [("tasks", "error_kind", "TEXT"), ("checkpoints", "applied", "INTEGER DEFAULT 0"),
                                 ("checkpoints", "lg_checkpoint_id", "TEXT"), ("checkpoints", "superseded", "INTEGER DEFAULT 0"),
                                 ("checkpoints", "reopened_from", "TEXT"), ("artifacts", "stale", "INTEGER DEFAULT 0"),
-                                ("llm_usage", "fallback_from", "TEXT DEFAULT ''")]:
+                                ("llm_usage", "fallback_from", "TEXT DEFAULT ''"),
+                                ("projects", "mode", "TEXT DEFAULT '0to1'")]:
             if col not in {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
 
@@ -102,12 +103,12 @@ def _row(r: Optional[sqlite3.Row], json_cols: tuple[str, ...] = ()) -> Optional[
 
 
 # ---- projects
-def create_project(idea: str, title: str, options: dict) -> dict:
+def create_project(idea: str, title: str, options: dict, mode: str = "0to1") -> dict:
     pid = new_id("prj")
     with conn() as c:
-        c.execute("INSERT INTO projects(id,title,idea,status,stage,round,options,created_at,updated_at)"
-                  " VALUES(?,?,?,?,?,?,?,?,?)",
-                  (pid, title, idea, "created", "clarify", 0, _j(options), now(), now()))
+        c.execute("INSERT INTO projects(id,title,idea,status,stage,round,options,created_at,updated_at,mode)"
+                  " VALUES(?,?,?,?,?,?,?,?,?,?)",
+                  (pid, title, idea, "created", "clarify", 0, _j(options), now(), now(), mode))
     return get_project(pid)
 
 
@@ -328,6 +329,17 @@ def claim_waiting(pid: str, type_: str) -> bool:
         return cur.rowcount == 1
 
 
+def claim_closed(pid: str, status: str) -> bool:
+    """原子地解除結案；用來擋重複按「重新打開」。"""
+    with conn() as c:
+        return c.execute("UPDATE projects SET status=?,updated_at=? WHERE id=? AND status='delivered'", (status, now(), pid)).rowcount == 1
+
+
+def supersede_checkpoint(cid: str) -> None:
+    with conn() as c:
+        c.execute("UPDATE checkpoints SET superseded=1 WHERE id=?", (cid,))
+
+
 # ---- llm_usage
 def add_usage(pid: str, agent: str, model: str, prompt_tokens: int = 0, completion_tokens: int = 0,
               cost_usd: float = 0.0, tier: str = "", latency_ms: int = 0, ok: bool = True,
@@ -371,6 +383,11 @@ def add_event(pid: str, type_: str, data: dict) -> int:
     with conn() as c:
         return c.execute("INSERT INTO events(project_id,type,data,created_at) VALUES(?,?,?,?)",
                          (pid, type_, _j(data), now())).lastrowid
+
+
+def last_event_id(pid: str) -> int:
+    with conn() as c:
+        return c.execute("SELECT COALESCE(MAX(id),0) m FROM events WHERE project_id=?", (pid,)).fetchone()["m"]
 
 
 def events_after(pid: str, after_id: int) -> list[dict]:

@@ -1,27 +1,23 @@
 import "@testing-library/jest-dom/vitest";
-import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
-import { cleanup } from "@testing-library/react";
-import { resetDb, server } from "./server";
+import { cleanup, configure } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll } from "vitest";
+import { server } from "./server";
 
-// jsdom 的 AbortSignal 不是 Node（undici）Request 認得的型別，React Router 導頁時會丟錯。
-// 只在測試環境把 signal 拿掉；瀏覽器與 E2E 不受影響。
+// 預設只等 1 秒；機器忙時，每個檔案第一次載入頁面就會超過。
+configure({ asyncUtilTimeout: 5000 });
+
+// jsdom 沒有實作 <dialog> 的開關
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => { cleanup(); server.resetHandlers(); });
+afterAll(() => server.close());
+
+// jsdom 的 AbortSignal 不被 Node 的 Request 接受，react-router 的 navigate() 會因此丟 TypeError。測試裡拿掉 signal。
 const NativeRequest = globalThis.Request;
 globalThis.Request = class extends NativeRequest {
   constructor(input: RequestInfo | URL, init?: RequestInit) {
-    if (init?.signal) {
-      const { signal: _signal, ...rest } = init;
-      super(input, rest);
-    } else {
-      super(input, init);
-    }
+    super(input, init?.signal ? { ...init, signal: null } : init);
   }
-} as typeof Request;
-
-beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
-beforeEach(() => resetDb());
-afterEach(() => {
-  cleanup();
-  server.resetHandlers();
-  sessionStorage.clear();
-});
-afterAll(() => server.close());
+};

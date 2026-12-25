@@ -95,7 +95,7 @@ def record(idea: str, out: str, title: str | None = None, say=print, resume: str
     """走完流程後匯出。被限速／逾時（transient）就等一下再 POST /retry 續跑，不會整個失敗重來；
     每日額度用完 → QuotaExhausted（已跑的專案保留，可用 --resume <project_id> 隔天續錄）。"""
     from .main import app
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         if resume:
             pid = resume
             say(f"續錄專案 {pid}")

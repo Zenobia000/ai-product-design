@@ -1,0 +1,11 @@
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { min-height: 100%; }
+body { margin: 0; background: var(--pv-bg-page); color: var(--pv-text-primary); font: var(--pv-type-body); }
+h1, h2, h3, h4, p { margin: 0; }
+h1 { font: var(--pv-type-page-title); letter-spacing: var(--pv-ls-page-title); }
+h2 { font: var(--pv-type-card-title); }
+h3 { font: var(--pv-type-body-strong); }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: var(--pv-text-brand); }
+:focus-visible { outline: none; box-shadow: var(--pv-focus-ring); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

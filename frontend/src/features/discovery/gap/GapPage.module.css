@@ -1,0 +1,11 @@
+.scroll { overflow-x: auto; border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-card); background: var(--pv-bg-surface); }
+.matrix { width: 100%; border-collapse: collapse; font: var(--pv-type-small); }
+.matrix th, .matrix td { padding: var(--pv-space-10) var(--pv-space-14); text-align: left; border-bottom: 1px solid var(--pv-border-default); }
+.matrix thead th { border-bottom-color: var(--pv-table-head-line); }
+.matrix td:last-child { background: var(--pv-bg-soft); }
+.note { color: var(--pv-text-tertiary); font: var(--pv-type-caption); }
+.block { display: grid; gap: var(--pv-space-10); padding: var(--pv-space-20); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-card); background: var(--pv-bg-surface); }
+.block ul { display: grid; gap: var(--pv-space-10); margin: 0; padding: 0; list-style: none; }
+.block li { display: grid; gap: var(--pv-space-4); }
+.block small { color: var(--pv-text-secondary); }
+.phone { max-width: 320px; padding: var(--pv-space-20); border: 2px solid var(--pv-border-strong); border-radius: var(--pv-radius-card); background: var(--pv-bg-surface); }

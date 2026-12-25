@@ -1,9 +1,0 @@
-.layout { display: grid; grid-template-columns: 1fr 260px; gap: 24px; align-items: start; }
-@media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }
-.protoRow { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 4px; }
-.protoRow label { font-weight: 400; }
-.taskList { list-style: none; padding: 0; margin: 4px 0 8px; }
-.taskList li { display: flex; gap: 8px; margin-bottom: 6px; }
-.asideTitle { font-size: 1rem; margin-top: 0; }
-.progress { list-style: none; padding: 0; margin: 0; }
-.progress li { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed var(--line); }

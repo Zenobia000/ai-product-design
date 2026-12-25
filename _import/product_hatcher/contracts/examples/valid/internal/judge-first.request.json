@@ -1,0 +1,38 @@
+{
+  "runId": "run_full",
+  "attemptId": "att_full-01",
+  "round": 1,
+  "input": {
+    "task_goal": "確認星期六幾點開門。",
+    "start_conditions": {
+      "status": "met",
+      "message": "",
+      "unverified": []
+    },
+    "success_criteria": [
+      {
+        "criterionId": "crt_01-1",
+        "description": "畫面上看得到星期六的開放時間"
+      }
+    ],
+    "executor_stop_reason": "persona_ended",
+    "executor_errors": [],
+    "action_log": [],
+    "evidence": [
+      {
+        "evidenceId": "evd_full-001",
+        "visibleText": "社區圖書館\n開放時間 我的借閱"
+      }
+    ]
+  },
+  "screenshots": [
+    {
+      "evidenceId": "evd_full-001",
+      "image": {
+        "mediaType": "image/png",
+        "sha256": "024c0b24fbf10f83a0c8d445d8765ac802f63b1de6aa6b021f5f29f73e48b4b4",
+        "data": "iVBORw0KGgpleGFtcGxl"
+      }
+    }
+  ]
+}
