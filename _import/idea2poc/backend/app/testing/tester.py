@@ -33,6 +33,7 @@ PLAIN = {"site_unreachable": "打不開受測的頁面，請確認這一版的�
          "result_too_large": "這一輪的紀錄太大，取不回報告。請減少人設或任務後再測一次"}
 TOO_LARGE_SITE = "這個網站太大，無法自動修改，重試也不會成功。請自行改好後上傳新版本"
 OFFLINE = TesterError("tester_unavailable", "內測執行器沒有啟動，請先啟動它再試一次")
+SLOW = TesterError("tester_unavailable", "內測執行器回應太慢，這次沒有等到結果，請再試一次")
 
 
 def fake() -> bool:
@@ -108,7 +109,7 @@ def call(method: str, path: str, body: Optional[dict] = None, timeout: float = 1
         with urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect(), whole).open(req, timeout=timeout) as r:      # 內部網路，不走代理
             data = r.read(MAX_BODY + 1)
             if whole.late:
-                raise OFFLINE
+                raise SLOW
             if len(data) > MAX_BODY:            # 沒讀完的 JSON 不可以當成執行器沒開
                 raise TesterError("result_too_large", PLAIN["result_too_large"])
             return data if raw else json.loads(data)
@@ -118,8 +119,9 @@ def call(method: str, path: str, body: Optional[dict] = None, timeout: float = 1
             raise TesterError(err["code"], PLAIN.get(err["code"], "內測執行器無法完成這個動作，請再試一次")) from None
         except (ValueError, KeyError, TypeError):
             raise TesterError("internal_error", "內測執行器發生問題，請再試一次") from None
-    except (OSError, ValueError, http.client.HTTPException):
-        raise OFFLINE from None
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        slow = whole.late or isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError)
+        raise (SLOW if slow else OFFLINE) from None
     finally:
         timer.cancel()
 
