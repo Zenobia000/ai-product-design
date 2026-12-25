@@ -1,9 +1,7 @@
 // 靜態修改的前後截圖：開啟本機預覽的一頁，只看、不操作（static-change.md「怎麼拍才公平」、ADR-0002、ADR-0004）。
 import type { Request } from "playwright";
-import { isProductAddress } from "../../shared/derive.ts";
 import type { PageComparison } from "../../shared/generated/change.schema.d.ts";
 import { BrowserError, StepTimeout } from "./errors.ts";
-import { isLocalAddress } from "./gate.ts";
 import { createEngine } from "./session.ts";
 
 export type CaptureFailure = Extract<PageComparison["before"], { status: "failed" }>["reason"];
@@ -39,16 +37,15 @@ export async function openPreviewPage(url: string, { signal, blockedPorts = [], 
   const leaving = new Promise<never>((_, reject) => { leave = reject; });
   leaving.catch(() => {});
   const block = (request: Pick<PreviewRequest, "url" | "resourceType">) => { requests.push({ ...request, outcome: "blocked" }); return false; };
-  const forbidden = (target: URL) => (isProductAddress(target.href.replace(/^ws/, "http")) || (blockedPorts.includes(Number(target.port)) && (target.hostname === "localhost" || isLocalAddress(target.hostname.replace(/^\[|\]$/g, "")))));
   const failure = (error: unknown): unknown => (signal.aborted ? signal.reason : error instanceof PreviewPageError ? error : new PreviewPageError(left ? "left_preview" : error instanceof BrowserError && error.cause instanceof StepTimeout ? "capture_timeout" : "browser_error", { cause: error }));
 
   let engine: Awaited<ReturnType<typeof createEngine>>;
   try {
-    engine = await createEngine({ signal, blockedPorts, dialogs: "dismiss", still: true, ...(navigationTimeoutMs && { navigationTimeoutMs }), ...([4311, 4312].includes(port) && { previewPort: port }), allow: { every: true, check({ url: address, method, resourceType, mainFrame }) {
+    engine = await createEngine({ signal, blockedPorts, origins: [own.origin], dialogs: "dismiss", still: true, ...(navigationTimeoutMs && { navigationTimeoutMs }), ...([4311, 4312].includes(port) && { previewPort: port }), allow: { check({ url: address, resourceType, mainFrame, permitted }) {
       const target = URL.parse(address), request = { url: address, resourceType };
-      if (!target || target.origin === own.origin || !/^https?:$/.test(target.protocol)) return true;
+      if (!target || target.origin === own.origin || !/^(https?|wss?):$/.test(target.protocol)) return true;
       if (mainFrame) { left = true; leave(new PreviewPageError("left_preview")); return block(request); }
-      return (!forbidden(target) && ["GET", "HEAD"].includes(method)) || block(request);
+      return permitted || block(request);
     } } });
   } catch (error) { throw failure(error); }
 
@@ -65,9 +62,6 @@ export async function openPreviewPage(url: string, { signal, blockedPorts = [], 
       const reason = r.failure()?.errorText ?? "";
       if (!reason.includes("ERR_BLOCKED_BY_CLIENT") && !requests.some((x) => x.outcome === "blocked" && x.url === r.url())) record(r, reason.includes("ERR_ABORTED") ? "ok" : "failed");
     });
-    // WebSocket 可以寫入資料，所以只允許連到預覽自己。
-    await engine.context.routeWebSocket((address) => address.host !== own.host, (socket) => { block({ url: socket.url(), resourceType: "websocket" }); void socket.close(); });
-
     const opening = engine.open(url);
     opening.catch(() => {});
     const { observation } = await Promise.race([opening, leaving]);

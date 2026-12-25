@@ -1,4 +1,5 @@
 // 沒有金鑰、金鑰失效、額度不足時，真正的後端在各頁的說明。只有 Claude 是本機假伺服器。
+import { AUTH } from "../fixtures/tokens.ts";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -75,7 +76,7 @@ test("沒有金鑰、金鑰失效、額度不足：每一頁都說明原因與�
     await shoot(page, "none-analysis");
     expect((await p.call("POST", "/runs", ready.request)).body.error.code).toBe("api_key_missing");
     // 已有的報告不需要金鑰就能匯出。
-    expect((await fetch(`${p.url}/api/v1/runs/${full.run.runId}/export.zip`)).status).toBe(200);
+    expect((await fetch(`${p.url}/api/v1/runs/${full.run.runId}/export.zip`, { headers: AUTH })).status).toBe(200);
 
     // 金鑰失效（存好之後被撤銷）與額度不足：畫面說明不同，內容都沒有改變。
     await p.ok("PUT", "/settings/api-key", { apiKey: KEY });

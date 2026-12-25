@@ -151,6 +151,16 @@ describe("放棄與缺少條件", () => {
     await w.audit(result);
   });
 
+  test("被擋下的連線寫進結果，不影響判定，也不會出現在給模型的內容", async () => {
+    const refused = [{ host: "api.blocked.test", port: 443, reason: "not_allowed" as const, count: 3 }];
+    const w = await world(), ai = await claude(steps(next, finish("completed")), () => verdict([])), result = await w.attempt(ai, fakeBrowser({ ...stuck, refused }).browser);
+    const plain = await world(), same = await plain.attempt(await claude(steps(next, finish("completed")), () => verdict([])), fakeBrowser(stuck).browser);
+    expect([result.attempt.blockedConnections, same.attempt.blockedConnections]).toEqual([refused, []]);
+    expect(outcomeOf(result)).toEqual(outcomeOf(same));
+    expect(JSON.stringify(ai.requests)).not.toContain("api.blocked.test");
+    await w.audit(result);
+  });
+
   test("網頁要求過上傳檔案：自稱完成也算工具不支援，不採用模型的說法", async () => {
     const w = await world(), ai = await claude(steps(next, finish("completed")), () => verdict([])), result = await w.attempt(ai, fakeBrowser({ ...stuck, uploadAsked: true }).browser);
     expect(outcomeOf(result)).toEqual(["finished", "unsupported_interaction", "execution_error", "unsupported_interaction", []]);

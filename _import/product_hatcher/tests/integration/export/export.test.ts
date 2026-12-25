@@ -1,4 +1,5 @@
 // 從保存的紀錄到兩個匯出端點。離線畫面由 tests/e2e/export.spec.ts 用真正的瀏覽器檢查。
+import { AUTH } from "../../fixtures/tokens.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -24,7 +25,7 @@ async function setup(data: any, finished: Finished, options?: Parameters<typeof 
   await seed(config.dataDir, data, options);
   const app = await buildApp({ config, webRoot: dir, logStream: { write: (line) => { log.push(line); } } });
   finished(() => app.close());
-  const call = (path: string, more: object = {}) => app.inject({ url: `/api/v1${path}`, headers: { host: HOST, origin: `http://${HOST}`, "x-uxt-request": "1" }, ...more });
+  const call = (path: string, more: object = {}) => app.inject({ url: `/api/v1${path}`, headers: { host: HOST, origin: `http://${HOST}`, "x-uxt-request": "1", ...AUTH }, ...more });
   /** 兩個端點都必須拒絕，而且理由相同；回傳說明文字。 */
   const refused = async (runId = data.run.runId) => {
     const replies = await Promise.all(["zip", "json"].map((type) => call(`/runs/${runId}/export.${type}`)));

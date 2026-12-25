@@ -8,6 +8,9 @@
 - 請求與回應都用同一份 schema 驗證；不認得的欄位直接拒絕。
 - 每個請求檢查 `Host` 必須是 `127.0.0.1:4310` 或 `localhost:4310`。會改變資料的請求另須有相同來源的 `Origin` 與標頭 `X-UXT-Request: 1`；不開放 CORS。不符即 `request_not_allowed`。
 - 給其他容器連線時，設定 `UXT_HOST`（例如 `0.0.0.0`）與 `UXT_ALLOWED_HOSTS`（例如 `tester`，或 `名稱:埠`，用逗號分開）。只設前者會拒絕啟動。`Host` 與 `Origin` 檢查照舊，只是可接受的名稱變多；呼叫端要送 `Origin: http://tester:4310`。受測網頁從容器自己的網路位址也連不回本產品的埠。修改預覽（4311、4312）不受影響，仍只聽 `127.0.0.1`。
+- **每個請求都要帶 `X-Internal-Token`**，值是 `UXT_INTERNAL_TOKEN`；不合格一律 401 `unauthorized`，先於讀取內容與路由。唯一例外是 `GET /health`，只回 `{"ok":true}`（`Host` 仍要正確）。`/internal/*` 另外拒絕任何帶 `Origin` 的請求。瀏覽器直接開的舊操作介面不會帶 token，所以打不開；`/api/v1` 移除時一併處理。
+- `UXT_INTERNAL_TOKEN`（別人呼叫本服務）與 `UXT_BACKEND_TOKEN`（本服務呼叫 backend）都必須設定：至少 32 個字元、不含空白、兩個不同，否則拒絕啟動。兩者都不進日誌與錯誤訊息，也不傳給 Chromium。
+- 受測網頁的連線設定：`UXT_PUBLIC_ASSETS`（預設 `1`；設 `0` 就完全不連公開網路）、`UXT_PREVIEW_UPSTREAM`（例如 `preview:4174`，受測版本的 `*.localhost` 實際在哪一台主機）。規則見[連線限制](tester-isolation-design.md#b-只允許連受測版本)。
 - 錯誤一律為 `{ "error": { code, message, retryable, requestId, details } }`。多個入口頁時另有 `entryCandidates`。前端依 `code` 判斷，直接顯示 `message`；文案一律用「人設」等白話，`npm run validate` 會擋下內部用詞；對應表見 [error-codes](../../contracts/catalog/error-codes.v1.json)。
 - 生成 Persona、任務、修改計畫是同步請求，可能要數分鐘，前端顯示等待狀態、不設短逾時。結果先存檔才回應，重新整理後用 GET 取回。同一專案重複送出時，沿用進行中的那一次。
 - 分析與產生修改副本回 202，之後用 GET 查詢狀態。`getReport` 的 `analysis.status` 就是分析狀態。

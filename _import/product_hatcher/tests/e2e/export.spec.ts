@@ -1,5 +1,6 @@
 // 離線報告的完整路徑：從真正的後端下載 ZIP，用 Windows 內建的 tar 解壓縮，關閉後端，再以 file:// 開啟。
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync } from "node:fs";
+import { TOKENS } from "../fixtures/tokens.ts";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -21,18 +22,17 @@ async function freePort(): Promise<number> {
 /** 下載並解壓縮；回傳時後端已關閉。資料夾名稱故意含中文、空格與網址特殊字元。 */
 async function download(page: Page, data: any): Promise<{ folder: string; report: any }> {
   const dir = mkdtempSync(join(process.env.UXT_E2E_DIR!, "export-")), port = await freePort(), { runId } = data.run, base = `http://127.0.0.1:${port}`;
-  const config = { ...loadConfig({}), port, dataDir: join(dir, "data"), secretsDir: join(dir, "secrets") };
+  const config = { ...loadConfig({ ...TOKENS }), port, dataDir: join(dir, "data"), secretsDir: join(dir, "secrets") };
   await seed(config.dataDir, data);
   const app = await buildApp({ config }), folder = join(dir, "下載 的報告 #1 100%");
   try {
     await app.listen({ host: "127.0.0.1", port });
     await page.goto(base);
     const report = await page.evaluate(async (path) => (await fetch(path)).json(), `/api/v1/runs/${runId}/report`);
-    const started = page.waitForEvent("download");
-    await page.evaluate((path) => { const a = document.createElement("a"); a.href = path; a.download = ""; a.click(); }, `/api/v1/runs/${runId}/export.zip`);
-    const file = await started;
-    expect(file.suggestedFilename()).toBe(`${runId}.zip`);
-    await file.saveAs(join(dir, `${runId}.zip`));
+    // 瀏覽器下載檔案時不會帶上測試加的 token，所以直接取檔。
+    const file = await page.request.get(`${base}/api/v1/runs/${runId}/export.zip`);
+    expect([file.status(), file.headers()["content-disposition"]]).toEqual([200, expect.stringContaining(`${runId}.zip`)]);
+    writeFileSync(join(dir, `${runId}.zip`), await file.body());
     unzip(join(dir, `${runId}.zip`), folder);
     return { folder, report };
   } finally { await app.close(); }

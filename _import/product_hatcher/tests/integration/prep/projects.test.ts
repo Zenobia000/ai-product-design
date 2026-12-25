@@ -63,7 +63,7 @@ test("截圖可以取回；重複檢查沿用同一次；傳入取消訊號與�
   finish();
   expect((await both).map((r) => r.body.accessCheck.status)).toEqual(["reachable", "reachable"]);
   expect(open).toHaveBeenCalledTimes(1);
-  expect(open).toHaveBeenCalledWith(SITE, { signal: expect.any(AbortSignal), blockedPorts: [s.config.port] });
+  expect(open).toHaveBeenCalledWith(SITE, { signal: expect.any(AbortSignal), blockedPorts: [s.config.port], publicAssets: true, previewUpstream: null });
   expect((await s.call("GET", `/projects/${id}`)).body.name).toBe("檢查中改名");
   expect((await s.call("GET", `/projects/${id}/access-check/screenshot`)).body).toEqual(PNG);
 });

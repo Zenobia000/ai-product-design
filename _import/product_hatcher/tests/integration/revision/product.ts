@@ -1,4 +1,5 @@
 // 修改功能整體驗收共用：以真正的啟動程式 main.ts 執行產品（可以強制關閉再重開）、本機假 Claude、暫存資料夾。沒有使用真實 Claude。
+import { AUTH } from "../../fixtures/tokens.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
@@ -114,7 +115,7 @@ export async function startProduct(dir: string, data: any, script: Script) {
       env: { ...process.env, UXT_PORT: String(port), UXT_DATA_DIR: dataDir, UXT_SECRETS_DIR: join(dir, "secrets"), UXT_MODEL_BASE_URL: claude.url, ANTHROPIC_API_KEY: "sk-ant-FAKE-ACCEPTANCE" },
     });
     for (const stream of [own.stdout!, own.stderr!]) stream.setEncoding("utf8").on("data", (chunk) => { log += chunk; });
-    for (const end = Date.now() + 60_000; !(await fetch(`${url}/api/v1/settings`).then((r) => r.ok, () => false)); await wait(100))
+    for (const end = Date.now() + 60_000; !(await fetch(`${url}/api/v1/settings`, { headers: AUTH }).then((r) => r.ok, () => false)); await wait(100))
       if (own.exitCode !== null || Date.now() > end) throw new Error(`產品沒有啟動：${log}`);
   }
   /** 直接結束程序，不給它收尾的機會，像當機或從工作管理員關閉。 */
@@ -127,7 +128,7 @@ export async function startProduct(dir: string, data: any, script: Script) {
     await exited;
   }
   async function get(path: string): Promise<any> {
-    const response = await fetch(`${url}/api/v1${path}`), body = await response.json();
+    const response = await fetch(`${url}/api/v1${path}`, { headers: AUTH }), body = await response.json();
     if (!response.ok) throw new Error(`${path} → ${response.status} ${JSON.stringify(body)}`);
     return body;
   }
