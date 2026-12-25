@@ -1,0 +1,12 @@
+{
+  "archive": "UEsFBg==",
+  "entryHtml": "index.html",
+  "edits": [
+    {
+      "planItemId": "pit_01",
+      "path": "index.html",
+      "oldText": "預約",
+      "newText": "預約座位"
+    }
+  ]
+}

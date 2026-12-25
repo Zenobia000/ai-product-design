@@ -1,0 +1,80 @@
+{
+  "runId": "run_full",
+  "target": {
+    "startUrl": "http://127.0.0.1:4173/",
+    "allowedOrigins": [
+      "http://127.0.0.1:4173"
+    ],
+    "pathPrefix": "/"
+  },
+  "personas": [
+    {
+      "personaId": "per_01",
+      "name": "示意人設一",
+      "goal": "示意目標 1：完成圖書館相關事務。",
+      "productFamiliarity": "low",
+      "operationExperience": "low",
+      "explorationPatience": "low",
+      "strategy": {
+        "scanScope": "viewport_first",
+        "entryPreference": "search_first",
+        "labelMatching": "literal",
+        "switchAfter": 3,
+        "giveUpAfter": 2,
+        "reviewBeforeSubmit": false
+      },
+      "strategySummary": "看到合適的項目就動手，很快放棄"
+    }
+  ],
+  "tasks": [
+    {
+      "taskId": "tsk_01",
+      "name": "查開放時間",
+      "goal": "確認星期六幾點開門。",
+      "personaScope": "all",
+      "availableData": [],
+      "startConditions": {
+        "startUrl": "http://127.0.0.1:4173/",
+        "session": "fresh",
+        "login": "not_required",
+        "credentialRef": null,
+        "requiredData": [],
+        "prerequisiteTaskIds": []
+      },
+      "successCriteria": [
+        {
+          "criterionId": "crt_01-1",
+          "description": "畫面上看得到星期六的開放時間",
+          "check": "visible_text",
+          "expected": "星期六 09:00"
+        }
+      ],
+      "maxActions": 30,
+      "noProgressLimit": 3,
+      "allowedScope": {
+        "origins": [
+          "http://127.0.0.1:4173"
+        ],
+        "description": "只在圖書館網站內操作。"
+      },
+      "stopBoundaries": [],
+      "missingConditionHandling": "標示為條件不足並停止此任務。"
+    }
+  ],
+  "limits": {
+    "modelTurnsPerAction": 2,
+    "extraModelTurns": 10,
+    "maxConsecutiveIdleTurns": 5,
+    "idleReminderAfterTurns": 3,
+    "maxInvalidModelOutputs": 3,
+    "maxPreparationActions": 15,
+    "modelRequestTimeoutMs": 120000,
+    "maxModelRetries": 2,
+    "actionTimeoutMs": 10000,
+    "navigationTimeoutMs": 30000,
+    "settleTimeoutMs": 5000,
+    "noiseSampleIntervalMs": 500,
+    "attemptTimeoutMs": 1200000,
+    "maxConsecutiveExecutionErrors": 3
+  }
+}
