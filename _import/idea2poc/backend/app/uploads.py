@@ -79,7 +79,10 @@ def accept(pid_for, name: str, data: str) -> tuple[str, dict]:
         try:
             site = read(name, decode(data))
             pid = pid_for()
-            return pid, save(pid, site)
+            saved = save(pid, site)
+            from .testing import site_support          # site_support → tester → uploads，所以在這裡才載入
+            site_support.check_later(pid, saved["version"])
+            return pid, saved
         finally:
             _slots.release()
     finally:

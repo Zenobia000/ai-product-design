@@ -23,7 +23,7 @@ from . import budget, bundle, concept, db, docs, failure, faults, files, images,
 from . import phase as phase_mod
 from . import deliverable as deliverable_pkg
 from .origin import LocalCORS, LocalOriginGuard
-from .routers import iteration as iteration_router, projects as projects_router, testing as testing_router
+from .routers import iteration as iteration_router, live as live_router, projects as projects_router, testing as testing_router
 from .routers.common import fail
 from .orchestrator import Orchestrator
 from .testing import agent_steps, documents, runs
@@ -76,6 +76,7 @@ app.include_router(poc_fill.router)                           # POST /api/poc/fi
 for _r in (projects_router, testing_router, iteration_router):  # 內測、改版（MVP 融合契約第 2 節）；目前多為假資料
     app.include_router(_r.router)
 app.include_router(projects_router.upload_router)
+app.include_router(live_router.router)
 
 
 # ---------------------------------------------------------------- 請求模型
