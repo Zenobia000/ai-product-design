@@ -198,6 +198,20 @@ def test_design_failure_is_raised_and_keeps_the_old_design(monkeypatch, error):
     assert st["design_spec"] is old
 
 
+@pytest.mark.parametrize("empty", ["pages", "style_options"])
+def test_a_design_filled_by_a_fallback_is_an_error_only_when_regenerating(monkeypatch, empty):
+    from backend.agents.uiux import agent as D
+    real = D._build_spec
+    if empty == "pages":
+        monkeypatch.setattr(D, "_build_spec", lambda *a, **k: {**real(*a, **k), "pages": []})
+    else:
+        monkeypatch.setattr(D, "_style_options", _boom(KeyError("bug")))             # guard.safe answers with plain styles
+    st = {"project_id": "r", "task": "design", "idea_brief": copy.deepcopy(pm_mock.BRIEF)}
+    with pytest.raises(LLMError):
+        D.run({**st, "regenerate_note": NOTE})
+    assert "design_spec" in D.run(st)
+
+
 def test_design_sends_the_note_in_the_real_request(monkeypatch):
     from backend.agents.common import llm
     from backend.agents.uiux import agent as D
