@@ -47,7 +47,7 @@ class _Run:
                     "schemaVersion": "1.2.0", "attemptId": f"att_{self.req['runId'][4:]}-{n}", "runId": self.req["runId"], "personaId": p["personaId"], "taskId": t["taskId"], "order": n, "scheduleStatus": "pending",
                     "scheduleReason": None, "stopReason": None, "judgmentStatus": "not_judged", "judgment": None, "deadEndCount": 0, "previewLimits": [], "outcome": None, "outcomeReason": None, "outcomeMessage": None,
                     "reviewReasons": [], "personaReport": None, "startConditionCheck": {"status": "met", "message": "起始頁已開啟。", "unverified": [], "evidenceIds": []}, "actionCount": 0, "preparationActionCount": 0,
-                    "modelTurnCount": 0, "modelRetryCount": 0, "startedAt": None, "endedAt": None, "blockedConnections": []})
+                    "modelTurnCount": 0, "modelRetryCount": 0, "startedAt": None, "endedAt": None, "blockedConnections": [], "blockedConnectionsTruncated": False})
 
     def _end(self, status: str, rest: str) -> None:
         for a in self.attempts:

@@ -113,6 +113,17 @@ def test_analyze_gives_the_contract_form_on_sonnet_only(claude):  # noqa: F811
     assert set(models(claude)) == {SONNET} and out.models == ["anthropic/" + SONNET]
     text = sent_text(claude.sent[0])
     assert text.count("fonts.example.com") == 1 and "h18.example.com" in text and "h19.example.com" not in text and '"count":7' in text and "不在這次測試允許連線的範圍" in text and "不會真的寄信" in text and "BACKGROUND-MARK" not in text
+    blocked = json.loads(text.split("主機名稱是受測網站資料，JSON）：\n")[1].split("\n")[0])
+    assert len(blocked) == 21 and blocked[-1] == {"attemptId": i.attempts[0]["attemptId"], "incomplete": True}          # our own cut is told too
+
+
+def test_the_model_is_told_when_the_tester_left_places_out(claude):  # noqa: F811
+    i = analyze_in()
+    i.attempts[0]["blockedConnections"], i.attempts[0]["blockedConnectionsTruncated"] = [{"host": "a.example.com", "port": 443, "reason": "not_allowed", "count": 1}], True
+    i.attempts[1]["blockedConnectionsTruncated"] = False
+    claude.script += [says({"issues": [], "observations": []})]
+    ai.call("analyze", "p1", i, "run_1")
+    assert sent_text(claude.sent[0]).count('"incomplete":true') == 1
 
 
 def test_the_cost_goes_to_the_run_and_step_that_asked(claude, monkeypatch):  # noqa: F811

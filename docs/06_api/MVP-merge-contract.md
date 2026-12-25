@@ -463,7 +463,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 
 **預覽伺服器與網路**：預覽伺服器和 backend 是不同程序、不同容器，只接 `site` 網路；資料庫檔案不掛給它，版本資料夾唯讀。`control` 網路只有 backend 與 tester。compose 由 PM 寫。`/_fill`、`/_ask` 需要連 backend，所以 0→1 原型在內測時這兩項會失敗，要記成限制，不算原型的問題（**待確認**：是否改由 backend 代轉）。
 
-**被擋的連線**放在 `task-attempt` 的 `blockedConnections`（主機、埠、原因、次數、資源類型 `resourceType`、當時的操作 `actionIds`；後兩項可為 null，舊紀錄沒有），公開報告是 `results[].blocked_connections`。
+**被擋的連線**放在 `task-attempt` 的 `blockedConnections`（主機、埠、原因、次數、資源類型 `resourceType`、當時的操作 `actionIds`；後兩項可為 null，舊紀錄沒有），公開報告是 `results[].blocked_connections`。清單放不下時 `blockedConnectionsTruncated` 是 true（選填，沒有視為 false），公開報告是 `results[].blocked_connections_truncated`；backend 丟掉名稱不正常的主機時也是 true。下載的報告與問題整理的 AI 都會被告知清單不完整，但不提供沒列出的數量。
 
 - 只記主機與埠，不記路徑與查詢字串，避免把網頁內容帶進報告。
 - 主機名稱仍是受測網頁自己選的文字，可能寫成一句指令。交給模型時和網頁文字一樣當**不可信資料**，不可以放進說明；報告只當純文字顯示。

@@ -1603,6 +1603,12 @@ export interface components {
              */
             blocked_connections: components["schemas"]["BlockedConnection"][];
             /**
+             * Blocked Connections Truncated
+             * @description 清單不完整：還有其他連線被擋下、沒有列出
+             * @default false
+             */
+            blocked_connections_truncated: boolean;
+            /**
              * Evidence Ids
              * @default []
              */
