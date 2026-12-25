@@ -172,9 +172,12 @@ stateDiagram-v2
 **與 `trial` 關卡的關係**
 
 - 停在 `trial` 時，專案是 `waiting`；內測不改專案狀態，所以**不會互鎖**。
-- 一輪正在跑時，`checkpoints/{cid}/decision` 與 `reopen` 回 `409 run_active`（待 C 線）。`stop` 永遠可用，所以一定解得開。
+- 一輪正在跑時，`checkpoints/{cid}/decision` 與 `reopen` 回 `409 run_active`；因上限暫停的一輪不擋。`stop` 永遠可用，所以一定解得開。
 - `select` 與 `finish` 用既有的 `claim_checkpoint` 搶佔 `trial`；別處已先作答就回 `409 trial_not_waiting`。
 - **`finish` 對 `trial` 送 `accept` 時，`text` 必須是空字串**：帶文字會被 `_apply_trial` 當成 `revise`。
+- **專案花費已到上限時，`select` 與內測後的直接修改回 `409 budget_exceeded`，不開始。** 原因：回饋分流遇到上限時不會暫停，而是退回重選功能範圍，使用者會不知道為什麼。開始後才到上限的，照常記成 `paused_budget`。
+- 上傳的檔案目前還不能自動修改：方案照常產生，`editable=false`、`reason_code=not_supported_yet`。
+- 改版的狀態由流程實際停在哪裡推出來，所以重試、調高上限與後端重啟後都會自己對上。
 - **每個方案最多 3 項修改**：`_fix_acs` 只會把前 3 項寫成驗收條件，第 4 項起不會被驗收。
 - 先產生結案 PRD 再送 `accept`。PRD 失敗時仍停在 `trial`，可以重試，不會出現「已結案但沒有 PRD」。
 
@@ -303,6 +306,22 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 
 **殘餘風險**：Chromium 沙箱（隔離設計 C2）完成前，被攻破的瀏覽器仍可能讀到 `UXT_BACKEND_TOKEN`，並直接連到 backend。沒有 `Origin` 的請求會被當成命令列放行，所以**公開 API 也連得到**，光靠 token 分開擋不住。因此 compose 要讓 tester 只連得到 backend 的 `/internal/agent-steps/*`：backend 對 control 網路另開一個只提供這兩個端點的埠，公開 API 的埠不接這個網路。
 
+### 3.0.1 環境變數
+
+| 變數 | 設在哪裡 | 用途 |
+|---|---|---|
+| `UXT_TESTER_URL` | backend | 執行器的位址。沒設時，假 AI 用程式裡的假執行器；真 AI 一律回 `503 tester_unavailable` |
+| `UXT_STEPS_BIND`、`UXT_STEPS_PORT` | backend | agent-steps 另開的埠，預設 `127.0.0.1:8001`；只有設了 `UXT_TESTER_URL` 才開，token 沒設好 backend 不啟動 |
+| `UXT_PREVIEW_URL` | backend | 受測原型的網址樣板，必須含 `{host}`，例如 `http://{host}.localhost:4173` |
+| `UXT_BACKEND_URL` | tester | agent-steps 的位址，只收 `http://主機:埠`；一律自動列入封鎖 |
+| `UXT_BLOCKED_HOSTS` | tester | 不能受測的產品服務：公開 API、前端等 |
+| `UXT_TARGET_HOSTS` | tester | `127.0.0.1`、`localhost`、`*.localhost` 以外可以受測的主機 |
+| `UXT_PREVIEW_UPSTREAM` | tester | `*.localhost` 實際要連的 `主機:埠` |
+
+對接用的現成環境：`_import/idea2poc/scripts/link/start.sh`（假 AI、示範原型、只聽本機）。
+
+**目標在內部或外部（已定，待 D 線改 schema 後兩邊一起上）：** `target` 加必填的 `network`，值為 `preview`（我們自己的預覽）或 `external`。首版 backend 一律送 `preview`；tester 收到 `external` 回 `422 validation_failed`。漏送也要擋，不可以猜。
+
 ### 3.1 backend → tester
 
 | 方法 | 路徑 | 說明 |
@@ -365,6 +384,8 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 - **逾時**：backend 一次 `decide` 或 `judge` 的總時限 300 秒，含重試與重問；tester 等 330 秒。原本單次 120 秒 × 重試 3 次 × 重問 3 次可達 18 分鐘，所以要設總時限。
 
 錯誤碼沿用 1→100 的原因碼，另加 `budget_exceeded`。它**不屬於** `executionErrorReason`：tester 收到時把正在跑的人設標 `interrupted`、整輪標 `paused`，關閉瀏覽器並保留進度，不計入連續錯誤次數，也不判任務失敗。
+
+**tester 端已確認的行為**（2026-12-25 對接）：成功一律回 200，包含建立；已停止的一輪重送 `stop` 回同樣結果，已完成或失敗的回 `409 run_not_active`；執行中重送 `resume` 回目前狀態；暫停中的一輪撐得過 tester 重啟；連不上 backend 滿 60 秒，整輪 `failed`＋`internal_error`；同時只跑一輪，暫停中的不佔名額。`success_criteria` 可以是空陣列，表示只問有沒有被擋住。
 
 ### 3.4 網址與隔離（待 C、D 線）
 
