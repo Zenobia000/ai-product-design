@@ -159,3 +159,11 @@ describe("結案後停用", () => {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
   });
 });
+
+describe("P11 限制說明", () => {
+  it("用 trial_notes，不顯示 known_limitations", async () => {
+    renderApp("/projects/demo-prototype/discovery/prototype");
+    expect(await screen.findByText("收據辨識：固定回傳示意結果")).toBeInTheDocument();
+    expect(screen.queryByText("辨識只是示意")).not.toBeInTheDocument();
+  });
+});

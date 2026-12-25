@@ -53,10 +53,18 @@ function Viewer({ p }: { p: Project }) {
       <PrototypeFrame key={reload} src={build.preview_url} title={`原型 v${build.version} 預覽`} />
       {unmet.length > 0 && <Unmet items={unmet} />}
       <div className={s.lists}>
+        {/* 不顯示 poc_build.known_limitations：那是給程式比對的內部字串。給使用者的說明在 trial_notes。 */}
         <section aria-label="功能對照">
           <h2>這一版做了什麼</h2>
-          <ul>{build.features_implemented.map((f) => <li key={f}>{f}</li>)}</ul>
-          {build.known_limitations.length > 0 && <><h3>已知限制</h3><ul>{build.known_limitations.map((f) => <li key={f}>{f}</li>)}</ul></>}
+          <ul>{notes?.by_feature?.length
+            ? notes.by_feature.map((f) => <li key={f.feature}>{f.feature}：{f.note}</li>)
+            : build.features_implemented.map((f) => <li key={f}>{f}</li>)}</ul>
+          {(["not_implemented", "simulated"] as const).map((key) => notes?.[key]?.length
+            ? <div key={key}>
+                <h3>{key === "simulated" ? "模擬的部分" : "還沒做到"}</h3>
+                <ul>{notes[key].map((x) => <li key={x.id}>{x.name}{x.detail && `：${x.detail}`}</li>)}</ul>
+              </div>
+            : null)}
         </section>
         {controls.data?.available && controls.data.controls.length > 0 && (
           <section aria-label="可點的地方">
