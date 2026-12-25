@@ -1,5 +1,5 @@
 // /internal/runs：真的 HTTP 假 backend、假的瀏覽器，走完整的路由、排程、存檔與復原。
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
@@ -19,10 +19,10 @@ const CLICK = { name: "click", input: { elementId: "e1", x: null, y: null, click
 const FINISH = { name: "finish_task", input: { claim: "completed", explanation: "看到了星期六 09:00。" } };
 let dir: string, backend: FakeBackend, app: Awaited<ReturnType<typeof buildApp>>, opened: ReturnType<typeof fakeBrowser>[], logs: string;
 
-async function start(script?: Script, env: Record<string, string> = {}) {
+async function start(script?: Script, env: Record<string, string> = {}, webRoot = join(dir, "none")) {
   if (script) backend = await fakeBackend(script);
   const config = loadConfig({ ...process.env, UXT_DATA_DIR: join(dir, "data"), UXT_SECRETS_DIR: join(dir, "keys"), UXT_BACKEND_URL: backend.url, ...env });
-  app = await buildApp({ config, logStream: { write: (line) => { logs += line; } }, openBrowser: async () => {
+  app = await buildApp({ config, webRoot, logStream: { write: (line) => { logs += line; } }, openBrowser: async () => {
     const fake = fakeBrowser({ first: { text: "圖書館", elements: [["button", "開放時間"]] }, act: () => ({ to: { text: "星期六 09:00", elements: [["button", "回首頁"]] } }) });
     opened.push(fake);
     return fake.browser;
@@ -242,4 +242,14 @@ test("沒有內容但帶 JSON 標頭的停止與續跑照常處理；需要內�
   for (const path of ["/runs", "/observe"]) refused(await call("POST", path, undefined, empty), 422, "validation_failed");
   const broken = await app.inject({ method: "POST", url: "/internal/runs", headers: { ...AUTH, ...empty, host: "127.0.0.1:4310" }, payload: "{" });
   refused(broken, 422, "validation_failed");
+});
+
+test.each([["有", true], ["沒有", false]])("%s網頁檔時，不存在的 /internal 路徑與 403 都用內部錯誤格式", async (_, built) => {
+  const web = join(dir, "web");
+  await mkdir(web);
+  if (built) await writeFile(join(web, "index.html"), "<!doctype html>");
+  await start({ decide: happy }, {}, web);
+  refused(await call("GET", "/nothing"), 404, "not_found");
+  refused(await call("POST", "/nothing", {}), 403, "unauthorized"); // 沒有比對到路由的寫入，先被來源檢查擋下
+  refused(await call("GET", "/nothing", undefined, { origin: "http://127.0.0.1:4310" }), 403, "unauthorized");
 });

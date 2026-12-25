@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
-import Fastify, { LogController, type FastifyInstance, type FastifyPluginAsync } from "fastify";
+import Fastify, { LogController, type FastifyError, type FastifyInstance, type FastifyPluginAsync } from "fastify";
 import { validator } from "../shared/contracts.ts";
 import type { Config } from "./config.ts";
 import { createModel, type Model } from "./model/index.ts";
@@ -11,6 +11,7 @@ import { createSecrets, type Secrets } from "./secrets/index.ts";
 import { openStorage, recoverRuns, type Storage } from "./storage/index.ts";
 import { ApiError, safeError, sendError } from "./errors.ts";
 import { changeRoutes } from "./routes/changes.ts";
+import { sendInternalError } from "./internal/errors.ts";
 import { createInternal } from "./internal/index.ts";
 import type { InternalRunsOptions } from "./internal/runs.ts";
 import { internalFileRoutes } from "./routes/internal-files.ts";
@@ -64,7 +65,8 @@ async function createApp({ config, logStream, webRoot = WEB_ROOT, openBrowser }:
     };
   });
 
-  app.setErrorHandler(sendError);
+  // 有網頁檔時，不存在的 /internal 路徑會先被靜態檔路由接走，所以在這裡依路徑決定錯誤格式。
+  app.setErrorHandler((error: FastifyError, request, reply) => (/^\/internal(\/|\?|$)/.test(request.url) ? sendInternalError : sendError)(error, request, reply));
 
   // 擋下其他網站借使用者的瀏覽器操作本工具（DNS rebinding、CSRF）。首頁與靜態檔也檢查 Host。
   const hosts = config.allowedHosts.map((name) => (name.includes(":") ? name : `${name}:${config.port}`));

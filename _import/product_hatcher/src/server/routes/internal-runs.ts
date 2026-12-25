@@ -1,7 +1,7 @@
 // 內部 API：測試的建立、查詢、停止、續跑、證據，以及開一次起始頁（backend → tester，契約 §3.1）。
 import type { FastifyPluginAsync } from "fastify";
 import type { CreateRunRequest, ObserveRequest } from "../../shared/generated/internal.schema.d.ts";
-import { InternalError, sendInternalError } from "../internal/errors.ts";
+import { sendInternalError } from "../internal/errors.ts";
 import type { InternalServices } from "../internal/index.ts";
 import { sendEvents, whenGone } from "./events.ts";
 
@@ -11,7 +11,6 @@ type Item = { Params: { runId: string; evidenceId: string } };
 
 export const internalRunRoutes: FastifyPluginAsync<{ services: InternalServices }> = async (app, { services: { runs, observe } }) => {
   app.setErrorHandler(sendInternalError);
-  app.setNotFoundHandler(() => { throw new InternalError("not_found"); });
   app.addHook("preClose", () => runs.close());
   // backend 對沒有內容的請求（停止、續跑）也帶 JSON 標頭；預設會當成壞掉的 JSON。需要內容的端點仍由格式檢查擋下。
   const parse = app.getDefaultJsonParser("error", "error");
