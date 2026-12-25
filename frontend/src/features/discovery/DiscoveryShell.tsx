@@ -13,7 +13,7 @@ import { Notice } from "../../shared/ui/Notice";
 import { useNarrow } from "../../shared/ui/useNarrow";
 import { FailedContext, Skeleton, WorkingContext } from "../../shared/ui/States";
 import { knownReason, reasonText } from "../../shared/ui/reasonText";
-import { decisionText, decidedOf, useDiscovery, useRetry, useRaiseBudget, useReopen, useReopenPreview, useSend } from "./data";
+import { pendingOf, decisionText, decidedOf, useDiscovery, useRetry, useRaiseBudget, useReopen, useReopenPreview, useSend } from "./data";
 import type { Checkpoint, Project } from "./types";
 import s from "./DiscoveryShell.module.css";
 
@@ -32,6 +32,9 @@ export function DiscoveryShell(props: DiscoveryShellProps) {
   const { pid = "" } = useParams();
   return <Page key={`${pid}:${props.checkpointKind}`} pid={pid} {...props} />;
 }
+
+/** 決定卡上可以寫說明的把關點（後端會讀這段文字）。 */
+const REVISABLE = ["confirm_brief", "select_pain", "debate_decide", "select_mvp", "select_style", "trial"];
 
 function Page({ pid, title, checkpointKind, artifacts, card, children }: DiscoveryShellProps & { pid: string }) {
   const query = useDiscovery(pid);
@@ -68,7 +71,10 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
         // 後端只在等訊息時收訊息；停在把關點送訊息一定回 409
         const composer = p.awaiting_message
           ? <Composer key="composer" pid={pid} />
-          : <p key="composer" className={s.agent}>現在不能插話；要改內容請用決定卡或「重做這一步」。</p>;
+          : <p key="composer" className={s.agent}>{pendingOf(p, checkpointKind) && REVISABLE.includes(checkpointKind)
+              ? "要調整的地方，寫在決定卡的說明欄。"
+              : decided ? "要改這一步，按標題旁的「重做這一步」。"
+              : "要改前面的內容，回到那一步按「重做這一步」。"}</p>;
         const decision = closed ? <ClosedNotice key="decision" /> : (
           <Fragment key="decision">
             {project.paused && !stayed

@@ -1,5 +1,5 @@
 /** 設計稿比對清單 D6、D8、D11，用真回應驗。 */
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -73,7 +73,7 @@ describe("0→1 接真後端", () => {
     renderApp("/projects/real-select_pain/discovery/pains");
     await screen.findByRole("button", { name: /採納/ });
     expect(screen.queryByRole("button", { name: "傳送訊息" })).not.toBeInTheDocument();
-    expect(screen.getByText(/現在不能插話/)).toBeInTheDocument();
+    expect(screen.getByText("要調整的地方，寫在決定卡的說明欄。")).toBeInTheDocument();
   });
   it("P04 可以要求修改需求，送出 revise 與說明", async () => {
     let body: unknown;
@@ -101,5 +101,20 @@ describe("改版途中要重新決定", () => {
     await userEvent.click((await screen.findAllByRole("radio"))[0]!);
     await userEvent.click(screen.getByRole("button", { name: "做成原型" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/projects/real-select_style/iteration/revising"));
+  });
+});
+
+describe("決定卡的說明欄", () => {
+  it("P06 寫的補充會跟決定一起送出", async () => {
+    let body: { text?: string } = {};
+    server.use(http.post("/api/projects/:pid/checkpoints/:cid/decision", async ({ request }) => {
+      body = (await request.json()) as typeof body;
+      return HttpResponse.json({}, { status: 202 });
+    }));
+    renderApp("/projects/real-debate_decide/discovery/debate?view=report");
+    await userEvent.type(await screen.findByLabelText("補充說明（選填）"), "先看賣家");
+    await userEvent.click(within(screen.getByRole("group", { name: "哪些假設要排進驗證？" })).getAllByRole("checkbox")[0]!);
+    await userEvent.click(screen.getByRole("button", { name: "用問卷驗證假設" }));
+    await waitFor(() => expect(body.text).toBe("先看賣家"));
   });
 });

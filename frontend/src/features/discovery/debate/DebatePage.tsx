@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useParams } from "react-router";
 import { ReportDialog } from "../../../shared/ui/Dialog";
 import { DecisionCard } from "../../../shared/ui/DecisionCard";
-import { Choice } from "../../../shared/ui/Field";
+import { Choice, TextArea } from "../../../shared/ui/Field";
 import { EntryCard } from "../../../shared/ui/Prototype";
 import { Notice } from "../../../shared/ui/Notice";
 import { EmptyState, Skeleton } from "../../../shared/ui/States";
@@ -104,12 +104,13 @@ export function DebatePage() {
   const decide = useDecide(pid);
   const [focus, setFocus] = useState<string[]>([]);
   const [hypotheses, setHypotheses] = useState<string[]>([]);
+  const [note, setNote] = useState("");
 
   const card = (gate: Checkpoint) => (
     <DecisionCard kind="decide" title="先服務誰？哪些假設要驗證？"
       primary={{
         label: "用問卷驗證假設",
-        onClick: () => decide.mutate({ checkpointId: gate.id, optionIds: [...focus, ...hypotheses] }, { onSuccess: view.close }),
+        onClick: () => decide.mutate({ checkpointId: gate.id, optionIds: [...focus, ...hypotheses], ...(note.trim() && { text: note.trim() }) }, { onSuccess: view.close }),
         blockedReason: hypotheses.length ? undefined : "至少勾 1 個假設",
       }}
       secondary={{ label: "直接產出產品計畫", onClick: () => decide.mutate({ checkpointId: gate.id, optionIds: ["skip"] }, { onSuccess: view.close }) }}
@@ -117,6 +118,7 @@ export function DebatePage() {
     >
       <Choice legend="產品先服務哪一種人？（可複選）" multi options={group(gate, "focus")} value={focus} onChange={setFocus} />
       <Choice legend="哪些假設要排進驗證？" multi options={group(gate, "hypothesis")} value={hypotheses} onChange={setHypotheses} />
+      <TextArea label="補充說明（選填）" hint="下一步整理假設時會一起看" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
       <p>直接產出會略過問卷與真人資料，概念書會標明尚未用真人驗證。</p>
     </DecisionCard>
   );
