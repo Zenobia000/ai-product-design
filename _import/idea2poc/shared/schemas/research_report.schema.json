@@ -1,0 +1,411 @@
+{
+  "$defs": {
+    "Competitor": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "features": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Features",
+          "type": "array"
+        },
+        "pricing": {
+          "default": "",
+          "title": "Pricing",
+          "type": "string"
+        },
+        "strengths": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Strengths",
+          "type": "array"
+        },
+        "weaknesses": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Weaknesses",
+          "type": "array"
+        },
+        "user_complaints": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "User Complaints",
+          "type": "array"
+        },
+        "sources": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "ai_inferred": {
+          "default": false,
+          "title": "Ai Inferred",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Competitor",
+      "type": "object"
+    },
+    "Differentiator": {
+      "additionalProperties": false,
+      "description": "差異化重點：我們能做、競品做不到（或做不好）的一件事。研究步驟的競品分析卡讀這些欄位。",
+      "properties": {
+        "id": {
+          "default": "",
+          "title": "Id",
+          "type": "string"
+        },
+        "feature": {
+          "title": "Feature",
+          "type": "string"
+        },
+        "what_competitors_lack": {
+          "default": "",
+          "title": "What Competitors Lack",
+          "type": "string"
+        },
+        "which_competitors": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Which Competitors",
+          "type": "array"
+        },
+        "ai_automation": {
+          "default": "",
+          "title": "Ai Automation",
+          "type": "string"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "unsupported": {
+          "default": false,
+          "title": "Unsupported",
+          "type": "boolean"
+        },
+        "demo": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DifferentiatorDemo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "feature"
+      ],
+      "title": "Differentiator",
+      "type": "object"
+    },
+    "DifferentiatorDemo": {
+      "additionalProperties": false,
+      "description": "差異化功能的示範操作（研究 Agent 寫、程式檢查；驗收條件用它寫出「輸入什麼、預期出現什麼」，不編造）。",
+      "properties": {
+        "how": {
+          "enum": [
+            "say",
+            "type",
+            "click"
+          ],
+          "title": "How",
+          "type": "string"
+        },
+        "input": {
+          "default": "",
+          "title": "Input",
+          "type": "string"
+        },
+        "where": {
+          "default": "",
+          "title": "Where",
+          "type": "string"
+        },
+        "button": {
+          "default": "",
+          "title": "Button",
+          "type": "string"
+        },
+        "expect": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Expect",
+          "type": "array"
+        }
+      },
+      "required": [
+        "how"
+      ],
+      "title": "DifferentiatorDemo",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "quote": {
+          "title": "Quote",
+          "type": "string"
+        },
+        "source_type": {
+          "enum": [
+            "爬蟲",
+            "搜尋",
+            "AI推測"
+          ],
+          "title": "Source Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "quote",
+        "source_type"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "MvpSuggestion": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "rationale": {
+          "default": "",
+          "title": "Rationale",
+          "type": "string"
+        },
+        "priority": {
+          "default": "should",
+          "enum": [
+            "must",
+            "should",
+            "could"
+          ],
+          "title": "Priority",
+          "type": "string"
+        },
+        "pain_refs": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Pain Refs",
+          "type": "array"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "enum": [
+                "research",
+                "brief_features",
+                "differentiator"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "differentiator_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Differentiator Ref"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "title": "MvpSuggestion",
+      "type": "object"
+    },
+    "PainPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "frequency": {
+          "default": 1,
+          "title": "Frequency",
+          "type": "integer"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "rationale": {
+          "default": "",
+          "title": "Rationale",
+          "type": "string"
+        },
+        "unsupported": {
+          "default": false,
+          "title": "Unsupported",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "title": "PainPoint",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "default": "",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "created_by": {
+      "default": "",
+      "title": "Created By",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "keywords": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Keywords",
+      "type": "array"
+    },
+    "pain_points": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PainPoint"
+      },
+      "title": "Pain Points",
+      "type": "array"
+    },
+    "competitors": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Competitor"
+      },
+      "title": "Competitors",
+      "type": "array"
+    },
+    "opportunities": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Opportunities",
+      "type": "array"
+    },
+    "mvp_suggestions": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/MvpSuggestion"
+      },
+      "title": "Mvp Suggestions",
+      "type": "array"
+    },
+    "differentiators": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Differentiator"
+      },
+      "title": "Differentiators",
+      "type": "array"
+    },
+    "warnings": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "title": "ResearchReport",
+  "type": "object",
+  "x-schema-version": "0.1.0"
+}

@@ -16,6 +16,19 @@
 
 ---
 
+## 組員專案（MVP 融合）
+
+下列程式碼由小組成員提供，並同意併入本 repo（2026-12-25，由專案負責人確認）。兩個來源 repo 都沒有附授權檔；本 repo 對外散布前，需另行確認授權條款。
+
+| 來源 | commit | 作者（GitHub） | 用途 |
+|---|---|---|---|
+| [Luke19990919/Final-Project](https://github.com/Luke19990919/Final-Project) | `8686538694acb42c266dfca95058d15450016abd` | Luke19990919 | 0→1 流程：後端、agent、原型建置、前端 |
+| [Zenogu/product_hatcher](https://github.com/Zenogu/product_hatcher) | `5fd33fa3bafd99955309973e42fdd723c2434845` | Zenogu | 1→100 AI 內測：瀏覽器執行器、契約、提示詞、報告 |
+
+未帶入：`.pen` 設計檔、簡報素材、設計截圖、wireframe、評估結果、原型樣本。
+
+---
+
 ## agent-skills-starter
 
     MIT License

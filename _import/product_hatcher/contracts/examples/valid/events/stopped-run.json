@@ -1,0 +1,257 @@
+[
+  {
+    "schemaVersion": "1.2.0",
+    "eventSeq": 1,
+    "runId": "run_stopped",
+    "occurredAt": "2026-12-24T03:00:01Z",
+    "type": "run.status_changed",
+    "data": {
+      "status": "running",
+      "stopReason": null,
+      "error": null
+    }
+  },
+  {
+    "schemaVersion": "1.2.0",
+    "eventSeq": 2,
+    "runId": "run_stopped",
+    "occurredAt": "2026-12-24T03:00:02Z",
+    "type": "progress.updated",
+    "data": {
+      "stage": "executing_task",
+      "currentAttemptId": "att_stopped-01",
+      "currentActionCount": 0,
+      "currentMaxActions": 30,
+      "counts": {
+        "pending": 17,
+        "running": 1,
+        "finished": 0,
+        "interrupted": 0,
+        "not_run": 0
+      }
+    }
+  },
+  {
+    "schemaVersion": "1.2.0",
+    "eventSeq": 3,
+    "runId": "run_stopped",
+    "occurredAt": "2026-12-24T03:00:03Z",
+    "type": "action.recorded",
+    "data": {
+      "action": {
+        "schemaVersion": "1.2.0",
+        "actionId": "act_stopped-001",
+        "runId": "run_stopped",
+        "personaId": "per_01",
+        "taskId": "tsk_01",
+        "attemptId": "att_stopped-01",
+        "phase": "task",
+        "sequence": 1,
+        "modelTurn": 1,
+        "kind": "click",
+        "target": {
+          "elementId": "e1",
+          "role": "link",
+          "label": "開放時間",
+          "region": "navigation",
+          "box": {
+            "x": 100,
+            "y": 40,
+            "width": 120,
+            "height": 40
+          }
+        },
+        "modelReason": "示意：依畫面上看得到的內容操作。",
+        "params": {
+          "targeting": "element",
+          "requestedPoint": null,
+          "clickCount": 1
+        },
+        "status": "succeeded",
+        "dispatched": true,
+        "settled": true,
+        "stateChanged": true,
+        "progressResult": "progress",
+        "sameActionKey": "e3771d17b45bc3d4f0bec8e6d9055bdcc69869e4c7148ad1067ec390cb7f0d72",
+        "noProgressStreak": 0,
+        "url": "http://127.0.0.1:4173/",
+        "urlAfter": "http://127.0.0.1:4173/hours",
+        "beforeEvidenceId": "evd_stopped-001",
+        "afterEvidenceId": "evd_stopped-002",
+        "click": {
+          "point": {
+            "x": 160,
+            "y": 60
+          },
+          "clickCount": 1,
+          "viewport": {
+            "width": 1280,
+            "height": 800,
+            "deviceScaleFactor": 1
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "image": {
+            "width": 1280,
+            "height": 800
+          },
+          "screenGroupId": "sgr_56ddeca9a266ed47"
+        },
+        "error": null,
+        "startedAt": "2026-12-24T03:00:09Z",
+        "endedAt": "2026-12-24T03:00:11Z"
+      }
+    }
+  },
+  {
+    "schemaVersion": "1.2.0",
+    "eventSeq": 4,
+    "runId": "run_stopped",
+    "occurredAt": "2026-12-24T03:00:04Z",
+    "type": "attempt.status_changed",
+    "data": {
+      "attempt": {
+        "schemaVersion": "1.2.0",
+        "attemptId": "att_stopped-01",
+        "runId": "run_stopped",
+        "personaId": "per_01",
+        "taskId": "tsk_01",
+        "order": 1,
+        "scheduleStatus": "finished",
+        "scheduleReason": null,
+        "stopReason": "persona_claimed_completed",
+        "judgmentStatus": "judged",
+        "judgment": {
+          "blockedReason": null,
+          "blockedRationale": null,
+          "blockedEvidenceIds": [],
+          "criteria": [
+            {
+              "criterionId": "crt_01-1",
+              "verdict": "met",
+              "judgedBy": "executor",
+              "rationale": "畫面可見成功條件所述內容。",
+              "quote": "開放時間",
+              "evidenceIds": [
+                "evd_stopped-002"
+              ]
+            }
+          ]
+        },
+        "deadEndCount": 0,
+        "previewLimits": [],
+        "outcome": "completed",
+        "outcomeReason": "success_criteria_met",
+        "outcomeMessage": "畫面可見成功條件所述內容。",
+        "reviewReasons": [],
+        "personaReport": {
+          "claim": "completed",
+          "explanation": "示意：依目前畫面回報。"
+        },
+        "startConditionCheck": {
+          "status": "met",
+          "message": "起始頁已開啟。",
+          "unverified": [],
+          "evidenceIds": [
+            "evd_stopped-001"
+          ]
+        },
+        "actionCount": 1,
+        "preparationActionCount": 0,
+        "modelTurnCount": 2,
+        "modelRetryCount": 0,
+        "startedAt": "2026-12-24T03:00:06Z",
+        "endedAt": "2026-12-24T03:00:13Z"
+      }
+    }
+  },
+  {
+    "schemaVersion": "1.2.0",
+    "eventSeq": 5,
+    "runId": "run_stopped",
+    "occurredAt": "2026-12-24T03:00:05Z",
+    "type": "run.status_changed",
+    "data": {
+      "status": "stopping",
+      "stopReason": null,
+      "error": null
+    }
+  },
+  {
+    "schemaVersion": "1.2.0",
+    "eventSeq": 6,
+    "runId": "run_stopped",
+    "occurredAt": "2026-12-24T03:00:06Z",
+    "type": "attempt.status_changed",
+    "data": {
+      "attempt": {
+        "schemaVersion": "1.2.0",
+        "attemptId": "att_stopped-05",
+        "runId": "run_stopped",
+        "personaId": "per_02",
+        "taskId": "tsk_02",
+        "order": 5,
+        "scheduleStatus": "interrupted",
+        "scheduleReason": "user_stopped",
+        "stopReason": null,
+        "judgmentStatus": "not_judged",
+        "judgment": null,
+        "deadEndCount": 0,
+        "previewLimits": [],
+        "outcome": null,
+        "outcomeReason": null,
+        "outcomeMessage": "使用者停止測試時此任務尚未結束。",
+        "reviewReasons": [],
+        "personaReport": null,
+        "startConditionCheck": {
+          "status": "met",
+          "message": "起始頁已開啟。",
+          "unverified": [],
+          "evidenceIds": [
+            "evd_stopped-014"
+          ]
+        },
+        "actionCount": 1,
+        "preparationActionCount": 0,
+        "modelTurnCount": 1,
+        "modelRetryCount": 0,
+        "startedAt": "2026-12-24T03:01:02Z",
+        "endedAt": "2026-12-24T03:01:10Z"
+      }
+    }
+  },
+  {
+    "schemaVersion": "1.2.0",
+    "eventSeq": 7,
+    "runId": "run_stopped",
+    "occurredAt": "2026-12-24T03:00:07Z",
+    "type": "progress.updated",
+    "data": {
+      "stage": "ended",
+      "currentAttemptId": null,
+      "currentActionCount": null,
+      "currentMaxActions": null,
+      "counts": {
+        "pending": 0,
+        "running": 0,
+        "finished": 4,
+        "interrupted": 1,
+        "not_run": 13
+      }
+    }
+  },
+  {
+    "schemaVersion": "1.2.0",
+    "eventSeq": 8,
+    "runId": "run_stopped",
+    "occurredAt": "2026-12-24T03:00:08Z",
+    "type": "run.status_changed",
+    "data": {
+      "status": "stopped",
+      "stopReason": "user_stopped",
+      "error": null
+    }
+  }
+]

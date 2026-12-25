@@ -1,0 +1,287 @@
+{
+  "$defs": {
+    "DesignWarning": {
+      "additionalProperties": false,
+      "description": "#2 設計時自動修補／沒修好的一件事。plain 給使用者（試用卡「設計時自動修補了 N 處」），detail 給開發者與 #1 驗收。",
+      "properties": {
+        "plain": {
+          "default": "",
+          "title": "Plain",
+          "type": "string"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "kind": {
+          "default": "",
+          "enum": [
+            "",
+            "fixed",
+            "unresolved",
+            "invariant",
+            "internal"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "title": "DesignWarning",
+      "type": "object"
+    },
+    "Page": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "route": {
+          "default": "",
+          "title": "Route",
+          "type": "string"
+        },
+        "purpose": {
+          "default": "",
+          "title": "Purpose",
+          "type": "string"
+        },
+        "maps_to_feature": {
+          "default": "",
+          "title": "Maps To Feature",
+          "type": "string"
+        },
+        "components": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            ]
+          },
+          "title": "Components",
+          "type": "array"
+        },
+        "states": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "States",
+          "type": "array"
+        },
+        "copy": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Copy",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Page",
+      "type": "object"
+    },
+    "StyleOption": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "rationale": {
+          "default": "",
+          "title": "Rationale",
+          "type": "string"
+        },
+        "audience": {
+          "default": "",
+          "title": "Audience",
+          "type": "string"
+        },
+        "recommended": {
+          "default": false,
+          "title": "Recommended",
+          "type": "boolean"
+        },
+        "tokens": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Tokens",
+          "type": "object"
+        },
+        "metrics": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Metrics",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "StyleOption",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "default": "",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "created_by": {
+      "default": "",
+      "title": "Created By",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "app_name": {
+      "default": "",
+      "title": "App Name",
+      "type": "string"
+    },
+    "nav": {
+      "default": [],
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Nav",
+      "type": "array"
+    },
+    "data_model": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Data Model",
+      "type": "object"
+    },
+    "user_flow": {
+      "default": "",
+      "title": "User Flow",
+      "type": "string"
+    },
+    "pages": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Page"
+      },
+      "title": "Pages",
+      "type": "array"
+    },
+    "style_options": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/StyleOption"
+      },
+      "title": "Style Options",
+      "type": "array"
+    },
+    "chosen_style": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StyleOption"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "key_screens": {
+      "default": [],
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Key Screens",
+      "type": "array"
+    },
+    "layout": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Layout",
+      "type": "object"
+    },
+    "lookup_plan": {
+      "default": [],
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Lookup Plan",
+      "type": "array"
+    },
+    "changed_pages": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Changed Pages"
+    },
+    "warnings": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DesignWarning"
+      },
+      "title": "Warnings",
+      "type": "array"
+    },
+    "known_limitations": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Known Limitations",
+      "type": "array"
+    },
+    "main_task": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Main Task"
+    }
+  },
+  "title": "DesignSpec",
+  "type": "object",
+  "x-schema-version": "0.1.0"
+}

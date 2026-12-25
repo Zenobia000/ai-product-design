@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.local/v1/persona-set.schema.json",
+  "title": "PersonaSet",
+  "type": "object", "additionalProperties": false,
+  "required": ["schemaVersion", "personaSetId", "projectId", "projectVersion", "version", "status", "confirmation", "personas", "assumptions", "promptVersion", "createdAt"],
+  "properties": {
+    "schemaVersion": { "$ref": "common.schema.json#/$defs/schemaVersion" },
+    "personaSetId": { "$ref": "common.schema.json#/$defs/personaSetId" },
+    "projectId": { "$ref": "common.schema.json#/$defs/projectId" },
+    "projectVersion": { "$ref": "common.schema.json#/$defs/version" },
+    "version": { "$ref": "common.schema.json#/$defs/version" },
+    "status": { "enum": ["draft", "confirmed", "superseded"] },
+    "confirmation": { "anyOf": [{ "$ref": "common.schema.json#/$defs/confirmation" }, { "type": "null" }] },
+    "personas": { "type": "array", "minItems": 6, "maxItems": 6, "items": { "$ref": "#/$defs/persona" } },
+    "assumptions": { "type": "array", "maxItems": 10, "items": { "$ref": "common.schema.json#/$defs/text" }, "description": "簡介資訊不足時模型所做的假設，供使用者確認前檢視。" },
+    "promptVersion": { "$ref": "common.schema.json#/$defs/promptVersion" },
+    "createdAt": { "$ref": "common.schema.json#/$defs/timestamp" }
+  },
+  "allOf": [
+    { "if": { "properties": { "status": { "const": "confirmed" } } }, "then": { "properties": { "confirmation": { "type": "object" } } } },
+    { "if": { "properties": { "status": { "const": "draft" } } }, "then": { "properties": { "confirmation": { "type": "null" } } } }
+  ],
+  "$defs": {
+    "level": { "enum": ["low", "medium", "high"] },
+    "persona": {
+      "title": "Persona",
+      "type": "object", "additionalProperties": false,
+      "required": ["personaId", "name", "goal", "productFamiliarity", "operationExperience", "explorationPatience", "strategy", "strategySummary"],
+      "properties": {
+        "personaId": { "$ref": "common.schema.json#/$defs/personaId" },
+        "name": { "$ref": "common.schema.json#/$defs/shortText" },
+        "goal": { "$ref": "common.schema.json#/$defs/text" },
+        "productFamiliarity": { "$ref": "#/$defs/level" },
+        "operationExperience": { "$ref": "#/$defs/level" },
+        "explorationPatience": { "$ref": "#/$defs/level" },
+        "strategy": {
+          "type": "object", "additionalProperties": false,
+          "required": ["scanScope", "entryPreference", "labelMatching", "switchAfter", "giveUpAfter", "reviewBeforeSubmit"],
+          "description": "真正決定行為的六個固定策略值；提示用的規則文字取自 catalog/persona-strategy.v1.json。",
+          "properties": {
+            "scanScope": { "enum": ["viewport_first", "full_page_first"] },
+            "entryPreference": { "enum": ["search_first", "navigation_first", "content_first"] },
+            "labelMatching": { "enum": ["literal", "inferential"] },
+            "switchAfter": { "enum": [1, 2, 3] },
+            "giveUpAfter": { "enum": [2, 4, 6] },
+            "reviewBeforeSubmit": { "enum": [true, false] }
+          }
+        },
+        "strategySummary": { "$ref": "common.schema.json#/$defs/text", "description": "給使用者看的白話說明；不送給操作模型，避免與策略值矛盾。" }
+      }
+    }
+  }
+}

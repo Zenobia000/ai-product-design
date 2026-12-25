@@ -1,0 +1,234 @@
+{
+  "$defs": {
+    "AcceptanceCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "functional",
+            "visual"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "maps_to_feature": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Maps To Feature"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "enum": [
+                "feedback",
+                "differentiator"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "type"
+      ],
+      "title": "AcceptanceCriterion",
+      "type": "object"
+    },
+    "Assumption": {
+      "additionalProperties": false,
+      "description": "需求草稿裡 IdeaBrief 原本沒有的幾列：現有替代方案／需求假設／商業假設／研究方法／判定條件。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "alternative",
+            "demand",
+            "business",
+            "research_method",
+            "decision_rule"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "source": {
+          "default": "ai_guess",
+          "enum": [
+            "user",
+            "ai_guess"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "text"
+      ],
+      "title": "Assumption",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "default": "",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "created_by": {
+      "default": "",
+      "title": "Created By",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "one_liner": {
+      "title": "One Liner",
+      "type": "string"
+    },
+    "target_users": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Target Users",
+      "type": "array"
+    },
+    "pain_points": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Pain Points",
+      "type": "array"
+    },
+    "must_have": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Must Have",
+      "type": "array"
+    },
+    "nice_to_have": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Nice To Have",
+      "type": "array"
+    },
+    "constraints": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Constraints",
+      "type": "array"
+    },
+    "acceptance_criteria": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/AcceptanceCriterion"
+      },
+      "title": "Acceptance Criteria",
+      "type": "array"
+    },
+    "open_questions": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Open Questions",
+      "type": "array"
+    },
+    "quality_warnings": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Quality Warnings",
+      "type": "array"
+    },
+    "ai_items": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "default": {},
+      "title": "Ai Items",
+      "type": "object"
+    },
+    "field_sources": {
+      "additionalProperties": {
+        "enum": [
+          "user",
+          "ai_guess"
+        ],
+        "type": "string"
+      },
+      "default": {},
+      "title": "Field Sources",
+      "type": "object"
+    },
+    "assumptions": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Assumption"
+      },
+      "title": "Assumptions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "title",
+    "one_liner"
+  ],
+  "title": "IdeaBrief",
+  "type": "object",
+  "x-schema-version": "0.1.0"
+}

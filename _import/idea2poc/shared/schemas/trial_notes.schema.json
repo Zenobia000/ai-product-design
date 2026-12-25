@@ -1,0 +1,429 @@
+{
+  "$defs": {
+    "FeatureStatus": {
+      "additionalProperties": false,
+      "description": "第 9 步「概念書的 MVP 功能，原型都做了嗎」的一列（程式從現有資料組，不用模型）。",
+      "properties": {
+        "feature": {
+          "title": "Feature",
+          "type": "string"
+        },
+        "pages": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Pages",
+          "type": "array"
+        },
+        "routes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Routes",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "works",
+            "screen_only",
+            "demo_data",
+            "no_screen"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        },
+        "checked": {
+          "default": false,
+          "title": "Checked",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "feature",
+        "status"
+      ],
+      "title": "FeatureStatus",
+      "type": "object"
+    },
+    "FeedbackStep": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "enum": [
+            "pm",
+            "uiux",
+            "dev"
+          ],
+          "title": "Agent",
+          "type": "string"
+        },
+        "what": {
+          "title": "What",
+          "type": "string"
+        },
+        "changed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Changed"
+        }
+      },
+      "required": [
+        "agent",
+        "what"
+      ],
+      "title": "FeedbackStep",
+      "type": "object"
+    },
+    "LastFeedback": {
+      "additionalProperties": false,
+      "properties": {
+        "n": {
+          "title": "N",
+          "type": "integer"
+        },
+        "quote": {
+          "title": "Quote",
+          "type": "string"
+        },
+        "kind": {
+          "default": "unknown",
+          "enum": [
+            "fix",
+            "new_feature",
+            "new_capability",
+            "unknown"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "targets": {
+          "default": [],
+          "items": {
+            "enum": [
+              "uiux",
+              "dev"
+            ],
+            "type": "string"
+          },
+          "title": "Targets",
+          "type": "array"
+        },
+        "summary": {
+          "default": "",
+          "title": "Summary",
+          "type": "string"
+        },
+        "steps": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FeedbackStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "deferred": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Deferred",
+          "type": "array"
+        },
+        "repeated": {
+          "default": false,
+          "title": "Repeated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "n",
+        "quote"
+      ],
+      "title": "LastFeedback",
+      "type": "object"
+    },
+    "SmokeSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "works": {
+          "default": 0,
+          "title": "Works",
+          "type": "integer"
+        },
+        "total": {
+          "default": 0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "title": "SmokeSummary",
+      "type": "object"
+    },
+    "TrialFix": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "kind": {
+          "default": "fixed",
+          "enum": [
+            "fixed",
+            "unresolved",
+            "invariant"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "TrialFix",
+      "type": "object"
+    },
+    "TrialItem": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "source": {
+          "default": "feature",
+          "enum": [
+            "feature",
+            "vocabulary_gap",
+            "custom_gap",
+            "no_effect",
+            "error",
+            "dead_link",
+            "fake_page",
+            "unmet_request",
+            "constraint",
+            "component",
+            "mvp_flag",
+            "mechanism",
+            "lookup",
+            "lookup_empty"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "TrialItem",
+      "type": "object"
+    },
+    "UnmetCriterion": {
+      "additionalProperties": false,
+      "description": "驗收結束時還沒通過的需求驗收條件（不含功能巡檢 SMOKE-*）；整體驗收不是 pass 時才有。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "fail",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "enum": [
+                "uiux",
+                "dev"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Owner"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "evidence_screenshot": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Screenshot"
+        }
+      },
+      "required": [
+        "id",
+        "status"
+      ],
+      "title": "UnmetCriterion",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "default": 4,
+      "title": "Version",
+      "type": "integer"
+    },
+    "usable": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/TrialItem"
+      },
+      "title": "Usable",
+      "type": "array"
+    },
+    "not_implemented": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/TrialItem"
+      },
+      "title": "Not Implemented",
+      "type": "array"
+    },
+    "simulated": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/TrialItem"
+      },
+      "title": "Simulated",
+      "type": "array"
+    },
+    "looked_up": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/TrialItem"
+      },
+      "title": "Looked Up",
+      "type": "array"
+    },
+    "lookup_not_found": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Lookup Not Found",
+      "type": "array"
+    },
+    "lookup_disclaimer": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Lookup Disclaimer"
+    },
+    "smoke": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SmokeSummary"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "feedback": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LastFeedback"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "by_feature": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/FeatureStatus"
+      },
+      "title": "By Feature",
+      "type": "array"
+    },
+    "auto_fixed": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/TrialFix"
+      },
+      "title": "Auto Fixed",
+      "type": "array"
+    },
+    "unmet_criteria": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/UnmetCriterion"
+      },
+      "title": "Unmet Criteria",
+      "type": "array"
+    }
+  },
+  "title": "TrialNotes",
+  "type": "object",
+  "x-schema-version": "0.1.0"
+}

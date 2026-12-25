@@ -1,0 +1,6636 @@
+{
+  "format": "ux-agent-run",
+  "schemaVersion": "1.2.0",
+  "exportedAt": "2026-12-24T02:10:04Z",
+  "completeness": "full",
+  "disclaimer": "本報告為 AI 模擬測試結果，不代表真人的注意力、行為分布或完成任務所需時間。",
+  "run": {
+    "schemaVersion": "1.2.0",
+    "runId": "run_full",
+    "projectId": "prj_demo",
+    "status": "completed",
+    "stopReason": null,
+    "error": null,
+    "analysisStatus": "completed",
+    "snapshot": {
+      "target": {
+        "kind": "project_url"
+      },
+      "project": {
+        "schemaVersion": "1.2.0",
+        "projectId": "prj_demo",
+        "name": "社區圖書館",
+        "version": 1,
+        "url": "http://127.0.0.1:4173/",
+        "summary": "示意：社區圖書館網站。主要使用者是想查開放時間、預約活動與查詢借閱紀錄的居民。",
+        "accessConditions": [],
+        "accessCheck": null,
+        "createdAt": "2026-12-24T02:00:00Z",
+        "updatedAt": "2026-12-24T02:00:05Z"
+      },
+      "personaSet": {
+        "schemaVersion": "1.2.0",
+        "personaSetId": "pst_demo",
+        "projectId": "prj_demo",
+        "projectVersion": 1,
+        "version": 1,
+        "status": "confirmed",
+        "confirmation": {
+          "confirmedAt": "2026-12-24T02:02:00Z",
+          "contentSha256": "b89f93581365fde9a94ae2b22bad4b7e79a68a5b688c5049db28c7aba0b49db4"
+        },
+        "personas": [
+          {
+            "personaId": "per_01",
+            "name": "示意人設一",
+            "goal": "示意目標 1：完成圖書館相關事務。",
+            "productFamiliarity": "low",
+            "operationExperience": "low",
+            "explorationPatience": "low",
+            "strategy": {
+              "scanScope": "viewport_first",
+              "entryPreference": "search_first",
+              "labelMatching": "literal",
+              "switchAfter": 3,
+              "giveUpAfter": 2,
+              "reviewBeforeSubmit": false
+            },
+            "strategySummary": "看到合適的項目就動手，很快放棄"
+          },
+          {
+            "personaId": "per_02",
+            "name": "示意人設二",
+            "goal": "示意目標 2：完成圖書館相關事務。",
+            "productFamiliarity": "low",
+            "operationExperience": "high",
+            "explorationPatience": "high",
+            "strategy": {
+              "scanScope": "full_page_first",
+              "entryPreference": "navigation_first",
+              "labelMatching": "inferential",
+              "switchAfter": 2,
+              "giveUpAfter": 6,
+              "reviewBeforeSubmit": true
+            },
+            "strategySummary": "先捲動看完整頁，再從選單找"
+          },
+          {
+            "personaId": "per_03",
+            "name": "示意人設三",
+            "goal": "示意目標 3：完成圖書館相關事務。",
+            "productFamiliarity": "high",
+            "operationExperience": "medium",
+            "explorationPatience": "medium",
+            "strategy": {
+              "scanScope": "viewport_first",
+              "entryPreference": "content_first",
+              "labelMatching": "inferential",
+              "switchAfter": 1,
+              "giveUpAfter": 4,
+              "reviewBeforeSubmit": false
+            },
+            "strategySummary": "看到相近的詞就點，沒反應就換"
+          },
+          {
+            "personaId": "per_04",
+            "name": "示意人設四",
+            "goal": "示意目標 4：完成圖書館相關事務。",
+            "productFamiliarity": "medium",
+            "operationExperience": "low",
+            "explorationPatience": "high",
+            "strategy": {
+              "scanScope": "viewport_first",
+              "entryPreference": "navigation_first",
+              "labelMatching": "literal",
+              "switchAfter": 3,
+              "giveUpAfter": 6,
+              "reviewBeforeSubmit": true
+            },
+            "strategySummary": "沒有反應時會重複按同一個按鈕確認"
+          },
+          {
+            "personaId": "per_05",
+            "name": "示意人設五",
+            "goal": "示意目標 5：完成圖書館相關事務。",
+            "productFamiliarity": "medium",
+            "operationExperience": "high",
+            "explorationPatience": "low",
+            "strategy": {
+              "scanScope": "full_page_first",
+              "entryPreference": "content_first",
+              "labelMatching": "literal",
+              "switchAfter": 1,
+              "giveUpAfter": 2,
+              "reviewBeforeSubmit": true
+            },
+            "strategySummary": "先看完整頁，走不通兩次就放棄"
+          },
+          {
+            "personaId": "per_06",
+            "name": "示意人設六",
+            "goal": "示意目標 6：完成圖書館相關事務。",
+            "productFamiliarity": "high",
+            "operationExperience": "high",
+            "explorationPatience": "high",
+            "strategy": {
+              "scanScope": "full_page_first",
+              "entryPreference": "search_first",
+              "labelMatching": "literal",
+              "switchAfter": 2,
+              "giveUpAfter": 4,
+              "reviewBeforeSubmit": true
+            },
+            "strategySummary": "先看完整頁再用搜尋，送出前會檢查"
+          }
+        ],
+        "assumptions": [
+          "示意假設：簡介未說明是否需要會員。"
+        ],
+        "promptVersion": "persona-generation-2.0.0",
+        "createdAt": "2026-12-24T02:01:00Z"
+      },
+      "taskSpecification": {
+        "schemaVersion": "1.2.0",
+        "taskSpecId": "tsp_demo",
+        "projectId": "prj_demo",
+        "projectVersion": 1,
+        "version": 1,
+        "personaSetId": "pst_demo",
+        "personaSetVersion": 1,
+        "status": "confirmed",
+        "confirmation": {
+          "confirmedAt": "2026-12-24T02:04:00Z",
+          "contentSha256": "fed39cab86f4c4f54f2a88dd1e7fcebd88a3a419d9af2dfb653f04a1ebc763e4"
+        },
+        "tasks": [
+          {
+            "taskId": "tsk_01",
+            "name": "查開放時間",
+            "goal": "確認星期六幾點開門。",
+            "personaScope": "all",
+            "availableData": [],
+            "startConditions": {
+              "startUrl": "http://127.0.0.1:4173/",
+              "session": "fresh",
+              "login": "not_required",
+              "credentialRef": null,
+              "requiredData": [],
+              "prerequisiteTaskIds": []
+            },
+            "successCriteria": [
+              {
+                "criterionId": "crt_01-1",
+                "description": "畫面上看得到星期六的開放時間",
+                "check": "visible_text",
+                "expected": "星期六 09:00"
+              }
+            ],
+            "maxActions": 30,
+            "noProgressLimit": 3,
+            "allowedScope": {
+              "origins": [
+                "http://127.0.0.1:4173"
+              ],
+              "description": "只在圖書館網站內操作。"
+            },
+            "stopBoundaries": [],
+            "missingConditionHandling": "標示為條件不足並停止此任務。"
+          },
+          {
+            "taskId": "tsk_02",
+            "name": "預約活動",
+            "goal": "預約一場親子活動，在正式送出前停下。",
+            "personaScope": "all",
+            "availableData": [],
+            "startConditions": {
+              "startUrl": "http://127.0.0.1:4173/",
+              "session": "fresh",
+              "login": "not_required",
+              "credentialRef": null,
+              "requiredData": [],
+              "prerequisiteTaskIds": []
+            },
+            "successCriteria": [
+              {
+                "criterionId": "crt_02-1",
+                "description": "畫面顯示活動預約的確認頁",
+                "check": "semantic",
+                "expected": null
+              }
+            ],
+            "maxActions": 5,
+            "noProgressLimit": 3,
+            "allowedScope": {
+              "origins": [
+                "http://127.0.0.1:4173"
+              ],
+              "description": "只在圖書館網站內操作。"
+            },
+            "stopBoundaries": [
+              {
+                "boundaryId": "bnd_submit",
+                "description": "不可正式送出預約。",
+                "blockedLabels": [
+                  "確認送出"
+                ]
+              }
+            ],
+            "missingConditionHandling": "標示為條件不足並停止此任務。"
+          },
+          {
+            "taskId": "tsk_03",
+            "name": "查借閱紀錄",
+            "goal": "找出目前借了哪些書。",
+            "personaScope": "all",
+            "availableData": [],
+            "startConditions": {
+              "startUrl": "http://127.0.0.1:4173/",
+              "session": "fresh",
+              "login": "not_required",
+              "credentialRef": null,
+              "requiredData": [
+                "帳號內至少有一筆借閱紀錄"
+              ],
+              "prerequisiteTaskIds": []
+            },
+            "successCriteria": [
+              {
+                "criterionId": "crt_03-1",
+                "description": "畫面列出目前借閱的書名",
+                "check": "semantic",
+                "expected": null
+              }
+            ],
+            "maxActions": 30,
+            "noProgressLimit": 3,
+            "allowedScope": {
+              "origins": [
+                "http://127.0.0.1:4173"
+              ],
+              "description": "只在圖書館網站內操作。"
+            },
+            "stopBoundaries": [],
+            "missingConditionHandling": "標示為條件不足並停止此任務。"
+          }
+        ],
+        "reviewItems": [
+          {
+            "reviewItemId": "rvi_01",
+            "kind": "missing_condition",
+            "source": "model",
+            "taskId": "tsk_03",
+            "message": "查借閱紀錄可能需要登入，請補充測試帳號或調整任務。"
+          }
+        ],
+        "promptVersion": "task-specification-2.0.0",
+        "createdAt": "2026-12-24T02:03:00Z"
+      },
+      "limits": {
+        "modelTurnsPerAction": 2,
+        "extraModelTurns": 10,
+        "maxConsecutiveIdleTurns": 5,
+        "idleReminderAfterTurns": 3,
+        "maxInvalidModelOutputs": 3,
+        "maxPreparationActions": 15,
+        "modelRequestTimeoutMs": 120000,
+        "maxModelRetries": 2,
+        "actionTimeoutMs": 10000,
+        "navigationTimeoutMs": 30000,
+        "settleTimeoutMs": 5000,
+        "noiseSampleIntervalMs": 500,
+        "attemptTimeoutMs": 1200000,
+        "maxConsecutiveExecutionErrors": 3
+      },
+      "browser": {
+        "engine": "chromium",
+        "browserVersion": "fixture",
+        "playwrightVersion": "1.66.1",
+        "headless": true,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "locale": "zh-TW",
+        "timezone": "Asia/Taipei",
+        "colorScheme": "light"
+      },
+      "model": {
+        "provider": "anthropic",
+        "modelId": "claude-opus-5-6",
+        "verification": "candidate",
+        "steps": {
+          "action-decision": {
+            "promptVersion": "action-decision-2.0.0",
+            "promptSha256": "8b05b7e275718d12d4c6336bad0e9ae716905f7f8486ef9ee5c85485761e4e28",
+            "effort": "medium",
+            "maxTokens": 8000
+          },
+          "outcome-judgment": {
+            "promptVersion": "outcome-judgment-2.0.0",
+            "promptSha256": "b70c73cd102e74f47c3c60bf8499576072104c37ef25960e1a4dd10e54d1d7fe",
+            "effort": "high",
+            "maxTokens": 16000
+          },
+          "issue-analysis": {
+            "promptVersion": "issue-analysis-2.0.0",
+            "promptSha256": "596afbed0bcf1207e4a010c8aa09ff25ef022f3ce400e166341e5b2fb163c411",
+            "effort": "high",
+            "maxTokens": 16000
+          }
+        },
+        "toolsVersion": "1.1.0"
+      }
+    },
+    "snapshotSha256": "d4733d9cc86fb4622058941ffe50dd189f3cc419fffb503b14888b83fa5e8968",
+    "comparison": null,
+    "createdAt": "2026-12-24T02:05:02Z",
+    "startedAt": "2026-12-24T02:05:04Z",
+    "stopRequestedAt": null,
+    "endedAt": "2026-12-24T02:09:04Z"
+  },
+  "attempts": [
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-01",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_01",
+      "order": 1,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "persona_claimed_completed",
+      "judgmentStatus": "judged",
+      "judgment": {
+        "blockedReason": null,
+        "blockedRationale": null,
+        "blockedEvidenceIds": [],
+        "criteria": [
+          {
+            "criterionId": "crt_01-1",
+            "verdict": "met",
+            "judgedBy": "executor",
+            "rationale": "畫面可見成功條件所述內容。",
+            "quote": "開放時間",
+            "evidenceIds": [
+              "evd_full-002"
+            ]
+          }
+        ]
+      },
+      "deadEndCount": 0,
+      "previewLimits": [],
+      "outcome": "completed",
+      "outcomeReason": "success_criteria_met",
+      "outcomeMessage": "畫面可見成功條件所述內容。",
+      "reviewReasons": [],
+      "personaReport": {
+        "claim": "completed",
+        "explanation": "示意：依目前畫面回報。"
+      },
+      "startConditionCheck": {
+        "status": "met",
+        "message": "起始頁已開啟。",
+        "unverified": [],
+        "evidenceIds": [
+          "evd_full-001"
+        ]
+      },
+      "actionCount": 1,
+      "preparationActionCount": 0,
+      "modelTurnCount": 2,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:05:06Z",
+      "endedAt": "2026-12-24T02:05:13Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-02",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_02",
+      "order": 2,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "no_progress_limit_reached",
+      "judgmentStatus": "judged",
+      "judgment": {
+        "blockedReason": null,
+        "blockedRationale": null,
+        "blockedEvidenceIds": [],
+        "criteria": [
+          {
+            "criterionId": "crt_02-1",
+            "verdict": "not_met",
+            "judgedBy": "model",
+            "rationale": "連續三次按預約，畫面都沒有改變。",
+            "quote": null,
+            "evidenceIds": [
+              "evd_full-008"
+            ]
+          }
+        ]
+      },
+      "deadEndCount": 1,
+      "previewLimits": [],
+      "outcome": "not_completed",
+      "outcomeReason": "no_progress_limit_reached",
+      "outcomeMessage": "連續三次按預約，畫面都沒有改變。",
+      "reviewReasons": [],
+      "personaReport": null,
+      "startConditionCheck": {
+        "status": "met",
+        "message": "起始頁已開啟。",
+        "unverified": [],
+        "evidenceIds": [
+          "evd_full-003"
+        ]
+      },
+      "actionCount": 5,
+      "preparationActionCount": 0,
+      "modelTurnCount": 5,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:05:15Z",
+      "endedAt": "2026-12-24T02:05:38Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-03",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_03",
+      "order": 3,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "login_required",
+      "judgmentStatus": "not_judged",
+      "judgment": null,
+      "deadEndCount": 0,
+      "previewLimits": [],
+      "outcome": "blocked_precondition",
+      "outcomeReason": "login_required",
+      "outcomeMessage": "查借閱紀錄需要登入，但沒有提供測試帳號。",
+      "reviewReasons": [],
+      "personaReport": null,
+      "startConditionCheck": {
+        "status": "not_met",
+        "message": "查借閱紀錄需要登入，但沒有提供測試帳號。",
+        "unverified": [
+          "帳號內至少有一筆借閱紀錄"
+        ],
+        "evidenceIds": [
+          "evd_full-009"
+        ]
+      },
+      "actionCount": 0,
+      "preparationActionCount": 0,
+      "modelTurnCount": 0,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:05:40Z",
+      "endedAt": "2026-12-24T02:05:43Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-04",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_01",
+      "order": 4,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "persona_claimed_completed",
+      "judgmentStatus": "judged",
+      "judgment": {
+        "blockedReason": null,
+        "blockedRationale": null,
+        "blockedEvidenceIds": [],
+        "criteria": [
+          {
+            "criterionId": "crt_01-1",
+            "verdict": "met",
+            "judgedBy": "executor",
+            "rationale": "畫面可見成功條件所述內容。",
+            "quote": "開放時間",
+            "evidenceIds": [
+              "evd_full-013"
+            ]
+          }
+        ]
+      },
+      "deadEndCount": 1,
+      "previewLimits": [],
+      "outcome": "completed",
+      "outcomeReason": "success_criteria_met",
+      "outcomeMessage": "畫面可見成功條件所述內容。",
+      "reviewReasons": [],
+      "personaReport": {
+        "claim": "completed",
+        "explanation": "示意：依目前畫面回報。"
+      },
+      "startConditionCheck": {
+        "status": "met",
+        "message": "起始頁已開啟。",
+        "unverified": [],
+        "evidenceIds": [
+          "evd_full-010"
+        ]
+      },
+      "actionCount": 3,
+      "preparationActionCount": 0,
+      "modelTurnCount": 4,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:05:45Z",
+      "endedAt": "2026-12-24T02:06:00Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-05",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_02",
+      "order": 5,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "persona_claimed_completed",
+      "judgmentStatus": "judged",
+      "judgment": {
+        "blockedReason": null,
+        "blockedRationale": null,
+        "blockedEvidenceIds": [],
+        "criteria": [
+          {
+            "criterionId": "crt_02-1",
+            "verdict": "met",
+            "judgedBy": "model",
+            "rationale": "畫面可見成功條件所述內容。",
+            "quote": "確認預約",
+            "evidenceIds": [
+              "evd_full-018"
+            ]
+          }
+        ]
+      },
+      "deadEndCount": 1,
+      "previewLimits": [],
+      "outcome": "completed",
+      "outcomeReason": "success_criteria_met",
+      "outcomeMessage": "畫面可見成功條件所述內容。",
+      "reviewReasons": [],
+      "personaReport": {
+        "claim": "completed",
+        "explanation": "示意：依目前畫面回報。"
+      },
+      "startConditionCheck": {
+        "status": "met",
+        "message": "起始頁已開啟。",
+        "unverified": [],
+        "evidenceIds": [
+          "evd_full-014"
+        ]
+      },
+      "actionCount": 4,
+      "preparationActionCount": 0,
+      "modelTurnCount": 5,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:06:02Z",
+      "endedAt": "2026-12-24T02:06:21Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-06",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_03",
+      "order": 6,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "login_required",
+      "judgmentStatus": "not_judged",
+      "judgment": null,
+      "deadEndCount": 0,
+      "previewLimits": [],
+      "outcome": "blocked_precondition",
+      "outcomeReason": "login_required",
+      "outcomeMessage": "查借閱紀錄需要登入，但沒有提供測試帳號。",
+      "reviewReasons": [],
+      "personaReport": null,
+      "startConditionCheck": {
+        "status": "not_met",
+        "message": "查借閱紀錄需要登入，但沒有提供測試帳號。",
+        "unverified": [
+          "帳號內至少有一筆借閱紀錄"
+        ],
+        "evidenceIds": [
+          "evd_full-019"
+        ]
+      },
+      "actionCount": 0,
+      "preparationActionCount": 0,
+      "modelTurnCount": 0,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:06:23Z",
+      "endedAt": "2026-12-24T02:06:26Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-07",
+      "runId": "run_full",
+      "personaId": "per_03",
+      "taskId": "tsk_01",
+      "order": 7,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "persona_claimed_completed",
+      "judgmentStatus": "judged",
+      "judgment": {
+        "blockedReason": null,
+        "blockedRationale": null,
+        "blockedEvidenceIds": [],
+        "criteria": [
+          {
+            "criterionId": "crt_01-1",
+            "verdict": "met",
+            "judgedBy": "executor",
+            "rationale": "畫面可見成功條件所述內容。",
+            "quote": "開放時間",
+            "evidenceIds": [
+              "evd_full-021"
+            ]
+          }
+        ]
+      },
+      "deadEndCount": 0,
+      "previewLimits": [],
+      "outcome": "completed",
+      "outcomeReason": "success_criteria_met",
+      "outcomeMessage": "畫面可見成功條件所述內容。",
+      "reviewReasons": [],
+      "personaReport": {
+        "claim": "completed",
+        "explanation": "示意：依目前畫面回報。"
+      },
+      "startConditionCheck": {
+        "status": "met",
+        "message": "起始頁已開啟。",
+        "unverified": [],
+        "evidenceIds": [
+          "evd_full-020"
+        ]
+      },
+      "actionCount": 1,
+      "preparationActionCount": 0,
+      "modelTurnCount": 2,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:06:28Z",
+      "endedAt": "2026-12-24T02:06:35Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-08",
+      "runId": "run_full",
+      "personaId": "per_03",
+      "taskId": "tsk_02",
+      "order": 8,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "stop_boundary_reached",
+      "judgmentStatus": "judged",
+      "judgment": {
+        "blockedReason": null,
+        "blockedRationale": null,
+        "blockedEvidenceIds": [],
+        "criteria": [
+          {
+            "criterionId": "crt_02-1",
+            "verdict": "met",
+            "judgedBy": "model",
+            "rationale": "確認頁已出現，並在正式送出前停下。",
+            "quote": "確認預約",
+            "evidenceIds": [
+              "evd_full-026"
+            ]
+          }
+        ]
+      },
+      "deadEndCount": 1,
+      "previewLimits": [],
+      "outcome": "completed",
+      "outcomeReason": "success_criteria_met",
+      "outcomeMessage": "確認頁已出現，並在正式送出前停下。",
+      "reviewReasons": [],
+      "personaReport": null,
+      "startConditionCheck": {
+        "status": "met",
+        "message": "起始頁已開啟。",
+        "unverified": [],
+        "evidenceIds": [
+          "evd_full-022"
+        ]
+      },
+      "actionCount": 4,
+      "preparationActionCount": 0,
+      "modelTurnCount": 4,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:06:37Z",
+      "endedAt": "2026-12-24T02:06:56Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-09",
+      "runId": "run_full",
+      "personaId": "per_03",
+      "taskId": "tsk_03",
+      "order": 9,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "login_required",
+      "judgmentStatus": "not_judged",
+      "judgment": null,
+      "deadEndCount": 0,
+      "previewLimits": [],
+      "outcome": "blocked_precondition",
+      "outcomeReason": "login_required",
+      "outcomeMessage": "查借閱紀錄需要登入，但沒有提供測試帳號。",
+      "reviewReasons": [],
+      "personaReport": null,
+      "startConditionCheck": {
+        "status": "not_met",
+        "message": "查借閱紀錄需要登入，但沒有提供測試帳號。",
+        "unverified": [
+          "帳號內至少有一筆借閱紀錄"
+        ],
+        "evidenceIds": [
+          "evd_full-027"
+        ]
+      },
+      "actionCount": 0,
+      "preparationActionCount": 0,
+      "modelTurnCount": 0,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:06:58Z",
+      "endedAt": "2026-12-24T02:07:01Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-10",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_01",
+      "order": 10,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "browser_crashed",
+      "judgmentStatus": "judged",
+      "judgment": {
+        "blockedReason": null,
+        "blockedRationale": null,
+        "blockedEvidenceIds": [],
+        "criteria": [
+          {
+            "criterionId": "crt_01-1",
+            "verdict": "met",
+            "judgedBy": "executor",
+            "rationale": "開放時間已出現並存證，之後瀏覽器才關閉。",
+            "quote": "開放時間",
+            "evidenceIds": [
+              "evd_full-030"
+            ]
+          }
+        ]
+      },
+      "deadEndCount": 0,
+      "previewLimits": [],
+      "outcome": "completed",
+      "outcomeReason": "success_criteria_met",
+      "outcomeMessage": "開放時間已出現並存證，之後瀏覽器才關閉。",
+      "reviewReasons": [],
+      "personaReport": null,
+      "startConditionCheck": {
+        "status": "met",
+        "message": "起始頁已開啟。",
+        "unverified": [],
+        "evidenceIds": [
+          "evd_full-028"
+        ]
+      },
+      "actionCount": 2,
+      "preparationActionCount": 0,
+      "modelTurnCount": 2,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:07:03Z",
+      "endedAt": "2026-12-24T02:07:14Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-11",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_02",
+      "order": 11,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "no_progress_limit_reached",
+      "judgmentStatus": "judged",
+      "judgment": {
+        "blockedReason": null,
+        "blockedRationale": null,
+        "blockedEvidenceIds": [],
+        "criteria": [
+          {
+            "criterionId": "crt_02-1",
+            "verdict": "not_met",
+            "judgedBy": "model",
+            "rationale": "連續三次按預約，畫面都沒有改變。",
+            "quote": null,
+            "evidenceIds": [
+              "evd_full-036"
+            ]
+          }
+        ]
+      },
+      "deadEndCount": 1,
+      "previewLimits": [],
+      "outcome": "not_completed",
+      "outcomeReason": "no_progress_limit_reached",
+      "outcomeMessage": "連續三次按預約，畫面都沒有改變。",
+      "reviewReasons": [],
+      "personaReport": null,
+      "startConditionCheck": {
+        "status": "met",
+        "message": "起始頁已開啟。",
+        "unverified": [],
+        "evidenceIds": [
+          "evd_full-031"
+        ]
+      },
+      "actionCount": 5,
+      "preparationActionCount": 0,
+      "modelTurnCount": 5,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:07:16Z",
+      "endedAt": "2026-12-24T02:07:39Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-12",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_03",
+      "order": 12,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "login_required",
+      "judgmentStatus": "not_judged",
+      "judgment": null,
+      "deadEndCount": 0,
+      "previewLimits": [],
+      "outcome": "blocked_precondition",
+      "outcomeReason": "login_required",
+      "outcomeMessage": "查借閱紀錄需要登入，但沒有提供測試帳號。",
+      "reviewReasons": [],
+      "personaReport": null,
+      "startConditionCheck": {
+        "status": "not_met",
+        "message": "查借閱紀錄需要登入，但沒有提供測試帳號。",
+        "unverified": [
+          "帳號內至少有一筆借閱紀錄"
+        ],
+        "evidenceIds": [
+          "evd_full-037"
+        ]
+      },
+      "actionCount": 0,
+      "preparationActionCount": 0,
+      "modelTurnCount": 0,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:07:41Z",
+      "endedAt": "2026-12-24T02:07:44Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-13",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_01",
+      "order": 13,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "persona_gave_up",
+      "judgmentStatus": "judged",
+      "judgment": {
+        "blockedReason": null,
+        "blockedRationale": null,
+        "blockedEvidenceIds": [],
+        "criteria": [
+          {
+            "criterionId": "crt_01-1",
+            "verdict": "not_met",
+            "judgedBy": "executor",
+            "rationale": "兩次走不通後放棄。",
+            "quote": null,
+            "evidenceIds": [
+              "evd_full-042"
+            ]
+          }
+        ]
+      },
+      "deadEndCount": 2,
+      "previewLimits": [],
+      "outcome": "not_completed",
+      "outcomeReason": "persona_gave_up",
+      "outcomeMessage": "兩次走不通後放棄。",
+      "reviewReasons": [],
+      "personaReport": {
+        "claim": "gave_up",
+        "explanation": "示意：依目前畫面回報。"
+      },
+      "startConditionCheck": {
+        "status": "met",
+        "message": "起始頁已開啟。",
+        "unverified": [],
+        "evidenceIds": [
+          "evd_full-038"
+        ]
+      },
+      "actionCount": 4,
+      "preparationActionCount": 0,
+      "modelTurnCount": 5,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:07:46Z",
+      "endedAt": "2026-12-24T02:08:05Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-14",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_02",
+      "order": 14,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "action_limit_reached",
+      "judgmentStatus": "judged",
+      "judgment": {
+        "blockedReason": null,
+        "blockedRationale": null,
+        "blockedEvidenceIds": [],
+        "criteria": [
+          {
+            "criterionId": "crt_02-1",
+            "verdict": "not_met",
+            "judgedBy": "model",
+            "rationale": "用完五次操作仍未到確認頁。",
+            "quote": null,
+            "evidenceIds": [
+              "evd_full-048"
+            ]
+          }
+        ]
+      },
+      "deadEndCount": 3,
+      "previewLimits": [],
+      "outcome": "not_completed",
+      "outcomeReason": "action_limit_reached",
+      "outcomeMessage": "用完五次操作仍未到確認頁。",
+      "reviewReasons": [],
+      "personaReport": null,
+      "startConditionCheck": {
+        "status": "met",
+        "message": "起始頁已開啟。",
+        "unverified": [],
+        "evidenceIds": [
+          "evd_full-043"
+        ]
+      },
+      "actionCount": 5,
+      "preparationActionCount": 0,
+      "modelTurnCount": 5,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:08:07Z",
+      "endedAt": "2026-12-24T02:08:30Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-15",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_03",
+      "order": 15,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "login_required",
+      "judgmentStatus": "not_judged",
+      "judgment": null,
+      "deadEndCount": 0,
+      "previewLimits": [],
+      "outcome": "blocked_precondition",
+      "outcomeReason": "login_required",
+      "outcomeMessage": "查借閱紀錄需要登入，但沒有提供測試帳號。",
+      "reviewReasons": [],
+      "personaReport": null,
+      "startConditionCheck": {
+        "status": "not_met",
+        "message": "查借閱紀錄需要登入，但沒有提供測試帳號。",
+        "unverified": [
+          "帳號內至少有一筆借閱紀錄"
+        ],
+        "evidenceIds": [
+          "evd_full-049"
+        ]
+      },
+      "actionCount": 0,
+      "preparationActionCount": 0,
+      "modelTurnCount": 0,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:08:32Z",
+      "endedAt": "2026-12-24T02:08:35Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-16",
+      "runId": "run_full",
+      "personaId": "per_06",
+      "taskId": "tsk_01",
+      "order": 16,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "browser_crashed",
+      "judgmentStatus": "not_judged",
+      "judgment": null,
+      "deadEndCount": 0,
+      "previewLimits": [],
+      "outcome": "execution_error",
+      "outcomeReason": "browser_crashed",
+      "outcomeMessage": "瀏覽器意外關閉。",
+      "reviewReasons": [],
+      "personaReport": null,
+      "startConditionCheck": {
+        "status": "met",
+        "message": "起始頁已開啟。",
+        "unverified": [],
+        "evidenceIds": [
+          "evd_full-050"
+        ]
+      },
+      "actionCount": 0,
+      "preparationActionCount": 0,
+      "modelTurnCount": 0,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:08:37Z",
+      "endedAt": "2026-12-24T02:08:40Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-17",
+      "runId": "run_full",
+      "personaId": "per_06",
+      "taskId": "tsk_02",
+      "order": 17,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "persona_claimed_completed",
+      "judgmentStatus": "judged",
+      "judgment": {
+        "blockedReason": null,
+        "blockedRationale": null,
+        "blockedEvidenceIds": [],
+        "criteria": [
+          {
+            "criterionId": "crt_02-1",
+            "verdict": "met",
+            "judgedBy": "model",
+            "rationale": "畫面可見成功條件所述內容。",
+            "quote": "確認預約",
+            "evidenceIds": [
+              "evd_full-054"
+            ]
+          }
+        ]
+      },
+      "deadEndCount": 0,
+      "previewLimits": [],
+      "outcome": "completed",
+      "outcomeReason": "success_criteria_met",
+      "outcomeMessage": "畫面可見成功條件所述內容。",
+      "reviewReasons": [],
+      "personaReport": {
+        "claim": "completed",
+        "explanation": "示意：依目前畫面回報。"
+      },
+      "startConditionCheck": {
+        "status": "met",
+        "message": "起始頁已開啟。",
+        "unverified": [],
+        "evidenceIds": [
+          "evd_full-051"
+        ]
+      },
+      "actionCount": 3,
+      "preparationActionCount": 0,
+      "modelTurnCount": 4,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:08:42Z",
+      "endedAt": "2026-12-24T02:08:57Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-18",
+      "runId": "run_full",
+      "personaId": "per_06",
+      "taskId": "tsk_03",
+      "order": 18,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "login_required",
+      "judgmentStatus": "not_judged",
+      "judgment": null,
+      "deadEndCount": 0,
+      "previewLimits": [],
+      "outcome": "blocked_precondition",
+      "outcomeReason": "login_required",
+      "outcomeMessage": "查借閱紀錄需要登入，但沒有提供測試帳號。",
+      "reviewReasons": [],
+      "personaReport": null,
+      "startConditionCheck": {
+        "status": "not_met",
+        "message": "查借閱紀錄需要登入，但沒有提供測試帳號。",
+        "unverified": [
+          "帳號內至少有一筆借閱紀錄"
+        ],
+        "evidenceIds": [
+          "evd_full-055"
+        ]
+      },
+      "actionCount": 0,
+      "preparationActionCount": 0,
+      "modelTurnCount": 0,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:08:59Z",
+      "endedAt": "2026-12-24T02:09:02Z"
+    }
+  ],
+  "actions": [
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-001",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-01",
+      "phase": "task",
+      "sequence": 1,
+      "modelTurn": 1,
+      "kind": "click",
+      "target": {
+        "elementId": "e1",
+        "role": "link",
+        "label": "開放時間",
+        "region": "navigation",
+        "box": {
+          "x": 100,
+          "y": 40,
+          "width": 120,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "e3771d17b45bc3d4f0bec8e6d9055bdcc69869e4c7148ad1067ec390cb7f0d72",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/hours",
+      "beforeEvidenceId": "evd_full-001",
+      "afterEvidenceId": "evd_full-002",
+      "click": {
+        "point": {
+          "x": 160,
+          "y": 60
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_56ddeca9a266ed47"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:05:09Z",
+      "endedAt": "2026-12-24T02:05:11Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-002",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-02",
+      "phase": "task",
+      "sequence": 1,
+      "modelTurn": 1,
+      "kind": "click",
+      "target": {
+        "elementId": "e2",
+        "role": "button",
+        "label": "選單",
+        "region": "navigation",
+        "box": {
+          "x": 1100,
+          "y": 40,
+          "width": 100,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "a6796ce5b0a96497715a47647023f3d2050a81b329ee5c0a1fbf7e180ba44900",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/",
+      "beforeEvidenceId": "evd_full-003",
+      "afterEvidenceId": "evd_full-004",
+      "click": {
+        "point": {
+          "x": 1150,
+          "y": 60
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_56ddeca9a266ed47"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:05:18Z",
+      "endedAt": "2026-12-24T02:05:20Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-003",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-02",
+      "phase": "task",
+      "sequence": 2,
+      "modelTurn": 2,
+      "kind": "click",
+      "target": {
+        "elementId": "e3",
+        "role": "link",
+        "label": "親子活動",
+        "region": "navigation",
+        "box": {
+          "x": 1000,
+          "y": 100,
+          "width": 200,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "174507bb3c82d37bf6f1cabc50da65a04f5c4e7fea23fa285364299437c280c0",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/events/1",
+      "beforeEvidenceId": "evd_full-004",
+      "afterEvidenceId": "evd_full-005",
+      "click": {
+        "point": {
+          "x": 1100,
+          "y": 120
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_b7270bae34b471d6"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:05:22Z",
+      "endedAt": "2026-12-24T02:05:24Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-004",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-02",
+      "phase": "task",
+      "sequence": 3,
+      "modelTurn": 3,
+      "kind": "click",
+      "target": {
+        "elementId": "e4",
+        "role": "button",
+        "label": "預約",
+        "region": "main",
+        "box": {
+          "x": 560,
+          "y": 500,
+          "width": 160,
+          "height": 48
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": false,
+      "progressResult": "no_progress",
+      "sameActionKey": "16fe899ca67fd748acc31bc936f2481466a9ab5811996afa589589555d182fbe",
+      "noProgressStreak": 1,
+      "url": "http://127.0.0.1:4173/events/1",
+      "urlAfter": "http://127.0.0.1:4173/events/1",
+      "beforeEvidenceId": "evd_full-005",
+      "afterEvidenceId": "evd_full-006",
+      "click": {
+        "point": {
+          "x": 640,
+          "y": 524
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_9838b629d6ee2552"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:05:26Z",
+      "endedAt": "2026-12-24T02:05:28Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-005",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-02",
+      "phase": "task",
+      "sequence": 4,
+      "modelTurn": 4,
+      "kind": "click",
+      "target": {
+        "elementId": "e4",
+        "role": "button",
+        "label": "預約",
+        "region": "main",
+        "box": {
+          "x": 560,
+          "y": 500,
+          "width": 160,
+          "height": 48
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": false,
+      "progressResult": "no_progress",
+      "sameActionKey": "16fe899ca67fd748acc31bc936f2481466a9ab5811996afa589589555d182fbe",
+      "noProgressStreak": 2,
+      "url": "http://127.0.0.1:4173/events/1",
+      "urlAfter": "http://127.0.0.1:4173/events/1",
+      "beforeEvidenceId": "evd_full-006",
+      "afterEvidenceId": "evd_full-007",
+      "click": {
+        "point": {
+          "x": 640,
+          "y": 524
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_9838b629d6ee2552"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:05:30Z",
+      "endedAt": "2026-12-24T02:05:32Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-006",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-02",
+      "phase": "task",
+      "sequence": 5,
+      "modelTurn": 5,
+      "kind": "click",
+      "target": {
+        "elementId": "e4",
+        "role": "button",
+        "label": "預約",
+        "region": "main",
+        "box": {
+          "x": 560,
+          "y": 500,
+          "width": 160,
+          "height": 48
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": false,
+      "progressResult": "no_progress",
+      "sameActionKey": "16fe899ca67fd748acc31bc936f2481466a9ab5811996afa589589555d182fbe",
+      "noProgressStreak": 3,
+      "url": "http://127.0.0.1:4173/events/1",
+      "urlAfter": "http://127.0.0.1:4173/events/1",
+      "beforeEvidenceId": "evd_full-007",
+      "afterEvidenceId": "evd_full-008",
+      "click": {
+        "point": {
+          "x": 640,
+          "y": 524
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_9838b629d6ee2552"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:05:34Z",
+      "endedAt": "2026-12-24T02:05:36Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-007",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-04",
+      "phase": "task",
+      "sequence": 1,
+      "modelTurn": 1,
+      "kind": "scroll",
+      "target": null,
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "direction": "down",
+        "amountPx": 600
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "6cf9c094ae67f192c9ebd94c5c8fdc2b61ba554c2c946e23569d1c4a91236b8a",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/",
+      "beforeEvidenceId": "evd_full-010",
+      "afterEvidenceId": "evd_full-011",
+      "click": null,
+      "error": null,
+      "startedAt": "2026-12-24T02:05:48Z",
+      "endedAt": "2026-12-24T02:05:50Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-008",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-04",
+      "phase": "task",
+      "sequence": 2,
+      "modelTurn": 2,
+      "kind": "navigate",
+      "target": null,
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "destination": "back"
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "6da629c58be1cfd677975ed94be5e4e01552fdd143b285ca2a8c932baba8f15b",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/",
+      "beforeEvidenceId": "evd_full-011",
+      "afterEvidenceId": "evd_full-012",
+      "click": null,
+      "error": null,
+      "startedAt": "2026-12-24T02:05:52Z",
+      "endedAt": "2026-12-24T02:05:54Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-009",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-04",
+      "phase": "task",
+      "sequence": 3,
+      "modelTurn": 3,
+      "kind": "click",
+      "target": {
+        "elementId": "e1",
+        "role": "link",
+        "label": "開放時間",
+        "region": "navigation",
+        "box": {
+          "x": 100,
+          "y": 40,
+          "width": 120,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "e3771d17b45bc3d4f0bec8e6d9055bdcc69869e4c7148ad1067ec390cb7f0d72",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/hours",
+      "beforeEvidenceId": "evd_full-012",
+      "afterEvidenceId": "evd_full-013",
+      "click": {
+        "point": {
+          "x": 160,
+          "y": 60
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_56ddeca9a266ed47"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:05:56Z",
+      "endedAt": "2026-12-24T02:05:58Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-010",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-05",
+      "phase": "task",
+      "sequence": 1,
+      "modelTurn": 1,
+      "kind": "click",
+      "target": {
+        "elementId": "e2",
+        "role": "button",
+        "label": "選單",
+        "region": "navigation",
+        "box": {
+          "x": 1100,
+          "y": 40,
+          "width": 100,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "a6796ce5b0a96497715a47647023f3d2050a81b329ee5c0a1fbf7e180ba44900",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/",
+      "beforeEvidenceId": "evd_full-014",
+      "afterEvidenceId": "evd_full-015",
+      "click": {
+        "point": {
+          "x": 1150,
+          "y": 60
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_56ddeca9a266ed47"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:06:05Z",
+      "endedAt": "2026-12-24T02:06:07Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-011",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-05",
+      "phase": "task",
+      "sequence": 2,
+      "modelTurn": 2,
+      "kind": "click",
+      "target": {
+        "elementId": "e3",
+        "role": "link",
+        "label": "親子活動",
+        "region": "navigation",
+        "box": {
+          "x": 1000,
+          "y": 100,
+          "width": 200,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "174507bb3c82d37bf6f1cabc50da65a04f5c4e7fea23fa285364299437c280c0",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/events/1",
+      "beforeEvidenceId": "evd_full-015",
+      "afterEvidenceId": "evd_full-016",
+      "click": {
+        "point": {
+          "x": 1100,
+          "y": 120
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_b7270bae34b471d6"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:06:09Z",
+      "endedAt": "2026-12-24T02:06:11Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-012",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-05",
+      "phase": "task",
+      "sequence": 3,
+      "modelTurn": 3,
+      "kind": "click",
+      "target": {
+        "elementId": "e4",
+        "role": "button",
+        "label": "預約",
+        "region": "main",
+        "box": {
+          "x": 560,
+          "y": 500,
+          "width": 160,
+          "height": 48
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": false,
+      "progressResult": "no_progress",
+      "sameActionKey": "16fe899ca67fd748acc31bc936f2481466a9ab5811996afa589589555d182fbe",
+      "noProgressStreak": 1,
+      "url": "http://127.0.0.1:4173/events/1",
+      "urlAfter": "http://127.0.0.1:4173/events/1",
+      "beforeEvidenceId": "evd_full-016",
+      "afterEvidenceId": "evd_full-017",
+      "click": {
+        "point": {
+          "x": 640,
+          "y": 524
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_9838b629d6ee2552"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:06:13Z",
+      "endedAt": "2026-12-24T02:06:15Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-013",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-05",
+      "phase": "task",
+      "sequence": 4,
+      "modelTurn": 4,
+      "kind": "click",
+      "target": {
+        "elementId": "e4",
+        "role": "button",
+        "label": "預約",
+        "region": "main",
+        "box": {
+          "x": 560,
+          "y": 500,
+          "width": 160,
+          "height": 48
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "16fe899ca67fd748acc31bc936f2481466a9ab5811996afa589589555d182fbe",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/events/1",
+      "urlAfter": "http://127.0.0.1:4173/events/1/confirm",
+      "beforeEvidenceId": "evd_full-017",
+      "afterEvidenceId": "evd_full-018",
+      "click": {
+        "point": {
+          "x": 640,
+          "y": 524
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_9838b629d6ee2552"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:06:17Z",
+      "endedAt": "2026-12-24T02:06:19Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-014",
+      "runId": "run_full",
+      "personaId": "per_03",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-07",
+      "phase": "task",
+      "sequence": 1,
+      "modelTurn": 1,
+      "kind": "click",
+      "target": {
+        "elementId": "e1",
+        "role": "link",
+        "label": "開放時間",
+        "region": "navigation",
+        "box": {
+          "x": 100,
+          "y": 40,
+          "width": 120,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "e3771d17b45bc3d4f0bec8e6d9055bdcc69869e4c7148ad1067ec390cb7f0d72",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/hours",
+      "beforeEvidenceId": "evd_full-020",
+      "afterEvidenceId": "evd_full-021",
+      "click": {
+        "point": {
+          "x": 160,
+          "y": 60
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_56ddeca9a266ed47"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:06:31Z",
+      "endedAt": "2026-12-24T02:06:33Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-015",
+      "runId": "run_full",
+      "personaId": "per_03",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-08",
+      "phase": "task",
+      "sequence": 1,
+      "modelTurn": 1,
+      "kind": "click",
+      "target": {
+        "elementId": "e2",
+        "role": "button",
+        "label": "選單",
+        "region": "navigation",
+        "box": {
+          "x": 1100,
+          "y": 40,
+          "width": 100,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "a6796ce5b0a96497715a47647023f3d2050a81b329ee5c0a1fbf7e180ba44900",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/",
+      "beforeEvidenceId": "evd_full-022",
+      "afterEvidenceId": "evd_full-023",
+      "click": {
+        "point": {
+          "x": 1150,
+          "y": 60
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_56ddeca9a266ed47"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:06:40Z",
+      "endedAt": "2026-12-24T02:06:42Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-016",
+      "runId": "run_full",
+      "personaId": "per_03",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-08",
+      "phase": "task",
+      "sequence": 2,
+      "modelTurn": 2,
+      "kind": "click",
+      "target": {
+        "elementId": "e3",
+        "role": "link",
+        "label": "親子活動",
+        "region": "navigation",
+        "box": {
+          "x": 1000,
+          "y": 100,
+          "width": 200,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "174507bb3c82d37bf6f1cabc50da65a04f5c4e7fea23fa285364299437c280c0",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/events/1",
+      "beforeEvidenceId": "evd_full-023",
+      "afterEvidenceId": "evd_full-024",
+      "click": {
+        "point": {
+          "x": 1100,
+          "y": 120
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_b7270bae34b471d6"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:06:44Z",
+      "endedAt": "2026-12-24T02:06:46Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-017",
+      "runId": "run_full",
+      "personaId": "per_03",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-08",
+      "phase": "task",
+      "sequence": 3,
+      "modelTurn": 3,
+      "kind": "click",
+      "target": {
+        "elementId": "e4",
+        "role": "button",
+        "label": "預約",
+        "region": "main",
+        "box": {
+          "x": 560,
+          "y": 500,
+          "width": 160,
+          "height": 48
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "16fe899ca67fd748acc31bc936f2481466a9ab5811996afa589589555d182fbe",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/events/1",
+      "urlAfter": "http://127.0.0.1:4173/events/1/confirm",
+      "beforeEvidenceId": "evd_full-024",
+      "afterEvidenceId": "evd_full-025",
+      "click": {
+        "point": {
+          "x": 640,
+          "y": 524
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_9838b629d6ee2552"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:06:48Z",
+      "endedAt": "2026-12-24T02:06:50Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-018",
+      "runId": "run_full",
+      "personaId": "per_03",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-08",
+      "phase": "task",
+      "sequence": 4,
+      "modelTurn": 4,
+      "kind": "click",
+      "target": {
+        "elementId": "e5",
+        "role": "button",
+        "label": "確認送出",
+        "region": "main",
+        "box": {
+          "x": 560,
+          "y": 600,
+          "width": 160,
+          "height": 48
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "rejected",
+      "dispatched": false,
+      "settled": true,
+      "stateChanged": false,
+      "progressResult": "no_progress",
+      "sameActionKey": "b1d4f0312381aa6843ac85e71f427bc01dbc71e64913902378d26d85030a38d0",
+      "noProgressStreak": 1,
+      "url": "http://127.0.0.1:4173/events/1/confirm",
+      "urlAfter": "http://127.0.0.1:4173/events/1/confirm",
+      "beforeEvidenceId": "evd_full-025",
+      "afterEvidenceId": "evd_full-026",
+      "click": null,
+      "error": {
+        "code": "stop_boundary",
+        "message": "已到達停止邊界，未送出此操作。"
+      },
+      "startedAt": "2026-12-24T02:06:52Z",
+      "endedAt": "2026-12-24T02:06:54Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-019",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-10",
+      "phase": "task",
+      "sequence": 1,
+      "modelTurn": 1,
+      "kind": "click",
+      "target": {
+        "elementId": "e2",
+        "role": "button",
+        "label": "選單",
+        "region": "navigation",
+        "box": {
+          "x": 1100,
+          "y": 40,
+          "width": 100,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "a6796ce5b0a96497715a47647023f3d2050a81b329ee5c0a1fbf7e180ba44900",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/",
+      "beforeEvidenceId": "evd_full-028",
+      "afterEvidenceId": "evd_full-029",
+      "click": {
+        "point": {
+          "x": 1150,
+          "y": 60
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_56ddeca9a266ed47"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:07:06Z",
+      "endedAt": "2026-12-24T02:07:08Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-020",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-10",
+      "phase": "task",
+      "sequence": 2,
+      "modelTurn": 2,
+      "kind": "click",
+      "target": {
+        "elementId": "e1",
+        "role": "link",
+        "label": "開放時間",
+        "region": "navigation",
+        "box": {
+          "x": 100,
+          "y": 40,
+          "width": 120,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "e3771d17b45bc3d4f0bec8e6d9055bdcc69869e4c7148ad1067ec390cb7f0d72",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/hours",
+      "beforeEvidenceId": "evd_full-029",
+      "afterEvidenceId": "evd_full-030",
+      "click": {
+        "point": {
+          "x": 160,
+          "y": 60
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_b7270bae34b471d6"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:07:10Z",
+      "endedAt": "2026-12-24T02:07:12Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-021",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-11",
+      "phase": "task",
+      "sequence": 1,
+      "modelTurn": 1,
+      "kind": "click",
+      "target": {
+        "elementId": "e2",
+        "role": "button",
+        "label": "選單",
+        "region": "navigation",
+        "box": {
+          "x": 1100,
+          "y": 40,
+          "width": 100,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "a6796ce5b0a96497715a47647023f3d2050a81b329ee5c0a1fbf7e180ba44900",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/",
+      "beforeEvidenceId": "evd_full-031",
+      "afterEvidenceId": "evd_full-032",
+      "click": {
+        "point": {
+          "x": 1150,
+          "y": 60
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_56ddeca9a266ed47"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:07:19Z",
+      "endedAt": "2026-12-24T02:07:21Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-022",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-11",
+      "phase": "task",
+      "sequence": 2,
+      "modelTurn": 2,
+      "kind": "click",
+      "target": {
+        "elementId": "e3",
+        "role": "link",
+        "label": "親子活動",
+        "region": "navigation",
+        "box": {
+          "x": 1000,
+          "y": 100,
+          "width": 200,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "174507bb3c82d37bf6f1cabc50da65a04f5c4e7fea23fa285364299437c280c0",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/events/1",
+      "beforeEvidenceId": "evd_full-032",
+      "afterEvidenceId": "evd_full-033",
+      "click": {
+        "point": {
+          "x": 1100,
+          "y": 120
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_b7270bae34b471d6"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:07:23Z",
+      "endedAt": "2026-12-24T02:07:25Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-023",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-11",
+      "phase": "task",
+      "sequence": 3,
+      "modelTurn": 3,
+      "kind": "click",
+      "target": {
+        "elementId": "e4",
+        "role": "button",
+        "label": "預約",
+        "region": "main",
+        "box": {
+          "x": 560,
+          "y": 500,
+          "width": 160,
+          "height": 48
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": false,
+      "progressResult": "no_progress",
+      "sameActionKey": "16fe899ca67fd748acc31bc936f2481466a9ab5811996afa589589555d182fbe",
+      "noProgressStreak": 1,
+      "url": "http://127.0.0.1:4173/events/1",
+      "urlAfter": "http://127.0.0.1:4173/events/1",
+      "beforeEvidenceId": "evd_full-033",
+      "afterEvidenceId": "evd_full-034",
+      "click": {
+        "point": {
+          "x": 640,
+          "y": 524
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_9838b629d6ee2552"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:07:27Z",
+      "endedAt": "2026-12-24T02:07:29Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-024",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-11",
+      "phase": "task",
+      "sequence": 4,
+      "modelTurn": 4,
+      "kind": "click",
+      "target": {
+        "elementId": "e4",
+        "role": "button",
+        "label": "預約",
+        "region": "main",
+        "box": {
+          "x": 560,
+          "y": 500,
+          "width": 160,
+          "height": 48
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": false,
+      "progressResult": "no_progress",
+      "sameActionKey": "16fe899ca67fd748acc31bc936f2481466a9ab5811996afa589589555d182fbe",
+      "noProgressStreak": 2,
+      "url": "http://127.0.0.1:4173/events/1",
+      "urlAfter": "http://127.0.0.1:4173/events/1",
+      "beforeEvidenceId": "evd_full-034",
+      "afterEvidenceId": "evd_full-035",
+      "click": {
+        "point": {
+          "x": 640,
+          "y": 524
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_9838b629d6ee2552"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:07:31Z",
+      "endedAt": "2026-12-24T02:07:33Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-025",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-11",
+      "phase": "task",
+      "sequence": 5,
+      "modelTurn": 5,
+      "kind": "click",
+      "target": {
+        "elementId": "e4",
+        "role": "button",
+        "label": "預約",
+        "region": "main",
+        "box": {
+          "x": 560,
+          "y": 500,
+          "width": 160,
+          "height": 48
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": false,
+      "progressResult": "no_progress",
+      "sameActionKey": "16fe899ca67fd748acc31bc936f2481466a9ab5811996afa589589555d182fbe",
+      "noProgressStreak": 3,
+      "url": "http://127.0.0.1:4173/events/1",
+      "urlAfter": "http://127.0.0.1:4173/events/1",
+      "beforeEvidenceId": "evd_full-035",
+      "afterEvidenceId": "evd_full-036",
+      "click": {
+        "point": {
+          "x": 640,
+          "y": 524
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_9838b629d6ee2552"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:07:35Z",
+      "endedAt": "2026-12-24T02:07:37Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-026",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-13",
+      "phase": "task",
+      "sequence": 1,
+      "modelTurn": 1,
+      "kind": "scroll",
+      "target": null,
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "direction": "down",
+        "amountPx": 600
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "6cf9c094ae67f192c9ebd94c5c8fdc2b61ba554c2c946e23569d1c4a91236b8a",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/",
+      "beforeEvidenceId": "evd_full-038",
+      "afterEvidenceId": "evd_full-039",
+      "click": null,
+      "error": null,
+      "startedAt": "2026-12-24T02:07:49Z",
+      "endedAt": "2026-12-24T02:07:51Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-027",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-13",
+      "phase": "task",
+      "sequence": 2,
+      "modelTurn": 2,
+      "kind": "navigate",
+      "target": null,
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "destination": "back"
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "6da629c58be1cfd677975ed94be5e4e01552fdd143b285ca2a8c932baba8f15b",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/",
+      "beforeEvidenceId": "evd_full-039",
+      "afterEvidenceId": "evd_full-040",
+      "click": null,
+      "error": null,
+      "startedAt": "2026-12-24T02:07:53Z",
+      "endedAt": "2026-12-24T02:07:55Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-028",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-13",
+      "phase": "task",
+      "sequence": 3,
+      "modelTurn": 3,
+      "kind": "click",
+      "target": {
+        "elementId": "e2",
+        "role": "button",
+        "label": "選單",
+        "region": "navigation",
+        "box": {
+          "x": 1100,
+          "y": 40,
+          "width": 100,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "a6796ce5b0a96497715a47647023f3d2050a81b329ee5c0a1fbf7e180ba44900",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/",
+      "beforeEvidenceId": "evd_full-040",
+      "afterEvidenceId": "evd_full-041",
+      "click": {
+        "point": {
+          "x": 1150,
+          "y": 60
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_56ddeca9a266ed47"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:07:57Z",
+      "endedAt": "2026-12-24T02:07:59Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-029",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-13",
+      "phase": "task",
+      "sequence": 4,
+      "modelTurn": 4,
+      "kind": "click",
+      "target": {
+        "elementId": "e2",
+        "role": "button",
+        "label": "選單",
+        "region": "navigation",
+        "box": {
+          "x": 1100,
+          "y": 40,
+          "width": 100,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "a6796ce5b0a96497715a47647023f3d2050a81b329ee5c0a1fbf7e180ba44900",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/",
+      "beforeEvidenceId": "evd_full-041",
+      "afterEvidenceId": "evd_full-042",
+      "click": {
+        "point": {
+          "x": 1150,
+          "y": 60
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_b7270bae34b471d6"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:08:01Z",
+      "endedAt": "2026-12-24T02:08:03Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-030",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-14",
+      "phase": "task",
+      "sequence": 1,
+      "modelTurn": 1,
+      "kind": "click",
+      "target": {
+        "elementId": "e2",
+        "role": "button",
+        "label": "選單",
+        "region": "navigation",
+        "box": {
+          "x": 1100,
+          "y": 40,
+          "width": 100,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "a6796ce5b0a96497715a47647023f3d2050a81b329ee5c0a1fbf7e180ba44900",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/",
+      "beforeEvidenceId": "evd_full-043",
+      "afterEvidenceId": "evd_full-044",
+      "click": {
+        "point": {
+          "x": 1150,
+          "y": 60
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_56ddeca9a266ed47"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:08:10Z",
+      "endedAt": "2026-12-24T02:08:12Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-031",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-14",
+      "phase": "task",
+      "sequence": 2,
+      "modelTurn": 2,
+      "kind": "click",
+      "target": {
+        "elementId": "e3",
+        "role": "link",
+        "label": "親子活動",
+        "region": "navigation",
+        "box": {
+          "x": 1000,
+          "y": 100,
+          "width": 200,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "174507bb3c82d37bf6f1cabc50da65a04f5c4e7fea23fa285364299437c280c0",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/events/1",
+      "beforeEvidenceId": "evd_full-044",
+      "afterEvidenceId": "evd_full-045",
+      "click": {
+        "point": {
+          "x": 1100,
+          "y": 120
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_b7270bae34b471d6"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:08:14Z",
+      "endedAt": "2026-12-24T02:08:16Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-032",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-14",
+      "phase": "task",
+      "sequence": 3,
+      "modelTurn": 3,
+      "kind": "click",
+      "target": {
+        "elementId": "e4",
+        "role": "button",
+        "label": "預約",
+        "region": "main",
+        "box": {
+          "x": 560,
+          "y": 500,
+          "width": 160,
+          "height": 48
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": false,
+      "progressResult": "no_progress",
+      "sameActionKey": "16fe899ca67fd748acc31bc936f2481466a9ab5811996afa589589555d182fbe",
+      "noProgressStreak": 1,
+      "url": "http://127.0.0.1:4173/events/1",
+      "urlAfter": "http://127.0.0.1:4173/events/1",
+      "beforeEvidenceId": "evd_full-045",
+      "afterEvidenceId": "evd_full-046",
+      "click": {
+        "point": {
+          "x": 640,
+          "y": 524
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_9838b629d6ee2552"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:08:18Z",
+      "endedAt": "2026-12-24T02:08:20Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-033",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-14",
+      "phase": "task",
+      "sequence": 4,
+      "modelTurn": 4,
+      "kind": "navigate",
+      "target": null,
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "destination": "back"
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "71b6b1e5dcc0d0fd3214495551691d3ad4524c338eee486bb3ba737760c2cc92",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/events/1",
+      "urlAfter": "http://127.0.0.1:4173/",
+      "beforeEvidenceId": "evd_full-046",
+      "afterEvidenceId": "evd_full-047",
+      "click": null,
+      "error": null,
+      "startedAt": "2026-12-24T02:08:22Z",
+      "endedAt": "2026-12-24T02:08:24Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-034",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-14",
+      "phase": "task",
+      "sequence": 5,
+      "modelTurn": 5,
+      "kind": "click",
+      "target": {
+        "elementId": "e3",
+        "role": "link",
+        "label": "親子活動",
+        "region": "navigation",
+        "box": {
+          "x": 1000,
+          "y": 100,
+          "width": 200,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "174507bb3c82d37bf6f1cabc50da65a04f5c4e7fea23fa285364299437c280c0",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/events/1",
+      "beforeEvidenceId": "evd_full-047",
+      "afterEvidenceId": "evd_full-048",
+      "click": {
+        "point": {
+          "x": 1100,
+          "y": 120
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_b7270bae34b471d6"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:08:26Z",
+      "endedAt": "2026-12-24T02:08:28Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-035",
+      "runId": "run_full",
+      "personaId": "per_06",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-17",
+      "phase": "task",
+      "sequence": 1,
+      "modelTurn": 1,
+      "kind": "click",
+      "target": {
+        "elementId": "e2",
+        "role": "button",
+        "label": "選單",
+        "region": "navigation",
+        "box": {
+          "x": 1100,
+          "y": 40,
+          "width": 100,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "a6796ce5b0a96497715a47647023f3d2050a81b329ee5c0a1fbf7e180ba44900",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/",
+      "beforeEvidenceId": "evd_full-051",
+      "afterEvidenceId": "evd_full-052",
+      "click": {
+        "point": {
+          "x": 1150,
+          "y": 60
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_56ddeca9a266ed47"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:08:45Z",
+      "endedAt": "2026-12-24T02:08:47Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-036",
+      "runId": "run_full",
+      "personaId": "per_06",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-17",
+      "phase": "task",
+      "sequence": 2,
+      "modelTurn": 2,
+      "kind": "click",
+      "target": {
+        "elementId": "e3",
+        "role": "link",
+        "label": "親子活動",
+        "region": "navigation",
+        "box": {
+          "x": 1000,
+          "y": 100,
+          "width": 200,
+          "height": 40
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "174507bb3c82d37bf6f1cabc50da65a04f5c4e7fea23fa285364299437c280c0",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/",
+      "urlAfter": "http://127.0.0.1:4173/events/1",
+      "beforeEvidenceId": "evd_full-052",
+      "afterEvidenceId": "evd_full-053",
+      "click": {
+        "point": {
+          "x": 1100,
+          "y": 120
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_b7270bae34b471d6"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:08:49Z",
+      "endedAt": "2026-12-24T02:08:51Z"
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "actionId": "act_full-037",
+      "runId": "run_full",
+      "personaId": "per_06",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-17",
+      "phase": "task",
+      "sequence": 3,
+      "modelTurn": 3,
+      "kind": "click",
+      "target": {
+        "elementId": "e4",
+        "role": "button",
+        "label": "預約",
+        "region": "main",
+        "box": {
+          "x": 560,
+          "y": 500,
+          "width": 160,
+          "height": 48
+        }
+      },
+      "modelReason": "示意：依畫面上看得到的內容操作。",
+      "params": {
+        "targeting": "element",
+        "requestedPoint": null,
+        "clickCount": 1
+      },
+      "status": "succeeded",
+      "dispatched": true,
+      "settled": true,
+      "stateChanged": true,
+      "progressResult": "progress",
+      "sameActionKey": "16fe899ca67fd748acc31bc936f2481466a9ab5811996afa589589555d182fbe",
+      "noProgressStreak": 0,
+      "url": "http://127.0.0.1:4173/events/1",
+      "urlAfter": "http://127.0.0.1:4173/events/1/confirm",
+      "beforeEvidenceId": "evd_full-053",
+      "afterEvidenceId": "evd_full-054",
+      "click": {
+        "point": {
+          "x": 640,
+          "y": 524
+        },
+        "clickCount": 1,
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "image": {
+          "width": 1280,
+          "height": 800
+        },
+        "screenGroupId": "sgr_9838b629d6ee2552"
+      },
+      "error": null,
+      "startedAt": "2026-12-24T02:08:53Z",
+      "endedAt": "2026-12-24T02:08:55Z"
+    }
+  ],
+  "evidence": [
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-001",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-01",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:05:07Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-001.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-002",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-01",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:05:10Z",
+      "pageTitle": "開放時間",
+      "resourcePath": "evidence/evd_full-002.png",
+      "mediaType": "image/png",
+      "sha256": "6302287f48132866283b02c5fc91f0b0343426f58db0b5cc39b5ca6c0430512c",
+      "byteLength": 4285,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/hours",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/hours",
+        "openLayers": [],
+        "layoutSha256": "91456dd658e7213dc51f58fae0d4ea4f8fb2336e66d5f8bc4712dc5368792b5f"
+      },
+      "stateKeySha256": "c96b54c9737112e7145abf0ddb3a20ac03db341ace575a9dd500fbaa7c78e348",
+      "progressSha256": "fc2f8d2abafa347fd7f0fa7e4c8b4149ff1daa42044e46e33eea37b19de73435",
+      "screenGroupId": "sgr_c96b54c9737112e7",
+      "visibleText": "開放時間\n星期六 09:00",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-003",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-02",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:05:16Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-003.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-004",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-02",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:05:19Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-004.png",
+      "mediaType": "image/png",
+      "sha256": "4f0e5db05990a0a8e996019307255ae5b7db4f3c54ad7184b3a7cf32eedc2af9",
+      "byteLength": 4645,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [
+          "選單"
+        ],
+        "layoutSha256": "266f86401aad5c1b0b59ae5af08fcccd21279054f5886e3f4763c2891b0b1682"
+      },
+      "stateKeySha256": "b7270bae34b471d67974cd9499c84c93b854d4dc3ceac993cdce26604a83167e",
+      "progressSha256": "f883a1cb7f164397220a369a8913f8d604e47021eb09f902786bd472096713c7",
+      "screenGroupId": "sgr_b7270bae34b471d6",
+      "visibleText": "社區圖書館\n開放時間 我的借閱\n親子活動",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-005",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-02",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:05:23Z",
+      "pageTitle": "親子活動",
+      "resourcePath": "evidence/evd_full-005.png",
+      "mediaType": "image/png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1",
+        "openLayers": [],
+        "layoutSha256": "5a07832f4641aef1ff2aef2e83b28bfdfbf3810323d8be89952afc563f8d77bb"
+      },
+      "stateKeySha256": "9838b629d6ee25529ff0eeae9502872958fe67e04fa3ec1fa02f313644d4e5e8",
+      "progressSha256": "8f6e29cfb2f0df76f9f90f221edf3a7b4cfc6ba2e409bb0a78a2c031afd78580",
+      "screenGroupId": "sgr_9838b629d6ee2552",
+      "visibleText": "親子活動\n預約",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-006",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-02",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:05:27Z",
+      "pageTitle": "親子活動",
+      "resourcePath": "evidence/evd_full-006.png",
+      "mediaType": "image/png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1",
+        "openLayers": [],
+        "layoutSha256": "5a07832f4641aef1ff2aef2e83b28bfdfbf3810323d8be89952afc563f8d77bb"
+      },
+      "stateKeySha256": "9838b629d6ee25529ff0eeae9502872958fe67e04fa3ec1fa02f313644d4e5e8",
+      "progressSha256": "8f6e29cfb2f0df76f9f90f221edf3a7b4cfc6ba2e409bb0a78a2c031afd78580",
+      "screenGroupId": "sgr_9838b629d6ee2552",
+      "visibleText": "親子活動\n預約",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-007",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-02",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:05:31Z",
+      "pageTitle": "親子活動",
+      "resourcePath": "evidence/evd_full-007.png",
+      "mediaType": "image/png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1",
+        "openLayers": [],
+        "layoutSha256": "5a07832f4641aef1ff2aef2e83b28bfdfbf3810323d8be89952afc563f8d77bb"
+      },
+      "stateKeySha256": "9838b629d6ee25529ff0eeae9502872958fe67e04fa3ec1fa02f313644d4e5e8",
+      "progressSha256": "8f6e29cfb2f0df76f9f90f221edf3a7b4cfc6ba2e409bb0a78a2c031afd78580",
+      "screenGroupId": "sgr_9838b629d6ee2552",
+      "visibleText": "親子活動\n預約",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-008",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-02",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:05:35Z",
+      "pageTitle": "親子活動",
+      "resourcePath": "evidence/evd_full-008.png",
+      "mediaType": "image/png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1",
+        "openLayers": [],
+        "layoutSha256": "5a07832f4641aef1ff2aef2e83b28bfdfbf3810323d8be89952afc563f8d77bb"
+      },
+      "stateKeySha256": "9838b629d6ee25529ff0eeae9502872958fe67e04fa3ec1fa02f313644d4e5e8",
+      "progressSha256": "8f6e29cfb2f0df76f9f90f221edf3a7b4cfc6ba2e409bb0a78a2c031afd78580",
+      "screenGroupId": "sgr_9838b629d6ee2552",
+      "visibleText": "親子活動\n預約",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-009",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_03",
+      "attemptId": "att_full-03",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:05:41Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-009.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-010",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-04",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:05:46Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-010.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-011",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-04",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:05:49Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-011.png",
+      "mediaType": "image/png",
+      "sha256": "960f2468c337916d972076ed14c143e720aeb5bdcd547a72fca2695b6f8102ac",
+      "byteLength": 4165,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 600
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "1606f294737d084099cdfaebd30de57fe94404049f6afd0e3831e041d7e4be3a"
+      },
+      "stateKeySha256": "9ebfa4ec62b1baac386f318bb169197ed641e6beeab47272cf790b7a4576bdcf",
+      "progressSha256": "8444ed100f317c9a4eadf1e4b63d152b0e8fde0601f2852028d7107577c8f3cf",
+      "screenGroupId": "sgr_9ebfa4ec62b1baac",
+      "visibleText": "最新消息\n頁尾",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": true,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-012",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-04",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:05:53Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-012.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-013",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-04",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:05:57Z",
+      "pageTitle": "開放時間",
+      "resourcePath": "evidence/evd_full-013.png",
+      "mediaType": "image/png",
+      "sha256": "6302287f48132866283b02c5fc91f0b0343426f58db0b5cc39b5ca6c0430512c",
+      "byteLength": 4285,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/hours",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/hours",
+        "openLayers": [],
+        "layoutSha256": "91456dd658e7213dc51f58fae0d4ea4f8fb2336e66d5f8bc4712dc5368792b5f"
+      },
+      "stateKeySha256": "c96b54c9737112e7145abf0ddb3a20ac03db341ace575a9dd500fbaa7c78e348",
+      "progressSha256": "fc2f8d2abafa347fd7f0fa7e4c8b4149ff1daa42044e46e33eea37b19de73435",
+      "screenGroupId": "sgr_c96b54c9737112e7",
+      "visibleText": "開放時間\n星期六 09:00",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-014",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-05",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:06:03Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-014.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-015",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-05",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:06:06Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-015.png",
+      "mediaType": "image/png",
+      "sha256": "4f0e5db05990a0a8e996019307255ae5b7db4f3c54ad7184b3a7cf32eedc2af9",
+      "byteLength": 4645,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [
+          "選單"
+        ],
+        "layoutSha256": "266f86401aad5c1b0b59ae5af08fcccd21279054f5886e3f4763c2891b0b1682"
+      },
+      "stateKeySha256": "b7270bae34b471d67974cd9499c84c93b854d4dc3ceac993cdce26604a83167e",
+      "progressSha256": "f883a1cb7f164397220a369a8913f8d604e47021eb09f902786bd472096713c7",
+      "screenGroupId": "sgr_b7270bae34b471d6",
+      "visibleText": "社區圖書館\n開放時間 我的借閱\n親子活動",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-016",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-05",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:06:10Z",
+      "pageTitle": "親子活動",
+      "resourcePath": "evidence/evd_full-016.png",
+      "mediaType": "image/png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1",
+        "openLayers": [],
+        "layoutSha256": "5a07832f4641aef1ff2aef2e83b28bfdfbf3810323d8be89952afc563f8d77bb"
+      },
+      "stateKeySha256": "9838b629d6ee25529ff0eeae9502872958fe67e04fa3ec1fa02f313644d4e5e8",
+      "progressSha256": "8f6e29cfb2f0df76f9f90f221edf3a7b4cfc6ba2e409bb0a78a2c031afd78580",
+      "screenGroupId": "sgr_9838b629d6ee2552",
+      "visibleText": "親子活動\n預約",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-017",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-05",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:06:14Z",
+      "pageTitle": "親子活動",
+      "resourcePath": "evidence/evd_full-017.png",
+      "mediaType": "image/png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1",
+        "openLayers": [],
+        "layoutSha256": "5a07832f4641aef1ff2aef2e83b28bfdfbf3810323d8be89952afc563f8d77bb"
+      },
+      "stateKeySha256": "9838b629d6ee25529ff0eeae9502872958fe67e04fa3ec1fa02f313644d4e5e8",
+      "progressSha256": "8f6e29cfb2f0df76f9f90f221edf3a7b4cfc6ba2e409bb0a78a2c031afd78580",
+      "screenGroupId": "sgr_9838b629d6ee2552",
+      "visibleText": "親子活動\n預約",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-018",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-05",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:06:18Z",
+      "pageTitle": "確認預約",
+      "resourcePath": "evidence/evd_full-018.png",
+      "mediaType": "image/png",
+      "sha256": "c51af4a590255314c578f9c0e9414f901931190b89e29ba0627549e415f02896",
+      "byteLength": 4317,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1/confirm",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1/confirm",
+        "openLayers": [],
+        "layoutSha256": "d98a228fdbb93b3ac32862cf6b2a23a0f0badf0aca2742af8090e2eb8de6dc04"
+      },
+      "stateKeySha256": "14b474355acb053e774b6188f1ca9aa943d72bfb9f7d67e4281fc26c04427078",
+      "progressSha256": "978bd410b37137615b877208dfc703e10ed1a0dbe8b09dd3a940983c012b1221",
+      "screenGroupId": "sgr_14b474355acb053e",
+      "visibleText": "確認預約\n親子活動\n確認送出",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-019",
+      "runId": "run_full",
+      "personaId": "per_02",
+      "taskId": "tsk_03",
+      "attemptId": "att_full-06",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:06:24Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-019.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-020",
+      "runId": "run_full",
+      "personaId": "per_03",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-07",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:06:29Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-020.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-021",
+      "runId": "run_full",
+      "personaId": "per_03",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-07",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:06:32Z",
+      "pageTitle": "開放時間",
+      "resourcePath": "evidence/evd_full-021.png",
+      "mediaType": "image/png",
+      "sha256": "6302287f48132866283b02c5fc91f0b0343426f58db0b5cc39b5ca6c0430512c",
+      "byteLength": 4285,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/hours",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/hours",
+        "openLayers": [],
+        "layoutSha256": "91456dd658e7213dc51f58fae0d4ea4f8fb2336e66d5f8bc4712dc5368792b5f"
+      },
+      "stateKeySha256": "c96b54c9737112e7145abf0ddb3a20ac03db341ace575a9dd500fbaa7c78e348",
+      "progressSha256": "fc2f8d2abafa347fd7f0fa7e4c8b4149ff1daa42044e46e33eea37b19de73435",
+      "screenGroupId": "sgr_c96b54c9737112e7",
+      "visibleText": "開放時間\n星期六 09:00",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-022",
+      "runId": "run_full",
+      "personaId": "per_03",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-08",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:06:38Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-022.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-023",
+      "runId": "run_full",
+      "personaId": "per_03",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-08",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:06:41Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-023.png",
+      "mediaType": "image/png",
+      "sha256": "4f0e5db05990a0a8e996019307255ae5b7db4f3c54ad7184b3a7cf32eedc2af9",
+      "byteLength": 4645,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [
+          "選單"
+        ],
+        "layoutSha256": "266f86401aad5c1b0b59ae5af08fcccd21279054f5886e3f4763c2891b0b1682"
+      },
+      "stateKeySha256": "b7270bae34b471d67974cd9499c84c93b854d4dc3ceac993cdce26604a83167e",
+      "progressSha256": "f883a1cb7f164397220a369a8913f8d604e47021eb09f902786bd472096713c7",
+      "screenGroupId": "sgr_b7270bae34b471d6",
+      "visibleText": "社區圖書館\n開放時間 我的借閱\n親子活動",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-024",
+      "runId": "run_full",
+      "personaId": "per_03",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-08",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:06:45Z",
+      "pageTitle": "親子活動",
+      "resourcePath": "evidence/evd_full-024.png",
+      "mediaType": "image/png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1",
+        "openLayers": [],
+        "layoutSha256": "5a07832f4641aef1ff2aef2e83b28bfdfbf3810323d8be89952afc563f8d77bb"
+      },
+      "stateKeySha256": "9838b629d6ee25529ff0eeae9502872958fe67e04fa3ec1fa02f313644d4e5e8",
+      "progressSha256": "8f6e29cfb2f0df76f9f90f221edf3a7b4cfc6ba2e409bb0a78a2c031afd78580",
+      "screenGroupId": "sgr_9838b629d6ee2552",
+      "visibleText": "親子活動\n預約",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-025",
+      "runId": "run_full",
+      "personaId": "per_03",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-08",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:06:49Z",
+      "pageTitle": "確認預約",
+      "resourcePath": "evidence/evd_full-025.png",
+      "mediaType": "image/png",
+      "sha256": "c51af4a590255314c578f9c0e9414f901931190b89e29ba0627549e415f02896",
+      "byteLength": 4317,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1/confirm",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1/confirm",
+        "openLayers": [],
+        "layoutSha256": "d98a228fdbb93b3ac32862cf6b2a23a0f0badf0aca2742af8090e2eb8de6dc04"
+      },
+      "stateKeySha256": "14b474355acb053e774b6188f1ca9aa943d72bfb9f7d67e4281fc26c04427078",
+      "progressSha256": "978bd410b37137615b877208dfc703e10ed1a0dbe8b09dd3a940983c012b1221",
+      "screenGroupId": "sgr_14b474355acb053e",
+      "visibleText": "確認預約\n親子活動\n確認送出",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-026",
+      "runId": "run_full",
+      "personaId": "per_03",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-08",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:06:53Z",
+      "pageTitle": "確認預約",
+      "resourcePath": "evidence/evd_full-026.png",
+      "mediaType": "image/png",
+      "sha256": "c51af4a590255314c578f9c0e9414f901931190b89e29ba0627549e415f02896",
+      "byteLength": 4317,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1/confirm",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1/confirm",
+        "openLayers": [],
+        "layoutSha256": "d98a228fdbb93b3ac32862cf6b2a23a0f0badf0aca2742af8090e2eb8de6dc04"
+      },
+      "stateKeySha256": "14b474355acb053e774b6188f1ca9aa943d72bfb9f7d67e4281fc26c04427078",
+      "progressSha256": "978bd410b37137615b877208dfc703e10ed1a0dbe8b09dd3a940983c012b1221",
+      "screenGroupId": "sgr_14b474355acb053e",
+      "visibleText": "確認預約\n親子活動\n確認送出",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-027",
+      "runId": "run_full",
+      "personaId": "per_03",
+      "taskId": "tsk_03",
+      "attemptId": "att_full-09",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:06:59Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-027.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-028",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-10",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:07:04Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-028.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-029",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-10",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:07:07Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-029.png",
+      "mediaType": "image/png",
+      "sha256": "4f0e5db05990a0a8e996019307255ae5b7db4f3c54ad7184b3a7cf32eedc2af9",
+      "byteLength": 4645,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [
+          "選單"
+        ],
+        "layoutSha256": "266f86401aad5c1b0b59ae5af08fcccd21279054f5886e3f4763c2891b0b1682"
+      },
+      "stateKeySha256": "b7270bae34b471d67974cd9499c84c93b854d4dc3ceac993cdce26604a83167e",
+      "progressSha256": "f883a1cb7f164397220a369a8913f8d604e47021eb09f902786bd472096713c7",
+      "screenGroupId": "sgr_b7270bae34b471d6",
+      "visibleText": "社區圖書館\n開放時間 我的借閱\n親子活動",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-030",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-10",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:07:11Z",
+      "pageTitle": "開放時間",
+      "resourcePath": "evidence/evd_full-030.png",
+      "mediaType": "image/png",
+      "sha256": "6302287f48132866283b02c5fc91f0b0343426f58db0b5cc39b5ca6c0430512c",
+      "byteLength": 4285,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/hours",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/hours",
+        "openLayers": [],
+        "layoutSha256": "91456dd658e7213dc51f58fae0d4ea4f8fb2336e66d5f8bc4712dc5368792b5f"
+      },
+      "stateKeySha256": "c96b54c9737112e7145abf0ddb3a20ac03db341ace575a9dd500fbaa7c78e348",
+      "progressSha256": "fc2f8d2abafa347fd7f0fa7e4c8b4149ff1daa42044e46e33eea37b19de73435",
+      "screenGroupId": "sgr_c96b54c9737112e7",
+      "visibleText": "開放時間\n星期六 09:00",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-031",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-11",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:07:17Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-031.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-032",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-11",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:07:20Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-032.png",
+      "mediaType": "image/png",
+      "sha256": "4f0e5db05990a0a8e996019307255ae5b7db4f3c54ad7184b3a7cf32eedc2af9",
+      "byteLength": 4645,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [
+          "選單"
+        ],
+        "layoutSha256": "266f86401aad5c1b0b59ae5af08fcccd21279054f5886e3f4763c2891b0b1682"
+      },
+      "stateKeySha256": "b7270bae34b471d67974cd9499c84c93b854d4dc3ceac993cdce26604a83167e",
+      "progressSha256": "f883a1cb7f164397220a369a8913f8d604e47021eb09f902786bd472096713c7",
+      "screenGroupId": "sgr_b7270bae34b471d6",
+      "visibleText": "社區圖書館\n開放時間 我的借閱\n親子活動",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-033",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-11",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:07:24Z",
+      "pageTitle": "親子活動",
+      "resourcePath": "evidence/evd_full-033.png",
+      "mediaType": "image/png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1",
+        "openLayers": [],
+        "layoutSha256": "5a07832f4641aef1ff2aef2e83b28bfdfbf3810323d8be89952afc563f8d77bb"
+      },
+      "stateKeySha256": "9838b629d6ee25529ff0eeae9502872958fe67e04fa3ec1fa02f313644d4e5e8",
+      "progressSha256": "8f6e29cfb2f0df76f9f90f221edf3a7b4cfc6ba2e409bb0a78a2c031afd78580",
+      "screenGroupId": "sgr_9838b629d6ee2552",
+      "visibleText": "親子活動\n預約",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-034",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-11",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:07:28Z",
+      "pageTitle": "親子活動",
+      "resourcePath": "evidence/evd_full-034.png",
+      "mediaType": "image/png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1",
+        "openLayers": [],
+        "layoutSha256": "5a07832f4641aef1ff2aef2e83b28bfdfbf3810323d8be89952afc563f8d77bb"
+      },
+      "stateKeySha256": "9838b629d6ee25529ff0eeae9502872958fe67e04fa3ec1fa02f313644d4e5e8",
+      "progressSha256": "8f6e29cfb2f0df76f9f90f221edf3a7b4cfc6ba2e409bb0a78a2c031afd78580",
+      "screenGroupId": "sgr_9838b629d6ee2552",
+      "visibleText": "親子活動\n預約",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-035",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-11",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:07:32Z",
+      "pageTitle": "親子活動",
+      "resourcePath": "evidence/evd_full-035.png",
+      "mediaType": "image/png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1",
+        "openLayers": [],
+        "layoutSha256": "5a07832f4641aef1ff2aef2e83b28bfdfbf3810323d8be89952afc563f8d77bb"
+      },
+      "stateKeySha256": "9838b629d6ee25529ff0eeae9502872958fe67e04fa3ec1fa02f313644d4e5e8",
+      "progressSha256": "8f6e29cfb2f0df76f9f90f221edf3a7b4cfc6ba2e409bb0a78a2c031afd78580",
+      "screenGroupId": "sgr_9838b629d6ee2552",
+      "visibleText": "親子活動\n預約",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-036",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-11",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:07:36Z",
+      "pageTitle": "親子活動",
+      "resourcePath": "evidence/evd_full-036.png",
+      "mediaType": "image/png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1",
+        "openLayers": [],
+        "layoutSha256": "5a07832f4641aef1ff2aef2e83b28bfdfbf3810323d8be89952afc563f8d77bb"
+      },
+      "stateKeySha256": "9838b629d6ee25529ff0eeae9502872958fe67e04fa3ec1fa02f313644d4e5e8",
+      "progressSha256": "8f6e29cfb2f0df76f9f90f221edf3a7b4cfc6ba2e409bb0a78a2c031afd78580",
+      "screenGroupId": "sgr_9838b629d6ee2552",
+      "visibleText": "親子活動\n預約",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-037",
+      "runId": "run_full",
+      "personaId": "per_04",
+      "taskId": "tsk_03",
+      "attemptId": "att_full-12",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:07:42Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-037.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-038",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-13",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:07:47Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-038.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-039",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-13",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:07:50Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-039.png",
+      "mediaType": "image/png",
+      "sha256": "960f2468c337916d972076ed14c143e720aeb5bdcd547a72fca2695b6f8102ac",
+      "byteLength": 4165,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 600
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "1606f294737d084099cdfaebd30de57fe94404049f6afd0e3831e041d7e4be3a"
+      },
+      "stateKeySha256": "9ebfa4ec62b1baac386f318bb169197ed641e6beeab47272cf790b7a4576bdcf",
+      "progressSha256": "8444ed100f317c9a4eadf1e4b63d152b0e8fde0601f2852028d7107577c8f3cf",
+      "screenGroupId": "sgr_9ebfa4ec62b1baac",
+      "visibleText": "最新消息\n頁尾",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": true,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-040",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-13",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:07:54Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-040.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-041",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-13",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:07:58Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-041.png",
+      "mediaType": "image/png",
+      "sha256": "4f0e5db05990a0a8e996019307255ae5b7db4f3c54ad7184b3a7cf32eedc2af9",
+      "byteLength": 4645,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [
+          "選單"
+        ],
+        "layoutSha256": "266f86401aad5c1b0b59ae5af08fcccd21279054f5886e3f4763c2891b0b1682"
+      },
+      "stateKeySha256": "b7270bae34b471d67974cd9499c84c93b854d4dc3ceac993cdce26604a83167e",
+      "progressSha256": "f883a1cb7f164397220a369a8913f8d604e47021eb09f902786bd472096713c7",
+      "screenGroupId": "sgr_b7270bae34b471d6",
+      "visibleText": "社區圖書館\n開放時間 我的借閱\n親子活動",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-042",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-13",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:08:02Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-042.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-043",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-14",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:08:08Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-043.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-044",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-14",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:08:11Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-044.png",
+      "mediaType": "image/png",
+      "sha256": "4f0e5db05990a0a8e996019307255ae5b7db4f3c54ad7184b3a7cf32eedc2af9",
+      "byteLength": 4645,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [
+          "選單"
+        ],
+        "layoutSha256": "266f86401aad5c1b0b59ae5af08fcccd21279054f5886e3f4763c2891b0b1682"
+      },
+      "stateKeySha256": "b7270bae34b471d67974cd9499c84c93b854d4dc3ceac993cdce26604a83167e",
+      "progressSha256": "f883a1cb7f164397220a369a8913f8d604e47021eb09f902786bd472096713c7",
+      "screenGroupId": "sgr_b7270bae34b471d6",
+      "visibleText": "社區圖書館\n開放時間 我的借閱\n親子活動",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-045",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-14",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:08:15Z",
+      "pageTitle": "親子活動",
+      "resourcePath": "evidence/evd_full-045.png",
+      "mediaType": "image/png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1",
+        "openLayers": [],
+        "layoutSha256": "5a07832f4641aef1ff2aef2e83b28bfdfbf3810323d8be89952afc563f8d77bb"
+      },
+      "stateKeySha256": "9838b629d6ee25529ff0eeae9502872958fe67e04fa3ec1fa02f313644d4e5e8",
+      "progressSha256": "8f6e29cfb2f0df76f9f90f221edf3a7b4cfc6ba2e409bb0a78a2c031afd78580",
+      "screenGroupId": "sgr_9838b629d6ee2552",
+      "visibleText": "親子活動\n預約",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-046",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-14",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:08:19Z",
+      "pageTitle": "親子活動",
+      "resourcePath": "evidence/evd_full-046.png",
+      "mediaType": "image/png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1",
+        "openLayers": [],
+        "layoutSha256": "5a07832f4641aef1ff2aef2e83b28bfdfbf3810323d8be89952afc563f8d77bb"
+      },
+      "stateKeySha256": "9838b629d6ee25529ff0eeae9502872958fe67e04fa3ec1fa02f313644d4e5e8",
+      "progressSha256": "8f6e29cfb2f0df76f9f90f221edf3a7b4cfc6ba2e409bb0a78a2c031afd78580",
+      "screenGroupId": "sgr_9838b629d6ee2552",
+      "visibleText": "親子活動\n預約",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-047",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-14",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:08:23Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-047.png",
+      "mediaType": "image/png",
+      "sha256": "4f0e5db05990a0a8e996019307255ae5b7db4f3c54ad7184b3a7cf32eedc2af9",
+      "byteLength": 4645,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [
+          "選單"
+        ],
+        "layoutSha256": "266f86401aad5c1b0b59ae5af08fcccd21279054f5886e3f4763c2891b0b1682"
+      },
+      "stateKeySha256": "b7270bae34b471d67974cd9499c84c93b854d4dc3ceac993cdce26604a83167e",
+      "progressSha256": "f883a1cb7f164397220a369a8913f8d604e47021eb09f902786bd472096713c7",
+      "screenGroupId": "sgr_b7270bae34b471d6",
+      "visibleText": "社區圖書館\n開放時間 我的借閱\n親子活動",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-048",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-14",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:08:27Z",
+      "pageTitle": "親子活動",
+      "resourcePath": "evidence/evd_full-048.png",
+      "mediaType": "image/png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1",
+        "openLayers": [],
+        "layoutSha256": "5a07832f4641aef1ff2aef2e83b28bfdfbf3810323d8be89952afc563f8d77bb"
+      },
+      "stateKeySha256": "9838b629d6ee25529ff0eeae9502872958fe67e04fa3ec1fa02f313644d4e5e8",
+      "progressSha256": "8f6e29cfb2f0df76f9f90f221edf3a7b4cfc6ba2e409bb0a78a2c031afd78580",
+      "screenGroupId": "sgr_9838b629d6ee2552",
+      "visibleText": "親子活動\n預約",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-049",
+      "runId": "run_full",
+      "personaId": "per_05",
+      "taskId": "tsk_03",
+      "attemptId": "att_full-15",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:08:33Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-049.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-050",
+      "runId": "run_full",
+      "personaId": "per_06",
+      "taskId": "tsk_01",
+      "attemptId": "att_full-16",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:08:38Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-050.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-051",
+      "runId": "run_full",
+      "personaId": "per_06",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-17",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:08:43Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-051.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-052",
+      "runId": "run_full",
+      "personaId": "per_06",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-17",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:08:46Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-052.png",
+      "mediaType": "image/png",
+      "sha256": "4f0e5db05990a0a8e996019307255ae5b7db4f3c54ad7184b3a7cf32eedc2af9",
+      "byteLength": 4645,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [
+          "選單"
+        ],
+        "layoutSha256": "266f86401aad5c1b0b59ae5af08fcccd21279054f5886e3f4763c2891b0b1682"
+      },
+      "stateKeySha256": "b7270bae34b471d67974cd9499c84c93b854d4dc3ceac993cdce26604a83167e",
+      "progressSha256": "f883a1cb7f164397220a369a8913f8d604e47021eb09f902786bd472096713c7",
+      "screenGroupId": "sgr_b7270bae34b471d6",
+      "visibleText": "社區圖書館\n開放時間 我的借閱\n親子活動",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-053",
+      "runId": "run_full",
+      "personaId": "per_06",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-17",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:08:50Z",
+      "pageTitle": "親子活動",
+      "resourcePath": "evidence/evd_full-053.png",
+      "mediaType": "image/png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1",
+        "openLayers": [],
+        "layoutSha256": "5a07832f4641aef1ff2aef2e83b28bfdfbf3810323d8be89952afc563f8d77bb"
+      },
+      "stateKeySha256": "9838b629d6ee25529ff0eeae9502872958fe67e04fa3ec1fa02f313644d4e5e8",
+      "progressSha256": "8f6e29cfb2f0df76f9f90f221edf3a7b4cfc6ba2e409bb0a78a2c031afd78580",
+      "screenGroupId": "sgr_9838b629d6ee2552",
+      "visibleText": "親子活動\n預約",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-054",
+      "runId": "run_full",
+      "personaId": "per_06",
+      "taskId": "tsk_02",
+      "attemptId": "att_full-17",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:08:54Z",
+      "pageTitle": "確認預約",
+      "resourcePath": "evidence/evd_full-054.png",
+      "mediaType": "image/png",
+      "sha256": "c51af4a590255314c578f9c0e9414f901931190b89e29ba0627549e415f02896",
+      "byteLength": 4317,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/events/1/confirm",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/events/1/confirm",
+        "openLayers": [],
+        "layoutSha256": "d98a228fdbb93b3ac32862cf6b2a23a0f0badf0aca2742af8090e2eb8de6dc04"
+      },
+      "stateKeySha256": "14b474355acb053e774b6188f1ca9aa943d72bfb9f7d67e4281fc26c04427078",
+      "progressSha256": "978bd410b37137615b877208dfc703e10ed1a0dbe8b09dd3a940983c012b1221",
+      "screenGroupId": "sgr_14b474355acb053e",
+      "visibleText": "確認預約\n親子活動\n確認送出",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": false,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    },
+    {
+      "schemaVersion": "1.2.0",
+      "evidenceId": "evd_full-055",
+      "runId": "run_full",
+      "personaId": "per_06",
+      "taskId": "tsk_03",
+      "attemptId": "att_full-18",
+      "phase": "task",
+      "kind": "screenshot",
+      "capturedAt": "2026-12-24T02:09:00Z",
+      "pageTitle": "社區圖書館",
+      "resourcePath": "evidence/evd_full-055.png",
+      "mediaType": "image/png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514,
+      "image": {
+        "width": 1280,
+        "height": 800
+      },
+      "viewport": {
+        "width": 1280,
+        "height": 800,
+        "deviceScaleFactor": 1
+      },
+      "scroll": {
+        "x": 0,
+        "y": 0
+      },
+      "url": "http://127.0.0.1:4173/",
+      "state": {
+        "pageKey": "http://127.0.0.1:4173/",
+        "openLayers": [],
+        "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+      },
+      "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+      "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+      "screenGroupId": "sgr_56ddeca9a266ed47",
+      "visibleText": "社區圖書館\n開放時間 我的借閱",
+      "visibleTextTruncated": false,
+      "canScroll": {
+        "up": false,
+        "down": true,
+        "left": false,
+        "right": false
+      },
+      "noiseRegionCount": 0,
+      "maskedRegionCount": 0
+    }
+  ],
+  "analysis": {
+    "schemaVersion": "1.2.0",
+    "runId": "run_full",
+    "status": "completed",
+    "message": null,
+    "promptVersion": "issue-analysis-2.0.0",
+    "modelId": "claude-opus-5-6",
+    "generatedAt": "2026-12-24T02:09:04Z",
+    "issues": [
+      {
+        "issueId": "iss_01",
+        "severity": "blocker",
+        "title": "預約按鈕按下後沒有反應",
+        "observedFact": "在活動頁連續按「預約」三次，畫面沒有任何改變。",
+        "impact": "本輪 6 位模擬人設中有 2 位因此無法到達確認頁。",
+        "possibleCause": "推測按鈕沒有綁定動作，未經驗證。",
+        "affectedAttemptIds": [
+          "att_full-02",
+          "att_full-11"
+        ],
+        "relatedActionIds": [
+          "act_full-004",
+          "act_full-023",
+          "act_full-005",
+          "act_full-024",
+          "act_full-006",
+          "act_full-025"
+        ],
+        "reproductionSteps": [
+          {
+            "text": "開啟選單",
+            "actionId": "act_full-002"
+          },
+          {
+            "text": "進入親子活動",
+            "actionId": "act_full-003"
+          },
+          {
+            "text": "按「預約」，畫面沒有改變",
+            "actionId": "act_full-004"
+          }
+        ],
+        "evidenceIds": [
+          "evd_full-007",
+          "evd_full-008",
+          "evd_full-036"
+        ],
+        "recommendation": "按下後立即顯示處理中或錯誤訊息，並修正沒有反應的情況。"
+      },
+      {
+        "issueId": "iss_02",
+        "severity": "minor",
+        "title": "需要多按一次預約",
+        "observedFact": "第一次按「預約」沒有反應，第二次才前往確認頁。",
+        "impact": "可完成，但多一次操作。",
+        "possibleCause": null,
+        "affectedAttemptIds": [
+          "att_full-05"
+        ],
+        "relatedActionIds": [
+          "act_full-012"
+        ],
+        "reproductionSteps": [
+          {
+            "text": "按「預約」，畫面沒有改變",
+            "actionId": "act_full-012"
+          }
+        ],
+        "evidenceIds": [
+          "evd_full-017"
+        ],
+        "recommendation": "確認按鈕第一次按下就會生效。"
+      }
+    ],
+    "observations": [
+      {
+        "observationId": "obs_01",
+        "title": "開放時間入口可能不夠明顯",
+        "description": "一位人設查看頁面與選單後沒有找到入口就放棄。",
+        "whyUnverified": "只有一次紀錄，且沒有證據顯示入口本身有問題。",
+        "howToVerify": "在真人測試中觀察參與者能否自行找到開放時間。",
+        "relatedAttemptIds": [
+          "att_full-13"
+        ],
+        "evidenceIds": [
+          "evd_full-039"
+        ]
+      }
+    ]
+  },
+  "chart": {
+    "metric": "agent_click_density",
+    "filter": {
+      "personaIds": [
+        "per_01",
+        "per_02",
+        "per_03",
+        "per_04",
+        "per_05",
+        "per_06"
+      ],
+      "taskIds": [
+        "tsk_01",
+        "tsk_02",
+        "tsk_03"
+      ]
+    },
+    "groups": [
+      {
+        "screenGroupId": "sgr_56ddeca9a266ed47",
+        "pageKey": "http://127.0.0.1:4173/",
+        "pageTitle": "社區圖書館",
+        "openLayers": [],
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "representativeEvidenceId": "evd_full-001",
+        "clickActionIds": [
+          "act_full-001",
+          "act_full-002",
+          "act_full-009",
+          "act_full-010",
+          "act_full-014",
+          "act_full-015",
+          "act_full-019",
+          "act_full-021",
+          "act_full-028",
+          "act_full-030",
+          "act_full-035"
+        ],
+        "clickCount": 11,
+        "personaIds": [
+          "per_01",
+          "per_02",
+          "per_03",
+          "per_04",
+          "per_05",
+          "per_06"
+        ],
+        "taskIds": [
+          "tsk_01",
+          "tsk_02"
+        ]
+      },
+      {
+        "screenGroupId": "sgr_c96b54c9737112e7",
+        "pageKey": "http://127.0.0.1:4173/hours",
+        "pageTitle": "開放時間",
+        "openLayers": [],
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "representativeEvidenceId": "evd_full-002",
+        "clickActionIds": [],
+        "clickCount": 0,
+        "personaIds": [],
+        "taskIds": []
+      },
+      {
+        "screenGroupId": "sgr_b7270bae34b471d6",
+        "pageKey": "http://127.0.0.1:4173/",
+        "pageTitle": "社區圖書館",
+        "openLayers": [
+          "選單"
+        ],
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "representativeEvidenceId": "evd_full-004",
+        "clickActionIds": [
+          "act_full-003",
+          "act_full-011",
+          "act_full-016",
+          "act_full-020",
+          "act_full-022",
+          "act_full-029",
+          "act_full-031",
+          "act_full-034",
+          "act_full-036"
+        ],
+        "clickCount": 9,
+        "personaIds": [
+          "per_01",
+          "per_02",
+          "per_03",
+          "per_04",
+          "per_05",
+          "per_06"
+        ],
+        "taskIds": [
+          "tsk_01",
+          "tsk_02"
+        ]
+      },
+      {
+        "screenGroupId": "sgr_9838b629d6ee2552",
+        "pageKey": "http://127.0.0.1:4173/events/1",
+        "pageTitle": "親子活動",
+        "openLayers": [],
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "representativeEvidenceId": "evd_full-005",
+        "clickActionIds": [
+          "act_full-004",
+          "act_full-005",
+          "act_full-006",
+          "act_full-012",
+          "act_full-013",
+          "act_full-017",
+          "act_full-023",
+          "act_full-024",
+          "act_full-025",
+          "act_full-032",
+          "act_full-037"
+        ],
+        "clickCount": 11,
+        "personaIds": [
+          "per_01",
+          "per_02",
+          "per_03",
+          "per_04",
+          "per_05",
+          "per_06"
+        ],
+        "taskIds": [
+          "tsk_02"
+        ]
+      },
+      {
+        "screenGroupId": "sgr_9ebfa4ec62b1baac",
+        "pageKey": "http://127.0.0.1:4173/",
+        "pageTitle": "社區圖書館",
+        "openLayers": [],
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 600
+        },
+        "representativeEvidenceId": "evd_full-011",
+        "clickActionIds": [],
+        "clickCount": 0,
+        "personaIds": [],
+        "taskIds": []
+      },
+      {
+        "screenGroupId": "sgr_14b474355acb053e",
+        "pageKey": "http://127.0.0.1:4173/events/1/confirm",
+        "pageTitle": "確認預約",
+        "openLayers": [],
+        "viewport": {
+          "width": 1280,
+          "height": 800,
+          "deviceScaleFactor": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "representativeEvidenceId": "evd_full-018",
+        "clickActionIds": [],
+        "clickCount": 0,
+        "personaIds": [],
+        "taskIds": []
+      }
+    ],
+    "totals": {
+      "clickCount": 31,
+      "personaCount": 6,
+      "taskCount": 2
+    }
+  },
+  "resources": [
+    {
+      "path": "evidence/evd_full-001.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-002.png",
+      "sha256": "6302287f48132866283b02c5fc91f0b0343426f58db0b5cc39b5ca6c0430512c",
+      "byteLength": 4285
+    },
+    {
+      "path": "evidence/evd_full-003.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-004.png",
+      "sha256": "4f0e5db05990a0a8e996019307255ae5b7db4f3c54ad7184b3a7cf32eedc2af9",
+      "byteLength": 4645
+    },
+    {
+      "path": "evidence/evd_full-005.png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316
+    },
+    {
+      "path": "evidence/evd_full-006.png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316
+    },
+    {
+      "path": "evidence/evd_full-007.png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316
+    },
+    {
+      "path": "evidence/evd_full-008.png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316
+    },
+    {
+      "path": "evidence/evd_full-009.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-010.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-011.png",
+      "sha256": "960f2468c337916d972076ed14c143e720aeb5bdcd547a72fca2695b6f8102ac",
+      "byteLength": 4165
+    },
+    {
+      "path": "evidence/evd_full-012.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-013.png",
+      "sha256": "6302287f48132866283b02c5fc91f0b0343426f58db0b5cc39b5ca6c0430512c",
+      "byteLength": 4285
+    },
+    {
+      "path": "evidence/evd_full-014.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-015.png",
+      "sha256": "4f0e5db05990a0a8e996019307255ae5b7db4f3c54ad7184b3a7cf32eedc2af9",
+      "byteLength": 4645
+    },
+    {
+      "path": "evidence/evd_full-016.png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316
+    },
+    {
+      "path": "evidence/evd_full-017.png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316
+    },
+    {
+      "path": "evidence/evd_full-018.png",
+      "sha256": "c51af4a590255314c578f9c0e9414f901931190b89e29ba0627549e415f02896",
+      "byteLength": 4317
+    },
+    {
+      "path": "evidence/evd_full-019.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-020.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-021.png",
+      "sha256": "6302287f48132866283b02c5fc91f0b0343426f58db0b5cc39b5ca6c0430512c",
+      "byteLength": 4285
+    },
+    {
+      "path": "evidence/evd_full-022.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-023.png",
+      "sha256": "4f0e5db05990a0a8e996019307255ae5b7db4f3c54ad7184b3a7cf32eedc2af9",
+      "byteLength": 4645
+    },
+    {
+      "path": "evidence/evd_full-024.png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316
+    },
+    {
+      "path": "evidence/evd_full-025.png",
+      "sha256": "c51af4a590255314c578f9c0e9414f901931190b89e29ba0627549e415f02896",
+      "byteLength": 4317
+    },
+    {
+      "path": "evidence/evd_full-026.png",
+      "sha256": "c51af4a590255314c578f9c0e9414f901931190b89e29ba0627549e415f02896",
+      "byteLength": 4317
+    },
+    {
+      "path": "evidence/evd_full-027.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-028.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-029.png",
+      "sha256": "4f0e5db05990a0a8e996019307255ae5b7db4f3c54ad7184b3a7cf32eedc2af9",
+      "byteLength": 4645
+    },
+    {
+      "path": "evidence/evd_full-030.png",
+      "sha256": "6302287f48132866283b02c5fc91f0b0343426f58db0b5cc39b5ca6c0430512c",
+      "byteLength": 4285
+    },
+    {
+      "path": "evidence/evd_full-031.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-032.png",
+      "sha256": "4f0e5db05990a0a8e996019307255ae5b7db4f3c54ad7184b3a7cf32eedc2af9",
+      "byteLength": 4645
+    },
+    {
+      "path": "evidence/evd_full-033.png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316
+    },
+    {
+      "path": "evidence/evd_full-034.png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316
+    },
+    {
+      "path": "evidence/evd_full-035.png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316
+    },
+    {
+      "path": "evidence/evd_full-036.png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316
+    },
+    {
+      "path": "evidence/evd_full-037.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-038.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-039.png",
+      "sha256": "960f2468c337916d972076ed14c143e720aeb5bdcd547a72fca2695b6f8102ac",
+      "byteLength": 4165
+    },
+    {
+      "path": "evidence/evd_full-040.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-041.png",
+      "sha256": "4f0e5db05990a0a8e996019307255ae5b7db4f3c54ad7184b3a7cf32eedc2af9",
+      "byteLength": 4645
+    },
+    {
+      "path": "evidence/evd_full-042.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-043.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-044.png",
+      "sha256": "4f0e5db05990a0a8e996019307255ae5b7db4f3c54ad7184b3a7cf32eedc2af9",
+      "byteLength": 4645
+    },
+    {
+      "path": "evidence/evd_full-045.png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316
+    },
+    {
+      "path": "evidence/evd_full-046.png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316
+    },
+    {
+      "path": "evidence/evd_full-047.png",
+      "sha256": "4f0e5db05990a0a8e996019307255ae5b7db4f3c54ad7184b3a7cf32eedc2af9",
+      "byteLength": 4645
+    },
+    {
+      "path": "evidence/evd_full-048.png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316
+    },
+    {
+      "path": "evidence/evd_full-049.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-050.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-051.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    },
+    {
+      "path": "evidence/evd_full-052.png",
+      "sha256": "4f0e5db05990a0a8e996019307255ae5b7db4f3c54ad7184b3a7cf32eedc2af9",
+      "byteLength": 4645
+    },
+    {
+      "path": "evidence/evd_full-053.png",
+      "sha256": "3dd069d09906ae8cbdfb1b4c80c7fb8be9faecffcf2c1022c77ad2780e3eae2a",
+      "byteLength": 4316
+    },
+    {
+      "path": "evidence/evd_full-054.png",
+      "sha256": "c51af4a590255314c578f9c0e9414f901931190b89e29ba0627549e415f02896",
+      "byteLength": 4317
+    },
+    {
+      "path": "evidence/evd_full-055.png",
+      "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+      "byteLength": 4514
+    }
+  ]
+}

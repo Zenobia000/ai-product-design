@@ -1,0 +1,118 @@
+{
+  "schemaVersion": "1.2.0",
+  "personaSetId": "pst_demo",
+  "projectId": "prj_demo",
+  "projectVersion": 1,
+  "version": 1,
+  "status": "draft",
+  "confirmation": null,
+  "personas": [
+    {
+      "personaId": "per_01",
+      "name": "示意人設一",
+      "goal": "示意目標 1：完成圖書館相關事務。",
+      "productFamiliarity": "low",
+      "operationExperience": "low",
+      "explorationPatience": "low",
+      "strategy": {
+        "scanScope": "viewport_first",
+        "entryPreference": "search_first",
+        "labelMatching": "literal",
+        "switchAfter": 3,
+        "giveUpAfter": 2,
+        "reviewBeforeSubmit": false
+      },
+      "strategySummary": "看到合適的項目就動手，很快放棄"
+    },
+    {
+      "personaId": "per_02",
+      "name": "示意人設二",
+      "goal": "示意目標 2：完成圖書館相關事務。",
+      "productFamiliarity": "low",
+      "operationExperience": "high",
+      "explorationPatience": "high",
+      "strategy": {
+        "scanScope": "full_page_first",
+        "entryPreference": "navigation_first",
+        "labelMatching": "inferential",
+        "switchAfter": 2,
+        "giveUpAfter": 6,
+        "reviewBeforeSubmit": true
+      },
+      "strategySummary": "先捲動看完整頁，再從選單找"
+    },
+    {
+      "personaId": "per_03",
+      "name": "示意人設三",
+      "goal": "示意目標 3：完成圖書館相關事務。",
+      "productFamiliarity": "high",
+      "operationExperience": "medium",
+      "explorationPatience": "medium",
+      "strategy": {
+        "scanScope": "viewport_first",
+        "entryPreference": "content_first",
+        "labelMatching": "inferential",
+        "switchAfter": 1,
+        "giveUpAfter": 4,
+        "reviewBeforeSubmit": false
+      },
+      "strategySummary": "看到相近的詞就點，沒反應就換"
+    },
+    {
+      "personaId": "per_04",
+      "name": "示意人設四",
+      "goal": "示意目標 4：完成圖書館相關事務。",
+      "productFamiliarity": "medium",
+      "operationExperience": "low",
+      "explorationPatience": "high",
+      "strategy": {
+        "scanScope": "viewport_first",
+        "entryPreference": "navigation_first",
+        "labelMatching": "literal",
+        "switchAfter": 3,
+        "giveUpAfter": 6,
+        "reviewBeforeSubmit": true
+      },
+      "strategySummary": "沒有反應時會重複按同一個按鈕確認"
+    },
+    {
+      "personaId": "per_05",
+      "name": "示意人設五",
+      "goal": "示意目標 5：完成圖書館相關事務。",
+      "productFamiliarity": "medium",
+      "operationExperience": "high",
+      "explorationPatience": "low",
+      "strategy": {
+        "scanScope": "full_page_first",
+        "entryPreference": "content_first",
+        "labelMatching": "literal",
+        "switchAfter": 1,
+        "giveUpAfter": 2,
+        "reviewBeforeSubmit": true
+      },
+      "strategySummary": "先看完整頁，走不通兩次就放棄"
+    },
+    {
+      "personaId": "per_06",
+      "name": "示意人設六",
+      "goal": "示意目標 6：完成圖書館相關事務。",
+      "productFamiliarity": "high",
+      "operationExperience": "high",
+      "explorationPatience": "high",
+      "strategy": {
+        "scanScope": "full_page_first",
+        "entryPreference": "search_first",
+        "labelMatching": "literal",
+        "switchAfter": 2,
+        "giveUpAfter": 4,
+        "reviewBeforeSubmit": true
+      },
+      "strategySummary": "先看完整頁再用搜尋，送出前會檢查"
+    }
+  ],
+  "assumptions": [
+    "示意假設：簡介未說明是否需要會員。"
+  ],
+  "promptVersion": "persona-generation-2.0.0",
+  "createdAt": "2026-12-24T02:01:00Z"
+}

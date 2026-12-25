@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.local/v1/common.schema.json",
+  "title": "CommonDefinitions",
+  "description": "所有契約共用的識別碼、列舉與小型結構。狀態與原因碼只在此定義一次。",
+  "$defs": {
+    "schemaVersion": { "const": "1.2.0", "description": "契約格式版本，與資料本身的版本（version）不同。" },
+    "timestamp": { "type": "string", "format": "date-time", "pattern": "Z$", "description": "UTC，RFC 3339，結尾為 Z。" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "version": { "type": "integer", "minimum": 1 },
+    "text": { "type": "string", "minLength": 1, "maxLength": 4000, "pattern": "\\S" },
+    "shortText": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+    "projectName": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "\\S", "description": "使用者取的專案名稱；只用於顯示，不送給模型。" },
+    "origin": { "type": "string", "pattern": "^https?://[^/@?#]+$" },
+    "httpUrl": { "type": "string", "format": "uri", "pattern": "^https?://[^@/?#]+([/?#].*)?$", "maxLength": 4096, "description": "只接受 http／https，且不得在主機前夾帶帳號密碼。" },
+    "relativePath": {
+      "type": "string", "minLength": 1, "maxLength": 1024,
+      "pattern": "^(?!/)(?!.*(^|/)\\.\\.?(/|$))(?!.*//)[^\\\\:*?\"<>|\\u0000-\\u001f]+$",
+      "description": "以 / 分隔的相對路徑；不得為絕對路徑、不得含 .. 或反斜線。"
+    },
+    "projectId": { "type": "string", "pattern": "^prj_[A-Za-z0-9-]{1,40}$" },
+    "personaSetId": { "type": "string", "pattern": "^pst_[A-Za-z0-9-]{1,40}$" },
+    "personaId": { "type": "string", "pattern": "^per_[A-Za-z0-9-]{1,40}$" },
+    "taskSpecId": { "type": "string", "pattern": "^tsp_[A-Za-z0-9-]{1,40}$" },
+    "taskId": { "type": "string", "pattern": "^tsk_[A-Za-z0-9-]{1,40}$" },
+    "criterionId": { "type": "string", "pattern": "^crt_[A-Za-z0-9-]{1,40}$" },
+    "boundaryId": { "type": "string", "pattern": "^bnd_[A-Za-z0-9-]{1,40}$" },
+    "credentialRef": { "type": "string", "pattern": "^cred_[A-Za-z0-9-]{1,40}$", "description": "指向本機機密保存區的代號；永遠不是機密本身。" },
+    "runId": { "type": "string", "pattern": "^run_[A-Za-z0-9-]{1,40}$" },
+    "attemptId": { "type": "string", "pattern": "^att_[A-Za-z0-9-]{1,40}$" },
+    "actionId": { "type": "string", "pattern": "^act_[A-Za-z0-9-]{1,40}$" },
+    "evidenceId": { "type": "string", "pattern": "^evd_[A-Za-z0-9-]{1,40}$" },
+    "screenGroupId": { "type": "string", "pattern": "^sgr_[0-9a-f]{16}$", "description": "sgr_ 加上 stateKeySha256 的前 16 個十六進位字元。" },
+    "issueId": { "type": "string", "pattern": "^iss_[A-Za-z0-9-]{1,40}$" },
+    "observationId": { "type": "string", "pattern": "^obs_[A-Za-z0-9-]{1,40}$" },
+    "sourceId": { "type": "string", "pattern": "^src_[A-Za-z0-9-]{1,40}$" },
+    "planId": { "type": "string", "pattern": "^pln_[A-Za-z0-9-]{1,40}$" },
+    "planItemId": { "type": "string", "pattern": "^pit_[A-Za-z0-9-]{1,40}$" },
+    "revisionId": { "type": "string", "pattern": "^rev_[A-Za-z0-9-]{1,40}$" },
+    "comparisonId": { "type": "string", "pattern": "^cmp_[A-Za-z0-9-]{1,40}$" },
+    "reviewItemId": { "type": "string", "pattern": "^rvi_[A-Za-z0-9-]{1,40}$" },
+    "promptId": { "enum": ["persona-generation", "task-specification", "action-decision", "outcome-judgment", "issue-analysis", "static-change-plan", "static-change-edits"], "description": "提示的正式識別；對應 prompts/manifest.json。" },
+    "promptVersion": { "type": "string", "pattern": "^(persona-generation|task-specification|action-decision|outcome-judgment|issue-analysis|static-change-plan|static-change-edits)-[0-9]+\\.[0-9]+\\.[0-9]+$", "description": "<promptId>-<主.次.修>。" },
+    "elementId": { "type": "string", "pattern": "^e[0-9]{1,5}$", "description": "只在產生它的那一次觀察內有效。" },
+    "confirmation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["confirmedAt", "contentSha256"],
+      "properties": {
+        "confirmedAt": { "$ref": "#/$defs/timestamp" },
+        "contentSha256": { "$ref": "#/$defs/sha256", "description": "被確認內容的標準化 JSON 雜湊；內容不同即視為未確認。" }
+      }
+    },
+    "outcome": { "enum": ["completed", "not_completed", "blocked_precondition", "execution_error"] },
+    "scheduleStatus": { "enum": ["pending", "running", "finished", "interrupted", "not_run"] },
+    "runStatus": { "enum": ["pending", "running", "stopping", "stopped", "completed", "failed"] },
+    "analysisStatus": { "enum": ["not_started", "running", "completed", "failed"] },
+    "completedReason": { "enum": ["success_criteria_met"] },
+    "notCompletedReason": { "enum": ["action_limit_reached", "no_progress_limit_reached", "model_turn_limit_reached", "persona_gave_up", "stop_boundary_reached", "success_not_met", "success_unverified", "blocked_claim_unverified"] },
+    "blockedReason": { "enum": ["login_required", "credentials_rejected", "test_data_missing", "access_denied", "human_verification_required", "prerequisite_task_not_completed", "start_state_not_reached"] },
+    "executionErrorReason": { "enum": ["site_unreachable", "browser_crashed", "browser_tool_failed", "unsupported_interaction", "attempt_timeout", "model_unavailable", "model_timeout", "model_auth_failed", "model_quota_exceeded", "model_refused", "model_output_invalid", "model_context_exceeded", "idle_turn_limit_reached", "storage_failed"] },
+    "scheduleReason": { "enum": ["user_stopped", "run_failed", "app_interrupted"] },
+    "loopStopReason": { "enum": ["persona_claimed_completed", "persona_gave_up", "persona_reported_blocked", "action_limit_reached", "no_progress_limit_reached", "model_turn_limit_reached", "stop_boundary_reached"], "description": "任務迴圈因規則或 Persona 回報而結束。" },
+    "stopReason": { "anyOf": [{ "$ref": "#/$defs/loopStopReason" }, { "$ref": "#/$defs/blockedReason" }, { "$ref": "#/$defs/executionErrorReason" }], "description": "任務為什麼停下來；由執行器寫入。與 outcome 分開：因錯誤停下的任務仍可能已完成。" },
+    "reviewReason": { "enum": ["criterion_uncertain", "citation_check_failed", "early_give_up", "model_turn_limit", "blocked_claim_unverified", "preview_limited"], "description": "結果需要人工複查的原因；是附加標記，不是第五類結果。" },
+    "personaClaim": { "enum": ["completed", "gave_up", "blocked"], "description": "Persona 用 finish_task 提出的主張；不能決定結果，也不提供給判定模型。" },
+    "progressResult": { "enum": ["progress", "no_progress", "indeterminate"] },
+    "actionErrorCode": { "enum": ["target_not_found", "target_not_visible", "target_obscured", "target_disabled", "target_not_editable", "option_not_found", "no_dialog", "action_timeout", "navigation_failed", "origin_not_allowed", "stop_boundary", "sensitive_input_not_allowed", "browser_error", "interrupted"] },
+    "actionKind": { "enum": ["click", "type_text", "press_key", "scroll", "hover", "select_option", "navigate", "respond_dialog"] },
+    "severity": { "enum": ["blocker", "major", "minor"], "description": "阻斷／重大阻礙／輕微困擾。" },
+    "previewLimit": { "enum": ["start_page_missing", "login_unavailable", "test_data_unavailable", "external_request", "local_request_missing", "site_link"], "description": "修改版在本機預覽中可能無法照正式網站運作的原因；中文說明見 catalog/reason-codes.v1.json 的 previewLimits。" },
+    "testTarget": {
+      "title": "TestTarget",
+      "description": "這一輪實際測的對象。預覽位址是固定常數，由後端填入，任何請求都不能指定。",
+      "anyOf": [
+        { "type": "object", "additionalProperties": false, "required": ["kind"], "properties": { "kind": { "const": "project_url" } } },
+        {
+          "type": "object", "additionalProperties": false, "required": ["kind", "revisionId", "revisionNumber", "copyManifestSha256", "entryHtml", "previewOrigin"],
+          "properties": {
+            "kind": { "const": "revision" },
+            "revisionId": { "$ref": "#/$defs/revisionId" },
+            "revisionNumber": { "$ref": "#/$defs/version" },
+            "copyManifestSha256": { "$ref": "#/$defs/sha256", "description": "開始測試時重新計算的副本雜湊，證明測的就是這一版。" },
+            "entryHtml": { "$ref": "#/$defs/relativePath" },
+            "previewOrigin": { "const": "http://127.0.0.1:4312" }
+          }
+        }
+      ]
+    },
+    "viewport": {
+      "type": "object", "additionalProperties": false, "required": ["width", "height", "deviceScaleFactor"],
+      "properties": { "width": { "const": 1280 }, "height": { "const": 800 }, "deviceScaleFactor": { "const": 1 } }
+    },
+    "scroll": {
+      "type": "object", "additionalProperties": false, "required": ["x", "y"],
+      "properties": { "x": { "type": "integer", "minimum": 0 }, "y": { "type": "integer", "minimum": 0 } },
+      "description": "主文件捲動位置，CSS px，四捨五入為整數。"
+    },
+    "box": {
+      "type": "object", "additionalProperties": false, "required": ["x", "y", "width", "height"],
+      "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "width": { "type": "number", "exclusiveMinimum": 0 }, "height": { "type": "number", "exclusiveMinimum": 0 } },
+      "description": "視窗座標，CSS px。"
+    },
+    "point": {
+      "type": "object", "additionalProperties": false, "required": ["x", "y"],
+      "properties": { "x": { "type": "number", "minimum": 0, "exclusiveMaximum": 1280 }, "y": { "type": "number", "minimum": 0, "exclusiveMaximum": 800 } },
+      "description": "視窗座標，CSS px，原點在視窗左上角。"
+    },
+    "limits": {
+      "type": "object", "additionalProperties": false,
+      "description": "執行器強制執行的技術限制；每輪一組，寫入 Run 快照。",
+      "required": ["modelTurnsPerAction", "extraModelTurns", "maxConsecutiveIdleTurns", "idleReminderAfterTurns", "maxInvalidModelOutputs", "maxPreparationActions", "modelRequestTimeoutMs", "maxModelRetries", "actionTimeoutMs", "navigationTimeoutMs", "settleTimeoutMs", "noiseSampleIntervalMs", "attemptTimeoutMs", "maxConsecutiveExecutionErrors"],
+      "properties": {
+        "modelTurnsPerAction": { "type": "integer", "minimum": 1, "maximum": 2, "default": 2, "description": "每任務模型回合上限 = maxActions × modelTurnsPerAction ＋ extraModelTurns。" },
+        "extraModelTurns": { "type": "integer", "minimum": 0, "maximum": 50, "default": 10 },
+        "maxConsecutiveIdleTurns": { "type": "integer", "minimum": 2, "maximum": 20, "default": 5, "description": "連續幾個有效但沒有操作的回合後停止。" },
+        "idleReminderAfterTurns": { "type": "integer", "minimum": 1, "maximum": 19, "default": 3, "description": "連續幾個沒有操作的回合後，在工具結果提醒一次；必須小於 maxConsecutiveIdleTurns。" },
+        "maxInvalidModelOutputs": { "type": "integer", "minimum": 1, "maximum": 10, "default": 3 },
+        "maxPreparationActions": { "type": "integer", "minimum": 0, "maximum": 50, "default": 15 },
+        "modelRequestTimeoutMs": { "type": "integer", "minimum": 1000, "maximum": 600000, "default": 120000 },
+        "maxModelRetries": { "type": "integer", "minimum": 0, "maximum": 5, "default": 2 },
+        "actionTimeoutMs": { "type": "integer", "minimum": 500, "maximum": 60000, "default": 10000 },
+        "navigationTimeoutMs": { "type": "integer", "minimum": 1000, "maximum": 120000, "default": 30000 },
+        "settleTimeoutMs": { "type": "integer", "minimum": 0, "maximum": 30000, "default": 5000 },
+        "noiseSampleIntervalMs": { "type": "integer", "minimum": 0, "maximum": 5000, "default": 500, "description": "每次觀察連取兩次狀態的間隔，用來排除自行變動的區域。" },
+        "attemptTimeoutMs": { "type": "integer", "minimum": 10000, "maximum": 7200000, "default": 1200000 },
+        "maxConsecutiveExecutionErrors": { "type": "integer", "minimum": 1, "maximum": 30, "default": 3 }
+      }
+    }
+  }
+}
