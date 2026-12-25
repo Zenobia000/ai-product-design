@@ -3,25 +3,19 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal, Optional, Union
 
-from pydantic import Field, field_validator
+from pydantic import Field
 
 from ..testing.schemas import ErrorDetail, Job, Model, Run, RunId, ShortText, StaleReason, Text, Versioned
 
 Phase = Literal["discovery", "testing", "iteration", "closed"]
-MAX_UPLOAD_BASE64 = 28_000_000          # 約 20 MB 的檔案
+MAX_UPLOAD_BYTES = 20_000_000
+UPLOAD_EXTENSIONS = [".html", ".zip"]
 
 
 # ---------------------------------------------------------------- 專案
 class UploadFileIn(Model):
     name: ShortText
-    data: str = Field(min_length=1, max_length=MAX_UPLOAD_BASE64, description="檔案內容的 base64（可帶 data: 前綴）")
-
-    @field_validator("name")
-    @classmethod
-    def _ext(cls, v: str) -> str:
-        if not v.lower().endswith((".html", ".zip")):
-            raise ValueError("只收 .html 或 .zip")
-        return v
+    data: str = Field(min_length=1, description="檔案內容的 base64（可帶 data: 前綴）")
 
 
 class UploadProject(Model):
@@ -34,6 +28,22 @@ class UploadProject(Model):
 class UploadVersion(Model):
     external_ok: bool
     file: UploadFileIn
+
+
+class UploadLimits(Model):
+    max_bytes: int
+    extensions: list[str]
+
+
+class Version(Model):
+    """一個可以看、可以測的版本。網址由後端給，前端不要自己組；null＝還不能用。"""
+    version: int
+    source: Literal["prototype", "upload", "revision"]
+    revision_id: Optional[str] = None
+    preview_url: Optional[str] = None
+    download_url: Optional[str] = None
+    stale: bool = Field(False, description="上游決定被撤回，舊版仍可看")
+    created_at: str
 
 
 class UploadedVersion(Model):
@@ -86,6 +96,7 @@ class Flow(Model):
     current_version: Optional[int] = None
     active_run_id: Optional[RunId] = None
     paused_run_id: Optional[RunId] = None
+    default_run_budget_usd: float = Field(description="開始內測前顯示的每輪花費上限")
     blockers: list[ErrorDetail] = Field([], description="現在不能開始內測的原因，代碼與 POST /testing/runs 的 409 相同")
     actions: list[Action] = []
     back_targets: list[BackTarget] = []
@@ -104,6 +115,7 @@ class Proposal(Model):
     summary: str
     changes: list[ProposedChange] = Field(min_length=1, max_length=3, description="0→1 的回饋流程一次只驗收前 3 項")
     expected_effect: str
+    unverified: list[str] = Field([], description="還沒驗證的事")
     tradeoff: str
 
 
@@ -141,11 +153,13 @@ class Comparison(Model):
 class Revision(Model):
     id: str
     status: Literal["running", "needs_decision", "completed", "no_change", "paused_budget", "failed"]
+    stage: Optional[Literal["editing", "checking", "capturing"]] = Field(None, description="running 才有值")
     proposal_id: str
     note: Optional[str] = None
     base_version: int
     to_version: Optional[int] = None
-    changes: list[str] = []
+    changes: list[ProposedChange] = []
+    unverified: list[str] = []
     comparisons: list[Comparison] = []
     checkpoint_id: Optional[str] = Field(None, description="needs_decision 時，用既有的決定端點作答")
     acceptance_verdict: Optional[Literal["pass", "fail"]] = None
@@ -201,9 +215,20 @@ class ClosingOutcome(Model):
     """上線成效：由人填寫，AI 不產生。"""
     released_on: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     metric: str = ""
-    target: str = ""
-    result: str = ""
+    period: str = Field("", description="觀察期間")
+    before: str = ""
+    after: str = ""
     notes: str = ""
+
+
+class PrdRequirement(Model):
+    id: str
+    text: str
+    source: Literal["ai_test", "human_evidence", "ai_inference"] = Field(description="只有已核可的真人證言可標 human_evidence")
+    acceptance: list[str] = []
+    version: Optional[int] = None
+    run_id: Optional[RunId] = None
+    evidence_ids: list[str] = []
 
 
 class PrdSection(Model):
@@ -217,6 +242,7 @@ class ClosingPrd(Versioned):
     target_version: Optional[int] = None
     title: str = ""
     sections: list[PrdSection] = []
+    requirements: list[PrdRequirement] = []
     outcome: Optional[ClosingOutcome] = None
 
 
@@ -229,6 +255,7 @@ class IterationUpdated(Model):
     item: Literal["proposals", "revision", "closing_prd", "project"]
     ref: str = Field(description="方案組或 PRD 的版本、改版編號；project 時為 phase")
     status: str
+    stage: Optional[str] = None
 
 
 EVENTS: dict[str, Any] = {"iteration_updated": IterationUpdated}

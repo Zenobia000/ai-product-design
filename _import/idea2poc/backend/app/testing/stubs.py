@@ -4,11 +4,12 @@ from __future__ import annotations
 import struct
 import zlib
 
-from .schemas import (Analysis, AttemptResult, Click, ClickMap, Evidence, Issue, Job, Observation, PersonaProgress, PersonaSet,
-                      Report, Run, RunProgress, StaleReason, Strategy, SuccessCriterion, TestPersona, TestPlan, TestTask, Upstream)
+from .schemas import (Action, ActionClick, ActionTarget, Analysis, AttemptResult, ChartFilter, ChartTotals, ClickChart, Evidence, Issue, IssueMarker, Job, Observation, PersonaProgress, PersonaSet, Point,
+                      Report, Run, RunProgress, ScreenGroup, StaleReason, Strategy, SuccessCriterion, TestPersona, TestPlan, TestTask, Upstream)
 
 AT = "2026-12-25T08:00:00Z"
 TASK = "tsk_demo-1"
+GROUP = "sgr_0000000000000001"
 PAUSED = "這一輪的花費到達上限，已暫停。調高上限後會從停下的那位人設重新開始。"
 STALE = StaleReason(code="upstream_reopened", message="你撤回了先前的決定，這份內容可能不再適用")
 DOC_STATES = ("none", "generating", "failed", "draft", "confirmed", "stale")
@@ -80,9 +81,10 @@ def run(pid: str, rid: str = "run_demo-completed", **over) -> Run:
                        "failed": ("app_interrupted", "本工具在測試途中關閉")}.get(status, (None, None))
     progress = RunProgress(
         stage={"running": "executing_task", "paused_budget": "paused"}.get(status, "ended"),
-        current_persona_id="per_demo-3" if status == "running" else None, action_count=sum(8 for s in states if s == "finished") + 3 * ("running" in states or "interrupted" in states),
+        current_persona_id="per_demo-3" if status == "running" else None,
+        last_reason="首頁沒有看到預約，先往下找。" if status == "running" else None, action_count=sum(2 for s in states if s == "finished") + ("running" in states or "interrupted" in states),
         personas=[PersonaProgress(persona_id=p.id, name=p.name, status=s, tasks_done=int(s == "finished"),
-                                  action_count={"finished": 8, "running": 3, "interrupted": 3}.get(s, 0)) for p, s in zip(personas(), states)])
+                                  action_count={"finished": 2, "running": 1, "interrupted": 1}.get(s, 0)) for p, s in zip(personas(), states)])
     data = dict(id=rid, project_id=pid, status=status, reason_code=reason, message=message,
                 analysis=Analysis(status="running" if rid == "run_demo-analyzing" else "completed" if ended else "not_started"),
                 target_version=1, persona_version=1, plan_version=1, progress=progress,
@@ -103,10 +105,18 @@ def report(pid: str, rid: str) -> Report:
             outcome=("completed" if ok else "not_completed") if fin else None,
             reason_code=("success_criteria_met" if ok else "persona_gave_up") if fin else r.reason_code,
             message=("所有成功條件都有畫面證據" if ok else "人設依耐心設定放棄") if fin else r.message,
-            needs_review=fin and i == 6, action_count=8 if fin else 3 if seen else 0, evidence_ids=[shot(i)] if seen else []))
+            needs_review=fin and i == 6, action_count=2 if fin else 1 if seen else 0, evidence_ids=[shot(i)] if seen else []))
         if seen:
             evidence.append(Evidence(id=shot(i), image_url=f"/api/projects/{pid}/testing/runs/{rid}/evidence/{shot(i)}.png",
                                      captured_at=AT, persona_id=p.id, task_id=TASK))
+    seen_rows = [(i, x) for i, x in enumerate(results, 1) if x.evidence_ids]
+    actions = [Action(action_id=f"act_demo-{i}-{n}", attempt_id=x.attempt_id, persona_id=x.persona_id, task_id=TASK, sequence=n, kind=kind,
+                      target=ActionTarget(role="link", label="空間服務") if kind == "click" else None, model_reason=why, status="succeeded",
+                      progress_result="progress" if kind == "click" else "no_progress", before_evidence_id=shot(i), after_evidence_id=shot(i),
+                      click=ActionClick(point=Point(x=200.0 * i - 60, y=240), click_count=1, screen_group_id=GROUP) if kind == "click" else None,
+                      started_at=AT, ended_at=AT)
+               for i, x in seen_rows for n, (kind, why) in enumerate([("scroll", "首頁沒有看到預約，先往下找。"), ("click", "這個選單可能有座位。")], 1) if n <= x.action_count]
+    clicks = [a for a in actions if a.click]
     ready = r.analysis.status == "completed"
     hit = ["per_demo-2"] + (["per_demo-6"] if states[5] == "finished" else [])
     ids = [shot(2)] + ([shot(6)] if states[5] == "finished" else [])
@@ -114,11 +124,16 @@ def report(pid: str, rid: str) -> Report:
         run_id=rid, target_version=1, completeness="full" if r.status == "completed" else "partial", analysis=r.analysis, results=results,
         issues=[Issue(id="iss_demo-1", severity="major", title="找不到預約入口", observed_fact=f"{len(hit)} 位人設在首頁來回捲動，沒有點到「空間服務」",
                       impact="沒有完成座位預約", possible_cause="「空間服務」沒有提到座位", recommendation="首頁直接放「預約座位」按鈕",
-                      affected_persona_ids=hit, evidence_ids=ids)] if ready else [],
+                      affected_persona_ids=hit, evidence_ids=ids,
+                      related_action_ids=[a.action_id for a in actions if a.persona_id in hit and a.kind == "scroll"],
+                      markers=[IssueMarker(screen_group_id=GROUP, point=Point(x=640, y=240), persona_ids=hit)])] if ready else [],
         observations=[Observation(id="obs_demo-1", title="時段說明可能太小", description="有一位人設停下來重看時段", why_unverified="只發生一次",
                                   how_to_verify="改版後再測一次", evidence_ids=[shot(1)])] if ready else [],
-        click_maps=[ClickMap(screen_id="sgr_0000000000000001", page_title="首頁", path="/", evidence_id=shot(1),
-                             clicks=[Click(x=200.0 * i, y=240.0, persona_id=x.persona_id, task_id=TASK) for i, x in enumerate(results, 1) if x.evidence_ids])],
+        actions=actions,
+        chart=ClickChart(filter=ChartFilter(persona_ids=[x.persona_id for _, x in seen_rows], task_ids=[TASK]),
+                         groups=[ScreenGroup(screen_group_id=GROUP, page_key="/", page_title="首頁", representative_evidence_id=shot(1), click_action_ids=[a.action_id for a in clicks],
+                                             click_count=len(clicks), persona_ids=[a.persona_id for a in clicks], task_ids=[TASK])],
+                         totals=ChartTotals(click_count=len(clicks), persona_count=len(seen_rows), task_count=1)),
         evidence=evidence)
 
 

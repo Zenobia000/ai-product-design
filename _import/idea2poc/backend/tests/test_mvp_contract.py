@@ -13,7 +13,7 @@ from backend.app.main import app
 from backend.app.testing import stubs
 
 CONTRACT = {  # 契約第 2 節的新端點
-    ("post", "/api/projects/upload"), ("post", "/api/projects/{pid}/uploads"), ("get", "/api/projects/{pid}/flow"), ("get", "/api/projects/{pid}/impact"), ("post", "/api/projects/{pid}/budget"),
+    ("post", "/api/projects/upload"), ("post", "/api/projects/{pid}/uploads"), ("get", "/api/projects/{pid}/flow"), ("get", "/api/projects/{pid}/impact"), ("get", "/api/projects/{pid}/versions"), ("get", "/api/upload-limits"), ("post", "/api/projects/{pid}/budget"),
     *{(m, f"/api/projects/{{pid}}/testing/{p}") for m, p in [
         ("get", "personas"), ("put", "personas"), ("post", "personas/generate"), ("post", "personas/confirm"),
         ("get", "plan"), ("put", "plan"), ("post", "plan/generate"), ("post", "plan/confirm"),
@@ -104,9 +104,14 @@ def test_upload_project_has_no_discovery_stages(client, pid):
     assert client.post(f"/api/projects/{pid}/messages", json={"content": "x"}).status_code == 409
 
 
-def test_upload_without_consent_creates_nothing(client):
+def test_upload_without_consent_creates_nothing(client, monkeypatch):
     assert code(client.post("/api/projects/upload", json={**UPLOAD, "external_ok": False})) == "external_not_allowed"
-    assert client.post("/api/projects/upload", json={**UPLOAD, "file": {**FILE, "name": "a.exe"}}).status_code == 422
+    for bad in ({"name": "a.exe"}, {"data": "不是 base64"}, {"data": "aGVsbG8="}):
+        assert code(client.post("/api/projects/upload", json={**UPLOAD, "file": {**FILE, **bad}}), 422) == "upload_bad_format"
+    from backend.app.routers import projects
+    monkeypatch.setattr(projects, "MAX_UPLOAD_BYTES", 3)
+    assert code(client.post("/api/projects/upload", json=UPLOAD), 413) == "upload_too_large"
+    assert client.get("/api/upload-limits").json()["max_bytes"] == 3
     assert client.get("/api/projects").json() == []
 
 
@@ -225,8 +230,15 @@ def test_report_is_self_consistent(client, pid, rid, completeness, issues):
     r = client.get(f"/api/projects/{pid}/testing/runs/{rid}/report").json()
     assert r["completeness"] == completeness and bool(r["issues"]) == issues and r["is_synthetic"] is True
     known = {e["id"] for e in r["evidence"]}
-    used = [i for x in (*r["results"], *r["issues"], *r["observations"]) for i in x["evidence_ids"]] + [m["evidence_id"] for m in r["click_maps"]]
+    used = [i for x in (*r["results"], *r["issues"], *r["observations"]) for i in x["evidence_ids"]] + [g["representative_evidence_id"] for g in r["chart"]["groups"]]
     assert set(used) <= known
+    acts, groups = {a["action_id"]: a for a in r["actions"]}, {g["screen_group_id"] for g in r["chart"]["groups"]}
+    assert {i for x in r["issues"] for i in x["related_action_ids"]} <= set(acts)
+    assert {m["screen_group_id"] for x in r["issues"] for m in x["markers"]} <= groups
+    assert [a for g in r["chart"]["groups"] for a in g["click_action_ids"]] == [i for i, a in acts.items() if a["click"]]
+    assert r["chart"]["totals"]["click_count"] == sum(g["click_count"] for g in r["chart"]["groups"])
+    counts = {x["attempt_id"]: x["action_count"] for x in r["results"] if x["action_count"]}
+    assert counts == {k: sum(a["attempt_id"] == k for a in acts.values()) for k in counts}
     img = client.get(r["evidence"][0]["image_url"])
     assert img.headers["content-type"] == "image/png" and img.content.startswith(b"\x89PNG")
 
@@ -241,6 +253,7 @@ def test_proposals_can_be_regenerated_and_reselected(client, pid):
         r = client.post(f"{base}/{x}/select", json={"base_version": 1, "note": "按鈕大一點"}).json()
         assert r["proposal_id"] == x and r["status"] == "running" and r["note"] == "按鈕大一點"
     assert client.get(f"{base}?_stub=not_editable").json()["reason_code"] == "bundled_output"
+    assert len(client.get(f"{base}?_stub=not_editable").json()["proposals"]) == 2
     assert {r["status"] for r in client.get(f"/api/projects/{pid}/iteration/revisions").json()} == \
         {"running", "needs_decision", "completed", "no_change", "paused_budget", "failed"}
 
@@ -267,6 +280,26 @@ def test_back_to_checkpoint_needs_cost_ack(client):
     assert client.post(url, json=body).status_code == 422
     assert client.post(url, json={**body, "acknowledge_cost": True}).json()["phase"] == "discovery"
     assert code(client.post(url, json={**body, "checkpoint_id": "cp_x", "acknowledge_cost": True}), 404) == "not_found"
+
+
+def test_versions_of_prototype_are_real(client, pid):
+    assert client.get(f"/api/projects/{pid}/versions").json()[0]["preview_url"] is None
+    s = drive(client, until="trial")
+    v = client.get(f"/api/projects/{s['id']}/versions").json()
+    assert v and v[-1]["preview_url"] == s["pending_checkpoint"]["context"]["preview_url"] and v[-1]["download_url"].endswith(f"version={v[-1]['version']}")
+
+
+def test_public_field_names_are_snake_case():
+    doc = openapi_export.build()
+    ref, seen, todo = "#/components/schemas/", set(), ["Report", "Run", "PersonaSet", "TestPlan", "ProposalSet", "Revision", "ClosingPrd", "Flow", "Impact", "Version"]
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        schema = doc["components"]["schemas"][name]
+        assert all(k == k.lower() for k in schema.get("properties", {})), name
+        todo += [x.split('"')[0] for x in json.dumps(schema).split(ref)[1:]]
 
 
 def test_impact_preview(client, pid):
@@ -316,7 +349,7 @@ def _calls():
               "/resume": {"budget_usd": 9}, "post proposals": {"run_id": "run_demo-completed"}, "/next": {"action": "finish"},
               "put closing-prd": {"base_version": 1, "outcome": {}}}
     for m, p in sorted(CONTRACT):
-        if p != "/api/projects/upload":
+        if "{pid}" in p:
             key = f"{m} {p.rsplit('/', 1)[1]}"
             body = bodies.get(key) or next((v for k, v in bodies.items() if k.startswith("/") and p.endswith(k)), None)
             yield m, p.format(pid="{pid}", rid="run_demo-paused", eid="evd_demo-1", proposal_id="prp_demo-a") + ("?step=plan" if p.endswith("/impact") else ""), body

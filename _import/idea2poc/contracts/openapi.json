@@ -1,6 +1,227 @@
 {
   "components": {
     "schemas": {
+      "Action": {
+        "additionalProperties": false,
+        "description": "一步操作；action-event.schema.json 的公開子集，內部欄位（雜湊、模型回合等）不帶出。",
+        "properties": {
+          "action_id": {
+            "title": "Action Id",
+            "type": "string"
+          },
+          "after_evidence_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Evidence Id"
+          },
+          "attempt_id": {
+            "title": "Attempt Id",
+            "type": "string"
+          },
+          "before_evidence_id": {
+            "title": "Before Evidence Id",
+            "type": "string"
+          },
+          "click": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActionClick"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "enum": [
+              "click",
+              "type_text",
+              "press_key",
+              "scroll",
+              "hover",
+              "select_option",
+              "navigate",
+              "respond_dialog"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "model_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI 自述，不是證據",
+            "title": "Model Reason"
+          },
+          "persona_id": {
+            "pattern": "^per_[A-Za-z0-9-]{1,40}$",
+            "title": "Persona Id",
+            "type": "string"
+          },
+          "progress_result": {
+            "enum": [
+              "progress",
+              "no_progress",
+              "indeterminate"
+            ],
+            "title": "Progress Result",
+            "type": "string"
+          },
+          "sequence": {
+            "minimum": 1.0,
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "succeeded",
+              "failed",
+              "rejected",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActionTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "task_id": {
+            "pattern": "^tsk_[A-Za-z0-9-]{1,40}$",
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action_id",
+          "attempt_id",
+          "persona_id",
+          "task_id",
+          "sequence",
+          "kind",
+          "status",
+          "progress_result",
+          "before_evidence_id",
+          "started_at"
+        ],
+        "title": "Action",
+        "type": "object"
+      },
+      "ActionClick": {
+        "additionalProperties": false,
+        "description": "只有真的送到瀏覽器的點擊才有。",
+        "properties": {
+          "click_count": {
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Click Count",
+            "type": "integer"
+          },
+          "point": {
+            "$ref": "#/components/schemas/Point"
+          },
+          "screen_group_id": {
+            "title": "Screen Group Id",
+            "type": "string"
+          },
+          "scroll": {
+            "$ref": "#/components/schemas/Scroll",
+            "default": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          "viewport": {
+            "$ref": "#/components/schemas/Viewport",
+            "default": {
+              "device_scale_factor": 1,
+              "height": 800,
+              "width": 1280
+            }
+          }
+        },
+        "required": [
+          "point",
+          "click_count",
+          "screen_group_id"
+        ],
+        "title": "ActionClick",
+        "type": "object"
+      },
+      "ActionTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "畫面上看得到的文字；純圖示為 null",
+            "title": "Label"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          }
+        },
+        "title": "ActionTarget",
+        "type": "object"
+      },
       "Analysis": {
         "additionalProperties": false,
         "properties": {
@@ -536,94 +757,108 @@
         "title": "BudgetState",
         "type": "object"
       },
-      "Click": {
+      "ChartFilter": {
         "additionalProperties": false,
         "properties": {
-          "persona_id": {
-            "pattern": "^per_[A-Za-z0-9-]{1,40}$",
-            "title": "Persona Id",
-            "type": "string"
-          },
-          "task_id": {
-            "pattern": "^tsk_[A-Za-z0-9-]{1,40}$",
-            "title": "Task Id",
-            "type": "string"
-          },
-          "x": {
-            "exclusiveMaximum": 1280.0,
-            "minimum": 0.0,
-            "title": "X",
-            "type": "number"
-          },
-          "y": {
-            "exclusiveMaximum": 800.0,
-            "minimum": 0.0,
-            "title": "Y",
-            "type": "number"
-          }
-        },
-        "required": [
-          "x",
-          "y",
-          "persona_id",
-          "task_id"
-        ],
-        "title": "Click",
-        "type": "object"
-      },
-      "ClickMap": {
-        "additionalProperties": false,
-        "properties": {
-          "clicks": {
+          "persona_ids": {
             "items": {
-              "$ref": "#/components/schemas/Click"
+              "pattern": "^per_[A-Za-z0-9-]{1,40}$",
+              "type": "string"
             },
-            "title": "Clicks",
+            "title": "Persona Ids",
             "type": "array"
           },
-          "evidence_id": {
-            "title": "Evidence Id",
-            "type": "string"
-          },
-          "height": {
-            "const": 800,
-            "default": 800,
-            "title": "Height",
+          "task_ids": {
+            "items": {
+              "pattern": "^tsk_[A-Za-z0-9-]{1,40}$",
+              "type": "string"
+            },
+            "title": "Task Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "persona_ids",
+          "task_ids"
+        ],
+        "title": "ChartFilter",
+        "type": "object"
+      },
+      "ChartTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "click_count": {
+            "minimum": 0.0,
+            "title": "Click Count",
             "type": "integer"
           },
-          "page_title": {
-            "title": "Page Title",
-            "type": "string"
+          "persona_count": {
+            "maximum": 8.0,
+            "minimum": 0.0,
+            "title": "Persona Count",
+            "type": "integer"
           },
-          "path": {
-            "title": "Path",
-            "type": "string"
-          },
-          "screen_id": {
-            "title": "Screen Id",
-            "type": "string"
-          },
-          "width": {
-            "const": 1280,
-            "default": 1280,
-            "title": "Width",
+          "task_count": {
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Task Count",
             "type": "integer"
           }
         },
         "required": [
-          "screen_id",
-          "page_title",
-          "path",
-          "evidence_id",
-          "clicks"
+          "click_count",
+          "persona_count",
+          "task_count"
         ],
-        "title": "ClickMap",
+        "title": "ChartTotals",
+        "type": "object"
+      },
+      "ClickChart": {
+        "additionalProperties": false,
+        "description": "點擊圖；欄位同 chart.schema.json。回全部人設與任務，篩選由前端做。",
+        "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/ChartFilter"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/ScreenGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "metric": {
+            "const": "agent_click_density",
+            "default": "agent_click_density",
+            "title": "Metric",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ChartTotals"
+          }
+        },
+        "required": [
+          "filter",
+          "groups",
+          "totals"
+        ],
+        "title": "ClickChart",
         "type": "object"
       },
       "ClosingOutcome": {
         "additionalProperties": false,
         "description": "上線成效：由人填寫，AI 不產生。",
         "properties": {
+          "after": {
+            "default": "",
+            "title": "After",
+            "type": "string"
+          },
+          "before": {
+            "default": "",
+            "title": "Before",
+            "type": "string"
+          },
           "metric": {
             "default": "",
             "title": "Metric",
@@ -632,6 +867,12 @@
           "notes": {
             "default": "",
             "title": "Notes",
+            "type": "string"
+          },
+          "period": {
+            "default": "",
+            "description": "觀察期間",
+            "title": "Period",
             "type": "string"
           },
           "released_on": {
@@ -645,16 +886,6 @@
               }
             ],
             "title": "Released On"
-          },
-          "result": {
-            "default": "",
-            "title": "Result",
-            "type": "string"
-          },
-          "target": {
-            "default": "",
-            "title": "Target",
-            "type": "string"
           }
         },
         "title": "ClosingOutcome",
@@ -686,6 +917,14 @@
                 "type": "null"
               }
             ]
+          },
+          "requirements": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PrdRequirement"
+            },
+            "title": "Requirements",
+            "type": "array"
           },
           "run_id": {
             "anyOf": [
@@ -1309,6 +1548,11 @@
             ],
             "title": "Current Version"
           },
+          "default_run_budget_usd": {
+            "description": "開始內測前顯示的每輪花費上限",
+            "title": "Default Run Budget Usd",
+            "type": "number"
+          },
           "last_event_id": {
             "description": "先讀這裡，再用 ?last_event_id= 連 SSE，避免重播全部歷史",
             "title": "Last Event Id",
@@ -1339,7 +1583,8 @@
         },
         "required": [
           "phase",
-          "last_event_id"
+          "last_event_id",
+          "default_run_budget_usd"
         ],
         "title": "Flow",
         "type": "object"
@@ -1611,6 +1856,15 @@
             "title": "Impact",
             "type": "string"
           },
+          "markers": {
+            "default": [],
+            "description": "卡點圖的位置；問題對不到畫面位置時為空陣列",
+            "items": {
+              "$ref": "#/components/schemas/IssueMarker"
+            },
+            "title": "Markers",
+            "type": "array"
+          },
           "observed_fact": {
             "title": "Observed Fact",
             "type": "string"
@@ -1630,6 +1884,14 @@
           "recommendation": {
             "title": "Recommendation",
             "type": "string"
+          },
+          "related_action_ids": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Related Action Ids",
+            "type": "array"
           },
           "severity": {
             "enum": [
@@ -1653,9 +1915,38 @@
           "impact",
           "recommendation",
           "affected_persona_ids",
+          "related_action_ids",
           "evidence_ids"
         ],
         "title": "Issue",
+        "type": "object"
+      },
+      "IssueMarker": {
+        "additionalProperties": false,
+        "properties": {
+          "persona_ids": {
+            "items": {
+              "pattern": "^per_[A-Za-z0-9-]{1,40}$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Persona Ids",
+            "type": "array"
+          },
+          "point": {
+            "$ref": "#/components/schemas/Point"
+          },
+          "screen_group_id": {
+            "title": "Screen Group Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "screen_group_id",
+          "point",
+          "persona_ids"
+        ],
+        "title": "IssueMarker",
         "type": "object"
       },
       "IterationUpdated": {
@@ -1675,6 +1966,18 @@
             "description": "方案組或 PRD 的版本、改版編號；project 時為 phase",
             "title": "Ref",
             "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Stage"
           },
           "status": {
             "title": "Status",
@@ -2139,6 +2442,30 @@
         "title": "PlanPut",
         "type": "object"
       },
+      "Point": {
+        "additionalProperties": false,
+        "description": "視窗座標，CSS px，原點在截圖左上角。",
+        "properties": {
+          "x": {
+            "exclusiveMaximum": 1280.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "exclusiveMaximum": 800.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "Point",
+        "type": "object"
+      },
       "PostDecision": {
         "properties": {
           "files": {
@@ -2284,6 +2611,75 @@
         "title": "PostMessage",
         "type": "object"
       },
+      "PrdRequirement": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Acceptance",
+            "type": "array"
+          },
+          "evidence_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "pattern": "^run_[A-Za-z0-9-]{1,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "source": {
+            "description": "只有已核可的真人證言可標 human_evidence",
+            "enum": [
+              "ai_test",
+              "human_evidence",
+              "ai_inference"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "source"
+        ],
+        "title": "PrdRequirement",
+        "type": "object"
+      },
       "PrdSection": {
         "additionalProperties": false,
         "properties": {
@@ -2343,6 +2739,15 @@
           "tradeoff": {
             "title": "Tradeoff",
             "type": "string"
+          },
+          "unverified": {
+            "default": [],
+            "description": "還沒驗證的事",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unverified",
+            "type": "array"
           }
         },
         "required": [
@@ -2597,15 +3002,19 @@
       "Report": {
         "additionalProperties": false,
         "properties": {
+          "actions": {
+            "description": "操作步驟，依人設、任務、順序排列；點擊座標在 click",
+            "items": {
+              "$ref": "#/components/schemas/Action"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
           "analysis": {
             "$ref": "#/components/schemas/Analysis"
           },
-          "click_maps": {
-            "items": {
-              "$ref": "#/components/schemas/ClickMap"
-            },
-            "title": "Click Maps",
-            "type": "array"
+          "chart": {
+            "$ref": "#/components/schemas/ClickChart"
           },
           "completeness": {
             "enum": [
@@ -2681,7 +3090,8 @@
           "results",
           "issues",
           "observations",
-          "click_maps",
+          "chart",
+          "actions",
           "evidence"
         ],
         "title": "Report",
@@ -2742,7 +3152,7 @@
           "changes": {
             "default": [],
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ProposedChange"
             },
             "title": "Changes",
             "type": "array"
@@ -2800,6 +3210,23 @@
             "title": "Proposal Id",
             "type": "string"
           },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "editing",
+                  "checking",
+                  "capturing"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "running 才有值",
+            "title": "Stage"
+          },
           "status": {
             "enum": [
               "running",
@@ -2822,6 +3249,14 @@
               }
             ],
             "title": "To Version"
+          },
+          "unverified": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Unverified",
+            "type": "array"
           }
         },
         "required": [
@@ -3093,6 +3528,18 @@
             ],
             "title": "Current Persona Id"
           },
+          "last_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "目前這位人設最近一步的理由；AI 自述，不是證據。沒有就不顯示",
+            "title": "Last Reason"
+          },
           "personas": {
             "default": [],
             "items": {
@@ -3179,6 +3626,116 @@
           "budget_usd"
         ],
         "title": "RunResume",
+        "type": "object"
+      },
+      "ScreenGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "click_action_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Click Action Ids",
+            "type": "array"
+          },
+          "click_count": {
+            "minimum": 0.0,
+            "title": "Click Count",
+            "type": "integer"
+          },
+          "open_layers": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Open Layers",
+            "type": "array"
+          },
+          "page_key": {
+            "description": "相對於受測版本根目錄的路徑",
+            "title": "Page Key",
+            "type": "string"
+          },
+          "page_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Title"
+          },
+          "persona_ids": {
+            "items": {
+              "pattern": "^per_[A-Za-z0-9-]{1,40}$",
+              "type": "string"
+            },
+            "title": "Persona Ids",
+            "type": "array"
+          },
+          "representative_evidence_id": {
+            "title": "Representative Evidence Id",
+            "type": "string"
+          },
+          "screen_group_id": {
+            "title": "Screen Group Id",
+            "type": "string"
+          },
+          "scroll": {
+            "$ref": "#/components/schemas/Scroll",
+            "default": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          "task_ids": {
+            "items": {
+              "pattern": "^tsk_[A-Za-z0-9-]{1,40}$",
+              "type": "string"
+            },
+            "title": "Task Ids",
+            "type": "array"
+          },
+          "viewport": {
+            "$ref": "#/components/schemas/Viewport",
+            "default": {
+              "device_scale_factor": 1,
+              "height": 800,
+              "width": 1280
+            }
+          }
+        },
+        "required": [
+          "screen_group_id",
+          "page_key",
+          "representative_evidence_id",
+          "click_action_ids",
+          "click_count",
+          "persona_ids",
+          "task_ids"
+        ],
+        "title": "ScreenGroup",
+        "type": "object"
+      },
+      "Scroll": {
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "integer"
+          },
+          "y": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "integer"
+          }
+        },
+        "title": "Scroll",
         "type": "object"
       },
       "SseEvents": {
@@ -3722,7 +4279,6 @@
         "properties": {
           "data": {
             "description": "檔案內容的 base64（可帶 data: 前綴）",
-            "maxLength": 28000000,
             "minLength": 1,
             "title": "Data",
             "type": "string"
@@ -3739,6 +4295,28 @@
           "data"
         ],
         "title": "UploadFileIn",
+        "type": "object"
+      },
+      "UploadLimits": {
+        "additionalProperties": false,
+        "properties": {
+          "extensions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Extensions",
+            "type": "array"
+          },
+          "max_bytes": {
+            "title": "Max Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_bytes",
+          "extensions"
+        ],
+        "title": "UploadLimits",
         "type": "object"
       },
       "UploadProject": {
@@ -3886,6 +4464,100 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "Version": {
+        "additionalProperties": false,
+        "description": "一個可以看、可以測的版本。網址由後端給，前端不要自己組；null＝還不能用。",
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "download_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Download Url"
+          },
+          "preview_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Url"
+          },
+          "revision_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Id"
+          },
+          "source": {
+            "enum": [
+              "prototype",
+              "upload",
+              "revision"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "stale": {
+            "default": false,
+            "description": "上游決定被撤回，舊版仍可看",
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "source",
+          "created_at"
+        ],
+        "title": "Version",
+        "type": "object"
+      },
+      "Viewport": {
+        "additionalProperties": false,
+        "properties": {
+          "device_scale_factor": {
+            "const": 1,
+            "default": 1,
+            "title": "Device Scale Factor",
+            "type": "integer"
+          },
+          "height": {
+            "const": 800,
+            "default": 800,
+            "title": "Height",
+            "type": "integer"
+          },
+          "width": {
+            "const": 1280,
+            "default": 1280,
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "title": "Viewport",
         "type": "object"
       },
       "backend__app__iteration__schemas__ReopenBody": {
@@ -4173,15 +4845,25 @@
             },
             "description": "external_not_allowed"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "upload_too_large"
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "upload_bad_format、upload_no_entry_html、upload_unsafe_path、upload_too_many_files"
           }
         },
         "summary": "Upload Project",
@@ -5420,7 +6102,7 @@
                 }
               }
             },
-            "description": "project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、run_active、run_paused、run_not_finished、no_issues、not_editable、base_version_unavailable、revision_running、trial_not_waiting"
+            "description": "project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、run_active、run_paused、run_not_finished、no_issues、base_version_unavailable、revision_running、trial_not_waiting"
           },
           "422": {
             "content": {
@@ -5571,7 +6253,7 @@
                 }
               }
             },
-            "description": "project_closed、run_not_finished、no_issues、not_editable、base_version_unavailable、revision_running"
+            "description": "project_closed、run_not_finished、no_issues、base_version_unavailable、revision_running"
           },
           "422": {
             "content": {
@@ -5670,7 +6352,7 @@
                 }
               }
             },
-            "description": "project_closed、revision_running、trial_not_waiting、base_version_unavailable、run_active"
+            "description": "project_closed、revision_running、trial_not_waiting、base_version_unavailable、not_editable、run_active"
           },
           "422": {
             "content": {
@@ -7805,15 +8487,25 @@
             },
             "description": "project_closed、external_not_allowed、wrong_mode、run_active"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "upload_too_large"
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "upload_bad_format、upload_no_entry_html、upload_unsafe_path、upload_too_many_files"
           }
         },
         "summary": "Upload Version",
@@ -7857,6 +8549,84 @@
           }
         },
         "summary": "Get Usage"
+      }
+    },
+    "/api/projects/{pid}/versions": {
+      "get": {
+        "description": "0→1 專案是真的；上傳專案是假資料，網址要等 C 線把檔案存下來才會有。",
+        "operationId": "list_versions_api_projects__pid__versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Version"
+                  },
+                  "title": "Response List Versions Api Projects  Pid  Versions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "project_not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Versions",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/upload-limits": {
+      "get": {
+        "operationId": "upload_limits_api_upload_limits_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadLimits"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Upload Limits",
+        "tags": [
+          "projects"
+        ]
       }
     }
   }

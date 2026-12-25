@@ -24,7 +24,9 @@ tester 不再有自己的專案、人設、任務、分析、設定與金鑰功�
 
 ## 2. 公開 API（前端 ↔ backend）
 
-前綴 `/api/projects/{pid}`，JSON、snake_case。
+前綴 `/api/projects/{pid}`，JSON。
+
+**公開 API 的欄位一律 snake_case，包含報告與點擊圖。** tester 的 camelCase 由 backend 在 `app/testing` 的 client 層轉換，前端不會看到。**只轉欄位名，不轉資料值**：人設 id、列舉值、以 id 或檔案路徑當鍵的物件都保持原樣。作法是用有明確欄位的 Pydantic 模型加別名，不可寫「遞迴改掉所有鍵」的函式。
 
 **錯誤**：新端點一律 `{"detail": {"code", "message", ...}}`，與既有的 `replay_mode` 同形。既有 0→1 端點仍可能回字串。`422` 是欄位格式錯誤，沿用 FastAPI 的清單格式。回放模式下，所有寫入端點回 `403 replay_mode`。
 
@@ -34,6 +36,8 @@ tester 不再有自己的專案、人設、任務、分析、設定與金鑰功�
 |---|---|---|
 | POST | `/api/projects` | 既有：0→1 開新專案 |
 | POST | `/api/projects/upload` | 201；1→100：`name`、`description`、`external_ok`、`file {name, data}`（`.html` 或 `.zip`，base64） |
+| GET | `/api/upload-limits` | 檔案大小上限與可收的副檔名；畫面不要寫死 |
+| GET | `/versions` | 可以看、可以測的版本，附預覽與下載網址；`null` 表示還不能用 |
 | POST | `/uploads` | 201；上傳專案換一份新檔，成為下一版 |
 | GET | `/api/projects`、`/api/projects/{pid}` | 既有；加 `phase` 與 `paused`，`mode` 多一個值 `1to100` |
 | GET | `/flow` | 目前階段、進行中的一輪、擋住下一步的原因、可做的動作、可回去的步驟、`last_event_id` |
@@ -42,6 +46,7 @@ tester 不再有自己的專案、人設、任務、分析、設定與金鑰功�
 
 - 上傳用 JSON＋base64，不用 multipart：既有附件都這樣傳，而且環境沒有 `python-multipart`。
 - `external_ok` 不是 `true` 就回 `409 external_not_allowed`：不建專案、不存檔、不呼叫模型。
+- 上傳的錯誤碼：`upload_too_large`（413）、`upload_bad_format`、`upload_no_entry_html`、`upload_unsafe_path`、`upload_too_many_files`（422）。
 - zip 檢查（待 C 線）：路徑穿越、符號連結、檔案數、單檔與總解壓大小、必須找得到一個入口 HTML。
 
 **`phase` 由資料推算，不另存。** 由上往下，第一個成立的為準：
@@ -110,6 +115,8 @@ stateDiagram-v2
 - `completed` 只表示跑完，不表示任務成功；`failed` 要看 `reason_code`。
 - **整台機器同時只跑一輪**，因為 tester 只有一個瀏覽器執行序。別的專案在跑也回 `409 run_active`，並附那一輪的專案與編號。`paused_budget` 不佔用瀏覽器，不擋其他專案；同一專案要先繼續或停止它，否則回 `409 run_paused`。
 - **測完不等於報告好了。** 問題整理是獨立狀態 `analysis.status`。它失敗或因上限暫停時，測試結果仍可看，可以只重做整理。
+- **點擊圖**：`chart` 的欄位同 `chart.schema.json`，每一步在 `actions`，點擊座標在 `actions[].click`，用 `click_action_ids` 對應。`chart` 回全部人設，篩選由前端做。問題在畫面上的位置是 `issues[].markers`；對不到位置時為空陣列。
+- **操作理由**：`actions[].model_reason` 與 `run_progress` 的 `last_reason` 是 AI 自述，不是證據。
 - 停止或失敗的一輪仍可看已完成的部分，`completeness=partial`。還在跑或暫停時，報告回 `409 run_not_finished`。
 - 0→1 專案必須停在 `trial` 關卡才能開始，否則 `409 prototype_not_ready`。
 
@@ -118,7 +125,7 @@ stateDiagram-v2
 | 方法 | 路徑 | 說明 |
 |---|---|---|
 | POST | `/iteration/proposals` | 202；依 `run_id` 產生 A／B 兩案，選填 `base_version`、`note`；可重複產生 |
-| GET | `/iteration/proposals` | 最新一組，`?version=` 看舊的；`editable=false` 時附 `reason_code` 與 `reason` |
+| GET | `/iteration/proposals` | 最新一組，`?version=` 看舊的；`editable=false` 時方案照常回傳，另附 `reason_code` 與 `reason`，`select` 回 `409 not_editable` |
 | POST | `/iteration/proposals/{id}/select` | 202；選填 `base_version`、`note`。改版後可再選另一案，舊組的方案也可選 |
 | GET | `/iteration/revisions` | 每次改版：從哪一版、到哪一版、來源方案、改了什麼、前後截圖、狀態 |
 | POST | `/iteration/next` | 202；`action` 見下 |
@@ -140,6 +147,8 @@ stateDiagram-v2
 - `no_change`：分流判定做不到，直接回到 `trial`，沒有新版本。
 - 自動驗收三輪沒過也會回到 `trial`：狀態是 `completed`，`acceptance_verdict=fail`，畫面要說明。
 - 一次改版可能產生好幾個 `poc_build` 版本，`to_version` 取回到 `trial` 時的那一版。
+
+`stage`（`editing`／`checking`／`capturing`）只在 `running` 時有值。沒有逐項進度：兩種改法都是一次送出全部修改，無法誠實地說「正在改第 3 項」。
 
 **與 `trial` 關卡的關係**
 
@@ -292,6 +301,8 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | tester 重啟後接續 | MVP 不做；看部分報告或再測一輪 |
 | 0→1 從任一舊版出發 | 只限曾停在 `trial` 的版本；回到已作廢的版本要放寬既有檢查，待驗證 |
 | 上傳的編譯檔自動改版 | 做不到；用 `POST /uploads` 換新檔，再測同一批人設 |
+| 停止改版中的工作（G1） | MVP 不做。0→1 的步驟在背景執行緒跑，`graph.py` 沒有取消點；畫面不放停止鈕，舊版不受影響 |
+| 改版逐項進度（G2） | 只給 `stage` |
 | 分流途中碰到專案上限時原地暫停 | 現在做不到：`triage_feedback` 會吞掉例外，改走「新功能」。要改 `graph.py` |
 | 退回 0→1 前段 | 會重跑下游並產生費用，因此要 `acknowledge_cost` |
 | 匯出上傳專案、匯出內測證據 | 既有專案包不含這些；上傳專案匯出回 409，0→1 專案包不含內測資料 |

@@ -5,16 +5,21 @@
 """
 from __future__ import annotations
 
+import base64
+import binascii
 from typing import Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from .. import budget, db, failure
 from .. import phase as phase_mod
-from ..iteration.schemas import BackTarget, BudgetBody, BudgetState, Flow, Impact, ImpactItem, UploadedVersion, UploadProject, UploadVersion
+from ..iteration.schemas import (MAX_UPLOAD_BYTES, UPLOAD_EXTENSIONS, BackTarget, BudgetBody, BudgetState, Flow, Impact, ImpactItem, UploadedVersion,
+                                 UploadFileIn, UploadLimits, UploadProject, UploadVersion, Version)
 from .common import CODES, READ, errors, fail, need, need_write, require_live
 
-router = APIRouter(prefix="/api/projects", tags=["projects"])
+router = APIRouter(prefix="/api", tags=["projects"])
+UPLOAD_ERRORS = ("external_not_allowed", "upload_too_large", "upload_bad_format", "upload_no_entry_html", "upload_unsafe_path", "upload_too_many_files")
+RUN_BUDGET_USD = 5.0
 
 
 def paused_state(p: dict, failed: Optional[dict]) -> Optional[dict]:
@@ -33,25 +38,61 @@ def upload_snapshot(p: dict) -> dict:
             "phase": phase_mod.compute("1to100", p["status"]), "paused": None, "created_at": p["created_at"], "updated_at": p["updated_at"]}
 
 
-@router.post("/upload", status_code=201, responses=errors("external_not_allowed", "replay_mode"))
+def _check_file(f: UploadFileIn) -> None:
+    """格式與大小是真的檢查；解壓後的檢查（首頁、路徑、檔案數）由 C 線補。"""
+    if not f.name.lower().endswith(tuple(UPLOAD_EXTENSIONS)):
+        raise fail("upload_bad_format")
+    try:
+        data = base64.b64decode(f.data.partition(",")[2] if f.data.startswith("data:") else f.data, validate=True)
+    except (binascii.Error, ValueError):
+        raise fail("upload_bad_format")
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise fail("upload_too_large", max_bytes=MAX_UPLOAD_BYTES)
+    if not data or (f.name.lower().endswith(".zip") and not data.startswith(b"PK")):
+        raise fail("upload_bad_format")
+
+
+@router.get("/upload-limits", response_model=UploadLimits)
+def upload_limits():
+    return UploadLimits(max_bytes=MAX_UPLOAD_BYTES, extensions=UPLOAD_EXTENSIONS)
+
+
+@router.get("/projects/{pid}/versions", response_model=list[Version], responses=READ)
+def list_versions(pid: str):
+    """0→1 專案是真的；上傳專案是假資料，網址要等 C 線把檔案存下來才會有。"""
+    p = need(pid)
+    if p["mode"] == "1to100":
+        return [Version(version=1, source="upload", created_at=p["created_at"])]
+    out = []
+    for r in db.list_artifact_rows(pid):
+        if r["type"] == "poc_build":
+            v = r["version"]
+            out.append(Version(version=v, source="prototype", preview_url=(db.get_artifact(pid, "poc_build", v) or {}).get("preview_url"),
+                               download_url=f"/api/projects/{pid}/poc.html?version={v}", stale=bool(r["stale"]), created_at=r["created_at"]))
+    return out
+
+
+@router.post("/projects/upload", status_code=201, responses=errors("replay_mode", *UPLOAD_ERRORS))
 def upload_project(body: UploadProject) -> dict:
     require_live()
     if not body.external_ok:
         raise fail("external_not_allowed")
+    _check_file(body.file)
     return upload_snapshot(db.create_project(body.description, body.name, {}, mode="1to100"))
 
 
-@router.post("/{pid}/uploads", status_code=201, response_model=UploadedVersion,
-             responses=errors("project_not_found", "replay_mode", "project_closed", "external_not_allowed", "wrong_mode", "run_active"))
+@router.post("/projects/{pid}/uploads", status_code=201, response_model=UploadedVersion,
+             responses=errors("project_not_found", "replay_mode", "project_closed", *UPLOAD_ERRORS, "wrong_mode", "run_active"))
 def upload_version(pid: str, body: UploadVersion):
     if need_write(pid)["mode"] != "1to100":
         raise fail("wrong_mode")
     if not body.external_ok:
         raise fail("external_not_allowed")
+    _check_file(body.file)
     return UploadedVersion(version=2, editable=True)
 
 
-@router.post("/{pid}/budget", response_model=BudgetState, responses=errors("project_not_found", "replay_mode", "budget_too_low"))
+@router.post("/projects/{pid}/budget", response_model=BudgetState, responses=errors("project_not_found", "replay_mode", "budget_too_low"))
 def raise_budget(pid: str, body: BudgetBody, request: Request):
     """只管 0→1 與改版；一輪內測的上限用 /testing/runs/{rid}/resume。"""
     p = need_write(pid)
@@ -67,7 +108,7 @@ def raise_budget(pid: str, body: BudgetBody, request: Request):
 _ITEMS = [("personas", "人設"), ("plan", "測試計畫"), ("report", "內測報告"), ("proposals", "改版方案"), ("closing_prd", "結案 PRD")]
 
 
-@router.get("/{pid}/impact", response_model=Impact, responses=errors("project_not_found", "not_found"))
+@router.get("/projects/{pid}/impact", response_model=Impact, responses=errors("project_not_found", "not_found"))
 def get_impact(pid: str, step: Literal["personas", "plan", "proposals", "checkpoint"], checkpoint_id: Optional[str] = None):
     """退回把關點的重跑階段與花費是真的（沿用 reopen-preview）；其餘版本號是假資料。"""
     need(pid)
@@ -100,7 +141,7 @@ _FLOW = {  # 狀態 → (phase, 進行中, 暫停中, 擋住的原因, 可做的
 }
 
 
-@router.get("/{pid}/flow", response_model=Flow, responses=READ)
+@router.get("/projects/{pid}/flow", response_model=Flow, responses=READ)
 def get_flow(pid: str, stub: Optional[Literal["testing", "ready", "running", "paused", "tested", "iteration", "closed"]] =
              Query(None, alias="_stub", include_in_schema=False)):
     from .. import main
@@ -122,4 +163,4 @@ def get_flow(pid: str, stub: Optional[Literal["testing", "ready", "running", "pa
         back += [BackTarget(step="checkpoint", label=c["question"], checkpoint_id=c["id"], needs_cost_ack=True)
                  for c in db.list_checkpoints(pid) if c["status"] == "decided" and not c["superseded"]]
     return Flow(phase=phase, last_event_id=db.last_event_id(pid), current_version=1 if snap["mode"] == "1to100" else (db.get_artifact(pid, "poc_build") or {}).get("version"),
-                active_run_id=active, paused_run_id=paused, blockers=[{"code": c, "message": CODES[c][1]} for c in blockers], actions=actions, back_targets=back)
+                default_run_budget_usd=RUN_BUDGET_USD, active_run_id=active, paused_run_id=paused, blockers=[{"code": c, "message": CODES[c][1]} for c in blockers], actions=actions, back_targets=back)

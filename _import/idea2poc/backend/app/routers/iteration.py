@@ -18,7 +18,7 @@ from .testing import START, start_run
 
 router = APIRouter(prefix="/api/projects/{pid}/iteration", tags=["iteration"])
 VERSION = Query(None, ge=1, description="看舊版；不填＝最新版")
-PROPOSE = (*WRITE, "not_found", "run_not_finished", "no_issues", "not_editable", "base_version_unavailable", "revision_running")
+PROPOSE = (*WRITE, "not_found", "run_not_finished", "no_issues", "base_version_unavailable", "revision_running")
 
 
 def _updated(pid: str, item: str, ref: str, status: str) -> None:
@@ -57,7 +57,7 @@ def get_proposals(pid: str, version: Optional[int] = VERSION,
 
 
 @router.post("/proposals/{proposal_id}/select", status_code=202, response_model=Revision,
-             responses=errors(*WRITE, "not_found", "revision_running", "trial_not_waiting", "base_version_unavailable", "run_active"))
+             responses=errors(*WRITE, "not_found", "revision_running", "trial_not_waiting", "base_version_unavailable", "not_editable", "run_active"))
 def select_proposal(pid: str, proposal_id: str, body: Optional[ProposalSelect] = None):
     """改版後可以再選另一案；舊組的方案也可選。"""
     need_write(pid)

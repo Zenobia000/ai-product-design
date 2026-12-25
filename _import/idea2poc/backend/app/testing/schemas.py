@@ -208,6 +208,7 @@ class PersonaProgress(Model):
 class RunProgress(Model):
     stage: Literal["waiting", "checking_start_conditions", "executing_task", "judging_result", "stopping", "paused", "ended"]
     current_persona_id: Optional[PersonaId] = None
+    last_reason: Optional[str] = Field(None, description="目前這位人設最近一步的理由；AI 自述，不是證據。沒有就不顯示")
     action_count: int = 0
     personas: list[PersonaProgress] = []
 
@@ -253,6 +254,29 @@ class AttemptResult(Model):
     evidence_ids: list[str] = []
 
 
+class Viewport(Model):
+    width: Literal[1280] = 1280
+    height: Literal[800] = 800
+    device_scale_factor: Literal[1] = 1
+
+
+class Scroll(Model):
+    x: int = Field(0, ge=0)
+    y: int = Field(0, ge=0)
+
+
+class Point(Model):
+    """視窗座標，CSS px，原點在截圖左上角。"""
+    x: float = Field(ge=0, lt=1280)
+    y: float = Field(ge=0, lt=800)
+
+
+class IssueMarker(Model):
+    screen_group_id: str
+    point: Point
+    persona_ids: list[PersonaId] = Field(min_length=1)
+
+
 class Issue(Model):
     id: str
     severity: Literal["blocker", "major", "minor"]
@@ -262,6 +286,8 @@ class Issue(Model):
     possible_cause: Optional[str] = Field(None, description="AI 推測，畫面要標明")
     recommendation: str
     affected_persona_ids: list[PersonaId]
+    related_action_ids: list[str] = Field(min_length=1)
+    markers: list["IssueMarker"] = Field([], description="卡點圖的位置；問題對不到畫面位置時為空陣列")
     evidence_ids: list[str] = Field(min_length=1)
 
 
@@ -274,21 +300,71 @@ class Observation(Model):
     evidence_ids: list[str] = []
 
 
-class Click(Model):
-    x: float = Field(ge=0, lt=1280)
-    y: float = Field(ge=0, lt=800)
+class ActionTarget(Model):
+    role: Optional[str] = None
+    label: Optional[str] = Field(None, description="畫面上看得到的文字；純圖示為 null")
+
+
+class ActionClick(Model):
+    """只有真的送到瀏覽器的點擊才有。"""
+    point: Point
+    click_count: Literal[1, 2]
+    viewport: Viewport = Viewport()
+    scroll: Scroll = Scroll()
+    screen_group_id: str
+
+
+class Action(Model):
+    """一步操作；action-event.schema.json 的公開子集，內部欄位（雜湊、模型回合等）不帶出。"""
+    action_id: str
+    attempt_id: str
     persona_id: PersonaId
     task_id: TaskId
+    sequence: int = Field(ge=1)
+    kind: Literal["click", "type_text", "press_key", "scroll", "hover", "select_option", "navigate", "respond_dialog"]
+    target: Optional[ActionTarget] = None
+    model_reason: Optional[str] = Field(None, description="AI 自述，不是證據")
+    status: Literal["succeeded", "failed", "rejected", "unknown"]
+    progress_result: Literal["progress", "no_progress", "indeterminate"]
+    before_evidence_id: str
+    after_evidence_id: Optional[str] = None
+    click: Optional[ActionClick] = None
+    error: Optional[ErrorDetail] = None
+    started_at: str
+    ended_at: Optional[str] = None
 
 
-class ClickMap(Model):
-    screen_id: str
-    page_title: str
-    path: str
-    evidence_id: str
-    width: Literal[1280] = 1280
-    height: Literal[800] = 800
-    clicks: list[Click]
+class ChartFilter(Model):
+    persona_ids: list[PersonaId]
+    task_ids: list[TaskId]
+
+
+class ScreenGroup(Model):
+    screen_group_id: str
+    page_key: str = Field(description="相對於受測版本根目錄的路徑")
+    page_title: Optional[str] = None
+    open_layers: list[str] = []
+    viewport: Viewport = Viewport()
+    scroll: Scroll = Scroll()
+    representative_evidence_id: str
+    click_action_ids: list[str]
+    click_count: int = Field(ge=0)
+    persona_ids: list[PersonaId]
+    task_ids: list[TaskId]
+
+
+class ChartTotals(Model):
+    click_count: int = Field(ge=0)
+    persona_count: int = Field(ge=0, le=8)
+    task_count: int = Field(ge=0, le=5)
+
+
+class ClickChart(Model):
+    """點擊圖；欄位同 chart.schema.json。回全部人設與任務，篩選由前端做。"""
+    metric: Literal["agent_click_density"] = "agent_click_density"
+    filter: ChartFilter
+    groups: list[ScreenGroup]
+    totals: ChartTotals
 
 
 class Evidence(Model):
@@ -310,7 +386,8 @@ class Report(Model):
     results: list[AttemptResult]
     issues: list[Issue]
     observations: list[Observation]
-    click_maps: list[ClickMap]
+    chart: ClickChart
+    actions: list[Action] = Field(description="操作步驟，依人設、任務、順序排列；點擊座標在 click")
     evidence: list[Evidence]
 
 
