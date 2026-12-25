@@ -1,4 +1,5 @@
 /** P09 產品概念書與功能範圍。移植自 next/ConceptView.tsx。採用前再次確認（mvp-screens.md §3.4）。 */
+import { RegenInReport, usePicks } from "../Regenerate";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -13,7 +14,7 @@ import { EntryCard } from "../../../shared/ui/Prototype";
 import { EmptyState, Skeleton } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
-import { decidedOf, decisionText, pendingOf, useDecide } from "../data";
+import { writeError, decidedOf, decisionText, pendingOf, useDecide } from "../data";
 import { useReportView } from "../report";
 import type { Checkpoint, Concept, ConceptSource } from "../types";
 import s from "./ConceptPage.module.css";
@@ -27,7 +28,14 @@ function Source({ source, count }: { source: ConceptSource; count?: number | und
 }
 
 const hasHumanEvidence = (c: Concept) => c.sections.some((x) => x.items.some((i) => i.source === "human_verified"));
-const summary = (c: Concept) => `v${c.version}・${c.sections.filter((x) => x.status !== "not_generated").length}／${c.sections.length} 段有內容・${c.unverified.length} 處還沒驗證`;
+const filled = (c: Concept) => `v${c.version}・${c.sections.filter((x) => x.status !== "not_generated").length}／${c.sections.length} 段有內容`;
+const summary = (c: Concept) => `${filled(c)}・${c.unverified.length} 處還沒驗證`;
+/** 決定前要知道的三個數字；0 也要寫。 */
+const facts = (c: Concept) => [
+  `有研究依據 ${c.stats?.research ?? 0}／${c.stats?.items ?? 0} 項`,
+  `真人確認 ${c.stats?.human_verified ?? 0} 項`,
+  `還沒驗證 ${c.unverified.length} 處`,
+];
 
 function Book({ concept }: { concept: Concept }) {
   return (
@@ -49,23 +57,24 @@ function Book({ concept }: { concept: Concept }) {
 }
 
 /** 勾選與備註由頁面持有：入口卡與報告彈窗共用同一份。 */
-type Draft = { chosen: string[]; setChosen(v: string[]): void; note: string; setNote(v: string): void };
+type Draft = { chosenFor: ReturnType<typeof usePicks>; note: string; setNote(v: string): void };
 
 function Scope({ pid, checkpoint, concept, draft, onDone }: { pid: string; checkpoint: Checkpoint; concept: Concept; draft: Draft; onDone(): void }) {
   const decide = useDecide(pid);
-  const { chosen, setChosen, note, setNote } = draft;
+  const { note, setNote } = draft;
+  const [chosen, setChosen] = draft.chosenFor(checkpoint.id);
   const [confirming, setConfirming] = useState(false);
   const labels = checkpoint.options.filter((o) => chosen.includes(o.id)).map((o) => o.label);
   return (
     <>
       <DecisionCard kind="decide" title="要用這個方案開始設計產品嗎？"
         primary={{ label: "開始設計介面", onClick: () => setConfirming(true), blockedReason: chosen.length ? undefined : "至少勾 1 個功能" }}
-        busy={decide.isPending} error={decide.isError ? "沒有收到結果，請先重新讀取" : undefined}
+        busy={decide.isPending} error={decide.isError ? writeError(decide.error) : undefined}
       >
         {!hasHumanEvidence(concept) && <p><Tag tone="warn">尚未用真人驗證</Tag></p>}
         <Choice legend="第一版要做哪些功能？" multi value={chosen} onChange={setChosen}
           options={checkpoint.options.map((o) => ({ value: o.id, label: o.recommended ? `${o.label}（AI 建議）` : o.label, ...(o.description && { description: o.description }) }))} />
-        <TextArea label="想補充或修正什麼？（選填）" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+        <TextArea label="給下一步的補充（選填）" hint="AI 做下一步時會參考，這一頁的結果不會變" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
       </DecisionCard>
       {confirming && (
         <ConfirmDecision title="採用這份概念書？" confirm="開始設計介面" busy={decide.isPending}
@@ -89,9 +98,9 @@ export function ConceptPage() {
     queryFn: () => api<Concept>(`/projects/${pid}/concept`).catch((e: unknown) => (e instanceof ApiFailure && e.status === 404 ? null : Promise.reject(e))),
   });
   const c = concept.data;
-  const [chosen, setChosen] = useState<string[]>([]);
+  const chosenFor = usePicks();
   const [note, setNote] = useState("");
-  const draft = { chosen, setChosen, note, setNote };
+  const draft = { chosenFor, note, setNote };
 
   return (
     <DiscoveryShell title="產品概念書" checkpointKind="select_mvp" artifacts={["idea_brief", "research_report", "persona_debate"]}
@@ -107,12 +116,13 @@ export function ConceptPage() {
         if (!c) return <EmptyState title="還沒有概念書">研究完成後，研究大師（AI）會整理成概念書。</EmptyState>;
         return (
           <>
-            <EntryCard title="產品概念書" summary={summary(c)} onOpen={view.show} />
+            <EntryCard title="產品概念書" summary={filled(c)} facts={facts(c)} conclusion={c.sections.find((x) => x.id === "one_liner")?.items[0]?.text} onOpen={view.show} />
             {!hasHumanEvidence(c) && <p><Tag tone="warn">尚未用真人驗證</Tag></p>}
             {view.open && (
               <ReportDialog title="產品概念書" sub={summary(c)} onClose={view.close}
                 aside={gate ? <Scope key={gate.id} pid={p.id} checkpoint={gate} concept={c} draft={draft} onDone={view.close} /> : decidedOf(p, "select_mvp") && <p>當時的決定：{decisionText(decidedOf(p, "select_mvp")!)}</p>}>
                 <Book concept={c} />
+                <RegenInReport close={view.close} />
               </ReportDialog>
             )}
           </>

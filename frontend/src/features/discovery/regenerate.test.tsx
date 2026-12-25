@@ -1,0 +1,112 @@
+/** 重新產生：用真回應加上 docs/06_api/MVP-regenerate-steps.md 定義的欄位當假後端。 */
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+import { renderApp } from "../../test/renderApp";
+import { server } from "../../test/server";
+import real from "./fixtures/real.json";
+
+const PID = "real-select_pain";
+const gate = real.gates.select_pain.checkpoints.find((c) => c.kind === "select_pain")!;
+const checkpoints = (extra: object, id = gate.id) =>
+  http.get("/api/projects/:pid/checkpoints", () => HttpResponse.json([{ ...gate, id, context: { ...gate.context, ...extra } }]));
+const preview = (body: object) => http.get("/api/projects/:pid/checkpoints/:cid/regenerate-preview", () =>
+  HttpResponse.json({ estimated_cost_usd: null, remaining_usd: 5, will_mark_stale: [], blocked_reason: null, ...body }));
+const open = () => renderApp(`/projects/${PID}/discovery/pains`);
+
+describe("重新產生", () => {
+  it("後端沒給 attempt 就沒有按鈕", async () => {
+    open();
+    await screen.findByRole("button", { name: /採納/ });
+    expect(screen.queryByRole("button", { name: "重新產生痛點" })).not.toBeInTheDocument();
+  });
+
+  it("說明必填；沒有預估時寫沒有可參考的花費；送出說明", async () => {
+    let body: unknown;
+    server.use(checkpoints({ attempt: 1 }), preview({}),
+      http.post("/api/projects/:pid/checkpoints/:cid/regenerate", async ({ request }) => { body = await request.json(); return HttpResponse.json({}, { status: 202 }); }));
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "重新產生痛點" }));
+    expect(screen.getByText("對這頁的結果不滿意，按標題旁的「重新產生」。")).toBeInTheDocument();
+    const dialog = within(screen.getByRole("dialog"));
+    expect(await dialog.findByText("會花費 AI 額度，沒有過去的花費可以參考")).toBeInTheDocument();
+    expect(dialog.queryByText(/依舊版產生/)).not.toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "重新產生" })).toBeDisabled();
+    await userEvent.type(dialog.getByLabelText(/^要怎麼改？/), "多找學生的意見");
+    await userEvent.click(dialog.getByRole("button", { name: "重新產生" }));
+    await waitFor(() => expect(body).toEqual({ note: "多找學生的意見" }));
+  });
+
+  it("影響讀不到就不能送出", async () => {
+    server.use(checkpoints({ attempt: 1 }), http.get("/api/projects/:pid/checkpoints/:cid/regenerate-preview", () => HttpResponse.json({}, { status: 500 })));
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "重新產生痛點" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(await dialog.findByRole("button", { name: "再試一次" })).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "重新產生" })).toBeDisabled();
+  });
+
+  it("失敗時說明舊結果沒動，再試一次帶入上次的說明", async () => {
+    server.use(checkpoints({ attempt: 2, regen_failure: { kind: "refused", note: "換一批" } }), preview({ estimated_cost_usd: 0.5, will_mark_stale: ["概念書"] }));
+    open();
+    expect(await screen.findByText("AI 不處理這個說明，請換個說法")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /採納/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "再試一次" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByLabelText(/^要怎麼改？/)).toHaveValue("換一批");
+    expect(await dialog.findByText("會花費 AI 額度，預估 US$0.50")).toBeInTheDocument();
+    expect(dialog.getByText("這些結果會標成「依舊版產生」：概念書")).toBeInTheDocument();
+  });
+
+  it("程式錯誤不寫成模型失敗", async () => {
+    server.use(checkpoints({ attempt: 2, regen_failure: { kind: "bug", message: "KeyError: 'x'", note: "a" } }));
+    open();
+    expect(await screen.findByText("系統出錯，沒有重新產生")).toBeInTheDocument();
+    expect(screen.queryByText(/KeyError/)).not.toBeInTheDocument();
+  });
+
+  it("到上限：舊結果可決定，調高上限後帶原說明再做一次", async () => {
+    const sent: unknown[] = [];
+    server.use(checkpoints({ attempt: 2, regen_failure: { kind: "budget", note: "加上面交" } }),
+      http.post("/api/projects/:pid/budget", async ({ request }) => { sent.push(await request.json()); return HttpResponse.json({}, { status: 200 }); }),
+      http.post("/api/projects/:pid/checkpoints/:cid/regenerate", async ({ request }) => { sent.push(await request.json()); return HttpResponse.json({}, { status: 202 }); }));
+    open();
+    expect(await screen.findByText("花費到上限，這次沒有重新產生")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /採納/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "調高上限" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("你的說明：加上面交")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await userEvent.type(dialog.getByLabelText("新的上限（US$）"), "999");
+    await userEvent.click(dialog.getByRole("button", { name: "調高並重新產生" }));
+    await waitFor(() => expect(sent).toEqual([{ limit_usd: 999 }, { note: "加上面交" }]));
+  });
+
+  it("重做中顯示說明與上一次的結果，沒有決定卡", async () => {
+    const snap = real.gates.select_pain.snapshot;
+    server.use(
+      http.get("/api/projects/:pid", () => HttpResponse.json({ ...snap, id: PID, status: "running", waiting_for: null, pending_checkpoint: null, pending_action: null, regenerating: { kind: "select_pain", note: "多找學生" } })),
+      http.get("/api/projects/:pid/checkpoints", () => HttpResponse.json([{ ...gate, status: "decided", superseded: true }])),
+    );
+    open();
+    expect(await screen.findByText("你的說明：多找學生")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "原文引用" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /採納|重新產生|重做這一步/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("P10 重新產生中", () => {
+  it("顯示上一次的提案，不寫成還沒有", async () => {
+    const { snapshot, checkpoints } = real.gates.select_style;
+    const style = checkpoints.find((c) => c.kind === "select_style")!;
+    server.use(
+      http.get("/api/projects/:pid", () => HttpResponse.json({ ...snapshot, id: "real-select_style", status: "running", waiting_for: null, pending_checkpoint: null, pending_action: null, regenerating: { kind: "select_style", note: "安靜一點", started_at: "2026-12-25T00:00:00Z" } })),
+      http.get("/api/projects/:pid/checkpoints", () => HttpResponse.json([{ ...style, status: "decided", superseded: true }])),
+    );
+    renderApp("/projects/real-select_style/discovery/style");
+    expect(await screen.findByText("你的說明：安靜一點")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: new RegExp(`提案 A ${style.options[0]!.label}`) })).toBeInTheDocument();
+    expect(screen.queryByText("還沒有視覺提案")).not.toBeInTheDocument();
+  });
+});

@@ -23,15 +23,15 @@ export function FileBar({ name, url, downloadUrl }: { name: string; url: string;
   );
 }
 
-export function VersionSelect({ versions, value, onChange, label = "版本" }: { versions: number[]; value: number; onChange(v: number): void; label?: string }) {
+export function VersionSelect({ versions, value, onChange, label = "版本", describe }: { versions: number[]; value: number; onChange(v: number): void; label?: string; describe?: (v: number) => string }) {
   return (
     <label className={s.version}>{label}
-      <select value={value} onChange={(e) => onChange(Number(e.target.value))}>{versions.map((v) => <option key={v} value={v}>v{v}</option>)}</select>
+      <select value={value} onChange={(e) => onChange(Number(e.target.value))}>{versions.map((v) => <option key={v} value={v}>v{v}{describe?.(v)}</option>)}</select>
     </label>
   );
 }
 
 /** 整張卡不是按鈕，只有「開啟報告」可按，避免按鈕包按鈕。 */
-export function EntryCard({ title, summary, onOpen }: { title: string; summary: string; onOpen(): void }) {
-  return <section className={s.entry}><h2>{title}</h2><p>{summary}</p><div><Button onClick={onOpen}>開啟報告</Button></div></section>;
+export function EntryCard({ title, summary, conclusion, facts, onOpen }: { title: string; summary: string; conclusion?: string | undefined; facts?: string[]; onOpen(): void }) {
+  return <section className={s.entry}><h2>{title}</h2>{conclusion && <p>{conclusion}</p>}{facts && <ul>{facts.map((x) => <li key={x}>{x}</li>)}</ul>}<p>{summary}</p><div className={s.entryAction}><Button variant="primary" onClick={onOpen}>開啟報告</Button></div></section>;
 }

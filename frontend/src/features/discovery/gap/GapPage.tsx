@@ -7,7 +7,7 @@ import { Notice } from "../../../shared/ui/Notice";
 import { EmptyState, Skeleton } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
-import { pendingOf, useDecide } from "../data";
+import { writeError, pendingOf, useDecide } from "../data";
 import { download, useArtifact } from "../report";
 import type { Checkpoint, GapQuestionnaire, MatrixCell } from "../types";
 import s from "./GapPage.module.css";
@@ -41,7 +41,7 @@ function Expert({ pid, checkpoint, empty }: { pid: string; checkpoint: Checkpoin
         ? { label: "往下", onClick: () => choose("export") }
         : { label: "下載問卷並往下", onClick: () => void exportThen("export", "/questionnaire.md", "questionnaire.md") }}
       secondary={{ label: "直接進行訪談", onClick: () => choose("interview") }}
-      busy={decide.isPending || downloading} error={error ?? (decide.isError ? "沒有收到結果，請先重新讀取" : undefined)}
+      busy={decide.isPending || downloading} error={error ?? (decide.isError ? writeError(decide.error) : undefined)}
     >
       <p>平台不寄信。下載題目自己問專家，收回答案後在下一步上傳。</p>
       <div><Button variant="quiet" small onClick={() => choose("skip")}>先不問，直接往下</Button></div>
@@ -67,7 +67,7 @@ function Gaps({ g }: { g: GapQuestionnaire }) {
               <tr key={f}>
                 <th scope="row">{f}</th>
                 {g.matrix.cells[i]?.map((cell, j) => <td key={j}>{CELL[cell]}</td>)}
-                <td>{g.matrix.ours?.[i] ? OURS[g.matrix.ours[i]!] : CELL.none}</td>
+                <td>{g.matrix.ours?.[i] ? OURS[g.matrix.ours[i]!] : "還沒決定"}</td>
               </tr>
             ))}
           </tbody>

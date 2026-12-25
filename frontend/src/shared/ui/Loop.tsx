@@ -1,4 +1,5 @@
 /** 循環用元件（mvp-screens.md §2、§3.8）。 */
+import { ApiFailure } from "../api/client";
 import { useState } from "react";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
@@ -72,7 +73,7 @@ export function BudgetPausedCard({ scope, note, spentUsd, limitUsd, onRaise, onS
     if (!(next > spentUsd)) return setError("新上限要大於已花金額");
     setError(undefined);
     setBusy(true);
-    onRaise(next).catch(() => { setBusy(false); setError("沒有收到結果，請先重新讀取"); });
+    onRaise(next).catch((e: unknown) => { setBusy(false); setError(e instanceof ApiFailure ? e.message : "沒有收到結果，請先重新讀取"); });
   };
   return (
     <div data-card="paused">

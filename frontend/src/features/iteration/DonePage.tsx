@@ -11,6 +11,8 @@ import { FileBar, PrototypeFrame, VersionSelect } from "../../shared/ui/Prototyp
 import { gatePath, useDoc, useRefresh } from "./common";
 import { failureText } from "./ProposalsPage";
 import { DEVICE } from "../testing/logic/labels";
+import { PrototypeLink } from "../testing/PrototypeLink";
+import { RunActiveLink } from "../testing/RunActiveLink";
 import s from "./iteration.module.css";
 
 type Next = "retest" | "revise" | "back" | "finish";
@@ -44,8 +46,8 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
   const proposals = useDoc<Schemas["ProposalSet"]>(pid, ["proposals"], "/iteration/proposals").data;
   const personas = useDoc<Schemas["PersonaSet"]>(pid, ["personas"], "/testing/personas").data;
   const plan = useDoc<Schemas["TestPlan"]>(pid, ["plan"], "/testing/plan").data;
-  const runs = useDoc<Schemas["Run"][]>(pid, ["runs"], "/testing/runs").data;
-  const device = runs?.at(-1)?.device ?? "desktop";
+  const runs = useDoc<Schemas["Run"][]>(pid, ["runs"], "/testing/runs");
+  const device = runs.data?.at(-1)?.device ?? "desktop";
 
   const [next, setNext] = useState<Next>("retest");
   const [how, setHow] = useState<Revise>("note");
@@ -84,7 +86,8 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
     if (how === "other") return select.mutate();
     revise();
   };
-  const blocked = !flow || !runs ? "讀取中"
+  const blocked = !flow ? "讀取中"
+    : next === "retest" && !runs.data ? (runs.isError ? "讀不到上一輪的裝置" : "讀取中")
     : next === "retest" && oldInputs ? "人設或計畫是舊版的，先到受測人設頁更新"
     : next === "back" && !chosen ? "先選要回到哪一步"
     : next === "revise" && how === "other" && !other ? "沒有另一個方案"
@@ -93,15 +96,16 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
     : undefined;
 
   const aside = closed ? <ClosedNotice /> : (
-    <DecisionCard kind="decide" title="接下來要做什麼？" busy={send.isPending || select.isPending} error={failureText(send.error ?? select.error)}
+    <DecisionCard kind="decide" title="接下來要做什麼？" busy={send.isPending || select.isPending} error={failureText(send.error ?? select.error)} errorAction={<RunActiveLink error={send.error ?? select.error} />}
       soon={[{ label: "交給真人測試" }]}
       choice={{ legend: "下一步", value: [next], onChange: (x) => setNext(x[0] as Next), options: [
-        { value: "retest", label: "再測一輪", description: `用同一批人設、任務與裝置（${DEVICE[device]}）測 v${version}` },
+        { value: "retest", label: "再測一輪", description: runs.data ? `用同一批人設、任務與裝置（${DEVICE[device]}）測 v${version}` : `用同一批人設與任務測 v${version}` },
         { value: "revise", label: "再改一次" },
         { value: "back", label: "回到前面的步驟" },
         { value: "finish", label: "結案", description: "產生結案 PRD。之後仍可重新打開" },
       ] }}
       primary={{ label: "確認", blockedReason: blocked, onClick: confirm }}>
+      {next === "retest" && runs.isError && <p><Button small onClick={() => void runs.refetch()}>重新讀取上一輪</Button></p>}
       {next === "retest" && <p><Link to={`${base}/testing/personas`}>先調整人設或計畫</Link></p>}
       {next === "revise" && (
         <>
@@ -142,12 +146,18 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
   const issuesPath = proposals?.run_id ? `${base}/testing/runs/${proposals.run_id}/report` : undefined;
 
   return (
-    <ProjectShell title={`改版完成：v${version}`} aside={aside}>
+    <ProjectShell title={`改版完成：v${version}`} actions={<PrototypeLink pid={pid} />} aside={aside}>
       {revision.acceptance_verdict === "fail" && <Notice tone="warn" title="已改好，但自動驗收沒有全部通過" />}
       {versions.length > 1 && <VersionSelect label="看哪一版" versions={versions} value={version} onChange={(x) => void navigate(`${base}/iteration/revisions/${x}`)} />}
       {file?.preview_url
         ? <FileBar key={file.preview_url} name={`改版 v${version}`} url={file.preview_url} downloadUrl={file.download_url ?? undefined} />
         : file?.download_url && <a href={file.download_url} download>下載 HTML</a>}
+      {all && !file?.preview_url && (
+        <Notice tone="info" title="這一版還不能預覽" level={2}>
+          <p>改了什麼看下面的清單{!closed && "，也可以直接再測一輪"}。{!file?.download_url && "檔案也還不能下載。"}</p>
+        </Notice>
+      )}
+      {file?.preview_url && !file.download_url && <p>這一版還不能下載。</p>}
       {file?.preview_url && <PrototypeFrame src={file.preview_url} title={`v${version} 預覽`} device={device === "mobile" ? "phone" : "web"} height={420} />}
       {!!revision.comparisons?.length && (
         <section>

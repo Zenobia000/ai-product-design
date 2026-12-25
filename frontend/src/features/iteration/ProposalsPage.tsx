@@ -5,11 +5,12 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ProjectShell } from "../../app/ProjectShell";
 import { ApiFailure, post } from "../../shared/api/client";
 import type { Schemas } from "../../shared/api/types";
-import { Button, Choice, ConfirmDecision, DecisionCard, Dialog, EmptyState, LinkButton, Notice, Select, Skeleton, StaleBanner, Tag, reasonText, ClosedNotice, useClosed } from "../../shared/ui";
+import { Button, Choice, ConfirmDecision, DecisionCard, Dialog, EmptyState, LinkButton, Notice, Select, Skeleton, StaleBanner, Tag, knownReason, ClosedNotice, useClosed } from "../../shared/ui";
 import { numberIssues } from "../testing/logic/report";
 import { uploadMessage } from "../testing/upload/errors";
 import { toBase64 } from "../testing/upload/UploadPage";
 import { ProjectPaused, useDoc, useRefresh } from "./common";
+import { RunActiveLink } from "../testing/RunActiveLink";
 import s from "./iteration.module.css";
 
 type Set_ = Schemas["ProposalSet"];
@@ -17,7 +18,7 @@ export const failureText = (error: unknown) => {
   if (!error) return undefined;
   if (!(error instanceof ApiFailure)) return "沒有收到結果，請先重新讀取";
   if (error.code === "project_closed") return "專案已結案，重新打開後才能修改";
-  return reasonText(error.code) ?? error.message;
+  return knownReason(error.code) ?? error.message;
 };
 
 export function ProposalsPage() {
@@ -78,7 +79,7 @@ export function ProposalsPage() {
       : null)
     : !set.editable ? <DecisionCard kind="decide" title="這個版本不能由 AI 直接改" busy={busy} error={error}
         primary={{ label: "上傳新版", onClick: () => setUploading(true) }} secondary={{ label: "結案", onClick: () => setFinishing(true) }} />
-    : <DecisionCard kind="decide" title="要照哪個方案改？" busy={busy} error={error} note={noteField}
+    : <DecisionCard kind="decide" title="要照哪個方案改？" busy={busy} error={error} errorAction={<RunActiveLink error={select.error} />} note={noteField}
         choice={{ legend: "改版方案", value: chosen ? [chosen] : [], onChange: (v) => setChosen(v[0]),
           options: (set.proposals ?? []).map((p) => ({ value: p.id, label: `方案 ${p.label}`, description: p.title })) }}
         primary={{ label: "照這個方案改", blockedReason: chosen ? undefined : "先選一個方案", onClick: () => setAsking(true) }}
@@ -190,6 +191,7 @@ function UploadDialog({ pid, onClose }: { pid: string; onClose(): void }) {
       <Choice legend="這份資料能不能送到雲端 AI" value={ok ? [ok] : []} onChange={(v) => setOk(v[0])}
         options={[{ value: "yes", label: "可以送到雲端 AI" }, { value: "no", label: "含機敏資料，或不確定" }]} />
       {upload.error && <Notice tone="bad" title={upload.error instanceof ApiFailure ? uploadMessage(upload.error) : failureText(upload.error)!} live="alert" level={3} />}
+      <RunActiveLink error={upload.error} />
     </Dialog>
   );
 }

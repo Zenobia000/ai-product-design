@@ -9,4 +9,7 @@
 .bar i[data-state="done"] { background: var(--pv-done); }
 .bar i[data-state="running"] { background: var(--pv-brand-primary); }
 .bar i[data-state="failed"] { background: var(--pv-error); }
-.state { color: var(--pv-text-tertiary); font: var(--pv-type-caption); }
+.steps { list-style: none; margin: 0; padding: 0; }
+.steps li { display: flex; align-items: center; justify-content: space-between; gap: var(--pv-space-12); padding: var(--pv-space-10) var(--pv-space-12); border-top: 1px solid var(--pv-border-card); }
+.steps li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.steps li[data-state="running"] { background: var(--pv-bg-muted); font-weight: 700; }
