@@ -404,4 +404,5 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 
 - 每輪上限 US$5、專案上限 US$3 是暫定值（程式現在的專案預設是 US$5），P0 實測後再定。
 - 從 Haiku 升到 Sonnet 的條件（§2.3 是草案）。
+- 待辦：匯入專案目前沒有畫面。做這個畫面時，覆蓋同編號的專案（`force=true`）前一定要請使用者確認，並標明是否已結案；預設與自動重試都不可以帶 `force`。
 - Haiku 5.5、Sonnet 5.6 的 thinking 往返在 LiteLLM 的實際行為，由 E1 在移植前先驗證。

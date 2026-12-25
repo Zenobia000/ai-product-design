@@ -15,12 +15,14 @@ import base64
 import hashlib
 import io
 import json
+import logging
 import os
 import re
 import shutil
 import sqlite3
 import stat
 import sys
+import uuid
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,6 +32,7 @@ from shared.schemas import SCHEMA_VERSION
 
 from . import db, files, images, uploads
 
+log = logging.getLogger(__name__)
 FORMAT = "idea2poc-bundle"
 FORMAT_VERSION = 1
 MAX_UNPACKED_BYTES = int(os.environ.get("IDEA2POC_BUNDLE_MAX_BYTES", 50 * 1024 * 1024))
@@ -270,7 +273,7 @@ def _put(root: Path, rel: str, data: bytes) -> None:
 def delete_project(pid: str) -> None:
     safe_id(pid)
     with db.conn() as c:
-        for t in ("messages", "artifacts", "tasks", "checkpoints", "llm_usage", "events"):
+        for t in TABLES:
             c.execute(f"DELETE FROM {t} WHERE project_id=?", (pid,))
         c.execute("DELETE FROM projects WHERE id=?", (pid,))
     for d in (versions_dir() / pid, files.base_dir() / pid, images.attach_dir() / pid, uploads.root() / pid):
@@ -289,6 +292,9 @@ def delete_project(pid: str) -> None:
 
 
 def import_bundle(data: bytes, force: bool = False, new_id: bool = False) -> dict:
+    """匯入專案包。force=True 才會覆蓋同編號的專案（包含已結案的）。
+
+    新檔案先寫到暫存資料夾，資料庫（含流程快照）全在同一個交易裡，最後才換資料夾並提交；任何一步失敗，舊專案原封不動。"""
     man, members = read_bundle(data)
     old = man["project_id"]
     pid = db.new_id("prj") if new_id else old
@@ -297,11 +303,87 @@ def import_bundle(data: bytes, force: bool = False, new_id: bool = False) -> dic
     elif db.get_project(pid):
         if not force:
             return {"project_id": pid, "status": "skipped", "reason": "已存在（--force 覆蓋、--new-id 換新 id）"}
-        delete_project(pid)
+    swap = _Swap(pid)
+    try:
+        out = _import(man, members, pid, new_id, swap)
+    except BaseException as e:
+        swap.undo()
+        if isinstance(e, (KeyError, TypeError, ValueError, AttributeError, sqlite3.IntegrityError)) and not isinstance(e, BundleError):
+            raise BundleError(f"專案包的內容不完整或互相衝突，沒有匯入（{type(e).__name__}）") from e
+        raise
+    swap.finish()
+    return out
+
+
+class _Swap:
+    """一個專案的資料夾：新的先放旁邊，全部備妥才對調，失敗就換回來。"""
+
+    def __init__(self, pid: str):
+        self.tag = f".import-{uuid.uuid4().hex[:12]}"
+        self.live = [d / pid for d in (versions_dir(), files.base_dir(), images.attach_dir(), uploads.root())]
+        self.moved: list[tuple[Path, Path]] = []            # (搬去哪裡, 原本在哪裡)
+
+    def _side(self, live: Path, kind: str) -> Path:
+        return live.parent / self.tag / kind
+
+    def put(self, k: int, rel: str, data: bytes) -> None:
+        _put(self._side(self.live[k], f"new{k}"), rel, data)
+
+    def _move(self, src: Path, dst: Path) -> None:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(src, dst)
+        self.moved.append((dst, src))
+
+    def go(self) -> None:
+        for k, live in enumerate(self.live):
+            if live.exists():
+                self._move(live, self._side(live, f"old{k}"))
+            if self._side(live, f"new{k}").exists():
+                self._move(self._side(live, f"new{k}"), live)
+
+    def undo(self) -> None:
+        ok = True
+        for now, before in reversed(self.moved):
+            try:
+                os.replace(now, before)
+            except OSError:
+                ok = False
+                log.exception("匯入失敗後，資料夾沒有換回來：%s 應該搬回 %s", now, before)
+        if ok:                                              # 有東西沒換回來時不清，舊檔案還在暫存資料夾
+            self.finish()
+
+    def finish(self) -> None:
+        for live in self.live:
+            shutil.rmtree(live.parent / self.tag, ignore_errors=True)
+
+
+def _import(man: dict, members: dict[str, bytes], pid: str, new_id: bool, swap: _Swap) -> dict:
+    old = man["project_id"]
+    # 決定的編號全站唯一：換新編號匯入時也要換，否則會搶走原專案的決定
+    cids = {r["id"]: db.new_id("cp") for r in _rows(members, "db/checkpoints.jsonl")} if new_id else {}
+    for name, blob in members.items():
+        if name.startswith("poc/"):
+            swap.put(0, name[4:], blob)
+        elif name.startswith("evidence/"):
+            swap.put(1, name[9:], blob)
+        elif name.startswith("attachments/") and images.ANY_NAME_RE.match(name[12:]):
+            swap.put(2, name[12:], blob)
+    # LangGraph 快照（--new-id 時快照內嵌舊 id，不匯入 → 只能展示、不能續跑／撤回）
+    graph_ok = bool(man.get("with_graph")) and not new_id
+    if graph_ok:
+        from langgraph.checkpoint.sqlite import SqliteSaver
+        lc = sqlite3.connect(langgraph_db(), timeout=30, check_same_thread=False)
+        try:
+            SqliteSaver(lc).setup()
+        finally:
+            lc.close()
 
     def fix(text: str) -> str:
         text = re.sub(r"http://127\.0\.0\.1:\d+/preview/", preview_base() + "/preview/", text)
-        return text.replace(old, pid) if new_id else text
+        if new_id:
+            for a, b in {old: pid, **cids}.items():
+                text = text.replace(a, b)
+        return text
 
     project = json.loads(fix(members["db/project.json"].decode()))
     project["id"] = pid
@@ -309,6 +391,10 @@ def import_bundle(data: bytes, force: bool = False, new_id: bool = False) -> dic
     opts["imported"] = True
     task_map: dict[int, int] = {}
     with db.conn() as c:
+        c.execute("ATTACH DATABASE ? AS lg", (langgraph_db(),))
+        for t in TABLES:
+            c.execute(f"DELETE FROM {t} WHERE project_id=?", (pid,))
+        c.execute("DELETE FROM projects WHERE id=?", (pid,))
         c.execute("INSERT INTO projects(id,title,idea,status,stage,round,waiting_for,options,error,created_at,updated_at)"
                   " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                   (pid, project["title"], project["idea"], project["status"], project["stage"], project["round"],
@@ -336,7 +422,7 @@ def import_bundle(data: bytes, force: bool = False, new_id: bool = False) -> dic
                        r["completion_tokens"], r["cost_usd"], r["latency_ms"], r["ok"], "", r["created_at"]))
         for r in _rows(members, "db/checkpoints.jsonl"):
             r = json.loads(fix(json.dumps(r, ensure_ascii=False)))
-            c.execute("INSERT OR REPLACE INTO checkpoints(id,project_id,stage,kind,seq,question,options,multi_select,allow_text,"
+            c.execute("INSERT INTO checkpoints(id,project_id,stage,kind,seq,question,options,multi_select,allow_text,"
                       "status,context,decision,created_at,decided_at,applied,lg_checkpoint_id,superseded,reopened_from)"
                       " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                       (r["id"], pid, r["stage"], r["kind"], r["seq"], r["question"], r["options"], r["multi_select"],
@@ -347,29 +433,16 @@ def import_bundle(data: bytes, force: bool = False, new_id: bool = False) -> dic
             r = json.loads(fix(json.dumps(r, ensure_ascii=False)))
             c.execute("INSERT INTO events(project_id,type,data,created_at) VALUES(?,?,?,?)",
                       (pid, r["type"], r["data"], r["created_at"]))
-    # 檔案
-    for name, blob in members.items():
-        if name.startswith("poc/"):
-            _put(versions_dir() / pid, name[4:], blob)
-        elif name.startswith("evidence/"):
-            _put(files.base_dir() / pid, name[9:], blob)
-        elif name.startswith("attachments/") and images.ANY_NAME_RE.match(name[12:]):
-            _put(images.attach_dir() / pid, name[12:], blob)
-    # LangGraph 快照（--new-id 時快照內嵌舊 id，不匯入 → 只能展示、不能續跑／撤回）
-    graph_ok = False
-    if man.get("with_graph") and not new_id:
-        from langgraph.checkpoint.sqlite import SqliteSaver
-        lc = sqlite3.connect(langgraph_db(), timeout=30, check_same_thread=False)
-        try:
-            SqliteSaver(lc).setup()
-            for t, cols in LG_COLUMNS.items():
-                for r in _rows(members, f"graph/{t}.jsonl"):
-                    vals = [base64.b64decode(r[k]) if k in r.get("__blobs", []) and r[k] is not None else r[k] for k in cols]
-                    lc.execute(f"INSERT OR REPLACE INTO {t}({','.join(cols)}) VALUES({','.join('?' * len(cols))})", vals)
-            lc.commit()
-            graph_ok = True
-        finally:
-            lc.close()
+        have = {r[0] for r in c.execute("SELECT name FROM lg.sqlite_master WHERE type='table'")}
+        for t, cols in LG_COLUMNS.items():
+            if t in have:
+                c.execute(f"DELETE FROM lg.{t} WHERE thread_id=?", (pid,))
+            for r in _rows(members, f"graph/{t}.jsonl") if graph_ok else []:
+                if r["thread_id"] != pid:
+                    raise BundleError("流程快照不屬於這個專案，整包拒收")
+                vals = [base64.b64decode(r[k]) if k in r.get("__blobs", []) and r[k] is not None else r[k] for k in cols]
+                c.execute(f"INSERT INTO lg.{t}({','.join(cols)}) VALUES({','.join('?' * len(cols))})", vals)
+        swap.go()                                           # 放在提交之前：換資料夾失敗時，資料庫也不會變
     return {"project_id": pid, "status": "imported", "title": man["title"], "project_status": project["status"],
             "poc_versions": man.get("poc_versions", []), "graph": graph_ok}
 

@@ -21,7 +21,7 @@ _TEST = "會改變或新增內測內容，可能產生模型費用"
 AFTER_CLOSE: dict[tuple[str, str], tuple[Rule, str]] = {      # 每個非 GET 端點都要列規則與理由；漏列時測試會失敗，執行時一律當成拒絕
     ("POST", "/api/projects"): ("no_project", "建立新專案，不碰既有專案"),
     ("POST", "/api/projects/upload"): ("no_project", "建立新專案，不碰既有專案"),
-    ("POST", "/api/projects/import"): ("no_project", "整包還原。只有明確帶 force=true 才會覆蓋同編號的專案，包含已結案的"),
+    ("POST", "/api/projects/import"): ("no_project", "整包還原。只有明確帶 force=true 才會覆蓋同編號的專案，包含已結案的；失敗時舊專案不變"),
     ("POST", "/api/poc/ask"): ("no_project", "展示已結案的原型時仍需要；不改專案內容，費用記在該專案，另有每日次數上限"),
     ("POST", "/api/poc/fill"): ("no_project", "展示已結案的原型時仍需要；不改專案內容，費用記在該專案，另有每日次數上限"),
 
