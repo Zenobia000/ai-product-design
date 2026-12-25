@@ -124,6 +124,7 @@ stateDiagram-v2
 - **點擊圖**：`chart` 的欄位同 `chart.schema.json`，每一步在 `actions`，點擊座標在 `actions[].click`，用 `click_action_ids` 對應。`chart` 回全部人設，篩選由前端做。問題在畫面上的位置是 `issues[].markers`；對不到位置時為空陣列。
 - **裝置**：每一輪選一種。`desktop` 是 1280×800（預設），`mobile` 是 390×844，`deviceScaleFactor` 都是 1。**手機是「手機寬度的桌面瀏覽器」，不是真手機**，沒有觸控、手機系統鍵盤與手機瀏覽器的差異；畫面與報告要這樣寫。`Run`、`Report`、`chart.groups[]` 與 `actions[].click` 都帶實際 `viewport`，前端不寫死比例。兩種裝置的畫面不會混在同一組，因為 `stateKeySha256` 已含 viewport。
 - **畫面分組的名稱**：0→1 原型每一頁的標題都相同，所以要同時顯示 `page_title` 與 `page_key`。`page_key` 保留網址中的 `#`。
+- **產生人設或計畫**：沒有可測的版本時回 `409 prototype_not_ready`。內測執行器沒開時，工作以 `tester_unavailable` 失敗；使用假 AI 時不看畫面，所以不需要執行器。因專案上限停下的工作，`POST /budget` 調高後自動接著做；後端重啟會把沒做完的標成失敗，再按一次即可。
 - **操作參數**：`actions[].input` 說明輸入的文字、按鍵、捲動方向與距離、選項、導覽目的地、對話框回應。`sensitive=true` 時不提供文字。
 - **需要登入的版本**：MVP 不能測。產生計畫時發現起始頁要登入，計畫的 `job.error.code` 是 `login_not_supported`；確認計畫或開始一輪時回 409 同一個代碼。上傳當下還沒打開網站，所以無法在上傳時判斷。測到一半才遇到登入頁的任務，結果是 `blocked_precondition`＋`login_required`。
 - **模型**：先用 Haiku 5.5，必要時升到 Sonnet 5.6，不用 Opus（使用者 2026-12-25）。由 backend 選擇，tester 不參與。每次嘗試實際用過的模型在 `results[].models_used`，操作（`decide`）與判定（`judge`）分開記；整理問題用的模型在報告的 `analysis.models_used`。
@@ -242,6 +243,7 @@ stateDiagram-v2
 
 - 已跑完的人設：結果保留，不重跑。
 - 停下時正在跑的人設：**從第一個任務重跑，會再花一次這位人設的錢**。舊嘗試保留供回查，標 `superseded`，不列入報告。
+  - tester 為這位人設的**每個**任務各新增一筆嘗試，包含停下前已完成的任務，`order` 接著往下編。同一人設、同一任務以 `order` 最大的為準，其餘就是舊的；schema 不加欄位，`superseded` 由 backend 算出。`chart` 只算最新的。
 - 還沒跑的人設：照原順序。
 
 ### 2.6 進度
@@ -262,7 +264,7 @@ stateDiagram-v2
 
 ## 3. 內部 API（backend ↔ tester）
 
-tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*` 與公開 API 同一個程序，所以**一定要驗 `X-Internal-Token`**，環境變數沒設就拒絕啟動，也不列入公開 OpenAPI。欄位沿用 1→100 專案的 JSON Schema（camelCase），放在 `contracts/tester/`。
+tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*` 與公開 API 同一個程序，所以**一定要驗 `X-Internal-Token`**（§3.0），也不列入公開 OpenAPI。欄位沿用 1→100 專案的 JSON Schema（camelCase），放在 `contracts/tester/`。
 
 欄位以 `contracts/schemas/internal.schema.json`（目前在 `_import/product_hatcher/` 底下）為準，下表的「格式」是其中的 `$defs` 名稱；範例在 `examples/valid/internal/`。本節文字與 schema 不同時，以 schema 為準並回報架構師。
 
@@ -281,6 +283,25 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 - `decide`、`judge` 的 `input` 欄位名稱是提示詞的正式輸入名稱（`persona_profile` 等），保持 snake_case。
 - `toolCall.input` 要另外用 `tools.v1.json` 同名工具的 `input_schema` 驗證；`internal.schema.json` 只檢查它是物件。
 - MVP 不支援測試帳號：不收 `logged_in` 的任務，`credentialRef` 一律為 `null`。
+
+### 3.0 兩個方向各用一個 token
+
+執行器會開別人寫的網頁，要假設它的 token 可能外流。所以兩個方向分開，外流的那一個不能動專案資料。
+
+| 環境變數 | 誰送 → 誰驗 | 能用在 |
+|---|---|---|
+| `UXT_INTERNAL_TOKEN` | backend → tester | tester 的所有端點，`GET /health` 除外 |
+| `UXT_BACKEND_TOKEN` | tester → backend | **只有** `/internal/agent-steps/decide`、`/internal/agent-steps/judge` |
+
+- 兩個變數在兩邊用同一個名稱，標頭都是 `X-Internal-Token`。
+- 任一個沒設、少於 32 個字元，或兩個相同，**backend 與 tester 都拒絕啟動**，本機開發也一樣。例外：backend 的內測執行方式是假資料（還沒接 tester）時不檢查；接上 D 線後移除這個例外。
+- 用固定時間比對，先於讀取內容與路由；不合格一律 401 `unauthorized`。帶 `Origin` 的請求一律拒絕。
+- `UXT_BACKEND_TOKEN` 用在其他路徑一律 401；公開 API 也不因為帶了它而多給權限。
+- backend 還要核對請求的 `runId` 是執行中的一輪、`attemptId` 屬於這一輪，否則 `409 run_not_active` 或 `404 not_found`。這樣 token 外流時，最多只能花掉執行中那一輪的剩餘上限。
+- 嘗試由 tester 編號，第一次 `decide` 可能比 `POST /internal/runs` 的回應先到。所以 backend 遇到不認得的 `attemptId`，先 `GET /internal/runs/{runId}` 更新一次；仍然沒有才回 404。
+- 兩個 token 都不進日誌、錯誤訊息、事件、結果、資料庫與匯出檔；tester 啟動 Chromium 時只傳列出的環境變數。
+
+**殘餘風險**：Chromium 沙箱（隔離設計 C2）完成前，被攻破的瀏覽器仍可能讀到 `UXT_BACKEND_TOKEN`，並直接連到 backend。沒有 `Origin` 的請求會被當成命令列放行，所以**公開 API 也連得到**，光靠 token 分開擋不住。因此 compose 要讓 tester 只連得到 backend 的 `/internal/agent-steps/*`：backend 對 control 網路另開一個只提供這兩個端點的埠，公開 API 的埠不接這個網路。
 
 ### 3.1 backend → tester
 
@@ -319,7 +340,21 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | 同鍵、內容不同 | `409 turn_conflict` |
 | 跳號 | `409 turn_out_of_order` |
 | 上次失敗（逾時、模型無法使用） | **不存失敗**，重新呼叫 |
-| 這一輪已停止或暫停 | `409 run_not_active`，不呼叫模型 |
+| 這一輪已停止或已結束 | `409 run_not_active`，不呼叫模型 |
+| 這一輪因花費上限暫停 | `402 budget_exceeded`，不呼叫模型 |
+
+**tester 收到錯誤時**
+
+| 代碼 | tester 的處理 |
+|---|---|
+| `run_not_active` | 視為已停止：關閉瀏覽器，不再送請求 |
+| `budget_exceeded` | 暫停這一輪（§2.5） |
+| `unauthorized` | 設定錯誤：不重試，整輪 `failed`，原因 `internal_error` |
+| `turn_conflict`、`turn_out_of_order`、`not_found` | 程式錯誤：不重試，該任務記為執行錯誤，原因 `internal_error` |
+
+後兩列的實際代碼寫進日誌。不可借用 `model_*`，否則使用者會以為是 AI 服務的問題。
+
+**實際用了哪個模型**由 backend 依 `(attemptId, turn)` 與 `(attemptId, round)` 記錄，放進公開報告的 `models_used`；`decide`、`judge` 的回應不加欄位，tester 不經手。
 
 - **對話歷史必須落地，不能只放記憶體。** 每一回合在回覆 tester **之前**先寫入：助理訊息原文（含 thinking 與簽章）、工具結果、截圖檔路徑。寫入失敗就回錯誤。不寫進 `llm_raw`；一次嘗試判定完後刪除 thinking 與截圖副本，只留答案與用量。
 - **backend 重啟**：tester 以同一個 `turn` 重試，最多等 60 秒；backend 從 SQLite 重建歷史後接續。模型已回、還沒寫入就中斷的那一次會重問，最多多付一次。
@@ -373,13 +408,32 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | 2 | 固定網址改為後端的 `GET /live/<專案>/`，只回 302 轉到目前版本的 `preview_url`，**本身不送任何網站內容**；沒有可看的版本回 404 | C 線 |
 | 3 | 獨立預覽伺服器：另一個埠、每版一個主機名稱、只收 GET 與 HEAD、沒有 `/_fill`、`/_ask`、`/_tts`；`Host` 必須對應真實存在的版本，否則 404 | C 線 |
 | 4 | 所有回應（含 404 與轉址）都帶 CSP、`frame-ancestors`、`nosniff`，不送 `Access-Control-Allow-Origin` | C 線 |
-| 5 | 執行器只能連到受測版本 | D 線 |
+| 5 | 執行器只能連到受測版本，以及公開網路的子資源（見下方） | D 線 |
 | 6 | `/internal/*` 驗 `X-Internal-Token`；沒有設定 token 時 backend 與 tester 都拒絕啟動 | C、D 線 |
 | 7 | 用真瀏覽器上傳一個惡意網站驗收：讀寫 API、呼叫 AI、跳出 iframe、讀別的版本，全部要失敗 | 稽核 |
 
 前端取得網址的方式：iframe 與「開新分頁」都用 `/versions` 的 `preview_url`（完整網址，不同來源）；要給別人看的固定網址用 `http://127.0.0.1:8000/live/<專案>/`。不要自己組網址。
 
-**內測時執行器放行的來源：** 只有 `target.allowedOrigins`（該版本自己的來源），再加 `pathPrefix`。API、前端、原型預覽與 tester 自己的位址**一律封鎖**，即使出現在 `allowedOrigins` 也一樣；沿用既有 `gate.ts` 在連線當下檢查的作法，封鎖對象要從本機的埠改成 compose 內的主機名稱與埠（待 D 線）。
+**預覽伺服器與網路**：預覽伺服器和 backend 是不同程序、不同容器，只接 `site` 網路；資料庫檔案不掛給它，版本資料夾唯讀。`control` 網路只有 backend 與 tester。compose 由 PM 寫。`/_fill`、`/_ask` 需要連 backend，所以 0→1 原型在內測時這兩項會失敗，要記成限制，不算原型的問題（**待確認**：是否改由 backend 代轉）。
+
+**被擋的連線**放在 `task-attempt` 的 `blockedConnections`（主機、埠、原因、次數），公開報告是 `results[].blocked_connections`。
+
+- 只記主機與埠，不記路徑與查詢字串，避免把網頁內容帶進報告。
+- 不改變 `outcome`，也不自動判成執行錯誤；報告在該次嘗試旁註明「部分外部內容被我們擋下」。
+- 問題整理要看得到這份清單，不可把被擋掉造成的破版列為網站問題。輸入欄位由 AI科學家定。
+
+**受測網頁能不能連公開網際網路（使用者 2026-12-25 決定，由 PM 轉達）**：可以，但只限載入畫面需要的東西，例如字型、樣式與圖片。
+
+| 連線 | 處理 |
+|---|---|
+| 公開位址、80 或 443 埠：圖片、樣式、字型與程式檔的 GET 與 HEAD | 放行 |
+| 公開位址的其他連線：網頁用 fetch、XHR 讀資料（GET 也算）、整頁換頁、表單、POST 等其他方法、WebSocket | 擋下並記錄 |
+| 內部、本機、link-local 與 metadata 位址 | 一律擋下，不受設定影響 |
+
+- 部署設定可以切成完全不連公開網路；請求不能指定。
+- 殘餘風險：GET 的網址仍能把網頁看得到的內容帶出去。它看得到的只有受測網站與 AI 編的資料。
+
+**內測時執行器放行的來源：** 首版 `allowedOrigins` 只有一個值，就是受測版本自己的來源；網站自己的 API 若在別的來源，首版不支援。人設只能走到 `target.allowedOrigins`（該版本自己的來源）裡、符合 `pathPrefix` 的頁面；公開網路的子資源依上表。API、前端、原型預覽與 tester 自己的位址**一律封鎖**，即使出現在 `allowedOrigins` 也一樣；沿用既有 `gate.ts` 在連線當下檢查的作法，封鎖對象要從本機的埠改成 compose 內的主機名稱與埠（待 D 線）。
 
 ### 3.5 要改的 tester schema（待 D 線）
 
@@ -391,6 +445,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | `chart.totals.personaCount` 上限 | 6 | 8 |
 | `runStatus` | 六種 | 加 `paused` |
 | `scheduleReason` | 三種 | 加 `budget_paused` |
+| `executionErrorReason`（`runError` 沿用） | 十四種 | 加 `internal_error`：「測試程式發生問題，請再試一次」；`reason-codes` 目錄一併加 |
 
 ## 4. 人設格式
 
@@ -416,11 +471,19 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | 改版逐項進度（G2） | 只給 `stage` |
 | 分流途中碰到專案上限時原地暫停 | 現在做不到：`triage_feedback` 會吞掉例外，改走「新功能」。要改 `graph.py` |
 | 退回 0→1 前段 | 會重跑下游並產生費用，因此要 `acknowledge_cost` |
-| 匯出上傳專案、匯出內測證據 | 既有專案包不含這些；上傳專案匯出回 409，0→1 專案包不含內測資料 |
+| 匯出整個上傳專案 | 首版不做：上傳專案匯出回 409，0→1 專案包不含內測資料 |
+| 下載單一輪的離線報告 | 使用者 2026-12-25 決定要做，排在 C6 之後。預定端點 `GET /testing/runs/{rid}/report.zip`，還沒結束回 `409 run_not_finished`；在做好之前不出現在 OpenAPI。內容沿用成果包的規則：只收這個專案、這一輪自己的截圖，檔名清理，不含金鑰與本機路徑 |
 | 真手機內測 | 做不到；`mobile` 只是手機寬度的桌面瀏覽器 |
 
 ## 6. 待確認
 
 - 每輪上限 US$5、專案上限 US$3 是暫定值（程式現在的專案預設是 US$5），P0 實測後再定。
+- **匯入預設關閉**：`POST /api/projects/import` 回 `403 import_disabled`，不讀內容；命令列只能載入隨附的示範專案，以寫在程式裡的 SHA-256 核對。設 `IDEA2POC_ALLOW_IMPORT=1` 才會打開。**打開之前必須先完成：**
+  - 流程快照裡的 `project_id` 沒有核對，可能指到別的專案；`Send` 物件不會被清理。
+  - 匯入時要檢查每個欄位的型別與內容；現在只做到專案清單遇到壞資料時不會整個打不開。
+  - 大型匯入會拖住其他專案的寫入。
+  - 使用者送出決定的瞬間，同時以 `force` 匯入同一個專案，決定可能套到新匯入的內容。
+  - 換資料夾途中被強制關閉時不會自動復原；啟動時要處理殘留。
+- 待辦（和 PM 一起做，寫 compose 時）：原型的建置改在**獨立程序、獨立使用者**執行，碰不到資料庫、上傳檔與金鑰。目前建置會在解析後檢查 CSS 與 import，擋下已知寫法；之後不再逐一追新的繞法，剩下的風險由這層隔離處理。
 - 待辦：匯入專案目前沒有畫面。做這個畫面時，覆蓋同編號的專案（`force=true`）前一定要請使用者確認，並標明是否已結案；預設與自動重試都不可以帶 `force`。
 - Haiku 5.5、Sonnet 5.6 的 thinking 往返在 LiteLLM 的實際行為，由 E1 在移植前先驗證。

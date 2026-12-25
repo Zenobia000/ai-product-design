@@ -96,7 +96,8 @@ def acceptance_md(a: dict, brief: Optional[dict], shots: dict[str, str]) -> str:
             ps = trial_notes.parse_smoke([r])[0]
             smoke_rows.append(f"| {ps['label']} | {STATUS_ICON.get(r['status'], r['status'])} | {ps['outcome']} | {ps['detail']} |")
             continue
-        shot = shots.get(r.get("evidence_screenshot") or "")
+        ev = r.get("evidence_screenshot")
+        shot = shots.get(ev) if isinstance(ev, str) else None
         link = f"[截圖](screenshots/{shot})" if shot else ("（截圖遺失）" if r.get("evidence_screenshot") else "—")
         owner = {"uiux": "介面", "dev": "功能"}.get(r.get("owner") or "", "")
         rows.append(f"| {r['criterion_id']} | {desc.get(r['criterion_id'], '')} | {STATUS_ICON.get(r['status'], r['status'])} "
@@ -174,15 +175,15 @@ def build(pid: str) -> tuple[bytes, str]:
     p = db.get_project(pid)
     if not p:
         raise DeliverableError("project not found")
-    poc = db.get_artifact(pid, "poc_build")
+    poc = db.current_artifact(pid, "poc_build")          # 撤回到舊版後，要下載的是舊版那一份
     if not poc:
         raise DeliverableError("這個專案還沒有 POC 可以下載")
     vname = _poc_dir_name(poc)
     vdir = bundle.versions_dir() / pid / vname
     if not vdir.is_dir():
         raise DeliverableError(f"找不到 POC 檔案（{vname}）；可能已被清除")
-    brief, report = db.get_artifact(pid, "idea_brief"), db.get_artifact(pid, "research_report")
-    design, acc = db.get_artifact(pid, "design_spec"), db.get_artifact(pid, "acceptance_report")
+    brief, report = db.current_artifact(pid, "idea_brief"), db.current_artifact(pid, "research_report")
+    design, acc = db.current_artifact(pid, "design_spec"), db.current_artifact(pid, "acceptance_report")
 
     members: dict[str, bytes] = {}
     for f in bundle._walk(vdir):                      # 不含 node_modules／.git、不跟隨 symlink
@@ -199,10 +200,10 @@ def build(pid: str) -> tuple[bytes, str]:
         by_hash: dict[str, str] = {}
         for r in acc.get("results", []):
             ev = r.get("evidence_screenshot")
-            if not ev or ev in shots:
+            if not ev or not isinstance(ev, str) or ev in shots:
                 continue
-            rel = ev[len(prefix):] if ev.startswith(prefix) else None
-            src = files.resolve(pid, rel) if rel else (Path(ev) if Path(ev).is_absolute() and Path(ev).is_file() else None)
+            rel = ev[len(prefix):] if isinstance(ev, str) and ev.startswith(prefix) else None
+            src = files.resolve(pid, rel) if rel else None       # 只收這個專案自己的截圖；其他路徑可能是匯入的包寫的
             if not src:
                 continue
             data = src.read_bytes()
@@ -210,7 +211,7 @@ def build(pid: str) -> tuple[bytes, str]:
             if digest in by_hash:                          # 內容完全相同的截圖只放一份（連結仍各自指到它）
                 shots[ev] = by_hash[digest]
                 continue
-            base = f"{r.get('criterion_id') or 'AC'}_{src.name}"   # 檔名帶驗收編號，一看就知道是哪一條
+            base = f"{re.sub(r'[^A-Za-z0-9_-]', '', str(r.get('criterion_id') or ''))[:40] or 'AC'}_{src.name}"   # 檔名帶驗收編號，一看就知道是哪一條
             name, n = base, 2
             while name in used:
                 name, n = f"{Path(base).stem}_{n}{Path(base).suffix}", n + 1
@@ -218,7 +219,7 @@ def build(pid: str) -> tuple[bytes, str]:
             by_hash[digest] = shots[ev] = name
             members[f"screenshots/{name}"] = data
 
-    notes = trial_notes.build(pid, poc, brief, design, acc, lookup_data=db.get_artifact(pid, "lookup_data"))
+    notes = trial_notes.build(pid, poc, brief, design, acc, lookup_data=db.current_artifact(pid, "lookup_data"))
     members["README.md"] = readme_md(p, poc, vname, has_dist, acc, brief, notes).encode()
     if brief:
         members["需求書.md"] = brief_md(brief).encode()

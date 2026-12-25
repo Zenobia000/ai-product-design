@@ -1,4 +1,4 @@
-"""內測端點（契約 §2.3）。目前回固定假資料：寫入不會保存，GET 不會跟著變。
+"""內測端點（契約 §2.3）。人設與計畫是真的；每一輪與報告目前回固定假資料。
 
 看其他狀態：人設、計畫加 ?_stub=none|generating|failed|draft|confirmed|stale；
 單輪用編號 run_demo-running|paused|completed|stopped|failed|analyzing。這兩者都不在 OpenAPI 裡。
@@ -10,9 +10,9 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Path, Query, Response
 
 from .. import events
-from ..testing import stubs
+from ..testing import documents, stubs
 from ..testing.schemas import (Analysis, AnalysisBody, ConfirmBody, GenerateBody, PersonaSet, PersonasPut, PlanPut, Report, Run,
-                               RunCreate, RunFinished, RunProgressEvent, RunResume, TestingUpdated, TestPlan)
+                               RunCreate, RunFinished, RunProgressEvent, RunResume, TestPlan)
 from .common import READ, WRITE, errors, fail, need, need_write
 
 router = APIRouter(prefix="/api/projects/{pid}/testing", tags=["testing"])
@@ -22,10 +22,6 @@ VERSION = Query(None, ge=1, description="看舊版；不填＝最新版")
 SAVE = errors(*WRITE, "version_conflict")
 START = (*WRITE, "version_conflict", "personas_not_confirmed", "personas_stale", "plan_not_confirmed", "plan_stale",
          "prototype_not_ready", "login_not_supported", "run_active", "run_paused")
-
-
-def _updated(pid: str, document: str, d: PersonaSet | TestPlan) -> None:
-    events.emit(pid, "testing_updated", TestingUpdated(document=document, version=d.version, status=d.status, stale=d.stale, job=d.job).model_dump())
 
 
 def _check(sent: int, current: int = 1) -> None:
@@ -53,70 +49,48 @@ def start_run(pid: str, budget_usd: float, target_version: Optional[int] = None,
 @router.get("/personas", response_model=PersonaSet, responses=errors("project_not_found", "not_found"))
 def get_personas(pid: str, version: Optional[int] = VERSION, stub: Optional[Stub] = STUB):
     need(pid)
-    if (version or 1) != 1:
-        raise fail("not_found")
-    return stubs.persona_set(stub or "confirmed")
+    return stubs.persona_set(stub) if stub else documents.read(pid, "personas", version)
 
 
-@router.post("/personas/generate", status_code=202, response_model=PersonaSet, responses=errors(*WRITE))
+@router.post("/personas/generate", status_code=202, response_model=PersonaSet, responses=errors(*WRITE, "prototype_not_ready"))
 def generate_personas(pid: str, body: Optional[GenerateBody] = None):
-    need_write(pid)
-    d = stubs.persona_set("generating")
-    _updated(pid, "personas", d)
-    return d
+    return documents.generate(need_write(pid), "personas", (body and body.note) or "")
 
 
 @router.put("/personas", response_model=PersonaSet, responses=SAVE)
 def put_personas(pid: str, body: PersonasPut):
     need_write(pid)
-    _check(body.base_version)
-    d = stubs.persona_set("draft").model_copy(update={"version": 2, "personas": body.personas})
-    _updated(pid, "personas", d)
-    return d
+    return documents.save(pid, "personas", body.base_version, body.personas)
 
 
 @router.post("/personas/confirm", response_model=PersonaSet, responses=SAVE)
 def confirm_personas(pid: str, body: ConfirmBody):
     need_write(pid)
-    _check(body.version)
-    d = stubs.persona_set("confirmed")
-    _updated(pid, "personas", d)
-    return d
+    return documents.confirm(pid, "personas", body.version)
 
 
 # ---------------------------------------------------------------- 計畫
 @router.get("/plan", response_model=TestPlan, responses=errors("project_not_found", "not_found"))
 def get_plan(pid: str, version: Optional[int] = VERSION, stub: Optional[Stub] = STUB):
     need(pid)
-    if (version or 1) != 1:
-        raise fail("not_found")
-    return stubs.plan(stub or "confirmed")
+    return stubs.plan(stub) if stub else documents.read(pid, "plan", version)
 
 
-@router.post("/plan/generate", status_code=202, response_model=TestPlan, responses=errors(*WRITE, "personas_not_confirmed", "personas_stale"))
+@router.post("/plan/generate", status_code=202, response_model=TestPlan, responses=errors(*WRITE, "prototype_not_ready", "personas_not_confirmed", "personas_stale"))
 def generate_plan(pid: str, body: Optional[GenerateBody] = None):
-    need_write(pid)
-    d = stubs.plan("generating")
-    _updated(pid, "plan", d)
-    return d
+    return documents.generate(need_write(pid), "plan", (body and body.note) or "")
 
 
 @router.put("/plan", response_model=TestPlan, responses=SAVE)
 def put_plan(pid: str, body: PlanPut):
     need_write(pid)
-    _check(body.base_version)
-    d = stubs.plan("draft").model_copy(update={"version": 2, "tasks": body.tasks})
-    _updated(pid, "plan", d)
-    return d
+    return documents.save(pid, "plan", body.base_version, body.tasks)
 
 
 @router.post("/plan/confirm", response_model=TestPlan, responses=errors(*WRITE, "version_conflict", "personas_not_confirmed", "personas_stale", "login_not_supported"))
 def confirm_plan(pid: str, body: ConfirmBody):
     need_write(pid)
-    _check(body.version)
-    d = stubs.plan("confirmed")
-    _updated(pid, "plan", d)
-    return d
+    return documents.confirm(pid, "plan", body.version)
 
 
 # ---------------------------------------------------------------- 一輪

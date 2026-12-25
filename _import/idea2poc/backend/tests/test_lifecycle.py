@@ -116,7 +116,8 @@ def test_reopened_project_can_go_back_to_an_earlier_step(client):  # noqa: F811
     assert r.status_code == 202 and r.json()["pending_checkpoint"]["kind"] == "select_mvp"
 
 
-def test_project_without_flow_snapshot_says_it_cannot_be_reopened(client):  # noqa: F811
+def test_project_without_flow_snapshot_says_it_cannot_be_reopened(client, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("IDEA2POC_ALLOW_IMPORT", "1")
     s = drive(client)
     z = client.get(f"/api/projects/{s['id']}/export").content
     new = client.post("/api/projects/import?new_id=true", content=z, headers={"content-type": "application/zip"}).json()["project_id"]

@@ -99,3 +99,37 @@ test("上線成效沒填寫「還沒填」，儲存帶版本號", async () => {
   expect(await screen.findByRole("button", { name: "載入最新內容" })).toBeInTheDocument();
   expect(body).toMatchObject({ base_version: 1, outcome: { metric: "預約完成率" } });
 });
+
+test("讀不到內測清單只擋「再測一輪」，結案仍可按", async () => {
+  server.use(http.get("/api/projects/:pid/testing/runs", () => new HttpResponse(null, { status: 500 })));
+  const user = userEvent.setup();
+  renderApp("/projects/demo-upload/iteration/revisions/2");
+  expect(await screen.findByRole("button", { name: "重新讀取上一輪" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "確認" })).toBeDisabled();
+  await user.click(screen.getByRole("radio", { name: /結案/ }));
+  expect(screen.getByRole("button", { name: "確認" })).toBeEnabled();
+});
+
+test("上傳專案沒有預覽與下載網址時寫明", async () => {
+  renderApp("/projects/demo-upload/iteration/revisions/2");
+  expect(await screen.findByText("這一版還不能預覽")).toBeInTheDocument();
+  expect(screen.getByText(/檔案也還不能下載/)).toBeInTheDocument();
+  expect(screen.queryByTitle("v2 預覽")).not.toBeInTheDocument();
+});
+
+test("改版用的方案已不在目前這一組：寫舊版方案", async () => {
+  server.use(http.get(`${API}/revisions`, () => HttpResponse.json([{ ...revision("running"), proposal_id: "prp_demo-old" }])));
+  renderApp(`${PATH}/revising`);
+  expect(await screen.findByText("照舊版方案・從 v1 改起")).toBeInTheDocument();
+});
+
+test("後端的錯誤原因照原文顯示，不寫成「發生錯誤」", async () => {
+  server.use(
+    http.get(`${API}/proposals`, () => HttpResponse.json({ ...proposalSet, status: "none", proposals: [] })),
+    http.post(`${API}/proposals`, () => HttpResponse.json({ detail: { code: "no_issues", message: "這一輪沒有找到問題，不需要改版" } }, { status: 409 })),
+  );
+  const user = userEvent.setup();
+  renderApp(`${PATH}/proposals?run=run_demo-completed`);
+  await user.click(await screen.findByRole("button", { name: "產生方案" }));
+  expect(await screen.findByText("這一輪沒有找到問題，不需要改版")).toBeInTheDocument();
+});

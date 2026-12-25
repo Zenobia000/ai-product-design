@@ -52,7 +52,15 @@
       "modelTurnCount": 2,
       "modelRetryCount": 0,
       "startedAt": "2026-12-24T02:05:06Z",
-      "endedAt": "2026-12-24T02:05:13Z"
+      "endedAt": "2026-12-24T02:05:13Z",
+      "blockedConnections": [
+        {
+          "host": "backend",
+          "port": 8000,
+          "reason": "internal_address",
+          "count": 3
+        }
+      ]
     },
     {
       "schemaVersion": "1.2.0",
