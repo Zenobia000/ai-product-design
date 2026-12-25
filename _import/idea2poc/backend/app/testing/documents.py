@@ -8,6 +8,8 @@ import logging
 import threading
 from typing import Any, Literal, Optional
 
+from fastapi import HTTPException
+
 from .. import budget, db, events, lifecycle, runner, trial_notes
 from ..routers.common import CODES, fail
 from . import ai, store, tester
@@ -222,8 +224,12 @@ def resume_paused(p: dict) -> bool:
     for kind in ("personas", "plan"):
         j = store.get_job(p["id"], kind)
         if j and j["status"] == "paused_budget":
-            generate(p, kind, j["input"]["note"])
-            out = True
+            try:
+                generate(p, kind, j["input"]["note"])
+                out = True
+            except HTTPException as e:          # 例如暫停期間改了人設，計畫就要等重新確認；其他工作照常接續
+                store.drop_paused_job(p["id"], kind, {"code": e.detail["code"], "message": f"沒有接著產生：{e.detail['message']}"})
+                notify(p["id"], kind)
     return out
 
 

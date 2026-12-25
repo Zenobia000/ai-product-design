@@ -129,6 +129,23 @@ def test_the_budget_pauses_and_raising_it_continues(client, pid, monkeypatch, mo
     assert settled(client, base, "personas")["version"] == 1
 
 
+def test_one_paused_job_that_no_longer_fits_does_not_hold_up_the_rest(client, monkeypatch):      # noqa: F811
+    from backend.app.iteration import changes
+    pid = drive(client, until="trial")["id"]
+    base = f"/api/projects/{pid}/testing"
+    ready(client, pid)
+    db.update_project(pid, options={"budget_usd": 0})
+    assert make(client, base, "plan")["job"]["status"] == "paused_budget"
+    d = client.get(f"{base}/personas").json()
+    client.put(f"{base}/personas", json={"base_version": d["version"], "personas": d["personas"]})      # 改了人設，還沒確認
+    others = []
+    monkeypatch.setattr(changes, "resume_paused", lambda p: others.append(p["id"]) or False)
+    r = client.post(f"/api/projects/{pid}/budget", json={"limit_usd": 2})
+    assert r.status_code == 200 and r.json()["limit_usd"] == 2 and others == [pid]
+    job = client.get(f"{base}/plan").json()["job"]
+    assert (job["status"], job["error"]["code"]) == ("failed", "personas_not_confirmed") and "請先確認人設" in job["error"]["message"]
+
+
 class Refused(RuntimeError):
     error_kind = "refused"
 

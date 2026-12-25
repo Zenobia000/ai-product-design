@@ -390,6 +390,12 @@ def claim_closed(pid: str, status: str) -> bool:
         return c.execute("UPDATE projects SET status=?,updated_at=? WHERE id=? AND status='delivered'", (status, now(), pid)).rowcount == 1
 
 
+def claim_failed(pid: str) -> bool:
+    """原子地把 failed → running；用來擋重複按「再試一次」。"""
+    with conn() as c:
+        return c.execute("UPDATE projects SET status='running',updated_at=? WHERE id=? AND status='failed'", (now(), pid)).rowcount == 1
+
+
 def park_checkpoint(cid: str, parked: bool) -> None:
     """把還沒決定的關卡收起來（改從別的版本出發），或放回來。"""
     with conn() as c:

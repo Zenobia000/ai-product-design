@@ -157,6 +157,11 @@ class Comparison(Model):
     after_url: Optional[str] = None
 
 
+class NotDone(Model):
+    text: str
+    reason: str
+
+
 class Revision(Model):
     id: str
     status: Literal["running", "needs_decision", "completed", "no_change", "paused_budget", "failed"]
@@ -167,6 +172,7 @@ class Revision(Model):
     base_version: int
     to_version: Optional[int] = None
     changes: list[ProposedChange] = []
+    not_done: list[NotDone] = Field([], description="這次沒有做到的項目；changes 只列有做到的")
     unverified: list[str] = []
     comparisons: list[Comparison] = []
     checkpoint_id: Optional[str] = Field(None, description="needs_decision 時，用既有的決定端點作答")

@@ -93,6 +93,15 @@ def need_run(pid: str, rid: str) -> dict:
 
 
 def _emit(rid: str) -> None:
+    """通知前端。失敗只記錄：狀態已經存好，不可以因為通知失敗就讓一輪沒有人看著。"""
+    try:
+        if store.get_run(rid):
+            _send(rid)
+    except Exception:  # noqa: BLE001
+        log.exception("這一輪的狀態沒有通知前端：%s", rid)
+
+
+def _send(rid: str) -> None:
     r = public(store.get_run(rid))
     money = {"cost_usd": r.cost_usd, "budget_usd": r.budget_usd}
     events.emit(r.project_id, "run_progress", RunProgressEvent(run_id=rid, status=r.status, progress=r.progress, **money).model_dump())
@@ -125,11 +134,12 @@ def start(p: dict, body: RunCreate) -> Run:
     except tester.TesterError as e:
         raise fail(e.code if e.code in ("tester_unavailable", "upload_preview_missing") else "tester_unavailable", e.message) from None
     try:
-        r = store.create_run(pid, rid=rid, device=body.device, target_version=version, persona_version=people.version, plan_version=plan.version, budget_usd=body.budget_usd, snapshot=snap, progress={})
+        with _watching:
+            r = store.create_run(pid, rid=rid, device=body.device, target_version=version, persona_version=people.version, plan_version=plan.version, budget_usd=body.budget_usd, snapshot=snap, progress={})
+            _spawn(rid, "create")
     except store.Conflict as e:
         raise fail(e.code, **e.extra) from None
     _emit(rid)
-    _spawn(rid, "create")
     return public(r)
 
 
@@ -149,6 +159,9 @@ def stop(r: dict) -> Run:
             threading.Thread(target=_quietly, args=("POST", f"/internal/runs/{rid}/stop"), daemon=True).start()
     elif store.move_run(rid, ("pending", "running"), status="stopping"):
         _emit(rid)
+    with _watching:                     # 看著它的執行緒不在了，就重開一個，不然會一直停在停止中、佔著名額
+        if store.get_run(rid)["status"] in store.ACTIVE and not any(t.name == f"run-{rid}" for t in threading.enumerate()):
+            _spawn(rid, None)
     return public(store.get_run(rid))
 
 
@@ -156,16 +169,21 @@ def resume(r: dict, budget_usd: float) -> Run:
     spent = db.spent(r["project_id"], r["id"])
     if r["status"] != "paused_budget":
         raise fail("run_not_paused")
+    p = db.get_project(r["project_id"])
+    if not p or not tester.testable(p, r["target_version"]):      # 暫停期間退回前面的步驟，或正在改版
+        raise fail("prototype_not_ready")
     if budget_usd <= spent:
         raise fail("budget_too_low", spent_usd=round(spent, 6))
     try:
-        moved = store.move_run(r["id"], ("paused_budget",), status="running", budget_usd=budget_usd, reason_code=None, message=None)
+        with _watching:
+            moved = store.move_run(r["id"], ("paused_budget",), status="running", budget_usd=budget_usd, reason_code=None, message=None)
+            if moved:
+                _spawn(r["id"], "resume")
     except store.Conflict as e:
         raise fail(e.code, **e.extra) from None
     if not moved:                       # 連按兩次，或同時按了停止
         raise fail("run_not_paused")
     _emit(r["id"])
-    _spawn(r["id"], "resume")
     return public(moved)
 
 
@@ -179,6 +197,9 @@ def _quietly(method: str, path: str) -> bool:
 
 
 # ---------------------------------------------------------------- 看著一輪跑完
+_watching = threading.Lock()                # 改狀態與開執行緒之間，不可以被「停止」插隊
+
+
 def _spawn(rid: str, first: Optional[str]) -> None:
     threading.Thread(target=_watch, args=(rid, first), daemon=True, name=f"run-{rid}").start()
 
@@ -202,7 +223,7 @@ def _watch(rid: str, first: Optional[str]) -> None:
     except Exception:  # noqa: BLE001      沒接住就會永遠停在執行中，還佔著整台機器唯一的一輪
         log.exception("這一輪出錯：%s", rid)
         _quietly("POST", f"/internal/runs/{rid}/stop")
-        _fail(rid, "internal_error", "系統發生問題，這一輪已停止。已完成的部分仍可查看")
+        _give_up(rid)
 
 
 def _follow(rid: str, first: Optional[str]) -> None:
@@ -268,8 +289,8 @@ def _result(rid: str) -> tuple[Optional[dict], Optional[tuple[str, str]]]:
 def _settle(rid: str, view: dict) -> None:
     """執行器說暫停或結束了：先拿結果，再改狀態，前端看到結束時報告一定拿得到。"""
     result, missing = _result(rid)
-    keep = {"progress": {"view": view}, "result": result, "started_at": view["startedAt"]}
-    shots.collect(store.get_run(rid)["project_id"], rid, keep["result"] or {})
+    keep = {"progress": {"view": view}, "started_at": view["startedAt"], **({"result": result} if result else {})}      # 拿不到時留著暫停前的結果
+    shots.collect(store.get_run(rid)["project_id"], rid, result or {})
     if view["status"] == "paused":
         if store.move_run(rid, ("pending", "running"), status="paused_budget", reason_code="budget_exceeded", message=PAUSED, **keep):
             agent_steps.forget(rid)          # 停下的人設會從頭重跑，舊對話用不到
@@ -283,6 +304,24 @@ def _settle(rid: str, view: dict) -> None:
     _end(rid, store.ACTIVE, status=view["status"], reason_code=code, message=message, ended_at=view.get("endedAt") or db.now(), **keep)
 
 
+def _give_up(rid: str) -> None:
+    """一定要寫進去才離開：狀態沒改，名額會佔到後端重啟。"""
+    said = {"status": "failed", "reason_code": "internal_error", "message": "系統發生問題，這一輪已停止。已完成的部分仍可查看"}
+    while True:
+        try:
+            if store.get_run(rid):
+                _end(rid, store.UNFINISHED, **said)
+            return
+        except Exception:  # noqa: BLE001
+            log.exception("這一輪的結束狀態沒有寫入：%s", rid)
+        try:                                    # 可能是結果本身有問題：只改狀態
+            store.move_run(rid, store.UNFINISHED, ended_at=db.now(), analysis={"status": "not_started", "message": "這一輪出錯，問題還沒整理"}, **said)
+            return _emit(rid)
+        except Exception:  # noqa: BLE001
+            log.exception("這一輪的結束狀態沒有寫入，稍後再試：%s", rid)
+        time.sleep(POLL_SECONDS)
+
+
 def _end(rid: str, frm: tuple[str, ...], **fields) -> bool:
     """結束和「開始整理問題」同一次寫入，畫面不會先看到結束、又看到還沒整理。"""
     r = {**store.get_run(rid), **fields}
@@ -291,10 +330,13 @@ def _end(rid: str, frm: tuple[str, ...], **fields) -> bool:
     done = store.move_run(rid, frm, **{"ended_at": db.now(), "analysis": state, **fields})
     if not done:
         return False
-    agent_steps.forget(rid)
-    _emit(rid)
+    try:
+        agent_steps.forget(rid)
+    except Exception:  # noqa: BLE001      清不掉舊對話，不可以擋住整理問題
+        log.exception("這一輪的對話副本沒有清掉：%s", rid)
     if state["status"] == "running":
         _spawn_analysis(done)
+    _emit(rid)
     return True
 
 
