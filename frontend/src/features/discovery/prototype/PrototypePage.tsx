@@ -85,7 +85,7 @@ function Trial({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
 
 export function PrototypePage() {
   return (
-    <DiscoveryShell title="開發原型" checkpointKind="trial"
+    <DiscoveryShell title="開發原型" checkpointKind="trial" artifacts={["poc_build", "acceptance_report"]}
       card={(p) => {
         const gate = pendingOf(p, "trial");
         return gate && <Trial key={gate.id} pid={p.id} checkpoint={gate} />;

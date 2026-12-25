@@ -4,4 +4,5 @@ const TEXT: Record<string, string> = {
   validation: "AI 回傳的內容格式不對", model_output_invalid: "AI 回傳的內容格式不對", model_refused: "模型拒絕了這個請求",
   quota: "模型額度用完了", model_quota_exceeded: "模型額度用完了", billing: "模型帳號的付款設定有問題", interrupted: "服務中斷過，工作沒有跑完",
 };
+export const knownReason = (code: string | null | undefined) => (code ? TEXT[code] : undefined);
 export const reasonText = (code: string | null | undefined) => (code && TEXT[code]) || "發生錯誤";

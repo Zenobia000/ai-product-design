@@ -97,7 +97,7 @@ function Confirm({ pid, checkpoint, missing }: { pid: string; checkpoint: Checkp
 
 export function IntakePage() {
   return (
-    <DiscoveryShell title="反問補齊需求" checkpointKind="confirm_brief"
+    <DiscoveryShell title="反問補齊需求" checkpointKind="confirm_brief" artifacts={["idea_brief"]}
       card={(p) => {
         const gate = pendingOf(p, "confirm_brief");
         if (gate) return <Confirm pid={p.id} checkpoint={gate} missing={rowsOf(p).filter((r) => !r.value).map((r) => r.label)} />;

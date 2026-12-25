@@ -70,7 +70,7 @@ function Pick({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
 
 export function StylePage() {
   return (
-    <DiscoveryShell title="設計方案" checkpointKind="select_style"
+    <DiscoveryShell title="設計方案" checkpointKind="select_style" artifacts={["design_spec"]}
       card={(p) => {
         const gate = pendingOf(p, "select_style");
         return gate && <Pick key={gate.id} pid={p.id} checkpoint={gate} />;

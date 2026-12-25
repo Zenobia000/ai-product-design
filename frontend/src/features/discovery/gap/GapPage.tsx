@@ -110,7 +110,7 @@ export function GapPage() {
   const { pid = "" } = useParams();
   const gap = useArtifact<GapQuestionnaire>(pid, "gap_questionnaire");
   return (
-    <DiscoveryShell title="競品缺口與專家問卷" checkpointKind="expert_decide"
+    <DiscoveryShell title="競品缺口與專家問卷" checkpointKind="expert_decide" artifacts={["gap_questionnaire"]}
       card={(p) => {
         const gate = pendingOf(p, "expert_decide");
         return gate && <Expert key={gate.id} pid={p.id} checkpoint={gate} />;

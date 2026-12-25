@@ -97,7 +97,7 @@ function Select({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
 
 export function PainsPage() {
   return (
-    <DiscoveryShell title="痛點收集" checkpointKind="select_pain"
+    <DiscoveryShell title="痛點收集" checkpointKind="select_pain" artifacts={["research_report"]}
       card={(p) => {
         const gate = pendingOf(p, "select_pain");
         return gate && <Select key={gate.id} pid={p.id} checkpoint={gate} />;
@@ -112,6 +112,7 @@ export function PainsPage() {
             {warnings.length > 0 && <Notice tone="warn" title="有些資料沒有讀到"><ul>{warnings.map((w) => <li key={w}>{w}</li>)}</ul></Notice>}
             {clusters.length ? <Clusters clusters={clusters} />
               : searching ? <Skeleton label="正在收集公開貼文" />
+              : p.stages.find((x) => x.id === "research")?.status === "pending" ? <EmptyState title="先完成需求">需求確認後，研究大師（AI）才會開始收集公開貼文。</EmptyState>
               : <EmptyState title="找不到相關的公開貼文">可以在右邊補充關鍵字，請我再找一次。</EmptyState>}
           </>
         );

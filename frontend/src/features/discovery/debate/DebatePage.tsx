@@ -99,7 +99,7 @@ export function DebatePage() {
   );
 
   return (
-    <DiscoveryShell title="人設辯論" checkpointKind="debate_decide"
+    <DiscoveryShell title="人設辯論" checkpointKind="debate_decide" artifacts={["persona_debate"]}
       card={(p) => {
         const gate = pendingOf(p, "debate_decide");
         return gate && !view.open ? card(gate) : null;

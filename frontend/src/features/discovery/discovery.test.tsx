@@ -77,3 +77,30 @@ describe("P11 原型", () => {
     expect(decided).toBe(false);
   });
 });
+
+describe("0→1 失敗與過期", () => {
+  const snapshot = (extra: object) => http.get("/api/projects/:pid", () => HttpResponse.json({
+    id: "demo-pains", title: "丁", idea: "記帳", mode: "0to1", phase: "discovery", status: "waiting", stage: "research", updated_at: "2026-12-25T00:00:00Z",
+    stages: [{ key: "research", label: "研究", status: "waiting" }], ...extra,
+  }));
+  it("失敗時顯示原因與再試一次，不顯示空狀態", async () => {
+    let retried = false;
+    server.use(
+      snapshot({ status: "failed", error: "boom", failure: { kind: "timeout", retryable: true, message: "x" } }),
+      http.get("/api/projects/:pid/artifacts", () => HttpResponse.json([])),
+      http.post("/api/projects/:pid/retry", () => { retried = true; return HttpResponse.json({}, { status: 202 }); }),
+    );
+    renderApp("/projects/demo-pains/discovery/pains");
+    expect(await screen.findByText("等太久沒有回應")).toBeInTheDocument();
+    expect(screen.queryByText("找不到相關的公開貼文")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "再試一次" }));
+    await waitFor(() => expect(retried).toBe(true));
+  });
+  it("別頁的文件過期不在這一頁顯示", async () => {
+    server.use(snapshot({ stale_artifacts: ["poc_build"] }));
+    renderApp("/projects/demo-pains/discovery/pains");
+    await screen.findByRole("heading", { level: 1, name: "痛點收集" });
+    await screen.findByText("做一個記帳工具");
+    expect(screen.queryByText("這份結果依舊版產生")).not.toBeInTheDocument();
+  });
+});

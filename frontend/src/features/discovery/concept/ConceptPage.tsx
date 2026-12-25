@@ -89,7 +89,7 @@ export function ConceptPage() {
   const c = concept.data;
 
   return (
-    <DiscoveryShell title="產品概念書" checkpointKind="select_mvp"
+    <DiscoveryShell title="產品概念書" checkpointKind="select_mvp" artifacts={["idea_brief", "research_report", "persona_debate"]}
       card={(p) => {
         const gate = pendingOf(p, "select_mvp");
         return gate && c && !view.open ? <Scope key={gate.id} pid={p.id} checkpoint={gate} concept={c} onDone={view.close} /> : null;

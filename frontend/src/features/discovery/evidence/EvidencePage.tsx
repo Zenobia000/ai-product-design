@@ -102,7 +102,7 @@ export function EvidencePage() {
   };
 
   return (
-    <DiscoveryShell title="真人證據" checkpointKind="evidence"
+    <DiscoveryShell title="真人證據" checkpointKind="evidence" artifacts={["evidence_report"]}
       card={(p) => {
         const gate = pendingOf(p, "evidence");
         return gate && !view.open ? card(gate) : null;
