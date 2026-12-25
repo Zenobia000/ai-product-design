@@ -23,6 +23,9 @@ const pages = (): Record<string, string> => ({
   "/form": html(`<form action="/sent"><input name="a" value="舊的" placeholder="標題"><textarea name="b" placeholder="內文" oninput="hit('input')"></textarea><button>送出</button></form><select id="s" onchange="hit('change:'+s.value)"><option>請選擇</option><option>北區</option><option disabled>停辦</option></select><iframe src="/inner" style="width:300px;height:80px"></iframe>
     <x-box></x-box><script>customElements.define("x-box",class extends HTMLElement{constructor(){super();this.attachShadow({mode:"open"}).innerHTML='<input placeholder="影子">'}})</script>`),
   "/dates": html(`<p><label>日期 <input type="date" onchange="hit('change:'+value)"></label></p><p><label>時間 <input type="time"></label></p><p><label>預約於 <input type="datetime-local"></label></p><p><label>月份 <input type="month"></label></p>`),
+  "/strict": html(`<p><label>生日 <input type="date" min="2026-12-01" max="2026-12-31"></label></p><p><label>到店 <input type="time"></label></p><p><label>入住 <input type="date" readonly value="2026-12-05"></label></p>
+    <p><label>退房 <input type="date" oninput="setTimeout(()=>this.value='',0)"></label></p>`),
+  "/upload-later": html(`<button onclick="setTimeout(()=>f.click(),2500)">選照片</button><button onclick="this.textContent='好了'">其他</button><input id="f" type="file" hidden>`),
   "/inner": html(`<input placeholder="內層">`),
   "/scroll": html(`<div style="${at(20, 20, 300, 200)}overflow:auto"><button style="width:200px">清單</button><div style="height:900px">內容</div></div><div style="height:1500px"></div>`),
   "/clock": html(`<button>沒反應</button><button id="n">數字 0</button><p id="p">0</p><script>let i=0;setInterval(()=>{p.textContent=n.textContent="數字 "+(++i)},1000)</script>`),
@@ -186,6 +189,35 @@ test("日期與時間欄位：整個值填入，不會填錯格；也接受斜�
   }
   await expect.poll(() => received("change")).toEqual(["change:2026-12-24", "change:2026-12-25"]);
   check(t);
+});
+
+test("日期與時間欄位：不存在、超出範圍、寫法不明、唯讀都不送出；網頁沒保留就回報失敗", { timeout: 60_000 }, async () => {
+  const t = await open("/strict"), box = (label: string) => t.view().elements.find((e) => e.visibleLabel === label)!;
+  const type = async (label: string, text: string) => (await t.tool("type_text", { elementId: box(label).elementId, text, credentialField: null, clearFirst: true })).action;
+  for (const [label, text, reason] of [["生日", "2026-02-31", "實際存在"], ["生日", "12/24/2026", "2026-12-24"], ["生日", "明天", "實際存在"], ["生日", "20261220", "2026-12-24"], ["生日", "2027-01-01", "2026-12-01 到 2026-12-31"], ["到店", "25:00", "09:30"], ["入住", "2026-12-06", "不能直接輸入"]] as const) {
+    const before = box(label).value, action = await type(label, text);
+    expect(action, text).toMatchObject({ status: "failed", dispatched: false, error: { code: "target_not_editable", message: expect.stringContaining(reason) } });
+    expect(box(label).value, text).toBe(before);
+  }
+  expect(await type("退房", "2026-12-24")).toMatchObject({ status: "failed", dispatched: true, error: { message: expect.stringContaining("沒有保留") } });
+  for (const [label, text, value] of [["生日", "2026年12月24日", "2026-12-24"], ["生日", "2026/12/5", "2026-12-05"], ["到店", "9:05", "09:05"]] as const) {
+    expect((await type(label, text)).status, text).toBe("succeeded");
+    expect(box(label).value, text).toBe(value);
+  }
+  expect((await type("生日", "")).status).toBe("succeeded");
+  expect(box("生日").value).not.toBe("2026-12-05");
+  check(t);
+});
+
+test("過幾秒才要求上傳：下一步不送出並停下，說做完了也看得出來", { timeout: 60_000 }, async () => {
+  const t = await open("/upload-later");
+  await t.click("選照片");
+  await expect.poll(() => t.uploadAsked(), { timeout: 10_000 }).toBe(true);
+  expect(await t.click("其他")).toMatchObject({ stopReason: "unsupported_interaction", action: { status: "failed", dispatched: false, error: { message: "這個工具不支援上傳檔案。" } } });
+  expect((await t.waitAndObserve()).stopReason).toBe("unsupported_interaction");
+  expect(t.view().elements.some((e) => e.visibleLabel === "其他")).toBe(true);
+  check(t);
+  expect((await open("/upload-later")).uploadAsked()).toBe(false);
 });
 
 test("下拉選單：點開後才有選項，選擇只觸發一次", { timeout: 60_000 }, async () => {

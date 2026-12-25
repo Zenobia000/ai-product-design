@@ -151,6 +151,13 @@ describe("放棄與缺少條件", () => {
     await w.audit(result);
   });
 
+  test("網頁要求過上傳檔案：自稱完成也算工具不支援，不採用模型的說法", async () => {
+    const w = await world(), ai = await claude(steps(next, finish("completed")), () => verdict([])), result = await w.attempt(ai, fakeBrowser({ ...stuck, uploadAsked: true }).browser);
+    expect(outcomeOf(result)).toEqual(["finished", "unsupported_interaction", "execution_error", "unsupported_interaction", []]);
+    expect(result.attempt).toMatchObject({ personaReport: null });
+    await w.audit(result);
+  });
+
   test("回報缺少條件：有畫面證據才算條件不足", async () => {
     for (const proven of [true, false]) {
       const w = await world(), ai = await claude(steps(finish("blocked")), (body) => verdict([], proven ? { blockedReason: "login_required", blockedRationale: "畫面要求登入", blockedEvidenceIds: [evidenceIn(body)[0]!.evidenceId] } : {}));

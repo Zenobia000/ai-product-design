@@ -40,3 +40,10 @@ test("本機路徑：各種寫法都擋下，網站上的一般網址與路徑�
     expect(found(text), text).toEqual(["/analysis/message"]);
   for (const text of ["https://example.test/c/users/1", "http://127.0.0.1:4173/home/me", "安裝到 C:\\Program Files\\App", "比例 1:2/users/3", "file 說明"]) expect(found(text), text).toEqual([]);
 });
+
+test("任何人的使用者資料夾與 file: 網址都擋下；網站自己的網址不算", () => {
+  for (const text of ["在 /home/alice/site/a.html 找到", "/Users/bob/Desktop", "file:///home/alice/a.html", "file:///etc/hosts", "file:///D:/x.html", "%2Fhome%2Falice%2Fa", '"/home/alice"'])
+    expect(found(text), text).toEqual(["/analysis/message"]);
+  for (const text of ["https://shop.example/home/list", "http://localhost:4312/home/a?next=/home/b", "shop.example/home/list", "https://shop.example/Users/42", "/users/42", "首頁/home", "/homepage/a", "file:// 開頭的網址", "profile:/abc"])
+    expect(found(text), text).toEqual([]);
+});

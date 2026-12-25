@@ -218,3 +218,61 @@ describe("原因不可以和程式量到的頁面狀態矛盾", () => {
     expect(review(record, [issue]).issues).toHaveLength(1);
   });
 });
+
+/** 一個任務的操作，依順序。 */
+const inOrder = (attemptId: string): any[] => full.actions.filter((a: any) => a.attemptId === attemptId && a.phase === "task").sort((a: any, b: any) => a.sequence - b.sequence);
+
+describe("測試工具造成的情況不是網站問題", () => {
+  // act_full-012 是輕微問題引用的無進展操作；改成先點日期欄位、再輸入。
+  const target = { elementId: "e9", role: "textbox", label: "托育日期 *", region: "main" as const, box: null };
+  const list = inOrder(minor.affectedAttemptIds[0]), own = list.map((a) => a.actionId), index = list.findIndex((a) => minor.relatedActionIds.includes(a.actionId) && a.progressResult === "no_progress");
+  const record = (stuck: object, next: object = {}) => {
+    const copy = structuredClone(full), by = (id: string) => copy.actions.find((a: any) => a.actionId === id)!;
+    Object.assign(by(own[index]!), { target }, stuck);
+    Object.assign(by(own[index + 1]!), { kind: "type_text", target, url: by(own[index]!).url }, next);
+    return copy;
+  };
+  const issue = { ...minor, relatedActionIds: [own[index]!] };
+  const click = { kind: "click", status: "succeeded" };
+  const refused = (message: string, dispatched: boolean) => ({ kind: "type_text", status: "failed", dispatched, error: { code: "target_not_editable", message } });
+  test.each([["點日期欄位後接著輸入", record(click)], ["日期寫法不對而沒送出", record(refused("沒有輸入：這個欄位要填實際存在的日期或時間，寫法像 2026-12-24。", false))]])("%s：不列問題，也不留成觀察", (_name, data) => {
+    const result = review(data, [issue]);
+    expect(result).toMatchObject({ issues: [], observations: [], dropped: 1 });
+    expect(result.problems.join()).toContain("測試工具");
+  });
+  test.each([
+    ["點了沒反應，下一步不是在同一欄輸入", record(click, { target: { ...target, label: "備註" } })],
+    ["不是輸入欄位", record({ ...click, target: { ...target, role: "button" } }, {})],
+    ["網頁沒有保留填入的值", record(refused("已填入，但網頁沒有保留這個值，欄位目前的內容請看畫面。", true))],
+    ["欄位唯讀", record(refused("這個欄位不能直接輸入。", false))],
+  ])("%s：照樣列為問題", (_name, data) => {
+    expect(review(data, [issue]).issues).toHaveLength(1);
+  });
+});
+
+describe("不在第一屏的操作項目由程式列出", () => {
+  const attempt = full.attempts.find((a: any) => a.outcome === "completed" && inOrder(a.attemptId).length > 1);
+  const [scroll, press] = inOrder(attempt.attemptId);
+  const record = (facts: object | null = { loaded: true, moreBelowPx: 356, controlsVisible: 4, controlsBelow: 2 }, first = "保母個人頁") => {
+    const copy = structuredClone(full), screen = (id: string | null) => copy.evidence.find((e: any) => e.evidenceId === id)!, action = (id: string) => copy.actions.find((a: any) => a.actionId === id)!;
+    const top = screen(scroll!.beforeEvidenceId), below = screen(press!.beforeEvidenceId);
+    Object.assign(top, { visibleText: first, canScroll: { ...top.canScroll, up: false } }, facts && { pageFacts: facts });
+    Object.assign(below, { visibleText: "預約\n這位保母", url: top.url });
+    Object.assign(action(scroll!.actionId), { kind: "scroll", target: null });
+    Object.assign(action(press!.actionId), { kind: "click", status: "succeeded", target: { elementId: "e7", role: "button", label: "預約 這位保母", region: "main", box: null } });
+    return copy;
+  };
+  test("模型沒提也會列出，並附捲動前後的畫面", () => {
+    const [found, ...rest] = review(record(), []).observations;
+    expect(rest).toEqual([]);
+    expect(found).toMatchObject({ title: "「預約 這位保母」不在第一屏，要往下捲才看得到", relatedAttemptIds: [attempt.attemptId], evidenceIds: [scroll!.beforeEvidenceId, press!.beforeEvidenceId] });
+    expect(found!.description).toContain("356px");
+  });
+  test("模型已用同一個畫面說過，就不重複", () => {
+    const said = { ...observation, title: "「預約這位保母」要捲動才看得到", relatedAttemptIds: [attempt.attemptId], evidenceIds: [scroll!.beforeEvidenceId] };
+    expect(review(record(), [], [said]).observations).toHaveLength(1);
+  });
+  test.each([["沒有量測值", record(null)], ["沒有載入完成", record({ loaded: false, moreBelowPx: 356, controlsVisible: 4, controlsBelow: 2 })], ["下方沒有可操作項目", record({ loaded: true, moreBelowPx: 356, controlsVisible: 4, controlsBelow: 0 })], ["第一屏就看得到", record(undefined, "預約這位保母")]])("%s：不列", (_name, data) => {
+    expect(review(data, []).observations).toEqual([]);
+  });
+});

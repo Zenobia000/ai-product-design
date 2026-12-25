@@ -136,6 +136,8 @@ test("F04：起始頁或換頁失敗照實回報，先前的畫面保留", { tim
   await t.click("課程表");
   const again = [await t.click("重新載入"), await t.click("重新載入"), await t.click("重新載入"), await t.click("重新載入")].map((r) => r.action);
   expect(again.at(-1)).toMatchObject({ progressResult: "no_progress", noProgressStreak: 4 });
+  // 網頁沒有讀錯誤回應的內容，也算載入完成。
+  expect(t.view().page!.loaded).toBe(true);
   audit(expect, t);
 });
 

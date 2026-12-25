@@ -1,6 +1,6 @@
 // 核對模型輸出：引用必須真實且互相對應，等級由程式計算；不符的不列為問題，也不補造。
 import { validator } from "../../shared/contracts.ts";
-import { friction, frictionLevel } from "../../shared/derive.ts";
+import { friction, frictionLevel, returnedActionIds, toolEffects } from "../../shared/derive.ts";
 import type { ActionEvent } from "../../shared/generated/action-event.schema.d.ts";
 import type { Issue, Observation } from "../../shared/generated/analysis.schema.d.ts";
 import type { Evidence } from "../../shared/generated/evidence.schema.d.ts";
@@ -37,6 +37,33 @@ export const claimsLoading = (...texts: (string | null)[]) => texts.some((text) 
 /** 程式量到網頁已載入完成，畫面上也沒有載入或讀取的字，就不能把原因寫成載入中。沒有量到的畫面不列入判斷，但至少要有一張量到。 */
 const loadingDisproved = (screens: Evidence[]) => screens.some((e) => e.pageFacts?.loaded === true) && screens.every((e) => e.pageFacts?.loaded !== false && !/載入|讀取|loading/i.test(e.visibleText));
 
+/** 任務用到、但捲動前不在視窗內的操作項目。由程式依量測值列出，不靠模型想起來；模型已用同一個畫面說過的不重複。 */
+function belowFirstScreen({ attempts, actions, evidence }: Pick<RunRecord, "attempts" | "actions" | "evidence">, said: { text: string; evidenceIds: string[] }[]): Omit<Observation, "observationId">[] {
+  const screens = new Map<string | null, Evidence>(evidence.map((e) => [e.evidenceId, e])), plain = (text: string) => text.replace(/\s+/g, "");
+  const found = new Map<string, { attempt: TaskAttempt; first: Evidence; then: Evidence }[]>();
+  for (const attempt of attempts.filter(canSupportIssue)) {
+    let first: Evidence | null = null;
+    for (const a of actions.filter((x) => x.attemptId === attempt.attemptId && x.phase === "task").sort((x, y) => x.sequence - y.sequence)) {
+      const before = screens.get(a.beforeEvidenceId);
+      if (a.kind === "scroll") {
+        // 只從頁面最上方、已載入完成、而且量到下方還有可操作項目的畫面開始算。
+        if (!first && before?.pageFacts?.loaded === true && before.pageFacts.controlsBelow && !before.canScroll.up) first = before;
+        continue;
+      }
+      const label = a.target?.label && plain(a.target.label);
+      if (first && before && label && a.status === "succeeded" && first.url === before.url && !plain(first.visibleText).includes(label) && plain(before.visibleText).includes(label))
+        found.set(a.target!.label!, [...found.get(a.target!.label!) ?? [], { attempt, first, then: before }]);
+      first = null;
+    }
+  }
+  return [...found].filter(([label, seen]) => !said.some((s) => (plain(s.text).includes(plain(label)) || /第一屏|首屏|首個畫面|視窗下方|捲動/.test(s.text)) && seen.some((x) => s.evidenceIds.includes(x.first.evidenceId)))).slice(0, 3).map(([label, seen]) => ({
+    title: `「${label.slice(0, 60)}」不在第一屏，要往下捲才看得到`,
+    description: `程式量測：捲動前的視窗內沒有「${label.slice(0, 60)}」，下方還有約 ${seen[0]!.first.pageFacts!.moreBelowPx}px 的內容與 ${seen[0]!.first.pageFacts!.controlsBelow} 個可操作項目。本輪 ${new Set(seen.map((x) => x.attempt.personaId)).size} 位模擬 Persona 往下捲動後才操作到它。`,
+    whyUnverified: "這裡只量到位置，無法判斷真人會不會因此找不到。", howToVerify: "在真人測試中觀察參與者能不能自己找到，並用常見的螢幕高度各看一次。",
+    relatedAttemptIds: unique(seen.map((x) => x.attempt.attemptId)), evidenceIds: unique(seen.flatMap((x) => [x.first.evidenceId, x.then.evidenceId])),
+  }));
+}
+
 const unique = (ids: string[]) => [...new Set(ids)];
 const number = (n: number) => String(n).padStart(2, "0");
 
@@ -54,12 +81,24 @@ export function reviewDraft(draft: Draft, { attempts, actions, evidence }: Pick<
     return true;
   }
 
+  const taskActions = (attemptId: string) => actions.filter((x) => x.attemptId === attemptId && x.phase === "task").sort((x, y) => x.sequence - y.sequence);
+  /** 引用的操作中，沒有進展或走回頭路的都只是工具造成的。 */
+  function onlyToolEffects(affected: TaskAttempt[], related: ActionEvent[]): boolean {
+    const ours = new Set<string>(), back = new Set<string>();
+    for (const { attemptId } of affected) {
+      const all = taskActions(attemptId);
+      for (const id of toolEffects(all)) ours.add(id);
+      for (const id of returnedActionIds(all, evidenceById)) back.add(id);
+    }
+    const stuck = related.filter((x) => x.progressResult === "no_progress" || back.has(x.actionId));
+    return stuck.length > 0 && stuck.every((x) => ours.has(x.actionId));
+  }
+
   /** 「阻斷」需要模型指出它造成任務失敗，並有不需複核的未完成任務；其餘等級只看已完成任務的多餘操作（規則 R12）。 */
   function severityOf(claimed: Issue["severity"], affected: TaskAttempt[], related: ActionEvent[]): Issue["severity"] | null {
     if (claimed === "blocker" && affected.some((a) => a.outcome === "not_completed" && !a.reviewReasons.length)) return "blocker";
     const levels = affected.filter((a) => a.outcome === "completed").map(({ attemptId }) => {
-      const all = actions.filter((x) => x.attemptId === attemptId && x.phase === "task").sort((x, y) => x.sequence - y.sequence);
-      return frictionLevel(friction(related.filter((x) => x.attemptId === attemptId), all, evidenceById));
+      return frictionLevel(friction(related.filter((x) => x.attemptId === attemptId), taskActions(attemptId), evidenceById));
     });
     return levels.includes("major") ? "major" : levels.includes("minor") ? "minor" : null;
   }
@@ -96,8 +135,9 @@ export function reviewDraft(draft: Draft, { attempts, actions, evidence }: Pick<
     if (!shown.some((e) => related.some((a) => a.beforeEvidenceId === e.evidenceId || a.afterEvidenceId === e.evidenceId)))
       reject("引用的畫面不是相關操作當時的畫面，無法互相印證。", "evidenceIds 沒有任何一個是 relatedActionIds 操作當時的畫面");
 
-    const severity = severityOf(item.severity, affected, related);
-    if (!severity) reject(eligible.some((a) => a.reviewReasons.length) ? "相關任務的結果需要人工複核，還不能確定是介面造成。" : "紀錄中的操作不足以判定影響程度。", "引用的任務與操作不足以支持任何等級，請改列為待驗證觀察");
+    const ours = onlyToolEffects(affected, related), severity = ours ? null : severityOf(item.severity, affected, related);
+    if (ours) reject("", "引用的無進展操作都是測試工具造成的：點輸入欄位本來就只會取得焦點，或日期寫法不對而沒有送出。這不是網站問題，請移除；網站自己有錯誤提示時，才引用出現提示的操作");
+    else if (!severity) reject(eligible.some((a) => a.reviewReasons.length) ? "相關任務的結果需要人工複核，還不能確定是介面造成。" : "紀錄中的操作不足以判定影響程度。", "引用的任務與操作不足以支持任何等級，請改列為待驗證觀察");
     else if (item.severity === "blocker" && severity !== "blocker") tell(`引用的任務不能支持 blocker，依操作計算為 ${severity}`);
     const overclaimed = overclaims(item.title, item.observedFact, item.impact, item.possibleCause, item.recommendation, ...item.reproductionSteps.map((s) => s.text));
     if (overclaimed) reject("", "文字推論了真人的比例、注意力、感受、時間或轉換率，請只寫本輪模擬測試的紀錄");
@@ -115,7 +155,7 @@ export function reviewDraft(draft: Draft, { attempts, actions, evidence }: Pick<
       reject("內容格式不完整，無法列為問題。", "文字空白、過長，或缺少受影響任務的重現步驟");
     }
     // 還有真實紀錄可以對照的，降為待驗證觀察；其餘不列出。
-    const kept = !overclaimed && related.length + screens.length > 0 && addObservation({
+    const kept = !overclaimed && !ours && related.length + screens.length > 0 && addObservation({
       title: item.title, description: item.observedFact, whyUnverified: [...reasons].join(""), howToVerify: "對照相關任務的操作紀錄與畫面，或用相同任務再測一次，確認是否再次發生。",
       relatedAttemptIds: eligible.map((a) => a.attemptId), evidenceIds: screens.map((e) => e.evidenceId),
     });
@@ -142,5 +182,7 @@ export function reviewDraft(draft: Draft, { attempts, actions, evidence }: Pick<
       review.dropped++;
     }
   }
+  const said = [...review.issues.map((i) => ({ text: i.title + i.observedFact, evidenceIds: i.evidenceIds })), ...review.observations.map((o) => ({ text: o.title + o.description, evidenceIds: o.evidenceIds }))];
+  for (const fact of belowFirstScreen({ attempts, actions, evidence }, said)) addObservation(fact);
   return review;
 }

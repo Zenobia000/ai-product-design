@@ -71,7 +71,7 @@ describe("登入步驟", () => {
 });
 
 describe("模型輸入與輸出", () => {
-  const prompt = { promptId: "action-decision" as const, text: read("prompts/action-decision.v2.1.md") };
+  const prompt = { promptId: "action-decision" as const, text: read("prompts/action-decision.v2.2.md") };
   const inputs = { persona_profile: { name: "小青", goal: "查 {{task_goal}}", productFamiliarity: "low", operationExperience: "medium", explorationPatience: "medium" }, strategy_rules: ["先看標題"], task_goal: "用 secret-pw 查訂單", available_data: [], allowed_scope: "這個網站", stop_boundaries: [] };
   test("只能放契約列出的輸入；內容不會被再次展開，並會遮蔽密碼", () => {
     const profile = steps.find((s) => s.promptId === "action-decision")!;

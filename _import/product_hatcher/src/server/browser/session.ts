@@ -227,6 +227,8 @@ export async function createEngine(options: EngineOptions = {}) {
     page.on("download", (d) => { downloads.add(d.url()); });
     page.on("requestfinished", (r) => tab.busy.delete(r));
     page.on("response", (r) => {
+      // 網頁不讀錯誤回應的內容時，瀏覽器不會回報「請求完成」；不移除就會一直算成還在載入。
+      if (r.status() >= 400) tab.busy.delete(r.request());
       if (!r.request().isNavigationRequest() || r.frame() !== page.mainFrame() || REDIRECTS.includes(r.status())) return;
       tab.leaving = null;
       tab.main = { status: r.status(), challenge: r.headers()["cf-mitigated"] === "challenge" };
