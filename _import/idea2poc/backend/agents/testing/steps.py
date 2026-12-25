@@ -1,6 +1,4 @@
-"""The 1→100 steps behind app/testing/ai.py: one input object in, one output object out. Only adapts; the work is in persona/, plan, operate, analysis.
-
-A step without a function here (proposals, edits, closing_prd, for now) stays with fake_ai: ai.get() looks each one up by name."""
+"""The 1→100 steps behind app/testing/ai.py: one input object in, one output object out. Only adapts; the work is in persona/, plan, operate, analysis, revise, closing."""
 from __future__ import annotations
 
 import json
@@ -10,7 +8,7 @@ from backend.app import usage
 from backend.app.testing import ai
 
 from ..persona import generate_personas
-from . import analysis, asking, operate, strategy
+from . import analysis, asking, closing, operate, revise, strategy
 from .plan import generate_plan
 
 _VIEWPORTS = {"desktop": {"width": 1280, "height": 800}, "mobile": {"width": 390, "height": 844}}
@@ -105,3 +103,22 @@ def analyze(i: ai.AnalyzeIn) -> ai.AnalyzeOut:
     found = {"issues": [{k: v for k, v in x.items() if k != "issueId"} for x in r["issues"]],
              "observations": [{k: v for k, v in x.items() if k != "observationId"} for x in r["observations"]]}
     return ai.AnalyzeOut(analysis=found, models=r["models"], prompt_version=r["prompt_version"])
+
+
+# ------------------------------------------------------------------ revision and closing
+def proposals(i: ai.ProposalsIn) -> ai.ProposalsOut:
+    r = revise.generate_proposals(project_brief=_brief(i.product), issues=i.issues, source_files=i.source_files if i.editable else [], previous=[p.model_dump() for p in i.previous],
+                                  note=i.note or None, state=_state())
+    return ai.ProposalsOut(proposals=r["proposals"], models=r["models"], prompt_version=r["prompt_version"])
+
+
+def edits(i: ai.EditsIn) -> ai.EditsOut:
+    """Apply them with revise.apply_edits: it is what they were checked with (one place per edit, Windows line ends)."""
+    r = revise.generate_edits(plan_items=i.plan_items, source_files=i.source_files, note=i.note or None, problem=i.problem or None, previous_edits=i.previous_edits, state=_state())
+    return ai.EditsOut(edits=r["edits"], models=r["models"], prompt_version=r["prompt_version"])
+
+
+def closing_prd(i: ai.ClosingIn) -> ai.ClosingOut:
+    r = closing.generate_closing(title=i.product.title, project_brief=_brief(i.product), acceptance_criteria=i.product.acceptance_criteria, final_version=i.final_version, run=i.run,
+                                 revisions=i.revisions, testimonies=i.human_testimonies, state=_state())
+    return ai.ClosingOut(title=r["title"], sections=r["sections"], requirements=r["requirements"], models=r["models"], prompt_version=r["prompt_version"])

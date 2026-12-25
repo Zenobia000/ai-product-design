@@ -29,8 +29,8 @@ def sent_text(body):
     return c if isinstance(c, str) else "".join(b.get("text", "") for b in c)
 
 
-def test_five_steps_are_real_and_the_rest_stay_fake():
-    assert {s for s in ai.STEPS if ai.get(s)[1]} == {"personas", "plan", "decide", "judge", "analyze"}
+def test_every_step_is_real():
+    assert all(ai.get(s)[1] for s in ai.STEPS)
 
 
 def test_personas_and_plan_with_the_previous_ones(claude):  # noqa: F811
