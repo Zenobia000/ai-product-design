@@ -566,10 +566,12 @@ def _effort(tier: str) -> Optional[str]:
         return None
 
 
-def fill_fields(text: str, fields: list[dict], today: str, lang: str, page: Optional[str] = None, image: Any = None) -> dict:
+def fill_fields(text: str, fields: list[dict], today: str, lang: str, page: Optional[str] = None, image: Any = None,
+                project_id: Optional[str] = None) -> dict:
     """See the module docstring. Raises LLMError (or any error of the call) when the model cannot be used: the route answers
     source "off" and the POC falls back to its rules. A sentence with nothing usable is not an error: empty values, NOTHING.
-    image: (mime, bytes) or a data URL; None = no image (the call is exactly as before)."""
+    image: (mime, bytes) or a data URL; None = no image (the call is exactly as before).
+    project_id: with it, the project's spending limit applies."""
     fl = _field_list(fields)
     text = str(text or "").strip()
     url = _data_url(image)
@@ -579,7 +581,7 @@ def fill_fields(text: str, fields: list[dict], today: str, lang: str, page: Opti
     tier = "vision" if url else "default"
     meta: dict = {}
     reply = complete(prompt(text, fl, day, lang, page, url), tier=tier, meta=meta, agent=AGENT_IMG if url else AGENT,
-                     tag=TAG, max_tokens=1800 if url else 1200, timeout=CALL_TIMEOUT_S, json_mode=True, once=True,
+                     state={"project_id": project_id} if project_id else None, tag=TAG, max_tokens=1800 if url else 1200, timeout=CALL_TIMEOUT_S, json_mode=True, once=True,
                      overload_retry_s=OVERLOAD_RETRY_S, mock_response=MOCK(text, fl), effort=_effort(tier))
     raise_if_refused(meta)
     raw = extract_json(reply)
