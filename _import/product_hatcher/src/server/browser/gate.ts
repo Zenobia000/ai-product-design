@@ -92,7 +92,9 @@ const TICKET_MS = 30_000, MAX_REFUSED = 20;
 
 export async function startGate(options: GateOptions = {}): Promise<Gate> {
   const own = blockedPorts(options.blockedPorts, options.previewPort ?? null), clients = new Set<Socket>();
-  let targets = new Map<string, "public" | "internal" | null>(), refused = new Map<string, Refusal>(), tickets = new Map<string, number>();
+  /** 每個主機第一次解析到哪一類位址；換任務也不清除，否則網域可以趁換任務時改指到內部。 */
+  const kinds = new Map<string, "public" | "internal">();
+  let targets = new Set<string>(), refused = new Map<string, Refusal>(), tickets = new Map<string, number>();
 
   /** 只看字面判斷原因，不為了被擋下的網域去查 DNS，查詢本身也會把網域名稱送出去。 */
   const note = (key: string, resolvedInside = false) => {
@@ -110,11 +112,10 @@ export async function startGate(options: GateOptions = {}): Promise<Gate> {
     const found = isIP(name) ? [name] : name === "localhost" || name.endsWith(".localhost") ? ["127.0.0.1"] : (await lookup(name, { all: true })).map((a) => a.address);
     if (!found.length || found.some(isLinkLocal) || (own.has(port) && found.some(isOwnAddress))) return "inside";
     const kind = found.every(isPublicAddress) ? "public" : "internal";
-    if (!listed) return kind === "public" ? { addresses: found, port } : "inside";
-    // 受測網站的網域一開始是公開位址，後來卻指向內部，就是想繞進來。
-    const first = targets.get(key);
-    if (first && first !== kind) return "inside";
-    targets.set(key, kind);
+    if (!listed && kind !== "public") return "inside";
+    // 網域一開始是公開位址，後來卻指向內部，就是想繞進來。
+    if ((kinds.get(name) ?? kind) !== kind) return "inside";
+    kinds.set(name, kind);
     return { addresses: found, port };
   }
 
@@ -165,7 +166,7 @@ export async function startGate(options: GateOptions = {}): Promise<Gate> {
   await once(server, "listening");
   return {
     server: `socks5://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    allow(origins) { targets = new Map(origins.map((o) => [hostPort(o), null])); refused = new Map(); tickets = new Map(); },
+    allow(origins) { targets = new Set(origins.map(hostPort)); refused = new Map(); tickets = new Map(); },
     isTarget: (url) => targets.has(hostPort(url)),
     admit(url) { tickets.set(hostPort(url), Date.now() + TICKET_MS); },
     refuse: (url) => note(hostPort(url)),
