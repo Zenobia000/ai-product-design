@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { Evidence } from "../../shared/generated/evidence.schema.d.ts";
 import type { ModelObservation } from "../../shared/generated/observation.schema.d.ts";
 import { hashJson, screenGroupId, sha256, stateKeyHash } from "../../shared/derive.ts";
-import { cut, VIEWPORT, type Redact } from "./snapshot.ts";
+import { cut, type Redact } from "./snapshot.ts";
 
 export type Ids = Pick<Evidence, "runId" | "personaId" | "taskId" | "attemptId">;
 export type Shot = {
@@ -35,11 +35,11 @@ export function buildEvidence(ids: Ids, phase: Evidence["phase"], s: Shot): Evid
     pageKey: s.url, openLayers: s.layers.slice(-20).map((x) => short(x) ?? "彈窗"),
     layoutSha256: hashJson({ elements: o.elements.map(({ role, visibleLabel, box }) => ({ role, label: visibleLabel, box })), visibleText }),
   };
-  const stateKeySha256 = stateKeyHash({ state, viewport: VIEWPORT, scroll: s.scroll });
+  const stateKeySha256 = stateKeyHash({ state, viewport: o.viewport, scroll: s.scroll });
   return {
     schemaVersion: "1.2.0", evidenceId, ...ids, phase, kind: "screenshot", capturedAt: new Date().toISOString(), pageTitle: short(s.title),
-    resourcePath: `evidence/${evidenceId}.png`, mediaType: "image/png", sha256: sha256(s.png), byteLength: s.png.length, image: { width: 1280, height: 800 },
-    viewport: VIEWPORT, scroll: s.scroll, url: s.url, state, stateKeySha256,
+    resourcePath: `evidence/${evidenceId}.png`, mediaType: "image/png", sha256: sha256(s.png), byteLength: s.png.length, image: { width: o.viewport.width, height: o.viewport.height } as Evidence["image"],
+    viewport: o.viewport, scroll: s.scroll, url: s.url, state, stateKeySha256,
     // 彈窗名稱取自畫面文字，文字已在 regions 中，這裡只看種類。
     progressSha256: hashJson({ url: s.url, scroll: s.scroll, layers: s.layers.map((x) => x.split("：")[0]!), regions: s.regions, dialog: o.dialog, openTabs: o.openTabs, downloads: s.downloads.map(sha256).sort() }),
     screenGroupId: screenGroupId(stateKeySha256), visibleText, visibleTextTruncated: o.visibleTextTruncated, canScroll: s.canScroll,

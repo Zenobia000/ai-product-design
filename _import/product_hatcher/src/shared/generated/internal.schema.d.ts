@@ -20,13 +20,6 @@ export type Path = string;
  */
 export type Archive = string;
 /**
- * paused 併入 common 的 runStatus 後，改成直接引用。
- *
- * This interface was referenced by `Internal`'s JSON-Schema
- * via the `definition` "runStatus".
- */
-export type RunStatus = ("pending" | "running" | "stopping" | "stopped" | "completed" | "failed") | "paused";
-/**
  * 電腦 1280×800 或手機寬度 390×844；一輪只用一種。後者是手機寬度的桌面瀏覽器，不是真手機。
  */
 export type Viewport = {
@@ -55,11 +48,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -98,6 +91,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -424,6 +418,7 @@ export type ExecutorErrors = {
         | "model_context_exceeded"
         | "idle_turn_limit_reached"
         | "storage_failed"
+        | "internal_error"
       )
     | (
         | "target_not_found"
@@ -709,8 +704,8 @@ export interface Limits {
  */
 export interface RunView {
   runId: string;
-  status: RunStatus;
-  stopReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  status: "pending" | "running" | "paused" | "stopping" | "stopped" | "completed" | "failed";
+  stopReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   error: RunError | null;
   pause: {
     reason: "budget_exceeded";
@@ -742,6 +737,7 @@ export interface RunError {
         | "model_context_exceeded"
         | "idle_turn_limit_reached"
         | "storage_failed"
+        | "internal_error"
       )
     | "app_interrupted";
   message: string;
@@ -1032,6 +1028,13 @@ export interface ObserveRequest {
  */
 export interface ObserveResponse {
   pageTitle: string | null;
+  /**
+   * 打不開時不回這個格式，改回 502 site_unreachable。
+   */
+  access: {
+    status: "reachable" | "login_required" | "access_denied" | "human_verification_required";
+    message: string;
+  };
   observation: ModelObservation;
   screenshot: Image;
 }
@@ -1211,6 +1214,10 @@ export interface ApplyResponse {
     before: Image | null;
     after: Image | null;
   }[];
+  /**
+   * 回應放不下，所以每一頁的 before、after 都是 null；沒有這個欄位就是沒有為此省略。
+   */
+  imagesOmitted?: "too_large";
   omittedPages: string[];
 }
 /**
@@ -1315,6 +1322,7 @@ export interface JudgeRequest {
           | "model_context_exceeded"
           | "idle_turn_limit_reached"
           | "storage_failed"
+          | "internal_error"
         );
     executor_errors: ExecutorErrors;
     action_log: JudgeActions;
@@ -1425,6 +1433,7 @@ export interface Error {
       | "site_unreachable"
       | "browser_crashed"
       | "source_unsupported"
+      | "result_too_large"
       | "storage_failed"
       | "internal_error";
     message: string;

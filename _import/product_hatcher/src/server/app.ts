@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
-import Fastify, { LogController, type FastifyInstance, type FastifyPluginAsync } from "fastify";
+import Fastify, { LogController, type FastifyError, type FastifyInstance, type FastifyPluginAsync } from "fastify";
 import { validator } from "../shared/contracts.ts";
 import type { Config } from "./config.ts";
 import { createModel, type Model } from "./model/index.ts";
@@ -11,6 +11,11 @@ import { createSecrets, type Secrets } from "./secrets/index.ts";
 import { openStorage, recoverRuns, type Storage } from "./storage/index.ts";
 import { ApiError, safeError, sendError } from "./errors.ts";
 import { changeRoutes } from "./routes/changes.ts";
+import { sendInternalError } from "./internal/errors.ts";
+import { createInternal } from "./internal/index.ts";
+import type { InternalRunsOptions } from "./internal/runs.ts";
+import { internalFileRoutes } from "./routes/internal-files.ts";
+import { internalRunRoutes } from "./routes/internal-runs.ts";
 import { personaSetRoutes } from "./routes/persona-set.ts";
 import { projectRoutes } from "./routes/projects.ts";
 import { reportRoutes } from "./routes/reports.ts";
@@ -25,7 +30,7 @@ const WEB_ROOT = fileURLToPath(new URL("../../dist/web/", import.meta.url));
 export type RouteOptions = { config: Config; storage: Storage; secrets: Secrets; model: Model };
 export type Routes = FastifyPluginAsync<RouteOptions>;
 
-type AppOptions = { config: Config; logStream?: { write(line: string): void }; webRoot?: string };
+type AppOptions = { config: Config; logStream?: { write(line: string): void }; webRoot?: string; /** 只有測試會換成假的瀏覽器。 */ openBrowser?: InternalRunsOptions["openBrowser"] };
 
 /** 鎖定資料夾、復原上次中斷的測試，再建立服務；app.close() 會寫完資料並放開鎖。 */
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
@@ -33,7 +38,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   try { return await createApp(options, storage); } catch (error) { await storage.close(); throw error; }
 }
 
-async function createApp({ config, logStream, webRoot = WEB_ROOT }: AppOptions, storage: Storage): Promise<FastifyInstance> {
+async function createApp({ config, logStream, webRoot = WEB_ROOT, openBrowser }: AppOptions, storage: Storage): Promise<FastifyInstance> {
   const app = Fastify({
     // 日誌不記網址、標頭、內容或錯誤訊息，這些都可能含使用者資料。
     logger: logStream ? { level: "info", stream: logStream, serializers: { err: safeError } } : false,
@@ -60,7 +65,8 @@ async function createApp({ config, logStream, webRoot = WEB_ROOT }: AppOptions, 
     };
   });
 
-  app.setErrorHandler(sendError);
+  // 有網頁檔時，不存在的 /internal 路徑會先被靜態檔路由接走，所以在這裡依路徑決定錯誤格式。
+  app.setErrorHandler((error: FastifyError, request, reply) => (/^\/internal(\/|\?|$)/.test(request.url) ? sendInternalError : sendError)(error, request, reply));
 
   // 擋下其他網站借使用者的瀏覽器操作本工具（DNS rebinding、CSRF）。首頁與靜態檔也檢查 Host。
   const hosts = config.allowedHosts.map((name) => (name.includes(":") ? name : `${name}:${config.port}`));
@@ -75,6 +81,8 @@ async function createApp({ config, logStream, webRoot = WEB_ROOT }: AppOptions, 
       return reply.status(401).type("application/json; charset=utf-8").serializer(JSON.stringify).send({ error: { code: "unauthorized", message: "缺少或不正確的 X-Internal-Token。", retryable: false } });
     // 內部 API 只給 backend 呼叫；帶 Origin 代表是從瀏覽器裡的網頁送來的。
     if (origin !== undefined && [request.url, request.routeOptions.url ?? ""].some((x) => /^\/internal(\/|\?|$)/.test(x))) throw new ApiError("request_not_allowed");
+    // 內部 API 靠 token，呼叫端是 backend，沒有 Origin；看比對到的路由，其他路由不能靠網址寫法跳過下面的檢查。
+    if (origin === undefined && request.routeOptions.url?.startsWith("/internal/")) return;
     if (request.method === "GET" || request.method === "HEAD") return;
     if (origin !== `http://${host}` || request.headers["x-uxt-request"] !== "1") throw new ApiError("request_not_allowed");
   });
@@ -89,6 +97,13 @@ async function createApp({ config, logStream, webRoot = WEB_ROOT }: AppOptions, 
     for (const routes of [settingsRoutes, projectRoutes, personaSetRoutes, taskSpecRoutes, runRoutes, reportRoutes, changeRoutes])
       await api.register(routes, { config, storage, secrets, model });
   }, { prefix: API });
+  const services = createInternal({ config, storage, unrecovered: recovery.failed.map((f) => f.runId), ...(openBrowser && { openBrowser }), onError: (error, runId) => {
+    // 實際的錯誤碼只寫在日誌；對外一律是 internal_error（契約 §3.3）。
+    const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : null;
+    app.log.error({ runId, code, err: safeError(error instanceof Error ? error : new Error("unknown")) }, "run problem");
+  } });
+  await app.register(internalRunRoutes, { prefix: "/internal", services });
+  await app.register(internalFileRoutes, { prefix: "/internal", services });
 
   const hasWeb = existsSync(join(webRoot, "index.html"));
   if (hasWeb) await app.register(fastifyStatic, { root: webRoot });

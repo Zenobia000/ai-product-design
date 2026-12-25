@@ -77,6 +77,7 @@ export type JudgeStopReason =
       | "model_context_exceeded"
       | "idle_turn_limit_reached"
       | "storage_failed"
+      | "internal_error"
     );
 /**
  * This interface was referenced by `ModelInputs`'s JSON-Schema
@@ -99,6 +100,7 @@ export type ExecutorErrors = {
         | "model_context_exceeded"
         | "idle_turn_limit_reached"
         | "storage_failed"
+        | "internal_error"
       )
     | (
         | "target_not_found"
@@ -211,7 +213,7 @@ export type AttemptResults = {
   personaId: string;
   taskId: string;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   stopReason:
     | (
         | (
@@ -247,6 +249,7 @@ export type AttemptResults = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;

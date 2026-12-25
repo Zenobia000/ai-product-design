@@ -141,6 +141,8 @@ def _ai_reads_images() -> bool:
 def _call_ai(req: FillRequest, image: Optional[tuple[str, bytes]] = None) -> dict:
     from backend.agents.common.poc_fill import fill_fields          # AI 工程師；沒有這個模組就當作沒開
     extra = {"image": image} if image else {}                       # 有圖才多傳 image=(mime, bytes)；沒圖時呼叫方式和以前完全一樣
+    if req.project_id:
+        extra["project_id"] = req.project_id                        # 專案的花費上限才擋得到
     return fill_fields(req.text, [f.model_dump(exclude_none=True) for f in req.fields], req.today, req.lang, page=req.page, **extra)
 
 

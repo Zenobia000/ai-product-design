@@ -15,8 +15,8 @@ export type Run = {
   /**
    * completed 只表示排程跑完，不表示任務成功。
    */
-  status: "pending" | "running" | "stopping" | "stopped" | "completed" | "failed";
-  stopReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  status: "pending" | "running" | "paused" | "stopping" | "stopped" | "completed" | "failed";
+  stopReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   error: RunError | null;
   analysisStatus: "not_started" | "running" | "completed" | "failed";
   snapshot: RunSnapshot;
@@ -80,10 +80,10 @@ export type PersonaSet = {
   status: "draft" | "confirmed" | "superseded";
   confirmation: Confirmation | null;
   /**
-   * @minItems 6
-   * @maxItems 6
+   * @minItems 1
+   * @maxItems 8
    */
-  personas: [Persona, Persona, Persona, Persona, Persona, Persona, ...Persona[]];
+  personas: [Persona, ...Persona[]];
   /**
    * 簡介資訊不足時模型所做的假設，供使用者確認前檢視。
    *
@@ -118,10 +118,10 @@ export type TaskSpecification = {
   /**
    * 陣列順序就是執行順序。
    *
-   * @minItems 3
+   * @minItems 1
    * @maxItems 5
    */
-  tasks: [Task, Task, Task, ...Task[]];
+  tasks: [Task, ...Task[]];
   /**
    * 確認前要讓使用者看到的提醒。包含在 contentSha256 內，因此確認即代表已看過這些提醒；只有 missing_credential 會阻擋確認。
    *
@@ -324,6 +324,7 @@ export interface RunError {
         | "model_context_exceeded"
         | "idle_turn_limit_reached"
         | "storage_failed"
+        | "internal_error"
       )
     | "app_interrupted";
   message: string;

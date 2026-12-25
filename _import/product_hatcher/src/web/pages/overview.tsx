@@ -59,7 +59,7 @@ function NextStep({ state, facts }: { state: ProjectState; facts: LoadedFacts })
 }
 
 const RUN_STATUS = {
-  pending: <Tag icon="clock">準備中</Tag>, running: <Tag tone="active" icon="spinner">測試中</Tag>, stopping: <Tag tone="active" icon="spinner">停止中</Tag>,
+  pending: <Tag icon="clock">準備中</Tag>, running: <Tag tone="active" icon="spinner">測試中</Tag>, stopping: <Tag tone="active" icon="spinner">停止中</Tag>, paused: <Tag tone="interrupted" icon="pause">已暫停</Tag>,
   completed: <Tag tone="ok" icon="check">已跑完</Tag>, stopped: <Tag tone="interrupted" icon="pause">已停止</Tag>, failed: <Tag tone="bad" icon="warning">整輪中止</Tag>,
 } satisfies Record<RunSummary["status"], unknown>;
 const COUNTS = { completed: "完成", not_completed: "未完成", blocked_precondition: "條件不足", execution_error: "執行錯誤", interrupted: "中斷", not_run: "未執行", pending: "等待中" } satisfies Record<keyof RunSummary["counts"], string>;

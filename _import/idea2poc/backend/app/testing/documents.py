@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 # common/llm.py 的 error_kind → 給使用者的說明；沒列到的一律是「程式出錯」
 MODEL_ERRORS = {"rate_limit": "AI 服務暫時限速，請等一下再試", "unavailable": "AI 服務暫時過載，請等一下再試", "timeout": "等太久沒有回應，請再試一次",
                 "refused": "AI 拒絕回答這次的內容，請改寫意見後再試", "billing": "Claude 帳戶的額度用完了，請先加值再試", "quota": "今天的 AI 額度用完了，請明天再試",
+                "budget_unknown": "讀不到或寫不進花費記錄，為了不超支先停下。請確認磁碟空間後再試",
                 "llm": "AI 的回覆不能用，請再試一次"}
 
 

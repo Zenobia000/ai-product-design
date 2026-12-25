@@ -409,9 +409,11 @@
 | `model_context_exceeded` | 這個任務的內容太長，Claude 無法繼續 |
 | `idle_turn_limit_reached` | AI 連續只看不操作，已停止 |
 | `storage_failed` | 無法保存畫面或紀錄 |
+| `internal_error` | 測試程式發生問題，請再試一次 |
 | `user_stopped` | 你停止了測試 |
 | `run_failed` | 整輪測試中止 |
 | `app_interrupted` | 本工具在測試途中關閉 |
+| `budget_paused` | 這一輪的花費已達上限，先暫停；續跑時這位人設會從第一個任務重做 |
 
 需人工複核的原因：
 

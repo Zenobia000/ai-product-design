@@ -64,6 +64,12 @@ def warn_if_near(pid: str, options: dict | None = None) -> None:
             events.emit(pid, "budget_warning", st)
 
 
+def scope(project_id: str) -> str:
+    """現在算在哪個上限：內測的一輪各算各的，其他是專案的。"""
+    c = usage.context()
+    return (c.get("run_id") or "") if c.get("project_id") == project_id else ""
+
+
 def provider(project_id: str) -> tuple[float, float]:
     """給 agents.common.llm.set_budget_provider 用：回傳 (上限 USD, 目前已花 USD)，以 DB 的 llm_usage 為準。
     後端執行時這是唯一的預算標準（options.budget_usd > IDEA2POC_BUDGET_USD > 預設 5）。"""

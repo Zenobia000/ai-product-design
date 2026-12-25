@@ -8,7 +8,8 @@ export type { AccessResult, AccessStatus } from "./access.ts";
 export { createSession, type BrowserSession, type Observed, type OpenResult, type SessionOptions } from "./session.ts";
 
 export { planAction, type ToolCall } from "./actions.ts";
-export { createTaskBrowser, type ActionResult, type Recorder, type Started, type TaskBrowser, type TaskBrowserOptions, type TaskScope, type TaskSession, type WaitResult } from "./task.ts";
+export { hostPort } from "./gate.ts";
+export { createTaskBrowser, underPrefix, type ActionResult, type Recorder, type Started, type TaskBrowser, type TaskBrowserOptions, type TaskScope, type TaskSession, type WaitResult } from "./task.ts";
 export type { EncounteredLimit } from "./limits.ts";
 export { storageRecorder } from "./recorder.ts";
 export { openPreviewPage, PreviewPageError, type CaptureFailure, type PreviewPage, type PreviewRequest } from "./preview.ts";

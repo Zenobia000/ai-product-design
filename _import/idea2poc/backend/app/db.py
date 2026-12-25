@@ -363,6 +363,21 @@ def claim_decision(pid: str, cid: str, decision: dict, supersede: bool = False) 
         return True
 
 
+INTERRUPTED = "後端重啟，執行被中斷；按「重試」會從中斷的步驟繼續"
+
+
+def stopping_down(e: BaseException) -> bool:
+    """後端正在關閉：執行緒池不收新工作。這不是步驟本身出錯。"""
+    return isinstance(e, RuntimeError) and str(e).startswith("cannot schedule new futures")
+
+
+def mark_interrupted(pid: str) -> None:
+    update_project(pid, status="failed", error=INTERRUPTED, waiting_for=None)
+    with conn() as c:                   # 只讀階段：啟動時一筆壞資料不可以讓後端開不起來
+        stage = c.execute("SELECT stage FROM projects WHERE id=?", (pid,)).fetchone()["stage"]
+    add_event(pid, "error", {"error": INTERRUPTED, "retryable": True, "kind": "interrupted", "stage": stage})
+
+
 def unapplied_decision(pid: str) -> Optional[dict]:
     """已經決定、流程還沒吃到的把關點（決定送出後後端就被關掉）。重試要用存下的決定接續。"""
     with conn() as c:

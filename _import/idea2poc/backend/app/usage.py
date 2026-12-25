@@ -84,6 +84,6 @@ def try_register_sink() -> None:
     try:                                   # 預算以後端為唯一標準（llm.py 實作 set_budget_provider 後自動生效）
         from . import budget
         if hasattr(llm, "set_budget_provider"):
-            llm.set_budget_provider(budget.provider)
+            llm.set_budget_provider(budget.provider, budget.scope)
     except Exception:
         pass

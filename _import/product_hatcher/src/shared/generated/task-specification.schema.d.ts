@@ -24,10 +24,10 @@ export type TaskSpecification = {
   /**
    * 陣列順序就是執行順序。
    *
-   * @minItems 3
+   * @minItems 1
    * @maxItems 5
    */
-  tasks: [Task, Task, Task, ...Task[]];
+  tasks: [Task, ...Task[]];
   /**
    * 確認前要讓使用者看到的提醒。包含在 contentSha256 內，因此確認即代表已看過這些提醒；只有 missing_credential 會阻擋確認。
    *

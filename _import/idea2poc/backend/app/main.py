@@ -55,9 +55,7 @@ async def lifespan(app: FastAPI):
     threading.Thread(target=toolcheck.screenshot, daemon=True).start()      # 缺截圖工具時，啟動紀錄就會有錯誤
     for p in db.list_project_rows():       # 只看狀態、不解讀內容：一筆壞資料不可以讓後端開不起來。後端重啟前正在執行的專案：標成失敗，使用者可按「重試」從中斷處續跑
         if p["status"] == "running":
-            msg = "後端重啟，執行被中斷；按「重試」會從中斷的步驟繼續"
-            db.update_project(p["id"], status="failed", error=msg, waiting_for=None)
-            db.add_event(p["id"], "error", {"error": msg, "retryable": True, "kind": "interrupted", "stage": p["stage"]})
+            db.mark_interrupted(p["id"])
     changes.after_restart()
     yield
     if steps:

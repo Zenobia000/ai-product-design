@@ -112,7 +112,8 @@ export async function startGate(options: GateOptions = {}): Promise<Gate> {
     const found = isIP(name) ? [name] : name === "localhost" || name.endsWith(".localhost") ? ["127.0.0.1"] : (await lookup(name, { all: true })).map((a) => a.address);
     if (!found.length || found.some(isLinkLocal) || (own.has(port) && found.some(isOwnAddress))) return "inside";
     const kind = found.every(isPublicAddress) ? "public" : "internal";
-    if (!listed && kind !== "public") return "inside";
+    // 同時回公開與內部位址，一定不是正常的受測版本：只當成「內部」會讓它躲過下面的改指向檢查。
+    if (kind !== "public" && (!listed || found.some(isPublicAddress))) return "inside";
     // 網域一開始是公開位址，後來卻指向內部，就是想繞進來。
     if ((kinds.get(name) ?? kind) !== kind) return "inside";
     kinds.set(name, kind);
