@@ -118,6 +118,8 @@ function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }:
   const sameModels = models.size === 1 ? [...models][0] : undefined;
   const analyzed = report.analysis.status === "completed";
   const blocked = blockedConnections(report.results);
+  // 任一次嘗試的清單放不下，整輪合併的清單就不完整；只看後端的標示
+  const truncated = report.results.some((r) => r.blocked_connections_truncated);
   const counts = (["blocker", "major", "minor"] as const)
     .map((k) => [k, all.filter((i) => i.severity === k).length] as const)
     .filter(([, n]) => n > 0)
@@ -205,12 +207,13 @@ function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }:
         ? <StaleBanner reasons={report.stale_reasons.map((r) => r.message)} rerunLabel="測目前版本" onRerun={onTestCurrent} />
         : <Notice tone="warn" title="這份結果依舊版產生">{report.stale_reasons.map((r) => <p key={r.code}>{r.message}</p>)}</Notice>)}
       {report.completeness === "partial" && <Notice tone="warn" title={`這是部分結果：${finished}／${total} 位跑完`} />}
-      {blocked.length > 0 && (
+      {(blocked.length > 0 || truncated) && (
         <Notice tone="info" title="部分外部內容被我們擋下">
           <p>是測試工具擋的，不一定是受測網站的問題。AI 看到的畫面可能因此少了圖片、字型或部分功能。</p>
           <details>
-            <summary>擋下了哪些（{blocked.length}）</summary>
+            <summary>擋下了哪些（{truncated ? `只列出 ${blocked.length} 個` : blocked.length}）</summary>
             <ul>{blocked.map((b) => <li key={JSON.stringify([b.host, b.port, b.reason])} className={s.reason}>{b.host}:{b.port}・{BLOCKED_REASON[b.reason]}・{b.count} 次</li>)}</ul>
+            {truncated && <p className={s.reason}>還有其他連線被擋下，沒有列出</p>}
           </details>
         </Notice>
       )}
@@ -256,7 +259,7 @@ function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }:
             <li key={r.attempt_id}>
               {r.persona_name}・{r.task_name}：{RESULT[r.outcome ?? (r.status === "interrupted" ? "interrupted" : "not_run")]}
               {r.message && `（${r.message}）`}
-              {blockedConnections([r]).length > 0 && <span className={s.reason}>　有外部內容被我們擋下</span>}
+              {(blockedConnections([r]).length > 0 || r.blocked_connections_truncated) && <span className={s.reason}>　有外部內容被我們擋下</span>}
               {!sameModels && modelText(r.models_used) && <span className={s.reason}>　{modelText(r.models_used)}</span>}
             </li>
           ))}
