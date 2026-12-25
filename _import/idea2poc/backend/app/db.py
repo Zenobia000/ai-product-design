@@ -78,12 +78,15 @@ def conn():
 
 def init_db() -> None:
     with conn() as c:
+        from .testing import store          # 1→100 的資料表；store 會用到本檔，所以在這裡才載入
         c.executescript(SCHEMA)
+        c.executescript(store.SCHEMA)
         for table, col, ddl in [("tasks", "error_kind", "TEXT"), ("checkpoints", "applied", "INTEGER DEFAULT 0"),
                                 ("checkpoints", "lg_checkpoint_id", "TEXT"), ("checkpoints", "superseded", "INTEGER DEFAULT 0"),
                                 ("checkpoints", "reopened_from", "TEXT"), ("artifacts", "stale", "INTEGER DEFAULT 0"),
                                 ("llm_usage", "fallback_from", "TEXT DEFAULT ''"),
-                                ("projects", "mode", "TEXT DEFAULT '0to1'")]:
+                                ("projects", "mode", "TEXT DEFAULT '0to1'"),
+                                ("llm_usage", "run_id", "TEXT"), ("llm_usage", "attempt_id", "TEXT"), ("llm_usage", "step", "TEXT DEFAULT ''")]:
             if col not in {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
 
@@ -344,6 +347,12 @@ def claim_closed(pid: str, status: str) -> bool:
         return c.execute("UPDATE projects SET status=?,updated_at=? WHERE id=? AND status='delivered'", (status, now(), pid)).rowcount == 1
 
 
+def park_checkpoint(cid: str, parked: bool) -> None:
+    """把還沒決定的關卡收起來（改從別的版本出發），或放回來。"""
+    with conn() as c:
+        c.execute("UPDATE checkpoints SET superseded=?,applied=? WHERE id=? AND status='pending'", (int(parked), int(parked), cid))
+
+
 def supersede_checkpoint(cid: str) -> None:
     with conn() as c:
         c.execute("UPDATE checkpoints SET superseded=1 WHERE id=?", (cid,))
@@ -352,12 +361,19 @@ def supersede_checkpoint(cid: str) -> None:
 # ---- llm_usage
 def add_usage(pid: str, agent: str, model: str, prompt_tokens: int = 0, completion_tokens: int = 0,
               cost_usd: float = 0.0, tier: str = "", latency_ms: int = 0, ok: bool = True,
-              error: str = "", task_id: Optional[int] = None, fallback_from: str = "") -> None:
+              error: str = "", task_id: Optional[int] = None, fallback_from: str = "", run_id: Optional[str] = None,
+              attempt_id: Optional[str] = None, step: str = "") -> None:
     with conn() as c:
         c.execute("INSERT INTO llm_usage(project_id,task_id,agent,model,tier,prompt_tokens,completion_tokens,"
-                  "cost_usd,latency_ms,ok,error,created_at,fallback_from) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  "cost_usd,latency_ms,ok,error,created_at,fallback_from,run_id,attempt_id,step) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (pid, task_id, agent, model, tier, prompt_tokens, completion_tokens, cost_usd,
-                   latency_ms, int(ok), error, now(), fallback_from or ""))
+                   latency_ms, int(ok), error, now(), fallback_from or "", run_id or None, attempt_id or None, step))
+
+
+def spent(pid: str, run_id: Optional[str] = None) -> float:
+    """run_id 空的＝專案自己的花費；有值＝那一輪內測的花費。兩者分開算（契約 §2.5）。"""
+    with conn() as c:
+        return c.execute("SELECT COALESCE(SUM(cost_usd),0) FROM llm_usage WHERE project_id=? AND run_id IS ?", (pid, run_id)).fetchone()[0]
 
 
 def usage_summary(pid: str) -> dict:

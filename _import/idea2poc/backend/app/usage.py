@@ -10,8 +10,17 @@ from . import db
 _ctx: contextvars.ContextVar[dict] = contextvars.ContextVar("usage_ctx", default={})
 
 
-def set_context(project_id: str, agent: str, task_id: Optional[int]) -> None:
-    _ctx.set({"project_id": project_id, "agent": agent, "task_id": task_id})
+def set_context(project_id: str, agent: str, task_id: Optional[int], run_id: Optional[str] = None, attempt_id: Optional[str] = None, step: str = "") -> None:
+    """run_id 有值時，花費算在那一輪內測，不算專案上限。"""
+    _ctx.set({"project_id": project_id, "agent": agent, "task_id": task_id, "run_id": run_id, "attempt_id": attempt_id, "step": step})
+
+
+def context() -> dict:
+    return _ctx.get()
+
+
+def restore(ctx: dict) -> None:
+    _ctx.set(ctx)
 
 
 def record_usage(model: str, prompt_tokens: int = 0, completion_tokens: int = 0, cost_usd: float = 0.0,
@@ -22,7 +31,8 @@ def record_usage(model: str, prompt_tokens: int = 0, completion_tokens: int = 0,
     if not pid:
         return
     db.add_usage(pid, agent or c.get("agent", ""), model, prompt_tokens, completion_tokens, cost_usd,
-                 tier, latency_ms, ok, error, c.get("task_id"), fallback_from or "")
+                 tier, latency_ms, ok, error, c.get("task_id"), fallback_from or "",
+                 run_id=c.get("run_id") if pid == c.get("project_id") else None, attempt_id=c.get("attempt_id"), step=c.get("step") or "")
 
 
 def sink(rec: dict) -> None:

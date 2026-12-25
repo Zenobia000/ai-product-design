@@ -450,9 +450,9 @@ def _import(man: dict, members: dict[str, bytes], pid: str, new_id: bool, swap: 
             task_map[r["id"]] = cur.lastrowid
         for r in _rows(members, "db/llm_usage.jsonl"):
             c.execute("INSERT INTO llm_usage(project_id,task_id,agent,model,tier,prompt_tokens,completion_tokens,cost_usd,"
-                      "latency_ms,ok,error,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                      "latency_ms,ok,error,created_at,run_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                       (pid, task_map.get(r["task_id"]), r["agent"], r["model"], r["tier"], r["prompt_tokens"],
-                       r["completion_tokens"], _cost(r["cost_usd"]), r["latency_ms"], r["ok"], "", r["created_at"]))
+                       r["completion_tokens"], _cost(r["cost_usd"]), r["latency_ms"], r["ok"], "", r["created_at"], r.get("run_id")))      # 內測的花費匯入後仍不算專案上限
         for r in _rows(members, "db/checkpoints.jsonl"):
             r = json.loads(fix(json.dumps(r, ensure_ascii=False)))
             c.execute("INSERT INTO checkpoints(id,project_id,stage,kind,seq,question,options,multi_select,allow_text,"

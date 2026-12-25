@@ -39,9 +39,9 @@ CODES = {
     "budget_too_low": (409, "新的上限必須高於已經花掉的金額"),
     "no_issues": (409, "這一輪沒有找到問題，不需要改版"),
     "not_editable": (409, "這份檔案不能自動改，請換一份新檔"),
-    "base_version_unavailable": (409, "不能從這個版本出發"),
-    "revision_running": (409, "改版還在進行"),
-    "trial_not_waiting": (409, "原型目前不在等你確認的狀態"),
+    "base_version_unavailable": (409, "不能從這個版本出發，請改選其他版本"),
+    "revision_running": (409, "改版還在進行，完成後再試"),
+    "trial_not_waiting": (409, "原型目前不在等你確認的狀態，請重新整理頁面"),
     "replay_mode": (403, "回放模式不能修改專案"),
 }
 
