@@ -182,8 +182,8 @@ async function worker() {
       let target = cur.find((x) => x.idx === d.idx && x.label === d.label) || cur.find((x) => x.label === d.label && x.kind === d.kind)   // (the page was reloaded: ids are new, so match by label)
       if (target) await fillGroup(target.gid)
       if (!target) { rec.outcome = 'no_effect'; rec.detail = '重新載入後找不到這個元素'; controls.push(rec); continue }
-      const sBefore = await page.evaluate(SFP), tBefore = await page.evaluate(TFP)
-      const before = await page.evaluate(FP), routeBefore = routeOf(page.url())
+      const sBefore = await page.evaluate(SFP)
+      const before = await page.evaluate(FP), tBefore = await page.evaluate(TFP), routeBefore = routeOf(page.url())
       const hrefRoute = d.href && d.href.startsWith('#') ? d.href.slice(1).split('?')[0] || '/' : null
       try { await page.locator(`[data-audit-id="${target.aid}"]`).click({ timeout: 2500 }) }
       catch (e) { rec.outcome = 'error'; rec.detail = `無法點擊：${String(e.message || e).split('\n')[0].slice(0, 100)}`; controls.push(rec); continue }

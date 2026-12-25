@@ -126,7 +126,7 @@ export function MapView({ rows, titleField, renderItem, placeField }) {
         {rows.map((r, i) => (
           <li key={r.id} data-testid="row" data-selected={sel === r.id ? 'true' : undefined} className={`flex gap-3 items-start rounded-card ${sel === r.id ? 'ring-2 ring-primary' : ''}`}>
             <span aria-hidden="true" className="mt-3 shrink-0 w-6 h-6 rounded-full bg-primary text-primary-fg text-xs flex items-center justify-center">{i + 1}</span>
-            <div className="flex-1 min-w-0" onClick={() => setSel(r.id)}>{renderItem(r)}</div>
+            <div className="flex-1 min-w-0" onClick={(e) => { if (!e.target.closest('button,a')) setSel(r.id) }}>{renderItem(r)}</div>
           </li>
         ))}
       </ul>
