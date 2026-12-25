@@ -18,6 +18,7 @@ PLAIN = {
     "unavailable": "模型服務暫時過載，等一下再試",
     "timeout": "這一步等太久沒有回應",
     "validation": "AI 這一步的輸出格式或內容沒有通過檢查",
+    "refused": "AI 模型拒絕回答這一步的內容；可以重試，仍被拒絕時請改寫輸入內容",
     "billing": "Claude 帳戶的預付額度用完了，要先到 Anthropic Console 加值，重試才有用",
     "quota": "今天的模型額度用完了，重試也沒用，要等隔天（或改看預錄的 Demo）",
     "budget": "這個專案的預算用完了",
