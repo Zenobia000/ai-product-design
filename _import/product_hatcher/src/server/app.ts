@@ -11,6 +11,7 @@ import { createSecrets, type Secrets } from "./secrets/index.ts";
 import { openStorage, recoverRuns, type Storage } from "./storage/index.ts";
 import { ApiError, safeError, sendError } from "./errors.ts";
 import { changeRoutes } from "./routes/changes.ts";
+import { internalFileRoutes } from "./routes/internal-files.ts";
 import { personaSetRoutes } from "./routes/persona-set.ts";
 import { projectRoutes } from "./routes/projects.ts";
 import { reportRoutes } from "./routes/reports.ts";
@@ -75,6 +76,8 @@ async function createApp({ config, logStream, webRoot = WEB_ROOT }: AppOptions, 
       return reply.status(401).type("application/json; charset=utf-8").serializer(JSON.stringify).send({ error: { code: "unauthorized", message: "缺少或不正確的 X-Internal-Token。", retryable: false } });
     // 內部 API 只給 backend 呼叫；帶 Origin 代表是從瀏覽器裡的網頁送來的。
     if (origin !== undefined && [request.url, request.routeOptions.url ?? ""].some((x) => /^\/internal(\/|\?|$)/.test(x))) throw new ApiError("request_not_allowed");
+    // 內部 API 靠 token，呼叫端是 backend，沒有 Origin；看比對到的路由，其他路由不能靠網址寫法跳過下面的檢查。
+    if (origin === undefined && request.routeOptions.url?.startsWith("/internal/")) return;
     if (request.method === "GET" || request.method === "HEAD") return;
     if (origin !== `http://${host}` || request.headers["x-uxt-request"] !== "1") throw new ApiError("request_not_allowed");
   });
@@ -89,6 +92,7 @@ async function createApp({ config, logStream, webRoot = WEB_ROOT }: AppOptions, 
     for (const routes of [settingsRoutes, projectRoutes, personaSetRoutes, taskSpecRoutes, runRoutes, reportRoutes, changeRoutes])
       await api.register(routes, { config, storage, secrets, model });
   }, { prefix: API });
+  await app.register(internalFileRoutes, { prefix: "/internal", config, storage, secrets, model });
 
   const hasWeb = existsSync(join(webRoot, "index.html"));
   if (hasWeb) await app.register(fastifyStatic, { root: webRoot });
