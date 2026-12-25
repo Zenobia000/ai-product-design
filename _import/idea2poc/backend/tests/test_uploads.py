@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from backend.app import bundle, db, uploads
 from backend.app.main import app
+from backend.app.testing import store as testing_store
 
 HOME = ("index.html", b"<h1>hi</h1>")
 
@@ -281,3 +282,13 @@ def test_body_is_refused_before_it_is_read(client, monkeypatch):
     assert r.status_code == 411
     r = client.post("/api/projects/upload", content=b"{}", headers={"content-type": "application/json", "transfer-encoding": "chunked", "content-length": "2"})
     assert r.status_code == 411
+
+
+def test_status_label_after_the_first_test_run(client):
+    pid = client.post("/api/projects/upload", json=body(make(HOME))).json()["id"]
+    label = lambda: client.get(f"/api/projects/{pid}").json()["status_label"]
+    assert label() == "1→100・準備內測"
+    run = testing_store.create_run(pid, device="desktop", target_version=1, persona_version=1, plan_version=1, budget_usd=1.0, snapshot={}, progress={})
+    assert label() == "1→100・準備內測"       # 還在跑
+    testing_store.move_run(run["id"], (run["status"],), status="completed")
+    assert label() == "1→100・內測與改版"

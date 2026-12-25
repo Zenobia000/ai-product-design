@@ -144,7 +144,8 @@ function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }:
               ))}
             </div>
             <Stage group={group} name={names.get(group.screen_group_id)!} image={image} view={view} spots={spots}
-              actions={report.actions} persona={persona} personaName={personaName} selected={selected} onSelect={select} />
+              actions={report.actions} persona={persona} personaName={personaName} selected={selected} onSelect={select}
+              legend={all.some((i) => i.markers.length > 0) ? "圈越大，卡住的人設越多；圈內是問題編號。" : all.length > 0 ? "這一輪的問題沒有對應的畫面位置，請看問題清單" : null} />
           </section>
         )
   );

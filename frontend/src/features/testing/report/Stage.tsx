@@ -16,10 +16,12 @@ type Props = {
   persona: string | undefined;
   personaName(id: string): string;
   selected: string | undefined;
+  /** 圈的說明；整份報告沒有任何圈時換成別的話或不寫。 */
+  legend: string | null;
   onSelect(issueId: string): void;
 };
 
-export function Stage({ group, name, image, view, spots, actions, persona, personaName, selected, onSelect }: Props) {
+export function Stage({ group, name, image, view, spots, actions, persona, personaName, selected, legend, onSelect }: Props) {
   const [broken, setBroken] = useState<string>();
   const { viewport } = group;
   const clicks = clicksOf(group, actions, persona);
@@ -45,11 +47,7 @@ export function Stage({ group, name, image, view, spots, actions, persona, perso
           </>
         )}
       </div>
-      <figcaption>
-        {view === "stuck"
-          ? "圈越大，卡住的人設越多；圈內是問題編號。"
-          : "每個 × 是一次實際送出的點擊，不代表真人會看哪裡。"}
-      </figcaption>
+      {(view === "clicks" || legend) && <figcaption>{view === "stuck" ? legend : "每個 × 是一次實際送出的點擊，不代表真人會看哪裡。"}</figcaption>}
       {view === "clicks" && (
         <details>
           <summary>這個畫面的點擊（{clicks.length} 次）</summary>
