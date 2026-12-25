@@ -2,7 +2,9 @@ import { realHandlers } from "../features/discovery/fixtures/handlers";
 import { http, HttpResponse } from "msw";
 import { discoveryHandlers } from "../features/discovery/mocks";
 import { iterationHandlers } from "../features/iteration/mocks";
+import { flow, testRun } from "../features/testing/fixtures";
 import { testingHandlers } from "../features/testing/mocks";
+import type { Schemas } from "../shared/api/types";
 import type { ProjectSummary } from "../shared/api/types";
 
 const stages = (current: number, status: "running" | "waiting"): ProjectSummary["stages"] =>
@@ -38,11 +40,12 @@ export const handlers = [
   // 先放線 B 的假資料，下面是總覽頁的預設值（msw 取第一個符合的）
   ...testingHandlers,
   ...iterationHandlers,
+  // 回應一律標契約型別：少欄位時型別檢查就失敗
   http.get("/api/projects/:pid/flow", ({ params }) =>
-    HttpResponse.json({ phase: mockProjects.find((p) => p.id === params.pid)?.phase ?? "discovery", actions: params.pid === "demo-iteration" ? ["propose", "retest"] : [], last_event_id: 0 })),
+    HttpResponse.json<Schemas["Flow"]>({ ...flow, phase: mockProjects.find((p) => p.id === params.pid)?.phase ?? "discovery", actions: params.pid === "demo-iteration" ? ["propose", "retest"] : [] })),
   http.get("/api/projects/:pid/testing/runs", ({ params }) =>
-    HttpResponse.json(params.pid === "demo-iteration" ? [{ id: "run_demo1", status: "completed", target_version: 1, created_at: "2026-12-23T08:00:00Z", stale: false }] : [])),
+    HttpResponse.json<Schemas["Run"][]>(params.pid === "demo-iteration" ? [{ ...testRun("run_demo-completed"), id: "run_demo1", target_version: 1 }] : [])),
   http.get("/api/projects/:pid/versions", ({ params }) =>
-    HttpResponse.json(params.pid === "demo-iteration" ? [{ version: 1, source: "prototype", created_at: "2026-12-23T07:00:00Z", stale: false }] : [])),
+    HttpResponse.json<Schemas["Version"][]>(params.pid === "demo-iteration" ? [{ version: 1, source: "prototype", created_at: "2026-12-23T07:00:00Z", stale: false }] : [])),
   http.get("/api/projects/:pid/usage", () => HttpResponse.json({ total: { prompt_tokens: 0, completion_tokens: 0, cost_usd: 0.42 }, budget: { limit_usd: 3, spent_usd: 0.42, exceeded: false } })),
 ];
