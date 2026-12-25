@@ -131,7 +131,7 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
           {stale && <Notice tone="warn" title="這份結果依舊版產生">前面的步驟改過了。你可以先看舊結果，或回到該步重做。</Notice>}
           {running && step && (
             <>
-              <ProgressCard title={`正在重新產生${step.noun}`} startedAt={project.updated_at} connection={connection} />
+              <ProgressCard title={`正在重新產生${step.noun}`} startedAt={running.started_at ?? project.updated_at} connection={connection} />
               <p>你的說明：{running.note}</p>
               <p>離開這頁也會繼續。下面是 <Tag tone="plain">上一次的結果</Tag></p>
             </>

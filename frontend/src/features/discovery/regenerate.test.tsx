@@ -95,3 +95,18 @@ describe("重新產生", () => {
     expect(screen.queryByRole("button", { name: /採納|重新產生|重做這一步/ })).not.toBeInTheDocument();
   });
 });
+
+describe("P10 重新產生中", () => {
+  it("顯示上一次的提案，不寫成還沒有", async () => {
+    const { snapshot, checkpoints } = real.gates.select_style;
+    const style = checkpoints.find((c) => c.kind === "select_style")!;
+    server.use(
+      http.get("/api/projects/:pid", () => HttpResponse.json({ ...snapshot, id: "real-select_style", status: "running", waiting_for: null, pending_checkpoint: null, pending_action: null, regenerating: { kind: "select_style", note: "安靜一點", started_at: "2026-12-25T00:00:00Z" } })),
+      http.get("/api/projects/:pid/checkpoints", () => HttpResponse.json([{ ...style, status: "decided", superseded: true }])),
+    );
+    renderApp("/projects/real-select_style/discovery/style");
+    expect(await screen.findByText("你的說明：安靜一點")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: new RegExp(`提案 A ${style.options[0]!.label}`) })).toBeInTheDocument();
+    expect(screen.queryByText("還沒有視覺提案")).not.toBeInTheDocument();
+  });
+});
