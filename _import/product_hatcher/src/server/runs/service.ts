@@ -9,7 +9,7 @@ import type { RunEvent } from "../../shared/generated/run-event.schema.d.ts";
 import type { Run } from "../../shared/generated/run.schema.d.ts";
 import type { TaskAttempt } from "../../shared/generated/task-attempt.schema.d.ts";
 import type { AnalysisService } from "../analysis/index.ts";
-import { createTaskBrowser, type TaskBrowser } from "../browser/index.ts";
+import { createTaskBrowser, type TaskBrowser, type TaskBrowserOptions } from "../browser/index.ts";
 import { ApiError } from "../errors.ts";
 import type { Model } from "../model/index.ts";
 import type { Prep } from "../prep/index.ts";
@@ -21,6 +21,7 @@ import { createFeed } from "./feed.ts";
 import { setUp, type Setup } from "./setup.ts";
 
 export type RunsOptions = {
+  network?: Pick<TaskBrowserOptions, "publicAssets" | "previewUpstream">;
   port: number; storage: Storage; secrets: Secrets; model: Model; prep: Prep; revisions: Revisions; analysis: AnalysisService;
   /** 供日誌使用；可能含網址，不可顯示給使用者。 */
   onError?: (error: unknown, runId: string) => void;
@@ -57,7 +58,7 @@ export function progressOf(attempts: readonly TaskAttempt[], last: Omit<Progress
 }
 const AT_END = { stage: "ended", currentAttemptId: null, currentActionCount: null, currentMaxActions: null } as const;
 
-export function createRuns({ port, storage, secrets, model, prep, revisions, analysis, onError = () => {} }: RunsOptions) {
+export function createRuns({ port, network, storage, secrets, model, prep, revisions, analysis, onError = () => {} }: RunsOptions) {
   const feed = createFeed((runId) => storage.readLog(files.events(runId))), streams = new Map<() => void, string>(), closing = new AbortController();
   /** 還在記憶體中的測試：進行中的那一輪，以及最後狀態還沒存進檔案的。 */
   const live = new Map<string, Active>();
@@ -203,7 +204,7 @@ export function createRuns({ port, storage, secrets, model, prep, revisions, ana
           run: active.run, attemptId, log, model, secrets, stop: stop.signal, ...(startUrl && { startUrl }),
           browser: async () => {
             if (fresh) await closeBrowser();
-            return browser ??= await createTaskBrowser({ limits, signal: closing.signal, blockedPorts: [port], ...(target.kind === "revision" && { previewPort: 4312 as const }) });
+            return browser ??= await createTaskBrowser({ limits, signal: closing.signal, blockedPorts: [port], ...network, ...(target.kind === "revision" && { previewPort: 4312 as const }) });
           },
         });
         last.attempt = attempt;

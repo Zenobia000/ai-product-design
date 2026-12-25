@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +18,7 @@ import { runRoutes } from "./routes/runs.ts";
 import { settingsRoutes } from "./routes/settings.ts";
 import { taskSpecRoutes } from "./routes/task-spec.ts";
 
-const API = "/api/v1";
+const API = "/api/v1", HEALTH = "/health";
 const WEB_ROOT = fileURLToPath(new URL("../../dist/web/", import.meta.url));
 
 /** 每個路由檔都收到同一組服務。 */
@@ -64,12 +64,22 @@ async function createApp({ config, logStream, webRoot = WEB_ROOT }: AppOptions, 
 
   // 擋下其他網站借使用者的瀏覽器操作本工具（DNS rebinding、CSRF）。首頁與靜態檔也檢查 Host。
   const hosts = config.allowedHosts.map((name) => (name.includes(":") ? name : `${name}:${config.port}`));
-  app.addHook("onRequest", async (request) => {
+  const digest = (text: string) => createHash("sha256").update(text).digest(), expected = digest(config.internalToken);
+  app.addHook("onRequest", async (request, reply) => {
     const { host, origin } = request.headers;
     if (!host || !hosts.includes(host.toLowerCase())) throw new ApiError("request_not_allowed");
+    if (request.routeOptions.url === HEALTH) return;
+    // 標頭可以偽造，只有 token 能證明是誰在呼叫。先算雜湊再比對，時間不會透露長度或內容。
+    const given = request.headers["x-internal-token"];
+    if (typeof given !== "string" || !timingSafeEqual(digest(given), expected))
+      return reply.status(401).type("application/json; charset=utf-8").serializer(JSON.stringify).send({ error: { code: "unauthorized", message: "缺少或不正確的 X-Internal-Token。", retryable: false } });
+    // 內部 API 只給 backend 呼叫；帶 Origin 代表是從瀏覽器裡的網頁送來的。
+    if (origin !== undefined && [request.url, request.routeOptions.url ?? ""].some((x) => /^\/internal(\/|\?|$)/.test(x))) throw new ApiError("request_not_allowed");
     if (request.method === "GET" || request.method === "HEAD") return;
     if (origin !== `http://${host}` || request.headers["x-uxt-request"] !== "1") throw new ApiError("request_not_allowed");
   });
+
+  app.get(HEALTH, async () => ({ ok: true }));
 
   app.addHook("onResponse", async (request, reply) => {
     request.log.info({ method: request.method, route: request.routeOptions.url ?? null, statusCode: reply.statusCode }, "request");
@@ -85,7 +95,7 @@ async function createApp({ config, logStream, webRoot = WEB_ROOT }: AppOptions, 
   app.setNotFoundHandler((request, reply) => {
     // 重新整理前端頁面時一律回首頁；API 與檔案不存在則照實回錯誤。
     const path = request.url.split("?")[0] ?? "";
-    if (hasWeb && request.method === "GET" && !path.startsWith("/api/") && !path.includes(".")) return reply.sendFile("index.html");
+    if (hasWeb && request.method === "GET" && !/^\/(api|internal)(\/|$)/.test(path) && !path.includes(".")) return reply.sendFile("index.html");
     throw new ApiError("not_found");
   });
   return app;

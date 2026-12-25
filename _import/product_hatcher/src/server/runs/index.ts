@@ -16,7 +16,7 @@ export function runsFor(options: RouteOptions, onError?: RunsOptions["onError"])
   const { config, storage, secrets, model } = options;
   let runs = shared.get(storage);
   if (!runs) shared.set(storage, runs = createRuns({
-    port: config.port, storage, secrets, model, prep: prepFor(options), revisions: revisionsFor(options), analysis: analysisFor(options), ...(onError && { onError }),
+    port: config.port, network: { publicAssets: config.publicAssets, previewUpstream: config.previewUpstream }, storage, secrets, model, prep: prepFor(options), revisions: revisionsFor(options), analysis: analysisFor(options), ...(onError && { onError }),
   }));
   return runs;
 }

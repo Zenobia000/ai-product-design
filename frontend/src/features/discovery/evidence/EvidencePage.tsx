@@ -10,7 +10,7 @@ import { EntryCard } from "../../../shared/ui/Prototype";
 import { EmptyState, Skeleton } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
-import { decidedOf, decisionText, pendingOf, useDecide } from "../data";
+import { writeError, decidedOf, decisionText, pendingOf, useDecide } from "../data";
 import { useReportView } from "../report";
 import type { Checkpoint, EvidenceFile, EvidenceReport } from "../types";
 import { InterviewDialog, UploadDialog } from "./EvidenceDialogs";
@@ -105,7 +105,7 @@ export function EvidencePage() {
       <DecisionCard kind="decide" title={none ? "沒有訪談資料，要先往下嗎？" : "要用這份研究結論往下做嗎？"}
         primary={{ label: "採納結論", onClick: () => choose("adopt"), blockedReason: verified ? undefined : "還沒有已核可的證言，不能採納" }}
         secondary={{ label: "略過", onClick: () => choose("skip") }}
-        busy={decide.isPending} error={decide.isError ? "沒有收到結果，請先重新讀取" : undefined}
+        busy={decide.isPending} error={decide.isError ? writeError(decide.error) : undefined}
       >
         <p>略過的話，概念書會標明尚未用真人驗證。</p>
       </DecisionCard>

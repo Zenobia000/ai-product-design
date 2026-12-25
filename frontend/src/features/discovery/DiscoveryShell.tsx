@@ -1,7 +1,8 @@
 /** 0→1 頁面的外框：右欄是對話、一張決定卡、輸入框；標題列有「重做這一步」；花費到上限時換成暫停卡。 */
+import { useFlow } from "../../shared/api/queries";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useParams } from "react-router";
-import { pendingPath } from "../../app/nav";
+import { isTested, pendingPath } from "../../app/nav";
 import { ProjectShell } from "../../app/ProjectShell";
 import { Attachments, NO_ATTACHMENTS, hasAttachments } from "../../shared/ui/Attachments";
 import { Button, LinkButton } from "../../shared/ui/Button";
@@ -10,10 +11,13 @@ import { TextArea } from "../../shared/ui/Field";
 import { BudgetPausedCard, ReopenDialog } from "../../shared/ui/Loop";
 import { MicButton, appendText } from "../../shared/ui/MicButton";
 import { Notice } from "../../shared/ui/Notice";
+import { ProgressCard } from "../../shared/ui/ProgressCard";
+import { Tag } from "../../shared/ui/Tag";
+import { REGEN_STEPS, RegenBudget, RegenContext, RegenDialog, RegenResult, regenInfo } from "./Regenerate";
 import { useNarrow } from "../../shared/ui/useNarrow";
 import { FailedContext, Skeleton, WorkingContext } from "../../shared/ui/States";
 import { knownReason, reasonText } from "../../shared/ui/reasonText";
-import { decisionText, decidedOf, useDiscovery, useRetry, useRaiseBudget, useReopen, useReopenPreview, useSend } from "./data";
+import { pendingOf, decisionText, decidedOf, useDiscovery, useRetry, useRaiseBudget, useReopen, useReopenPreview, useSend } from "./data";
 import type { Checkpoint, Project } from "./types";
 import s from "./DiscoveryShell.module.css";
 
@@ -33,6 +37,14 @@ export function DiscoveryShell(props: DiscoveryShellProps) {
   return <Page key={`${pid}:${props.checkpointKind}`} pid={pid} {...props} />;
 }
 
+/** 右欄指路。P05、P06、P09、P10 的「重新產生」上線後，改成指向標題旁那顆按鈕（mvp-screens.md §3.1）。 */
+function whereToChange(kind: string, tested: boolean, regenerable: boolean) {
+  if (regenerable) return "對這頁的結果不滿意，按標題旁的「重新產生」。";
+  if (kind === "trial" && tested) return null; // 按鈕是「依內測報告修改」，不用再指路
+  if (kind === "confirm_brief" || kind === "trial") return "想修改，按決定卡的「需要修改」。";
+  return "要改前面的步驟，到那一頁按「重做這一步」。";
+}
+
 function Page({ pid, title, checkpointKind, artifacts, card, children }: DiscoveryShellProps & { pid: string }) {
   const query = useDiscovery(pid);
   const p = query.data;
@@ -44,9 +56,18 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
   // 結案後所有寫入動作整個不顯示（mvp-screens.md §1.5）
   const closed = useClosed(pid);
   const narrow = useNarrow();
+  const flow = useFlow(pid).data;
   const decided = !closed && p && decidedOf(p, checkpointKind);
   const working = p?.stages.find((x) => x.status === "running");
   const { pathname } = useLocation();
+  // 重新產生：後端給了 attempt 才有
+  const step = REGEN_STEPS[checkpointKind];
+  const gate = p && pendingOf(p, checkpointKind);
+  const regen = step && gate && !closed && !working && regenInfo(gate).attempt !== undefined ? gate : undefined;
+  // 對話框記著是為哪個把關點開的：送出後換了把關點，就不會再跳出來
+  const [asking, setAsking] = useState<{ gate: string; note: string } | null>(null);
+  const openRegen = (note = "") => { if (regen) setAsking({ gate: regen.id, note }); };
+  const running = p?.regenerating?.kind === checkpointKind ? p.regenerating : undefined;
 
   const shown = preview.data && {
     rerun: preview.data.rerun_stages.map((x) => ({ label: x.label, pastCostUsd: x.past_cost_usd })),
@@ -59,17 +80,23 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
   return (
     <ProjectShell
       title={title}
-      actions={decided && (
+      actions={regen ? <Button small onClick={() => openRegen()}>{step!.button}</Button> : decided && !running && (
         <Button small blockedReason={working ? `正在${working.label}，完成後才能重做` : undefined} onClick={() => setRedo(decided)}>重做這一步</Button>
       )}
       cardFirst={checkpointKind === "confirm_brief"}
       aside={({ project }) => {
         if (!p) return null;
+        // 後端只在等訊息時收訊息；停在把關點送訊息一定回 409
+        // 不在等訊息時只在「這頁有等決定的關卡」指路；AI 處理中、已決定、等的是別頁都不說話
+        const hint = !working && pendingOf(p, checkpointKind) ? whereToChange(checkpointKind, isTested(project, flow), Boolean(regen)) : null;
+        const composer = p.awaiting_message
+          ? <Composer key="composer" pid={pid} />
+          : hint && <p key="composer" className={s.agent}>{hint}</p>;
         const decision = closed ? <ClosedNotice key="decision" /> : (
           <Fragment key="decision">
             {project.paused && !stayed
               ? <BudgetPausedCard scope="project" spentUsd={project.paused.spent_usd} limitUsd={project.paused.limit_usd} onStay={() => setStayed(true)} onRaise={(n) => raise.mutateAsync(n).then(() => {})} />
-              : card?.(p)}
+              : <>{regen && <RegenBudget key={`budget-${regen.id}`} p={p} gate={regen} />}{card?.(p)}</>}
             {!project.paused && <NextStep path={pendingPath(project)} label={project.pending_action?.short} here={pathname} />}
             {project.paused && stayed && <Notice tone="warn" title="已暫停" actions={<Button small onClick={() => setStayed(false)}>調高上限並繼續</Button>} />}
           </Fragment>
@@ -77,7 +104,7 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
         const talk = (
           <Fragment key="talk">
             <Conversation p={p} />
-            {!closed && <Composer pid={pid} />}
+            {!closed && composer}
             {working && <p className={s.agent} role="status">{p.progress?.message ?? `${working.label}處理中`}</p>}
           </Fragment>
         );
@@ -86,13 +113,13 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
           <Fragment>
             <Conversation p={p} />
             {decision}
-            {!closed && <Composer pid={pid} />}
+            {!closed && composer}
             {working && <p className={s.agent} role="status">{p.progress?.message ?? `${working.label}處理中`}</p>}
           </Fragment>
         );
       }}
     >
-      {({ project }) => {
+      {({ project, connection }) => {
         // 到花費上限只顯示右欄的暫停卡，不當成失敗
         const failed = Boolean(p?.error) && !project.paused && (p?.failure?.kind ?? p?.error_kind) !== "budget";
         const stale = p?.stale_artifacts?.some((x) => artifacts.includes(x));
@@ -103,7 +130,18 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
           {query.isError && <Notice tone="warn" title="讀不到內容" live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
           {failed && p && <Failed p={p} />}
           {stale && <Notice tone="warn" title="這份結果依舊版產生">前面的步驟改過了。你可以先看舊結果，或回到該步重做。</Notice>}
-          {p && children(p)}
+          {running && step && (
+            <>
+              <ProgressCard title={`正在重新產生${step.noun}`} startedAt={running.started_at ?? project.updated_at} connection={connection} />
+              <p>你的說明：{running.note}</p>
+              <p>離開這頁也會繼續。下面是 <Tag tone="plain">上一次的結果</Tag></p>
+            </>
+          )}
+          {regen && <RegenResult gate={regen} onRetry={openRegen} />}
+          <RegenContext.Provider value={regen ? { label: step!.button, open: openRegen } : null}>
+            {p && children(p)}
+          </RegenContext.Provider>
+          {asking && regen?.id === asking.gate && <RegenDialog pid={pid} gate={regen} initialNote={asking.note} onClose={() => setAsking(null)} />}
           {redo && (
             <ReopenDialog step={title} current={decisionText(redo)}
               preview={preview.isError ? "error" : (shown ?? "loading")} onRetry={() => void preview.refetch()} onClose={() => setRedo(null)}

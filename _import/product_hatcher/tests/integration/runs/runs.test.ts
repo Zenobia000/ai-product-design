@@ -1,4 +1,5 @@
 // 六位人設 × 三個任務的排程、快照、開始前的檢查與進度事件。瀏覽器與 Claude 都是假的，其餘是真正的後端。
+import { AUTH } from "../../fixtures/tokens.ts";
 import type { ServerResponse } from "node:http";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { createTaskBrowser } from "../../../src/server/browser/index.ts";
@@ -85,7 +86,7 @@ describe("快照與開始前的檢查", () => {
       model: { modelId: "claude-opus-5-6", verification: "candidate", steps: { "action-decision": { effort: "medium", maxTokens: 8000 }, "outcome-judgment": { effort: "high", maxTokens: 16000 } } },
     });
     expect(before.snapshot.browser.browserVersion).toMatch(/^\d+\.\d+\.\d+\.\d+$/);
-    const changed = await fetch(`http://127.0.0.1:${t.port}/api/v1/projects/${PROJECT}`, { method: "PATCH", headers: { origin: `http://127.0.0.1:${t.port}`, "x-uxt-request": "1", "content-type": "application/json" }, body: JSON.stringify({ baseVersion: 1, summary: "完全不同的簡介" }) });
+    const changed = await fetch(`http://127.0.0.1:${t.port}/api/v1/projects/${PROJECT}`, { method: "PATCH", headers: { origin: `http://127.0.0.1:${t.port}`, "x-uxt-request": "1", ...AUTH, "content-type": "application/json" }, body: JSON.stringify({ baseVersion: 1, summary: "完全不同的簡介" }) });
     expect(changed.status).toBe(200);
     g.open();
     const after = (await t.ended(runId)).run;

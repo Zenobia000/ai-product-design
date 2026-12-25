@@ -43,6 +43,25 @@ export type PageCapture =
       reason: "load_failed" | "capture_timeout" | "left_preview" | "browser_error";
     };
 /**
+ * 前後共用同一個視窗大小。
+ */
+export type Viewport = {
+  width: 1280 | 390;
+  height: 800 | 844;
+  deviceScaleFactor: 1;
+} & (
+  | {
+      width?: 1280;
+      height?: 800;
+      [k: string]: unknown;
+    }
+  | {
+      width?: 390;
+      height?: 844;
+      [k: string]: unknown;
+    }
+);
+/**
  * This interface was referenced by `StaticChange`'s JSON-Schema
  * via the `definition` "changePlan".
  */
@@ -98,14 +117,6 @@ export interface PageComparison {
    * 開啟修改版這一頁時發現的預覽限制。
    */
   previewLimits: ("external_request" | "local_request_missing" | "site_link")[];
-}
-/**
- * 前後共用同一個視窗大小。
- */
-export interface Viewport {
-  width: 1280;
-  height: 800;
-  deviceScaleFactor: 1;
 }
 /**
  * 前後共用同一個捲動位置：第一個看得出差異的位置；都沒有差異時為頁首。

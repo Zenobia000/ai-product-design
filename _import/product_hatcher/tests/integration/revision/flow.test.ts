@@ -24,6 +24,8 @@ test("確認後才修改副本；原始檔不變；五項檢查與前後截圖�
   expect(revision.files).toHaveLength(1);
   expect(revision.files[0].unifiedDiff).toContain("-document.querySelector('#book').addEventListener('clik', goConfirm);\n+document.querySelector('#book').addEventListener('click', goConfirm);\n");
   expect(revision.pageComparisons.map((p: any) => [p.pagePath, p.role, p.visualChange])).toEqual([["index.html", "entry", "same"], ["events/1.html", "affected", "same"]]);
+  expect(open.mock.calls.length).toBeGreaterThan(0);
+  for (const [, options] of open.mock.calls) expect(options).toMatchObject({ publicAssets: true }); // 用部署設定的值
   expect(contents(s.site)).toEqual(original);
   const { "app.js": changed, ...rest } = contents(s.copy(revision.revisionId)), { "app.js": _, ...others } = original;
   expect(rest).toEqual(others);

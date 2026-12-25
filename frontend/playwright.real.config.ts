@@ -1,8 +1,8 @@
 /** 整條 0→1 流程接真後端（假模型）。先啟動後端，再 `npm run e2e:real`。INSIGHTDOCK_API 預設 http://127.0.0.1:18000。 */
 import { defineConfig } from "@playwright/test";
 
-// 後端預設只接受 127.0.0.1:5173 的來源
-const PORT = 5173;
+// 後端預設只接受 127.0.0.1:5173 的來源；改埠時後端要設 IDEA2POC_ALLOWED_ORIGINS
+const PORT = Number(process.env.E2E_REAL_PORT ?? 5173);
 
 export default defineConfig({
   testDir: "./e2e-real",

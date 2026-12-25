@@ -6,6 +6,26 @@
  */
 
 /**
+ * 電腦 1280×800 或手機寬度 390×844；一輪只用一種。後者是手機寬度的桌面瀏覽器，不是真手機。
+ */
+export type Viewport = {
+  width: 1280 | 390;
+  height: 800 | 844;
+  deviceScaleFactor: 1;
+} & (
+  | {
+      width?: 1280;
+      height?: 800;
+      [k: string]: unknown;
+    }
+  | {
+      width?: 390;
+      height?: 844;
+      [k: string]: unknown;
+    }
+);
+
+/**
  * 由 Evidence 與 ActionEvent 推導；計算規則見 docs/architecture/evidence-and-charts.md。
  */
 export interface ChartData {
@@ -44,11 +64,6 @@ export interface ChartData {
     personaCount: number;
     taskCount: number;
   };
-}
-export interface Viewport {
-  width: 1280;
-  height: 800;
-  deviceScaleFactor: 1;
 }
 /**
  * 主文件捲動位置，CSS px，四捨五入為整數。

@@ -15,6 +15,7 @@ from pocrt import VersionStore, PreviewServer
 from pocrt.screenshot import run_steps
 from fake_fill_api import FakeFillApi
 import test_ledger as L
+from fake_speech import speech
 
 LIB = ROOT / "poc-runtime" / "template" / "src" / "lib"
 ON = "window.__I2P_FILL__ = true;"
@@ -200,10 +201,24 @@ class Page(unittest.TestCase):
         self.assertIn("已復原", r["steps"][-1]["visible_text"])
 
     # ── 4. speech fallback reasons ───────────────────────────────────────────────────────────────
+    def read_aloud(self, mode):
+        r = self.go(self.home({"action": "fill", "selector": "[data-testid=chat-input]", "value": "早餐50"}, {"action": "click", "selector": "[data-testid=chat-send]"}, {"action": "wait", "value": "3500"}),
+                    f"tts_{mode}", on=True, init=speech(mode))
+        return r["steps"][-1]["visible_text"]
+
     def test_browser_voice_fallback_names_the_reason(self):
-        r = self.go(self.home({"action": "fill", "selector": "[data-testid=chat-input]", "value": "早餐50"}, {"action": "click", "selector": "[data-testid=chat-send]"}, {"action": "wait", "value": "3500"}), "tts_off", on=True)
-        text = r["steps"][-1]["visible_text"]
+        text = self.read_aloud("ok")
         self.assertTrue("這次沒用聯發科語音" in text, text[-400:])
+
+    def test_a_failing_browser_voice_points_to_the_written_reply(self):
+        text = self.read_aloud("fail")
+        self.assertIn("朗讀失敗，請直接閱讀文字回覆（這次沒用聯發科語音：", text)        # 失敗訊息不蓋掉原因
+        self.assertNotIn("synthesis-failed", text)
+
+    def test_without_a_chinese_voice_nothing_is_read_and_both_reasons_show(self):
+        text = self.read_aloud("no_voice")
+        self.assertIn("這台裝置沒有中文語音", text)
+        self.assertIn("這次沒用聯發科語音", text)
 
 
 class LongReply(unittest.TestCase):
@@ -216,12 +231,12 @@ class LongReply(unittest.TestCase):
                 agent.build_poc(spec, project_id="lng", store=store, serve=False)
                 r = run_steps(f"http://127.0.0.1:{srv.port}/preview/lng/v1/", [{"action": "goto", "value": "#/"}, {"action": "fill", "selector": "[data-testid=chat-input]", "value": "哈囉"},
                               {"action": "click", "selector": "[data-testid=chat-send]"}, {"action": "wait", "value": "2500"}, {"action": "assert_text", "selector": "[data-testid=chat-log]", "value": "第24句"},
-                              {"action": "assert_text", "selector": "[data-testid=chat-speak-status]", "value": "這次沒用聯發科語音"}], Path(d) / "s", step_timeout_ms=6000, init_script=ON)
+                              {"action": "assert_text", "selector": "[data-testid=chat-speak-status]", "value": "這次沒用聯發科語音"}], Path(d) / "s", step_timeout_ms=6000, init_script=ON + speech())
                 self.assertEqual([(x["action"], x["error"]) for x in r["steps"] if not x["ok"]], [])
                 pieces = Splitting().split(long_text)
                 self.assertGreaterEqual(len(pieces), 3); self.assertTrue(all(len(p) <= 110 for p in pieces))
                 r2 = run_steps(f"http://127.0.0.1:{srv.port}/preview/lng/v1/", [{"action": "goto", "value": "#/"}, {"action": "fill", "selector": "[data-testid=chat-input]", "value": "哈囉"}, {"action": "click", "selector": "[data-testid=chat-send]"},
-                               {"action": "wait", "value": "2500"}, {"action": "assert_count", "selector": f'html[data-tts-pieces="{len(pieces)}"]', "value": "1"}], Path(d) / "s2", step_timeout_ms=6000, init_script=ON)
+                               {"action": "wait", "value": "2500"}, {"action": "assert_count", "selector": f'html[data-tts-pieces="{len(pieces)}"]', "value": "1"}], Path(d) / "s2", step_timeout_ms=6000, init_script=ON + speech())
                 self.assertEqual([(x["action"], x["error"]) for x in r2["steps"] if not x["ok"]], [])
             finally:
                 srv.stop()

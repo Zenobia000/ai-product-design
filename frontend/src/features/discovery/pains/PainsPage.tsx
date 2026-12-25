@@ -1,12 +1,14 @@
 /** P05 痛點收集。移植自 next/PainStep.tsx、PainCard.tsx、pain.ts。選項預設不勾（mvp-screens.md §3.3）。 */
 import { useState } from "react";
+import { Button } from "../../../shared/ui/Button";
 import { DecisionCard } from "../../../shared/ui/DecisionCard";
 import { Choice, TextArea } from "../../../shared/ui/Field";
 import { Notice } from "../../../shared/ui/Notice";
 import { EmptyState, Skeleton } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
-import { pendingOf, useDecide } from "../data";
+import { writeError, pendingOf, useDecide } from "../data";
+import { useRegen } from "../Regenerate";
 import type { Checkpoint, PainCluster, Project } from "../types";
 import s from "./PainsPage.module.css";
 
@@ -89,13 +91,23 @@ function Select({ pid, checkpoint, clusters }: { pid: string; checkpoint: Checkp
         onClick: () => decide.mutate({ checkpointId: checkpoint.id, optionIds: picked, ...(note.trim() && { text: note.trim() }) }),
         blockedReason: picked.length ? undefined : "至少選 1 個",
       }}
-      busy={decide.isPending} error={decide.isError ? "沒有收到結果，請先重新讀取" : undefined}
+      busy={decide.isPending} error={decide.isError ? writeError(decide.error) : undefined}
     >
       <p><Tag tone="ai">AI 推測</Tag> 分群還沒驗證，需要用問卷和訪談確認。</p>
       <Choice legend={`已選 ${picked.length}／${checkpoint.options.length} 個`} multi value={picked} onChange={setPicked}
         options={checkpoint.options.map((o) => { const description = describe(o.id, o.description); return { value: o.id, label: o.label, ...(description && { description }) }; })} />
-      <TextArea label="補充說明（選填）" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+      <TextArea label="給下一步的補充（選填）" hint="AI 做下一步時會參考，這一頁的結果不會變" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
     </DecisionCard>
+  );
+}
+
+/** 能重新產生時，空狀態直接給同一顆按鈕。 */
+function NothingFound() {
+  const regen = useRegen();
+  return (
+    <EmptyState title="找不到相關的公開貼文" {...(regen && { action: <Button onClick={regen.open}>{regen.label}</Button> })}>
+      {regen ? "換個說法或補關鍵字，再找一次。" : "可以到產品需求按「重做這一步」，換個說法再找一次。"}
+    </EmptyState>
   );
 }
 
@@ -117,7 +129,7 @@ export function PainsPage() {
             {clusters.length ? <Clusters clusters={clusters} />
               : searching ? <Skeleton label="正在收集公開貼文" />
               : p.stages.find((x) => x.id === "research")?.status === "pending" ? <EmptyState title="先完成需求">需求確認後，研究大師（AI）才會開始收集公開貼文。</EmptyState>
-              : <EmptyState title="找不到相關的公開貼文">可以在右邊補充關鍵字，請我再找一次。</EmptyState>}
+              : <NothingFound />}
           </>
         );
       }}

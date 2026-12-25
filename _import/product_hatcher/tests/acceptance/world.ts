@@ -1,4 +1,5 @@
 // 整合驗收共用：在乾淨的環境變數下啟動產品、照示範站預期步驟操作的假 Claude、機密搜尋與殘留程序檢查。沒有使用真實 Claude。
+import { AUTH, TOKENS } from "../fixtures/tokens.ts";
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
@@ -148,7 +149,7 @@ export function cleanEnv(dir: string, more: Record<string, string> = {}): Record
   const made = Object.fromEntries(["LOCALAPPDATA", "APPDATA", "TEMP"].map((name) => { const path = join(dir, name.toLowerCase()); mkdirSync(path, { recursive: true }); return [name, path]; }));
   return {
     ...Object.fromEntries(keep.flatMap((name) => (process.env[name] ? [[name, process.env[name]!]] : []))), ...made, TMP: made.TEMP!, PATHEXT: ".COM;.EXE;.BAT;.CMD",
-    PATH: [dirname(process.execPath), join(system, "System32"), system].join(";"), PLAYWRIGHT_BROWSERS_PATH: BROWSERS, ...more,
+    PATH: [dirname(process.execPath), join(system, "System32"), system].join(";"), PLAYWRIGHT_BROWSERS_PATH: BROWSERS, ...TOKENS, ...more,
   };
 }
 export async function freePort(): Promise<number> {
@@ -183,7 +184,7 @@ export async function startProduct(dir: string, claude: Pick<Claude, "url">, { n
     if (await Promise.race([exited.then(() => false), wait(20_000).then(() => true)])) throw new Error(`產品沒有結束：${own.pid}`);
   }
   async function call(method: string, path: string, body?: object): Promise<{ status: number; body: any }> {
-    const response = await fetch(`${url}/api/v1${path}`, { method, headers: { origin: url, "x-uxt-request": "1", ...(body && { "content-type": "application/json" }) }, ...(body && { body: JSON.stringify(body) }) });
+    const response = await fetch(`${url}/api/v1${path}`, { method, headers: { origin: url, "x-uxt-request": "1", ...AUTH, ...(body && { "content-type": "application/json" }) }, ...(body && { body: JSON.stringify(body) }) });
     const text = await response.text();
     return { status: response.status, body: response.headers.get("content-type")?.startsWith("application/json") ? JSON.parse(text) : text };
   }

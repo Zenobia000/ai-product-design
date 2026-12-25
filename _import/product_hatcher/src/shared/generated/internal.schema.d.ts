@@ -26,6 +26,25 @@ export type Archive = string;
  * via the `definition` "runStatus".
  */
 export type RunStatus = ("pending" | "running" | "stopping" | "stopped" | "completed" | "failed") | "paused";
+/**
+ * 電腦 1280×800 或手機寬度 390×844；一輪只用一種。後者是手機寬度的桌面瀏覽器，不是真手機。
+ */
+export type Viewport = {
+  width: 1280 | 390;
+  height: 800 | 844;
+  deviceScaleFactor: 1;
+} & (
+  | {
+      width?: 1280;
+      height?: 800;
+      [k: string]: unknown;
+    }
+  | {
+      width?: 390;
+      height?: 844;
+      [k: string]: unknown;
+    }
+);
 export type TaskAttempt = {
   /**
    * 契約格式版本，與資料本身的版本（version）不同。
@@ -111,6 +130,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -304,6 +340,44 @@ export type ActionEvent = {
   endedAt: string | null;
 };
 /**
+ * This interface was referenced by `Evidence`'s JSON-Schema
+ * via the `definition` "image".
+ */
+export type Image1 = {
+  width: 1280 | 390;
+  height: 800 | 844;
+} & (
+  | {
+      width?: 1280;
+      height?: 800;
+      [k: string]: unknown;
+    }
+  | {
+      width?: 390;
+      height?: 844;
+      [k: string]: unknown;
+    }
+);
+/**
+ * 電腦 1280×800 或手機寬度 390×844；一輪只用一種。後者是手機寬度的桌面瀏覽器，不是真手機。
+ */
+export type Viewport1 = {
+  width: 1280 | 390;
+  height: 800 | 844;
+  deviceScaleFactor: 1;
+} & (
+  | {
+      width?: 1280;
+      height?: 800;
+      [k: string]: unknown;
+    }
+  | {
+      width?: 390;
+      height?: 844;
+      [k: string]: unknown;
+    }
+);
+/**
  * 相對於基礎版本的改動。
  *
  * @maxItems 200
@@ -421,7 +495,7 @@ export interface Internal {
   [k: string]: unknown;
 }
 /**
- * 受測版本在內部網路的位置。人設只能走到 allowedOrigins 裡、路徑以 pathPrefix 開頭的頁面；上傳的網站為 /。
+ * 受測版本在內部網路的位置。人設只能走到 allowedOrigins 裡、路徑以 pathPrefix 開頭的頁面；上傳的網站為 /。首版的 allowedOrigins 只放一個值：該版本自己的來源，與 startUrl 相同。
  *
  * This interface was referenced by `Internal`'s JSON-Schema
  * via the `definition` "target".
@@ -436,7 +510,10 @@ export interface Target {
    * @maxItems 10
    */
   allowedOrigins: [string, ...string[]];
-  pathPrefix: Path;
+  /**
+   * 以 / 開頭的網址路徑，不含查詢字串與 #。0→1 原型用 # 切換頁面，紀錄中的網址必須保留完整的 #。
+   */
+  pathPrefix: string;
 }
 /**
  * This interface was referenced by `Internal`'s JSON-Schema
@@ -456,6 +533,7 @@ export interface Image {
 export interface CreateRunRequest {
   runId: string;
   target: Target;
+  viewport: Viewport;
   /**
    * @minItems 1
    * @maxItems 8
@@ -704,16 +782,11 @@ export interface Box {
   height: number;
 }
 /**
- * 視窗座標，CSS px，原點在視窗左上角。
+ * 視窗座標，CSS px，原點在視窗左上角。上限是兩種視窗的最大值；是否在該輪的視窗內另由點擊欄位與規則 R09 檢查。
  */
 export interface Point {
   x: number;
   y: number;
-}
-export interface Viewport {
-  width: 1280;
-  height: 800;
-  deviceScaleFactor: 1;
 }
 /**
  * 主文件捲動位置，CSS px，四捨五入為整數。
@@ -721,14 +794,6 @@ export interface Viewport {
 export interface Scroll {
   x: number;
   y: number;
-}
-/**
- * This interface was referenced by `Evidence`'s JSON-Schema
- * via the `definition` "image".
- */
-export interface Image1 {
-  width: 1280;
-  height: 800;
 }
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
@@ -959,6 +1024,7 @@ export interface ChartData {
  */
 export interface ObserveRequest {
   target: Target;
+  viewport: Viewport1;
 }
 /**
  * This interface was referenced by `Internal`'s JSON-Schema
@@ -1196,7 +1262,7 @@ export interface DecideResponse {
       | "wait_and_observe"
       | "finish_task";
     /**
-     * 已通過 tools.v1.json 中同名工具的 input_schema。
+     * backend 已驗過：tools.v1.json 的 input_schema、elementId 格式、action-event.schema.json 的 *Params、座標在該輪視窗內；finish_task 的 explanation 不是空白。
      */
     input: {
       [k: string]: unknown;
@@ -1363,5 +1429,13 @@ export interface Error {
       | "internal_error";
     message: string;
     retryable: boolean;
+    /**
+     * decide 失敗時已用掉的模型回合。
+     */
+    modelTurns?: number;
+    /**
+     * decide 或 judge 失敗時已重試的次數。
+     */
+    retryCount?: number;
   };
 }

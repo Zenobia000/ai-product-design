@@ -1,4 +1,5 @@
 // 整輪測試共用：真正的後端與臨時埠、暫存資料夾、只在本機的假 Claude，以及照劇本換畫面的假瀏覽器。沒有使用真實 Claude。
+import { AUTH, TOKENS } from "../../fixtures/tokens.ts";
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
@@ -87,7 +88,7 @@ export async function start(launch: Launch, { tasks, origin = ORIGIN, home = "/"
   put(`projects/${PROJECT}/persona-sets/v1.json`, example("persona-set.confirmed.json"));
   put(`projects/${PROJECT}/task-specs/v1.json`, taskSpec(tasks, origin));
   seed?.(put, data);
-  const port = await freePort(), config = { ...loadConfig({ UXT_PORT: String(port), UXT_DATA_DIR: data, UXT_SECRETS_DIR: join(dir, "secrets") }), modelBaseUrl: claude.url };
+  const port = await freePort(), config = { ...loadConfig({ ...TOKENS, UXT_PORT: String(port), UXT_DATA_DIR: data, UXT_SECRETS_DIR: join(dir, "secrets") }), modelBaseUrl: claude.url };
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key-not-real");
   const build = async () => { const made = await buildApp({ config, webRoot: dir, logStream: { write: (line) => { log.push(line); } } }); await made.listen({ host: "127.0.0.1", port }); return made; };
   let app = await build();
@@ -95,7 +96,7 @@ export async function start(launch: Launch, { tasks, origin = ORIGIN, home = "/"
   const base = `http://127.0.0.1:${port}`;
 
   async function call(method: "GET" | "POST" | "HEAD", url: string, payload?: object) {
-    const response = await fetch(`${base}/api/v1${url}`, { method, headers: { origin: base, "x-uxt-request": "1", ...(payload && { "content-type": "application/json" }) }, ...(payload && { body: JSON.stringify(payload) }) });
+    const response = await fetch(`${base}/api/v1${url}`, { method, headers: { origin: base, "x-uxt-request": "1", ...AUTH, ...(payload && { "content-type": "application/json" }) }, ...(payload && { body: JSON.stringify(payload) }) });
     const body = method !== "HEAD" && response.headers.get("content-type")?.startsWith("application/json") ? await response.json() as any : null;
     if (response.status >= 400 && body) expect(validator("error.schema.json")(body)).toBe(true);
     return { status: response.status, body, code: body?.error?.code as string | undefined };
@@ -113,7 +114,7 @@ export async function start(launch: Launch, { tasks, origin = ORIGIN, home = "/"
   /** 開啟 SSE；events 依收到的順序。 */
   async function listen(runId: string, { after, lastEventId }: { after?: number; lastEventId?: number } = {}) {
     const abort = new AbortController(), events: RunEvent[] = [], raw: string[] = [];
-    const response = await fetch(`${base}/api/v1/runs/${runId}/events${after === undefined ? "" : `?after=${after}`}`, { signal: abort.signal, headers: lastEventId === undefined ? {} : { "last-event-id": String(lastEventId) } });
+    const response = await fetch(`${base}/api/v1/runs/${runId}/events${after === undefined ? "" : `?after=${after}`}`, { signal: abort.signal, headers: { ...AUTH, ...(lastEventId !== undefined && { "last-event-id": String(lastEventId) }) } });
     const state = { closed: false };
     if (response.ok) void (async () => {
       let rest = "";

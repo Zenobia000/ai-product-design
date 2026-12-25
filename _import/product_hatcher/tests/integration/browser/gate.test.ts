@@ -2,16 +2,23 @@
 import { once } from "node:events";
 import { connect } from "node:net";
 import { networkInterfaces } from "node:os";
-import { afterAll, beforeAll, expect, test } from "vitest";
-import { startGate, type Gate } from "../../../src/server/browser/gate.ts";
+import { afterAll, beforeAll, expect, onTestFinished, test, vi } from "vitest";
+import { resolveTo, route } from "../../fixtures/public-net.ts";
+import { isPublicAddress, startGate, type Gate, type GateOptions } from "../../../src/server/browser/gate.ts";
 import { serve } from "./support.ts";
 
-let site: Awaited<ReturnType<typeof serve>>, open: Gate, blocked: Gate;
-beforeAll(async () => {
-  site = await serve((_, res) => res.end("hello"));
-  [open, blocked] = await Promise.all([startGate(), startGate([site.port])]);
-});
-afterAll(async () => { open.close(); blocked.close(); await site.close(); });
+vi.mock("node:dns/promises", async (real) => (await import("../../fixtures/public-net.ts")).fakeDns(await real()));
+vi.mock("node:net", async (real) => (await import("../../fixtures/public-net.ts")).fakeNet(await real()));
+
+let site: Awaited<ReturnType<typeof serve>>;
+beforeAll(async () => { site = await serve((_, res) => res.end("hello")); });
+afterAll(async () => { await site.close(); });
+async function gate(origins: string[], options: GateOptions = {}): Promise<Gate> {
+  const made = await startGate(options);
+  onTestFinished(() => made.close());
+  made.allow(origins);
+  return made;
+}
 
 const name = (host: string) => Buffer.concat([Buffer.from([3, host.length]), Buffer.from(host)]);
 const v4 = (...bytes: number[]) => Buffer.from([1, ...bytes]);
@@ -27,26 +34,100 @@ async function request(gate: Gate, address: Buffer, port: number): Promise<strin
   return reply[3] === 0 ? reply.subarray(12).toString() : "refused";
 }
 
-test("一般本機網站可以連", async () => {
-  expect(await request(open, v4(127, 0, 0, 1), site.port)).toContain("hello");
-  expect(await request(open, name("localhost"), site.port)).toContain("hello");
-});
-
-test.for<[string, Buffer]>([
+const LOCAL: [string, Buffer][] = [
   ["127.0.0.1", v4(127, 0, 0, 1)], ["127.1.2.3", v4(127, 1, 2, 3)], ["0.0.0.0", v4(0, 0, 0, 0)], ["::1", v6("1")], ["::ffff:127.0.0.1", v6("ffff7f000001")],
   ["localhost", name("localhost")], ["LOCALHOST.", name("LOCALHOST.")], ["app.localhost", name("app.localhost")],
-])("封鎖的埠：%s 連不到", async ([, address]) => { expect(await request(blocked, address, site.port)).toBe("refused"); });
+];
 
-test("封鎖的埠：從這台電腦（容器）自己的網路位址也連不到；其他埠不受影響", async ({ skip }) => {
-  const own = Object.values(networkInterfaces()).flatMap((list) => list ?? []).find((a) => !a.internal && a.family === "IPv4")?.address;
-  if (!own) return skip("這台電腦沒有對外的網路位址");
-  const wide = await serve((_, res) => res.end("hello"), "0.0.0.0"), gate = await startGate([wide.port]), bytes = own.split(".").map(Number);
-  try {
-    expect(await request(open, v4(...bytes), wide.port)).toContain("hello");
-    for (const address of [v4(...bytes), name(own), v6(`ffff${Buffer.from(bytes).toString("hex")}`)]) expect(await request(gate, address, wide.port)).toBe("refused");
-  } finally { gate.close(); await wide.close(); }
+test("只有列出的主機與埠可以連；寫法不同但同一個位址也算", async () => {
+  const open = await gate([site.origin, `http://localhost:${site.port}`]);
+  for (const [text, address] of LOCAL.filter(([x]) => ["127.0.0.1", "::ffff:127.0.0.1", "localhost", "LOCALHOST."].includes(x))) expect(await request(open, address, site.port), text).toContain("hello");
+  expect(open.refused()).toEqual([]);
+  open.allow([]); // 換一批之後，舊的就不能連
+  expect(await request(open, v4(127, 0, 0, 1), site.port)).toBe("refused");
 });
 
-test("本產品的埠預設就封鎖", async () => {
-  for (const port of [4310, 4311, 4312]) expect(await request(open, v4(127, 0, 0, 1), port)).toBe("refused");
+test("預設全部拒絕：本機、內部與 metadata 位址，各種寫法都一樣，並記下原因與次數", async () => {
+  const closed = await gate(["http://target.example"]);
+  for (const [text, address] of LOCAL) expect(await request(closed, address, site.port), text).toBe("refused");
+  for (const address of [v4(169, 254, 169, 254), v4(10, 0, 0, 5), v6("fd000ec2000000000000000000000254"), v6("0064ff9b0000000000000000a9fea9fe"), name("backend"), name("metadata.google.internal")]) expect(await request(closed, address, 80)).toBe("refused");
+  expect(closed.refused()).toEqual(expect.arrayContaining([
+    { host: "127.0.0.1", port: site.port, reason: "internal_address", count: 2 }, { host: "localhost", port: site.port, reason: "internal_address", count: 2 },
+    { host: "169.254.169.254", port: 80, reason: "internal_address", count: 1 }, { host: "backend", port: 80, reason: "internal_address", count: 1 },
+  ]));
+  await request(closed, name("cdn.example"), 443);
+  await request(closed, name("cdn.example"), 8443);
+  expect(closed.refused().filter((x) => x.host === "cdn.example")).toEqual([{ host: "cdn.example", port: 443, reason: "not_allowed", count: 1 }, { host: "cdn.example", port: 8443, reason: "port_not_allowed", count: 1 }]);
+  for (let i = 0; i < 30; i++) await request(closed, name(`x${i}.example`), 443);
+  expect(closed.refused()).toHaveLength(20);
+});
+
+test("本產品自己的埠、metadata：就算列為受測版本也不能連；從自己的網路位址繞也不行", async () => {
+  const own = Object.values(networkInterfaces()).flatMap((list) => list ?? []).find((a) => !a.internal && a.family === "IPv4")?.address, wide = await serve((_, res) => res.end("hello"), "0.0.0.0");
+  try {
+    const hosts = ["127.0.0.1", "localhost", ...(own ? [own] : [])], origins = hosts.map((h) => `http://${h}:${wide.port}`);
+    const open = await gate(origins), blocked = await gate(origins, { blockedPorts: [wide.port] });
+    for (const host of hosts) for (const address of [name(host), ...(host === "localhost" ? [] : [v4(...host.split(".").map(Number)), v6(`ffff${Buffer.from(host.split(".").map(Number)).toString("hex")}`)])]) {
+      expect(await request(open, address, wide.port), host).toContain("hello");
+      expect(await request(blocked, address, wide.port), host).toBe("refused");
+    }
+  } finally { await wide.close(); }
+  const product = await gate(["http://127.0.0.1:4310", "http://127.0.0.1:4311", "http://127.0.0.1:4312", "http://169.254.169.254"]);
+  for (const port of [4310, 4311, 4312]) expect(await request(product, v4(127, 0, 0, 1), port)).toBe("refused");
+  expect(await request(product, v4(169, 254, 169, 254), 80)).toBe("refused");
+  expect(product.refused().map((x) => x.reason)).toEqual(Array(4).fill("internal_address"));
+});
+
+test("核准過的公開網址解析到內部位址時仍拒絕；核准不影響其他埠", async () => {
+  const open = await gate([]);
+  open.admit("http://localhost/x.png");
+  open.admit("http://10.0.0.5/x.png");
+  open.admit(`http://127.0.0.1:${site.port}/x.png`);
+  for (const [address, port] of [[name("localhost"), 80], [v4(10, 0, 0, 5), 80], [v4(127, 0, 0, 1), site.port]] as const) expect(await request(open, address, port)).toBe("refused");
+});
+
+test("受測版本的 <名稱>.localhost 轉到部署設定的主機；沒列出的名稱不轉", async () => {
+  const open = await gate(["http://shop-v2.localhost:4174"], { upstream: { host: "127.0.0.1", port: site.port } });
+  expect(await request(open, name("shop-v2.localhost"), 4174)).toContain("hello");
+  for (const [host, port] of [["shop-v1.localhost", 4174], ["shop-v2.localhost", 80], ["localhost", 4174]] as const) expect(await request(open, name(host), port), host).toBe("refused");
+});
+
+test("公開位址的判斷", () => {
+  for (const ip of ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111", "::ffff:8.8.8.8"]) expect(isPublicAddress(ip), ip).toBe(true);
+  for (const ip of ["10.1.1.1", "172.16.0.1", "172.31.255.255", "192.168.1.1", "100.64.0.1", "127.0.0.1", "0.0.0.0", "169.254.169.254", "224.0.0.1", "255.255.255.255", "198.18.0.1", "::", "::1", "fe80::1", "fe80::1%eth0", "fc00::1", "fd00:ec2::254", "ff02::1",
+    "::ffff:10.0.0.1", "::ffff:a00:1", "0:0:0:0:0:ffff:0a00:0001", "64:ff9b::a00:1", "2002:a00:1::", "2001:0:1::", "2001:db8::1", "不是位址", ""]) expect(isPublicAddress(ip), ip).toBe(false);
+});
+
+test("網域有好幾個位址：第一個連不上就試下一個；有任何一個是內部位址就整個拒絕", async () => {
+  // 測試伺服器只聽 127.0.0.1，所以 ::1 一定連不上。
+  resolveTo("many.test", ["::1", "127.0.0.1"]);
+  resolveTo("mixed.test", ["8.8.8.8", "10.0.0.5"]);
+  const open = await gate([`http://many.test:${site.port}`]);
+  expect(await request(open, name("many.test"), site.port)).toContain("hello");
+  open.admit("http://mixed.test/x.png");
+  expect(await request(open, name("mixed.test"), 80)).toBe("refused");
+  expect(open.refused()).toEqual([{ host: "mixed.test", port: 80, reason: "internal_address", count: 1 }]);
+});
+
+test("受測網站的網域改指到另一類位址時拒絕（DNS 改指向）", async () => {
+  resolveTo("rebind.test", "127.0.0.1");
+  const open = await gate([`http://rebind.test:${site.port}`]);
+  expect(await request(open, name("rebind.test"), site.port)).toContain("hello");
+  resolveTo("rebind.test", "8.8.8.8");
+  expect(await request(open, name("rebind.test"), site.port)).toBe("refused");
+});
+
+test("換任務不會忘記網域原本是公開位址；當成圖片主機連過的也算", async () => {
+  resolveTo("later.test", "93.184.216.200"); // 假的公開位址，轉到測試伺服器
+  resolveTo("asset.test", "93.184.216.201");
+  route("93.184.216.200", 80, site.port);
+  route("93.184.216.201", 80, site.port);
+  const open = await gate(["http://later.test"]);
+  open.admit("http://asset.test/a.png");
+  for (const host of ["later.test", "asset.test"]) expect(await request(open, name(host), 80), host).toContain("hello");
+  resolveTo("later.test", "10.0.0.5");
+  resolveTo("asset.test", "10.0.0.5");
+  open.allow(["http://later.test", "http://asset.test"]);
+  for (const host of ["later.test", "asset.test"]) expect(await request(open, name(host), 80), host).toBe("refused");
+  expect(open.refused()).toEqual(["later.test", "asset.test"].map((host) => ({ host, port: 80, reason: "internal_address", count: 1 })));
 });

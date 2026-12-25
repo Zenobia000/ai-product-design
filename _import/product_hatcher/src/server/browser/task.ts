@@ -15,10 +15,11 @@ import { inspect, locate, type Link } from "./inspect.ts";
 import { createLimits, type EncounteredLimit } from "./limits.ts";
 import { Noise } from "./noise.ts";
 import { isScreen, keepKnown, maskPng } from "./png.ts";
+import type { Refusal } from "./gate.ts";
 import { createEngine, type Look, type SessionOptions, type Tab } from "./session.ts";
 import { childFrames, place, snapshot, VIEWPORT, type Located, type Redact, type Snapshot } from "./snapshot.ts";
 
-export type TaskBrowserOptions = Pick<SessionOptions, "signal" | "blockedPorts"> & {
+export type TaskBrowserOptions = Pick<SessionOptions, "signal" | "blockedPorts" | "publicAssets" | "previewUpstream"> & {
   /** 該輪快照中的限制。 */
   limits: Pick<Limits, "actionTimeoutMs" | "navigationTimeoutMs" | "settleTimeoutMs" | "noiseSampleIntervalMs">;
   /** 只在測修改版時傳入 4312；其餘情況預覽埠一律封鎖。 */
@@ -34,6 +35,8 @@ export type TaskScope = Ids & {
   startUrl: string;
   /** 允許的網站；測修改版時先用 effectiveOrigins 換算。 */
   origins: readonly string[];
+  /** 整頁換頁只能到這個路徑底下；預設 /。圖片等子資源不受限。 */
+  pathPrefix?: string;
   /** 專案的正式網址；測修改版時用來分辨寫死的正式網址與其他外部服務。 */
   siteUrl?: string;
   stopBoundaries: readonly { blockedLabels: readonly string[] }[];
@@ -53,6 +56,8 @@ export type TaskSession = {
   waitAndObserve(): Promise<WaitResult>;
   /** 網頁要求過上傳檔案（工具不支援）；模型說做完了也要先看這個。 */
   uploadAsked(): boolean;
+  /** 這個任務中被我們擋下的連線；報告用來分辨是網站壞了還是被擋掉。 */
+  refused(): Refusal[];
   /** 目前為止的操作與證據，可直接交給 derive.ts。 */
   actions(phase?: ActionEvent["phase"]): ActionEvent[];
   evidenceById: ReadonlyMap<string, Evidence>;
@@ -82,6 +87,15 @@ const CENTER = { x: VIEWPORT.width / 2, y: VIEWPORT.height / 2 }, WAIT_MS = 1000
 /** 逐字輸入會觸發網頁的鍵盤事件；太長的文字改成一次貼入，以免超過操作時限。 */
 const TYPE_LIMIT = 200;
 const ACCESS_STOP: Record<AccessResult["status"], StopReason | null> = { reachable: null, unreachable: "site_unreachable", login_required: "login_required", access_denied: "access_denied", human_verification_required: "human_verification_required" };
+
+/** 網址是否在路徑底下。解碼後還有 ..、反斜線或再次編碼的一律不算，避免伺服器解讀成別的資料夾。 */
+export function underPrefix(url: string, prefix: string): boolean {
+  if (prefix === "/") return true;
+  const base = prefix.endsWith("/") ? prefix : `${prefix}/`;
+  let path: string;
+  try { path = decodeURIComponent(new URL(url).pathname); } catch { return false; }
+  return (`${path}/` === base || path.startsWith(base)) && !/\\|%|(^|\/)\.\.?(\/|$)/.test(path);
+}
 
 /** 日期與時間欄位接受的寫法；年月日的順序只認「年在前」，12/24/2026 這種可能弄反的不猜。 */
 const PICKERS: Record<string, { example: string; read: (text: string) => string | null }> = {
@@ -121,14 +135,15 @@ async function fillPicker(field: Field, value: string, timeout: number): Promise
   if (kept !== null && kept !== value) throw new Refused("target_not_editable", { text: "已填入，但網頁沒有保留這個值，欄位目前的內容請看畫面。" });
 }
 
-export async function createTaskBrowser({ signal, blockedPorts, previewPort, limits }: TaskBrowserOptions): Promise<TaskBrowser> {
-  let allowed: ReadonlySet<string> = new Set(), blocked = 0;
+export async function createTaskBrowser({ signal, blockedPorts, publicAssets, previewUpstream, previewPort, limits }: TaskBrowserOptions): Promise<TaskBrowser> {
+  let allowed: ReadonlySet<string> = new Set(), prefix = "/", blocked = 0;
   const limitsMet = previewPort ? createLimits(`http://127.0.0.1:${previewPort}`) : null;
   const engine = await createEngine({
-    ...(signal && { signal }), ...(blockedPorts && { blockedPorts }), ...(previewPort && { previewPort }),
+    ...(signal && { signal }), ...(blockedPorts && { blockedPorts }), ...(publicAssets !== undefined && { publicAssets }), ...(previewUpstream && { previewUpstream }), ...(previewPort && { previewPort }),
     navigationTimeoutMs: limits.navigationTimeoutMs, settleTimeoutMs: limits.settleTimeoutMs, sampleIntervalMs: limits.noiseSampleIntervalMs,
-    allow: { every: false, check({ url, mainFrame }) {
-      if (!mainFrame || !/^https?:/.test(url) || allowed.has(new URL(url).origin)) return true;
+    allow: { check({ url, mainFrame, resourceType }) {
+      if (resourceType === "websocket") limitsMet?.outside(url);
+      if (!mainFrame || !/^https?:/.test(url) || (allowed.has(new URL(url).origin) && underPrefix(url, prefix))) return true;
       blocked++;
       limitsMet?.outside(url); // 新分頁的第一個請求可能只在這裡看得到
       return false;
@@ -140,6 +155,8 @@ export async function createTaskBrowser({ signal, blockedPorts, previewPort, lim
   async function start(scope: TaskScope): Promise<TaskSession> {
     const noise = new Noise(), evidenceById = new Map<string, Evidence>(), actions: ActionEvent[] = [], ids: Ids = { runId: scope.runId, personaId: scope.personaId, taskId: scope.taskId, attemptId: scope.attemptId };
     allowed = new Set(scope.origins.map((o) => new URL(o).origin));
+    prefix = scope.pathPrefix ?? "/";
+    engine.allow([...allowed]);
     blocked = 0;
     limitsMet?.reset(scope.siteUrl);
     view.redact = scope.redact;
@@ -541,7 +558,7 @@ export async function createTaskBrowser({ signal, blockedPorts, previewPort, lim
     const access: AccessResult = { ...opened.access, finalUrl: opened.access.finalUrl && safeUrl(opened.access.finalUrl, scope.redact), ...(outside && { status: "unreachable", message: "這個網址會轉到操作範圍以外的網站。" }) };
     return {
       started: { access, evidence: saved?.evidence ?? null, observation: first?.observation ?? null, screenshot: saved?.screenshot ?? null, stopReason: ACCESS_STOP[access.status] },
-      act: (call, context) => alone(() => act(call, context)), waitAndObserve: () => alone(waitAndObserve), uploadAsked,
+      act: (call, context) => alone(() => act(call, context)), waitAndObserve: () => alone(waitAndObserve), uploadAsked, refused: engine.refused,
       actions: (phase = "task") => actions.filter((a) => a.phase === phase), evidenceById, previewLimits: () => limitsMet?.list() ?? [],
     };
   }
