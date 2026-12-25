@@ -1,7 +1,7 @@
-"""內測端點（契約 §2.3）。人設與計畫是真的；每一輪與報告目前回固定假資料。
+"""內測端點（契約 §2.3）。人設、計畫與每一輪是真的；報告目前只有假資料。
 
 看其他狀態：人設、計畫加 ?_stub=none|generating|failed|draft|confirmed|stale；
-單輪用編號 run_demo-running|paused|completed|stopped|failed|analyzing。這兩者都不在 OpenAPI 裡。
+單輪用編號 run_demo-running|paused|completed|stopped|failed|analyzing，清單加 ?_stub=1。這些都不在 OpenAPI 裡。
 """
 from __future__ import annotations
 
@@ -9,10 +9,8 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Path, Query, Response
 
-from .. import events
-from ..testing import documents, stubs
-from ..testing.schemas import (Analysis, AnalysisBody, ConfirmBody, GenerateBody, PersonaSet, PersonasPut, PlanPut, Report, Run,
-                               RunCreate, RunFinished, RunProgressEvent, RunResume, TestPlan)
+from ..testing import documents, runs, store, stubs
+from ..testing.schemas import AnalysisBody, ConfirmBody, GenerateBody, PersonaSet, PersonasPut, PlanPut, Report, Run, RunCreate, RunResume, TestPlan
 from .common import READ, WRITE, errors, fail, need, need_write
 
 router = APIRouter(prefix="/api/projects/{pid}/testing", tags=["testing"])
@@ -21,28 +19,12 @@ STUB = Query(None, alias="_stub", include_in_schema=False)
 VERSION = Query(None, ge=1, description="看舊版；不填＝最新版")
 SAVE = errors(*WRITE, "version_conflict")
 START = (*WRITE, "version_conflict", "personas_not_confirmed", "personas_stale", "plan_not_confirmed", "plan_stale",
-         "prototype_not_ready", "login_not_supported", "run_active", "run_paused")
+         "prototype_not_ready", "login_not_supported", "run_active", "run_paused", "tester_unavailable", "upload_preview_missing")
 
 
-def _check(sent: int, current: int = 1) -> None:
-    if sent != current:
-        raise fail("version_conflict", current_version=current)
-
-
-def _run(pid: str, rid: str) -> Run:
-    if rid not in stubs.RUN_STATES:
-        raise fail("not_found")
-    return stubs.run(pid, rid)
-
-
-def emit_progress(pid: str, r: Run) -> None:
-    events.emit(pid, "run_progress", RunProgressEvent(run_id=r.id, status=r.status, progress=r.progress, cost_usd=r.cost_usd, budget_usd=r.budget_usd).model_dump())
-
-
-def start_run(pid: str, budget_usd: float, target_version: Optional[int] = None, device: str = "desktop") -> Run:
-    r = stubs.run(pid, "run_demo-running" if device == "desktop" else "run_demo-mobile-running", budget_usd=budget_usd, target_version=target_version or 1)
-    emit_progress(pid, r)
-    return r
+def _demo(rid: str) -> bool:
+    """run_demo-… 是固定的假資料，讓前端直接看各種狀態。"""
+    return rid in stubs.RUN_STATES
 
 
 # ---------------------------------------------------------------- 人設
@@ -96,34 +78,26 @@ def confirm_plan(pid: str, body: ConfirmBody):
 # ---------------------------------------------------------------- 一輪
 @router.post("/runs", status_code=202, response_model=Run, responses=errors(*START))
 def create_run(pid: str, body: RunCreate):
-    need_write(pid)
-    _check(body.persona_version)
-    _check(body.plan_version)
-    return start_run(pid, body.budget_usd, body.target_version, body.device)
+    return runs.start(need_write(pid), body)
 
 
 @router.get("/runs", response_model=list[Run], responses=READ)
-def list_runs(pid: str):
+def list_runs(pid: str, stub: Optional[str] = STUB):
     need(pid)
-    return [stubs.run(pid, rid) for rid in stubs.RUN_STATES]
+    return [stubs.run(pid, rid) for rid in stubs.RUN_STATES] if stub else [runs.public(r) for r in store.list_runs(pid)]
 
 
 @router.get("/runs/{rid}", response_model=Run, responses=errors("project_not_found", "not_found"))
 def get_run(pid: str, rid: str):
     need(pid)
-    return _run(pid, rid)
+    return stubs.run(pid, rid) if _demo(rid) else runs.public(runs.need_run(pid, rid))
 
 
 @router.post("/runs/{rid}/stop", status_code=202, response_model=Run, responses=errors("project_not_found", "replay_mode", "not_found"))
 def stop_run(pid: str, rid: str):
     """已經結束的一輪再按停止，回原本的結果。"""
     need_write(pid)
-    r = _run(pid, rid)
-    if r.status not in ("running", "paused_budget"):
-        return r
-    done = stubs.run(pid, "run_demo-stopped", id=rid, device=r.device, viewport=r.viewport)
-    events.emit(pid, "run_finished", RunFinished(run_id=rid, result="stopped", reason_code="user_stopped").model_dump())
-    return done
+    return runs.stop(runs.need_run(pid, rid))
 
 
 @router.post("/runs/{rid}/resume", status_code=202, response_model=Run,
@@ -131,14 +105,7 @@ def stop_run(pid: str, rid: str):
 def resume_run(pid: str, rid: str, body: RunResume):
     """調高上限並繼續。跑完的人設保留；停下時正在跑的那位從頭重跑，會再花一次費用。"""
     need_write(pid)
-    r = _run(pid, rid)
-    if r.status != "paused_budget":
-        raise fail("run_not_paused")
-    if body.budget_usd <= r.cost_usd:
-        raise fail("budget_too_low", spent_usd=r.cost_usd)
-    r = stubs.run(pid, "run_demo-running", id=rid, cost_usd=r.cost_usd, budget_usd=body.budget_usd, device=r.device, viewport=r.viewport)
-    emit_progress(pid, r)
-    return r
+    return runs.resume(runs.need_run(pid, rid), body.budget_usd)
 
 
 @router.post("/runs/{rid}/analysis", status_code=202, response_model=Run,
@@ -146,19 +113,18 @@ def resume_run(pid: str, rid: str, body: RunResume):
 def analyze_run(pid: str, rid: str, body: Optional[AnalysisBody] = None):
     """只重做問題整理，不重測。"""
     need_write(pid)
-    r = _run(pid, rid)
-    if r.ended_at is None:
-        raise fail("run_not_finished")
-    if body and body.budget_usd is not None and body.budget_usd <= r.cost_usd:
-        raise fail("budget_too_low", spent_usd=r.cost_usd)
-    return r.model_copy(update={"analysis": Analysis(status="running")})
+    return runs.analyze(runs.need_run(pid, rid), body and body.budget_usd)
 
 
 @router.get("/runs/{rid}/report", response_model=Report, responses=errors("project_not_found", "not_found", "run_not_finished"))
 def get_report(pid: str, rid: str):
+    """真的一輪的報告由 C4 接上（testing/report.py）；在那之前只有 run_demo-… 有內容。"""
     need(pid)
-    if _run(pid, rid).ended_at is None:
+    r = stubs.run(pid, rid) if _demo(rid) else runs.public(runs.need_run(pid, rid))
+    if r.ended_at is None:
         raise fail("run_not_finished")
+    if not _demo(rid):
+        raise fail("not_found", "這一輪的報告畫面還沒接上")
     return stubs.report(pid, rid)
 
 
@@ -166,7 +132,9 @@ def get_report(pid: str, rid: str):
             responses={**errors("project_not_found", "not_found"), 200: {"content": {"image/png": {}}, "description": "截圖"}})
 def get_evidence(pid: str, rid: str, eid: str = Path(pattern=r"^evd_[A-Za-z0-9-]{1,40}$")):
     need(pid)
-    r = _run(pid, rid)
+    if not _demo(rid):
+        return Response(runs.image(runs.need_run(pid, rid), eid), media_type="image/png")
+    r = stubs.run(pid, rid)
     if eid not in {f"evd_demo-{i}" for i in range(1, 7)}:
         raise fail("not_found")
     return Response(stubs.png(r.viewport.width, r.viewport.height), media_type="image/png")

@@ -14,7 +14,8 @@ from ..iteration.schemas import (ClosingPrd, ClosingPrdPut, IterationUpdated, Ne
                                  ProposalSet, ReopenBody, Revision)
 from ..testing.stubs import RUN_STATES
 from .common import READ, WRITE, errors, fail, need, need_write
-from .testing import START, start_run
+from ..testing import runs
+from .testing import START
 
 router = APIRouter(prefix="/api/projects/{pid}/iteration", tags=["iteration"])
 VERSION = Query(None, ge=1, description="看舊版；不填＝最新版")
@@ -82,7 +83,7 @@ def next_step(pid: str, body: NextBody = Body()):
     """再測、再改、回到前面某一步、結案。"""
     need_write(pid)
     if body.action == "retest":
-        return NextResult(action="retest", phase="testing", run=start_run(pid, body.budget_usd, body.target_version, body.device))
+        return NextResult(action="retest", phase="testing", run=runs.retest(db.get_project(pid), body.budget_usd, body.target_version, body.device))
     if body.action == "revise":
         _propose(pid, body)
         return NextResult(action="revise", phase="iteration")

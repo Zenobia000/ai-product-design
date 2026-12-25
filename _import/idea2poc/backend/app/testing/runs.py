@@ -1,0 +1,361 @@
+"""內測的一輪：開始、進度、停止、暫停後續跑、重啟後核對、問題整理（契約 §2.3、§2.5、§3.3）。
+
+一輪由一個背景執行緒（_watch）負責，只有它和執行器往來；API 只改資料庫裡的狀態，執行緒下一次查看時照做。
+"""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from typing import Optional
+
+from .. import db, events, lifecycle, runner
+from ..routers.common import fail
+from . import agent_steps, ai, documents, store, tester
+from .schemas import (VIEWPORTS, Analysis, PersonaProgress, PersonaSet, Run, RunCreate, RunFinished, RunPaused, RunProgress, RunProgressEvent, TestPersona, TestPlan, TestTask)
+
+log = logging.getLogger(__name__)
+POLL_SECONDS, EMIT_SECONDS, OFFLINE_SECONDS, ANALYZE_SECONDS = 1.0, 2.0, 60.0, 900
+ENDED = ("stopped", "completed", "failed")
+PAUSED = "這一輪的花費到達上限，已暫停。調高上限後會從停下的那位人設重新開始。"
+STOPPED = "你停止了測試"
+INTERRUPTED = {"code": "app_interrupted", "message": "內測執行器在測試途中關閉，這一輪無法接續。已完成的部分仍可查看"}
+LIMITS = {"modelTurnsPerAction": 2, "extraModelTurns": 10, "maxConsecutiveIdleTurns": 5, "idleReminderAfterTurns": 3, "maxInvalidModelOutputs": 3, "maxPreparationActions": 15,
+          "modelRequestTimeoutMs": 120000, "maxModelRetries": 2, "actionTimeoutMs": 10000, "navigationTimeoutMs": 30000, "settleTimeoutMs": 5000, "noiseSampleIntervalMs": 500,
+          "attemptTimeoutMs": 1200000, "maxConsecutiveExecutionErrors": 3}
+
+
+# ---------------------------------------------------------------- 給執行器的快照
+def _camel(d: dict) -> dict:
+    def name(k: str) -> str:
+        first, *rest = k.split("_")
+        return first + "".join(w.capitalize() for w in rest)
+    return {name(k): v for k, v in d.items()}
+
+
+def _request(rid: str, p: dict, version: int, device: str, personas: list[TestPersona], tasks: list[TestTask]) -> dict:
+    at = tester.target(p, version)
+    return {
+        "runId": rid, "target": at, "viewport": _camel(VIEWPORTS[device].model_dump()), "limits": LIMITS,
+        "personas": [{"personaId": x.id, "name": x.name, "goal": x.goal, "productFamiliarity": x.product_familiarity, "operationExperience": x.operation_experience,
+                      "explorationPatience": x.exploration_patience, "strategy": _camel(x.strategy.model_dump()), "strategySummary": x.strategy_summary} for x in personas],
+        "tasks": [{"taskId": t.id, "name": t.name, "goal": t.goal, "personaScope": "all", "availableData": t.available_data,
+                   "startConditions": {"startUrl": tester.target(p, version, t.start_path)["startUrl"], "session": "fresh", "login": "not_required", "credentialRef": None, "requiredData": [], "prerequisiteTaskIds": []},
+                   "successCriteria": [{"criterionId": c.id, "description": c.description, "check": c.check, "expected": c.expected} for c in t.success_criteria],
+                   "maxActions": t.max_actions, "noProgressLimit": t.no_progress_limit, "allowedScope": {"origins": at["allowedOrigins"], "description": "只在受測網站內操作。"},
+                   "stopBoundaries": [{"boundaryId": b.id, "description": b.description, "blockedLabels": b.blocked_labels} for b in t.stop_boundaries],
+                   "missingConditionHandling": "標示為條件不足並停止此任務。"} for t in tasks]}
+
+
+# ---------------------------------------------------------------- 讀
+def _view(r: dict) -> dict:
+    return (r["progress"] or {}).get("view") or {}
+
+
+def attempt_ids(r: dict) -> set[str]:
+    return {a["attemptId"] for a in _view(r).get("attempts", [])}
+
+
+def latest(attempts: list[dict]) -> list[dict]:
+    """續跑會重做整位人設：同一人設、同一任務以 order 最大的為準（契約 §2.5）。"""
+    last = {(a["personaId"], a["taskId"]): a for a in sorted(attempts, key=lambda a: a["order"])}
+    return sorted(last.values(), key=lambda a: a["order"])
+
+
+def _persona(p: dict, tasks: int, mine: list[dict], ended: bool) -> PersonaProgress:
+    states = [a["scheduleStatus"] for a in mine]
+    done = states.count("finished")
+    status = ("finished" if done == tasks else "running" if "running" in states else "interrupted" if "interrupted" in states or ended and done
+              else "running" if done else "not_run" if ended else "pending")
+    return PersonaProgress(persona_id=p["id"], name=p["name"], status=status, tasks_done=done, tasks_total=tasks, action_count=sum(a["actionCount"] for a in mine))
+
+
+def public(r: dict) -> Run:
+    view, snap, ended = _view(r), r["snapshot"], r["status"] in ENDED
+    attempts = latest(view.get("attempts", []))
+    now = next((a for a in attempts if a["scheduleStatus"] == "running"), None) if r["status"] in store.ACTIVE else None
+    said = store.last_decision(now["attemptId"]) if now else None
+    stage = "ended" if ended else {"paused_budget": "paused", "stopping": "stopping", "pending": "waiting"}.get(r["status"]) or (view.get("progress") or {}).get("stage", "waiting")
+    progress = RunProgress(stage=stage, current_persona_id=now and now["personaId"], last_reason=(said or {}).get("input", {}).get("reason") or None, action_count=sum(a["actionCount"] for a in attempts),
+                           personas=[_persona(p, len(snap["tasks"]), [a for a in attempts if a["personaId"] == p["id"]], ended) for p in snap["personas"]])
+    return Run(**{k: r[k] for k in ("id", "project_id", "status", "reason_code", "message", "device", "target_version", "persona_version", "plan_version", "stale_reasons", "budget_usd", "created_at", "started_at", "ended_at")},
+               analysis=Analysis(**r["analysis"]), viewport=VIEWPORTS[r["device"]], stale=bool(r["stale_reasons"]), progress=progress, cost_usd=round(db.spent(r["project_id"], r["id"]), 6))
+
+
+def need_run(pid: str, rid: str) -> dict:
+    r = store.get_run(rid)
+    if not r or r["project_id"] != pid:
+        raise fail("not_found")
+    return r
+
+
+def _emit(rid: str) -> None:
+    r = public(store.get_run(rid))
+    money = {"cost_usd": r.cost_usd, "budget_usd": r.budget_usd}
+    events.emit(r.project_id, "run_progress", RunProgressEvent(run_id=rid, status=r.status, progress=r.progress, **money).model_dump())
+    if r.status == "paused_budget":
+        events.emit(r.project_id, "run_paused", RunPaused(run_id=rid, reason_code="budget_exceeded", **money).model_dump())
+    if r.status in ENDED:
+        events.emit(r.project_id, "run_finished", RunFinished(run_id=rid, result=r.status, reason_code=r.reason_code).model_dump())
+
+
+# ---------------------------------------------------------------- 開始、停止、續跑
+def start(p: dict, body: RunCreate) -> Run:
+    pid = p["id"]
+    people, plan = documents.read(pid, "personas"), documents.read(pid, "plan")
+    for sent, doc in ((body.persona_version, people), (body.plan_version, plan)):
+        if sent != doc.version:
+            raise fail("version_conflict", current_version=doc.version)
+    documents.ready(pid, "personas")
+    documents.ready(pid, "plan")
+    if (plan.job.error or {}) and plan.job.error.code == "login_not_supported":
+        raise fail("login_not_supported")
+    now = tester.current_version(p)
+    version = body.target_version or now
+    if not now or not tester.testable(p, version):
+        raise fail("prototype_not_ready")
+    try:
+        tester.available()
+        rid = store.new_run_id()
+        snap = {"personas": [x.model_dump(mode="json") for x in people.personas], "tasks": [x.model_dump(mode="json") for x in plan.tasks],
+                "product": documents.product(p).model_dump(mode="json"), "request": _request(rid, p, version, body.device, people.personas, plan.tasks)}
+    except tester.TesterError as e:
+        raise fail(e.code if e.code in ("tester_unavailable", "upload_preview_missing") else "tester_unavailable", e.message) from None
+    try:
+        r = store.create_run(pid, rid=rid, device=body.device, target_version=version, persona_version=people.version, plan_version=plan.version, budget_usd=body.budget_usd, snapshot=snap, progress={})
+    except store.Conflict as e:
+        raise fail(e.code, **e.extra) from None
+    _emit(rid)
+    _spawn(rid, "create")
+    return public(r)
+
+
+def retest(p: dict, budget_usd: Optional[float], target_version: Optional[int], device: str) -> Run:
+    """用目前已確認的人設與計畫再測一輪。"""
+    now = [max(1, (store.get_doc(p["id"], k) or {}).get("version", 0)) for k in ("personas", "plan")]
+    documents.ready(p["id"], "personas")
+    documents.ready(p["id"], "plan")
+    return start(p, RunCreate(persona_version=now[0], plan_version=now[1], target_version=target_version, device=device, **({"budget_usd": budget_usd} if budget_usd else {})))
+
+
+def stop(r: dict) -> Run:
+    """重複按、或已經結束，都回目前狀態。"""
+    rid = r["id"]
+    if r["status"] == "paused_budget":
+        if store.move_run(rid, ("paused_budget",), status="stopped", reason_code="user_stopped", message=STOPPED, ended_at=db.now()):      # 暫停時已經拿到結果，不必等執行器
+            threading.Thread(target=_quietly, args=("POST", f"/internal/runs/{rid}/stop"), daemon=True).start()
+            _ended(rid)
+    elif store.move_run(rid, ("pending", "running"), status="stopping"):
+        _emit(rid)
+    return public(store.get_run(rid))
+
+
+def resume(r: dict, budget_usd: float) -> Run:
+    spent = db.spent(r["project_id"], r["id"])
+    if r["status"] != "paused_budget":
+        raise fail("run_not_paused")
+    if budget_usd <= spent:
+        raise fail("budget_too_low", spent_usd=round(spent, 6))
+    try:
+        moved = store.move_run(r["id"], ("paused_budget",), status="running", budget_usd=budget_usd, reason_code=None, message=None)
+    except store.Conflict as e:
+        raise fail(e.code, **e.extra) from None
+    if not moved:                       # 連按兩次，或同時按了停止
+        raise fail("run_not_paused")
+    _emit(r["id"])
+    _spawn(r["id"], "resume")
+    return public(moved)
+
+
+def _quietly(method: str, path: str) -> None:
+    try:
+        tester.call(method, path)
+    except tester.TesterError as e:
+        log.warning("執行器沒有完成 %s：%s", path, e.code)
+
+
+# ---------------------------------------------------------------- 看著一輪跑完
+def _spawn(rid: str, first: Optional[str]) -> None:
+    threading.Thread(target=_watch, args=(rid, first), daemon=True, name=f"run-{rid}").start()
+
+
+def refresh(rid: str) -> Optional[dict]:
+    """向執行器拿最新狀態存起來。只更新進度，不改這一輪的狀態。"""
+    try:
+        view = tester.call("GET", f"/internal/runs/{rid}")
+    except tester.TesterError:
+        return None
+    return store.move_run(rid, store.ACTIVE, progress={"view": view})
+
+
+def _fail(rid: str, code: str, message: str) -> None:
+    if store.move_run(rid, store.UNFINISHED, status="failed", reason_code=code, message=message, ended_at=db.now()):
+        _ended(rid)
+
+
+def _watch(rid: str, first: Optional[str]) -> None:
+    try:
+        _follow(rid, first)
+    except Exception:  # noqa: BLE001      沒接住就會永遠停在執行中，還佔著整台機器唯一的一輪
+        log.exception("這一輪出錯：%s", rid)
+        _quietly("POST", f"/internal/runs/{rid}/stop")
+        _fail(rid, "internal_error", "系統發生問題，這一輪已停止。已完成的部分仍可查看")
+
+
+def _follow(rid: str, first: Optional[str]) -> None:
+    r = store.get_run(rid)
+    try:
+        if first == "create":
+            tester.call("POST", "/internal/runs", r["snapshot"]["request"])
+        elif first == "resume":
+            tester.call("POST", f"/internal/runs/{rid}/resume")
+    except tester.TesterError as e:
+        if first == "resume" and e.code != "not_found":      # 沒有接上：退回暫停，可以再按一次
+            if store.move_run(rid, ("pending", "running", "stopping"), status="paused_budget", reason_code="budget_exceeded", message=e.message):
+                _emit(rid)
+            return
+        return _fail(rid, *(INTERRUPTED.values() if e.code == "not_found" else (e.code, e.message)))
+    told_stop, seen_at, sent_at, sent = False, time.monotonic(), 0.0, None
+    while True:
+        r = store.get_run(rid)
+        if not r or r["status"] not in store.ACTIVE:
+            return
+        p = db.get_project(r["project_id"])
+        if r["status"] != "stopping" and (not p or lifecycle.is_closed(p)):      # 測到一半結案：停下，不再花錢
+            r = store.move_run(rid, ("pending", "running"), status="stopping") or r
+        if r["status"] == "stopping" and not told_stop:
+            _quietly("POST", f"/internal/runs/{rid}/stop")
+            told_stop = True
+        try:
+            view = tester.call("GET", f"/internal/runs/{rid}")
+            seen_at = time.monotonic()
+        except tester.TesterError as e:
+            if e.code == "not_found":
+                return _fail(rid, *INTERRUPTED.values())
+            if time.monotonic() - seen_at > OFFLINE_SECONDS:
+                return _fail(rid, "tester_unavailable", "內測執行器超過一分鐘沒有回應，這一輪已停止")
+            time.sleep(POLL_SECONDS)
+            continue
+        if view["status"] in ("paused", *ENDED):
+            return _settle(rid, view)
+        moved = store.move_run(rid, store.ACTIVE, progress={"view": view}, started_at=r["started_at"] or view["startedAt"])
+        if moved and moved["status"] == "pending" and view["status"] == "running":
+            store.move_run(rid, ("pending",), status="running")
+        now = time.monotonic()
+        if view != sent and now - sent_at >= EMIT_SECONDS:
+            _emit(rid)
+            sent, sent_at = view, now
+        time.sleep(POLL_SECONDS)
+
+
+def _result(rid: str) -> Optional[dict]:
+    for wait in (0, 1, 3):
+        time.sleep(wait)
+        try:
+            return tester.call("GET", f"/internal/runs/{rid}/result")
+        except tester.TesterError as e:
+            log.warning("拿不到這一輪的結果 %s：%s", rid, e.code)
+    return None
+
+
+def _settle(rid: str, view: dict) -> None:
+    """執行器說暫停或結束了：先拿結果，再改狀態，前端看到結束時報告一定拿得到。"""
+    keep = {"progress": {"view": view}, "result": _result(rid), "started_at": view["startedAt"]}
+    if view["status"] == "paused":
+        if store.move_run(rid, ("pending", "running"), status="paused_budget", reason_code="budget_exceeded", message=PAUSED, **keep):
+            agent_steps.forget(rid)          # 停下的人設會從頭重跑，舊對話用不到
+            return _emit(rid)
+        view = {**view, "status": "stopped"}      # 暫停的同時按了停止
+        _quietly("POST", f"/internal/runs/{rid}/stop")
+    error = view.get("error") or {}
+    code, message = {"stopped": ("user_stopped", STOPPED), "failed": (error.get("code") or "internal_error", error.get("message") or "測試程式發生問題，請再試一次")}.get(view["status"], (None, None))
+    if store.move_run(rid, store.ACTIVE, status=view["status"], reason_code=code, message=message, ended_at=view.get("endedAt") or db.now(), **keep):
+        _ended(rid)
+
+
+def _ended(rid: str) -> None:
+    agent_steps.forget(rid)
+    _emit(rid)
+    r = store.get_run(rid)
+    p = db.get_project(r["project_id"])
+    if p and not lifecycle.is_closed(p):
+        analyze(r)
+
+
+# ---------------------------------------------------------------- 整理問題：失敗或到上限都不影響測試結果，可以單獨重做
+_claim = threading.Lock()
+
+
+def tested(r: dict) -> dict:
+    """這一輪算數的紀錄：去掉續跑前的舊嘗試，和它們的操作、截圖。"""
+    result = r["result"] or {}
+    attempts = latest(result.get("attempts", []))
+    ids = {a["attemptId"] for a in attempts}
+    return {"attempts": attempts, **{k: [x for x in result.get(k, []) if x["attemptId"] in ids] for k in ("actions", "evidence")}, "chart": result.get("chart")}
+
+
+def analyze(r: dict, budget_usd: Optional[float] = None) -> Run:
+    rid = r["id"]
+    if r["status"] not in ENDED:
+        raise fail("run_not_finished")
+    spent = db.spent(r["project_id"], rid)
+    if budget_usd is not None and budget_usd <= spent:
+        raise fail("budget_too_low", spent_usd=round(spent, 6))
+    with _claim:
+        if store.get_run(rid)["analysis"]["status"] == "running":
+            return public(store.get_run(rid))
+        if not any(a["scheduleStatus"] == "finished" for a in tested(r)["attempts"]):
+            state = {"status": "not_started", "message": "沒有完成的任務可以整理"}
+        else:
+            state = {"status": "running", "message": None}
+        r = store.move_run(rid, ENDED, analysis=state, budget_usd=budget_usd or r["budget_usd"])
+    if state["status"] == "running":
+        threading.Thread(target=_analyze, args=(r,), daemon=True, name=f"analyze-{rid}").start()
+    return public(r)
+
+
+def _analyze(r: dict) -> None:
+    rid, snap = r["id"], r["snapshot"]
+    try:
+        seen = tested(r)
+        own = {e["evidenceId"] for e in seen["evidence"]}
+        out = runner.within(ANALYZE_SECONDS, ai.call, "analyze", r["project_id"], ai.AnalyzeIn(
+            product=ai.Product(**snap["product"]), personas=PersonaSet(version=1, status="draft", personas=snap["personas"]).personas, tasks=TestPlan(version=1, status="draft", tasks=snap["tasks"]).tasks,
+            attempts=seen["attempts"], actions=seen["actions"], evidence=seen["evidence"], device=r["device"],
+            load_image=lambda eid: ai.Image(id=eid, data=png) if eid in own and (png := tester.image(rid, eid)) else None), rid)
+        store.move_run(rid, ENDED, report={"analysis": out.analysis, "prompt_version": out.prompt_version}, analysis={"status": "completed", "message": None, "models_used": out.models})
+    except Exception as e:  # noqa: BLE001
+        log.exception("整理問題失敗：%s", rid)
+        status, error = documents.explain(e)
+        message = "這一輪的花費到達上限，問題還沒整理。調高上限後可以只重做整理" if status == "paused_budget" else error["message"]
+        store.move_run(rid, ENDED, analysis={"status": status, "message": message})
+    _emit(rid)
+
+
+def image(r: dict, eid: str) -> bytes:
+    if eid not in {e["evidenceId"] for e in (r["result"] or {}).get("evidence", [])}:
+        raise fail("not_found")
+    data = tester.image(r["id"], eid)
+    if not data:
+        raise fail("not_found", "截圖已經不在了")
+    return data
+
+
+# ---------------------------------------------------------------- 重啟後核對
+def after_restart() -> None:
+    """還沒結束的輪逐一向執行器核對；查無此輪就標成失敗。不擋啟動。"""
+    for r in store.list_runs():
+        if r["status"] in store.ACTIVE:
+            _spawn(r["id"], None)
+        elif r["status"] == "paused_budget":
+            threading.Thread(target=_still_there, args=(r["id"],), daemon=True).start()
+        elif r["analysis"]["status"] == "running":
+            store.move_run(r["id"], ENDED, analysis={"status": "failed", "message": "後端重新啟動，整理到一半中斷了，請再按一次"})
+
+
+def _still_there(rid: str) -> None:
+    try:
+        tester.call("GET", f"/internal/runs/{rid}")
+    except tester.TesterError as e:
+        if e.code == "not_found":
+            _fail(rid, *INTERRUPTED.values())

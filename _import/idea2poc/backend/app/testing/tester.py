@@ -9,6 +9,7 @@ import urllib.request
 from typing import Any, Optional
 
 from .. import db, uploads
+from . import ai
 from .ai import Image
 from .schemas import VIEWPORTS, Device
 
@@ -27,19 +28,51 @@ PLAIN = {"site_unreachable": "打不開受測的頁面，請確認這一版的�
 OFFLINE = TesterError("tester_unavailable", "內測執行器沒有啟動，請先啟動它再試一次")
 
 
+def fake() -> bool:
+    """沒接執行器、AI 也是假的：用程式裡的假執行器。真 AI 一定要有執行器，不可以拿假畫面當測試結果。"""
+    return not configured() and not ai.get("decide")[1]
+
+
+def available() -> None:
+    if not configured() and not fake():
+        raise OFFLINE
+
+
 def configured() -> bool:
     return bool(os.environ.get("UXT_TESTER_URL"))
 
 
-def call(method: str, path: str, body: Optional[dict] = None, timeout: float = 120) -> Any:
-    if not configured():
-        raise OFFLINE
+def _fake(*args: Any) -> Any:
+    from . import fake_tester
+    try:
+        return fake_tester.call(*args)
+    except fake_tester.NotFound:
+        raise TesterError("not_found", "執行器沒有這一筆") from None
+
+
+def image(run_id: str, evidence_id: str) -> Optional[bytes]:
+    """一張截圖；沒有就回 None。"""
+    path = f"/internal/runs/{run_id}/evidence/{evidence_id}/image"
+    try:
+        data = call("GET", path, raw=True)
+    except TesterError as e:
+        if e.code == "not_found":
+            return None
+        raise
+    return data if data.startswith(b"\x89PNG") else None
+
+
+def call(method: str, path: str, body: Optional[dict] = None, timeout: float = 120, raw: bool = False) -> Any:
+    available()
+    if fake():
+        return _fake(method, path, body)
     req = urllib.request.Request(os.environ["UXT_TESTER_URL"].rstrip("/") + path, method=method,
                                  data=json.dumps(body, ensure_ascii=False).encode() if body is not None else None,
                                  headers={"Content-Type": "application/json", "X-Internal-Token": os.environ.get("UXT_INTERNAL_TOKEN", "")})
     try:
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=timeout) as r:      # 內部網路，不走代理
-            return json.loads(r.read(MAX_BODY))
+            data = r.read(MAX_BODY)
+            return data if raw else json.loads(data)
     except urllib.error.HTTPError as e:
         try:
             err = json.loads(e.read(100_000))["error"]
@@ -50,16 +83,26 @@ def call(method: str, path: str, body: Optional[dict] = None, timeout: float = 1
         raise OFFLINE from None
 
 
+def testable(p: dict, version: int) -> bool:
+    """這一版存在，而且現在可以測：0→1 要停在試用關卡。"""
+    if p["mode"] == "1to100":
+        return 0 < version <= current_version(p)
+    trial = any(c["kind"] == "trial" and c["status"] == "pending" for c in db.list_checkpoints(p["id"]))
+    return trial and db.get_artifact(p["id"], "poc_build", version) is not None
+
+
 def target(p: dict, version: int, start_path: str = "/") -> dict:
     """受測版本在內部網路的位置。上傳的網站要等獨立預覽伺服器做好（契約 §3.4），在那之前開不了。"""
+    if fake():
+        return {"startUrl": f"http://preview.invalid/{start_path.lstrip('/')}", "allowedOrigins": ["http://preview.invalid"], "pathPrefix": "/"}
     if p["mode"] == "1to100":
         raise TesterError("upload_preview_missing", "上傳的檔案目前還不能開啟來測試")
     base = os.environ.get("UXT_PREVIEW_URL", "").rstrip("/")
-    if not base:
+    if "{host}" not in base:                  # 每個版本要有自己的來源；路徑前綴不能當成專案之間的隔離
         raise OFFLINE
     a = db.get_artifact(p["id"], "poc_build", version) or {}
     folder = (a.get("preview_url") or "").rstrip("/").rsplit("/", 1)[-1] or f"v{version}"
-    prefix = f"/preview/{p['id']}/{folder}/"
+    base, prefix = base.replace("{host}", f"{p['id']}-{folder}"), f"/preview/{p['id']}/{folder}/"
     return {"startUrl": f"{base}{prefix}" + (f"#{start_path}" if start_path != "/" else ""), "allowedOrigins": [base], "pathPrefix": prefix}
 
 

@@ -187,9 +187,19 @@ def _busy(c: sqlite3.Connection, pid: str) -> Optional[Conflict]:
     return Conflict("run_paused", run_id=own["id"]) if own else None
 
 
-def create_run(pid: str, *, device: str, target_version: int, persona_version: int, plan_version: int, budget_usd: float, snapshot: dict, progress: dict) -> dict:
+def busy(pid: str) -> Optional[Conflict]:
+    """現在不能開始新的一輪的原因：有一輪在跑（可能是別的專案），或這個專案有一輪暫停中。"""
+    with db.conn() as c:
+        return _busy(c, pid)
+
+
+def new_run_id() -> str:
+    return "run_" + db.new_id("x")[2:]
+
+
+def create_run(pid: str, *, rid: Optional[str] = None, device: str, target_version: int, persona_version: int, plan_version: int, budget_usd: float, snapshot: dict, progress: dict) -> dict:
     """已經有一輪在跑就丟 run_active（附是哪個專案、哪一輪）；同專案暫停中丟 run_paused。"""
-    rid = "run_" + db.new_id("x")[2:]
+    rid = rid or new_run_id()
     with db.conn() as c:
         c.execute("BEGIN IMMEDIATE")
         busy = _busy(c, pid)
@@ -267,6 +277,33 @@ def history(attempt_id: str) -> tuple[list[dict], Optional[str]]:
     with db.conn() as c:
         rows = c.execute("SELECT append,model FROM ai_turns WHERE attempt_id=? AND step='decide' ORDER BY n", (attempt_id,)).fetchall()
     return [m for r in rows for m in json.loads(r["append"])], rows[0]["model"] if rows else None
+
+
+def saved(attempt_id: str, step: str, n: int) -> dict:
+    with db.conn() as c:
+        return json.loads(c.execute("SELECT response FROM ai_turns WHERE attempt_id=? AND step=? AND n=?", (attempt_id, step, n)).fetchone()[0])
+
+
+def last_decision(attempt_id: str) -> Optional[dict]:
+    with db.conn() as c:
+        r = c.execute("SELECT response FROM ai_turns WHERE attempt_id=? AND step='decide' ORDER BY n DESC LIMIT 1", (attempt_id,)).fetchone()
+    return json.loads(r[0])["reply"]["toolCall"] if r else None
+
+
+def attempts_with_history(run_id: str) -> list[str]:
+    with db.conn() as c:
+        return [r[0] for r in c.execute("SELECT DISTINCT attempt_id FROM ai_turns WHERE run_id=? AND append<>'[]'", (run_id,))]
+
+
+def models_used(run_id: str) -> dict[str, dict[str, list[str]]]:
+    """每次嘗試實際用過的模型：{attempt_id: {decide: [...], judge: [...]}}，依第一次使用的順序。"""
+    out: dict[str, dict[str, list[str]]] = {}
+    with db.conn() as c:
+        for r in c.execute("SELECT attempt_id,step,model FROM ai_turns WHERE run_id=? ORDER BY rowid", (run_id,)):
+            seen = out.setdefault(r["attempt_id"], {"decide": [], "judge": []})[r["step"]]
+            if r["model"] and r["model"] not in seen:
+                seen.append(r["model"])
+    return out
 
 
 def forget_history(attempt_id: str) -> None:

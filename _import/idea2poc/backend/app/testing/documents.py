@@ -175,7 +175,7 @@ def _plan(p: dict, note: str) -> tuple[str, dict]:
     return "draft", {"persona_version": people["version"], "tasks": [x.model_dump(mode="json") for x in r.tasks], "review_items": [x.model_dump(mode="json") for x in r.review_items]}
 
 
-def _error(e: Exception) -> tuple[str, dict]:
+def explain(e: Exception) -> tuple[str, dict]:
     """（工作狀態, 給使用者的錯誤）。花費到上限是暫停，不是失敗。"""
     kind = getattr(e, "error_kind", None)
     if isinstance(e, budget.BudgetExceeded) or kind == "budget":
@@ -194,7 +194,7 @@ def _work(p: dict, kind: Doc, job: dict, up: list[dict]) -> None:
         store.finish_job(pid, kind, job["token"], status, data, up)       # 期間人改了內容也不會蓋掉：存成更新的一版，舊版仍可看
     except Exception as e:  # noqa: BLE001      沒接住就會永遠停在產生中
         log.exception("產生 %s 失敗：%s", kind, pid)
-        store.fail_job(pid, kind, job["token"], *_error(e))
+        store.fail_job(pid, kind, job["token"], *explain(e))
     now = db.get_project(pid)
     if now and not lifecycle.is_closed(now):
         notify(pid, kind)

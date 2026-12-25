@@ -32,6 +32,8 @@ CODES = {
     "login_not_supported": (409, "這個版本要登入才能操作，目前不能測試。請改用不需要登入的頁面或版本"),
     "plan_stale": (409, "測試計畫依據的內容已經改變，請再確認一次"),
     "prototype_not_ready": (409, "原型還沒準備好，不能開始內測"),
+    "tester_unavailable": (503, "內測執行器沒有啟動，請先啟動它再試一次"),
+    "upload_preview_missing": (409, "上傳的檔案目前還不能開啟來測試"),
     "run_active": (409, "已經有一輪內測在執行"),
     "run_paused": (409, "這個專案有一輪暫停中，請先繼續或停止它"),
     "run_not_paused": (409, "這一輪沒有暫停"),

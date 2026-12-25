@@ -26,7 +26,7 @@ from .origin import LocalCORS, LocalOriginGuard
 from .routers import iteration as iteration_router, projects as projects_router, testing as testing_router
 from .routers.common import fail
 from .orchestrator import Orchestrator
-from .testing import documents
+from .testing import agent_steps, documents, runs
 
 log = logging.getLogger(__name__)
 STAGES = [("clarify", "釐清需求"), ("research", "研究"), ("design", "設計"), ("develop", "開發"), ("verify", "驗收")]
@@ -44,6 +44,8 @@ async def lifespan(app: FastAPI):
     usage.try_register_sink()
     app.state.orch = Orchestrator()
     documents.after_restart()
+    steps = agent_steps.serve()
+    runs.after_restart()
     threading.Thread(target=toolcheck.screenshot, daemon=True).start()      # 缺截圖工具時，啟動紀錄就會有錯誤
     for p in db.list_project_rows():       # 只看狀態、不解讀內容：一筆壞資料不可以讓後端開不起來。後端重啟前正在執行的專案：標成失敗，使用者可按「重試」從中斷處續跑
         if p["status"] == "running":
@@ -51,6 +53,8 @@ async def lifespan(app: FastAPI):
             db.update_project(p["id"], status="failed", error=msg, waiting_for=None)
             db.add_event(p["id"], "error", {"error": msg, "retryable": True, "kind": "interrupted", "stage": p["stage"]})
     yield
+    if steps:
+        steps.should_exit = True
 
 
 app = FastAPI(title="Idea→POC Backend", version=SCHEMA_VERSION, lifespan=lifespan,
