@@ -15,7 +15,7 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def test_backend_start_serves_an_existing_version(tmp_path, monkeypatch):
+def test_backend_start_serves_an_existing_version(tmp_path, monkeypatch, capfd):
     dist = tmp_path / "versions" / "prj_old" / "v1" / "dist"
     dist.mkdir(parents=True)
     (dist / "index.html").write_text("<p>old prototype</p>", encoding="utf-8")
@@ -32,6 +32,12 @@ def test_backend_start_serves_an_existing_version(tmp_path, monkeypatch):
             with TestClient(app):
                 pass
         assert len(servers) == 1
+        log = capfd.readouterr().err
+        assert "http://127.0.0.1:5173 http://localhost:5173" in log and "different IDEA2POC_ALLOWED_ORIGINS" not in log
+        monkeypatch.setenv("IDEA2POC_ALLOWED_ORIGINS", "http://127.0.0.1:5999")
+        site_preview.ensure()                     # the listener in this process reads the new value too
+        assert "http://127.0.0.1:5999" in capfd.readouterr().err
+        monkeypatch.delenv("IDEA2POC_ALLOWED_ORIGINS")
         request = urllib.request.Request(f"http://127.0.0.1:{port}/preview/prj_old/v1/", headers={"Host": f"prj_old-v1.localhost:{port}"})
         with urllib.request.urlopen(request, timeout=5) as r:
             assert r.status == 200 and b"old prototype" in r.read()
