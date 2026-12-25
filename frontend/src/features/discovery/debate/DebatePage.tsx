@@ -29,7 +29,10 @@ function camps(d: PersonaDebate, q: Question) {
     const turn = q.turns.filter((t) => t.persona_id === persona.id).at(-1);
     return turn ? [{ persona, turn }] : [];
   });
-  return { pro: last.filter((x) => x.turn.stance === "pro"), con: last.filter((x) => x.turn.stance === "con") };
+  return {
+    pro: last.filter((x) => x.turn.stance === "pro"), con: last.filter((x) => x.turn.stance === "con"),
+    neutral: last.filter((x) => x.turn.stance === "neutral"),
+  };
 }
 const zone = (v: number) => (v <= -34 ? "反對" : v >= 34 ? "支持" : "中立");
 
@@ -61,7 +64,9 @@ function Report({ d }: { d: PersonaDebate }) {
                 </div>
               ))}
             </div>
-            <p><Tag tone="ai">AI 估計</Tag> 立場變化：{moves.length ? moves.join("；") : "沒有人改變立場"}</p>
+            {sides.neutral.length > 0 && <p>中立：{sides.neutral.map(({ persona, turn }) => `${persona.name}「${turn.text}」`).join("；")}</p>}
+            <p className={s.note}>則數含每一輪發言；上面每位人設只列最後一則。</p>
+            <p><Tag tone="ai">AI 推測</Tag> 立場變化：{moves.length ? moves.join("；") : "沒有人改變立場"}</p>
             {q.common_ground.length > 0 && <p>兩邊都同意：{q.common_ground.join("；")}</p>}
           </section>
         );

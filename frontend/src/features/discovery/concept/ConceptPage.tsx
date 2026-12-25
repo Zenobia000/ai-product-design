@@ -107,7 +107,7 @@ export function ConceptPage() {
         if (!c) return <EmptyState title="還沒有概念書">研究完成後，研究大師（AI）會整理成概念書。</EmptyState>;
         return (
           <>
-            <EntryCard title="產品概念書" summary={summary(c)} onOpen={view.show} />
+            <EntryCard title="產品概念書" summary={summary(c)} conclusion={c.sections.find((x) => x.id === "one_liner")?.items[0]?.text} onOpen={view.show} />
             {!hasHumanEvidence(c) && <p><Tag tone="warn">尚未用真人驗證</Tag></p>}
             {view.open && (
               <ReportDialog title="產品概念書" sub={summary(c)} onClose={view.close}
