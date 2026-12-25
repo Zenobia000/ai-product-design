@@ -24,4 +24,4 @@ if [ -z "$NO_PREVIEW" ]; then      # 上傳網站的預覽；沒有 IDEA2POC_SIT
 fi
 cleanup() { for p in $PREVIEW_PID $SITE_PID; do kill "$p" 2>/dev/null || true; done; }
 trap cleanup EXIT INT TERM
-uv run --project backend uvicorn backend.app.main:app --host "${HOST:-127.0.0.1}" --port "${PORT:-8000}" "$@"
+uv run --project backend uvicorn backend.app.main:app --timeout-graceful-shutdown 5 --host "${HOST:-127.0.0.1}" --port "${PORT:-8000}" "$@"

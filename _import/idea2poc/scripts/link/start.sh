@@ -13,5 +13,5 @@ PY="${PYTHON:-python3}"
 mkdir -p "$(dirname "$IDEA2POC_DB")"
 "$PY" -m backend.app.site_preview &
 # 要試 backend 中途重啟：pkill -f "[b]ackend.app.main"（會自己再開）
-(while true; do "$PY" -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --log-level warning || true; echo "backend 已結束，2 秒後重開"; sleep 2; done) &
+(while true; do "$PY" -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --log-level warning --timeout-graceful-shutdown 5 || true; echo "backend 已結束，2 秒後重開"; sleep 2; done) &
 wait
