@@ -24,7 +24,7 @@ const KIND = { decide: "等你決定", answer: "等你回答", fill: "等你填�
 export function DecisionCard({ kind, title, children, choice, note, primary, secondary, soon, error, busy = false }: DecisionCardProps) {
   const id = useId();
   return (
-    <section className={s.card} aria-labelledby={`${id}-kind ${id}-title`}>
+    <section data-card="decision" className={s.card} aria-labelledby={`${id}-kind ${id}-title`}>
       <p className={s.kind} id={`${id}-kind`}>{KIND[kind]}</p>
       <h2 id={`${id}-title`}>{title}</h2>
       <p className="sr-only" role="status">{KIND[kind]}：{title}</p>

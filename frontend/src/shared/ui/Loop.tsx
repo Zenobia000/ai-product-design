@@ -75,11 +75,13 @@ export function BudgetPausedCard({ scope, note, spentUsd, limitUsd, onRaise, onS
     onRaise(next).catch(() => { setBusy(false); setError("沒有收到結果，請先重新讀取"); });
   };
   return (
-    <Notice tone="warn" title="已暫停：花費到上限了"
-      actions={<><Button onClick={onStay}>先停在這裡看目前結果</Button><Button variant="primary" busy={busy} onClick={submit}>{busy ? "送出中" : "調高上限並繼續"}</Button></>}>
-      <p>已花 {usd(spentUsd)}／{scope === "run" ? "本輪上限" : "專案上限"} {usd(limitUsd)}。目前的結果都已保存。</p>
-      {note && <p>{note}</p>}
-      <TextField label="新的上限（US$）" inputMode="decimal" value={value} error={error} onChange={(e) => setValue(e.target.value)} />
-    </Notice>
+    <div data-card="paused">
+      <Notice tone="warn" title="已暫停：花費到上限了"
+        actions={<><Button onClick={onStay}>先停在這裡看目前結果</Button><Button variant="primary" busy={busy} onClick={submit}>{busy ? "送出中" : "調高上限並繼續"}</Button></>}>
+        <p>已花 {usd(spentUsd)}／{scope === "run" ? "本輪上限" : "專案上限"} {usd(limitUsd)}。目前的結果都已保存。</p>
+        {note && <p>{note}</p>}
+        <TextField label="新的上限（US$）" inputMode="decimal" value={value} error={error} onChange={(e) => setValue(e.target.value)} />
+      </Notice>
+    </div>
   );
 }

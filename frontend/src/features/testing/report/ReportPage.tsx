@@ -1,6 +1,6 @@
 /** P15 內測報告（mvp-screens.md §1.4）。 */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ProjectShell } from "../../../app/ProjectShell";
 import { ApiFailure, api, post } from "../../../shared/api/client";
@@ -19,25 +19,10 @@ const RUN_STATUS: Record<Schemas["Run"]["status"], string> = {
 };
 const TONE = { blocker: "bad", major: "warn", minor: "plain" } as const;
 
-/** <768 時決定卡放在報告內容之後：外殼的右欄在窄螢幕會排到內容前面。 */
-function useNarrow() {
-  const query = "(max-width: 767px)";
-  const [narrow, setNarrow] = useState(() => typeof matchMedia === "function" && matchMedia(query).matches);
-  useEffect(() => {
-    if (typeof matchMedia !== "function") return;
-    const media = matchMedia(query);
-    const update = () => setNarrow(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-  return narrow;
-}
-
 export function ReportPage() {
   const { pid = "", rid = "" } = useParams();
   const navigate = useNavigate();
   const client = useQueryClient();
-  const narrow = useNarrow();
   const closed = useClosed(pid);
   const [finishing, setFinishing] = useState(false);
   const base = `/projects/${pid}/testing`;
@@ -69,7 +54,7 @@ export function ReportPage() {
         primary={{ label: "調整後再測", onClick: toPlan }} {...(analyzed && { secondary: { label: "結案", onClick: () => setFinishing(true) } })} />);
 
   return (
-    <ProjectShell title="內測報告" actions={<Tag tone="ai">AI 觀察・待真人確認</Tag>} aside={narrow ? null : decision}>
+    <ProjectShell title="內測報告" actions={<Tag tone="ai">AI 觀察・待真人確認</Tag>} aside={decision}>
       {query.isPending && <Skeleton />}
       {notFinished && <EmptyState title="這一輪還沒結束" action={<LinkButton to={`${base}/runs/${rid}`} variant="primary">查看進度</LinkButton>} />}
       {query.isError && !notFinished && <Notice tone="warn" title="讀不到報告" live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
@@ -81,7 +66,6 @@ export function ReportPage() {
             </Select>
           )} />
       )}
-      {narrow && decision}
       {finishing && (
         <ConfirmDecision title="結案並產生 PRD？" confirm="結案" busy={finish.isPending}
           basis={["這一輪內測沒有發現明顯卡點"]} unverified={["真人使用時是否有內測沒發現的問題"]} next="產生結案 PRD。之後仍可重新打開。"
