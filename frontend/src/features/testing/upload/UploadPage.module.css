@@ -1,0 +1,6 @@
+.form { display: grid; gap: var(--pv-space-16); margin: 0; padding: 0; border: 0; min-width: 0; }
+.card { display: grid; gap: var(--pv-space-12); padding: var(--pv-space-20); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-card); background: var(--pv-bg-surface); }
+.drop { display: grid; gap: var(--pv-space-8); justify-items: start; padding: var(--pv-space-24); border: 1px dashed var(--pv-done); border-radius: var(--pv-radius-16); }
+.drop label { font: var(--pv-type-label); }
+.drop input { max-width: 100%; }
+.picked { overflow-wrap: anywhere; color: var(--pv-text-secondary); }
