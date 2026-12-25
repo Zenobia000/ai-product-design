@@ -438,7 +438,7 @@ def full_report(r: dict) -> Report:
     if seen["chart"] is None:                          # 執行器沒有交出結果：只有空的報告
         seen["chart"] = {"metric": "agent_click_density", "filter": {"personaIds": [], "taskIds": []}, "groups": [], "totals": {"clickCount": 0, "personaCount": 0, "taskCount": 0}}
     return report.build(public(r), seen, (r["report"] or {}).get("analysis"), task_names={t["id"]: t["name"] for t in snap["tasks"]}, path_prefix=snap["request"]["target"]["pathPrefix"],
-                        models_used=store.models_used(r["id"]), stored=shots.stored(pid, r["id"], seen))
+                        models_used=store.models_used(r["id"]), stored=shots.stored(pid, r["id"], seen), preview_ai_called=bool(test_grants.ai_calls(r["id"])))
 
 
 # ---------------------------------------------------------------- 重啟後核對

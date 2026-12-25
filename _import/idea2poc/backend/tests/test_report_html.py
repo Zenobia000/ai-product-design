@@ -143,3 +143,10 @@ def test_the_environment_note_is_shown_as_text():
     r = stubs.report("prj_abc", "run_demo-completed").model_copy(deep=True)
     object.__setattr__(r.issues[0], "environment_note", "圖片被擋下 <b>x</b>")     # 欄位併入契約前，直接掛在物件上
     assert "圖片被擋下 &lt;b&gt;x&lt;/b&gt;" in render(r)
+
+
+def test_the_no_ai_note_appears_only_when_a_page_asked_for_ai():
+    r = stubs.report("prj_abc", "run_demo-completed")
+    assert "這一輪內測沒有連 AI" not in render(r)
+    out = render(r.model_copy(update={"preview_ai_called": True, "issues": []}))
+    assert out.count("這一輪內測沒有連 AI") == 1 and out.index("這一輪內測沒有連 AI") < out.index("問題清單")

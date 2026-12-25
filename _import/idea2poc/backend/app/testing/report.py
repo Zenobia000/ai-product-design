@@ -136,7 +136,7 @@ def _findings(analysis: dict, actions: dict[str, Action], attempts: dict[str, st
 
 def build(run: Run, result: dict, analysis: Optional[dict] = None, *, task_names: Mapping[str, str], path_prefix: str = "/",
           models_used: Optional[Mapping[str, dict]] = None, stored: Optional[set[str]] = None,
-          stale_reasons: Iterable[StaleReason] = ()) -> Report:
+          stale_reasons: Iterable[StaleReason] = (), preview_ai_called: bool = False) -> Report:
     """result＝runResult；analysis＝model-outputs#/$defs/analysis（還沒整理就不給）。
     stored＝已經存下截圖的證據編號；不給就當全部都在。"""
     if result["runId"] != run.id:
@@ -158,7 +158,7 @@ def build(run: Run, result: dict, analysis: Optional[dict] = None, *, task_names
     return Report(
         run_id=run.id, target_version=run.target_version, device=run.device, viewport=run.viewport,
         completeness="full" if run.status == "completed" and all(a["scheduleStatus"] == "finished" for a in attempts) else "partial",
-        stale=bool(reasons) or run.stale, stale_reasons=reasons, analysis=run.analysis,
+        stale=bool(reasons) or run.stale, stale_reasons=reasons, preview_ai_called=preview_ai_called, analysis=run.analysis,
         results=_results(attempts, names, task_names, shots, models_used or {}), issues=issues, observations=observations,
         chart=_chart(result["chart"], path_prefix, have), actions=actions,
         evidence=[Evidence(id=e["evidenceId"], image_url=f"/api/projects/{run.project_id}/testing/runs/{run.id}/evidence/{e['evidenceId']}.png",

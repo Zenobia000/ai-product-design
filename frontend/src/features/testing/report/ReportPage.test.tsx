@@ -89,6 +89,7 @@ test("沒有這個欄位或是空的就不顯示", async () => {
   renderApp(PATH);
   expect(await screen.findByRole("button", { name: "1. 找不到預約入口" })).toBeInTheDocument();
   expect(screen.queryByText(/被我們擋下/)).not.toBeInTheDocument();
+  expect(screen.queryByText("這一輪內測沒有連 AI")).not.toBeInTheDocument();
 });
 
 const DROPPED = "有 2 則觀察引用了不存在的畫面，沒有列為問題";
@@ -128,4 +129,10 @@ test("問題有測試環境提醒時，原文顯示在該問題下", async () =>
   server.use(http.get(REPORT, () => HttpResponse.json({ ...report, issues: report.issues.map((i) => ({ ...i, environment_note: note })) })));
   renderApp(PATH);
   expect((await screen.findAllByText(note)).length).toBe(report.issues.length);
+});
+
+test("受測頁面叫過 AI 才註明內測沒有連 AI", async () => {
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...testReport("run_demo-completed"), preview_ai_called: true })));
+  renderApp(PATH);
+  expect(await screen.findByRole("heading", { name: "這一輪內測沒有連 AI" })).toBeInTheDocument();
 });
