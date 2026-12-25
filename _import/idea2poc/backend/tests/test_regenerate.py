@@ -310,3 +310,11 @@ def test_retry_resends_the_attachments(client, monkeypatch):  # noqa: F811
     monkeypatch.setattr(app.state.orch, "resume", lambda pid, value: sent.append(value))
     assert client.post(f"/api/projects/{s['id']}/retry").status_code == 202
     assert sent == [{"option_ids": ["a"], "text": "t", "images": ["i1"], "files": [{"name": "f"}]}]
+
+
+def test_a_withdrawn_pending_card_cannot_be_decided(client):  # noqa: F811
+    """撤回與決定撞在一起：舊卡已作廢，晚到的決定不能套到現在的關卡。"""
+    s = until(client, "select_mvp")
+    cid = s["pending_checkpoint"]["id"]
+    db.supersede_checkpoint(cid)
+    assert db.claim_decision(s["id"], cid, {"option_ids": ["a"]}) is False

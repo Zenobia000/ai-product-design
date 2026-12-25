@@ -170,7 +170,7 @@ stateDiagram-v2
 
 - 停在 `trial` 時，專案是 `waiting`；內測不改專案狀態，所以**不會互鎖**。
 - 一輪正在跑時，`checkpoints/{cid}/decision` 與 `reopen` 回 `409 run_active`（待 C 線）。`stop` 永遠可用，所以一定解得開。
-- `select` 與 `finish` 用既有的 `claim_checkpoint` 搶佔 `trial`；別處已先作答就回 `409 trial_not_waiting`。
+- `select` 與 `finish` 用`claim_decision` 搶佔 `trial`；別處已先作答就回 `409 trial_not_waiting`。
 - **`finish` 對 `trial` 送 `accept` 時，`text` 必須是空字串**：帶文字會被 `_apply_trial` 當成 `revise`。
 - **每個方案最多 3 項修改**：`_fix_acs` 只會把前 3 項寫成驗收條件，第 4 項起不會被驗收。
 - 先產生結案 PRD 再送 `accept`。PRD 失敗時仍停在 `trial`，可以重試，不會出現「已結案但沒有 PRD」。

@@ -77,7 +77,7 @@ context.regen_failure  上一次重新產生失敗時的 {kind, message, note}
 設計可行。分支從 `mvp/api-skeleton` 1534fad 開。實作時照做：
 
 1. 節點只攔 `Exception`，放行 LangGraph 的 `GraphBubbleUp` 與 `db.ProjectClosed`。
-2. 用 `db.claim_checkpoint` 搶佔；搶到才把舊把關點標 `superseded`。
+2. 用 `db.claim_decision(..., supersede=True)` 搶佔；決定、舊把關點標 `superseded`、專案改成執行中在同一個交易。
 3. 失敗回把關點時 `context.attempt` 不加一，只寫 `regen_failure`；把關點編號是新的。
 4. 花費已到上限時端點回 409 `budget_exceeded`，不進流程；跑到一半才到上限的走 `kind=budget`。
 5. 兩個端點列進 `lifecycle.AFTER_CLOSE` 的規則；錯誤用 `fail(代碼)`：`project_closed`、`replay_mode`、`run_active`、`checkpoint_not_found`、`checkpoint_not_waiting`、`feedback_required`。
