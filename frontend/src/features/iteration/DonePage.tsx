@@ -8,7 +8,7 @@ import { useFlow } from "../../shared/api/queries";
 import type { Schemas } from "../../shared/api/types";
 import { Button, ConfirmDecision, DecisionCard, Notice, ReopenDialog, Select, Skeleton, TextArea, type ReopenPreview, ClosedNotice, useClosed } from "../../shared/ui";
 import { FileBar, PrototypeFrame, VersionSelect } from "../../shared/ui/Prototype";
-import { gatePath, useDoc, useRefresh } from "./common";
+import { gatePath, useDoc, useRefresh, type Revision } from "./common";
 import { failureText } from "./ProposalsPage";
 import { DEVICE } from "../testing/logic/labels";
 import { PrototypeLink } from "../testing/PrototypeLink";
@@ -23,7 +23,7 @@ const keyOf = (t: Back) => `${t.step}:${t.checkpoint_id ?? ""}`;
 export function DonePage() {
   const { pid = "", v = "" } = useParams();
   const version = Number(v);
-  const revisions = useDoc<Schemas["Revision"][]>(pid, ["revisions"], "/iteration/revisions");
+  const revisions = useDoc<Revision[]>(pid, ["revisions"], "/iteration/revisions");
   if (revisions.isPending) return <ProjectShell title="改版完成"><Skeleton /></ProjectShell>;
   if (revisions.isError) {
     return <ProjectShell title="改版完成"><Notice tone="warn" title="讀不到改版結果" live="alert" actions={<Button small onClick={() => void revisions.refetch()}>再試一次</Button>} /></ProjectShell>;
@@ -34,7 +34,7 @@ export function DonePage() {
   return <Done key={version} pid={pid} revision={revision} versions={done.map((r) => r.to_version!)} />;
 }
 
-function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Revision"]; versions: number[] }) {
+function Done({ pid, revision, versions }: { pid: string; revision: Revision; versions: number[] }) {
   const version = revision.to_version!;
   const navigate = useNavigate();
   const refresh = useRefresh(pid);
@@ -143,10 +143,20 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
     : `${base}/testing/personas`;
 
   const missing = revision.comparisons?.filter((c) => !c.before_url || !c.after_url).length ?? 0;
+  // 有 not_done 這個欄位時 changes 只列做到的；沒有時它只是「要求改的清單」，不能說成改好了。
+  const notDone = revision.not_done ?? [];
+  const count = revision.changes?.length ?? 0;
+  const changesTitle = revision.not_done ? `這次改了 ${count} 項` : `這次要求改的 ${count} 項`;
   const issuesPath = proposals?.run_id ? `${base}/testing/runs/${proposals.run_id}/report` : undefined;
 
   return (
-    <ProjectShell title={`改版完成：v${version}`} actions={<PrototypeLink pid={pid} />} aside={aside}>
+    <ProjectShell title={notDone.length ? `改版完成，部分沒做到：v${version}` : `改版完成：v${version}`} actions={<PrototypeLink pid={pid} />} aside={aside}>
+      {notDone.length > 0 && (
+        <Notice tone="warn" title={`產生了 v${version}，但有 ${notDone.length} 項沒做到`}
+          actions={!closed && <Button small onClick={() => { setNext("revise"); setHow("note"); }}>加註意見再改</Button>}>
+          <ul>{notDone.map((n) => <li key={n.text}>{n.text}：{n.reason}</li>)}</ul>
+        </Notice>
+      )}
       {revision.acceptance_verdict === "fail" && <Notice tone="warn" title="已改好，但自動驗收沒有全部通過" />}
       {versions.length > 1 && <VersionSelect label="看哪一版" versions={versions} value={version} onChange={(x) => void navigate(`${base}/iteration/revisions/${x}`)} />}
       {file?.preview_url
@@ -171,10 +181,11 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
               </div>
             </figure>
           ))}
-          {missing > 0 && <p>{missing} 頁沒有拍到前後畫面，修改本身已完成。</p>}
+          {missing > 0 && <p>{missing} 頁沒有拍到前後畫面，請看預覽確認。</p>}
         </section>
       )}
-      <h2>這次改了 {revision.changes?.length ?? 0} 項</h2>
+      <h2>{changesTitle}</h2>
+      <p>有沒有改好，請看預覽確認</p>
       <ul>
         {revision.changes?.map((c) => (
           <li key={c.text}>{c.text}{issuesPath && !!c.issue_ids?.length && <>　<Link to={issuesPath}>看對應的問題</Link></>}</li>
@@ -196,7 +207,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
       )}
       {finishing && (
         <ConfirmDecision title="結案並產生 PRD？" confirm="結案" busy={send.isPending}
-          basis={(revision.changes ?? []).map((c) => c.text)} unverified={revision.unverified ?? []}
+          basis={(revision.changes ?? []).map((c) => c.text)} unverified={[...notDone.map((n) => `沒做到：${n.text}`), ...(revision.unverified ?? [])]}
           next="產生結案 PRD。之後仍可重新打開。"
           onConfirm={() => go({ action: "finish" }, () => `${base}/iteration/closing-prd`)} onClose={() => setFinishing(false)} />
       )}

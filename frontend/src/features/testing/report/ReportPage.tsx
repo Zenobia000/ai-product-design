@@ -43,6 +43,8 @@ export function ReportPage() {
   const report = query.data;
   const notFinished = query.error instanceof ApiFailure && query.error.code === "run_not_finished";
   const analyzed = report?.analysis.status === "completed";
+  const noIssuesBasis = report && (report.analysis.message ? "這一輪沒有可列出的問題，有些 AI 觀察被拿掉"
+    : report.completeness === "partial" ? "已跑完的部分沒有發現明顯卡點" : "這一輪內測沒有發現明顯卡點");
 
   const toProposals = () => void navigate(`/projects/${pid}/iteration/proposals?run_id=${rid}`);
   const toPlan = () => void navigate(`${base}/personas`);
@@ -68,7 +70,7 @@ export function ReportPage() {
       )}
       {finishing && (
         <ConfirmDecision title="結案並產生 PRD？" confirm="結案" busy={finish.isPending}
-          basis={["這一輪內測沒有發現明顯卡點"]} unverified={["真人使用時是否有內測沒發現的問題"]} next="產生結案 PRD。之後仍可重新打開。"
+          basis={[noIssuesBasis!]} unverified={["真人使用時是否有內測沒發現的問題"]} next="產生結案 PRD。之後仍可重新打開。"
           onConfirm={() => finish.mutate()} onClose={() => setFinishing(false)} />
       )}
     </ProjectShell>
@@ -148,7 +150,10 @@ function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: Body
       {report.analysis.status === "completed" && (
         <section aria-labelledby="issues-title" className={s.section}>
           <h2 id="issues-title">問題清單（{issues.length}）</h2>
-          {all.length === 0 && <EmptyState title="這一輪沒有發現明顯卡點" />}
+          {report.analysis.message && <Notice tone="warn" title="有些 AI 觀察沒有列為問題"><p>{report.analysis.message}</p></Notice>}
+          {all.length === 0 && (report.analysis.message
+            ? <EmptyState title="沒有可列出的問題">這不代表沒有卡點。可以看操作過程，或再測一輪</EmptyState>
+            : <EmptyState title={report.completeness === "partial" ? "已跑完的部分沒有發現明顯卡點" : "這一輪沒有發現明顯卡點"} />)}
           <ol className={s.list}>
             {issues.map((i) => (
               <li key={i.id} className={s.card} data-selected={selected === i.id}>
