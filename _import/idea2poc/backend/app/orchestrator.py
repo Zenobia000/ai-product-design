@@ -135,6 +135,10 @@ class Orchestrator:
         cfg = {"configurable": {"thread_id": pid, "checkpoint_id": lg_checkpoint_id}, "recursion_limit": 100}
         return self.pool.submit(self._drive, pid, None, cfg, reopened_from, unclose)
 
+    def state_at(self, pid: str, lg_checkpoint_id: str) -> dict | None:
+        """那個快照當時的流程內容；快照不在就是 None。"""
+        return (self.graph.get_state({"configurable": {"thread_id": pid, "checkpoint_id": lg_checkpoint_id}}).values or {}).get("s")
+
     def has_snapshot(self, pid: str, lg_checkpoint_id: str) -> bool:
         return self.graph.get_state({"configurable": {"thread_id": pid, "checkpoint_id": lg_checkpoint_id}}
                                     ).config is not None

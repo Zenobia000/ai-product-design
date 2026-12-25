@@ -164,7 +164,8 @@ stateDiagram-v2
 **改版的狀態**：`running`、`needs_decision`、`completed`、`no_change`、`paused_budget`、`failed`。後五種來自 0→1 的實際行為：
 
 - `needs_decision`：分流把方案判成新功能時，流程會停在 `select_mvp`、`select_style`。附 `checkpoint_id`，前端用既有的決定端點作答。
-- `no_change`：沒有改到任何東西，`to_version` 是空的，原因在 `error`。`unsupported_capability`＝分流判定做不到，沒有新版本；`not_applied`＝流程產生了新的版本號，但修改沒有套用，內容和出發版相同。
+- `no_change`：沒有改到任何東西，`to_version` 是空的，原因在 `error`。`unsupported_capability`＝分流判定做不到，沒有新版本；`not_applied`＝流程產生了新的版本號，但兩版產生的原始碼完全相同；只改設計或配色也算有改到。
+- 每一版的需求、設計與驗收報告取自該版 `trial` 的流程快照；從舊版改起時，內測、方案與下載不會拿到別版的規格。沒有快照的匯入專案用目前的一份。
 - `completed` 但只做到一部分：沒做到的在 `not_done`（`{text, reason}[]`），`changes` 只列有做到的。
 - 0→1 改版 `failed` 後，`/flow` 會有 `select_proposal`：再選同一案且沒改說明與出發版，從中斷處接續，是同一筆改版；否則回到出發版的 `trial` 重新開始，是新的一筆。
 - 產生方案時，問題還沒整理好或整理失敗回 `409 issues_not_ready`；`no_issues` 只表示整理完、沒有問題。

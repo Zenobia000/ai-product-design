@@ -10,7 +10,7 @@ from typing import Any, Literal, Optional
 
 from fastapi import HTTPException
 
-from .. import budget, db, events, lifecycle, runner, trial_notes
+from .. import budget, db, events, lifecycle, runner, trial_notes, versions
 from ..routers.common import CODES, fail
 from . import ai, store, tester
 from .schemas import Job, PersonaSet, StaleReason, TestingUpdated, TestPlan
@@ -129,11 +129,14 @@ def confirm(pid: str, kind: Doc, version: int) -> PersonaSet | TestPlan:
 
 
 # ---------------------------------------------------------------- 產生
-def product(p: dict) -> ai.Product:
+def product(p: dict, version: Optional[int] = None) -> ai.Product:
+    """version：要說明的是哪一版；不填＝目前的版本。"""
     if p["mode"] == "1to100":
         return ai.Product(title=p["title"], summary=p["idea"] or "", source="upload")
     pid = p["id"]
-    brief, poc, design, acc = (db.current_artifact(pid, t) or {} for t in ("idea_brief", "poc_build", "design_spec", "acceptance_report"))
+    version = version or tester.current_version(p)
+    poc, then = (db.get_artifact(pid, "poc_build", version) if version else None) or {}, versions.materials(pid, version)
+    brief, design, acc = then["idea_brief"], then["design_spec"], then["acceptance_report"]
     lines = [f"{label}：{'；'.join(map(str, v)) if isinstance(v, list) else v}" for label, v in (
         ("一句話", brief.get("one_liner")), ("目標客群", brief.get("target_users")), ("想解決的問題", brief.get("pain_points")), ("主要功能", brief.get("must_have"))) if v]
     try:
