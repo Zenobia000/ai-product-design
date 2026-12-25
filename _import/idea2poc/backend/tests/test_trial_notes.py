@@ -379,3 +379,39 @@ def test_internal_wording_and_crash_logs_stay_off_the_trial_card(monkeypatch, tm
     acc["results"][0]["note"] = "/｜詞彙表缺口｜頁面「首頁」自訂元件「地圖」以文字占位呈現｜已知限制，非 dev 錯誤，請人工確認"
     why = trial_notes.build("p", {"version": 1}, brief, None, acc)["unmet_criteria"][0]["reason"]
     assert "還沒做" in why and "詞彙表" not in why and "dev" not in why
+
+
+def _history(tmp_path, *entries, version=1):
+    d = tmp_path / "versions" / "p1" / f"v{version}"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "poc_meta.json").write_text(json.dumps({"fix_history": list(entries)}))
+
+
+def _fix(version, note, cid="USER-FB", **more):
+    return {"version": f"v{version}", "files": ["a"], "summary": "改了搜尋", "issues": [{"criterion_id": cid, "note": note}], **more}
+
+
+def test_fixes_that_were_not_kept_are_listed_in_the_users_words(tmp_path):
+    ask = "打全名找不到書（對應：找書）"
+    listed = lambda *e, acc=ACC: (_history(tmp_path, *e), trial_notes.build("p1", POC, {"acceptance_criteria": [{"id": "AC-1", "description": "能用書名搜尋"}, {"id": "AC-9", "description": "能刪除"}]}, DESIGN, acc)["lost_fixes"])[1]      # noqa: E731
+    assert listed(_fix(2, ask)) == []                                                   # 還在
+    assert listed(_fix(2, ask, lost=True)) == [{"text": "打全名找不到書", "version": 2}]
+    assert listed(_fix(2, ask, gone=["b"])) == [{"text": "打全名找不到書", "version": 2}]      # 只少了一部分檔案也要說
+    assert listed(_fix(2, ask, lost=True), _fix(4, ask)) == []                          # 之後又修好了
+    assert listed(_fix(2, "x", "AC-1", lost=True)) == []                                # 這一版驗收有通過
+    assert listed(_fix(2, "x", "AC-9", lost=True)) == [{"text": "能刪除", "version": 2}]
+    assert listed({"version": "v3", "files": ["a"], "summary": "改了搜尋", "lost": True}, {"version": "v4", "files": ["a"], "lost": True}) == [{"text": None, "version": 3}, {"text": None, "version": 4}]      # 沒有存問題原文
+    many = "請照方案「先列最接近的書」修改：\n1. 改用最長的一段來找\n2. 說明用什麼來找（對應：找書）"
+    assert [x["text"] for x in listed(_fix(2, many, lost=True))] == ["改用最長的一段來找", "說明用什麼來找"]
+    assert trial_notes.lost_fixes("nope", None) == []
+
+
+def test_a_revision_only_reports_what_it_lost_itself(tmp_path, monkeypatch):
+    from backend.app import db
+    from backend.app.iteration import changes
+    _history(tmp_path, _fix(2, "舊的", lost=True), version=3)
+    monkeypatch.setattr(db, "get_artifact", lambda pid, kind, v: {"version": v, "preview_url": f"/preview/p1/v{v}/"})
+    monkeypatch.setattr(db, "current_artifact", lambda pid, kind: None)
+    card = {"trial_notes": {"lost_fixes": [{"text": "舊的", "version": 2}, {"text": "打全名找不到書", "version": 3}]}}
+    assert changes._lost("p1", 3, card) == [{"text": "打全名找不到書", "version": 3}]
+    assert changes._lost("p1", 3, {}) == []
