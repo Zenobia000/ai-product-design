@@ -20,6 +20,7 @@ from .routes import route
 
 PROMPTS = Path(__file__).with_name("prompts")
 MAX_PROBLEMS = 50
+LONG_TIMEOUT = 300                # seconds, for a request that may write more than the usual limit
 
 
 @lru_cache(maxsize=None)
@@ -93,8 +94,9 @@ def correction(problems: list[str]) -> dict:
 
 def ask(prompt_id: str, content: list[dict], schema: dict, check: Callable[[Any], Checked], *, agent: str, state: Optional[dict] = None,
         effort: str = "high", max_tokens: int = 16000, timeout: float = 180, check_budget: bool = True,
-        follow_up: Optional[tuple[list[dict], list[str]]] = None, mock: Any = None) -> Asked:
-    """follow_up: (an earlier reply, what was wrong with it): start at the correction instead of the first question.
+        follow_up: Optional[tuple[list[dict], list[str]]] = None, mock: Any = None, longest: int = 0) -> Asked:
+    """longest: after a reply that was cut off, ask again with this much room instead of being cut off at the same place. A cut-off reply is never used, not even in part.
+    follow_up: (an earlier reply, what was wrong with it): start at the correction instead of the first question.
     An LLMError raised here says how many request retries there were in `.retries`. check() must not raise on odd content. The best reply so far is kept: when a later request fails, a usable one is not thrown away."""
     system = prompt(prompt_id)[1]
     original = [{"role": "user", "content": content}]
@@ -125,9 +127,11 @@ def ask(prompt_id: str, content: list[dict], schema: dict, check: Callable[[Any]
         except llm.LLMError as e:
             cost += getattr(e, "call_cost_usd", 0.0)
             retries += getattr(e, "call_retries", 0)
-            e.retries = retries
+            e.retries, e.cost_usd = retries, cost
             failure = e
             if isinstance(e, OutputInvalid):
+                if e.stop_reason == "max_tokens" and longest > max_tokens:
+                    max_tokens, timeout = longest, max(timeout, LONG_TIMEOUT)
                 messages = original                     # cut off or off-schema: there is no reply to correct
                 continue
             if isinstance(e, (llm.ModelUnavailable, llm.RateLimited, llm_tools.CallTimeout)):
@@ -148,7 +152,7 @@ def ask(prompt_id: str, content: list[dict], schema: dict, check: Callable[[Any]
             if not result.problems:
                 break
         failure = OutputInvalid("；".join(result.problems)[:500] or "回覆不能使用")
-        failure.retries = retries
+        failure.retries, failure.cost_usd = retries, cost
         messages = original + [{"role": "assistant", "content": reply.content}, correction(result.problems)]
     if best is None:
         raise failure or OutputInvalid("沒有可以使用的回覆")

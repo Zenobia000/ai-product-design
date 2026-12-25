@@ -124,3 +124,12 @@ def test_nothing_to_judge_and_failures(claude):  # noqa: F811
     with pytest.raises(llm.LLMError) as e:
         operate.judge(JUDGE["input"], SHOTS)
     assert e.value.retries == 2
+
+
+@pytest.mark.parametrize("bad", [says("不是 JSON"), ok({"type": "text", "text": "{"}, stop="max_tokens")], ids=["not json", "cut off"])
+def test_two_unusable_judgments_mean_undecided(claude, bad):  # noqa: F811
+    claude.script += [bad, bad]
+    j = operate.judge(JUDGE["input"], SHOTS)
+    assert contracts.errors("model-outputs.schema.json#/$defs/successJudgment", j.judgment) == []
+    assert {c["verdict"] for c in j.judgment["criteria"]} == {"uncertain"} and len(j.judgment["criteria"]) == len(JUDGE["input"]["success_criteria"])
+    assert models(claude) == [HAIKU, HAIKU] == [m.split("/")[1] for m in j.models * 2] and j.cost_usd > 0

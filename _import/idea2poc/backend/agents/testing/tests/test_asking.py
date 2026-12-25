@@ -217,6 +217,17 @@ def test_the_models_of_a_step_are_a_setting(claude, monkeypatch):  # noqa: F811
             analysis.analyze_run(**given(FULL), read_png=lambda _: None)
 
 
+def test_a_report_that_was_cut_off_gets_more_room_once_and_is_never_kept_in_part(claude):  # noqa: F811
+    half = ok({"type": "text", "text": '{"issues": [], "observations": []}'}, stop="max_tokens")     # even if what arrived can be read
+    claude.script += [half, says({"issues": [BLOCKER], "observations": []})]
+    out = analysis.analyze_run(**given(FULL), read_png=lambda _: None)
+    assert len(out["issues"]) == 1 and [b["max_tokens"] for b in claude.sent] == [16000, 32000] and claude.sent[0]["messages"] == claude.sent[1]["messages"]
+    claude.script += [half, half]
+    with pytest.raises(asking.OutputInvalid, match="可以重新整理") as e:
+        analysis.analyze_run(**given(FULL), read_png=lambda _: None)
+    assert e.value.stop_reason == "max_tokens" and e.value.cost_usd > 0 and len(claude.sent) == 4
+
+
 def test_analysis_without_screens_or_with_huge_ones(claude):  # noqa: F811
     claude.script += [says({"issues": [], "observations": []})] * 2
     analysis.analyze_run(**given(FULL), read_png=lambda _: None)

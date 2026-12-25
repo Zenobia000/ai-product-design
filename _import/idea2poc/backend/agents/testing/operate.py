@@ -13,7 +13,7 @@ from typing import Any, Optional
 
 from ..common import llm_tools
 from . import contracts
-from .asking import Checked, _masked, ask, image, render
+from .asking import Checked, OutputInvalid, _masked, ask, image, render
 from .routes import route
 
 AGENT = "testing"
@@ -156,6 +156,7 @@ def citation_problems(draft: dict, criteria: list[str], evidence: dict[str, str]
 def judge(inputs: dict, screenshots: list[tuple[str, bytes]], *, follow_up: Optional[tuple[list[dict], list[str]]] = None, state: Optional[dict] = None) -> Judged:
     """screenshots: [(evidence id, PNG)]. Round 1 looks at the format only; the tester checks the citations and may ask for round 2 with follow_up =
     (content of round 1, its problems). There the citations count too.
+    When no reply can be used, every criterion is uncertain (PM 2026-12-25: not decided, never a stronger model). Other failures (refusal, no connection) are raised.
     Never stopped by the budget: the steps to judge are already paid for."""
     _, user = render(JUDGE, _checked(JUDGE, inputs))
     content = [{"type": "text", "text": user}]
@@ -170,8 +171,13 @@ def judge(inputs: dict, screenshots: list[tuple[str, bytes]], *, follow_up: Opti
         wrong = contracts.errors("model-outputs.schema.json#/$defs/successJudgment", draft)
         return Checked(problems=wrong) if wrong else Checked(draft, citation_problems(draft, criteria, evidence) if follow_up else [])
     step = _step(JUDGE)
-    asked = ask(JUDGE, content, contracts.output_schema("successJudgment"), check, agent=AGENT, state=state, effort=step["effort"], max_tokens=step["maxTokens"], timeout=120,
-                check_budget=False, follow_up=follow_up, mock=_mock_judge(criteria))
+    try:
+        asked = ask(JUDGE, content, contracts.output_schema("successJudgment"), check, agent=AGENT, state=state, effort=step["effort"], max_tokens=step["maxTokens"], timeout=120,
+                    check_budget=False, follow_up=follow_up, mock=_mock_judge(criteria))
+    except OutputInvalid as e:
+        undecided = {"blockedReason": None, "blockedRationale": None, "blockedEvidenceIds": [], "criteria": [
+            {"criterionId": c, "verdict": "uncertain", "rationale": "AI 的判定兩次都不能使用，無法判定。", "quote": None, "evidenceIds": []} for c in criteria or ["none"]]}
+        return Judged(undecided, [], [route(JUDGE)[0][1]], e.retries, e.cost_usd)
     return Judged(asked.value, asked.content, asked.models, asked.retries, asked.cost_usd)
 
 

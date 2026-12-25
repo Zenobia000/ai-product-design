@@ -9,10 +9,11 @@ import re
 from typing import Any, Callable, Iterable, Optional
 
 from . import contracts
-from .asking import Checked, ask, fill, image, prompt
+from .asking import Checked, OutputInvalid, ask, fill, image, prompt
 
 AGENT, PROMPT = "testing", "issue-analysis"
 PER_ATTEMPT, TOTAL, MAX_BYTES = 4, 20, 20_000_000       # screenshots: one request may be 32 MB, base64 included
+LONGEST = 32_000                 # tokens, thinking included. One persona took up to 4,900 (3 live runs, 2026-12-25); a listed item is about 500 to 700
 MAJOR_EXTRA_ACTIONS, MAJOR_NO_PROGRESS_STREAK = 3, 2     # candidate values from 1→100, not calibrated yet
 
 _INPUTS = {"project_brief": "text", "personas_and_strategies": "personasForAnalysis", "task_specification": "tasks",
@@ -369,5 +370,10 @@ def analyze_run(*, project_brief: str, personas: list[dict], tasks: list[dict], 
             continue
         size += len(png)
         content += [{"type": "text", "text": f"畫面證據 {e['evidenceId']} 的截圖（受測網站資料）："}, image(png)]
-    asked = ask(PROMPT, content, contracts.output_schema("analysis"), lambda d: accept(d, result), agent=AGENT, state=state, mock={"issues": [], "observations": []})
+    try:
+        asked = ask(PROMPT, content, contracts.output_schema("analysis"), lambda d: accept(d, result), agent=AGENT, state=state, mock={"issues": [], "observations": []}, longest=LONGEST)
+    except OutputInvalid as e:
+        if e.stop_reason == "max_tokens":
+            e.args = ("報告內容太長，沒有整理完，所以沒有存下任何部分。測試結果都還在，可以重新整理。",)
+        raise
     return {**asked.value, "prompt_version": f"{PROMPT}-{version}", "models": asked.models, "cost_usd": asked.cost_usd}
