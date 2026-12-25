@@ -65,9 +65,9 @@ def warn_if_near(pid: str, options: dict | None = None) -> None:
 
 
 def scope(project_id: str) -> str:
-    """現在算在哪個上限：內測的一輪各算各的，其他是專案的。"""
+    """現在適用哪一個上限：內測那一輪自己的，或專案的（空字串）。和 provider 的判斷一致。"""
     c = usage.context()
-    return (c.get("run_id") or "") if c.get("project_id") == project_id else ""
+    return c.get("run_id") or "" if c.get("project_id") == project_id else ""
 
 
 def provider(project_id: str) -> tuple[float, float]:
@@ -77,5 +77,7 @@ def provider(project_id: str) -> tuple[float, float]:
     if c.get("run_id") and c.get("project_id") == project_id:
         st = run_status(project_id, c["run_id"])
         return (math.inf if c.get("step") == "judge" else st["limit_usd"]), st["spent_usd"]
-    p = db.get_project(project_id)
-    return limit_for((p or {}).get("options")), spent(project_id)
+    p = db.get_project(project_id) if project_id else {}        # 沒帶編號的請求（原型的問答與填寫）只受每日次數限制
+    if p is None:                                               # 不知道上限就不送，不退回環境變數的上限
+        raise LookupError("查無這個專案，不知道它的花費上限")
+    return limit_for(p.get("options")), spent(project_id)

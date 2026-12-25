@@ -32,7 +32,7 @@ from typing import Any, Callable, Iterable, Iterator, Optional, Union
 from urllib.parse import urlsplit
 
 from . import llm
-from .llm import (BudgetExceeded, CreditExhausted, LLMError, ModelRefused, ModelUnavailable, QuotaExceeded, RateLimited, StepDeadline)
+from .llm import (BudgetExceeded, CreditExhausted, LLMError, ModelRefused, ModelUnavailable, QuotaExceeded, RateLimited, SpendLimit, StepDeadline)
 
 MAX_RETRY_WAIT_S = 60      # told to wait longer than this: report it instead of looking frozen (same as the Node version)
 NOT_RUN = "一次只能做一個動作，這個沒有執行。"
@@ -43,6 +43,11 @@ class OutputInvalid(LLMError):
     """The reply cannot be used: cut off at max_tokens, schema_enforcement_failed, no usable tool call. `stop_reason` says which."""
     reason = "model_output_invalid"
     stop_reason: str = ""
+
+
+class OutputCut(OutputInvalid):
+    """The reply reached max_tokens and stops halfway. No part of it is used."""
+    error_kind = "truncated"
 
 
 class ContextExceeded(LLMError):
@@ -77,7 +82,6 @@ def reason_of(e: BaseException) -> str:
 
 
 _TOO_LONG = re.compile(r"prompt is too long|request_too_large", re.I)
-_SPEND = re.compile(r"you have reached your specified", re.I)      # a 400 with no code of its own; a 429 has details.error_code
 
 
 def _error_code(e: Exception) -> str:
@@ -107,8 +111,8 @@ def _failure(e: Exception, model: str) -> tuple[LLMError, bool]:
         return ContextExceeded(f"{name}：對話太長：{text}"), False
     if status == 402 or (status == 400 and llm._CREDIT.search(full)):
         return CreditExhausted(f"{llm.CREDIT_MSG}｜{name}：{text}"), False
-    if _error_code(e).endswith("spend_limit_reached") or (status == 400 and _SPEND.search(full)):
-        return QuotaExceeded(f"{name}：已達 Anthropic 設定的花費上限：{text}"), False
+    if _error_code(e).endswith("spend_limit_reached") or (status == 400 and llm._SPEND.search(full)):
+        return SpendLimit(f"{name}：已達 Anthropic 設定的花費上限：{text}"), False
     if status in (401, 403, 404):
         return AuthFailed(f"{name}：金鑰無效或沒有這個模型的權限（{status}）：{text}"), False
     if status in (408, 504):
@@ -227,7 +231,7 @@ def _check_stop(msg: dict) -> None:
         err = ContextExceeded("回覆把模型的長度上限用完了")
     else:
         what = {"max_tokens": "輸出達到 max_tokens，被截斷", "schema_enforcement_failed": "輸出不符合指定格式"}.get(stop, f"無法使用的回覆（{stop or '沒有停止原因'}）")
-        err = OutputInvalid(what)
+        err = (OutputCut if stop == "max_tokens" else OutputInvalid)(what)
         err.stop_reason = stop
     raise err
 
@@ -286,7 +290,7 @@ def converse(
         "cache_read_tokens": 0, "cache_write_tokens": 0, "stop_reason": "", "reason": "",
         "cost_unknown": 0}              # attempts Anthropic may have billed without us seeing it: cost_usd holds the worst case for each
     received = booked = sent = False
-    hold = llm.Hold(state, gate=check_budget)
+    hold = llm.Hold(state, gate=check_budget, rec=rec)
 
     def book() -> None:
         nonlocal booked
@@ -294,7 +298,7 @@ def converse(
             booked = True
             rec["latency_ms"] = int((time.perf_counter() - t0) * 1000)
             # stopped by the budget before anything was sent: not a call, so no usage record
-            hold.done(lambda: llm._record(rec, state) if sent or rec["error_kind"] not in ("budget", "budget_unknown") else None)
+            hold.done(lambda: llm._record(rec, state, hold.key) if sent or rec["error_kind"] not in ("budget", "budget_unknown") else None)
 
     def count(msg: dict) -> None:
         """The reply is paid for whatever its stop_reason: count it before judging it."""

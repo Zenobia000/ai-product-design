@@ -150,7 +150,7 @@ def test_real_agents_with_llm_mock_pass_the_contract(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_MOCK", "1")
     monkeypatch.setenv("IDEA2POC_DB", str(tmp_path / "t.db"))      # 讀不到花費上限就不送出，所以要有資料庫
     db.init_db()
-    s = {"project_id": "prj_x", "options": {}, "pm": {"history": []}, "messages": []}
+    s = {"project_id": db.create_project("x", "x", {})["id"], "options": {}, "pm": {"history": []}, "messages": []}      # 查無專案也不送出
     s = f_pm.clarify(f_pm.clarify(f_pm.clarify(s)))
     s = f_research.run(s)
     fn, real = registry.get_agent("persona_debate")

@@ -162,6 +162,30 @@ node --env-file-if-exists=.env tests/live/compare.ts run --site all
 - 累計花費記在 `results/ledger.jsonl`，這支腳本的所有執行合計不超過 US$2（`TOTAL_MAX_USD`）。`npm run test:live` 與 `eval:live` 沒有接這本帳。
 - 費用估計：文字大小、token 換算與輸出長度來自 F01 實測；回合數與問題整理的大小是**假設**。
 
+## 沒有金鑰時的示範 AI
+
+`LLM_MOCK=1` 加上 `UXT_FAKE_AI=scripted`：不呼叫模型，照劇本真的操作示範原型「書換書」（`backend/app/testing/scripted_ai.py`）。需要接上執行器與原型預覽，啟動方式見 `_import/idea2poc/scripts/link/start.sh`。
+
+- 只適用「書換書」。其他網站找不到對應的文字時會放棄，不會假裝完成。
+- 人設、計畫、操作、判定、整理問題、改版方案、修改檔案有自己的內容；改版只準備了「搜尋找不到書」（`demo_fix.py`），其他要求會直接說做不到。結案 PRD 仍是固定的假資料。
+- 每次回答記一筆假費用，`UXT_SCRIPTED_COST_USD` 可設定，預設 0.01 美元。花費上限照算，可以示範暫停與續跑；用量明細標 `demo/scripted`、`tier=fake`，不列入用量合計，換回真 AI 後也不佔額度。
+- 沒有開 `LLM_MOCK` 時後端不啟動，避免和真 AI 混用。`IDEA2POC_AGENTS` 用 `auto`，原型才會真的建置。
+
+## 啟動不連外與計價（2026-12-25）
+
+- LiteLLM 預設在匯入時到 GitHub 抓價目表與 beta 標頭設定。`common/llm.py` 在匯入前固定設 `LITELLM_LOCAL_MODEL_COST_MAP=True`（[官方說明](https://docs.litellm.ai/docs/completion/token_usage)）與 `LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS=True`（[官方說明](https://docs.litellm.ai/docs/proxy/sync_anthropic_beta_headers)），環境裡設成別的值也會被蓋掉。
+- Haiku 5.5 與 Sonnet 5.6 的單價寫在 `llm.py` 的 `PRICES`，蓋過 LiteLLM 內附的價目。來源是 [Anthropic 官方價目](https://platform.claude.com/docs/en/about-claude/pricing)（2026-12-25 讀取）；Haiku 的提示超過 100,000 tokens 時單價較高，也已計入。官方改價時要人工更新。
+- 讀不到專案的花費上限時不送出（`BudgetUnknown`），不當成沒有上限。
+
+## 報告核對與外送規則（2026-12-25）
+
+- 操作與判定在 `routes.py` 直接寫死 Haiku 型號，不看 `LLM_MODEL_DEFAULT`；`LLM_ROUTE_ACTION_DECISION`、`LLM_ROUTE_OUTCOME_JUDGMENT` 設成其他型號時，後端不啟動。
+- 第二次整理的報告如果留下的問題比第一次少，保留第一次的。被拿掉的數量寫在 `AnalyzeOut.message`。
+- 點了文字或日期欄位、之後在同一欄輸入：中間的重複點擊、按鍵、捲動、停留都不算網站問題，也不計入連續無進展。一直沒有輸入：只列為觀察。Node 版 `src/shared/derive.ts` 相同。
+- 有連線被測試環境擋下時，問題照樣留在清單、保留等級，不看文字判斷。被擋的是圖片，或 fetch、xhr、document、script、websocket，而且發生在問題引用的操作期間時，報告在該問題加一行 `environment_note`；分析工具的請求也算。這需要執行器在 `blockedConnections` 記 `resourceType` 與 `actionIds`；格式已和執行器負責人對好；**執行器那邊的變更併入前，提醒不會出現**。操作結束後才發出的請求不算，所以可能少提醒。
+- 結案 PRD 只送 `review_status` 是 `verified` 而且 `external_ok` 是 `true` 的真人證言，少一個欄位就不送；沒納入的則數在 `ClosingOut.testimonies_left_out`，也寫進「還沒驗證的事」。
+- 改檔的外部網址檢查看不到執行時才拼出來的網址，也看不到 `srcset` 第二個以後的 `//主機`；這些靠測試時的連線限制擋下。
+
 ### 花費上限與同時送出的請求
 
 - 每次送出前先登記這個請求最多可能花多少（`llm.Hold`）。加上別人正在送的會超過上限時就排隊，等前面的結束再看；`complete()` 與 `converse()` 共用。離上限還遠時照常同時送。
@@ -172,14 +196,16 @@ node --env-file-if-exists=.env tests/live/compare.ts run --site all
 - 只在同一個程序內有效；後端目前是單一程序。改成多個程序時要換成資料庫裡的登記。
 - `complete()` 斷線也算等不到回覆：LiteLLM 1.113.4 把斷線報成 `InternalServerError`，和真的 500 一樣，所以改看例外的來源。供應商真的回 500、529，或連線根本沒建立，不記費用。
 - 回覆沒有寫用量時記最壞金額，並計入 `cost_unknown`，不記 0 元。
-- 讀不到上限就不送。花費記錄寫不進資料庫時，已付費的回覆照用，但同一專案的下一次呼叫會先補寫；補不進去就停下，錯誤種類 `budget_unknown`。待補的記錄只在記憶體裡，後端重開會遺失。
+- 讀不到上限就不送。花費記錄寫不進資料庫時，已付費的回覆照用，但同一專案的下一次呼叫會先補寫；補不進去就停下，錯誤種類 `budget_unknown`。送出前先把這個請求寫進 `llm_in_flight`（可能的最壞金額），記帳後刪除；寫不進去就不送。後端在請求途中關閉時，下次啟動以留下的金額補記一筆，並計入 `cost_unknown`。
+- 專案編號查不到時不送（`budget_unknown`），不退回環境變數的上限。
+- `complete(once=True)`（問答與填寫）等保留的時間，從該次請求的時限扣掉。
 - 原型的語音填寫與問答帶著專案編號時受專案上限限制；沒帶編號的請求只受每日次數限制。
 
-## 沒有金鑰時的示範 AI
+### 已知、還沒處理
 
-`LLM_MOCK=1` 加上 `UXT_FAKE_AI=scripted`：不呼叫模型，照劇本真的操作示範原型「書換書」（`backend/app/testing/scripted_ai.py`）。需要接上執行器與原型預覽，啟動方式見 `_import/idea2poc/scripts/link/start.sh`。
-
-- 只適用「書換書」。其他網站找不到對應的文字時會放棄，不會假裝完成。
-- 人設、計畫、操作、判定、整理問題有自己的內容；改版方案、修改檔案、結案 PRD 仍是固定的假資料。
-- 每次回答記一筆假費用，`UXT_SCRIPTED_COST_USD` 可設定，預設 0.01 美元。花費上限照算，可以示範暫停與續跑；用量明細標 `demo/scripted`、`tier=fake`，不列入用量合計，換回真 AI 後也不佔額度。
-- 沒有開 `LLM_MOCK` 時後端不啟動，避免和真 AI 混用。`IDEA2POC_AGENTS` 用 `auto`，原型才會真的建置。
+| 項目 | 影響 | 何時要做 |
+|---|---|---|
+| 其他步驟的回覆被截斷後，沒有放寬長度上限 | 只有報告與改檔會放寬；人設、計畫、方案、結案 PRD 可能在同一處再被截斷 | 之後 |
+| 沒有畫面或 API 能把真人證言的 `external_ok` 設成 `true` | 正式流程的結案 PRD 目前不會納入任何真人證言 | 之後 |
+| 型號只檢查不可用 Opus 等，沒有限定在清單內 | 拼錯的型號或 Sonnet 4.6 也能啟動，拼錯的到呼叫時才失敗 | 之後 |
+| 額度帳本搬家時會從舊位置帶入 | 應該只從 `backend/data` 帶入 | 之後 |

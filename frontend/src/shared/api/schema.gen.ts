@@ -3559,6 +3559,11 @@ export interface components {
         Issue: {
             /** Affected Persona Ids */
             affected_persona_ids: string[];
+            /**
+             * Environment Note
+             * @description 這個問題的操作期間有圖片或其他外部連線被測試環境擋下時的提醒，由程式加；不影響嚴重度
+             */
+            environment_note?: string | null;
             /** Evidence Ids */
             evidence_ids: string[];
             /** Id */
@@ -5886,7 +5891,7 @@ export interface components {
             completion_tokens: number;
             /**
              * Cost Unknown
-             * @description 有幾次請求沒收到完整回覆、實際費用不明；cost_usd 已用最壞金額暫計
+             * @description 這次呼叫有幾次請求沒收到回覆、費用不明；cost_usd 已用最壞金額暫計
              */
             cost_unknown: number;
             /** Cost Usd */

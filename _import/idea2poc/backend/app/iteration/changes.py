@@ -74,7 +74,7 @@ def _work(p: dict, job: dict) -> None:
         store.finish_job(pid, "proposals", job["token"], "ready", runner.within(STEP_SECONDS, _generate, p, job["input"]), [{"kind": "run", "ref": job["input"]["run_id"]}])
         status = "ready"
     except Exception as e:  # noqa: BLE001      沒接住就會永遠停在產生中
-        log.exception("產生方案失敗：%s", pid)
+        documents.log_failure("產生方案失敗", pid)
         status, error = documents.explain(e)
         store.fail_job(pid, "proposals", job["token"], status, error)
     now = db.get_project(pid)

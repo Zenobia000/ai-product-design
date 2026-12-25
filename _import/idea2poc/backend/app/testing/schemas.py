@@ -312,6 +312,7 @@ class Issue(Model):
     impact: str
     possible_cause: Optional[str] = Field(None, description="AI 推測，畫面要標明")
     recommendation: str
+    environment_note: Optional[str] = Field(None, description="這個問題的操作期間有圖片或其他外部連線被測試環境擋下時的提醒，由程式加；不影響嚴重度")
     affected_persona_ids: list[PersonaId]
     related_action_ids: list[str] = Field(min_length=1)
     markers: list["IssueMarker"] = Field([], description="卡點圖的位置；問題對不到畫面位置時為空陣列")

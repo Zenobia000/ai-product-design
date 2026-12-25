@@ -1,5 +1,6 @@
 """PM 2026-12-25, after the recheck of 8b9e941: refusals in dev / lookup, model settings at start-up, requests whose answer is lost, waiting for a slot.
 No real calls: a fake Claude on 127.0.0.1 or a scripted litellm.completion."""
+import json
 import threading
 import time
 from types import SimpleNamespace as NS
@@ -7,7 +8,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from backend.agents.common import llm, llm_tools as lt
-from backend.agents.common.tests.test_llm_tools import H, START, S, ask, claude, ok, use  # noqa: F401  (fixture)
+from backend.agents.common.tests.test_llm_tools import H, START, S, ask, claude, err, ok, use  # noqa: F401  (fixture)
 
 HI = [{"role": "user", "content": "hi"}]
 
@@ -181,3 +182,80 @@ def test_an_old_ledger_that_cannot_be_read_is_not_ignored(moved, monkeypatch):
     for _ in range(2):                                       # also not on the second try
         with pytest.raises(RuntimeError, match="LLM_QUOTA_DB"):
             quota.acquire(H)
+
+
+# ---------------------------------------------------------------- what the user is told, and what the log may hold
+def test_a_bad_key_and_a_long_conversation_have_their_own_message(claude):  # noqa: F811
+    from backend.app.testing import agent_steps, documents
+    for answer, kind, code in ((err(401, "authentication_error"), "auth", "model_auth_failed"), (err(413, "request_too_large"), "context", "model_context_exceeded")):
+        claude.script.append(answer)
+        with pytest.raises(llm.LLMError) as e:
+            ask()
+        assert e.value.error_kind == kind and agent_steps.KINDS[kind] == code
+        assert documents.explain(e.value) == ("failed", {"code": f"model_{kind}", "message": documents.MODEL_ERRORS[kind]}) and "再試一次" not in documents.MODEL_ERRORS[kind]
+
+
+def test_a_key_in_an_error_reaches_neither_the_traceback_nor_the_log(claude, monkeypatch, caplog):  # noqa: F811
+    import traceback
+    from backend.app.testing import documents
+    key = "sk-ant-" + "FAKE0" * 6
+
+    def fail(**_kw):
+        raise ValueError("x" * 400 + key)
+    monkeypatch.setattr(lt, "_send", fail)
+    monkeypatch.setattr(llm.litellm, "completion", fail)
+    for call in (ask, lambda: llm.complete([{"role": "user", "content": "x"}])):
+        try:
+            call()
+        except llm.LLMError:
+            assert key not in traceback.format_exc()
+        else:
+            raise AssertionError("it should have failed")
+    try:
+        raise ValueError(key)
+    except ValueError:
+        documents.log_failure("產生 plan 失敗", "p1")
+    assert "產生 plan 失敗" in caplog.text and key not in caplog.text
+
+
+# ---------------------------------------------------------------- each failure has its own words
+def test_settings_and_the_anthropic_limit_are_not_a_bad_reply(claude, monkeypatch):  # noqa: F811
+    from backend.app import failure
+    from backend.app.testing import documents
+    said = "You have reached your specified API usage limits. You will regain access later."
+    found = []
+
+    def kind(call):
+        with pytest.raises(llm.LLMError) as e:
+            call()
+        found.append(e.value.error_kind)
+    claude.script.append(err(400, "invalid_request_error", said))
+    kind(ask)
+    asked = answers(monkeypatch, *[llm.litellm.BadRequestError(message=said, model=H, llm_provider="anthropic")] * 3)
+    kind(lambda: llm.complete(HI))
+    assert len(asked) == 1                                          # not asked again, no backup model
+    kind(lambda: llm._need_price("anthropic/claude-unheard-of"))
+    monkeypatch.setenv("LLM_MODEL_STRONG", "anthropic/claude-opus-5-6")
+    kind(lambda: llm.model_for("strong"))
+    assert found == ["spend_limit", "spend_limit", "price_unknown", "model_setting"]
+    from backend.app.testing import agent_steps
+    seen = {k: agent_steps._error(type("E", (Exception,), {"error_kind": k})()) for k in ("budget_unknown", "context", "spend_limit", "truncated")}
+    assert {k: e.code for k, e in seen.items()} == {"budget_unknown": "storage_failed", "context": "model_context_exceeded",
+                                                    "spend_limit": "model_quota_exceeded", "truncated": "model_output_invalid"}
+    words = [documents.MODEL_ERRORS[k] for k in (*dict.fromkeys(found), "llm", "quota", "truncated")]
+    assert len(set(words)) == len(words) and all("再試也沒有用" in w for w in words[:3])
+    assert all(k in failure.PLAIN and k in failure.NOT_RETRYABLE for k in found)
+
+
+def test_a_key_at_the_cut_is_masked_before_shortening(monkeypatch, caplog):
+    from backend.app.testing import agent_steps, documents
+    key = "sk-ant-" + "FAKE0" * 6
+    monkeypatch.setattr(llm, "RAW_MAX", 400)
+    for tail in range(360, 440, 7):                                 # the cut falls before, inside and after the key
+        try:
+            raise ValueError(key + "y" * tail)
+        except ValueError as e:
+            documents.log_failure("失敗", "p1")
+            agent_steps._error(e)
+    assert "AI 步驟出錯" in caplog.text and "FAKE0" not in caplog.text
+    assert "FAKE0" not in llm.redact("z" * 380 + key)

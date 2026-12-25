@@ -55,10 +55,20 @@ def sink(rec: dict) -> None:
                  fallback_from=rec.get("fallback_from") or "", cost_unknown=int(rec.get("cost_unknown") or 0))
 
 
+def in_flight(key: str, rec: dict, cost_usd: float) -> None:
+    """給 llm.set_journal 用。沒有專案的請求不記，和 record_usage 一致。"""
+    c = _ctx.get()
+    pid = rec.get("project_id") or c.get("project_id", "")
+    if pid:
+        db.in_flight(key, pid, cost_usd, rec.get("agent") or c.get("agent", ""), rec.get("model", ""), rec.get("tier", ""), c.get("task_id"),
+                     run_id=c.get("run_id") if pid == c.get("project_id") else None, attempt_id=c.get("attempt_id"), step=c.get("step") or "")
+
+
 def try_register_sink() -> None:
     try:
         from backend.agents.common import llm  # type: ignore
         llm.set_usage_sink(sink)
+        llm.set_journal(in_flight, db.landed)
     except Exception:
         return
     try:                                   # 額度帳本先建好，不等第一次（可能同時好幾個）呼叫才建
