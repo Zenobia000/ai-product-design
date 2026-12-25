@@ -27,7 +27,7 @@
         "properties": {
           "host": { "type": "string", "minLength": 1, "maxLength": 253, "pattern": "^[^\\s/?#@]+$", "description": "只有主機名稱或 IP；不含帳號、路徑與查詢字串。" },
           "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
-          "reason": { "enum": ["not_allowed", "internal_address", "port_not_allowed"], "description": "not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。" },
+          "reason": { "enum": ["not_allowed", "internal_address", "port_not_allowed"], "description": "not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。" },
           "count": { "type": "integer", "minimum": 1 }
         }
       }
