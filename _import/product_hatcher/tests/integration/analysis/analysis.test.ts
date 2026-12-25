@@ -1,4 +1,5 @@
 // 從 HTTP 端點到檔案的完整流程。模型是本機假伺服器，沒有使用真實 Claude。
+import { AUTH } from "../../fixtures/tokens.ts";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -12,7 +13,7 @@ import { files, openStorage } from "../../../src/server/storage/index.ts";
 import { example, failure, fakeClaude, message, ROOT, tempDir } from "../server/helpers.ts";
 
 const KEY = "sk-ant-FAKE-ANALYSIS-0001", HOST = "127.0.0.1:4310";
-const WRITE = { host: HOST, origin: `http://${HOST}`, "x-uxt-request": "1" };
+const WRITE = { ...AUTH, host: HOST, origin: `http://${HOST}`, "x-uxt-request": "1" };
 const rules: any = await import(new URL("contracts/scripts/rules.mjs", ROOT).href);
 const bundles: Record<string, any> = Object.fromEntries(["run_full", "run_stopped", "run_revised"].map((name) => [name, example(`${name}/run.json`)]));
 type Finished = typeof onTestFinished;
@@ -42,7 +43,7 @@ async function open(dir: string, modelBaseUrl: string, finished: Finished) {
   const log: string[] = [];
   const app = await buildApp({ config: { ...loadConfig(), dataDir: join(dir, "data"), secretsDir: join(dir, "secrets"), modelBaseUrl }, webRoot: dir, logStream: { write: (line) => { log.push(line); } } });
   finished(() => app.close());
-  const get = (path: string) => app.inject({ url: `/api/v1/runs/${path}`, headers: { host: HOST } });
+  const get = (path: string) => app.inject({ url: `/api/v1/runs/${path}`, headers: { ...AUTH, host: HOST } });
   const analyze = (runId: string) => app.inject({ method: "POST", url: `/api/v1/runs/${runId}/analysis`, headers: WRITE });
   const report = async (runId: string) => {
     const response = await get(`${runId}/report`);

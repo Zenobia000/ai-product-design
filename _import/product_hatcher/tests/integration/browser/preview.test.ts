@@ -1,7 +1,11 @@
 // 修改前後的預覽截圖，使用真正的 Chromium 與臨時埠。
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { openPreviewPage, PreviewPageError, type PreviewPage } from "../../../src/server/browser/index.ts";
+import { publish } from "../../fixtures/public-net.ts";
 import { colorBox, decodePng, serve } from "./support.ts";
+
+vi.mock("node:dns/promises", async (real) => (await import("../../fixtures/public-net.ts")).fakeDns(await real()));
+vi.mock("node:net", async (real) => (await import("../../fixtures/public-net.ts")).fakeNet(await real()));
 
 type Server = Awaited<ReturnType<typeof serve>>;
 let site: Server, twin: Server, other: Server, blocked: Server, outside: string[] = [], forbidden = 0;
@@ -26,12 +30,13 @@ const handler: Parameters<typeof serve>[0] = (req, res) => {
 };
 beforeAll(async () => {
   other = await serve((req, res) => { outside.push(`${req.method} ${req.url}`); res.end("x"); });
+  other.origin = publish("other.test", other.port);
   blocked = await serve((_, res) => { forbidden++; res.end("x"); });
   [site, twin] = await Promise.all([serve(handler), serve(handler)]);
 });
 afterAll(() => Promise.all([site, twin, other, blocked].map((s) => s?.close())));
-async function visit<T>(url: string, work: (page: PreviewPage) => Promise<T>): Promise<T> {
-  const page = await openPreviewPage(url, { signal: new AbortController().signal, blockedPorts: [blocked.port] });
+async function visit<T>(url: string, work: (page: PreviewPage) => Promise<T>, options: { publicAssets?: boolean } = {}): Promise<T> {
+  const page = await openPreviewPage(url, { signal: new AbortController().signal, blockedPorts: [blocked.port], ...options });
   try { return await work(page); } finally { await page.close(); }
 }
 const reason = (work: Promise<unknown>) => work.then(() => "沒有失敗", (e: unknown) => (e instanceof PreviewPageError ? e.reason : String(e)));
@@ -55,19 +60,30 @@ test("離開預覽就停止，不會連到外部網站或被封鎖的埠", { tim
   expect([outside, forbidden]).toEqual([[], 0]);
 });
 
-test("外部只能讀取；失敗與被擋的請求都有紀錄；記下程式錯誤", { timeout: 240_000 }, async () => {
+test("外部只能讀取圖片、樣式、字型與程式檔；失敗與被擋的請求都有紀錄；記下程式錯誤", { timeout: 240_000 }, async () => {
   outside = [];
   forbidden = 0;
   const seen = await visit(`${site.origin}/requests`, async (page) => {
     await expect.poll(() => page.requests().length, { timeout: 10_000 }).toBeGreaterThanOrEqual(9);
     return page.requests().map((r) => `${r.outcome} ${r.resourceType} ${new URL(r.url).pathname}`);
   });
-  for (const line of ["ok document /requests", "ok image /pixel", "failed image /missing.png", "blocked xhr /write", "blocked ping /beacon", "ok fetch /read", "blocked xhr /api", "ok fetch /ok", "blocked websocket /socket"]) expect(seen).toContain(line);
+  for (const line of ["ok document /requests", "ok image /pixel", "failed image /missing.png", "blocked xhr /write", "blocked ping /beacon", "blocked xhr /read", "blocked xhr /api", "ok fetch /ok", "blocked websocket /socket"]) expect(seen).toContain(line);
   expect(seen).toHaveLength(9);
-  expect(outside.sort()).toEqual(["GET /pixel", "GET /read"]);
+  expect(outside.sort()).toEqual(["GET /pixel"]);
   expect(forbidden).toBe(0);
   const errors = await visit(`${site.origin}/errors`, async (page) => { await page.screenshot(0); return page.errors().join("\n"); });
   for (const text of ["第一個錯誤", "第二個錯誤", "不存在的函式"]) expect(errors).toContain(text);
+});
+
+test("設定成完全不連公開網路時，圖片也不連，並記為被擋下", { timeout: 240_000 }, async () => {
+  outside = [];
+  const image = () => visit(`${site.origin}/requests`, async (page) => {
+    const found = () => page.requests().filter((r) => new URL(r.url).pathname === "/pixel").map((r) => r.outcome);
+    await expect.poll(found, { timeout: 10_000 }).toHaveLength(1);
+    return found();
+  }, { publicAssets: false });
+  expect(await image()).toEqual(["blocked"]);
+  expect(outside).toEqual([]);
 });
 
 test("打不開、不允許的位址與取消", { timeout: 240_000 }, async () => {

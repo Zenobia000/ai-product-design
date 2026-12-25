@@ -67,7 +67,7 @@ function reasonOf(error: unknown): StopReason {
 /** 尚未執行的任務；建立一輪測試時，每位 Persona × 每項任務各一筆。 */
 export const pendingAttempt = (runId: string, personaId: string, taskId: string, order: number, previewLimits: TaskAttempt["previewLimits"] = []): TaskAttempt => ({
   schemaVersion: "1.2.0", attemptId: `att_${randomUUID()}`, runId, personaId, taskId, order, scheduleStatus: "pending", scheduleReason: null, stopReason: null, outcome: null, outcomeReason: null, outcomeMessage: null,
-  reviewReasons: [], previewLimits, startConditionCheck: { status: "not_checked", message: null, unverified: [], evidenceIds: [] }, personaReport: null, judgmentStatus: "not_judged", judgment: null,
+  reviewReasons: [], previewLimits, blockedConnections: [], startConditionCheck: { status: "not_checked", message: null, unverified: [], evidenceIds: [] }, personaReport: null, judgmentStatus: "not_judged", judgment: null,
   deadEndCount: 0, actionCount: 0, preparationActionCount: 0, modelTurnCount: 0, modelRetryCount: 0, startedAt: null, endedAt: null,
 });
 
@@ -96,7 +96,9 @@ export async function runAttempt({ run, attemptId, log, browser: openBrowser, mo
     try { await log.saveAttempt(last); } catch (e) { error = e; fatal = "storage_failed"; }
     return { attempt: last, endsRun: fatal as ExecutionErrorReason | null, error };
   }
-  const counts = () => ({ actionCount: trail.actions("task").length, preparationActionCount: trail.actions("preparation").length, deadEndCount: deadEndCount(trail.actions("task"), trail.evidenceById) });
+  const blockedConnections = () => (current?.refused() ?? []).map((x) => ({ ...x, host: redact(x.host) }));
+  /** 每一種結束方式都要帶上，包含中途停止。 */
+  const counts = () => ({ blockedConnections: blockedConnections(), actionCount: trail.actions("task").length, preparationActionCount: trail.actions("preparation").length, deadEndCount: deadEndCount(trail.actions("task"), trail.evidenceById) });
   const interrupted = () => finish({ ...draft, ...counts(), scheduleStatus: "interrupted", scheduleReason: "user_stopped", personaReport: null, endedAt: now() }, []);
 
   // ---- 起始條件 ----
@@ -204,6 +206,7 @@ export async function runAttempt({ run, attemptId, log, browser: openBrowser, mo
         idle++;
         ({ toolResult: result, screenshot } = after);
       } else {
+        if (session.uploadAsked()) return "unsupported_interaction";
         const { claim, explanation } = decision;
         if (claim !== "gave_up" || acceptGiveUp({ deadEndCount: counts().deadEndCount, giveUpAfter: persona!.strategy.giveUpAfter, rejectedSinceLastAction })) {
           draft.personaReport = { claim, explanation: redact(explanation).slice(0, 4000) };

@@ -11,6 +11,8 @@ const shared = new WeakMap<RouteOptions["storage"], Revisions>();
 /** 同一個資料夾只有一個，T15 開始測試修改版時也要用這一個開啟預覽。 */
 export function revisionsFor({ config, storage, secrets, model }: RouteOptions, onError?: RevisionOptions["onError"]): Revisions {
   let revisions = shared.get(storage);
-  if (!revisions) shared.set(storage, revisions = createRevisions({ dataDir: config.dataDir, secretsDir: config.secretsDir, storage, secrets, model, openPage: openPreviewPage, ports: previewPorts, ...(onError && { onError }) }));
+  // 前後對照截圖和測試用同一個設定，不連公開網路時兩邊都不連。
+  const openPage = openPreviewPage && ((url: string, options: { signal: AbortSignal }) => openPreviewPage(url, { ...options, publicAssets: config.publicAssets }));
+  if (!revisions) shared.set(storage, revisions = createRevisions({ dataDir: config.dataDir, secretsDir: config.secretsDir, storage, secrets, model, openPage, ports: previewPorts, ...(onError && { onError }) }));
   return revisions;
 }

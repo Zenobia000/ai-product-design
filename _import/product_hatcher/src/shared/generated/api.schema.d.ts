@@ -258,6 +258,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -417,6 +434,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -576,6 +610,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -735,6 +786,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -894,6 +962,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -1053,6 +1138,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -1212,6 +1314,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -1371,6 +1490,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -1530,6 +1666,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -1689,6 +1842,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -1848,6 +2018,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -2007,6 +2194,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -2166,6 +2370,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -2325,6 +2546,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -2484,6 +2722,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -2643,6 +2898,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -2802,6 +3074,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -2961,6 +3250,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -3120,6 +3426,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;

@@ -1,4 +1,5 @@
 // 準備階段測試共用：真正的後端與暫存資料夾、本機假 Claude、假的瀏覽器函式。
+import { AUTH, TOKENS } from "../../fixtures/tokens.ts";
 import { join } from "node:path";
 import { expect, onTestFinished, type vi } from "vitest";
 import { buildApp } from "../../../src/server/app.ts";
@@ -34,10 +35,10 @@ type Handlers = Parameters<typeof fakeClaude>[0];
 export async function start(open: ReturnType<typeof vi.fn<OpenPage>>, handlers: Handlers = [draft(personaDraft())], dir = tempDir()) {
   open.mockReset().mockResolvedValue(page());
   const claude = await fakeClaude(handlers), log: string[] = [];
-  const config = { ...loadConfig({ UXT_DATA_DIR: join(dir, "data"), UXT_SECRETS_DIR: join(dir, "secrets") }), modelBaseUrl: claude.url };
+  const config = { ...loadConfig({ ...TOKENS, UXT_DATA_DIR: join(dir, "data"), UXT_SECRETS_DIR: join(dir, "secrets") }), modelBaseUrl: claude.url };
   let app = await buildApp({ config, logStream: { write: (line) => { log.push(line); } } });
   onTestFinished(() => app.close());
-  const host = `127.0.0.1:${config.port}`, headers = { host, origin: `http://${host}`, "x-uxt-request": "1" };
+  const host = `127.0.0.1:${config.port}`, headers = { host, origin: `http://${host}`, "x-uxt-request": "1", ...AUTH };
   const call = async (method: Method, url: string, payload?: object) => {
     const response = await app.inject({ method, url: `/api/v1${url}`, headers, ...(payload && { payload }) });
     const body = response.headers["content-type"]?.toString().startsWith("application/json") ? response.json() : response.rawPayload;

@@ -15,10 +15,11 @@ import { inspect, locate, type Link } from "./inspect.ts";
 import { createLimits, type EncounteredLimit } from "./limits.ts";
 import { Noise } from "./noise.ts";
 import { isScreen, keepKnown, maskPng } from "./png.ts";
+import type { Refusal } from "./gate.ts";
 import { createEngine, type Look, type SessionOptions, type Tab } from "./session.ts";
 import { childFrames, place, snapshot, VIEWPORT, type Located, type Redact, type Snapshot } from "./snapshot.ts";
 
-export type TaskBrowserOptions = Pick<SessionOptions, "signal" | "blockedPorts"> & {
+export type TaskBrowserOptions = Pick<SessionOptions, "signal" | "blockedPorts" | "publicAssets" | "previewUpstream"> & {
   /** 該輪快照中的限制。 */
   limits: Pick<Limits, "actionTimeoutMs" | "navigationTimeoutMs" | "settleTimeoutMs" | "noiseSampleIntervalMs">;
   /** 只在測修改版時傳入 4312；其餘情況預覽埠一律封鎖。 */
@@ -34,6 +35,8 @@ export type TaskScope = Ids & {
   startUrl: string;
   /** 允許的網站；測修改版時先用 effectiveOrigins 換算。 */
   origins: readonly string[];
+  /** 整頁換頁只能到這個路徑底下；預設 /。圖片等子資源不受限。 */
+  pathPrefix?: string;
   /** 專案的正式網址；測修改版時用來分辨寫死的正式網址與其他外部服務。 */
   siteUrl?: string;
   stopBoundaries: readonly { blockedLabels: readonly string[] }[];
@@ -51,6 +54,10 @@ export type TaskSession = {
   /** 工具輸入格式不對時丟出 TypeError；先用 planAction 檢查。 */
   act(call: ToolCall, context: { modelTurn: number; phase?: ActionEvent["phase"]; signal?: AbortSignal }): Promise<ActionResult>;
   waitAndObserve(): Promise<WaitResult>;
+  /** 網頁要求過上傳檔案（工具不支援）；模型說做完了也要先看這個。 */
+  uploadAsked(): boolean;
+  /** 這個任務中被我們擋下的連線；報告用來分辨是網站壞了還是被擋掉。 */
+  refused(): Refusal[];
   /** 目前為止的操作與證據，可直接交給 derive.ts。 */
   actions(phase?: ActionEvent["phase"]): ActionEvent[];
   evidenceById: ReadonlyMap<string, Evidence>;
@@ -81,21 +88,62 @@ const CENTER = { x: VIEWPORT.width / 2, y: VIEWPORT.height / 2 }, WAIT_MS = 1000
 const TYPE_LIMIT = 200;
 const ACCESS_STOP: Record<AccessResult["status"], StopReason | null> = { reachable: null, unreachable: "site_unreachable", login_required: "login_required", access_denied: "access_denied", human_verification_required: "human_verification_required" };
 
-const PICKERS: Record<string, RegExp> = { date: /^\d{4}-\d\d-\d\d$/, month: /^\d{4}-\d\d$/, week: /^\d{4}-W\d\d$/, time: /^\d\d:\d\d(:\d\d)?$/, "datetime-local": /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/ };
-/** 日期與時間欄位可以直接填入的值；日期也接受 2026/12/24。不是這類欄位，或格式看不懂時回 null，照一般方式輸入。 */
-function pickerValue(type: string, text: string): string | null {
-  const value = text.trim().replace(/^(\d{4})\/(\d\d)(?:\/(\d\d))?/, (_, y, m, d) => [y, m, d].filter(Boolean).join("-")).replace(/^(\d{4}-\d\d-\d\d) (?=\d\d:)/, "$1T");
-  return PICKERS[type]?.test(value) ? value : null;
+/** 網址是否在路徑底下。解碼後還有 ..、反斜線或再次編碼的一律不算，避免伺服器解讀成別的資料夾。 */
+export function underPrefix(url: string, prefix: string): boolean {
+  if (prefix === "/") return true;
+  const base = prefix.endsWith("/") ? prefix : `${prefix}/`;
+  let path: string;
+  try { path = decodeURIComponent(new URL(url).pathname); } catch { return false; }
+  return (`${path}/` === base || path.startsWith(base)) && !/\\|%|(^|\/)\.\.?(\/|$)/.test(path);
 }
 
-export async function createTaskBrowser({ signal, blockedPorts, previewPort, limits }: TaskBrowserOptions): Promise<TaskBrowser> {
-  let allowed: ReadonlySet<string> = new Set(), blocked = 0;
+/** 日期與時間欄位接受的寫法；年月日的順序只認「年在前」，12/24/2026 這種可能弄反的不猜。 */
+const PICKERS: Record<string, { example: string; read: (text: string) => string | null }> = {
+  date: { example: "2026-12-24", read: readDate },
+  month: { example: "2026-12", read: (t) => pad(/^(\d{4})[-/.年](\d{1,2})月?$/.exec(t), "-") },
+  week: { example: "2026-W52", read: (t) => (/^\d{4}-W\d\d$/.test(t) ? t : null) },
+  time: { example: "09:30", read: readTime },
+  "datetime-local": { example: "2026-12-24 09:30", read: (t) => {
+    const parts = /^(.*[\d日])(?:T|\s+|(?<=日))(\d{1,2}:.*)$/.exec(t), date = parts && readDate(parts[1]!), time = parts && readTime(parts[2]!);
+    return date && time ? `${date}T${time}` : null;
+  } },
+};
+function pad(found: RegExpExecArray | null, separator: string): string | null { return found && found.slice(1).filter((x) => x !== undefined).map((x) => x.padStart(2, "0")).join(separator); }
+function readDate(text: string): string | null { return pad(/^(\d{4})(?:-(\d{1,2})-|\/(\d{1,2})\/|\.(\d{1,2})\.|年(\d{1,2})月)(\d{1,2})日?$/.exec(text), "-"); }
+function readTime(text: string): string | null { return pad(/^(\d{1,2}):(\d\d)(?::(\d\d))?$/.exec(text), ":"); }
+type Field = ElementHandle<HTMLInputElement>;
+
+/** 日期與時間欄位要填的值；不是這類欄位時回 null。日期不存在、超出範圍或格式看不懂就不送出，並說明原因。 */
+async function pickerValue(field: Field, type: string, text: string): Promise<string> {
+  const picker = PICKERS[type]!, wanted = text.trim(), value = wanted && picker.read(wanted);
+  const state = await field.evaluate((e, value) => {
+    // 用同樣設定的欄位試填：瀏覽器會把不存在的日期清成空白，也會判斷是否超出範圍。
+    const probe = document.createElement("input");
+    Object.assign(probe, { type: e.type, min: e.min, max: e.max, value: value ?? "" });
+    return { readOnly: e.readOnly, min: e.min, max: e.max, value: probe.value, outside: probe.validity.rangeUnderflow || probe.validity.rangeOverflow };
+  }, value);
+  if (state.readOnly) throw new Refused("target_not_editable", { text: "這個欄位不能直接輸入。" });
+  if (value === null || (wanted && !state.value)) throw new Refused("target_not_editable", { text: `沒有輸入：這個欄位要填實際存在的日期或時間，寫法像 ${picker.example}。` });
+  if (state.outside) throw new Refused("target_not_editable", { text: `沒有輸入：超出這個欄位可以選的範圍（${state.min || "不限"} 到 ${state.max || "不限"}）。` });
+  return state.value;
+}
+/** 填入後讀回比對；網頁可能改掉或清掉剛填的值。填完就換頁而讀不到時，不當成失敗。 */
+async function fillPicker(field: Field, value: string, timeout: number): Promise<void> {
+  await field.fill(value, { timeout });
+  await sleep(100); // 讓網頁處理完輸入事件
+  const kept = await field.evaluate((e) => (e.isConnected ? e.value : null)).catch(() => null);
+  if (kept !== null && kept !== value) throw new Refused("target_not_editable", { text: "已填入，但網頁沒有保留這個值，欄位目前的內容請看畫面。" });
+}
+
+export async function createTaskBrowser({ signal, blockedPorts, publicAssets, previewUpstream, previewPort, limits }: TaskBrowserOptions): Promise<TaskBrowser> {
+  let allowed: ReadonlySet<string> = new Set(), prefix = "/", blocked = 0;
   const limitsMet = previewPort ? createLimits(`http://127.0.0.1:${previewPort}`) : null;
   const engine = await createEngine({
-    ...(signal && { signal }), ...(blockedPorts && { blockedPorts }), ...(previewPort && { previewPort }),
+    ...(signal && { signal }), ...(blockedPorts && { blockedPorts }), ...(publicAssets !== undefined && { publicAssets }), ...(previewUpstream && { previewUpstream }), ...(previewPort && { previewPort }),
     navigationTimeoutMs: limits.navigationTimeoutMs, settleTimeoutMs: limits.settleTimeoutMs, sampleIntervalMs: limits.noiseSampleIntervalMs,
-    allow: { every: false, check({ url, mainFrame }) {
-      if (!mainFrame || !/^https?:/.test(url) || allowed.has(new URL(url).origin)) return true;
+    allow: { check({ url, mainFrame, resourceType }) {
+      if (resourceType === "websocket") limitsMet?.outside(url);
+      if (!mainFrame || !/^https?:/.test(url) || (allowed.has(new URL(url).origin) && underPrefix(url, prefix))) return true;
       blocked++;
       limitsMet?.outside(url); // 新分頁的第一個請求可能只在這裡看得到
       return false;
@@ -107,6 +155,8 @@ export async function createTaskBrowser({ signal, blockedPorts, previewPort, lim
   async function start(scope: TaskScope): Promise<TaskSession> {
     const noise = new Noise(), evidenceById = new Map<string, Evidence>(), actions: ActionEvent[] = [], ids: Ids = { runId: scope.runId, personaId: scope.personaId, taskId: scope.taskId, attemptId: scope.attemptId };
     allowed = new Set(scope.origins.map((o) => new URL(o).origin));
+    prefix = scope.pathPrefix ?? "/";
+    engine.allow([...allowed]);
     blocked = 0;
     limitsMet?.reset(scope.siteUrl);
     view.redact = scope.redact;
@@ -290,15 +340,15 @@ export async function createTaskBrowser({ signal, blockedPorts, previewPort, lim
       if (element.role !== "textbox" && element.role !== "password") throw new Refused("target_not_editable");
       if (!element.enabled) throw new Refused("target_disabled");
       const text = await textFor(params, element.role, where), { point } = await aim(found);
-      const field = (await where.frame.evaluateHandle(locate, where.at)).asElement() as ElementHandle<HTMLElement> | null;
-      const picked = pickerValue(await field?.evaluate((e) => (e instanceof HTMLInputElement ? e.type : "")) ?? "", text);
+      const field = (await where.frame.evaluateHandle(locate, where.at)).asElement() as Field | null, type = await field?.evaluate((e) => (e instanceof HTMLInputElement ? e.type : "")) ?? "";
+      const picked = type in PICKERS && (text.trim() || params.clearFirst) ? await pickerValue(field!, type, text) : null;
       return { target, send: async (stopped) => {
         await mouse.click(point.x, point.y);
         const focus = await focused();
         // 焦點不在目標欄位就不輸入，避免文字（尤其是密碼）跑到別的地方。
         if (stopped() || focus.prefix !== where.prefix || !focus.chain.some((l) => l.at === where.at)) throw new Refused("target_not_editable");
         // 日期與時間欄位分成年、月、日幾格，逐字輸入會填錯格；真人是從選單挑，所以整個值一次填入。
-        if (picked !== null) return field!.fill(picked, { timeout: limits.actionTimeoutMs });
+        if (picked !== null) return fillPicker(field!, picked, limits.actionTimeoutMs);
         await keyboard.press(params.clearFirst ? "ControlOrMeta+a" : "Control+End");
         if (params.clearFirst) await keyboard.press("Backspace");
         // 帳號密碼一次填入：逐字輸入時網頁可能中途移走焦點，後半段會跑到別的欄位。
@@ -366,6 +416,9 @@ export async function createTaskBrowser({ signal, blockedPorts, previewPort, lim
       visibleChange: action ? action.stateChanged : null, observation,
     });
 
+    // 有些網頁按下後過幾秒才要求選檔案，那時操作已經記錄完了。所以不清掉，下一步或結束前發現就停下。
+    const uploadAsked = () => engine.tabs.some((t) => t.chooser);
+
     async function act(call: ToolCall, { modelTurn, phase = "task", signal: stop }: Parameters<TaskSession["act"]>[1]): Promise<ActionResult> {
       const plan = planAction(call, scope.credential?.credentialRef ?? null), before = evidence;
       if (!plan) throw new TypeError("工具輸入不符合契約");
@@ -399,6 +452,7 @@ export async function createTaskBrowser({ signal, blockedPorts, previewPort, lim
       // 1. 確認目標與界線；任何一項不符就不送出。
       try {
         if (stop?.aborted) throw new Refused("interrupted");
+        if (uploadAsked()) { stopReason = "unsupported_interaction"; throw new Refused("browser_error", { text: NO_UPLOAD }); }
         const ready = await step("prepare", prepare(plan, seen, (t) => { target = t; }), limits.actionTimeoutMs + engine.sampleIntervalMs * 3);
         target = ready.target;
         if (stop?.aborted) throw new Refused("interrupted");
@@ -420,7 +474,7 @@ export async function createTaskBrowser({ signal, blockedPorts, previewPort, lim
           const { send, navigation, opens } = prepared as Prepared, tab = current();
           await scope.recorder.action(event({ status: "in_progress", dispatched: true, settled: false, error: null, endedAt: null }, null));
           blocked = 0;
-          Object.assign(tab, { main: null, loadFailed: false, chooser: false });
+          Object.assign(tab, { main: null, loadFailed: false });
           await film(async () => {
             let stopped = false;
             const work = send(() => stopped);
@@ -429,7 +483,7 @@ export async function createTaskBrowser({ signal, blockedPorts, previewPort, lim
               const outcome = await step("dispatch", Promise.race([work.then(() => "sent" as const), engine.dialogOpened(), sleep(Math.max(0, deadline - Date.now())).then(() => "late" as const)]), limits.navigationTimeoutMs + 60_000);
               if (outcome === "late") fail(navigation ? "navigation_failed" : "action_timeout", navigation ? "failed" : "unknown");
             } catch (error) {
-              if (error instanceof Refused) fail(error.code);
+              if (error instanceof Refused) fail(error.code, "failed", error.text);
               else if (error instanceof BrowserError || /crash|has been closed/i.test(String(error)) && !tab.page.isClosed()) await crashed(error);
               else if (navigation) { if (/Timeout/.test(String(error))) fail("navigation_failed"); } // 其餘由換頁結果判斷：被新的換頁取代、被對話框取消等不算失敗
               else if (!tab.page.isClosed()) fail("browser_error"); // 分頁因操作而關閉是正常結果
@@ -443,7 +497,7 @@ export async function createTaskBrowser({ signal, blockedPorts, previewPort, lim
           });
           if (look) {
             const page = (look as Look).tab;
-            if (tab.chooser) { fail("browser_error", "failed", NO_UPLOAD); stopReason = "unsupported_interaction"; }
+            if (uploadAsked()) { fail("browser_error", "failed", NO_UPLOAD); stopReason = "unsupported_interaction"; }
             else if (blocked) fail("origin_not_allowed");
             else if (failedPage(page) || (page.main && page.main.status >= 500)) { fail("navigation_failed"); stopReason = "site_unreachable"; }
           }
@@ -471,7 +525,7 @@ export async function createTaskBrowser({ signal, blockedPorts, previewPort, lim
         const look = await film(async () => { await step("wait", Promise.race([sleep(WAIT_MS), engine.dialogOpened()])); return engine.look(); });
         const usable = look.tab.page.url().startsWith("chrome-error:") ? null : look, saved = usable && await save(usable, actions.at(-1)?.phase ?? "task");
         seen = usable;
-        return { toolResult: toolResult(null, usable?.observation ?? null, look.settled), screenshot: saved?.screenshot ?? null, evidence: saved?.evidence ?? null, stopReason: usable ? null : "site_unreachable" };
+        return { toolResult: toolResult(null, usable?.observation ?? null, look.settled), screenshot: saved?.screenshot ?? null, evidence: saved?.evidence ?? null, stopReason: !usable ? "site_unreachable" : uploadAsked() ? "unsupported_interaction" : null };
       } catch (error) {
         if (!(error instanceof BrowserError)) throw error;
         const reason = await engine.failure(error);
@@ -491,7 +545,7 @@ export async function createTaskBrowser({ signal, blockedPorts, previewPort, lim
     let firstTab: Tab | null = null, firstEntry = 0;
 
     // 起始頁。沿用工作階段時，先關掉前一個任務留下的對話框與其他分頁。
-    for (const tab of [...engine.tabs]) { await tab.dialog?.dismiss().catch(() => {}); tab.dialog = null; }
+    for (const tab of [...engine.tabs]) { await tab.dialog?.dismiss().catch(() => {}); tab.dialog = null; tab.chooser = false; }
     for (const tab of engine.tabs.slice(0, -1)) await step("close tab", tab.page.close());
     const opened = await film(() => engine.open(scope.startUrl)), first = opened.observation ? engine.last() : null;
     const saved = first && await save(first, "task");
@@ -504,7 +558,7 @@ export async function createTaskBrowser({ signal, blockedPorts, previewPort, lim
     const access: AccessResult = { ...opened.access, finalUrl: opened.access.finalUrl && safeUrl(opened.access.finalUrl, scope.redact), ...(outside && { status: "unreachable", message: "這個網址會轉到操作範圍以外的網站。" }) };
     return {
       started: { access, evidence: saved?.evidence ?? null, observation: first?.observation ?? null, screenshot: saved?.screenshot ?? null, stopReason: ACCESS_STOP[access.status] },
-      act: (call, context) => alone(() => act(call, context)), waitAndObserve: () => alone(waitAndObserve),
+      act: (call, context) => alone(() => act(call, context)), waitAndObserve: () => alone(waitAndObserve), uploadAsked, refused: engine.refused,
       actions: (phase = "task") => actions.filter((a) => a.phase === phase), evidenceById, previewLimits: () => limitsMet?.list() ?? [],
     };
   }
