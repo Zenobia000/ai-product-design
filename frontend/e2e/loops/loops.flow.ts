@@ -132,7 +132,6 @@ test.describe("0→1 專案 @fake", () => {
     test.use({ seed: { mode: "0to1", closed: true } });
     for (const step of ["intake", "concept", "style"]) {
       test(`結案後 ${step} 不能修改`, async ({ page }) => {
-        test.fail(true, "P04～P11 的結案停用由工程開發1 實作中；完成後這裡會變成非預期通過，屆時移除本行");
         await page.goto(`${P}/discovery/${step}`);
         await expectClosed(page);
       });
