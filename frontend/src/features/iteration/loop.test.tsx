@@ -75,8 +75,8 @@ test("方案頁結案要再次確認，確認後到結案 PRD", async () => {
 });
 
 test.each([
-  ["testing", [], "/projects/demo-closed/testing/runs/run_demo-phone/report", /問題清單/],
-  ["iteration", [], "/projects/demo-closed/testing/runs/run_demo-phone/report", /問題清單/],
+  ["testing", [], "/projects/demo-closed/testing/runs/run_demo-mobile/report", /問題清單/],
+  ["iteration", [], "/projects/demo-closed/testing/runs/run_demo-mobile/report", /問題清單/],
   ["iteration", [revision()], "/projects/demo-closed/iteration/revisions/2", /改版完成：v2/],
 ] as const)("重新打開（phase %s）後落在有內容的頁", async (phase, revisions, path, heading) => {
   server.use(
