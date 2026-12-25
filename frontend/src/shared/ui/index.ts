@@ -16,3 +16,4 @@ export * from "./Tag";
 export * from "./reasonText";
 export * from "./Attachments";
 export * from "./MicButton";
+export * from "./RegenerateDialog";

@@ -23,10 +23,10 @@ export function FileBar({ name, url, downloadUrl }: { name: string; url: string;
   );
 }
 
-export function VersionSelect({ versions, value, onChange, label = "版本" }: { versions: number[]; value: number; onChange(v: number): void; label?: string }) {
+export function VersionSelect({ versions, value, onChange, label = "版本", describe }: { versions: number[]; value: number; onChange(v: number): void; label?: string; describe?: (v: number) => string }) {
   return (
     <label className={s.version}>{label}
-      <select value={value} onChange={(e) => onChange(Number(e.target.value))}>{versions.map((v) => <option key={v} value={v}>v{v}</option>)}</select>
+      <select value={value} onChange={(e) => onChange(Number(e.target.value))}>{versions.map((v) => <option key={v} value={v}>v{v}{describe?.(v)}</option>)}</select>
     </label>
   );
 }

@@ -265,6 +265,7 @@ export interface Project {
   created_at?: string
   /** 失敗原因分類（最後一個失敗任務的 error_kind）：rate_limit / quota / timeout / validation / budget … */
   error_kind?: string | null
+  regenerating?: { kind: string; note: string } | null
   /** 失敗細節（後端 failure；沒失敗＝null）：哪一步、原因、能不能重試 */
   failure?: Failure | null
   /** 撤回決策時使用者寫的原因，key＝被修改的舊把關卡 id */

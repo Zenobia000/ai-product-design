@@ -4,7 +4,7 @@ import { useNavigate, useParams } from "react-router";
 import { ProjectShell } from "../../../app/ProjectShell";
 import { ApiFailure } from "../../../shared/api/client";
 import { useProject } from "../../../shared/api/queries";
-import { BudgetPausedCard, Button, ConfirmDialog, DecisionCard, Dialog, EmptyState, LinkButton, Notice, ProgressCard, Skeleton, Tag, TextArea, reasonText, ClosedNotice, useClosed } from "../../../shared/ui";
+import { BudgetPausedCard, Button, ConfirmDialog, DecisionCard, EmptyState, LinkButton, Notice, ProgressCard, RegenerateDialog, Skeleton, Tag, reasonText, ClosedNotice, useClosed } from "../../../shared/ui";
 import { usd } from "../../../shared/time";
 import { groundedLabel, LEVEL, strategyText } from "../logic/labels";
 import { blankPersona, PersonaDialog } from "./PersonaDialog";
@@ -145,9 +145,11 @@ export function PersonasPage() {
               error={failureText(t.savePlan.error, "計畫")} onReload={isConflict(t.savePlan.error) ? reloadFromDialog : undefined} onClose={() => setEditing(undefined)} onSave={save("task", () => setEditing(undefined)) as (task: Task) => void} />
           )}
           {regenerating && (
-            <RegenerateDialog kind={regenerating} busy={t.generate.isPending} error={failureText(t.generate.error, NAME[regenerating])}
+            <RegenerateDialog title={`重新產生${NAME[regenerating]}`} label="希望這次怎麼改（選填）" cancelLabel="取消" busy={t.generate.isPending} error={failureText(t.generate.error, NAME[regenerating])}
               onClose={() => setRegenerating(undefined)}
-              onConfirm={(note) => t.generate.mutate({ kind: regenerating, ...(note && { note }) }, { onSuccess: () => setRegenerating(undefined) })} />
+              onConfirm={(note) => t.generate.mutate({ kind: regenerating, ...(note && { note }) }, { onSuccess: () => setRegenerating(undefined) })}>
+              <p>舊版本會保留。</p>
+            </RegenerateDialog>
           )}
           {removing && (
             <ConfirmDialog title={`刪除「${removing.name}」？`} confirm="刪除" busy={t.savePersonas.isPending || t.savePlan.isPending} onClose={() => setRemoving(undefined)}
@@ -279,17 +281,5 @@ function Decision({ t, onStarted }: { t: ReturnType<typeof useTesting>; onStarte
       {oldPlan && <p>這份計畫是依舊版人設寫的。</p>}
       <p>{personas.personas?.length ?? 0} 位人設 × {plan.tasks?.length ?? 0} 個任務。本輪花費上限 {usd(flow.default_run_budget_usd)}，到上限會暫停。</p>
     </DecisionCard>
-  );
-}
-
-function RegenerateDialog({ kind, busy, error, onConfirm, onClose }: { kind: Kind; busy: boolean; error?: string | undefined; onConfirm(note?: string): void; onClose(): void }) {
-  const [note, setNote] = useState("");
-  return (
-    <Dialog title={`重新產生${NAME[kind]}`} size="sm" busy={busy} dirty={note !== ""} onClose={onClose} onSubmit={() => onConfirm(note.trim() || undefined)}
-      footer={<><Button busy={busy} onClick={onClose}>取消</Button><Button type="submit" variant="primary" busy={busy}>{busy ? "送出中" : "重新產生"}</Button></>}>
-      <p>舊版本會保留。</p>
-      <TextArea label="希望這次怎麼改（選填）" value={note} onChange={(e) => setNote(e.target.value)} />
-      {error && <Notice tone="bad" title={error} live="alert" level={3} />}
-    </Dialog>
   );
 }
