@@ -22,6 +22,7 @@ const TITLE: Record<Run["status"], string> = {
 };
 const active = (run: Run) => run.status === "pending" || run.status === "running" || run.status === "stopping";
 const analyzing = (run: Run) => run.analysis.status === "running";
+const REREAD_MS = 5000;
 
 export function RunPage() {
   const { pid = "", rid = "" } = useParams();
@@ -38,6 +39,14 @@ export function RunPage() {
   const resume = useMutation({ mutationFn: (budget_usd: number) => post<Run>(`${base}/resume`, { budget_usd }), onSuccess: keep });
   const [stayed, setStayed] = useState(false);
   const closed = useClosed(pid);
+
+  // 事件不是唯一的依據：後端重啟後連線可能看起來正常卻收不到任何東西，還在跑的時候定時重讀整個專案。
+  const busy = Boolean(run && (active(run) || analyzing(run)));
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setInterval(() => void client.invalidateQueries({ queryKey: projectKey(pid) }), REREAD_MS);
+    return () => clearInterval(timer);
+  }, [busy, client, pid]);
 
   // 只有「停在這頁看著它跑完」才自動前往報告；之後再開這頁不跳走。
   const watched = useRef(false);
