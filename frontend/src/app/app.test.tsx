@@ -1,10 +1,11 @@
 import { screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
 import { mockProjects } from "../mocks/handlers";
 import { renderApp } from "../test/renderApp";
 import { buildNav, buildStages } from "./nav";
 
-const [discovery, upload, iteration] = mockProjects;
+const [discovery, upload, iteration] = ["demo-discovery", "demo-upload", "demo-iteration"].map((id) => mockProjects.find((p) => p.id === id));
 
 describe("左欄與階段列", () => {
   it("上傳專案的前三站是沒有這一步，不打勾", () => {
@@ -37,5 +38,43 @@ describe("路由", () => {
   it("停用的舊網址顯示尚未開放", () => {
     renderApp("/projects/demo-upload/decisions");
     expect(screen.getByRole("heading", { name: "這個功能尚未開放" })).toBeInTheDocument();
+  });
+});
+
+describe("左欄目前項目與改版頁", () => {
+  const [, upload, iteration] = ["demo-discovery", "demo-upload", "demo-iteration"].map((id) => mockProjects.find((p) => p.id === id)!);
+  const current = (path: string) => buildNav(iteration!, undefined, path).filter((i) => i.current).map((i) => i.id);
+  it("子頁標在所屬項目", () => {
+    const base = "/projects/demo-iteration";
+    expect(current(`${base}/testing/runs/r1/report`)).toEqual(["prototype"]);
+    expect(current(`${base}/iteration/revisions/2`)).toEqual(["design"]);
+    expect(current(`${base}/discovery/debate`)).toEqual(["research"]);
+    expect(current(base)).toEqual(["overview"]);
+  });
+  it("上傳專案在 /flow 可產生方案時解鎖設計方案", () => {
+    const design = buildNav(upload!, { actions: ["propose"] } as never).find((i) => i.id === "design");
+    expect(design?.state).toBe("open");
+  });
+  it("改版頁階段列亮設計", () => {
+    const stages = buildStages(iteration!, "/projects/demo-iteration/iteration/proposals");
+    expect(stages.find((s) => s.id === "design")?.state).toBe("current");
+    expect(stages.find((s) => s.id === "develop")?.state).toBe("done");
+  });
+});
+
+describe("窄螢幕左欄", () => {
+  it("打開後換頁會收起", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    try {
+      renderApp("/projects/demo-discovery");
+      const toggle = await screen.findByRole("button", { name: "專案選單" });
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await userEvent.click(toggle);
+      await userEvent.click(await screen.findByRole("link", { name: /產品需求/ }));
+      await screen.findByRole("heading", { level: 1, name: "反問補齊需求" });
+      expect(screen.getByRole("button", { name: "專案選單" })).toHaveAttribute("aria-expanded", "false");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

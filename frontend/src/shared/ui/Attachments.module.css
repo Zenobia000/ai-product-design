@@ -1,0 +1,7 @@
+.wrap { display: grid; gap: var(--pv-space-8); min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--pv-space-8); margin: 0; padding: 0; list-style: none; }
+.chips li { display: flex; align-items: center; gap: var(--pv-space-8); max-width: 100%; padding: var(--pv-space-4) var(--pv-space-12); border-radius: var(--pv-radius-16); background: var(--pv-bg-well); font: var(--pv-type-small); }
+.chips span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chips button { border: 0; background: transparent; cursor: pointer; border-radius: var(--pv-radius-4); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--pv-space-8); }
+.error { color: var(--pv-error); font: var(--pv-type-caption); }

@@ -13,3 +13,5 @@ export * from "./StageRail";
 export * from "./States";
 export * from "./Tag";
 export * from "./reasonText";
+export * from "./Attachments";
+export * from "./MicButton";

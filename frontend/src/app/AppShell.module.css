@@ -31,3 +31,4 @@
   .aside { order: 2; border-left: 0; }
   .main { order: 3; padding: var(--pv-space-16); }
 }
+@media (max-width: 767px) { .aside[data-empty] { display: none; } }
