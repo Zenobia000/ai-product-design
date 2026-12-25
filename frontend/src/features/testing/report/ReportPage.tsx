@@ -7,6 +7,7 @@ import { ApiFailure, api, post } from "../../../shared/api/client";
 import { projectKey } from "../../../shared/api/queries";
 import type { Schemas } from "../../../shared/api/types";
 import { Button, ConfirmDecision, DecisionCard, EmptyState, LinkButton, Notice, Select, Skeleton, StaleBanner, Tag } from "../../../shared/ui";
+import { ClosedNotice, useClosed } from "../../iteration/common";
 import { screenGroupNames } from "../logic/chart";
 import { actionResult, actionText, RESULT, SEVERITY } from "../logic/labels";
 import { finishedPersonas, numberIssues } from "../logic/report";
@@ -38,6 +39,7 @@ export function ReportPage() {
   const navigate = useNavigate();
   const client = useQueryClient();
   const narrow = useNarrow();
+  const closed = useClosed(pid);
   const [finishing, setFinishing] = useState(false);
   const base = `/projects/${pid}/testing`;
   const runs = useQuery({ queryKey: [...projectKey(pid), "runs"], queryFn: () => api<Schemas["Run"][]>(`${base}/runs`) }).data;
@@ -61,7 +63,7 @@ export function ReportPage() {
   const toProposals = () => void navigate(`/projects/${pid}/iteration/proposals?run_id=${rid}`);
   const toPlan = () => void navigate(`${base}/personas`);
   const soon = [{ label: "拿去給真人測" }];
-  const decision = report && (analyzed && report.issues.length > 0
+  const decision = report && (closed ? <ClosedNotice /> : analyzed && report.issues.length > 0
     ? <DecisionCard kind="decide" title="接下來要做什麼？" soon={soon}
         primary={{ label: "依這份報告改介面", onClick: toProposals }} secondary={{ label: "調整人設或計畫後再測", onClick: toPlan }} />
     : <DecisionCard kind="decide" title="接下來要做什麼？" soon={soon} error={finish.error ? "沒有收到結果，請先重新讀取" : undefined}
@@ -73,7 +75,7 @@ export function ReportPage() {
       {notFinished && <EmptyState title="這一輪還沒結束" action={<LinkButton to={`${base}/runs/${rid}`} variant="primary">查看進度</LinkButton>} />}
       {query.isError && !notFinished && <Notice tone="warn" title="讀不到報告" live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
       {report && (
-        <Body report={report} plan={plan} runPath={`${base}/runs/${rid}`} round={index < 0 ? undefined : index + 1} onTestCurrent={toPlan}
+        <Body report={report} plan={plan} runPath={`${base}/runs/${rid}`} round={index < 0 ? undefined : index + 1} onTestCurrent={closed ? undefined : toPlan}
           roundSelect={runs && runs.length > 1 && (
             <Select label="看哪一輪" value={rid} onChange={(e) => void navigate(`${base}/runs/${e.target.value}/report`)}>
               {runs.map((r, i) => <option key={r.id} value={r.id}>第 {i + 1} 輪・{RUN_STATUS[r.status]}</option>)}
@@ -90,7 +92,7 @@ export function ReportPage() {
   );
 }
 
-type BodyProps = { report: Report; plan: Schemas["TestPlan"] | undefined; runPath: string; round: number | undefined; roundSelect: ReactNode; onTestCurrent(): void };
+type BodyProps = { report: Report; plan: Schemas["TestPlan"] | undefined; runPath: string; round: number | undefined; roundSelect: ReactNode; onTestCurrent: (() => void) | undefined };
 
 function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: BodyProps) {
   const [params, setParams] = useSearchParams();
@@ -201,9 +203,9 @@ function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: Body
     <>
       {analyzed && all.length > 0 && <p className={s.summary}>找到 {all.length} 個問題：{counts.join("、")}</p>}
       <p className={s.meta}>{[round && `第 ${round} 輪`, group && (phone ? "手機尺寸" : "網頁"), `${finished}／${total} 位人設跑完`].filter(Boolean).join("・")}</p>
-      {report.stale && (
-        <StaleBanner reasons={report.stale_reasons.map((r) => r.message)} rerunLabel="測目前版本" onRerun={onTestCurrent} />
-      )}
+      {report.stale && (onTestCurrent
+        ? <StaleBanner reasons={report.stale_reasons.map((r) => r.message)} rerunLabel="測目前版本" onRerun={onTestCurrent} />
+        : <Notice tone="warn" title="這份結果依舊版產生">{report.stale_reasons.map((r) => <p key={r.code}>{r.message}</p>)}</Notice>)}
       {report.completeness === "partial" && <Notice tone="warn" title={`這是部分結果：${finished}／${total} 位跑完`} />}
       {!analyzed && (
         <Notice tone="info" title={report.analysis.status === "running" ? "正在整理問題與建議" : (report.analysis.message ?? "問題還沒有整理")}

@@ -3,11 +3,10 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ProjectShell } from "../../app/ProjectShell";
-import { ApiFailure, post, put } from "../../shared/api/client";
-import { useProject } from "../../shared/api/queries";
+import { ApiFailure, api, post, put } from "../../shared/api/client";
 import type { Schemas } from "../../shared/api/types";
 import { Button, ConfirmDialog, EmptyState, LinkButton, Notice, Skeleton, Tag, TextArea, TextField } from "../../shared/ui";
-import { useDoc, useRefresh } from "./common";
+import { useClosed, useDoc, useRefresh } from "./common";
 import { failureText } from "./ProposalsPage";
 import s from "./iteration.module.css";
 
@@ -36,11 +35,23 @@ function download(prd: Prd) {
   URL.revokeObjectURL(url);
 }
 
+/** 依後端回的 phase 決定；沒有改版可看時回最近一輪報告。 */
+async function afterReopen(pid: string, phase: Schemas["NextResult"]["phase"], target: number | null | undefined) {
+  const base = `/projects/${pid}`;
+  if (phase === "iteration") {
+    const done = (await api<Schemas["Revision"][]>(`${base}/iteration/revisions`)).filter((r) => r.status === "completed" && r.to_version != null);
+    const revision = done.find((r) => r.to_version === target) ?? done.at(-1);
+    if (revision) return `${base}/iteration/revisions/${revision.to_version}`;
+  }
+  const run = (await api<Schemas["Run"][]>(`${base}/testing/runs`)).filter((r) => r.status === "completed" || r.status === "stopped").at(-1);
+  return run ? `${base}/testing/runs/${run.id}/report` : base;
+}
+
 export function ClosingPage() {
   const { pid = "" } = useParams();
   const navigate = useNavigate();
   const refresh = useRefresh(pid);
-  const closed = useProject(pid).data?.phase === "closed";
+  const closed = useClosed(pid);
   const query = useDoc<Prd>(pid, ["closing-prd"], "/iteration/closing-prd");
   const prd = query.data;
   const [reopening, setReopening] = useState(false);
@@ -48,7 +59,7 @@ export function ClosingPage() {
   const retry = useMutation({ mutationFn: () => post(`/projects/${pid}/iteration/next`, { action: "finish" }), onSettled: () => void refresh() });
   const reopen = useMutation({
     mutationFn: () => post<Schemas["NextResult"]>(`/projects/${pid}/iteration/reopen`, { reason: reason.trim() }),
-    onSuccess: () => void refresh().then(() => navigate(`/projects/${pid}/iteration/revisions/${prd!.target_version}`)),
+    onSuccess: (result) => void refresh().then(async () => navigate(await afterReopen(pid, result.phase, prd!.target_version))),
     onError: () => setReopening(false),
   });
 

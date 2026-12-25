@@ -4,11 +4,11 @@ import { useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { ProjectShell } from "../../app/ProjectShell";
 import { post } from "../../shared/api/client";
-import { useFlow, useProject } from "../../shared/api/queries";
+import { useFlow } from "../../shared/api/queries";
 import type { Schemas } from "../../shared/api/types";
 import { Button, ConfirmDecision, DecisionCard, Notice, ReopenDialog, Select, Skeleton, TextArea, type ReopenPreview } from "../../shared/ui";
 import { FileBar, PrototypeFrame, VersionSelect } from "../../shared/ui/Prototype";
-import { ClosedNotice, useDoc, useRefresh } from "./common";
+import { ClosedNotice, gatePath, useClosed, useDoc, useRefresh } from "./common";
 import { failureText } from "./ProposalsPage";
 import s from "./iteration.module.css";
 
@@ -36,7 +36,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
   const navigate = useNavigate();
   const refresh = useRefresh(pid);
   const base = `/projects/${pid}`;
-  const closed = useProject(pid).data?.phase === "closed";
+  const closed = useClosed(pid);
   const flow = useFlow(pid).data;
   const all = useDoc<Schemas["Version"][]>(pid, ["versions"], "/versions").data;
   const file = all?.find((x) => x.version === version);
@@ -130,9 +130,9 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
     estimatedUsd: impact.data.estimated_cost_usd ?? undefined,
     blockedReason: impact.data.blocked?.message,
   };
-  const afterBack = (step: Back["step"], checkpoint?: string | null) =>
+  const afterBack = async (step: Back["step"], checkpoint?: string | null) =>
     step === "proposals" ? `${base}/iteration/proposals`
-    : step === "checkpoint" ? `${base}/discovery/${checkpoint?.includes("style") ? "style" : "concept"}`
+    : step === "checkpoint" ? gatePath(pid, checkpoint)
     : `${base}/testing/personas`;
 
   const missing = revision.comparisons?.filter((c) => !c.before_url || !c.after_url).length ?? 0;
@@ -171,14 +171,14 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
         <Notice tone="warn" title="還沒驗證"><ul>{revision.unverified.map((u) => <li key={u}>{u}</li>)}</ul></Notice>
       )}
       {redoing && (
-        <ReopenDialog step={redoing.label} current={`v${version}`} preview={preview} onRetry={() => void impact.refetch()} onClose={() => setRedoing(undefined)}
+        <ReopenDialog step={redoing.label} current="" preview={preview} onRetry={() => void impact.refetch()} onClose={() => setRedoing(undefined)}
           onConfirm={async (reason) => {
             const body = redoing.step === "checkpoint"
               ? { action: "back", step: "checkpoint", checkpoint_id: redoing.checkpoint_id, acknowledge_cost: true, reason: reason ?? "" }
               : { action: "back", step: redoing.step };
             await send.mutateAsync(body);
             await refresh();
-            void navigate(afterBack(redoing.step, redoing.checkpoint_id));
+            void navigate(await afterBack(redoing.step, redoing.checkpoint_id));
           }} />
       )}
       {finishing && (

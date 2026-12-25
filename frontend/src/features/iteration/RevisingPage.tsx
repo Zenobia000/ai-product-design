@@ -6,7 +6,7 @@ import { ProjectShell } from "../../app/ProjectShell";
 import { post } from "../../shared/api/client";
 import type { Schemas } from "../../shared/api/types";
 import { Button, DecisionCard, Dialog, EmptyState, LinkButton, Notice, ProgressCard, Skeleton, TextArea } from "../../shared/ui";
-import { ProjectPaused, useDoc, useRefresh } from "./common";
+import { ClosedNotice, ProjectPaused, gatePath, useClosed, useDoc, useRefresh } from "./common";
 import { failureText } from "./ProposalsPage";
 
 const STAGE = { editing: "正在修改", checking: "正在檢查", capturing: "正在拍前後畫面" } as const;
@@ -18,6 +18,7 @@ export function RevisingPage() {
   const { pid = "" } = useParams();
   const navigate = useNavigate();
   const refresh = useRefresh(pid);
+  const closed = useClosed(pid);
   const query = useDoc<Schemas["Revision"][]>(pid, ["revisions"], "/iteration/revisions");
   const proposals = useDoc<Schemas["ProposalSet"]>(pid, ["proposals"], "/iteration/proposals").data;
   const revision = [...(query.data ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at)).at(-1);
@@ -41,18 +42,19 @@ export function RevisingPage() {
   }, [revision, done, navigate, pid]);
 
   const back = `/projects/${pid}/iteration/proposals`;
-  const aside = revision?.status === "running"
+  const aside = closed ? <ClosedNotice />
+    : revision?.status === "running"
     ? <Notice tone="info" title={`這一步不能中途停止。離開這頁也會繼續改，v${revision.base_version} 不受影響`} />
     : revision?.status === "paused_budget" ? <ProjectPaused pid={pid} />
     : revision?.status === "needs_decision" ? (
       <DecisionCard kind="decide" title="這次修改需要你先決定"
-        primary={{ label: "前往決定", onClick: () => void navigate(`/projects/${pid}/discovery/${revision.checkpoint_id?.includes("style") ? "style" : "concept"}`) }}>
+        primary={{ label: "前往決定", onClick: () => void gatePath(pid, revision.checkpoint_id).then((path) => navigate(`${path}?from=revising`)) }}>
         <p>AI 判斷這是新功能，要先重新確認範圍或風格。</p>
       </DecisionCard>
     ) : null;
 
   return (
-    <ProjectShell title={revision ? TITLE[revision.status] : "AI 修改介面中"} aside={aside}>
+    <ProjectShell title={revision ? TITLE[revision.status] : "改版進度"} aside={aside}>
       {({ connection }) => (
         <>
           {query.isPending && <Skeleton />}
@@ -64,14 +66,14 @@ export function RevisingPage() {
               {revision.status === "running" && <ProgressCard title={revision.stage ? STAGE[revision.stage] : "正在修改"} startedAt={revision.created_at} connection={connection} />}
               {revision.status === "no_change" && (
                 <Notice tone="info" title="這次沒有改動"
-                  actions={<><Button small onClick={() => setNoting(true)}>加註意見再改</Button><LinkButton to={back}>換另一案</LinkButton></>}>
+                  actions={!closed && <><Button small onClick={() => setNoting(true)}>加註意見再改</Button><LinkButton to={back}>換另一案</LinkButton></>}>
                   {revision.error && <p>{revision.error.message}</p>}
                   <p>目前仍是 v{revision.base_version}。</p>
                 </Notice>
               )}
               {revision.status === "failed" && (
                 <Notice tone="bad" title="修改沒有完成" live="alert"
-                  actions={<><Button small busy={redo.isPending} onClick={() => redo.mutate(revision.note ?? "")}>再試一次</Button><LinkButton to={back}>回方案比較</LinkButton></>}>
+                  actions={!closed && <><Button small busy={redo.isPending} onClick={() => redo.mutate(revision.note ?? "")}>再試一次</Button><LinkButton to={back}>回方案比較</LinkButton></>}>
                   {revision.error && <p>{revision.error.message}</p>}
                   <p>v{revision.base_version} 沒有被改動。</p>
                 </Notice>

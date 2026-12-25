@@ -6,6 +6,7 @@ import { ApiFailure } from "../../../shared/api/client";
 import { useProject } from "../../../shared/api/queries";
 import { BudgetPausedCard, Button, ConfirmDialog, DecisionCard, Dialog, EmptyState, LinkButton, Notice, ProgressCard, Skeleton, Tag, TextArea, reasonText } from "../../../shared/ui";
 import { usd } from "../../../shared/time";
+import { ClosedNotice, useClosed } from "../../iteration/common";
 import { groundedLabel, LEVEL, strategyText } from "../logic/labels";
 import { blankPersona, PersonaDialog } from "./PersonaDialog";
 import { blankTask, TaskDialog } from "./TaskDialog";
@@ -36,6 +37,7 @@ export function PersonasPage() {
   const { pid = "" } = useParams();
   const navigate = useNavigate();
   const t = useTesting(pid);
+  const closed = useClosed(pid);
   const [editing, setEditing] = useState<Editing>();
   const [removing, setRemoving] = useState<Removing>();
   const [regenerating, setRegenerating] = useState<Kind>();
@@ -54,11 +56,11 @@ export function PersonasPage() {
   return (
     <ProjectShell
       title="受測人設與測試計畫"
-      aside={<Decision t={t} onStarted={(rid) => void navigate(`/projects/${pid}/testing/runs/${rid}`)} />}
+      aside={closed ? <ClosedNotice /> : <Decision t={t} onStarted={(rid) => void navigate(`/projects/${pid}/testing/runs/${rid}`)} />}
     >
       {({ connection }) => (
         <>
-          <Document kind="personas" doc={personas} query={t.personas} t={t} connection={connection} empty="還沒有受測人設" onRegenerate={() => regenerate("personas")}>
+          <Document kind="personas" doc={personas} query={t.personas} t={t} connection={connection} empty="還沒有受測人設" closed={closed} onRegenerate={() => regenerate("personas")}>
             <ul className={s.cards}>
               {people.map((p) => (
                 <li key={p.id} className={s.card}>
@@ -69,25 +71,29 @@ export function PersonasPage() {
                   <p>{p.strategy_summary}</p>
                   <details className={s.details}><summary>做事方式</summary><p>{strategyText(p.strategy)}</p></details>
                   <p className={s.meta}>{groundedLabel(p.grounded_in ?? [])}</p>
+                  {!closed && (
                   <div className={s.actions}>
                     <Button small onClick={() => { t.savePersonas.reset(); setEditing({ kind: "persona", value: p, isNew: false }); }}>改<span className="sr-only">「{p.name}」</span></Button>
                     <Button small variant="quiet" blockedReason={people.length <= 1 && "至少要有 1 位"}
                       onClick={() => { t.savePersonas.reset(); setRemoving({ kind: "persona", id: p.id, name: p.name }); }}>刪除<span className="sr-only">「{p.name}」</span></Button>
                   </div>
+                  )}
                 </li>
               ))}
             </ul>
+            {!closed && (
             <div className={s.actions}>
               <Button blockedReason={people.length >= MAX_PERSONAS && `最多 ${MAX_PERSONAS} 位`}
                 onClick={() => { t.savePersonas.reset(); setEditing({ kind: "persona", value: blankPersona(), isNew: true }); }}>新增人設</Button>
             </div>
+            )}
             {!!personas?.assumptions?.length && (
               <Notice tone="info" title="產生時的假設"><ul>{personas.assumptions.map((a) => <li key={a}>{a}</li>)}</ul></Notice>
             )}
           </Document>
 
           {personas && personas.status !== "none" && (
-            <Document kind="plan" doc={plan} query={t.plan} t={t} connection={connection} empty="還沒有測試計畫" onRegenerate={() => regenerate("plan")}>
+            <Document kind="plan" doc={plan} query={t.plan} t={t} connection={connection} empty="還沒有測試計畫" closed={closed} onRegenerate={() => regenerate("plan")}>
               {!!plan?.review_items?.length && (
                 <Notice tone="warn" title="開始前請看一下"><ul>{plan.review_items.map((r) => <li key={r.task_id + r.message}>{r.message}</li>)}</ul></Notice>
               )}
@@ -99,18 +105,22 @@ export function PersonasPage() {
                     <h4>成功條件</h4>
                     <ul>{task.success_criteria.map((c) => <li key={c.id}>{c.description}</li>)}</ul>
                     <p className={s.meta}>最多操作 {task.max_actions} 次・連續 {task.no_progress_limit} 次沒有進展就停</p>
+                    {!closed && (
                     <div className={s.actions}>
                       <Button small onClick={() => { t.savePlan.reset(); setEditing({ kind: "task", value: task, isNew: false }); }}>改<span className="sr-only">「{task.name}」</span></Button>
                       <Button small variant="quiet" blockedReason={tasks.length <= 1 && "至少要有 1 個任務"}
                         onClick={() => { t.savePlan.reset(); setRemoving({ kind: "task", id: task.id, name: task.name }); }}>刪除<span className="sr-only">「{task.name}」</span></Button>
                     </div>
+                    )}
                   </li>
                 ))}
               </ul>
+              {!closed && (
               <div className={s.actions}>
                 <Button blockedReason={tasks.length >= MAX_TASKS && `最多 ${MAX_TASKS} 個任務`}
                   onClick={() => { t.savePlan.reset(); setEditing({ kind: "task", value: blankTask(), isNew: true }); }}>新增任務</Button>
               </div>
+              )}
             </Document>
           )}
 
@@ -154,12 +164,13 @@ type DocumentProps = {
   t: ReturnType<typeof useTesting>;
   connection: "live" | "reconnecting";
   empty: string;
+  closed: boolean;
   onRegenerate(): void;
   children: React.ReactNode;
 };
 
 /** 人設與計畫共用的狀態：讀取、讀取失敗、產生中、產生失敗、還沒有、過期。 */
-function Document({ kind, doc, query, t, connection, empty, onRegenerate, children }: DocumentProps) {
+function Document({ kind, doc, query, t, connection, empty, closed, onRegenerate, children }: DocumentProps) {
   const title = kind === "personas" ? "受測人設" : "測試計畫";
   const generate = () => t.generate.mutate({ kind });
   const running = doc?.job?.status === "running";
@@ -168,7 +179,7 @@ function Document({ kind, doc, query, t, connection, empty, onRegenerate, childr
     <section aria-labelledby={`${kind}-title`} className={s.section}>
       <div className={s.head}>
         <h2 id={`${kind}-title`}>{title}</h2>
-        {doc && doc.status !== "none" && !running && !paused && <Button small onClick={onRegenerate}>重新產生<span className="sr-only">{NAME[kind]}</span></Button>}
+        {!closed && doc && doc.status !== "none" && !running && !paused && <Button small onClick={onRegenerate}>重新產生<span className="sr-only">{NAME[kind]}</span></Button>}
       </div>
       {query.isPending && <Skeleton />}
       {query.isError && <Notice tone="warn" title={`讀不到${title}`} live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
@@ -176,18 +187,18 @@ function Document({ kind, doc, query, t, connection, empty, onRegenerate, childr
       {running && <p className={s.meta}>可以先離開這一頁。</p>}
       {doc?.job?.status === "failed" && (
         <Notice tone="bad" title={doc.job.error?.message ?? reasonText(doc.job.error?.code)} live="alert"
-          actions={<Button small busy={t.generate.isPending} onClick={generate}>再試一次</Button>} />
+          actions={!closed && <Button small busy={t.generate.isPending} onClick={generate}>再試一次</Button>} />
       )}
       {t.generate.error && t.generate.variables?.kind === kind && <Notice tone="bad" title={failureText(t.generate.error, NAME[kind])!} live="alert" />}
       {doc?.stale && (
         <Notice tone="warn" title={kind === "plan" ? "計畫要重新確認" : "這份人設依舊版產生"}
 >
           {doc.stale_reasons?.map((r) => <p key={r.code}>{r.message}</p>)}
-          <p>沿用的話，直接確認這一版即可。</p>
+          {!closed && <p>沿用的話，直接確認這一版即可。</p>}
         </Notice>
       )}
       {doc && doc.status === "none" && !running && !paused && doc.job?.status !== "failed" && (
-        <EmptyState title={empty} action={<Button variant="primary" busy={t.generate.isPending} onClick={generate}>產生{NAME[kind]}</Button>} />
+        <EmptyState title={empty} action={!closed && <Button variant="primary" busy={t.generate.isPending} onClick={generate}>產生{NAME[kind]}</Button>} />
       )}
       {doc && doc.status !== "none" && children}
     </section>

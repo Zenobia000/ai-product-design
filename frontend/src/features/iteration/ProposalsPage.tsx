@@ -4,12 +4,11 @@ import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ProjectShell } from "../../app/ProjectShell";
 import { ApiFailure, post } from "../../shared/api/client";
-import { useProject } from "../../shared/api/queries";
 import type { Schemas } from "../../shared/api/types";
 import { Button, Choice, ConfirmDecision, DecisionCard, Dialog, EmptyState, LinkButton, Notice, Select, Skeleton, StaleBanner, Tag, reasonText } from "../../shared/ui";
 import { numberIssues } from "../testing/logic/report";
 import { toBase64 } from "../testing/upload/UploadPage";
-import { ClosedNotice, ProjectPaused, useDoc, useRefresh } from "./common";
+import { ClosedNotice, ProjectPaused, useClosed, useDoc, useRefresh } from "./common";
 import s from "./iteration.module.css";
 
 type Set_ = Schemas["ProposalSet"];
@@ -21,7 +20,8 @@ export function ProposalsPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const refresh = useRefresh(pid);
-  const closed = useProject(pid).data?.phase === "closed";
+  const closed = useClosed(pid);
+  const [finishing, setFinishing] = useState(false);
   const [old, setOld] = useState<number>();
   const latest = useDoc<Set_>(pid, ["proposals"], "/iteration/proposals");
   const older = useDoc<Set_>(pid, ["proposals", old ?? 0], `/iteration/proposals?version=${old}`, old !== undefined);
@@ -51,6 +51,7 @@ export function ProposalsPage() {
   const finish = useMutation({
     mutationFn: () => post<Schemas["NextResult"]>(`/projects/${pid}/iteration/next`, { action: "finish" }),
     onSuccess: () => void refresh().then(() => navigate(`/projects/${pid}/iteration/closing-prd`)),
+    onError: () => setFinishing(false),
   });
 
   const job = set?.job?.status;
@@ -71,7 +72,7 @@ export function ProposalsPage() {
           primary={{ label: "產生方案", onClick: () => generate.mutate() }} />
       : null)
     : !set.editable ? <DecisionCard kind="decide" title="這個版本不能由 AI 直接改" busy={busy} error={error}
-        primary={{ label: "上傳新版", onClick: () => setUploading(true) }} secondary={{ label: "結案", onClick: () => finish.mutate() }} />
+        primary={{ label: "上傳新版", onClick: () => setUploading(true) }} secondary={{ label: "結案", onClick: () => setFinishing(true) }} />
     : <DecisionCard kind="decide" title="要照哪個方案改？" busy={busy} error={error} note={noteField}
         choice={{ legend: "改版方案", value: chosen ? [chosen] : [], onChange: (v) => setChosen(v[0]),
           options: (set.proposals ?? []).map((p) => ({ value: p.id, label: `方案 ${p.label}`, description: p.title })) }}
@@ -83,7 +84,9 @@ export function ProposalsPage() {
     <ProjectShell title="改版方案比較" aside={aside}>
       {latest.isPending && <Skeleton />}
       {latest.isError && <Notice tone="warn" title="讀不到方案" live="alert" actions={<Button small onClick={() => void latest.refetch()}>再試一次</Button>} />}
-      {set?.stale && <StaleBanner reasons={(set.stale_reasons ?? []).map((r) => r.message)} rerunLabel="重新產生方案" onRerun={() => generate.mutate()} />}
+      {set?.stale && (closed
+        ? <Notice tone="warn" title="這份結果依舊版產生">{set.stale_reasons?.map((r) => <p key={r.code}>{r.message}</p>)}</Notice>
+        : <StaleBanner reasons={(set.stale_reasons ?? []).map((r) => r.message)} rerunLabel="重新產生方案" onRerun={() => generate.mutate()} />)}
       {running && (
         <>
           <p role="status">正在依內測問題整理方案</p>
@@ -91,7 +94,7 @@ export function ProposalsPage() {
         </>
       )}
       {job === "failed" && (
-        <Notice tone="bad" title="方案沒有產生完成" live="alert" actions={<Button small onClick={() => generate.mutate()}>再試一次</Button>}>
+        <Notice tone="bad" title="方案沒有產生完成" live="alert" actions={!closed && <Button small onClick={() => generate.mutate()}>再試一次</Button>}>
           <p>{set?.job?.error?.message}</p>
         </Notice>
       )}
@@ -147,6 +150,13 @@ export function ProposalsPage() {
           basis={picked.changes.map((c) => c.text)} unverified={picked.unverified ?? []}
           next={`AI 從 v${baseVersion ?? "—"} 改起，改完可以比較前後畫面，原版本保留。`}
           onConfirm={() => select.mutate(picked.id)} onClose={() => setAsking(false)} />
+      )}
+      {finishing && (
+        <ConfirmDecision title="結案並產生 PRD？" confirm="結案" busy={finish.isPending}
+          basis={(set?.proposals ?? []).map((x) => `方案 ${x.label}：${x.title}（沒有套用）`)}
+          unverified={(set?.proposals ?? []).flatMap((x) => x.unverified ?? [])}
+          next="產生結案 PRD。之後仍可重新打開。"
+          onConfirm={() => finish.mutate()} onClose={() => setFinishing(false)} />
       )}
       {uploading && <UploadDialog pid={pid} onClose={() => setUploading(false)} />}
     </ProjectShell>

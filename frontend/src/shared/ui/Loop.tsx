@@ -23,7 +23,7 @@ export function ReopenDialog({ step, current, preview, onConfirm, onClose, onRet
         <Button busy={busy} data-autofocus onClick={onClose}>先不要</Button>
         <Button variant="primary" busy={busy} blockedReason={data ? data.blockedReason : true} onClick={submit}>{busy ? "送出中" : "確認重做"}</Button>
       </>}>
-      <p><b>目前的選擇：</b>{current}</p>
+      {current && <p><b>目前的選擇：</b>{current}</p>}
       {preview === "loading" && <Skeleton label="正在讀取影響" lines={2} />}
       {preview === "error" && <Notice tone="bad" title="讀不到重做的影響" live="alert" actions={onRetry && <Button small onClick={onRetry}>再試一次</Button>} level={3} />}
       {data && (
