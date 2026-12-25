@@ -113,3 +113,9 @@ test("全部被拿掉時不寫「沒有發現明顯卡點」，結案依據也�
   await user.click(screen.getByRole("button", { name: "結案" }));
   expect(screen.getByText("這一輪沒有可列出的問題，有些 AI 觀察被拿掉")).toBeInTheDocument();
 });
+
+test("可以下載這一輪的報告，旁邊提醒分享前先看截圖", async () => {
+  renderApp(PATH);
+  expect(await screen.findByRole("link", { name: "下載報告" })).toHaveAttribute("href", "/api/projects/demo-upload/testing/runs/run_demo-completed/report.html");
+  expect(screen.getByText(/分享前請確認截圖內容/)).toBeInTheDocument();
+});

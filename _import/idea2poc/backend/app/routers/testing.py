@@ -9,7 +9,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Path, Query, Response
 
-from ..testing import documents, runs, shots, store, stubs
+from ..testing import documents, report_html, runs, shots, store, stubs
 from ..testing.schemas import AnalysisBody, ConfirmBody, GenerateBody, PersonaSet, PersonasPut, PlanPut, Report, Run, RunCreate, RunResume, TestPlan
 from .common import READ, WRITE, errors, fail, need, need_write
 
@@ -124,6 +124,25 @@ def get_report(pid: str, rid: str):
     if stubs.run(pid, rid).ended_at is None:
         raise fail("run_not_finished")
     return stubs.report(pid, rid)
+
+
+@router.get("/runs/{rid}/report.html", response_class=Response,
+            responses={**errors("project_not_found", "not_found", "run_not_finished"),
+                       200: {"content": {"text/html": {}}, "description": "可離線開啟的單一 HTML 報告（下載）"}})
+def download_report(pid: str, rid: str):
+    """AI 模擬測試報告。內容和 /report 同一份；沒有指令碼、沒有外連，不含花費與內部編號。"""
+    p = need(pid)
+    report = get_report(pid, rid)
+    if _demo(rid):
+        run = stubs.run(pid, rid)
+        image = lambda eid: stubs.png(run.viewport.width, run.viewport.height)            # noqa: E731
+    else:
+        run = runs.public(runs.need_run(pid, rid))
+        image = lambda eid: shots.read(pid, run.id, eid)                                  # noqa: E731
+    name = str(p.get("title") or "")
+    return Response(report_html.render(name, report, run, image), media_type="text/html; charset=utf-8",
+                    headers={"Content-Disposition": report_html.disposition(name, report.target_version), "Cache-Control": "no-store",
+                             "X-Content-Type-Options": "nosniff", "Content-Security-Policy": f"{report_html.CSP}; sandbox"})
 
 
 @router.get("/runs/{rid}/evidence/{eid}.png", response_class=Response,

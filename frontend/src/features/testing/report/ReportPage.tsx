@@ -61,7 +61,7 @@ export function ReportPage() {
       {notFinished && <EmptyState title="這一輪還沒結束" action={<LinkButton to={`${base}/runs/${rid}`} variant="primary">查看進度</LinkButton>} />}
       {query.isError && !notFinished && <Notice tone="warn" title="讀不到報告" live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
       {report && (
-        <Body report={report} plan={plan} runPath={`${base}/runs/${rid}`} round={index < 0 ? undefined : index + 1} onTestCurrent={closed ? undefined : toPlan}
+        <Body pid={pid} report={report} plan={plan} runPath={`${base}/runs/${rid}`} round={index < 0 ? undefined : index + 1} onTestCurrent={closed ? undefined : toPlan}
           roundSelect={runs && runs.length > 1 && (
             <Select label="看哪一輪" value={rid} onChange={(e) => void navigate(`${base}/runs/${e.target.value}/report`)}>
               {runs.map((r, i) => <option key={r.id} value={r.id}>第 {i + 1} 輪・{DEVICE[r.device]}・{RUN_STATUS[r.status]}</option>)}
@@ -77,12 +77,12 @@ export function ReportPage() {
   );
 }
 
-type BodyProps = { report: Report; plan: Schemas["TestPlan"] | undefined; runPath: string; round: number | undefined; roundSelect: ReactNode; onTestCurrent: (() => void) | undefined };
+type BodyProps = { pid: string; report: Report; plan: Schemas["TestPlan"] | undefined; runPath: string; round: number | undefined; roundSelect: ReactNode; onTestCurrent: (() => void) | undefined };
 
 const modelText = ({ decide, judge }: Report["results"][number]["models_used"]) =>
   [decide.length && `操作模型：${decide.join("、")}`, judge.length && `判定模型：${judge.join("、")}`].filter(Boolean).join("；");
 
-function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: BodyProps) {
+function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }: BodyProps) {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "clicks" ? "clicks" : "stuck";
   const [persona, setPersona] = useState<string>();
@@ -198,6 +198,7 @@ function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: Body
     <>
       {analyzed && all.length > 0 && <p className={s.summary}>找到 {all.length} 個問題：{counts.join("、")}</p>}
       <p className={s.meta}>{[round && `第 ${round} 輪`, phone ? "手機尺寸（不是真手機）" : "網頁", `${finished}／${total} 位人設跑完`].filter(Boolean).join("・")}</p>
+      <p className={s.meta}><a href={`/api/projects/${pid}/testing/runs/${report.run_id}/report.html`} download>下載報告</a>　分享前請確認截圖內容</p>
       {report.stale && (onTestCurrent
         ? <StaleBanner reasons={report.stale_reasons.map((r) => r.message)} rerunLabel="測目前版本" onRerun={onTestCurrent} />
         : <Notice tone="warn" title="這份結果依舊版產生">{report.stale_reasons.map((r) => <p key={r.code}>{r.message}</p>)}</Notice>)}

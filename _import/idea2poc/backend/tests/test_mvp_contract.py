@@ -18,7 +18,7 @@ CONTRACT = {  # 契約第 2 節的新端點
         ("get", "personas"), ("put", "personas"), ("post", "personas/generate"), ("post", "personas/confirm"),
         ("get", "plan"), ("put", "plan"), ("post", "plan/generate"), ("post", "plan/confirm"),
         ("get", "runs"), ("post", "runs"), ("get", "runs/{rid}"), ("post", "runs/{rid}/stop"), ("post", "runs/{rid}/resume"),
-        ("post", "runs/{rid}/analysis"), ("get", "runs/{rid}/report"), ("get", "runs/{rid}/evidence/{eid}.png")]},
+        ("post", "runs/{rid}/analysis"), ("get", "runs/{rid}/report"), ("get", "runs/{rid}/evidence/{eid}.png"), ("get", "runs/{rid}/report.html")]},
     *{(m, f"/api/projects/{{pid}}/iteration/{p}") for m, p in [
         ("get", "proposals"), ("post", "proposals"), ("post", "proposals/{proposal_id}/select"), ("get", "revisions"), ("get", "revisions/{revision_id}/{name}.png"),
         ("post", "next"), ("post", "reopen"), ("get", "closing-prd"), ("put", "closing-prd")]},
