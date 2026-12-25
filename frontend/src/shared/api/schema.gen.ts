@@ -4891,6 +4891,12 @@ export interface components {
             issues: components["schemas"]["Issue"][];
             /** Observations */
             observations: components["schemas"]["Observation"][];
+            /**
+             * Preview Ai Called
+             * @description 受測頁面這一輪呼叫過 AI，而內測時 AI 是關的；沒呼叫或不確定都是 false
+             * @default false
+             */
+            preview_ai_called: boolean;
             /** Results */
             results: components["schemas"]["AttemptResult"][];
             /** Run Id */

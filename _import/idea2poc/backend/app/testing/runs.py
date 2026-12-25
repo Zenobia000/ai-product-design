@@ -218,8 +218,11 @@ def _fail(rid: str, code: str, message: str) -> None:
     _end(rid, store.UNFINISHED, status="failed", reason_code=code, message=message)
 
 
+ADMIT_SECONDS = 30.0                                  # 遠小於登記的有效時間
+
+
 def _admit(r: dict) -> None:
-    """開放受測版本給內測埠。進行中每一圈都呼叫：到期時間一直往後延，後端重啟後也會接上。"""
+    """開放受測版本給內測埠。進行中定時呼叫：到期時間一直往後延，後端重啟後也會接上。"""
     try:
         url = ((r["snapshot"].get("request") or {}).get("target") or {}).get("startUrl")
         if url:
@@ -267,11 +270,15 @@ def _follow(rid: str, first: Optional[str]) -> None:
             return
         return _fail(rid, *(INTERRUPTED.values() if e.code == "not_found" else (e.code, e.message)))
     told_stop, seen_at, sent_at, sent = False, time.monotonic(), 0.0, None
+    admitted_at = time.monotonic()
     while True:
+        # 放在讀狀態之前：放在讀與判斷之間，這段時間按的停止會晚一圈才看到
+        if time.monotonic() - admitted_at >= ADMIT_SECONDS:
+            _admit(r)
+            admitted_at = time.monotonic()
         r = store.get_run(rid)
         if not r or r["status"] not in store.ACTIVE:
             return
-        _admit(r)
         p = db.get_project(r["project_id"])
         if r["status"] != "stopping" and (not p or lifecycle.is_closed(p)):      # 測到一半結案：停下，不再花錢
             r = store.move_run(rid, ("pending", "running"), status="stopping") or r
