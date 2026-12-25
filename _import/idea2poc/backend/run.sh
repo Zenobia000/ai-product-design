@@ -14,14 +14,11 @@ if [ -z "$NO_PREVIEW" ] && [ -d poc-runtime/pocrt ]; then
   if (exec 3<>/dev/tcp/127.0.0.1/"$PREVIEW_PORT") 2>/dev/null; then
     echo "[run.sh] preview server already on :$PREVIEW_PORT"
   else
-    (cd poc-runtime && exec python3 -m pocrt.preview) & PREVIEW_PID=$!
+    # 原型與上傳網站同一個程序、同一個埠；上傳網站要 IDEA2POC_SITE_PREVIEW=1 才有內容
+    uv run --project backend python -m backend.app.site_preview & PREVIEW_PID=$!
     echo "[run.sh] preview server started (pid $PREVIEW_PID) on :$PREVIEW_PORT"
   fi
 fi
-SITE_PID=""
-if [ -z "$NO_PREVIEW" ]; then      # 上傳網站的預覽；沒有 IDEA2POC_SITE_PREVIEW=1 時一律回 404
-  uv run --project backend python -m backend.app.site_preview & SITE_PID=$!
-fi
-cleanup() { for p in $PREVIEW_PID $SITE_PID; do kill "$p" 2>/dev/null || true; done; }
+cleanup() { [ -n "$PREVIEW_PID" ] && kill "$PREVIEW_PID" 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
-uv run --project backend uvicorn backend.app.main:app --host "${HOST:-127.0.0.1}" --port "${PORT:-8000}" "$@"
+uv run --project backend uvicorn backend.app.main:app --timeout-graceful-shutdown 5 --host "${HOST:-127.0.0.1}" --port "${PORT:-8000}" "$@"

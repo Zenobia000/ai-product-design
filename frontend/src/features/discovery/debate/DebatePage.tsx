@@ -108,8 +108,8 @@ export function DebatePage() {
   const [note, setNote] = useState("");
 
   const card = (gate: Checkpoint) => {
-    const [focus, setFocus] = focusFor(gate.id);
-    const [hypotheses, setHypotheses] = hypothesesFor(gate.id);
+    const [focus, setFocus] = focusFor(gate);
+    const [hypotheses, setHypotheses] = hypothesesFor(gate);
     return (
     <DecisionCard kind="decide" title="先服務誰？哪些假設要驗證？"
       primary={{

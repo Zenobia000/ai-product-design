@@ -101,7 +101,7 @@ def stop_run(pid: str, rid: str):
 
 
 @router.post("/runs/{rid}/resume", status_code=202, response_model=Run,
-             responses=errors(*WRITE, "not_found", "run_not_paused", "budget_too_low", "run_active"))
+             responses=errors(*WRITE, "not_found", "run_not_paused", "budget_too_low", "run_active", "prototype_not_ready"))
 def resume_run(pid: str, rid: str, body: RunResume):
     """調高上限並繼續。跑完的人設保留；停下時正在跑的那位從頭重跑，會再花一次費用。"""
     need_write(pid)

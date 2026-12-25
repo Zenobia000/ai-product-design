@@ -20,7 +20,7 @@ CONTRACT = {  # 契約第 2 節的新端點
         ("get", "runs"), ("post", "runs"), ("get", "runs/{rid}"), ("post", "runs/{rid}/stop"), ("post", "runs/{rid}/resume"),
         ("post", "runs/{rid}/analysis"), ("get", "runs/{rid}/report"), ("get", "runs/{rid}/evidence/{eid}.png")]},
     *{(m, f"/api/projects/{{pid}}/iteration/{p}") for m, p in [
-        ("get", "proposals"), ("post", "proposals"), ("post", "proposals/{proposal_id}/select"), ("get", "revisions"),
+        ("get", "proposals"), ("post", "proposals"), ("post", "proposals/{proposal_id}/select"), ("get", "revisions"), ("get", "revisions/{revision_id}/{name}.png"),
         ("post", "next"), ("post", "reopen"), ("get", "closing-prd"), ("put", "closing-prd")]},
 }
 FILE = {"name": "site.html", "data": "PGgxPmhpPC9oMT4="}
@@ -405,7 +405,7 @@ def _calls():
         if "{pid}" in p:
             key = f"{m} {p.rsplit('/', 1)[1]}"
             body = bodies.get(key) or next((v for k, v in bodies.items() if k.startswith("/") and p.endswith(k)), None)
-            yield m, p.format(pid="{pid}", rid="run_demo-paused", eid="evd_demo-1", proposal_id="prp_demo-a") + ("?step=plan" if p.endswith("/impact") else ""), body
+            yield m, p.format(pid="{pid}", rid="run_demo-paused", eid="evd_demo-1", proposal_id="prp_demo-a", revision_id="rev_demo", name="1-before") + ("?step=plan" if p.endswith("/impact") else ""), body
 
 
 @pytest.mark.parametrize("method,path,body", list(_calls()))
@@ -414,6 +414,6 @@ def test_unknown_project_and_replay_mode(client, pid, monkeypatch, method, path,
     monkeypatch.setenv("IDEA2POC_MODE", "replay")
     r = client.request(method, path.format(pid=pid), json=body)
     if method == "get":
-        assert r.status_code in (200, 409)
+        assert r.status_code in (200, 409) or path.endswith(".png") and code(r, 404) == "not_found"
     else:
         assert code(r, 403) == "replay_mode"

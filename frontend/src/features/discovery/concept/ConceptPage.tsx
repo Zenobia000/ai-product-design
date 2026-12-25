@@ -62,7 +62,7 @@ type Draft = { chosenFor: ReturnType<typeof usePicks>; note: string; setNote(v: 
 function Scope({ pid, checkpoint, concept, draft, onDone }: { pid: string; checkpoint: Checkpoint; concept: Concept; draft: Draft; onDone(): void }) {
   const decide = useDecide(pid);
   const { note, setNote } = draft;
-  const [chosen, setChosen] = draft.chosenFor(checkpoint.id);
+  const [chosen, setChosen] = draft.chosenFor(checkpoint);
   const [confirming, setConfirming] = useState(false);
   const labels = checkpoint.options.filter((o) => chosen.includes(o.id)).map((o) => o.label);
   return (

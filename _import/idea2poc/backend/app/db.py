@@ -292,7 +292,7 @@ def reopen_cascade(pid: str, cp_created_at: str, reopened_cid: str) -> dict:
                                           (pid, cp_created_at, reopened_cid))]
         c.execute("UPDATE checkpoints SET superseded=1,applied=1 WHERE project_id=? AND created_at>? AND id!=?",
                   (pid, cp_created_at, reopened_cid))
-        c.execute("UPDATE checkpoints SET superseded=1 WHERE id=?", (reopened_cid,))
+        c.execute("UPDATE checkpoints SET superseded=1,applied=1 WHERE id=?", (reopened_cid,))   # 中斷後撤回：不能再拿它接續
     return {"stale_artifacts": arts, "superseded_checkpoints": sup}
 
 
@@ -351,12 +351,23 @@ def list_checkpoints(pid: str) -> list[dict]:
         return [_cp(r) for r in c.execute("SELECT * FROM checkpoints WHERE project_id=? ORDER BY created_at", (pid,))]
 
 
-def claim_checkpoint(cid: str, decision: dict) -> bool:
-    """原子地把 pending → decided。只有第一個呼叫者回 True（重複送出只算一次）。"""
+def claim_decision(pid: str, cid: str, decision: dict, supersede: bool = False) -> bool:
+    """原子地把 pending → decided、專案改成執行中；只有第一個呼叫者回 True（重複送出只算一次）。
+    同一個交易，中途被關掉不會只做一半。supersede：重新產生時舊卡一起作廢。"""
     with conn() as c:
-        cur = c.execute("UPDATE checkpoints SET status='decided',decision=?,decided_at=? WHERE id=? AND status='pending'",
-                        (_j(decision), now(), cid))
-        return cur.rowcount == 1
+        cur = c.execute("UPDATE checkpoints SET status='decided',decision=?,decided_at=?,superseded=? WHERE id=? AND status='pending' AND COALESCE(superseded,0)=0",
+                        (_j(decision), now(), int(supersede), cid))
+        if cur.rowcount != 1:
+            return False
+        c.execute("UPDATE projects SET status='running',waiting_for=NULL,updated_at=? WHERE id=?", (now(), pid))
+        return True
+
+
+def unapplied_decision(pid: str) -> Optional[dict]:
+    """已經決定、流程還沒吃到的把關點（決定送出後後端就被關掉）。重試要用存下的決定接續。"""
+    with conn() as c:
+        return _cp(c.execute("SELECT * FROM checkpoints WHERE project_id=? AND status='decided' AND COALESCE(applied,0)=0 "
+                             "ORDER BY created_at DESC LIMIT 1", (pid,)).fetchone())
 
 
 def mark_checkpoint_applied(cid: str) -> None:
@@ -377,6 +388,12 @@ def claim_closed(pid: str, status: str) -> bool:
     """原子地解除結案；用來擋重複按「重新打開」。"""
     with conn() as c:
         return c.execute("UPDATE projects SET status=?,updated_at=? WHERE id=? AND status='delivered'", (status, now(), pid)).rowcount == 1
+
+
+def claim_failed(pid: str) -> bool:
+    """原子地把 failed → running；用來擋重複按「再試一次」。"""
+    with conn() as c:
+        return c.execute("UPDATE projects SET status='running',updated_at=? WHERE id=? AND status='failed'", (now(), pid)).rowcount == 1
 
 
 def park_checkpoint(cid: str, parked: bool) -> None:

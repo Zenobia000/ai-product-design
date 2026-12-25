@@ -1,6 +1,7 @@
 """照劇本操作示範原型「書換書」的假 AI：不呼叫模型，但真的看畫面、點擊、輸入、捲動。給測試與沒有金鑰的示範用。
 
-只有 IDEA2POC_AGENTS=fake 而且 UXT_FAKE_AI=scripted 時才會用到（ai.get）。
+只有 LLM_MOCK=1 而且 UXT_FAKE_AI=scripted 時才會用到（ai.get）；LLM_MOCK 沒開時後端不啟動。
+0→1 仍走 IDEA2POC_AGENTS=auto 的真步驟，所以原型是真的建置出來的。
 - 目標依畫面上的文字找，不寫死編號；找不到就捲動，還是沒有就放棄，不會假裝完成。
 - 判定與問題都從這一輪真的紀錄得出：畫面上沒有那段文字，就不會說看到了。
 - 每次回答記一筆假費用（UXT_SCRIPTED_COST_USD，預設 0.01 美元）：模型 demo/scripted、tier=fake。
@@ -15,7 +16,9 @@ import re
 from typing import Any, NamedTuple, Optional
 
 from .. import usage
-from . import ai, fake_ai
+from ..iteration.schemas import Proposal
+from . import ai, demo_fix, fake_ai
+from .tester import TesterError
 from .schemas import Strategy, SuccessCriterion, TestPersona, TestTask
 
 MODEL = "demo/scripted"
@@ -71,25 +74,30 @@ class Step(NamedTuple):
     reason: str
     labels: tuple[str, ...] = ()    # 正規表示式，依序嘗試；兩個示範原型的按鈕文字不同
     text: str = ""
+    when: str = ""                  # empty：畫面說找不到書才做；hint：找不到，但畫面給了「改找…」的建議才做
 
 
+_HINT = "^改找「"
 _FIND = Step("click", "選單有「找書」，先進去看看。", ("^找書$", "^開始找書$"))
 _START = Step("click", "首頁最明顯的按鈕是「開始找書」。", ("^開始找書$", "^找書$"))
 _CARD = Step("click", f"看到《{BOOK}》，點進去看書況。", (re.escape(BOOK),))
 _ASK = Step("click", "書況可以接受，提出交換申請。", ("^申請交換$", "^用我的書換這本$"))
 
 
-def _type(text: str, reason: str) -> Step:
-    return Step("type", reason, text=text)
+_SUGGESTED = Step("click", "畫面說找不到，但建議可以改找別的，點看看。", (_HINT,), when="hint")
+
+
+def _type(text: str, reason: str, when: str = "") -> Step:
+    return Step("type", reason, text=text, when=when)
 
 
 SCRIPTS: dict[str, tuple[Step, ...]] = {
     "search": (_START, _type("微積分", "有搜尋框，直接輸入書名。"), _CARD, _ASK),
     "menu": (_FIND, _CARD, _ASK),
     "home": (Step("scroll", "先往下看首頁有哪些書。"), _CARD._replace(reason=f"首頁列出的書裡有《{BOOK}》，直接點。"), _ASK),
-    "retry": (_FIND, _type("微積分 數學系", "把書名和科系一起輸入，應該比較準。"), _type("微積分", "畫面說找不到符合的書，改成只輸入書名。"), _CARD, _ASK),
-    "give_up": (_FIND, _type("微積分 數學系 二手", "把想到的條件都輸入。"), _type("微積分課本", "畫面說找不到符合的書，換個說法再試一次。"),
-                Step("give_up", "換了兩種說法，畫面都說找不到符合的書，應該是沒有人賣。")),
+    "retry": (_FIND, _type("微積分 數學系", "把書名和科系一起輸入，應該比較準。"), _SUGGESTED, _type("微積分", "畫面說找不到符合的書，改成只輸入書名。", "empty"), _CARD, _ASK),
+    "give_up": (_FIND, _type("微積分 數學系 二手", "把想到的條件都輸入。"), _SUGGESTED, _type("微積分課本", "畫面說找不到符合的書，換個說法再試一次。", "empty"),
+                Step("give_up", "換了兩種說法，畫面都說找不到符合的書，應該是沒有人賣。", when="empty"), _CARD, _ASK),
 }
 
 
@@ -98,6 +106,13 @@ def script_for(profile: dict) -> str:
     if exp == "low":
         return "give_up" if patience == "low" else "retry"
     return "search" if exp == "high" else "home" if patience == "low" else "menu"
+
+
+def _fits(step: Step, seen: dict) -> bool:
+    """這一步要不要做，由當下的畫面決定：網站改好以後，後面的補救就用不到了。"""
+    empty = NOTHING in seen["visibleText"]
+    hint = any(re.search(_HINT, (e["visibleLabel"] or "").strip()) for e in seen["elements"])
+    return {"": True, "empty": empty, "hint": empty and hint}[step.when]
 
 
 def _find(step: Step, elements: list[dict]) -> Optional[dict]:
@@ -132,6 +147,8 @@ def _next(i: ai.DecideIn) -> tuple[str, dict, tuple[int, int, int]]:
     if acted:
         at, tries = (at + 1, 0) if result["ok"] else (at, tries + 1)
     steps = SCRIPTS[script_for(i.input["persona_profile"])]
+    while at < len(steps) and not _fits(steps[at], seen):
+        at, tries = at + 1, 0
     if at >= len(steps):
         done = MINE.search(seen["visibleText"]) and WAITING.search(seen["visibleText"]) and BOOK in seen["visibleText"]
         return ("finish_task", {"claim": "completed", "explanation": f"紀錄裡看得到《{BOOK}》，正在等對方回覆。"}, (at, 0, 0)) if done else _stop("送出之後，沒有看到申請的紀錄。", at)
@@ -199,6 +216,8 @@ def analyze(i: ai.AnalyzeIn) -> ai.AnalyzeOut:
         return {"severity": "major" if failed & set(who) else "minor", "affectedAttemptIds": who, "relatedActionIds": [x["actionId"] for x in rows][:20], "evidenceIds": list(dict.fromkeys(shots))[:20], **said}
     issues, observations = [], []
     empty = [x for x in acts if x["kind"] == "type_text" and NOTHING in text.get(x["afterEvidenceId"], "")]
+    offered = [x for x in empty if "改找「" in text[x["afterEvidenceId"]]]          # 沒有結果，但網站給了下一步
+    empty = [x for x in empty if x not in offered]
     if empty:
         tried = "、".join(dict.fromkeys(f"「{x['params']['text']}」" for x in empty if x["params"].get("text")))
         people, lost = {x["attemptId"] for x in empty}, {x["attemptId"] for x in empty} & failed
@@ -212,6 +231,10 @@ def analyze(i: ai.AnalyzeIn) -> ai.AnalyzeOut:
     if ends:
         issues.append(issue(ends, [x["afterEvidenceId"] or x["beforeEvidenceId"] for x in ends], title="沒有走完申請流程", observedFact=f"{len(ends)} 次嘗試停在途中，沒有出現申請紀錄。",
                             impact="沒有提出交換申請。", possibleCause=None, reproductionSteps=[{"text": "照紀錄重做到最後一步", "actionId": ends[0]["actionId"]}], recommendation="檢查停下的那個畫面有沒有清楚的下一步。"))
+    if offered:
+        observations.append({"title": "搜尋沒有結果時，要再點一次建議", "description": f"有 {len({x['attemptId'] for x in offered})} 次嘗試先看到沒有結果，再由畫面上的建議繼續。",
+                             "whyUnverified": "多點一次會不會造成困擾，這次測試看不出來。", "howToVerify": "請真人操作，看他們會不會注意到建議。",
+                             "evidenceIds": list(dict.fromkeys(x["afterEvidenceId"] for x in offered))[:5], "relatedAttemptIds": list(dict.fromkeys(x["attemptId"] for x in offered))})
     down = [x for x in acts if x["kind"] == "scroll" and x["params"].get("direction") == "down"]
     if down:
         observations.append({"title": "有些內容要往下捲才看得到", "description": f"有 {len({x['attemptId'] for x in down})} 次嘗試往下捲動找內容。", "whyUnverified": "捲動一兩次很常見，不一定造成困擾。",
@@ -220,9 +243,28 @@ def analyze(i: ai.AnalyzeIn) -> ai.AnalyzeOut:
     return ai.AnalyzeOut(**_paid(), analysis={"issues": issues, "observations": observations})
 
 
+# ---------------------------------------------------------------- 改版
+def proposals(i: ai.ProposalsIn) -> ai.ProposalsOut:
+    """只會改「搜尋找不到書」。報告裡沒有這個問題就直接說，不拿不相干的方案充數。"""
+    ids = [x["id"] for x in i.issues if "搜尋" in x["title"]]
+    if not ids:
+        raise TesterError("not_prepared", "這是示範用的假 AI，只準備了「搜尋找不到書」的方案；這一輪的報告裡沒有這個問題")
+    return ai.ProposalsOut(**_paid(), proposals=[
+        Proposal(id=f"prp_demo-{label}", label=label, title=f.title, summary=f.summary, changes=[{"text": t, "issue_ids": ids} for t in f.changes], expected_effect=f.expected_effect,
+                 unverified=list(f.unverified), tradeoff=f.tradeoff) for label, f in (("A", demo_fix.CLOSEST), ("B", demo_fix.SUGGEST))])
+
+
+def edits(i: ai.EditsIn) -> ai.EditsOut:
+    from ..iteration.site_edit import EditFailed
+    try:
+        return ai.EditsOut(**_paid(), edits=demo_fix.site_edits(i.plan_items, i.source_files))
+    except demo_fix.NotPrepared as e:
+        raise EditFailed(str(e)) from None
+
+
 # 還沒有自己的劇本：沿用固定的假資料
 def _plain(name: str) -> Any:
     return lambda i: getattr(fake_ai, name)(i).model_copy(update=_paid())
 
 
-proposals, edits, closing_prd = _plain("proposals"), _plain("edits"), _plain("closing_prd")
+closing_prd = _plain("closing_prd")

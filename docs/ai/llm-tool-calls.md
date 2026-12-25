@@ -164,12 +164,12 @@ node --env-file-if-exists=.env tests/live/compare.ts run --site all
 
 ## 沒有金鑰時的示範 AI
 
-`IDEA2POC_AGENTS=fake` 加上 `UXT_FAKE_AI=scripted`：不呼叫模型，照劇本真的操作示範原型「書換書」（`backend/app/testing/scripted_ai.py`）。需要接上執行器與原型預覽，啟動方式見 `_import/idea2poc/scripts/link/start.sh`。
+`LLM_MOCK=1` 加上 `UXT_FAKE_AI=scripted`：不呼叫模型，照劇本真的操作示範原型「書換書」（`backend/app/testing/scripted_ai.py`）。需要接上執行器與原型預覽，啟動方式見 `_import/idea2poc/scripts/link/start.sh`。
 
 - 只適用「書換書」。其他網站找不到對應的文字時會放棄，不會假裝完成。
 - 人設、計畫、操作、判定、整理問題有自己的內容；改版方案、修改檔案、結案 PRD 仍是固定的假資料。
 - 每次回答記一筆假費用，`UXT_SCRIPTED_COST_USD` 可設定，預設 0.01 美元。花費上限照算，可以示範暫停與續跑；用量明細標 `demo/scripted`、`tier=fake`，不列入用量合計，換回真 AI 後也不佔額度。
-- 少了 `IDEA2POC_AGENTS=fake` 會直接報錯，避免和真 AI 混用。
+- 沒有開 `LLM_MOCK` 時後端不啟動，避免和真 AI 混用。`IDEA2POC_AGENTS` 用 `auto`，原型才會真的建置。
 
 ## 啟動不連外與計價（2026-12-25）
 
@@ -181,7 +181,7 @@ node --env-file-if-exists=.env tests/live/compare.ts run --site all
 
 - 操作與判定在 `routes.py` 直接寫死 Haiku 型號，不看 `LLM_MODEL_DEFAULT`；`LLM_ROUTE_ACTION_DECISION`、`LLM_ROUTE_OUTCOME_JUDGMENT` 設成其他型號時，後端不啟動。
 - 第二次整理的報告如果留下的問題比第一次少，保留第一次的。被拿掉的數量寫在 `AnalyzeOut.message`。
-- 點了文字或日期欄位、之後在同一欄輸入：中間的重複點擊、按鍵、捲動都不算網站問題，也不計入連續無進展。一直沒有輸入：只列為觀察。Node 版 `src/shared/derive.ts` 相同。
+- 點了文字或日期欄位、之後在同一欄輸入：中間的重複點擊、按鍵、捲動、停留都不算網站問題，也不計入連續無進展。一直沒有輸入：只列為觀察。Node 版 `src/shared/derive.ts` 相同。
 - 任務有被測試環境擋下的連線時，標題寫「圖片、字型或樣式沒有出現」的問題只列為觀察，並寫進 `AnalyzeOut.message`；引用的操作有任何一個沒有進展時不降級。只有 Python 版有這條。
 - 結案 PRD 只送 `review_status` 是 `verified` 而且 `external_ok` 是 `true` 的真人證言，少一個欄位就不送；沒納入的則數在 `ClosingOut.testimonies_left_out`，也寫進「還沒驗證的事」。
 - 改檔的外部網址檢查看不到執行時才拼出來的網址，也看不到 `srcset` 第二個以後的 `//主機`；這些靠測試時的連線限制擋下。

@@ -132,7 +132,10 @@ def test_backend_down_page_falls_back_to_rules_without_crashing(world):
 
 def test_mock_mode_returns_off_and_page_uses_rules(world, monkeypatch):
     monkeypatch.setenv("LLM_MOCK", "1")
-    out = _post(f"http://127.0.0.1:{world.srv.port}/_fill", {"text": "五元", "fields": FIELDS, "today": "2026-12-21", "lang": "zh-TW"})
+    body = {"text": "五元", "fields": FIELDS, "today": "2026-12-21", "lang": "zh-TW"}
+    out = _post(f"http://127.0.0.1:{world.srv.port}/_fill", body, referer=world.url)
     assert out["source"] == "off" and "LLM_MOCK" in out["reason"]
+    out = _post(f"http://127.0.0.1:{world.srv.port}/_fill", body)          # 沒帶來源＝不知道是哪個專案，直接拒絕
+    assert out["source"] == "off" and "不屬於任何專案" in out["reason"]
     _say(world, "11月薪水58000", [{"action": "assert_text", "selector": "[data-testid=chat-filled-amount]", "value": "金額＝58000"}], tag="mock")
     assert world.seen == [] and poc_fill.used_today() == 0 and db.usage_summary("aif")["calls"] == []

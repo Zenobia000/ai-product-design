@@ -176,6 +176,22 @@ def test_closing_the_project_stops_its_run(client, slow):
     assert r["status"] == "stopped" and r["analysis"]["status"] == "not_started"
 
 
+def test_a_result_that_cannot_be_fetched_is_not_called_completed(client, quick, monkeypatch):
+    from backend.app.testing import tester
+    s = drive(client, until="trial")
+    ready(client, s["id"])
+    real, asked = tester.call, []
+
+    def call(method, path, *a, **k):
+        if path.endswith("/result"):
+            asked.append(path)
+            raise tester.TesterError("result_too_large", tester.PLAIN["result_too_large"])
+        return real(method, path, *a, **k)
+    monkeypatch.setattr(tester, "call", call)
+    r = until(client, begin(client, s["id"]), done)
+    assert (r["status"], r["reason_code"], len(asked)) == ("failed", "result_too_large", 1) and "太大" in r["message"]
+
+
 # ---------------------------------------------------------------- 上限：暫停與續跑
 def test_budget_pauses_and_resuming_redoes_only_the_interrupted_persona(client, pid, monkeypatch):
     ready(client, pid)
@@ -275,6 +291,91 @@ def test_a_failed_resume_goes_back_to_paused(client, pid, monkeypatch):
     assert until(client, url, done)["status"] == "completed"
 
 
+# ---------------------------------------------------------------- 不該開始、不可以沒人看著
+def start(c, pid):
+    return c.post(f"/api/projects/{pid}/testing/runs", json={"persona_version": 1, "plan_version": 1})
+
+
+def test_going_back_or_changing_the_base_closes_the_start(client, monkeypatch):
+    pid = drive(client, until="trial", fake_triage="fix")["id"]
+    ready(client, pid)
+    trial = client.get(f"/api/projects/{pid}").json()["pending_checkpoint"]["id"]
+    style = next(x["id"] for x in client.get(f"/api/projects/{pid}/checkpoints").json() if x["kind"] == "select_style")
+    db.park_checkpoint(trial, True)                                    # 改從別的版本出發時，舊卡仍是 pending
+    assert code(start(client, pid)) == "prototype_not_ready"
+    db.park_checkpoint(trial, False)
+    waiting = db.get_project(pid)["waiting_for"]
+    db.update_project(pid, status="running", waiting_for=None)         # 改版途中
+    assert code(start(client, pid)) == "prototype_not_ready"
+    db.update_project(pid, status="waiting", waiting_for=waiting)
+    client.post(f"/api/projects/{pid}/checkpoints/{style}/reopen?wait=true", json={"acknowledge_cost": True})
+    p = client.get(f"/api/projects/{pid}").json()
+    assert p["pending_checkpoint"]["kind"] == "select_style"
+    assert code(start(client, pid)) == "prototype_not_ready" and store.list_runs(pid) == []
+
+
+def test_a_paused_run_does_not_continue_after_going_back(client, monkeypatch):
+    pid = drive(client, until="trial")["id"]
+    ready(client, pid)
+    spend(monkeypatch)
+    url = begin(client, pid, budget_usd=3)
+    until(client, url, lambda r: r["status"] == "paused_budget")
+    waiting = db.get_project(pid)["waiting_for"]
+    db.update_project(pid, status="running", waiting_for=None)
+    assert code(client.post(f"{url}/resume", json={"budget_usd": 90})) == "prototype_not_ready"
+    assert client.get(url).json()["status"] == "paused_budget"
+    db.update_project(pid, status="waiting", waiting_for=waiting)
+    assert client.post(f"{url}/resume", json={"budget_usd": 90}).status_code == 202
+    assert until(client, url, done)["status"] == "completed"
+
+
+def test_a_failing_notice_does_not_leave_a_run_unwatched(client, pid, monkeypatch):
+    ready(client, pid)
+    real = runs.events.emit
+    monkeypatch.setattr(runs.events, "emit", lambda p, t, d: (_ for _ in ()).throw(OSError("壞了")) if t.startswith("run_") else real(p, t, d))
+    r = until(client, begin(client, pid), done)
+    assert (r["status"], r["analysis"]["status"]) == ("completed", "completed") and store.busy(pid) is None
+
+
+def test_a_broken_run_is_closed_even_if_the_first_writes_fail(client, pid, monkeypatch):
+    ready(client, pid)
+    real, tries = store.move_run, []
+
+    def flaky(rid, frm, **f):
+        if f.get("status") == "failed" and len(tries) < 5:
+            tries.append(1)
+            raise OSError("資料庫忙碌")
+        return real(rid, frm, **f)
+    monkeypatch.setattr(store, "move_run", flaky)
+    monkeypatch.setattr(runs, "_follow", lambda *a: 1 / 0)
+    r = until(client, begin(client, pid), lambda r: r["status"] in runs.ENDED)
+    assert (r["status"], r["reason_code"], len(tries)) == ("failed", "internal_error", 5) and store.busy(pid) is None
+
+
+def test_stopping_an_unwatched_run_frees_the_place(client, pid, monkeypatch, slow):
+    ready(client, pid)
+    follow = runs._follow
+    monkeypatch.setattr(runs, "_follow", lambda rid, first: tester.call("POST", "/internal/runs", store.get_run(rid)["snapshot"]["request"]))
+    url = begin(client, pid)
+    time.sleep(0.2)
+    monkeypatch.setattr(runs, "_follow", follow)
+    slow.set()
+    client.post(f"{url}/stop")
+    assert until(client, url, lambda r: r["status"] in runs.ENDED) and store.busy(pid) is None
+
+
+def test_the_result_before_the_pause_is_kept_when_the_last_one_is_lost(client, pid, monkeypatch):
+    ready(client, pid)
+    spend(monkeypatch)
+    url = begin(client, pid, budget_usd=3)
+    rid = until(client, url, lambda r: r["status"] == "paused_budget")["id"]
+    before, real = store.get_run(rid)["result"], tester.call
+    monkeypatch.setattr(tester, "call", lambda m, path, *a, **k: (_ for _ in ()).throw(tester.TesterError("result_too_large", "太大")) if path.endswith("/result") else real(m, path, *a, **k))
+    client.post(f"{url}/resume", json={"budget_usd": 90})
+    r = until(client, url, done)
+    assert (r["status"], r["reason_code"]) == ("failed", "result_too_large") and before["attempts"] and store.get_run(rid)["result"] == before
+
+
 # ---------------------------------------------------------------- AI 步驟：只有兩個端點、另一把 token
 A, B = "a" * 32, "b" * 32
 PROFILE = {"name": "n", "goal": "g", "productFamiliarity": "low", "operationExperience": "low", "explorationPatience": "low"}
@@ -325,6 +426,68 @@ def test_bad_tokens_stop_the_backend_from_starting(monkeypatch, a, b):
     monkeypatch.setenv("UXT_BACKEND_TOKEN", b)
     with pytest.raises(RuntimeError):
         agent_steps.serve()
+
+
+def test_public_test_tokens_need_the_mock_mode(monkeypatch):
+    monkeypatch.setenv("UXT_INTERNAL_TOKEN", "link-test-only-backend-to-tester-000001")
+    monkeypatch.setenv("UXT_BACKEND_TOKEN", "link-test-only-tester-to-backend-000002")
+    monkeypatch.setenv("LLM_MOCK", "0")
+    assert not agent_steps.tokens_ok()
+    monkeypatch.setenv("LLM_MOCK", "1")
+    assert agent_steps.tokens_ok()
+
+
+def test_a_taken_port_stops_the_backend_from_starting(monkeypatch):
+    import socket
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        for k, v in {"UXT_TESTER_URL": "http://127.0.0.1:9", "UXT_INTERNAL_TOKEN": A, "UXT_BACKEND_TOKEN": B, "UXT_STEPS_PORT": str(taken.getsockname()[1])}.items():
+            monkeypatch.setenv(k, v)
+        with pytest.raises(RuntimeError, match="佔用"):
+            agent_steps.serve()
+
+
+def test_the_steps_are_served_on_their_own_port(monkeypatch):
+    import socket
+    import urllib.error
+    import urllib.request
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    for k, v in {"UXT_TESTER_URL": "http://127.0.0.1:9", "UXT_INTERNAL_TOKEN": A, "UXT_BACKEND_TOKEN": B, "UXT_STEPS_PORT": str(port)}.items():
+        monkeypatch.setenv(k, v)
+    server = agent_steps.serve()
+    try:
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=10)
+        assert e.value.code == 401
+    finally:
+        server.should_exit = True
+
+
+def test_a_redirect_never_carries_the_token_elsewhere(monkeypatch):
+    import http.server
+    seen = []
+
+    class Moved(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append(self.path)
+            self.send_response(302)
+            self.send_header("Location", "/elsewhere")
+            self.end_headers()
+
+        def log_message(self, *a): pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Moved)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setenv("UXT_TESTER_URL", f"http://127.0.0.1:{srv.server_port}")
+    try:
+        with pytest.raises(tester.TesterError):
+            tester.call("GET", "/internal/runs/x")
+        assert seen == ["/internal/runs/x"]
+    finally:
+        srv.shutdown()
+        srv.server_close()
 
 
 def test_the_same_request_is_asked_once(steps, monkeypatch):

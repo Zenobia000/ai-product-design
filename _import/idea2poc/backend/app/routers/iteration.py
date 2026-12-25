@@ -7,10 +7,10 @@ from __future__ import annotations
 import asyncio
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Body, Query, Request
+from fastapi import APIRouter, Body, Query, Request, Response
 
 from .. import db, lifecycle
-from ..iteration import changes, stubs
+from ..iteration import changes, site_edit, stubs
 from ..iteration.schemas import (ClosingPrd, ClosingPrdPut, NextBody, NextResult, ProposalCreate, ProposalSelect,
                                  ProposalSet, ReopenBody, Revision)
 from ..testing.stubs import RUN_STATES
@@ -20,7 +20,7 @@ from .testing import START
 
 router = APIRouter(prefix="/api/projects/{pid}/iteration", tags=["iteration"])
 VERSION = Query(None, ge=1, description="看舊版；不填＝最新版")
-PROPOSE = (*WRITE, "not_found", "run_not_finished", "no_issues", "base_version_unavailable", "revision_running")
+PROPOSE = (*WRITE, "not_found", "run_not_finished", "no_issues", "issues_not_ready", "base_version_unavailable", "revision_running")
 
 
 def _updated(pid: str, item: str, ref: str, status: str) -> None:
@@ -77,6 +77,16 @@ def select_proposal(pid: str, proposal_id: str, request: Request, body: Optional
 def list_revisions(pid: str, stub: Optional[str] = Query(None, alias="_stub", include_in_schema=False)):
     need(pid)
     return stubs.revisions(pid) if stub else [changes.public(pid, r) for r in store.list_revisions(pid)]
+
+
+@router.get("/revisions/{revision_id}/{name}.png", response_class=Response, responses={200: {"content": {"image/png": {}}}, **errors("project_not_found", "not_found")})
+def revision_image(pid: str, revision_id: str, name: str):
+    """改版前後的對照圖；網址由 Revision.comparisons 給。"""
+    need(pid)
+    f = site_edit.path(pid, revision_id, name)
+    if not f or not f.is_file():
+        raise fail("not_found")
+    return Response(f.read_bytes(), media_type="image/png")
 
 
 @router.post("/next", status_code=202, response_model=NextResult, responses=errors(*dict.fromkeys((*START, *PROPOSE, "trial_not_waiting"))))

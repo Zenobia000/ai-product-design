@@ -187,12 +187,17 @@ STEPS: dict[str, tuple[type[M], type[M]]] = {
 }
 
 
+def mocked() -> bool:
+    """和 agents/common/llm.is_mock 相同；開著時所有模型呼叫都不連網。"""
+    return os.environ.get("LLM_MOCK", "").strip().lower() in ("1", "true", "yes")
+
+
 def scripted() -> bool:
     """測試與示範用：照劇本操作示範原型的假 AI。必須同時關掉真 AI，設錯就報錯，不可以悄悄混用。"""
     if os.environ.get("UXT_FAKE_AI", "").lower() != "scripted":
         return False
-    if os.environ.get("IDEA2POC_AGENTS", "auto").lower() != "fake":
-        raise RuntimeError("UXT_FAKE_AI=scripted 只能和 IDEA2POC_AGENTS=fake 一起使用")
+    if not mocked():
+        raise RuntimeError("UXT_FAKE_AI=scripted 只能在 LLM_MOCK=1 時使用")
     return True
 
 

@@ -41,6 +41,7 @@ CODES = {
     "budget_exceeded": (409, "這個專案的花費已到上限，請先調高上限再修改"),
     "budget_too_low": (409, "新的上限必須高於已經花掉的金額"),
     "no_issues": (409, "這一輪沒有找到問題，不需要改版"),
+    "issues_not_ready": (409, "這一輪的問題還沒整理好，請先重新整理問題，再產生方案"),
     "not_editable": (409, "這份檔案不能自動改，請換一份新檔"),
     "base_version_unavailable": (409, "不能從這個版本出發，請改選其他版本"),
     "revision_running": (409, "改版還在進行，完成後再試"),
@@ -48,6 +49,11 @@ CODES = {
     "import_disabled": (403, "匯入功能沒有開啟，目前只能載入隨附的示範專案"),
     "project_unreadable": (500, "這個專案的資料有問題，無法顯示。其他專案不受影響，請回專案清單改開別的專案"),
     "replay_mode": (403, "回放模式不能修改專案"),
+    "checkpoint_not_found": (404, "找不到這個決定"),
+    "checkpoint_not_waiting": (409, "目前不是停在這一步"),
+    "budget_exceeded": (409, "花費到上限，調高後才能繼續"),
+    "feedback_required": (422, "寫下要怎麼改"),
+    "note_too_long": (422, "說明太長"),
 }
 
 

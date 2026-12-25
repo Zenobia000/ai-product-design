@@ -6,14 +6,14 @@ from pathlib import Path
 
 
 def run(state: dict) -> dict:
-    from ..bundle import preview_base
+    from ..bundle import preview_url
     task = state.get("task", "build")
     prev = state.get("poc_build") or {}
     limits = ["假資料，重新整理後會重置"]
     if task == "fix":
         limits = ["已修正搜尋過濾問題"] + limits
     state["poc_build"] = {
-        "preview_url": f"{preview_base()}/preview/{state.get('project_id', 'demo')}/v{(prev.get('version') or 0) + 1}/",   # 格式和真的一樣，只是沒有檔案
+        "preview_url": preview_url(state.get('project_id', 'demo'), f"v{(prev.get('version') or 0) + 1}"),   # 格式和真的一樣，只是沒有檔案
         "source_path": "poc-runtime/builds/demo",
         "features_implemented": ["刊登書籍", "依課程／書名搜尋", "預約面交"]
         + (["結合智慧手環的心率異常自動通報", "手機推播通知提醒"] if (state.get("options") or {}).get("fake_hardware") else []),

@@ -30,6 +30,18 @@ def _path(pid: str, rid: str, eid: str) -> Optional[Path]:
     return p if p.resolve() == p else None                  # 中間任何一層是連結就不認
 
 
+def is_png(data: bytes) -> bool:
+    return len(data) <= MAX_BYTES and data.startswith(_PNG)
+
+
+def revision_file(pid: str, rid: str, name: str) -> Optional[Path]:
+    """改版的前後對照圖：run_shots/<專案>/<改版>/<n>-before.png。"""
+    if not (_PID.fullmatch(pid) and re.fullmatch(r"rev_[A-Za-z0-9]{1,40}", rid) and re.fullmatch(r"[1-9][0-9]?-(before|after)", name)):
+        return None
+    p = root().resolve() / pid / rid / f"{name}.png"
+    return p if p.resolve() == p else None
+
+
 def read(pid: str, rid: str, eid: str) -> Optional[bytes]:
     p = _path(pid, rid, eid)
     try:

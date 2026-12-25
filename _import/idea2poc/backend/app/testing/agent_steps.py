@@ -10,6 +10,7 @@ import hmac
 import logging
 import os
 import shutil
+import socket
 import threading
 import traceback
 from pathlib import Path
@@ -238,6 +239,8 @@ def judge(body: JudgeBody) -> dict:
 # ---------------------------------------------------------------- HTTP
 def tokens_ok() -> bool:
     a, b = os.environ.get("UXT_INTERNAL_TOKEN", ""), os.environ.get("UXT_BACKEND_TOKEN", "")
+    if not ai.mocked() and any(t.startswith("link-test-only-") for t in (a, b)):      # scripts/link 的固定值是公開的
+        return False
     return len(a) >= 32 and len(b) >= 32 and a != b
 
 
@@ -282,8 +285,18 @@ def serve() -> Optional[Any]:
     if not os.environ.get("UXT_TESTER_URL"):
         return None
     if not tokens_ok():
-        raise RuntimeError("UXT_INTERNAL_TOKEN 與 UXT_BACKEND_TOKEN 都要設定、至少 32 個字元，而且不可以相同")
+        raise RuntimeError("UXT_INTERNAL_TOKEN 與 UXT_BACKEND_TOKEN 都要設定、至少 32 個字元，而且不可以相同；link-test-only- 開頭的測試值只能在 LLM_MOCK=1 時使用")
     import uvicorn
-    server = uvicorn.Server(uvicorn.Config(app, host=os.environ.get("UXT_STEPS_BIND", "127.0.0.1"), port=int(os.environ.get("UXT_STEPS_PORT") or 8001), log_level="warning"))
-    threading.Thread(target=server.run, daemon=True, name="agent-steps").start()
+    host, port = os.environ.get("UXT_STEPS_BIND", "127.0.0.1"), int(os.environ.get("UXT_STEPS_PORT") or 8001)
+    sock = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET)
+    try:                                        # 在這裡先佔住埠：交給背景執行緒才失敗的話，後端會照常啟動，但每一輪都不會動
+        if os.name != "nt":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind((host, port))
+        sock.listen(128)
+    except OSError as e:
+        sock.close()
+        raise RuntimeError(f"內測 AI 步驟要用的 {host}:{port} 不能使用，可能已被別的程式佔用：{e.strerror or e}") from None
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning"))
+    threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True, name="agent-steps").start()
     return server

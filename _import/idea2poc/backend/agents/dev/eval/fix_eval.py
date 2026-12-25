@@ -235,7 +235,7 @@ def run_arm(name: str, store: VersionStore, srv: PreviewServer, tmp: Path, no_ll
 
 GOLDEN_COUNT = '''    <>
       <p data-testid="result-count" className="text-sm text-muted">共 {rows.length} 筆</p>
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-collection={collection}>'''
+    <div className={cls} data-collection={collection} data-variant={v}>'''
 
 
 def run_golden(store: VersionStore, srv: PreviewServer, tmp: Path) -> dict:
@@ -247,12 +247,12 @@ def run_golden(store: VersionStore, srv: PreviewServer, tmp: Path) -> dict:
         shutil.copyfile(bp.SRC / rel, info.path / rel)
     ui = info.path / "src/lib/ui.jsx"
     t = ui.read_text(encoding="utf-8")
-    head = '  return (\n    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-collection={collection}>'
+    head = '  return (\n    <div className={cls} data-collection={collection} data-variant={v}>'
     assert head in t, "template CardGrid changed shape; update the golden patch"
     t = t.replace(head, "  return (\n" + GOLDEN_COUNT, 1)
-    tail = "      })}\n    </div>\n  )\n}\n\nexport function ListView"
+    tail = "{card(r)}</React.Fragment>)}\n    </div>\n  )\n}\n\nexport function ListView"
     assert tail in t, "template CardGrid changed shape; update the golden patch"
-    ui.write_text(t.replace(tail, "      })}\n    </div>\n    </>\n  )\n}\n\nexport function ListView", 1), encoding="utf-8")
+    ui.write_text(t.replace(tail, "{card(r)}</React.Fragment>)}\n    </div>\n    </>\n  )\n}\n\nexport function ListView", 1), encoding="utf-8")
     from pocrt import build_workspace
     res = build_workspace(info)
     out = {"arm": "golden", "status": "success" if res.ok else "failed", "version": info.version, "diff": src_diff(base.path, info.path)}

@@ -1,4 +1,4 @@
-.chat { display: grid; align-content: start; gap: var(--pv-space-10); flex: 1; min-height: 80px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.chat { position: relative; display: grid; align-content: start; gap: var(--pv-space-10); flex: 1; min-height: 80px; overflow: auto; margin: 0; padding: 0; list-style: none; }
 .me { justify-self: end; max-width: 90%; padding: var(--pv-space-10) var(--pv-space-14); border-radius: var(--pv-radius-bubble); background: var(--pv-bg-muted); white-space: pre-wrap; }
 .ai { max-width: 95%; line-height: 1.6; white-space: pre-wrap; }
 .composer { display: grid; gap: var(--pv-space-8); }

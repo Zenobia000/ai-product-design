@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import os
 
-from .. import usage
 from ..iteration import stubs as iteration_stubs
 from . import ai, stubs
 
@@ -23,10 +22,7 @@ def plan(i: ai.PlanIn) -> ai.PlanOut:
 
 
 def decide(i: ai.DecideIn) -> ai.DecideOut:
-    """先看畫面，再說做完了。對接執行器時可用環境變數多點一下（IDEA2POC_FAKE_CLICK=1）、每次記一筆假花費（IDEA2POC_FAKE_USD=0.5）。"""
-    usd = float(os.environ.get("IDEA2POC_FAKE_USD") or 0)
-    if usd:
-        usage.record_usage("fake", 0, 0, usd)
+    """先看畫面，再說做完了。對接執行器時可用環境變數多點一下（IDEA2POC_FAKE_CLICK=1）。"""
     seen = ((i.tool_result or {}).get("observation") or {}).get("elements") or []
     button = next((e for e in seen if e["enabled"] and e["role"] in ("button", "link", "clickable")), None) if i.turn == 2 and os.environ.get("IDEA2POC_FAKE_CLICK") == "1" else None
     call = ({"name": "wait_and_observe", "input": {"reason": "先看看畫面"}} if i.turn == 1 else
@@ -63,10 +59,10 @@ def proposals(i: ai.ProposalsIn) -> ai.ProposalsOut:
 
 
 def edits(i: ai.EditsIn) -> ai.EditsOut:
-    """在每個項目的第一個網頁標題後面加上「（已修改）」。"""
-    page = next(f for f in i.source_files if "</title>" in f["content"])
-    old = page["content"][page["content"].index("<title>"):page["content"].index("</title>") + len("</title>")]
-    return ai.EditsOut(models=["fake"], edits=[{"planItemId": i.plan_items[0]["planItemId"], "path": page["path"], "oldText": old, "newText": old.replace("</title>", "（已修改）</title>")}])
+    """在第一個網頁的標題後面加上「（已修改）」；沒有標題就找大標或內文結尾。"""
+    page, end = next((f, t) for t in ("</title>", "</h1>", "</body>", "</html>") for f in i.source_files if f["content"].count(t) == 1)
+    old = end
+    return ai.EditsOut(models=["fake"], edits=[{"planItemId": i.plan_items[0]["planItemId"], "path": page["path"], "oldText": old, "newText": "（已修改）" + end}])
 
 
 def closing_prd(i: ai.ClosingIn) -> ai.ClosingOut:

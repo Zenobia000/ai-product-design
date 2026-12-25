@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from .. import db
+from ..testing import tester
 
 
 class CannotFork(RuntimeError):
@@ -24,7 +25,10 @@ def bases(pid: str, orch) -> dict[int, dict]:
 
 
 def start_from(pid: str, version: int, orch, timeout: float = 30.0) -> dict:
-    """回傳那一版重新等決定的試用關卡。失敗時專案留在原本的關卡。"""
+    """回傳那一版重新等決定的試用關卡。做不到時，專案留在原本的關卡，或原本的失敗狀態。"""
+    p = db.get_project(pid)
+    if p["status"] == "failed":
+        return _from_failure(p, version, orch, timeout)
     now = next((c for c in db.list_checkpoints(pid) if c["kind"] == "trial" and c["status"] == "pending" and not c["superseded"]), None)
     if not now:
         raise CannotFork("現在不是停在試用")
@@ -39,11 +43,29 @@ def start_from(pid: str, version: int, orch, timeout: float = 30.0) -> dict:
     db.park_checkpoint(now["id"], True)          # 不收起來的話，流程會沿用目前的關卡，而不是開那一版的
     try:
         orch.reopen(pid, db.get_checkpoint_lg_id(old["id"]), old["id"]).result(timeout)
-        new = next((c for c in reversed(db.list_checkpoints(pid)) if c["kind"] == "trial" and c["status"] == "pending" and not c["superseded"]), None)
-        if not new or db.get_project(pid)["status"] != "waiting" or (new["context"] or {}).get("poc_version") != version:
-            raise CannotFork("沒有回到指定的版本")
-        return new
+        return _arrived(pid, version)
     except Exception:
         db.park_checkpoint(now["id"], False)
         db.update_project(pid, status="waiting", waiting_for=waiting, error=None)
+        raise
+
+
+def _arrived(pid: str, version: int) -> dict:
+    cp = tester.waiting_trial(db.get_project(pid))
+    if not cp or (cp["context"] or {}).get("poc_version") != version:
+        raise CannotFork("沒有回到指定的版本")
+    return cp
+
+
+def _from_failure(p: dict, version: int, orch, timeout: float) -> dict:
+    """上一次改版失敗，沒有任何關卡在等：直接回到出發版的試用關卡。"""
+    pid = p["id"]
+    old = bases(pid, orch).get(version)
+    if not old or not db.claim_failed(pid):
+        raise CannotFork("這一版沒有可以回去的位置")
+    try:
+        orch.reopen(pid, db.get_checkpoint_lg_id(old["id"]), old["id"]).result(timeout)
+        return _arrived(pid, version)
+    except Exception:
+        db.update_project(pid, status="failed", waiting_for=None, error=p["error"])
         raise

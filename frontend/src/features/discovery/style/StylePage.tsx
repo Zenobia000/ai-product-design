@@ -1,5 +1,6 @@
 /** P10 設計方案。移植自 next/steps/Step8Styles.tsx、StyleCard.tsx。數值與截圖後端沒給就不列。 */
 import { useState } from "react";
+import { usePicks } from "../Regenerate";
 import { DecisionCard } from "../../../shared/ui/DecisionCard";
 import { Choice, TextArea } from "../../../shared/ui/Field";
 import { EmptyState } from "../../../shared/ui/States";
@@ -49,10 +50,12 @@ function Proposals({ checkpoint }: { checkpoint: Checkpoint }) {
   );
 }
 
-function Pick({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
+type Draft = { chosenFor: ReturnType<typeof usePicks>; note: string; setNote(v: string): void };
+
+function Pick({ pid, checkpoint, draft }: { pid: string; checkpoint: Checkpoint; draft: Draft }) {
   const decide = useDecide(pid);
-  const [chosen, setChosen] = useState<string[]>([]);
-  const [note, setNote] = useState("");
+  const [chosen, setChosen] = draft.chosenFor(checkpoint);
+  const { note, setNote } = draft;
   return (
     <DecisionCard kind="decide" title="用哪個視覺提案做原型？"
       primary={{
@@ -69,11 +72,13 @@ function Pick({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
 }
 
 export function StylePage() {
+  const chosenFor = usePicks();
+  const [note, setNote] = useState("");
   return (
     <DiscoveryShell title="設計方案" checkpointKind="select_style" artifacts={["design_spec"]}
       card={(p) => {
         const gate = pendingOf(p, "select_style");
-        return gate && <Pick key={gate.id} pid={p.id} checkpoint={gate} />;
+        return gate && <Pick key={gate.id} pid={p.id} checkpoint={gate} draft={{ chosenFor, note, setNote }} />;
       }}
     >
       {(p) => {
