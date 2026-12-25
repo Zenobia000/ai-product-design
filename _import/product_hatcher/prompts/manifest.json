@@ -40,9 +40,9 @@
     },
     {
       "id": "issue-analysis",
-      "version": "2.2.0",
-      "file": "issue-analysis.v2.2.md",
-      "sha256": "6e6476d9d5789ab09684cf9965a1708c76211d18094d9c3cb4151fba62e86ddc",
+      "version": "2.3.0",
+      "file": "issue-analysis.v2.3.md",
+      "sha256": "b22eb80bf88afe7921fd83008ddf7643033f48ca088b938cacfb6e39f86e402c",
       "output": "analysis",
       "inputs": ["project_brief", "personas_and_strategies", "task_specification", "attempt_results", "action_logs", "evidence"],
       "forbidden_inputs": ["source_code", "credentials"]

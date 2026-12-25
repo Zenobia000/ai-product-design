@@ -237,13 +237,13 @@ test("LIVE-01：頁面對但寫成載入中，算原因錯，不算找到也不�
 
 test("只重跑問題整理：不操作，新舊提示分開，頁面狀態只補證明得了的，走同一本帳", async () => {
   const { dir, run } = await sites(play(pickup, (x) => ({ issues: [reported(x)], observations: [] })), "F02");
-  const first = (await run()).results[0]!, saved = loadSaved("F02", dir), jobs = jobsOf(saved, ["claude-haiku-5-5", "claude-sonnet-5-6"], ["2.0.0", "2.2.0"]);
+  const first = (await run()).results[0]!, saved = loadSaved("F02", dir), jobs = jobsOf(saved, ["claude-haiku-5-5", "claude-sonnet-5-6"], ["2.0.0", "2.3.0"]);
   expect(saved).toHaveLength(1);
   const fake = await startFake([] as never, play([], (x) => ({ issues: [reported(x)], observations: [] })));
   onTestFinished(() => { fake.close(); });
   const { done, skipped, text } = await reanalyze({ jobs, resultsDir: dir, baseURL: fake.url, retryWaitMs: 1, print: () => {}, env: { ANTHROPIC_API_KEY: KEY, UXT_ALLOW_PAID: "1", UXT_MAX_USD: "1.9" } });
   expect(skipped).toBe(0);
-  expect(done.map((d) => [d.model, d.prompt, d.error, d.grade.known])).toEqual([["claude-haiku-5-5", "2.0.0", null, "found"], ["claude-sonnet-5-6", "2.0.0", null, "found"], ["claude-haiku-5-5", "2.2.0", null, "found"], ["claude-sonnet-5-6", "2.2.0", null, "found"]]);
+  expect(done.map((d) => [d.model, d.prompt, d.error, d.grade.known])).toEqual([["claude-haiku-5-5", "2.0.0", null, "found"], ["claude-sonnet-5-6", "2.0.0", null, "found"], ["claude-haiku-5-5", "2.3.0", null, "found"], ["claude-sonnet-5-6", "2.3.0", null, "found"]]);
   expect(fake.requests.map(({ body }) => [body.model, !!body.tools])).toEqual(jobs.map((j) => [j.model, false]));
   const evidence = fake.requests.map(({ body }) => inputsOf(body.messages[0].content[0].text, "畫面證據") as any[]);
   expect(evidence[0]!.every((e) => !("page" in e))).toBe(true);

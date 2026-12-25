@@ -16,11 +16,11 @@ const review = (record: any, issues: any[], observations: any[] = []) => reviewD
 describe("契約範例", () => {
   test("正確的輸出原樣通過", () => {
     const result = review(full, [blocker, minor], [observation]);
-    expect(result).toEqual({ issues: full.analysis.issues, observations: full.analysis.observations, problems: [], dropped: 0 });
+    expect(result).toEqual({ issues: full.analysis.issues, observations: full.analysis.observations, problems: [], dropped: 0, notes: [] });
   });
 
   test("空清單是正常結果", () => {
-    expect(review(full, [])).toEqual({ issues: [], observations: [], problems: [], dropped: 0 });
+    expect(review(full, [])).toEqual({ issues: [], observations: [], problems: [], dropped: 0, notes: [] });
   });
 });
 
@@ -274,5 +274,14 @@ describe("不在第一屏的操作項目由程式列出", () => {
   });
   test.each([["沒有量測值", record(null)], ["沒有載入完成", record({ loaded: false, moreBelowPx: 356, controlsVisible: 4, controlsBelow: 2 })], ["下方沒有可操作項目", record({ loaded: true, moreBelowPx: 356, controlsVisible: 4, controlsBelow: 0 })], ["第一屏就看得到", record(undefined, "預約這位保母")]])("%s：不列", (_name, data) => {
     expect(review(data, []).observations).toEqual([]);
+  });
+});
+
+describe("講測試本身的觀察不給使用者看", () => {
+  test.each(["寵物種類下拉選單的選項列表未出現在可見文字中", "可見文字不含輸入框內的值", "第 2 步的選取狀態無法從畫面文字確認", "下拉選單展開後的選項內容未留下證據", "我的預約頁已有同名寵物的既有預約，成功判定的文字條件無法單獨區分新舊紀錄", "日期欄位錯誤狀態 202612/02/00 只來自操作自述", "課程表量測的 loaded 為 false，但畫面未顯示載入中", "頁面沒有搜尋欄，與 Persona 偏好「先搜尋」的策略不符"])("移到除錯紀錄：%s", (title) => {
+    expect(review(full, [], [{ ...observation, title }])).toMatchObject({ observations: [], problems: [], dropped: 0, notes: [expect.stringContaining(title)] });
+  });
+  test.each(["搜尋框提示文字與輸入「貓」後的過濾結果可能不一致", "重新整理後已選分館被清空", "預約按鈕旁的「操作紀錄」連結不明顯", "右上角的圖示按鈕沒有可見文字", "送出預約後沒有留下紀錄"])("網站的事照樣列出：%s", (title) => {
+    expect(review(full, [], [{ ...observation, title }]).observations).toHaveLength(1);
   });
 });
