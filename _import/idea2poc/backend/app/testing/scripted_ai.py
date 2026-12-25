@@ -1,6 +1,7 @@
 """照劇本操作示範原型「書換書」的假 AI：不呼叫模型，但真的看畫面、點擊、輸入、捲動。給測試與沒有金鑰的示範用。
 
-只有 IDEA2POC_AGENTS=fake 而且 UXT_FAKE_AI=scripted 時才會用到（ai.get）。
+只有 LLM_MOCK=1 而且 UXT_FAKE_AI=scripted 時才會用到（ai.get）；LLM_MOCK 沒開時後端不啟動。
+0→1 仍走 IDEA2POC_AGENTS=auto 的真步驟，所以原型是真的建置出來的。
 - 目標依畫面上的文字找，不寫死編號；找不到就捲動，還是沒有就放棄，不會假裝完成。
 - 判定與問題都從這一輪真的紀錄得出：畫面上沒有那段文字，就不會說看到了。
 - 每次回答記一筆假費用（UXT_SCRIPTED_COST_USD，預設 0.01 美元）：模型 demo/scripted、tier=fake。

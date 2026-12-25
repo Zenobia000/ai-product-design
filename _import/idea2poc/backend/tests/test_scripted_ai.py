@@ -18,6 +18,7 @@ BOOKS = ["資料結構", s.BOOK, "經濟學原理"]
 def scripted(client, monkeypatch):  # noqa: F811
     monkeypatch.setenv("IDEA2POC_AGENTS", "fake")
     monkeypatch.setenv("UXT_FAKE_AI", "scripted")
+    monkeypatch.setenv("LLM_MOCK", "1")
 
 
 class Site:
@@ -143,9 +144,17 @@ def test_the_report_only_says_what_was_recorded():
 
 
 def test_it_cannot_run_next_to_the_real_ai(monkeypatch):
-    monkeypatch.setenv("IDEA2POC_AGENTS", "auto")
-    with pytest.raises(RuntimeError):
-        ai.get("decide")
+    from fastapi.testclient import TestClient
+    from backend.app.main import app
+    monkeypatch.setenv("IDEA2POC_AGENTS", "auto")                # 0→1 走真步驟、模型是模擬的
+    assert ai.get("decide") == (s.decide, False)
+    for off in ("", "0"):
+        monkeypatch.setenv("LLM_MOCK", off)
+        with pytest.raises(RuntimeError):
+            ai.get("decide")
+        with pytest.raises(RuntimeError), TestClient(app):
+            pass
+    monkeypatch.setenv("LLM_MOCK", "1")
     monkeypatch.setenv("IDEA2POC_AGENTS", "fake")
     monkeypatch.delenv("UXT_FAKE_AI")
     assert ai.get("decide")[0].__module__.endswith("fake_ai")

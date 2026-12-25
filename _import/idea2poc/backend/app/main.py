@@ -27,7 +27,7 @@ from .routers import iteration as iteration_router, live as live_router, project
 from .routers.common import fail
 from .orchestrator import Orchestrator
 from .iteration import changes
-from .testing import agent_steps, documents, runs, store
+from .testing import agent_steps, ai as testing_ai, documents, runs, store
 
 log = logging.getLogger(__name__)
 STAGES = [("clarify", "釐清需求"), ("research", "研究"), ("design", "設計"), ("develop", "開發"), ("verify", "驗收")]
@@ -43,6 +43,7 @@ async def lifespan(app: FastAPI):
         pass
     from backend.agents.common import llm
     llm.check_models()                     # 設了不使用的型號就不啟動，不要等到用到時才以「沒有額度」出現
+    testing_ai.scripted()                  # 示範模式沒有關掉真 AI 就不啟動
     db.init_db()
     usage.try_register_sink()
     app.state.orch = Orchestrator()
