@@ -8090,7 +8090,7 @@
         "properties": {
           "note": {
             "default": "",
-            "maxLength": 2000,
+            "description": "最多 1000 字",
             "title": "Note",
             "type": "string"
           }
@@ -11803,7 +11803,7 @@
                 }
               }
             },
-            "description": "feedback_required"
+            "description": "feedback_required、note_too_long"
           }
         },
         "summary": "Regenerate"

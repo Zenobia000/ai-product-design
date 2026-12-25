@@ -276,7 +276,7 @@ def reopen_cascade(pid: str, cp_created_at: str, reopened_cid: str) -> dict:
                                           (pid, cp_created_at, reopened_cid))]
         c.execute("UPDATE checkpoints SET superseded=1,applied=1 WHERE project_id=? AND created_at>? AND id!=?",
                   (pid, cp_created_at, reopened_cid))
-        c.execute("UPDATE checkpoints SET superseded=1 WHERE id=?", (reopened_cid,))
+        c.execute("UPDATE checkpoints SET superseded=1,applied=1 WHERE id=?", (reopened_cid,))   # 中斷後撤回：不能再拿它接續
     return {"stale_artifacts": arts, "superseded_checkpoints": sup}
 
 
@@ -335,19 +335,12 @@ def list_checkpoints(pid: str) -> list[dict]:
         return [_cp(r) for r in c.execute("SELECT * FROM checkpoints WHERE project_id=? ORDER BY created_at", (pid,))]
 
 
-def claim_checkpoint(cid: str, decision: dict) -> bool:
-    """原子地把 pending → decided。只有第一個呼叫者回 True（重複送出只算一次）。"""
+def claim_decision(pid: str, cid: str, decision: dict, supersede: bool = False) -> bool:
+    """原子地把 pending → decided、專案改成執行中；只有第一個呼叫者回 True（重複送出只算一次）。
+    同一個交易，中途被關掉不會只做一半。supersede：重新產生時舊卡一起作廢。"""
     with conn() as c:
-        cur = c.execute("UPDATE checkpoints SET status='decided',decision=?,decided_at=? WHERE id=? AND status='pending'",
-                        (_j(decision), now(), cid))
-        return cur.rowcount == 1
-
-
-def claim_regeneration(pid: str, cid: str, decision: dict) -> bool:
-    """重新產生的搶佔：決定、作廢舊卡、專案改成執行中在同一個交易裡，中途被關掉不會只做一半。"""
-    with conn() as c:
-        cur = c.execute("UPDATE checkpoints SET status='decided',decision=?,decided_at=?,superseded=1 WHERE id=? AND status='pending'",
-                        (_j(decision), now(), cid))
+        cur = c.execute("UPDATE checkpoints SET status='decided',decision=?,decided_at=?,superseded=? WHERE id=? AND status='pending'",
+                        (_j(decision), now(), int(supersede), cid))
         if cur.rowcount != 1:
             return False
         c.execute("UPDATE projects SET status='running',waiting_for=NULL,updated_at=? WHERE id=?", (now(), pid))

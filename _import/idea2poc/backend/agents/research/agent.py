@@ -41,6 +41,11 @@ from . import mock, prompts
 from .sources import appstore, ptt, websearch
 from .sources.base import Document, norm
 
+
+class NoSources(LLMError):
+    """重做研究時找不到可引用的意見：和模型出錯分開，畫面才說得出原因。"""
+    error_kind = "no_sources"
+
 AGENT = "research"
 EXTRACT_BATCH = 5
 SEG_MAX = 90           # segment length cap (chars); a quote is 1–3 consecutive segments
@@ -539,7 +544,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None) -> dict:
 
     pain_docs, apps, comp_docs = collect(plan, ctx)
     if regen.note(state) and not pain_docs:                # nothing to quote: the new report could not replace the old one. Stop before paying for the rest
-        raise LLMError("這次沒有找到可以引用的使用者意見，先保留上一次的研究結果。可以換個說明再試一次")
+        raise NoSources("這次沒有找到可以引用的使用者意見，先保留上一次的研究結果。可以換個說明再試一次")
     complaints = extract_complaints(pain_docs, brief, ctx) if pain_docs else []
     # clustering and competitors do not depend on each other (MVP synthesis needs both), so run them in parallel: saves one flash round trip (~50s)
     ctx.log("痛點去重分群、整理競品比較表中")
@@ -548,7 +553,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None) -> dict:
         f_comps = ex.submit(competitors, apps, comp_docs, complaints, brief, ctx)
         pains, comps = f_pains.result(), f_comps.result()
     if regen.note(state) and not any(e.url for p in pains for e in p.evidence):
-        raise LLMError("這次找到的資料都不能佐證痛點，先保留上一次的研究結果。可以換個說明再試一次")
+        raise NoSources("這次找到的資料都不能佐證痛點，先保留上一次的研究結果。可以換個說明再試一次")
     ctx.log("整理差異化重點、機會點與 MVP 建議中")
     opps, mvps, diffs = synthesize(brief, pains, comps, ctx)
 

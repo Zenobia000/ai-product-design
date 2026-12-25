@@ -7,7 +7,7 @@ from typing import Optional
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
-from ...agents.common.regen import MAX_NOTE      # 端點收的和模型看到的同一個上限
+from shared.limits import MAX_NOTE      # 端點收的和模型看到的同一個上限
 from .. import budget, db, events, graph, lifecycle
 from .common import errors, fail, need, require_live
 
@@ -72,7 +72,7 @@ async def regenerate(pid: str, cid: str, body: RegenerateBody, request: Request,
     if len(note) > MAX_NOTE:
         raise fail("note_too_long", f"說明最多 {MAX_NOTE} 字，目前 {len(note)} 字")
     mine = {"option_ids": [graph.REGENERATE], "text": note}
-    if not db.claim_regeneration(pid, cid, mine):   # 連按兩次、或同時送出決定：只有一個贏
+    if not db.claim_decision(pid, cid, mine, supersede=True):   # 連按兩次、或同時送出決定：只有一個贏
         return main.snapshot(pid)
     try:
         db.add_message(pid, "user", f"（重新產生）{note}", meta={"checkpoint_id": cid, "regenerate": True})

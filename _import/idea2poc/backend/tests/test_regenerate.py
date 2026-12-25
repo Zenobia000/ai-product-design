@@ -8,9 +8,10 @@ import pytest
 from fastapi.testclient import TestClient
 from langgraph.errors import GraphInterrupt
 
-from backend.agents.common.regen import MAX_NOTE
+from backend.agents.research.agent import NoSources
 from backend.app import db, graph, main
 from backend.app.main import app
+from shared.limits import MAX_NOTE
 from backend.tests.test_mvp_contract import client, code  # noqa: F401
 
 STEPS = list(graph.REGEN_TASK)
@@ -151,7 +152,7 @@ def test_steps_not_ready_get_no_attempt(client, monkeypatch):  # noqa: F811
 
 def test_second_click_runs_once(client, monkeypatch):  # noqa: F811
     s = until(client, "select_mvp")
-    monkeypatch.setattr(db, "claim_regeneration", lambda *a: False)
+    monkeypatch.setattr(db, "claim_decision", lambda *a, **k: False)
     assert client.post(url(s), json={"note": "a"}).status_code == 202
     assert not db.get_checkpoint(s["pending_checkpoint"]["id"])["superseded"]
 
@@ -159,7 +160,7 @@ def test_second_click_runs_once(client, monkeypatch):  # noqa: F811
 def test_snapshot_says_what_is_being_redone(client):  # noqa: F811
     s = until(client, "select_mvp")
     cp = s["pending_checkpoint"]
-    db.claim_checkpoint(cp["id"], {"option_ids": ["regenerate"], "text": "小一點"})
+    db.claim_decision(s["id"], cp["id"], {"option_ids": ["regenerate"], "text": "小一點"})
     db.update_project(s["id"], status="running", waiting_for=None)
     got = client.get(f"/api/projects/{s['id']}").json()["regenerating"]
     assert got == {"kind": "select_mvp", "note": "小一點", "started_at": db.get_checkpoint(cp["id"])["decided_at"]}
@@ -275,3 +276,37 @@ def test_many_redos_in_a_row(client):  # noqa: F811
         s = redo(client, s, f"第{n}次")
         assert s["pending_checkpoint"]["context"]["attempt"] == n
     assert [c["kind"] for c in db.list_checkpoints(s["id"]) if c["status"] == "pending"] == ["select_mvp"]
+
+
+def test_no_sources_has_its_own_kind(client, monkeypatch):  # noqa: F811
+    s = until(client, "select_mvp")
+    with monkeypatch.context() as m:
+        break_agents(m, NoSources("x"))
+        s = redo(client, s)
+    assert s["pending_checkpoint"]["context"]["regen_failure"]["kind"] == "no_sources"
+
+
+def test_withdraw_after_an_interrupted_decision_is_not_stuck(client, monkeypatch):  # noqa: F811
+    s = until(client, "select_mvp")
+    cp = s["pending_checkpoint"]
+    with monkeypatch.context() as m:
+        m.setattr(app.state.orch, "resume", lambda *a: None)
+        assert client.post(url(s, "decision"), json={"option_ids": [cp["options"][0]["id"]]}).status_code == 202
+    with TestClient(app) as again:
+        assert again.post(url(s, "reopen") + "?wait=true", json={"acknowledge_cost": True}).status_code == 202
+        assert db.unapplied_decision(s["id"]) is None
+        s = again.get(f"/api/projects/{s['id']}").json()
+        assert s["pending_checkpoint"]["kind"] == "select_mvp", s["error"]
+        assert decide(again, s, [s["pending_checkpoint"]["options"][0]["id"]])["pending_checkpoint"]["kind"] == "select_style"
+
+
+def test_retry_resends_the_attachments(client, monkeypatch):  # noqa: F811
+    s = until(client, "select_mvp")
+    cid = s["pending_checkpoint"]["id"]
+    assert db.claim_decision(s["id"], cid, {"option_ids": ["a"], "text": "t"})
+    db.add_message(s["id"], "user", "t", meta={"checkpoint_id": cid, "images": ["i1"], "files": [{"name": "f"}]})
+    db.update_project(s["id"], status="failed")
+    sent = []
+    monkeypatch.setattr(app.state.orch, "resume", lambda pid, value: sent.append(value))
+    assert client.post(f"/api/projects/{s['id']}/retry").status_code == 202
+    assert sent == [{"option_ids": ["a"], "text": "t", "images": ["i1"], "files": [{"name": "f"}]}]

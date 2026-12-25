@@ -242,6 +242,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/checkpoints/{cid}/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Regenerate */
+        post: operations["regenerate_api_projects__pid__checkpoints__cid__regenerate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/checkpoints/{cid}/regenerate-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Regenerate Preview */
+        get: operations["regenerate_preview_api_projects__pid__checkpoints__cid__regenerate_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/checkpoints/{cid}/reopen": {
         parameters: {
             query?: never;
@@ -1691,6 +1725,9 @@ export interface components {
          *     - select_style：artifact、version、style_previews（有開實際截圖時）
          *     - trial：preview_url、poc_version、acceptance_verdict、acceptance_round、escalated、no_progress、trial_notes
          *
+         *     可重新產生的四種（select_pain、debate_decide、select_mvp、select_style）另有 attempt（第幾次；沒有就不能重新產生）、
+         *     regen_note、result、concept（只有 select_mvp：當下的概念書）、regen_failure。
+         *
          *     questions 在兩種把關點的格式不同，完整格式見 PersonaDebate、GapQuestionnaire。
          */
         CheckpointContext: {
@@ -1705,6 +1742,8 @@ export interface components {
             allowed_types: string[];
             /** Artifact */
             artifact?: ("idea_brief" | "research_report" | "design_spec" | "poc_build" | "acceptance_report" | "persona_debate" | "gap_questionnaire" | "evidence_report" | "lookup_data") | null;
+            /** Attempt */
+            attempt?: number | null;
             /**
              * Competitor Meta
              * @description 同 GapQuestionnaire.competitor_meta
@@ -1713,6 +1752,10 @@ export interface components {
             competitor_meta: {
                 [key: string]: unknown;
             }[];
+            /** Concept */
+            concept?: {
+                [key: string]: unknown;
+            } | null;
             /** Concept Url */
             concept_url?: string | null;
             counts?: components["schemas"]["EvidenceCounts"] | null;
@@ -1813,6 +1856,13 @@ export interface components {
             questions: {
                 [key: string]: unknown;
             }[];
+            regen_failure?: components["schemas"]["RegenFailure"] | null;
+            /** Regen Note */
+            regen_note?: string | null;
+            /** Result */
+            result?: {
+                [key: string]: number;
+            } | null;
             /** Revision */
             revision?: unknown | null;
             /** Source */
@@ -3015,6 +3065,8 @@ export interface components {
              * @enum {string}
              */
             phase: "discovery" | "testing" | "iteration" | "closed";
+            /** @description 正在重新產生哪一步 */
+            regenerating?: components["schemas"]["Regenerating"] | null;
             /**
              * Round
              * @description 已完成的驗收輪數
@@ -4445,6 +4497,8 @@ export interface components {
              * @enum {string}
              */
             phase: "discovery" | "testing" | "iteration" | "closed";
+            /** @description 正在重新產生哪一步 */
+            regenerating?: components["schemas"]["Regenerating"] | null;
             /**
              * Round
              * @description 已完成的驗收輪數
@@ -4631,6 +4685,54 @@ export interface components {
             file_id: string;
             /** Text */
             text: string;
+        };
+        /** RegenFailure */
+        RegenFailure: {
+            /**
+             * Kind
+             * @description 模型或流程的失敗分類；bug＝程式錯誤
+             */
+            kind: string;
+            /** Note */
+            note: string;
+        };
+        /** RegenerateBody */
+        RegenerateBody: {
+            /**
+             * Note
+             * @description 最多 1000 字
+             * @default
+             */
+            note: string;
+        };
+        /** RegeneratePreview */
+        RegeneratePreview: {
+            /** Blocked Reason */
+            blocked_reason: string | null;
+            /**
+             * Estimated Cost Usd
+             * @description 這一步上一次成功的實際花費；沒有紀錄是 null
+             */
+            estimated_cost_usd: number | null;
+            /** Remaining Usd */
+            remaining_usd: number;
+            /**
+             * Will Mark Stale
+             * @description 這次按下去才會新標成過期的交接物；停在把關點時後面沒有新產出
+             */
+            will_mark_stale: string[];
+        };
+        /** Regenerating */
+        Regenerating: {
+            /**
+             * Kind
+             * @description 把關點種類
+             */
+            kind: string;
+            /** Note */
+            note: string;
+            /** Started At */
+            started_at: string;
         };
         /** ReopenPreview */
         ReopenPreview: {
@@ -6346,6 +6448,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regenerate_api_projects__pid__checkpoints__cid__regenerate_post: {
+        parameters: {
+            query?: {
+                wait?: boolean;
+            };
+            header?: never;
+            path: {
+                pid: string;
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegenerateBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description replay_mode */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description project_not_found、checkpoint_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description project_closed、checkpoint_not_waiting、budget_exceeded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description feedback_required、note_too_long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    regenerate_preview_api_projects__pid__checkpoints__cid__regenerate_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegeneratePreview"];
+                };
+            };
+            /** @description project_not_found、checkpoint_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             /** @description Validation Error */

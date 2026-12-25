@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-MAX_NOTE = 1000
+from shared.limits import MAX_NOTE
 
 RULE = """
 

@@ -660,9 +660,8 @@ async def post_decision(pid: str, cid: str, body: PostDecision, request: Request
         raise HTTPException(422, "略過不能和其他選項一起選")
     if cp["kind"] in ("confirm_brief", "trial") and body.option_ids == ["revise"] and not body.text.strip():
         raise HTTPException(422, "revise requires text feedback")
-    if not db.claim_checkpoint(cid, mine):          # 原子 claim：並發重送只有一個贏
+    if not db.claim_decision(pid, cid, mine):       # 原子 claim：並發重送只有一個贏
         return snapshot(pid)
-    db.update_project(pid, status="running", waiting_for=None)
     imgs = images.save(pid, parsed_imgs)
     extra = await _attach_docs(pid, pfiles, purls)
     if body.text.strip() or imgs or extra:
@@ -772,6 +771,13 @@ async def reopen(pid: str, cid: str, body: ReopenBody, request: Request, wait: b
     return snapshot(pid)
 
 
+def _resume_value(pid: str, cp: dict) -> dict:
+    """重送已存下的決定。附件不在決定裡，從那則訊息的 meta 補回。"""
+    meta = next((m["meta"] for m in reversed(db.list_messages(pid))
+                 if m["meta"].get("checkpoint_id") == cp["id"] and not m["meta"].get("regenerate")), {})
+    return {**cp["user_decision"], "images": [], **{k: v for k, v in meta.items() if k != "checkpoint_id"}}
+
+
 @app.post("/api/projects/{pid}/retry", status_code=202, responses=documented("post", "/api/projects/{pid}/retry"))
 async def retry(pid: str, request: Request, wait: bool = False):
     _require_live()
@@ -780,7 +786,7 @@ async def retry(pid: str, request: Request, wait: bool = False):
         raise HTTPException(409, "only failed projects can be retried")
     cp = db.unapplied_decision(pid)        # 流程還停在那張卡：直接重跑會拿回已決定的卡，每個動作都 409
     orch = request.app.state.orch
-    fut = orch.resume(pid, {**cp["user_decision"], "images": []}) if cp else orch.retry(pid)
+    fut = orch.resume(pid, _resume_value(pid, cp)) if cp else orch.retry(pid)
     await _maybe_wait(fut, wait)
     return snapshot(pid)
 
