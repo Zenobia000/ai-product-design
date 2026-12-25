@@ -33,7 +33,10 @@ for k in ("IDEA2POC_MODE", "ACCEPTANCE_STUB"):
 from fastapi.testclient import TestClient  # noqa: E402
 
 from backend.app import demo_record  # noqa: E402
+from backend.app import main as _main  # noqa: E402
 from backend.app.main import app  # noqa: E402
+
+_main.WAIT_TIMEOUT = 600.0      # ?wait=true 預設只等 30 秒，機器忙時建置還沒完成就回來
 
 _REPO = Path(__file__).resolve().parents[2]
 pytestmark = pytest.mark.skipif(

@@ -20,7 +20,7 @@ def _free_port() -> int:
 
 _TMP = Path(tempfile.mkdtemp(prefix="e2e-bundle-"))
 os.environ.update({
-    "LLM_MOCK": "1", "IDEA2POC_AGENTS": "auto",
+    "LLM_MOCK": "1", "IDEA2POC_AGENTS": "auto", "IDEA2POC_ALLOW_IMPORT": "1",      # 匯入預設關閉
     "IDEA2POC_DB": str(_TMP / "rec.db"), "LLM_USAGE_LOG": str(_TMP / "usage.jsonl"),
     "RESEARCH_CACHE_DIR": str(_TMP / "rcache"), "ACCEPTANCE_OUT_DIR": str(_TMP / "acceptance"),
     "POC_VERSIONS_DIR": str(_TMP / "versions"), "POC_PREVIEW_PORT": str(_free_port()),
@@ -30,7 +30,10 @@ os.environ.pop("IDEA2POC_MODE", None)
 from fastapi.testclient import TestClient  # noqa: E402
 
 from backend.app import bundle, db, demo_record  # noqa: E402
+from backend.app import main as _main  # noqa: E402
 from backend.app.main import app  # noqa: E402
+
+_main.WAIT_TIMEOUT = 600.0      # ?wait=true 預設只等 30 秒，機器忙時建置還沒完成就回來
 
 _REPO = Path(__file__).resolve().parents[2]
 pytestmark = pytest.mark.skipif(
