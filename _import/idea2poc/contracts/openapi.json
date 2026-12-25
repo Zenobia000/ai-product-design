@@ -59,6 +59,9 @@
               }
             ]
           },
+          "input": {
+            "$ref": "#/components/schemas/ActionInput"
+          },
           "kind": {
             "enum": [
               "click",
@@ -141,6 +144,7 @@
           "task_id",
           "sequence",
           "kind",
+          "input",
           "status",
           "progress_result",
           "before_evidence_id",
@@ -176,20 +180,144 @@
             }
           },
           "viewport": {
-            "$ref": "#/components/schemas/Viewport",
-            "default": {
-              "device_scale_factor": 1,
-              "height": 800,
-              "width": 1280
-            }
+            "$ref": "#/components/schemas/Viewport"
           }
         },
         "required": [
           "point",
           "click_count",
+          "viewport",
           "screen_group_id"
         ],
         "title": "ActionClick",
+        "type": "object"
+      },
+      "ActionInput": {
+        "additionalProperties": false,
+        "description": "這一步填了什麼；只有該種操作用得到的欄位有值。",
+        "properties": {
+          "amount_px": {
+            "anyOf": [
+              {
+                "maximum": 3200.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "scroll 的距離",
+            "title": "Amount Px"
+          },
+          "clear_first": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "type_text：先清空欄位",
+            "title": "Clear First"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "enum": [
+                  "back",
+                  "reload",
+                  "start_page",
+                  "previous_tab"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "navigate",
+            "title": "Destination"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "enum": [
+                  "up",
+                  "down",
+                  "left",
+                  "right"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "scroll",
+            "title": "Direction"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "press_key，例如 Enter、Shift+Tab",
+            "title": "Key"
+          },
+          "option_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "select_option 選了哪個選項",
+            "title": "Option Label"
+          },
+          "response": {
+            "anyOf": [
+              {
+                "enum": [
+                  "accept",
+                  "dismiss"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "respond_dialog：確定或取消",
+            "title": "Response"
+          },
+          "sensitive": {
+            "default": false,
+            "description": "輸入的是敏感內容，不提供文字",
+            "title": "Sensitive",
+            "type": "boolean"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "type_text 輸入的文字，或 respond_dialog 填的文字；sensitive 時一定是 null",
+            "title": "Text"
+          }
+        },
+        "title": "ActionInput",
         "type": "object"
       },
       "ActionTarget": {
@@ -2155,6 +2283,16 @@
             "title": "Budget Usd",
             "type": "number"
           },
+          "device": {
+            "default": "desktop",
+            "description": "desktop＝1280×800；mobile＝390×844，是手機寬度的桌面瀏覽器，不是真手機",
+            "enum": [
+              "desktop",
+              "mobile"
+            ],
+            "title": "Device",
+            "type": "string"
+          },
           "target_version": {
             "anyOf": [
               {
@@ -2453,7 +2591,7 @@
             "type": "number"
           },
           "y": {
-            "exclusiveMaximum": 800.0,
+            "exclusiveMaximum": 844.0,
             "minimum": 0.0,
             "title": "Y",
             "type": "number"
@@ -3024,6 +3162,16 @@
             "title": "Completeness",
             "type": "string"
           },
+          "device": {
+            "default": "desktop",
+            "description": "desktop＝1280×800；mobile＝390×844，是手機寬度的桌面瀏覽器，不是真手機",
+            "enum": [
+              "desktop",
+              "mobile"
+            ],
+            "title": "Device",
+            "type": "string"
+          },
           "evidence": {
             "items": {
               "$ref": "#/components/schemas/Evidence"
@@ -3080,11 +3228,15 @@
           "target_version": {
             "title": "Target Version",
             "type": "integer"
+          },
+          "viewport": {
+            "$ref": "#/components/schemas/Viewport"
           }
         },
         "required": [
           "run_id",
           "target_version",
+          "viewport",
           "completeness",
           "analysis",
           "results",
@@ -3287,6 +3439,16 @@
             "title": "Created At",
             "type": "string"
           },
+          "device": {
+            "default": "desktop",
+            "description": "desktop＝1280×800；mobile＝390×844，是手機寬度的桌面瀏覽器，不是真手機",
+            "enum": [
+              "desktop",
+              "mobile"
+            ],
+            "title": "Device",
+            "type": "string"
+          },
           "ended_at": {
             "anyOf": [
               {
@@ -3381,6 +3543,9 @@
           "target_version": {
             "title": "Target Version",
             "type": "integer"
+          },
+          "viewport": {
+            "$ref": "#/components/schemas/Viewport"
           }
         },
         "required": [
@@ -3388,6 +3553,7 @@
           "project_id",
           "status",
           "analysis",
+          "viewport",
           "target_version",
           "persona_version",
           "plan_version",
@@ -3408,6 +3574,16 @@
             "maximum": 100.0,
             "title": "Budget Usd",
             "type": "number"
+          },
+          "device": {
+            "default": "desktop",
+            "description": "desktop＝1280×800；mobile＝390×844，是手機寬度的桌面瀏覽器，不是真手機",
+            "enum": [
+              "desktop",
+              "mobile"
+            ],
+            "title": "Device",
+            "type": "string"
           },
           "persona_version": {
             "minimum": 1.0,
@@ -3652,7 +3828,7 @@
             "type": "array"
           },
           "page_key": {
-            "description": "相對於受測版本根目錄的路徑",
+            "description": "相對於受測版本根目錄的路徑，保留 #（例如 /#/book）。0→1 原型每一頁的 page_title 都相同，分組名稱要一起顯示它",
             "title": "Page Key",
             "type": "string"
           },
@@ -3699,17 +3875,13 @@
             "type": "array"
           },
           "viewport": {
-            "$ref": "#/components/schemas/Viewport",
-            "default": {
-              "device_scale_factor": 1,
-              "height": 800,
-              "width": 1280
-            }
+            "$ref": "#/components/schemas/Viewport"
           }
         },
         "required": [
           "screen_group_id",
           "page_key",
+          "viewport",
           "representative_evidence_id",
           "click_action_ids",
           "click_count",
@@ -4537,6 +4709,7 @@
       },
       "Viewport": {
         "additionalProperties": false,
+        "description": "截圖與座標的實際尺寸；前端不要寫死比例。",
         "properties": {
           "device_scale_factor": {
             "const": 1,
@@ -4545,18 +4718,26 @@
             "type": "integer"
           },
           "height": {
-            "const": 800,
-            "default": 800,
+            "enum": [
+              800,
+              844
+            ],
             "title": "Height",
             "type": "integer"
           },
           "width": {
-            "const": 1280,
-            "default": 1280,
+            "enum": [
+              1280,
+              390
+            ],
             "title": "Width",
             "type": "integer"
           }
         },
+        "required": [
+          "width",
+          "height"
+        ],
         "title": "Viewport",
         "type": "object"
       },
@@ -6102,7 +6283,7 @@
                 }
               }
             },
-            "description": "project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、run_active、run_paused、run_not_finished、no_issues、base_version_unavailable、revision_running、trial_not_waiting"
+            "description": "project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused、run_not_finished、no_issues、base_version_unavailable、revision_running、trial_not_waiting"
           },
           "422": {
             "content": {
@@ -7716,7 +7897,7 @@
                 }
               }
             },
-            "description": "project_closed、version_conflict、personas_not_confirmed、personas_stale"
+            "description": "project_closed、version_conflict、personas_not_confirmed、personas_stale、login_not_supported"
           },
           "422": {
             "content": {
@@ -7941,7 +8122,7 @@
                 }
               }
             },
-            "description": "project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、run_active、run_paused"
+            "description": "project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused"
           },
           "422": {
             "content": {

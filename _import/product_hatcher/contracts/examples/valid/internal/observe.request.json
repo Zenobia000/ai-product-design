@@ -5,5 +5,10 @@
       "http://127.0.0.1:4173"
     ],
     "pathPrefix": "/"
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 800,
+    "deviceScaleFactor": 1
   }
 }

@@ -490,8 +490,9 @@ async def import_project(request: Request, force: bool = False, new_id: bool = F
 
 
 @app.get("/api/projects/{pid}")
-def get_project(pid: str):
-    return snapshot(pid)
+def get_project(pid: str, stub: Optional[Literal["paused"]] = Query(None, alias="_stub", include_in_schema=False)):
+    p = _need(pid)
+    return projects_router.upload_snapshot(p, stub) if p["mode"] == "1to100" else snapshot(pid)
 
 
 @app.get("/api/projects/{pid}/messages")

@@ -16,12 +16,12 @@ from ..testing.schemas import (Analysis, AnalysisBody, ConfirmBody, GenerateBody
 from .common import READ, WRITE, errors, fail, need, need_write
 
 router = APIRouter(prefix="/api/projects/{pid}/testing", tags=["testing"])
-Stub = Literal["none", "generating", "failed", "draft", "confirmed", "stale"]
+Stub = Literal["none", "generating", "failed", "paused", "login", "draft", "confirmed", "stale"]
 STUB = Query(None, alias="_stub", include_in_schema=False)
 VERSION = Query(None, ge=1, description="看舊版；不填＝最新版")
 SAVE = errors(*WRITE, "version_conflict")
 START = (*WRITE, "version_conflict", "personas_not_confirmed", "personas_stale", "plan_not_confirmed", "plan_stale",
-         "prototype_not_ready", "run_active", "run_paused")
+         "prototype_not_ready", "login_not_supported", "run_active", "run_paused")
 
 
 def _updated(pid: str, document: str, d: PersonaSet | TestPlan) -> None:
@@ -43,8 +43,8 @@ def emit_progress(pid: str, r: Run) -> None:
     events.emit(pid, "run_progress", RunProgressEvent(run_id=r.id, status=r.status, progress=r.progress, cost_usd=r.cost_usd, budget_usd=r.budget_usd).model_dump())
 
 
-def start_run(pid: str, budget_usd: float, target_version: Optional[int] = None) -> Run:
-    r = stubs.run(pid, "run_demo-running", budget_usd=budget_usd, target_version=target_version or 1)
+def start_run(pid: str, budget_usd: float, target_version: Optional[int] = None, device: str = "desktop") -> Run:
+    r = stubs.run(pid, "run_demo-running" if device == "desktop" else "run_demo-mobile-running", budget_usd=budget_usd, target_version=target_version or 1)
     emit_progress(pid, r)
     return r
 
@@ -110,7 +110,7 @@ def put_plan(pid: str, body: PlanPut):
     return d
 
 
-@router.post("/plan/confirm", response_model=TestPlan, responses=errors(*WRITE, "version_conflict", "personas_not_confirmed", "personas_stale"))
+@router.post("/plan/confirm", response_model=TestPlan, responses=errors(*WRITE, "version_conflict", "personas_not_confirmed", "personas_stale", "login_not_supported"))
 def confirm_plan(pid: str, body: ConfirmBody):
     need_write(pid)
     _check(body.version)
@@ -125,7 +125,7 @@ def create_run(pid: str, body: RunCreate):
     need_write(pid)
     _check(body.persona_version)
     _check(body.plan_version)
-    return start_run(pid, body.budget_usd, body.target_version)
+    return start_run(pid, body.budget_usd, body.target_version, body.device)
 
 
 @router.get("/runs", response_model=list[Run], responses=READ)
@@ -147,7 +147,7 @@ def stop_run(pid: str, rid: str):
     r = _run(pid, rid)
     if r.status not in ("running", "paused_budget"):
         return r
-    done = stubs.run(pid, "run_demo-stopped", id=rid)
+    done = stubs.run(pid, "run_demo-stopped", id=rid, device=r.device, viewport=r.viewport)
     events.emit(pid, "run_finished", RunFinished(run_id=rid, result="stopped", reason_code="user_stopped").model_dump())
     return done
 
@@ -162,7 +162,7 @@ def resume_run(pid: str, rid: str, body: RunResume):
         raise fail("run_not_paused")
     if body.budget_usd <= r.cost_usd:
         raise fail("budget_too_low", spent_usd=r.cost_usd)
-    r = stubs.run(pid, "run_demo-running", id=rid, cost_usd=r.cost_usd, budget_usd=body.budget_usd)
+    r = stubs.run(pid, "run_demo-running", id=rid, cost_usd=r.cost_usd, budget_usd=body.budget_usd, device=r.device, viewport=r.viewport)
     emit_progress(pid, r)
     return r
 
@@ -192,7 +192,7 @@ def get_report(pid: str, rid: str):
             responses={**errors("project_not_found", "not_found"), 200: {"content": {"image/png": {}}, "description": "截圖"}})
 def get_evidence(pid: str, rid: str, eid: str = Path(pattern=r"^evd_[A-Za-z0-9-]{1,40}$")):
     need(pid)
-    _run(pid, rid)
+    r = _run(pid, rid)
     if eid not in {f"evd_demo-{i}" for i in range(1, 7)}:
         raise fail("not_found")
-    return Response(stubs.png(), media_type="image/png")
+    return Response(stubs.png(r.viewport.width, r.viewport.height), media_type="image/png")

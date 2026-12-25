@@ -89,7 +89,7 @@ tester 不再有自己的專案、人設、任務、分析、設定與金鑰功�
 | POST | `/testing/personas/generate`、`/testing/plan/generate` | 202；可帶 `note`。產生中再按，回同一個工作 |
 | PUT | `/testing/personas`、`/testing/plan` | 整份儲存，帶 `base_version`，成為新的草稿；版本舊了回 `409 version_conflict` |
 | POST | `/testing/personas/confirm`、`/testing/plan/confirm` | 帶 `version`，避免確認到沒看過的版本 |
-| POST | `/testing/runs` | 202；帶 `persona_version`、`plan_version`，選填 `target_version`、`budget_usd` |
+| POST | `/testing/runs` | 202；帶 `persona_version`、`plan_version`，選填 `target_version`、`device`、`budget_usd` |
 | GET | `/testing/runs`、`/testing/runs/{rid}` | 清單與單輪狀態 |
 | POST | `/testing/runs/{rid}/stop` | 202；重複呼叫結果相同 |
 | POST | `/testing/runs/{rid}/resume` | 202；調高上限並繼續，`budget_usd` 必須高於已花費 |
@@ -116,6 +116,10 @@ stateDiagram-v2
 - **整台機器同時只跑一輪**，因為 tester 只有一個瀏覽器執行序。別的專案在跑也回 `409 run_active`，並附那一輪的專案與編號。`paused_budget` 不佔用瀏覽器，不擋其他專案；同一專案要先繼續或停止它，否則回 `409 run_paused`。
 - **測完不等於報告好了。** 問題整理是獨立狀態 `analysis.status`。它失敗或因上限暫停時，測試結果仍可看，可以只重做整理。
 - **點擊圖**：`chart` 的欄位同 `chart.schema.json`，每一步在 `actions`，點擊座標在 `actions[].click`，用 `click_action_ids` 對應。`chart` 回全部人設，篩選由前端做。問題在畫面上的位置是 `issues[].markers`；對不到位置時為空陣列。
+- **裝置**：每一輪選一種。`desktop` 是 1280×800（預設），`mobile` 是 390×844，`deviceScaleFactor` 都是 1。**手機是「手機寬度的桌面瀏覽器」，不是真手機**，沒有觸控、手機系統鍵盤與手機瀏覽器的差異；畫面與報告要這樣寫。`Run`、`Report`、`chart.groups[]` 與 `actions[].click` 都帶實際 `viewport`，前端不寫死比例。兩種裝置的畫面不會混在同一組，因為 `stateKeySha256` 已含 viewport。
+- **畫面分組的名稱**：0→1 原型每一頁的標題都相同，所以要同時顯示 `page_title` 與 `page_key`。`page_key` 保留網址中的 `#`。
+- **操作參數**：`actions[].input` 說明輸入的文字、按鍵、捲動方向與距離、選項、導覽目的地、對話框回應。`sensitive=true` 時不提供文字。
+- **需要登入的版本**：MVP 不能測。產生計畫時發現起始頁要登入，計畫的 `job.error.code` 是 `login_not_supported`；確認計畫或開始一輪時回 409 同一個代碼。上傳當下還沒打開網站，所以無法在上傳時判斷。測到一半才遇到登入頁的任務，結果是 `blocked_precondition`＋`login_required`。
 - **操作理由**：`actions[].model_reason` 與 `run_progress` 的 `last_reason` 是 AI 自述，不是證據。
 - 停止或失敗的一輪仍可看已完成的部分，`completeness=partial`。還在跑或暫停時，報告回 `409 run_not_finished`。
 - 0→1 專案必須停在 `trial` 關卡才能開始，否則 `409 prototype_not_ready`。
@@ -136,7 +140,7 @@ stateDiagram-v2
 
 | `action` | 參數 | 效果 |
 |---|---|---|
-| `retest` | 選填 `target_version` | 沿用目前確認的人設與計畫開新的一輪，規則同 `POST /testing/runs` |
+| `retest` | 選填 `target_version`、`device` | 沿用目前確認的人設與計畫開新的一輪，規則同 `POST /testing/runs` |
 | `revise` | `run_id`，選填 `base_version`、`note` | 同 `POST /iteration/proposals` |
 | `back` | `step`；`step=checkpoint` 時另帶 `checkpoint_id` 與 `acknowledge_cost=true` | 回到人設、計畫、方案，或 0→1 的任一把關點 |
 | `finish` | 無 | 產生結案 PRD，成功後才結案 |
@@ -183,10 +187,12 @@ stateDiagram-v2
 
 | 上限 | 管什麼 | 調高並繼續 |
 |---|---|---|
-| 專案 | 0→1 各步與改版 | `POST /budget` |
+| 專案 | 0→1 各步、改版、人設、測試計畫、方案、結案 PRD | `POST /budget` |
 | 每一輪 | 一輪內測與它的問題整理 | `POST /testing/runs/{rid}/resume`；整理用 `/analysis` |
 
 - 現在 `budget.spent(pid)` 會加總專案的全部用量。內測若記在同一本帳，測一輪就可能用完專案上限，接著改版直接失敗。`llm_usage` 要加 `run_id`，專案上限只算 `run_id` 為空的（待 C、E 線）。
+- **判斷方式只有一條：`run_id` 為空的呼叫算專案上限，有 `run_id` 的算該輪上限。** 產生人設、計畫、方案與結案 PRD 沒有 `run_id`；操作決策、判定、問題整理有。
+- 上傳專案也有專案上限。產生人設或計畫時到達上限，該文件的 `job.status` 是 `paused_budget`，專案快照的 `paused` 與 0→1 同格式。調高上限一樣用 `POST /budget`。
 - 0→1 超過上限時，資料庫狀態仍是 `failed`＋`kind=budget`，不改 `graph.py`。快照另給 `paused={reason, limit_usd, spent_usd}`，前端看到它就顯示暫停，不顯示失敗。
 - **只在 `decide` 之前檢查上限**，`judge` 一律放行：操作都做完了，只差判定，此時停下會整段白做。因此可能略微超過上限。
 
@@ -256,7 +262,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | POST | `/internal/agent-steps/judge` | `runId`、`attemptId`、`round`；第 1 次附 `outcome-judgment` 的七項輸入與截圖；第 2 次只附程式核對出的 `problems` | `successJudgment` 與 `retryCount` |
 
 1. **第一次不附畫面**：原設計要模型先要求觀察，網頁內容才只會出現在工具結果裡，降低被網頁文字操控的風險。
-2. **壞回覆由 backend 重問。** 原程式是 tester 丟掉壞回覆再送一次；有了防重送，重送會拿到同一個壞答案，永遠卡住。改為 backend 驗證工具名稱與參數，不合就自己重問，最多 `maxInvalidModelOutputs` 次，才回 `model_output_invalid`。`modelTurns` 把這些次數算進去，tester 才能照舊限制總回合數。
+2. **壞回覆由 backend 重問。** 原程式是 tester 丟掉壞回覆再送一次；有了防重送，重送會拿到同一個壞答案，永遠卡住。改為 backend 做完下列檢查才回 200：`tools.v1.json` 的 `input_schema`、`elementId` 格式、`action-event.schema.json` 的 `*Params`、`type_text` 與 `select_option` 必須有 `elementId`、座標在該輪的視窗內、`finish_task` 的 `explanation` 不是空白（與 tester 的 `planAction` 相同）。不合就自己重問，最多 `maxInvalidModelOutputs` 次，才回 `model_output_invalid`。`modelTurns` 把這些次數算進去，tester 才能照舊限制總回合數。
 3. **引用核對分兩回合**：引用是否屬實由 tester 用證據核對，不符就以 `round=2` 要求更正一次。
 4. **資訊隔離**：`decide` 的輸入不可有成功條件、次數上限、網址與停止標籤。輸入一律用 schema 驗證，多一個欄位就拒絕。
 
@@ -277,7 +283,8 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 - **backend 重啟**：tester 以同一個 `turn` 重試，最多等 60 秒；backend 從 SQLite 重建歷史後接續。模型已回、還沒寫入就中斷的那一次會重問，最多多付一次。
 - **tester 重啟**：瀏覽器沒了，不能接續。該輪標 `failed`＋`app_interrupted`，已完成的保留，可看部分報告。
 - backend 啟動時逐一向 tester 核對未結束的輪；tester 查無此輪就標 `failed`＋`app_interrupted`。
-- **停止**：tester 中斷 `decide` 連線，backend 同時取消模型請求。
+- **停止**：tester 中斷 `decide` 連線。已送出的模型請求**不取消**：backend 讓它跑完、丟棄結果、照樣記帳，不重問也不再送下一次。因此停止後最多多花一次呼叫的費用。
+- **失敗時**：`decide` 與 `judge` 的錯誤帶 `modelTurns`、`retryCount`，tester 的紀錄需要這兩個數字。
 - **逾時**：backend 一次 `decide` 或 `judge` 的總時限 300 秒，含重試與重問；tester 等 330 秒。原本單次 120 秒 × 重試 3 次 × 重問 3 次可達 18 分鐘，所以要設總時限。
 
 錯誤碼沿用 1→100 的原因碼，另加 `budget_exceeded`。它**不屬於** `executionErrorReason`：tester 收到時把正在跑的人設標 `interrupted`、整輪標 `paused`，關閉瀏覽器並保留進度，不計入連續錯誤次數，也不判任務失敗。
@@ -325,10 +332,9 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | 分流途中碰到專案上限時原地暫停 | 現在做不到：`triage_feedback` 會吞掉例外，改走「新功能」。要改 `graph.py` |
 | 退回 0→1 前段 | 會重跑下游並產生費用，因此要 `acknowledge_cost` |
 | 匯出上傳專案、匯出內測證據 | 既有專案包不含這些；上傳專案匯出回 409，0→1 專案包不含內測資料 |
-| 手機尺寸內測 | tester 固定 1280×800；畫面有手機版，不等於測過手機 |
+| 真手機內測 | 做不到；`mobile` 只是手機寬度的桌面瀏覽器 |
 
 ## 6. 待確認
 
 - 每輪上限 US$5、專案上限 US$3 是暫定值（程式現在的專案預設是 US$5），P0 實測後再定。
 - Haiku 5.5、Sonnet 5.6 的 thinking 往返在 LiteLLM 的實際行為，由 E1 在移植前先驗證。
-- 內測是否需要手機尺寸。

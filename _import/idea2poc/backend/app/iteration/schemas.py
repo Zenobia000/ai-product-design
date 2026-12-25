@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal, Optional, Union
 
 from pydantic import Field
 
-from ..testing.schemas import ErrorDetail, Job, Model, Run, RunId, ShortText, StaleReason, Text, Versioned
+from ..testing.schemas import DEVICE, Device, ErrorDetail, Job, Model, Run, RunId, ShortText, StaleReason, Text, Versioned
 
 Phase = Literal["discovery", "testing", "iteration", "closed"]
 MAX_UPLOAD_BYTES = 20_000_000
@@ -170,6 +170,7 @@ class Revision(Model):
 class NextRetest(Model):
     action: Literal["retest"]
     target_version: Optional[int] = Field(None, ge=1)
+    device: Device = DEVICE
     budget_usd: float = Field(5.0, gt=0, le=100)
 
 

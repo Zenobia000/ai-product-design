@@ -24,6 +24,7 @@ CODES = {
     "personas_not_confirmed": (409, "請先確認人設"),
     "personas_stale": (409, "人設依據的決定已經改變，請再確認一次"),
     "plan_not_confirmed": (409, "請先確認測試計畫"),
+    "login_not_supported": (409, "這個版本要登入才能操作，目前不能測試。請改用不需要登入的頁面或版本"),
     "plan_stale": (409, "測試計畫依據的內容已經改變，請再確認一次"),
     "prototype_not_ready": (409, "原型還沒準備好，不能開始內測"),
     "run_active": (409, "已經有一輪內測在執行"),

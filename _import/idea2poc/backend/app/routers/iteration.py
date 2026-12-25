@@ -82,7 +82,7 @@ def next_step(pid: str, body: NextBody = Body()):
     """再測、再改、回到前面某一步、結案。"""
     need_write(pid)
     if body.action == "retest":
-        return NextResult(action="retest", phase="testing", run=start_run(pid, body.budget_usd, body.target_version))
+        return NextResult(action="retest", phase="testing", run=start_run(pid, body.budget_usd, body.target_version, body.device))
     if body.action == "revise":
         _propose(pid, body)
         return NextResult(action="revise", phase="iteration")
