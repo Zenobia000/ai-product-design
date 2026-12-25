@@ -85,7 +85,7 @@ const poc = { version: 1, preview_url: "/demo-prototype.html", features_implemen
 
 export const discoveryHandlers = [
   http.get("/api/projects/:pid/concept", () => HttpResponse.json(concept)),
-  http.get("/api/projects/:pid/poc/controls", () => HttpResponse.json({ available: true, controls: [{ page: "首頁", label: "新增支出" }] })),
+  http.get("/api/projects/:pid/poc/controls", () => HttpResponse.json({ available: true, controls: [{ page: "首頁", label: "新增支出" }, { page: "首頁", label: "新增支出" }] })),
   http.get("/api/projects/:pid/artifacts/:type", ({ params }) => HttpResponse.json(params.type === "poc_build" ? poc : (artifacts[params.type as string] ?? {}))),
   http.get("/api/projects/:pid/real-evidence", () => HttpResponse.json(evidenceReport)),
   http.get("/api/projects/:pid/interview", () => HttpResponse.json({ title: "訪談", hypotheses: [], questions: [{ id: "s1", text: "你通常什麼時候記帳？" }], consent_suggestions: ["專案內部"], sessions: [] })),

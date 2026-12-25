@@ -10,6 +10,9 @@ import { onTestFinished } from "vitest";
 export const ROOT = new URL("../../../", import.meta.url);
 export const example = (path: string) => JSON.parse(readFileSync(new URL(`contracts/examples/valid/${path}`, ROOT), "utf8"));
 
+/** 保存金鑰與帳號使用 Windows 帳號加密（DPAPI），Linux 沒有。融合後 tester 不再保存金鑰，這個功能會整個移除，所以不移植。 */
+export const DPAPI = process.platform === "win32";
+
 export function tempDir(finished: typeof onTestFinished = onTestFinished): string {
   const dir = mkdtempSync(join(tmpdir(), "uxt-server-"));
   finished(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));

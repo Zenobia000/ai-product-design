@@ -13,7 +13,8 @@ afterAll(async () => { await browser?.close(); await site?.close(); }, 60_000);
 
 /** 和正式判定用同一個函式比對文字。 */
 const sees = (text: string, visibleText: string) => quoteFound(text, [{ visibleText }]);
-const near = (a: number, b: number) => Math.abs(a - b) <= 1;
+// 已知座標在 Windows 量得；Linux 的中文字型行高不同，會差到 1.5 px。
+const near = (a: number, b: number) => Math.abs(a - b) <= (process.platform === "win32" ? 1 : 2);
 /** 依預期步驟操作；目標用看得到的文字找，沒有文字的用已知座標所在的元素。 */
 async function play(task: Task, step: Step): Promise<ActionResult> {
   const { elements } = task.view(), p = step.point, inside = (e: (typeof elements)[number]) => p && p.x >= e.box.x && p.x <= e.box.x + e.box.width && p.y >= e.box.y && p.y <= e.box.y + e.box.height;

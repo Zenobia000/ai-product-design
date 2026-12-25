@@ -1,5 +1,5 @@
 /** 0→1 頁面的外框：右欄是對話、一張決定卡、輸入框；標題列有「重做這一步」；花費到上限時換成暫停卡。 */
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useParams } from "react-router";
 import { pendingPath } from "../../app/nav";
 import { ProjectShell } from "../../app/ProjectShell";
@@ -13,7 +13,7 @@ import { Notice } from "../../shared/ui/Notice";
 import { useNarrow } from "../../shared/ui/useNarrow";
 import { FailedContext, Skeleton, WorkingContext } from "../../shared/ui/States";
 import { knownReason, reasonText } from "../../shared/ui/reasonText";
-import { decidedOf, useDiscovery, useRetry, useRaiseBudget, useReopen, useReopenPreview, useSend } from "./data";
+import { decisionText, decidedOf, useDiscovery, useRetry, useRaiseBudget, useReopen, useReopenPreview, useSend } from "./data";
 import type { Checkpoint, Project } from "./types";
 import s from "./DiscoveryShell.module.css";
 
@@ -65,6 +65,10 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
       cardFirst={checkpointKind === "confirm_brief"}
       aside={({ project }) => {
         if (!p) return null;
+        // 後端只在等訊息時收訊息；停在把關點送訊息一定回 409
+        const composer = p.awaiting_message
+          ? <Composer key="composer" pid={pid} />
+          : <p key="composer" className={s.agent}>現在不能插話；要改內容請用決定卡或「重做這一步」。</p>;
         const decision = closed ? <ClosedNotice key="decision" /> : (
           <Fragment key="decision">
             {project.paused && !stayed
@@ -77,7 +81,7 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
         const talk = (
           <Fragment key="talk">
             <Conversation p={p} />
-            {!closed && <Composer pid={pid} />}
+            {!closed && composer}
             {working && <p className={s.agent} role="status">{p.progress?.message ?? `${working.label}處理中`}</p>}
           </Fragment>
         );
@@ -86,7 +90,7 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
           <Fragment>
             <Conversation p={p} />
             {decision}
-            {!closed && <Composer pid={pid} />}
+            {!closed && composer}
             {working && <p className={s.agent} role="status">{p.progress?.message ?? `${working.label}處理中`}</p>}
           </Fragment>
         );
@@ -105,7 +109,7 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
           {stale && <Notice tone="warn" title="這份結果依舊版產生">前面的步驟改過了。你可以先看舊結果，或回到該步重做。</Notice>}
           {p && children(p)}
           {redo && (
-            <ReopenDialog step={title} current={redo.user_decision?.text || redo.options.filter((o) => redo.user_decision?.option_ids.includes(o.id)).map((o) => o.label).join("、") || "已決定"}
+            <ReopenDialog step={title} current={decisionText(redo)}
               preview={preview.isError ? "error" : (shown ?? "loading")} onRetry={() => void preview.refetch()} onClose={() => setRedo(null)}
               onConfirm={(reason) => reopen.mutateAsync({ checkpointId: redo.id, reason }).then(() => {})} />
           )}
@@ -122,10 +126,19 @@ function Failed({ p }: { p: Project }) {
   const closed = useClosed(p.id);
   const kind = p.failure?.kind ?? p.error_kind;
   const retryable = p.failure ? p.failure.retryable !== false : kind !== "quota" && kind !== "billing";
+  // 拒答：重試多半還是被拒。需求釐清沒有前一步可撤回，帶著原文字另開專案；研究則回需求確認改內容。
+  const refused = kind === "refused";
+  const step = p.failure?.step;
   return (
     <Notice tone="bad" title="這一步失敗了" live="alert"
-      actions={retryable && !closed && <Button small busy={retry.isPending} onClick={() => retry.mutate()}>再試一次</Button>}>
+      actions={!closed && (
+        <>
+          {retryable && <Button small busy={retry.isPending} onClick={() => retry.mutate()}>再試一次</Button>}
+          {refused && step === "pm_clarify" && <LinkButton to="/" state={{ idea: p.idea }}>修改想法後另開專案</LinkButton>}
+        </>
+      )}>
       <p>{knownReason(kind) ?? p.failure?.message ?? p.error ?? reasonText(kind)}</p>
+      {refused && <p>{step === "research" ? "可以重試一次；仍被拒絕時，到產品需求按「重做這一步」修改內容。" : "可以重試一次；仍被拒絕時，請修改內容。原專案會保留。"}</p>}
       {retry.isError && <p>{retry.error.message || "沒有重試成功"}</p>}
     </Notice>
   );
@@ -139,8 +152,20 @@ function NextStep({ path, label, here }: { path: string | undefined; label: stri
 
 function Conversation({ p }: { p: Project }) {
   const lines = p.messages.filter((m) => m.text && m.role !== "system");
+  // 停在最新一則；使用者自己往上捲時不拉回
+  const list = useRef<HTMLOListElement>(null);
+  const pinned = useRef(true);
+  const stick = () => { const el = list.current; if (el && pinned.current) el.scrollTop = el.scrollHeight; };
+  useLayoutEffect(stick, [lines.length]);
+  useEffect(() => {
+    if (typeof ResizeObserver !== "function" || !list.current) return;
+    const observer = new ResizeObserver(stick);
+    observer.observe(list.current);
+    return () => observer.disconnect();
+  }, []);
   return (
-    <ol className={s.chat} aria-label="對話紀錄" tabIndex={0}>
+    <ol className={s.chat} aria-label="對話紀錄" tabIndex={0} ref={list}
+      onScroll={(e) => { const el = e.currentTarget; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
       {lines.map((m) => (
         <li key={m.id} className={m.role === "user" ? s.me : s.ai}>
           <span className="sr-only">{m.role === "user" ? "你：" : "AI："}</span>

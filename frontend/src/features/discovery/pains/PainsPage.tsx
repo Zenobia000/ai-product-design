@@ -6,7 +6,7 @@ import { Notice } from "../../../shared/ui/Notice";
 import { EmptyState, Skeleton } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
-import { pendingOf, useDecide } from "../data";
+import { writeError, pendingOf, useDecide } from "../data";
 import type { Checkpoint, PainCluster, Project } from "../types";
 import s from "./PainsPage.module.css";
 
@@ -62,7 +62,7 @@ function Clusters({ clusters }: { clusters: PainCluster[] }) {
             <blockquote key={i}>
               <p>「{q.quote}」</p>
               <footer>
-                {q.url ? <><span>{host(q.url)}・{q.source_type}</span><a href={q.url} target="_blank" rel="noopener noreferrer">看原文</a></> : <Tag tone="ai">AI 推測・沒有外部來源</Tag>}
+                {q.url ? <><span>{host(q.url)}・{q.source_type === "爬蟲" ? "公開貼文" : q.source_type}</span><a href={q.url} target="_blank" rel="noopener noreferrer">看原文</a></> : <Tag tone="ai">AI 推測・沒有外部來源</Tag>}
               </footer>
             </blockquote>
           ))}
@@ -72,10 +72,16 @@ function Clusters({ clusters }: { clusters: PainCluster[] }) {
   );
 }
 
-function Select({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
+function Select({ pid, checkpoint, clusters }: { pid: string; checkpoint: Checkpoint; clusters: PainCluster[] }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const decide = useDecide(pid);
+  // 選項說明用分群資料組，不用後端的「2 則引用：爬蟲2」（內部用語）
+  const describe = (id: string, fallback: string | null | undefined) => {
+    const c = clusters.find((x) => x.id === id);
+    if (!c) return fallback;
+    return c.unsupported ? "沒有找到佐證" : onlyAi(c) ? "AI 推測" : `${c.evidence_count} 則引用`;
+  };
   return (
     <DecisionCard kind="decide" title={checkpoint.question || "用哪些痛點往下做產品？"}
       primary={{
@@ -83,11 +89,11 @@ function Select({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
         onClick: () => decide.mutate({ checkpointId: checkpoint.id, optionIds: picked, ...(note.trim() && { text: note.trim() }) }),
         blockedReason: picked.length ? undefined : "至少選 1 個",
       }}
-      busy={decide.isPending} error={decide.isError ? "沒有收到結果，請先重新讀取" : undefined}
+      busy={decide.isPending} error={decide.isError ? writeError(decide.error) : undefined}
     >
       <p><Tag tone="ai">AI 推測</Tag> 分群還沒驗證，需要用問卷和訪談確認。</p>
       <Choice legend={`已選 ${picked.length}／${checkpoint.options.length} 個`} multi value={picked} onChange={setPicked}
-        options={checkpoint.options.map((o) => ({ value: o.id, label: o.label, ...(o.description && { description: o.description }) }))} />
+        options={checkpoint.options.map((o) => { const description = describe(o.id, o.description); return { value: o.id, label: o.label, ...(description && { description }) }; })} />
       <TextArea label="補充說明（選填）" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
     </DecisionCard>
   );
@@ -98,7 +104,7 @@ export function PainsPage() {
     <DiscoveryShell title="痛點收集" checkpointKind="select_pain" artifacts={["research_report"]}
       card={(p) => {
         const gate = pendingOf(p, "select_pain");
-        return gate && <Select key={gate.id} pid={p.id} checkpoint={gate} />;
+        return gate && <Select key={gate.id} pid={p.id} checkpoint={gate} clusters={clustersOf(p)} />;
       }}
     >
       {(p) => {
@@ -111,7 +117,7 @@ export function PainsPage() {
             {clusters.length ? <Clusters clusters={clusters} />
               : searching ? <Skeleton label="正在收集公開貼文" />
               : p.stages.find((x) => x.id === "research")?.status === "pending" ? <EmptyState title="先完成需求">需求確認後，研究大師（AI）才會開始收集公開貼文。</EmptyState>
-              : <EmptyState title="找不到相關的公開貼文">可以在右邊補充關鍵字，請我再找一次。</EmptyState>}
+              : <EmptyState title="找不到相關的公開貼文">可以到產品需求按「重做這一步」，換個說法再找一次。</EmptyState>}
           </>
         );
       }}

@@ -1,6 +1,7 @@
 // 以真正的程序檢查：只綁定 127.0.0.1、埠被占用時的說明，以及付費測試的開關。
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { request } from "node:http";
 import { connect, createServer, type AddressInfo } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
 import { networkInterfaces, tmpdir } from "node:os";
@@ -12,8 +13,7 @@ const ROOT = new URL("../../../", import.meta.url);
 const temp = mkdtempSync(join(tmpdir(), "uxt-process-"));
 let folders = 0;
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
-function node(args: string[], env: Record<string, string>) {
-  const dir = join(temp, String(++folders));
+function node(args: string[], env: Record<string, string>, dir = join(temp, String(++folders))) {
   const child = spawn(process.execPath, args, { cwd: ROOT, env: { ...process.env, ANTHROPIC_API_KEY: "", UXT_ALLOW_PAID: "", UXT_DATA_DIR: join(dir, "data"), UXT_SECRETS_DIR: join(dir, "secrets"), ...env } });
   let output = "";
   for (const stream of [child.stdout, child.stderr]) stream.setEncoding("utf8").on("data", (chunk) => { output += chunk; });
@@ -65,4 +65,43 @@ describe.concurrent("真正的程序", () => {
     expect((await live.closed)[0]).toBe(1);
     expect(live.output()).toContain("沒有執行");
   });
+});
+
+// 依序執行，不和上面同時啟動太多程序。
+describe("真正的程序：開放給其他容器與資料夾鎖", () => {
+  test("設定 UXT_HOST 後，從自己的網路位址也連得到；Host 不在清單就拒絕", async ({ expect, skip }) => {
+    const address = Object.values(networkInterfaces()).flatMap((list) => list ?? []).find((a) => !a.internal && a.family === "IPv4")?.address;
+    if (!address) return skip("這台電腦沒有對外的網路位址");
+    const { server, port } = await listen();
+    server.close();
+    await once(server, "close");
+    const backend = node(["src/server/main.ts"], { UXT_PORT: String(port), UXT_HOST: address, UXT_ALLOWED_HOSTS: "tester" });
+    const get = (host: string) => new Promise<number>((resolve, reject) => { request({ host: address, port, path: "/api/v1/projects", headers: { host } }, (r) => { r.resume(); resolve(r.statusCode!); }).on("error", reject).end(); });
+    try {
+      await expect.poll(backend.output, { timeout: 20_000 }).toContain("已啟動");
+      expect(await get(`tester:${port}`)).toBe(200);
+      expect(await get(`${address}:${port}`)).toBe(403);
+    } finally {
+      backend.child.kill();
+      await backend.closed;
+    }
+  }, 60_000);
+
+  test("同一個資料夾：第二個程序說明原因並結束；前一個被強制結束後可以再啟動", async ({ expect }) => {
+    const dir = join(temp, "shared"), start = async () => {
+      const { server, port } = await listen();
+      server.close();
+      await once(server, "close");
+      return node(["src/server/main.ts"], { UXT_PORT: String(port) }, dir);
+    };
+    const first = await start();
+    try {
+      await expect.poll(first.output, { timeout: 20_000 }).toContain("已啟動");
+      const second = await start();
+      expect((await second.closed)[0]).toBe(1);
+      expect(second.output()).toContain("已經在另一個視窗執行");
+    } finally { first.child.kill("SIGKILL"); await first.closed; }
+    const again = await start();
+    try { await expect.poll(again.output, { timeout: 20_000 }).toContain("已啟動"); } finally { again.child.kill(); await again.closed; }
+  }, 60_000);
 });

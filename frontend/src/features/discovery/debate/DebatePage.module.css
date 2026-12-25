@@ -6,3 +6,4 @@
 .camps blockquote { margin: 0; padding: var(--pv-space-10); border-radius: var(--pv-radius-12); background: var(--pv-bg-well); }
 .camps small { color: var(--pv-text-secondary); }
 @media (max-width: 767px) { .camps { grid-template-columns: 1fr; } }
+.note { color: var(--pv-text-tertiary); font: var(--pv-type-caption); }

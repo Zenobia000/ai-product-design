@@ -12,7 +12,7 @@ import { loadExpected, type Case, type Expectation, type Step } from "../../demo
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 /** 要驗收的產品資料夾；驗收「乾淨複本」時用 UXT_ACCEPT_ROOT 指定。測試程式與示範站仍用這份 repo。 */
 export const ROOT = process.env.UXT_ACCEPT_ROOT || REPO;
-const BROWSERS = process.env.UXT_ACCEPT_BROWSERS || process.env.PLAYWRIGHT_BROWSERS_PATH || join(process.env.LOCALAPPDATA!, "ms-playwright");
+const BROWSERS = process.env.UXT_ACCEPT_BROWSERS || process.env.PLAYWRIGHT_BROWSERS_PATH || join(process.env.LOCALAPPDATA ?? "", "ms-playwright");
 export const KEY = "sk-ant-FAKE-ACCEPT-KEY-7Q2M9X", wait = (ms: number) => new Promise<void>((go) => { setTimeout(go, ms); });
 export const expected = new Map(loadExpected().map((e) => [e.scenario, e]));
 const example = (path: string) => JSON.parse(readFileSync(new URL(`../../contracts/examples/valid/${path}`, import.meta.url), "utf8"));

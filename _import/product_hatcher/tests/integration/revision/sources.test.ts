@@ -1,7 +1,7 @@
 // 來源登錄：只讀、只看資料夾內、惡意檔名與連結；以及預覽伺服器的界線。
 import { linkSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
-import { join, toNamespacedPath } from "node:path";
+import { join, resolve, toNamespacedPath } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import type { OpenPreviewPage } from "../../../src/server/revision/index.ts";
 import { createPreview } from "../../../src/server/revision/preview.ts";
@@ -77,7 +77,7 @@ test("連結與 junction：指向外面就拒絕，指向裡面照常讀，繞�
   symlinkSync(join(dir, "gone"), join(site, "broken"), "junction");
   expect(await scan(root)).toMatchObject({ reasons: ["unreadable"] });
   // 名稱開頭相同的旁邊資料夾不算在裡面
-  expect([isInside(site, `${site}-2`), isInside(site, join(site, "..x")), isInside(site, site.toUpperCase()), isInside(site, "D:\\x")]).toEqual([false, true, true, false]);
+  expect([isInside(site, `${site}-2`), isInside(site, join(site, "..x")), isInside(site, site.toUpperCase()), isInside(site, resolve("/x"))]).toEqual([false, true, process.platform === "win32", false]);
   // 登錄後，整個資料夾被換成指向別處的 junction
   renameSync(site, join(dir, "old"));
   symlinkSync(outside, site, "junction");

@@ -30,7 +30,7 @@ describe("P05 痛點", () => {
     renderApp("/projects/demo-pains/discovery/pains");
     const submit = await screen.findByRole("button", { name: "採納痛點" });
     expect(submit).toBeDisabled();
-    await userEvent.click(screen.getByRole("checkbox", { name: "記錄太花時間" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /^記錄太花時間/ }));
     await userEvent.click(screen.getByRole("button", { name: "採納 1 個痛點" }));
     await waitFor(() => expect(body).toEqual({ option_ids: ["pain-1"] }));
   });
@@ -179,5 +179,27 @@ describe("手機寬度的順序", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("需求釐清被拒答", () => {
+  it("可以帶著原文字另開專案", async () => {
+    server.use(http.get("/api/projects/:pid", () => HttpResponse.json({
+      id: "demo-pains", title: "丁", idea: "做一個記帳工具", mode: "0to1", phase: "discovery", status: "failed", stage: "clarify", updated_at: "2026-12-25T00:00:00Z",
+      stages: [{ key: "clarify", label: "需求", status: "failed" }], error: "refused", failure: { kind: "refused", step: "pm_clarify", retryable: true, message: "x" },
+    })));
+    const { router } = renderApp("/projects/demo-pains/discovery/intake");
+    await userEvent.click(await screen.findByRole("link", { name: "修改想法後另開專案" }));
+    expect(router.state.location.pathname).toBe("/");
+    expect(router.state.location.state).toEqual({ idea: "做一個記帳工具" });
+  });
+});
+
+describe("P11 可以點的地方", () => {
+  it("去重複、預設收合", async () => {
+    renderApp("/projects/demo-prototype/discovery/prototype");
+    const summary = await screen.findByText("可以點的地方（1 個）");
+    expect(summary.closest("details")).not.toHaveAttribute("open");
+    expect(screen.getAllByText("首頁：新增支出")).toHaveLength(1);
   });
 });

@@ -10,7 +10,7 @@ import { EntryCard } from "../../../shared/ui/Prototype";
 import { EmptyState, Skeleton } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
-import { pendingOf, useDecide } from "../data";
+import { writeError, decidedOf, decisionText, pendingOf, useDecide } from "../data";
 import { useReportView } from "../report";
 import type { Checkpoint, EvidenceFile, EvidenceReport } from "../types";
 import { InterviewDialog, UploadDialog } from "./EvidenceDialogs";
@@ -21,6 +21,13 @@ const STANCE = { support: "支持", refute: "反駁", mixed: "兩面" } as const
 const FINDING = { verified: "已驗證", pending_review: "待複核", unverified: "還沒驗證" } as const;
 
 const summary = (e: EvidenceReport) => `${e.counts.files} 份資料・${e.testimonies.length} 則證言・${e.counts.pending} 則待複核`;
+
+/** 入口卡的一句話：已驗證、受訪者最多的那條結論。 */
+function conclusion(e: EvidenceReport) {
+  const top = e.findings.filter((f) => f.status === "verified").sort((a, b) => b.respondent_count - a.respondent_count)[0];
+  if (top) return `「${top.statement}」（${STANCE[top.stance]}・真人 ${top.respondent_count} 位）`;
+  return e.findings.length ? `${e.findings.length} 條結論都還沒驗證` : undefined;
+}
 
 function Findings({ pid, report }: { pid: string; report: EvidenceReport }) {
   const { review } = useEvidenceActions(pid);
@@ -98,7 +105,7 @@ export function EvidencePage() {
       <DecisionCard kind="decide" title={none ? "沒有訪談資料，要先往下嗎？" : "要用這份研究結論往下做嗎？"}
         primary={{ label: "採納結論", onClick: () => choose("adopt"), blockedReason: verified ? undefined : "還沒有已核可的證言，不能採納" }}
         secondary={{ label: "略過", onClick: () => choose("skip") }}
-        busy={decide.isPending} error={decide.isError ? "沒有收到結果，請先重新讀取" : undefined}
+        busy={decide.isPending} error={decide.isError ? writeError(decide.error) : undefined}
       >
         <p>略過的話，概念書會標明尚未用真人驗證。</p>
       </DecisionCard>
@@ -127,7 +134,7 @@ export function EvidencePage() {
             )}
             {evidence.isSuccess && (!report || report.empty)
               ? <EmptyState title="還沒有真人資料">你可以上傳逐字稿，或略過；概念書會標明尚未用真人驗證。</EmptyState>
-              : report && <EntryCard title="需求驗證結果" summary={summary(report)} onOpen={view.show} />}
+              : report && <EntryCard title="需求驗證結果" summary={summary(report)} conclusion={conclusion(report)} onOpen={view.show} />}
             {!closed && (
               <div className={s.actions}>
                 <Button onClick={() => setDialog("upload")}>上傳逐字稿</Button>
@@ -138,7 +145,7 @@ export function EvidencePage() {
             {dialog === "upload" && <UploadDialog pid={p.id} onClose={() => setDialog(null)} />}
             {dialog === "interview" && <InterviewDialog pid={p.id} onClose={() => setDialog(null)} />}
             {view.open && report && (
-              <ReportDialog title="需求驗證結果" sub={summary(report)} onClose={view.close} aside={gate ? card(gate) : <p>這一步已經決定過了。</p>}>
+              <ReportDialog title="需求驗證結果" sub={summary(report)} onClose={view.close} aside={gate ? card(gate) : decidedOf(p, "evidence") && <p>當時的決定：{decisionText(decidedOf(p, "evidence")!)}</p>}>
                 <Findings pid={p.id} report={report} />
               </ReportDialog>
             )}
