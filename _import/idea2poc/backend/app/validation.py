@@ -112,12 +112,9 @@ def _matrix(rr: dict) -> dict:
             if f and f not in feats:
                 feats.append(f)
     feats = feats[:8]
-    cells = []
-    for c in comps:
-        has = set(c.get("features") or [])
-        weak = " ".join(c.get("weaknesses") or [])
-        cells.append(["has" if f in has else "partial" if f and f in weak else "unknown" for f in feats])     # 模型沒提到＝unknown，不是 none
-    return {"features": feats, "competitors": [c.get("name", "") for c in comps], "cells": cells, "basis": "research_report"}
+    def cell(f: str, c: dict) -> str:                       # 模型沒提到＝unknown，不是 none
+        return "has" if f in (c.get("features") or []) else "partial" if f in " ".join(c.get("weaknesses") or []) else "unknown"
+    return {"features": feats, "competitors": [c.get("name", "") for c in comps], "cells": [[cell(f, c) for c in comps] for f in feats], "ours": [], "basis": "research_report"}
 
 
 def normalize_gap(s: dict) -> None:
@@ -126,8 +123,8 @@ def normalize_gap(s: dict) -> None:
         return
     rr = s.get("research_report") or {}
     m, comps = g.get("matrix"), [c.get("name", "") for c in rr.get("competitors") or [] if isinstance(c, dict)]
-    ok = (isinstance(m, dict) and m.get("competitors") == comps and isinstance(m.get("cells"), list) and len(m["cells"]) == len(comps)
-          and all(isinstance(r, list) and len(r) == len(m.get("features") or []) and all(c in ("has", "partial", "none", "unknown") for c in r) for r in m["cells"]))
+    ok = (isinstance(m, dict) and m.get("competitors") == comps and isinstance(m.get("cells"), list) and len(m["cells"]) == len(m.get("features") or [])
+          and all(isinstance(r, list) and len(r) == len(comps) and all(c in ("has", "partial", "none", "unknown") for c in r) for r in m["cells"]))
     g["matrix"] = {**m, "basis": "research_report"} if ok else _matrix(rr)     # Agent 已逐格查證過就用它的；形狀不對就由程式從研究報告組
     pq = _pain_quotes(rr)
     for o in g.get("opportunities") or []:

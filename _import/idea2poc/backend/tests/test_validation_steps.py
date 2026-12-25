@@ -162,7 +162,7 @@ def test_real_agents_with_llm_mock_pass_the_contract(monkeypatch, tmp_path):
     assert real
     s = fn(s)
     g = contracts.validate("gap_analysis", None, s, ["gap_questionnaire"], 0)["gap_questionnaire"]
-    assert g["invites"] == [] and g["matrix"]["competitors"] and len(g["matrix"]["cells"]) == len(g["matrix"]["competitors"])
+    assert g["invites"] == [] and g["matrix"]["competitors"] and len(g["matrix"]["cells"]) == len(g["matrix"]["features"])
     # 擷取（真 Agent＋mock 逐字稿）
     from backend.agents.research import mock
     ex, real = registry.get_extractor()
@@ -189,6 +189,20 @@ def test_real_agents_with_llm_mock_pass_the_contract(monkeypatch, tmp_path):
     hyps = next(x["items"] for x in k["sections"] if x["id"] == "hypotheses")
     assert hyps[0]["source"] == "human_verified" and hyps[0]["testimonies"] and k["stats"]["human_verified"] >= 1
     assert hyps[3]["source"] == "ai_simulated" and any("反駁" in u["text"] and hyps[3]["text"] in u["text"] for u in k["unverified"])
+
+
+@pytest.mark.parametrize("features", [["f1", "f2", "f3"], ["f1"], ["f1", "f2"]], ids=["more", "fewer", "same"])
+def test_the_comparison_table_is_one_row_per_feature(features):
+    """功能數和競品數不同時，AI 查證過的表要保留；形狀不對才由研究報告組一張，方向相同。"""
+    report = {"competitors": [{"name": n, "features": ["搜尋"]} for n in ("甲", "乙")]}
+    good = {"features": features, "competitors": ["甲", "乙"], "cells": [["has", "none"], ["unknown", "partial"], ["has", "has"]][:len(features)], "ours": [{"value": "has", "basis": ["O1"]}] * len(features)}
+    s = {"research_report": report, "gap_questionnaire": {"matrix": good}}
+    validation.normalize_gap(s)
+    assert {**good, "basis": "research_report"} == s["gap_questionnaire"]["matrix"]
+    s["gap_questionnaire"]["matrix"] = {**good, "cells": [["has"] * (len(features) + 1)] * 2}      # 方向或大小不對
+    validation.normalize_gap(s)
+    m = s["gap_questionnaire"]["matrix"]
+    assert (m["features"], m["cells"], m["ours"]) == (["搜尋"], [["has", "has"]], [])
 
 
 @pytest.mark.pain_gate

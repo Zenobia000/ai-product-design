@@ -469,12 +469,18 @@ class PersonaDebate(ArtifactBase):
     dropped: list[dict] = []                 # 被程式擋掉的發言／假設／引述 [{kind,text,reason}]（透明檢查用）
 
 
+class OwnConcept(Base):
+    value: Literal["has", "partial", "none", "undecided"] = "undecided"
+    basis: list[str] = []                    # 機會點或假設編號，例如 O1、H2；沒有依據時 value 一定是 undecided
+
+
 class GapMatrix(Base):
     features: list[str] = []
     competitors: list[str] = []
-    cells: list[list[Literal["has", "partial", "none", "unknown"]]] = []   # [競品][功能]；模型沒提到＝unknown，不是 none
+    cells: list[list[Literal["has", "partial", "none", "unknown"]]] = []   # [功能][競品]：一列一個功能；模型沒提到＝unknown，不是 none
     basis: str = "research_report"
     cell_basis: list = []                    # 每格依據的研究原文（tooltip 用；與 cells 同形狀）
+    ours: list[OwnConcept] = []              # 本案概念，順序和 features 相同；空的＝還沒整理
 
 
 class GapOpportunity(Base):
