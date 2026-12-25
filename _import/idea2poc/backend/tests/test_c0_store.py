@@ -154,7 +154,7 @@ def test_every_step_has_a_fake_that_follows_the_interface(pid):
     tasks = ai.call("plan", pid, ai.PlanIn(product=PRODUCT, observation={}, personas=ps.personas)).tasks
     assert tasks[0].acceptance_refs == ["AC-1"]
     first = ai.call("decide", pid, ai.DecideIn(turn=1, history=[], input={}), r, "att_1")
-    done = ai.call("decide", pid, ai.DecideIn(turn=2, history=first.append, tool_result={}, model=first.model, screenshot=ai.Image(id="evd_1", data=b"x")), r, "att_1")
+    done = ai.call("decide", pid, ai.DecideIn(turn=2, input={}, history=first.append, tool_result={}, model=first.model, screenshot=ai.Image(id="evd_1", data=b"x")), r, "att_1")
     assert done.tool_call["name"] == "finish_task" and {"type": "image_ref", "id": "evd_1"} in done.append[0]["content"]
     j = ai.call("judge", pid, ai.JudgeIn(round=1, screenshots=[], input={"success_criteria": [{"criterionId": "crt_1"}], "evidence": [{"evidenceId": "evd_1", "visibleText": "預約成功"}]}), r, "att_1")
     assert j.judgment["criteria"][0]["quote"] == "預約成功"

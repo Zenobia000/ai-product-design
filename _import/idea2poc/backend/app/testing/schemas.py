@@ -219,6 +219,7 @@ class RunProgress(Model):
 class Analysis(Model):
     status: Literal["not_started", "running", "paused_budget", "completed", "failed"]
     message: Optional[str] = None
+    models_used: list[str] = Field([], description="整理問題用的模型；還沒整理時是空陣列")
 
 
 class Run(Model):

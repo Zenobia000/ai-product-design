@@ -161,8 +161,9 @@ class Revision(Model):
     id: str
     status: Literal["running", "needs_decision", "completed", "no_change", "paused_budget", "failed"]
     stage: Optional[Literal["editing", "checking", "capturing"]] = Field(None, description="running 才有值")
-    proposal_id: str
-    note: Optional[str] = None
+    source: Literal["proposal", "direct"] = Field("proposal", description="direct＝在原型頁直接寫修改說明，沒有經過方案")
+    proposal_id: Optional[str] = Field(None, description="source=direct 時是 null")
+    note: Optional[str] = Field(None, description="使用者寫的說明；source=direct 時一定有")
     base_version: int
     to_version: Optional[int] = None
     changes: list[ProposedChange] = []

@@ -11,12 +11,12 @@ def personas(i: ai.PersonasIn) -> ai.PersonasOut:
     for p in stubs.personas():
         src = p.source_persona_id if p.source_persona_id in known else None
         out.append(p.model_copy(update={"source_persona_id": src, **({"name": known[src]["name"]} if src and known[src].get("name") else {})}))
-    return ai.PersonasOut(personas=out, assumptions=["假設使用者都有借書證"])
+    return ai.PersonasOut(models=["fake"], personas=out, assumptions=["假設使用者都有借書證"])
 
 
 def plan(i: ai.PlanIn) -> ai.PlanOut:
     known = {a.get("id") for a in i.product.acceptance_criteria}
-    return ai.PlanOut(tasks=[t.model_copy(update={"acceptance_refs": [a for a in t.acceptance_refs if a in known]}) for t in stubs.tasks()])
+    return ai.PlanOut(models=["fake"], tasks=[t.model_copy(update={"acceptance_refs": [a for a in t.acceptance_refs if a in known]}) for t in stubs.tasks()])
 
 
 def decide(i: ai.DecideIn) -> ai.DecideOut:
@@ -24,7 +24,7 @@ def decide(i: ai.DecideIn) -> ai.DecideOut:
     call = ({"name": "wait_and_observe", "input": {"reason": "先看看畫面"}} if i.turn == 1 else
             {"name": "finish_task", "input": {"claim": "completed", "explanation": "畫面上已經看到結果"}})
     sent = {"role": "user", "content": [{"type": "text", "text": f"第 {i.turn} 次"}] + ([{"type": "image_ref", "id": i.screenshot.id}] if i.screenshot else [])}
-    return ai.DecideOut(tool_call=call, append=[sent, {"role": "assistant", "content": [{"type": "tool_use", "id": f"fake-{i.turn}", **call}]}], model=i.model or "fake", model_turns=1)
+    return ai.DecideOut(tool_call=call, append=[sent, {"role": "assistant", "content": [{"type": "tool_use", "id": f"fake-{i.turn}", **call}]}], model=i.model or "fake", models=[i.model or "fake"], model_turns=1)
 
 
 def judge(i: ai.JudgeIn) -> ai.JudgeOut:
@@ -49,7 +49,7 @@ def analyze(i: ai.AnalyzeIn) -> ai.AnalyzeOut:
 
 def proposals(i: ai.ProposalsIn) -> ai.ProposalsOut:
     ids = [i.issues[0]["id"]]
-    return ai.ProposalsOut(proposals=[p.model_copy(update={"changes": [c.model_copy(update={"issue_ids": ids}) for c in p.changes]})
+    return ai.ProposalsOut(models=["fake"], proposals=[p.model_copy(update={"changes": [c.model_copy(update={"issue_ids": ids}) for c in p.changes]})
                                       for p in iteration_stubs.proposals().proposals])
 
 
@@ -57,11 +57,11 @@ def edits(i: ai.EditsIn) -> ai.EditsOut:
     """在每個項目的第一個網頁標題後面加上「（已修改）」。"""
     page = next(f for f in i.source_files if "</title>" in f["content"])
     old = page["content"][page["content"].index("<title>"):page["content"].index("</title>") + len("</title>")]
-    return ai.EditsOut(edits=[{"planItemId": i.plan_items[0]["planItemId"], "path": page["path"], "oldText": old, "newText": old.replace("</title>", "（已修改）</title>")}])
+    return ai.EditsOut(models=["fake"], edits=[{"planItemId": i.plan_items[0]["planItemId"], "path": page["path"], "oldText": old, "newText": old.replace("</title>", "（已修改）</title>")}])
 
 
 def closing_prd(i: ai.ClosingIn) -> ai.ClosingOut:
     d = iteration_stubs.closing_prd()
     run = (i.run or {}).get("run_id")
-    return ai.ClosingOut(title=i.product.title, sections=d.sections,
+    return ai.ClosingOut(models=["fake"], title=i.product.title, sections=d.sections,
                          requirements=[r.model_copy(update={"version": i.final_version, "run_id": run, "evidence_ids": [], "source": "ai_test" if run else "ai_inference"}) for r in d.requirements])
