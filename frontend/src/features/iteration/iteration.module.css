@@ -1,0 +1,10 @@
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--pv-space-12); }
+.card { display: grid; align-content: start; gap: var(--pv-space-8); min-width: 0; padding: var(--pv-space-16); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-card); background: var(--pv-bg-surface); overflow-wrap: anywhere; }
+.card[data-selected="true"] { border-color: var(--pv-text-primary); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pv-space-8); }
+.meta { color: var(--pv-text-tertiary); font: var(--pv-type-caption); }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--pv-space-12); }
+.shots img { display: block; width: 100%; border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-12); }
+.frame { width: 100%; height: 480px; border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-12); background: var(--pv-bg-surface); }
+.pick { display: inline-block; padding: var(--pv-space-6) var(--pv-space-12); border: 1px solid var(--pv-border-strong); border-radius: var(--pv-radius-pill); font: var(--pv-type-button); cursor: pointer; }
+.file:focus-visible + .pick { box-shadow: var(--pv-focus-ring); }
