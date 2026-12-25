@@ -1111,7 +1111,7 @@ export interface paths {
         };
         /**
          * List Versions
-         * @description 0→1 專案是真的；上傳專案是假資料，網址要等 C 線把檔案存下來才會有。
+         * @description 上傳專案的 preview_url 還是 null：要先有隔離的預覽來源（契約 §3.4）。
          */
         get: operations["list_versions_api_projects__pid__versions_get"];
         put?: never;
@@ -2900,8 +2900,23 @@ export interface components {
         UploadLimits: {
             /** Extensions */
             extensions: string[];
-            /** Max Bytes */
+            /**
+             * Max Bytes
+             * @description 上傳檔本身的大小
+             */
             max_bytes: number;
+            /**
+             * Max File Bytes
+             * @description zip 解開後單一檔案的大小
+             */
+            max_file_bytes: number;
+            /** Max Files */
+            max_files: number;
+            /**
+             * Max Unpacked Bytes
+             * @description zip 解開後的總大小
+             */
+            max_unpacked_bytes: number;
         };
         /** UploadProject */
         UploadProject: {
@@ -2909,7 +2924,7 @@ export interface components {
             description: string;
             /**
              * External Ok
-             * @description 使用者確認內容可送往外部模型；不是 true 就回 409
+             * @description 使用者確認內容可送往外部模型。false 回 409；不是布林值（例如 "yes"、1）回 422
              */
             external_ok: boolean;
             file: components["schemas"]["UploadFileIn"];
@@ -2924,8 +2939,11 @@ export interface components {
         };
         /** UploadedVersion */
         UploadedVersion: {
-            /** Editable */
-            editable: boolean;
+            /**
+             * Editable
+             * @description AI 能不能直接改；null＝還沒判斷
+             */
+            editable?: boolean | null;
             /** Reason Code */
             reason_code?: string | null;
             /** Version */
@@ -3247,6 +3265,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description length_required */
+            411: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description upload_too_large */
             413: {
                 headers: {
@@ -3258,6 +3285,15 @@ export interface operations {
             };
             /** @description upload_bad_format、upload_no_entry_html、upload_unsafe_path、upload_too_many_files */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description storage_full */
+            507: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5782,6 +5818,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description length_required */
+            411: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description upload_too_large */
             413: {
                 headers: {
@@ -5793,6 +5838,15 @@ export interface operations {
             };
             /** @description upload_bad_format、upload_no_entry_html、upload_unsafe_path、upload_too_many_files */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description storage_full */
+            507: {
                 headers: {
                     [name: string]: unknown;
                 };

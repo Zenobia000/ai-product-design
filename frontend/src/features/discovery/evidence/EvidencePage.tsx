@@ -1,6 +1,7 @@
 /** P08 真人證據。移植自 next/EvidenceStep.tsx。第二層：結論與證言逐則核可。 */
 import { useState } from "react";
 import { useParams } from "react-router";
+import { useClosed } from "../../../shared/ui/Closed";
 import { Button } from "../../../shared/ui/Button";
 import { DecisionCard } from "../../../shared/ui/DecisionCard";
 import { ConfirmDialog, ReportDialog } from "../../../shared/ui/Dialog";
@@ -23,6 +24,7 @@ const summary = (e: EvidenceReport) => `${e.counts.files} 份資料・${e.testim
 
 function Findings({ pid, report }: { pid: string; report: EvidenceReport }) {
   const { review } = useEvidenceActions(pid);
+  const closed = useClosed(pid);
   return (
     <div className={s.findings}>
       {report.one_sided_note && <Notice tone="warn" title={report.one_sided_note} level={3} />}
@@ -44,8 +46,8 @@ function Findings({ pid, report }: { pid: string; report: EvidenceReport }) {
                   <Tag tone={t.review_status === "verified" ? "ok" : t.review_status === "rejected" ? "bad" : "warn"}>
                     {t.review_status === "verified" ? "已核可" : t.review_status === "rejected" ? "已退回" : "待你複核"}
                   </Tag>
-                  {t.review_status !== "verified" && <Button small busy={review.isPending} onClick={() => review.mutate({ id: t.id, status: "verified" })}>核可</Button>}
-                  {t.review_status !== "rejected" && <Button small busy={review.isPending} onClick={() => review.mutate({ id: t.id, status: "rejected" })}>退回</Button>}
+                  {!closed && t.review_status !== "verified" && <Button small busy={review.isPending} onClick={() => review.mutate({ id: t.id, status: "verified" })}>核可</Button>}
+                  {!closed && t.review_status !== "rejected" && <Button small busy={review.isPending} onClick={() => review.mutate({ id: t.id, status: "rejected" })}>退回</Button>}
                 </div>
               </blockquote>
             );
@@ -59,13 +61,14 @@ function Findings({ pid, report }: { pid: string; report: EvidenceReport }) {
 
 function Files({ pid, files }: { pid: string; files: EvidenceFile[] }) {
   const { remove } = useEvidenceActions(pid);
+  const closed = useClosed(pid);
   const [target, setTarget] = useState<EvidenceFile | null>(null);
   if (!files.length) return null;
   return (
     <section className={s.files} aria-label="已上傳檔案">
       <h2>已上傳檔案</h2>
       <ul>
-        {files.map((f) => <li key={f.id}><span>{f.name}</span><Button variant="quiet" small aria-label={`刪除 ${f.name}`} onClick={() => setTarget(f)}>刪除</Button></li>)}
+        {files.map((f) => <li key={f.id}><span>{f.name}</span>{!closed && <Button variant="quiet" small aria-label={`刪除 ${f.name}`} onClick={() => setTarget(f)}>刪除</Button>}</li>)}
       </ul>
       {target && (
         <ConfirmDialog title={`刪除 ${target.name}？`} confirm="刪除" busy={remove.isPending} onClose={() => setTarget(null)}
@@ -85,6 +88,7 @@ export function EvidencePage() {
   const decide = useDecide(pid);
   const [dialog, setDialog] = useState<"upload" | "interview" | null>(null);
   const report = evidence.data;
+  const closed = useClosed(pid);
 
   const card = (gate: Checkpoint) => {
     const verified = report?.counts.verified ?? 0;
@@ -117,17 +121,19 @@ export function EvidencePage() {
             {evidence.isError && <Notice tone="warn" title="讀不到真人資料" live="alert" actions={<Button small onClick={() => void evidence.refetch()}>再試一次</Button>} />}
             {report?.extract_status === "running" && <Notice tone="info" title="AI 正在擷取證言" live="status" />}
             {report?.extract_status === "error" && (
-              <Notice tone="bad" title="擷取失敗" live="alert" actions={<Button small busy={extract.isPending} onClick={() => extract.mutate()}>再試一次</Button>}>
+              <Notice tone="bad" title="擷取失敗" live="alert" actions={!closed && <Button small busy={extract.isPending} onClick={() => extract.mutate()}>再試一次</Button>}>
                 <p>{report.extract_error}</p>
               </Notice>
             )}
             {evidence.isSuccess && (!report || report.empty)
               ? <EmptyState title="還沒有真人資料">你可以上傳逐字稿，或略過；概念書會標明尚未用真人驗證。</EmptyState>
               : report && <EntryCard title="需求驗證結果" summary={summary(report)} onOpen={view.show} />}
-            <div className={s.actions}>
-              <Button onClick={() => setDialog("upload")}>上傳逐字稿</Button>
-              <Button onClick={() => setDialog("interview")}>記錄一場訪談</Button>
-            </div>
+            {!closed && (
+              <div className={s.actions}>
+                <Button onClick={() => setDialog("upload")}>上傳逐字稿</Button>
+                <Button onClick={() => setDialog("interview")}>記錄一場訪談</Button>
+              </div>
+            )}
             <Files pid={p.id} files={report?.files ?? []} />
             {dialog === "upload" && <UploadDialog pid={p.id} onClose={() => setDialog(null)} />}
             {dialog === "interview" && <InterviewDialog pid={p.id} onClose={() => setDialog(null)} />}

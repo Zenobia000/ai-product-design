@@ -1,0 +1,192 @@
+/** P18 改版完成。路由的 :v 是改出來的版號。 */
+import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { ProjectShell } from "../../app/ProjectShell";
+import { post } from "../../shared/api/client";
+import { useFlow } from "../../shared/api/queries";
+import type { Schemas } from "../../shared/api/types";
+import { Button, ConfirmDecision, DecisionCard, Notice, ReopenDialog, Select, Skeleton, TextArea, type ReopenPreview, ClosedNotice, useClosed } from "../../shared/ui";
+import { FileBar, PrototypeFrame, VersionSelect } from "../../shared/ui/Prototype";
+import { gatePath, useDoc, useRefresh } from "./common";
+import { failureText } from "./ProposalsPage";
+import s from "./iteration.module.css";
+
+type Next = "retest" | "revise" | "back" | "finish";
+type Revise = "note" | "other" | "base";
+type Back = Schemas["BackTarget"];
+const keyOf = (t: Back) => `${t.step}:${t.checkpoint_id ?? ""}`;
+
+export function DonePage() {
+  const { pid = "", v = "" } = useParams();
+  const version = Number(v);
+  const revisions = useDoc<Schemas["Revision"][]>(pid, ["revisions"], "/iteration/revisions");
+  if (revisions.isPending) return <ProjectShell title="改版完成"><Skeleton /></ProjectShell>;
+  if (revisions.isError) {
+    return <ProjectShell title="改版完成"><Notice tone="warn" title="讀不到改版結果" live="alert" actions={<Button small onClick={() => void revisions.refetch()}>再試一次</Button>} /></ProjectShell>;
+  }
+  const done = revisions.data.filter((r) => r.status === "completed" && r.to_version != null);
+  const revision = done.find((r) => r.to_version === version);
+  if (!revision) return <Navigate to={`/projects/${pid}/iteration/revising`} replace />;
+  return <Done key={version} pid={pid} revision={revision} versions={done.map((r) => r.to_version!)} />;
+}
+
+function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Revision"]; versions: number[] }) {
+  const version = revision.to_version!;
+  const navigate = useNavigate();
+  const refresh = useRefresh(pid);
+  const base = `/projects/${pid}`;
+  const closed = useClosed(pid);
+  const flow = useFlow(pid).data;
+  const all = useDoc<Schemas["Version"][]>(pid, ["versions"], "/versions").data;
+  const file = all?.find((x) => x.version === version);
+  const proposals = useDoc<Schemas["ProposalSet"]>(pid, ["proposals"], "/iteration/proposals").data;
+  const personas = useDoc<Schemas["PersonaSet"]>(pid, ["personas"], "/testing/personas").data;
+  const plan = useDoc<Schemas["TestPlan"]>(pid, ["plan"], "/testing/plan").data;
+
+  const [next, setNext] = useState<Next>("retest");
+  const [how, setHow] = useState<Revise>("note");
+  const [note, setNote] = useState("");
+  const [from, setFrom] = useState<number>();
+  const [target, setTarget] = useState<string>();
+  const [redoing, setRedoing] = useState<Back>();
+  const [finishing, setFinishing] = useState(false);
+
+  const targets = flow?.back_targets ?? [];
+  const chosen = targets.find((t) => keyOf(t) === target);
+  const other = proposals?.proposals?.find((p) => p.id !== revision.proposal_id);
+  const bases = proposals?.selectable_base_versions ?? [];
+  const oldInputs = personas?.stale || plan?.stale;
+  const impact = useDoc<Schemas["Impact"]>(pid, ["impact", redoing ? keyOf(redoing) : ""],
+    `/impact?step=${redoing?.step}${redoing?.checkpoint_id ? `&checkpoint_id=${redoing.checkpoint_id}` : ""}`, Boolean(redoing));
+
+  const send = useMutation({
+    mutationFn: (body: object) => post<Schemas["NextResult"]>(`${base}/iteration/next`, body),
+    onError: () => { setFinishing(false); void refresh(); },
+  });
+  const select = useMutation({
+    mutationFn: () => post<Schemas["Revision"]>(`${base}/iteration/proposals/${other!.id}/select`, {}),
+    onSuccess: () => void refresh().then(() => navigate(`${base}/iteration/revising`)),
+  });
+  const go = (body: object, to: (result: Schemas["NextResult"]) => string) =>
+    send.mutate(body, { onSuccess: (result) => void refresh().then(() => navigate(to(result))) });
+  const revise = () => go(
+    { action: "revise", run_id: proposals?.run_id, ...(how === "base" && { base_version: from ?? bases[0] }), ...(note.trim() && { note: note.trim() }) },
+    () => `${base}/iteration/proposals`);
+
+  const confirm = () => {
+    if (next === "retest") return go({ action: "retest", budget_usd: flow!.default_run_budget_usd, target_version: version }, (r) => `${base}/testing/runs/${r.run!.id}`);
+    if (next === "finish") return setFinishing(true);
+    if (next === "back") return setRedoing(chosen);
+    if (how === "other") return select.mutate();
+    revise();
+  };
+  const blocked = !flow ? "讀取中"
+    : next === "retest" && oldInputs ? "人設或計畫是舊版的，先到受測人設頁更新"
+    : next === "back" && !chosen ? "先選要回到哪一步"
+    : next === "revise" && how === "other" && !other ? "沒有另一個方案"
+    : next === "revise" && how !== "other" && !proposals?.run_id ? "讀不到依據的內測報告"
+    : next === "revise" && how === "note" && !note.trim() ? "先寫下意見"
+    : undefined;
+
+  const aside = closed ? <ClosedNotice /> : (
+    <DecisionCard kind="decide" title="接下來要做什麼？" busy={send.isPending || select.isPending} error={failureText(send.error ?? select.error)}
+      soon={[{ label: "交給真人測試" }]}
+      choice={{ legend: "下一步", value: [next], onChange: (x) => setNext(x[0] as Next), options: [
+        { value: "retest", label: "再測一輪", description: `用同一批人設與任務測 v${version}` },
+        { value: "revise", label: "再改一次" },
+        { value: "back", label: "回到前面的步驟" },
+        { value: "finish", label: "結案", description: "產生結案 PRD。之後仍可重新打開" },
+      ] }}
+      primary={{ label: "確認", blockedReason: blocked, onClick: confirm }}>
+      {next === "retest" && <p><Link to={`${base}/testing/personas`}>先調整人設或計畫</Link></p>}
+      {next === "revise" && (
+        <>
+          <Select label="怎麼改" value={how} onChange={(e) => setHow(e.target.value as Revise)}>
+            <option value="note">加註意見再改</option>
+            <option value="other">換另一案</option>
+            {bases.length > 0 && <option value="base">從舊版改起</option>}
+          </Select>
+          {how === "base" && (
+            <Select label="從哪一版改起" value={String(from ?? bases[0])} onChange={(e) => setFrom(Number(e.target.value))}>
+              {bases.map((b) => <option key={b} value={b}>v{b}</option>)}
+            </Select>
+          )}
+          {how === "note" && <TextArea label="意見" value={note} onChange={(e) => setNote(e.target.value)} />}
+        </>
+      )}
+      {next === "back" && (targets.length
+        ? <Select label="回到哪一步" value={target ?? ""} onChange={(e) => setTarget(e.target.value || undefined)}>
+            <option value="">請選擇</option>
+            {targets.map((t) => <option key={keyOf(t)} value={keyOf(t)}>{t.label}</option>)}
+          </Select>
+        : <p>目前沒有可回去的步驟。</p>)}
+    </DecisionCard>
+  );
+
+  const preview: ReopenPreview | "loading" | "error" = impact.isError ? "error" : !impact.data ? "loading" : {
+    stale: (impact.data.will_stale ?? []).map((i) => (i.version ? `${i.label}（v${i.version}）` : i.label)),
+    rerun: (impact.data.reruns ?? []).map((label) => ({ label })),
+    estimatedUsd: impact.data.estimated_cost_usd ?? undefined,
+    blockedReason: impact.data.blocked?.message,
+  };
+  const afterBack = async (step: Back["step"], checkpoint?: string | null) =>
+    step === "proposals" ? `${base}/iteration/proposals`
+    : step === "checkpoint" ? gatePath(pid, checkpoint)
+    : `${base}/testing/personas`;
+
+  const missing = revision.comparisons?.filter((c) => !c.before_url || !c.after_url).length ?? 0;
+  const issuesPath = proposals?.run_id ? `${base}/testing/runs/${proposals.run_id}/report` : undefined;
+
+  return (
+    <ProjectShell title={`改版完成：v${version}`} aside={aside}>
+      {revision.acceptance_verdict === "fail" && <Notice tone="warn" title="已改好，但自動驗收沒有全部通過" />}
+      {versions.length > 1 && <VersionSelect label="看哪一版" versions={versions} value={version} onChange={(x) => void navigate(`${base}/iteration/revisions/${x}`)} />}
+      {file?.preview_url
+        ? <FileBar key={file.preview_url} name={`改版 v${version}`} url={file.preview_url} downloadUrl={file.download_url ?? undefined} />
+        : file?.download_url && <a href={file.download_url} download>下載 HTML</a>}
+      {file?.preview_url && <PrototypeFrame src={file.preview_url} title={`v${version} 預覽`} device="web" height={420} />}
+      {!!revision.comparisons?.length && (
+        <section>
+          <h2>前後畫面</h2>
+          {revision.comparisons.filter((c) => c.before_url && c.after_url).map((c) => (
+            <figure key={c.page} className={s.compare}>
+              <figcaption>{c.page}</figcaption>
+              <div className={s.shots}>
+                <img src={c.before_url!} alt={`${c.page} 修改前`} />
+                <img src={c.after_url!} alt={`${c.page} 修改後`} />
+              </div>
+            </figure>
+          ))}
+          {missing > 0 && <p>{missing} 頁沒有拍到前後畫面，修改本身已完成。</p>}
+        </section>
+      )}
+      <h2>這次改了 {revision.changes?.length ?? 0} 項</h2>
+      <ul>
+        {revision.changes?.map((c) => (
+          <li key={c.text}>{c.text}{issuesPath && !!c.issue_ids?.length && <>　<Link to={issuesPath}>看對應的問題</Link></>}</li>
+        ))}
+      </ul>
+      {!!revision.unverified?.length && (
+        <Notice tone="warn" title="還沒驗證"><ul>{revision.unverified.map((u) => <li key={u}>{u}</li>)}</ul></Notice>
+      )}
+      {redoing && (
+        <ReopenDialog step={redoing.label} current="" preview={preview} onRetry={() => void impact.refetch()} onClose={() => setRedoing(undefined)}
+          onConfirm={async (reason) => {
+            const body = redoing.step === "checkpoint"
+              ? { action: "back", step: "checkpoint", checkpoint_id: redoing.checkpoint_id, acknowledge_cost: true, reason: reason ?? "" }
+              : { action: "back", step: redoing.step };
+            await send.mutateAsync(body);
+            await refresh();
+            void navigate(await afterBack(redoing.step, redoing.checkpoint_id));
+          }} />
+      )}
+      {finishing && (
+        <ConfirmDecision title="結案並產生 PRD？" confirm="結案" busy={send.isPending}
+          basis={(revision.changes ?? []).map((c) => c.text)} unverified={revision.unverified ?? []}
+          next="產生結案 PRD。之後仍可重新打開。"
+          onConfirm={() => go({ action: "finish" }, () => `${base}/iteration/closing-prd`)} onClose={() => setFinishing(false)} />
+      )}
+    </ProjectShell>
+  );
+}

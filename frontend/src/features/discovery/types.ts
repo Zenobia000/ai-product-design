@@ -177,6 +177,7 @@ export interface UnmetCriterion { id: string; description: string; status: 'fail
 export interface TrialNotes {
   version: number
   usable: TrialItem[]
+  by_feature?: { feature: string; status: string; note: string }[]
   not_implemented: TrialItem[]
   simulated: TrialItem[]
   smoke: { works: number; total: number } | null

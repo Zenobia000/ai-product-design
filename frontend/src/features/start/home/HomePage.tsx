@@ -9,12 +9,20 @@ import { ago } from "../../../shared/time";
 import { Attachments, NO_ATTACHMENTS, addFiles, attachmentBody, hasAttachments } from "../../../shared/ui/Attachments";
 import { PRODUCT_NAME } from "../../../shared/ui/brand";
 import { Button, LinkButton } from "../../../shared/ui/Button";
-import { MicButton, appendText } from "../../../shared/ui/MicButton";
+import { appendText, useSpeech, type SpeechError } from "../../../shared/ui/MicButton";
 import { Notice } from "../../../shared/ui/Notice";
 import { Skeleton } from "../../../shared/ui/States";
 import s from "./HomePage.module.css";
 
 const MAX = 500;
+const SPEECH: Record<SpeechError, string> = { "": "", denied: "麥克風權限被拒絕，可以改用打字", unheard: "沒有聽清楚，請再試一次" };
+
+const MicIcon = () => (
+  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+  </svg>
+);
+const StopIcon = () => <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /></svg>;
 
 export function HomePage() {
   const navigate = useNavigate();
@@ -39,7 +47,14 @@ export function HomePage() {
     },
   });
   const empty = !idea.trim() && !hasAttachments(attached);
-  const submit = () => { if (!empty && !create.isPending) create.mutate(); };
+  const speech = useSpeech((text) => setIdea((v) => appendText(v, text, MAX)));
+  const [adding, setAdding] = useState(false);
+  const submit = () => {
+    if (empty || create.isPending) return;
+    speech.stop();
+    create.mutate();
+  };
+  const speechStatus = create.isPending ? "" : speech.listening ? "正在聽…再按一下停止" : SPEECH[speech.error] || (idea ? "" : "按一下開始說");
   const drop = (files: FileList) => void addFiles(attached, Array.from(files)).then((r) => { setAttached(r.value); setAttachError(r.error); });
   // 後端的 422 是白話原因（附件不合格等），其他錯誤用固定句子
   const failure = create.error instanceof ApiFailure && create.error.status === 422 ? create.error.message : "建立失敗，請再試一次";
@@ -71,6 +86,8 @@ export function HomePage() {
           {!open && <><b className={s.brand}>{PRODUCT_NAME}</b><Button variant="quiet" small aria-expanded={false} onClick={() => setSidebar(true)}>展開專案</Button></>}
           {resume && <span className={s.resume}><LinkButton to={`/projects/${resume.id}`}>繼續「{resume.short_title ?? resume.title}」</LinkButton></span>}
         </div>
+        {/* 日出裝飾：只在主區、在內容底下，不含任何文字 */}
+        <div className={s.scene} aria-hidden="true"><i className={s.glow} /><i className={s.sun} /><i className={s.ground} /></div>
         <div className={s.stage}>
           <div className={s.heading}>
             <h1 className={s.title}>想讓哪個點子接受現實的考驗？</h1>
@@ -82,20 +99,32 @@ export function HomePage() {
               onChange={(e) => setIdea(e.target.value)}
               onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); drop(e.clipboardData.files); } }}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
-            <Attachments value={attached} onChange={setAttached} disabled={create.isPending} />
+            {(adding || hasAttachments(attached)) && <Attachments value={attached} onChange={setAttached} disabled={create.isPending} />}
             {attachError && <p role="alert" className={s.error}>{attachError}</p>}
             <div className={s.send}>
-              <MicButton disabled={create.isPending} onText={(t) => setIdea((v) => appendText(v, t, MAX))} />
-              <Button type="submit" variant="primary" busy={create.isPending} blockedReason={empty}>{create.isPending ? "建立中" : "送出"}</Button>
+              <button type="button" className={s.add} aria-label="加入附件" aria-expanded={adding} disabled={create.isPending} onClick={() => setAdding(!adding)}>
+                <span aria-hidden="true">＋</span>
+              </button>
+              <span className={s.speech} role="status">{speech.supported ? speechStatus : ""}</span>
+              {(!speech.supported || !empty || create.isPending) && (
+                <Button type="submit" variant="primary" busy={create.isPending} blockedReason={empty}>{create.isPending ? "建立中" : "送出"}</Button>
+              )}
+              {speech.supported && (
+                <button type="button" className={s.mic} data-listening={speech.listening || undefined} disabled={create.isPending}
+                  aria-label={speech.listening ? "停止語音輸入" : "開始語音輸入"} title="語音由瀏覽器辨識" onClick={speech.toggle}>
+                  {speech.listening ? <StopIcon /> : <MicIcon />}
+                </button>
+              )}
             </div>
           </form>
           {create.isError && <Notice tone="bad" title={failure} live="alert" />}
           <p className={s.hint}>示範版請勿輸入真實個資。</p>
           <div className={s.entries}>
-            <Button onClick={() => document.getElementById("idea")?.focus()}>0→1 找方向　從一個想法開始</Button>
-            <LinkButton to="/upload">1→100 做測試　上傳產品介面</LinkButton>
+            <button type="button" className={s.entry} onClick={() => document.getElementById("idea")?.focus()}><b>0→1</b>　找方向　我有一個想法</button>
+            <Link className={s.entry} to="/upload"><b>1→100</b>　做測試　我已經有原型或產品</Link>
           </div>
         </div>
+        <div className={s.space} />
       </main>
     </div>
   );
