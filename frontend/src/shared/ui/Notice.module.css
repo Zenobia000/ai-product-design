@@ -1,4 +1,5 @@
 .notice { display: grid; gap: var(--pv-space-6); padding: var(--pv-space-12) var(--pv-space-16); border-radius: var(--pv-radius-12); border-left: 4px solid var(--pv-done); background: var(--pv-bg-well); }
+.title { font: var(--pv-type-body-strong); }
 .info { }
 .ok { border-color: var(--pv-success); background: var(--pv-success-bg); }
 .warn { border-color: var(--pv-warning); background: var(--pv-warning-bg); }

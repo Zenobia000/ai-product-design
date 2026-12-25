@@ -1,8 +1,8 @@
 /** 專案內頁面的入口：讀專案、組左欄與階段列、開唯一一條 SSE。頁面只要給標題、右欄與內容。 */
 import type { ReactNode } from "react";
-import { useParams } from "react-router";
+import { useLocation, useParams } from "react-router";
 import { ApiFailure } from "../shared/api/client";
-import { useProject } from "../shared/api/queries";
+import { useFlow, useProject } from "../shared/api/queries";
 import type { ProjectSummary } from "../shared/api/types";
 import { useProjectEvents } from "../shared/api/useProjectEvents";
 import { Button } from "../shared/ui/Button";
@@ -26,6 +26,8 @@ export function ProjectShell({ title, actions, aside, saved, children }: Project
   const { pid } = useParams();
   const query = useProject(pid);
   const connection = useProjectEvents(pid);
+  const flow = useFlow(pid).data;
+  const { pathname } = useLocation();
   const project = query.data;
 
   if (query.error instanceof ApiFailure && query.error.status === 404) return <NotFoundPage />;
@@ -35,8 +37,8 @@ export function ProjectShell({ title, actions, aside, saved, children }: Project
   return (
     <AppShell
       project={{ name: project?.short_title ?? project?.title ?? "讀取中", statusLabel: project?.status_label }}
-      nav={project ? buildNav(project) : []}
-      stages={project ? buildStages(project) : []}
+      nav={project ? buildNav(project, flow, pathname) : []}
+      stages={project ? buildStages(project, pathname) : []}
       {...(saved && { saved })}
       aside={ctx && (typeof aside === "function" ? aside(ctx) : aside)}
     >

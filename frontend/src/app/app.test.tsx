@@ -39,3 +39,24 @@ describe("路由", () => {
     expect(screen.getByRole("heading", { name: "這個功能尚未開放" })).toBeInTheDocument();
   });
 });
+
+describe("左欄目前項目與改版頁", () => {
+  const [, upload, iteration] = ["demo-discovery", "demo-upload", "demo-iteration"].map((id) => mockProjects.find((p) => p.id === id)!);
+  const current = (path: string) => buildNav(iteration!, undefined, path).filter((i) => i.current).map((i) => i.id);
+  it("子頁標在所屬項目", () => {
+    const base = "/projects/demo-iteration";
+    expect(current(`${base}/testing/runs/r1/report`)).toEqual(["prototype"]);
+    expect(current(`${base}/iteration/revisions/2`)).toEqual(["design"]);
+    expect(current(`${base}/discovery/debate`)).toEqual(["research"]);
+    expect(current(base)).toEqual(["overview"]);
+  });
+  it("上傳專案在 /flow 可產生方案時解鎖設計方案", () => {
+    const design = buildNav(upload!, { actions: ["propose"] } as never).find((i) => i.id === "design");
+    expect(design?.state).toBe("open");
+  });
+  it("改版頁階段列亮設計", () => {
+    const stages = buildStages(iteration!, "/projects/demo-iteration/iteration/proposals");
+    expect(stages.find((s) => s.id === "design")?.state).toBe("current");
+    expect(stages.find((s) => s.id === "develop")?.state).toBe("done");
+  });
+});

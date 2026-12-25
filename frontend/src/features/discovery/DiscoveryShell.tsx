@@ -56,7 +56,7 @@ function Page({ pid, title, checkpointKind, card, children }: DiscoveryShellProp
         <>
           <Conversation p={p} />
           {project.paused && !stayed
-            ? <BudgetPausedCard spentUsd={project.paused.spent_usd} limitUsd={project.paused.limit_usd} onStay={() => setStayed(true)} onRaise={(n) => raise.mutateAsync(n).then(() => {})} />
+            ? <BudgetPausedCard scope="project" spentUsd={project.paused.spent_usd} limitUsd={project.paused.limit_usd} onStay={() => setStayed(true)} onRaise={(n) => raise.mutateAsync(n).then(() => {})} />
             : card?.(p)}
           {project.paused && stayed && <Notice tone="warn" title="已暫停" actions={<Button small onClick={() => setStayed(false)}>調高上限並繼續</Button>} />}
           <Composer pid={pid} />

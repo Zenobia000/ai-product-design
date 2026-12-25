@@ -1,6 +1,7 @@
 /** P02 全部專案：等你決定的排最前面。 */
 import { Link } from "react-router";
 import { useProjects } from "../../../shared/api/queries";
+import { PRODUCT_NAME } from "../../../shared/ui/brand";
 import { ago } from "../../../shared/time";
 import { Button, LinkButton } from "../../../shared/ui/Button";
 import { Notice } from "../../../shared/ui/Notice";
@@ -14,6 +15,7 @@ export function ProjectsPage() {
   );
   return (
     <main style={{ maxWidth: 800, margin: "0 auto", padding: "var(--pv-space-44)", display: "grid", gap: "var(--pv-space-16)" }}>
+      <p><Link to="/">{PRODUCT_NAME}</Link></p>
       <h1>全部專案</h1>
       <div><LinkButton to="/" variant="primary">新增專案</LinkButton></div>
       {query.isPending && <Skeleton />}
@@ -28,7 +30,7 @@ export function ProjectsPage() {
             <Tag tone="plain">{p.mode === "1to100" ? "1→100" : "0→1"}</Tag>
             {p.pending_action && <Tag tone="warn">{p.pending_action.label}</Tag>}
             {p.paused && <Tag tone="warn">已暫停</Tag>}
-            <span>{p.status_label}</span>
+            {p.status_label !== p.pending_action?.label && <span>{p.status_label}</span>}
             <span style={{ marginLeft: "auto", color: "var(--pv-text-tertiary)" }}>{ago(p.updated_at)}</span>
           </li>
         ))}

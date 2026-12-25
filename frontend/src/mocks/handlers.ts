@@ -33,7 +33,11 @@ export const handlers = [
   // 先放線 B 的假資料，下面是總覽頁的預設值（msw 取第一個符合的）
   ...testingHandlers,
   ...iterationHandlers,
-  http.get("/api/projects/:pid/testing/runs", () => HttpResponse.json([])),
-  http.get("/api/projects/:pid/versions", () => HttpResponse.json([])),
+  http.get("/api/projects/:pid/flow", ({ params }) =>
+    HttpResponse.json({ phase: mockProjects.find((p) => p.id === params.pid)?.phase ?? "discovery", actions: params.pid === "demo-iteration" ? ["propose", "retest"] : [], last_event_id: 0 })),
+  http.get("/api/projects/:pid/testing/runs", ({ params }) =>
+    HttpResponse.json(params.pid === "demo-iteration" ? [{ id: "run_demo1", status: "completed", target_version: 1, created_at: "2026-12-23T08:00:00Z", stale: false }] : [])),
+  http.get("/api/projects/:pid/versions", ({ params }) =>
+    HttpResponse.json(params.pid === "demo-iteration" ? [{ version: 1, source: "prototype", created_at: "2026-12-23T07:00:00Z", stale: false }] : [])),
   http.get("/api/projects/:pid/usage", () => HttpResponse.json({ total: { prompt_tokens: 0, completion_tokens: 0, cost_usd: 0.42 }, budget: { limit_usd: 3, spent_usd: 0.42, exceeded: false } })),
 ];

@@ -5,8 +5,8 @@ import { Link, useParams } from "react-router";
 import { pendingPath } from "../../../app/nav";
 import { ProjectShell } from "../../../app/ProjectShell";
 import { api } from "../../../shared/api/client";
-import { projectKey } from "../../../shared/api/queries";
-import type { ProjectSummary, Schemas } from "../../../shared/api/types";
+import { projectKey, useFlow } from "../../../shared/api/queries";
+import type { Flow, ProjectSummary, Schemas } from "../../../shared/api/types";
 import { ago, usd } from "../../../shared/time";
 import { Button, LinkButton } from "../../../shared/ui/Button";
 import { Notice } from "../../../shared/ui/Notice";
@@ -33,20 +33,34 @@ function Block<T>({ title, query, children }: { title: string; query: UseQueryRe
   );
 }
 
+/** 「接下來」去哪：進行中或暫停的一輪最優先，再來是等你決定的頁，最後依 phase。 */
+function nextStep(project: ProjectSummary, flow: Flow | undefined): { to: string; label: string } | undefined {
+  const base = `/projects/${project.id}`;
+  const run = flow?.paused_run_id ?? flow?.active_run_id;
+  if (run) return { to: `${base}/testing/runs/${run}`, label: flow?.paused_run_id ? "查看暫停的內測" : "查看內測進度" };
+  const pending = pendingPath(project);
+  if (pending) return { to: pending, label: project.pending_action!.short };
+  if (project.phase === "testing") return { to: `${base}/testing/personas`, label: "到人設與測試計畫" };
+  if (project.phase === "iteration") return { to: `${base}/iteration/proposals`, label: "到改版方案" };
+  if (project.phase === "closed") return { to: `${base}/iteration/closing-prd`, label: "看結案 PRD" };
+  return undefined;
+}
+
 function Overview({ project }: { project: ProjectSummary }) {
   const { id } = project;
   const read = <T,>(path: string) => ({ queryKey: [...projectKey(id), path], queryFn: () => api<T>(`/projects/${id}${path}`) });
   const runs = useQuery(read<Schemas["Run"][]>("/testing/runs"));
   const versions = useQuery(read<Schemas["Version"][]>("/versions"));
   const usage = useQuery(read<Usage>("/usage"));
-  const next = pendingPath(project);
+  const next = nextStep(project, useFlow(id).data);
 
   return (
     <>
       <section className={s.block} aria-label="接下來">
         <h2>接下來</h2>
         <p>{project.pending_action?.question ?? project.status_label ?? "沒有等你決定的事"}</p>
-        {next && <div><LinkButton to={next} variant="primary">{project.pending_action?.short ?? "前往"}</LinkButton></div>}
+        {project.paused && <p><Tag tone="warn">已暫停</Tag> 花費到專案上限了</p>}
+        {next && <div><LinkButton to={next.to} variant="primary">{next.label}</LinkButton></div>}
       </section>
 
       {project.stages.length > 0 && (
@@ -55,7 +69,7 @@ function Overview({ project }: { project: ProjectSummary }) {
           <ul>
             {project.stages.filter((x) => x.key !== "verify").map((x) => (
               <li key={x.key}>
-                <Link to={`/projects/${id}/${STEP_PAGE[x.key as keyof typeof STEP_PAGE]}`}>{x.label}</Link>
+                {x.status === "pending" ? <span>{x.label}</span> : <Link to={`/projects/${id}/${STEP_PAGE[x.key as keyof typeof STEP_PAGE]}`}>{x.label}</Link>}
                 <span>{STEP_STATUS[x.status]}</span>
               </li>
             ))}
@@ -93,7 +107,7 @@ function Overview({ project }: { project: ProjectSummary }) {
       </Block>
 
       <Block title="花費" query={usage}>
-        {(u) => <p>已花 {usd(u.budget.spent_usd)}／上限 {usd(u.budget.limit_usd)}</p>}
+        {(u) => <p>專案上限（不含內測）：已花 {usd(u.budget.spent_usd)}／{usd(u.budget.limit_usd)}</p>}
       </Block>
     </>
   );

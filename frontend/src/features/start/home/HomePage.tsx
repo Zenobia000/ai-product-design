@@ -11,6 +11,7 @@ import { PRODUCT_NAME } from "../../../shared/ui/brand";
 import { Button, LinkButton } from "../../../shared/ui/Button";
 import { MicButton, appendText } from "../../../shared/ui/MicButton";
 import { Notice } from "../../../shared/ui/Notice";
+import { Skeleton } from "../../../shared/ui/States";
 import s from "./HomePage.module.css";
 
 const MAX = 500;
@@ -18,13 +19,14 @@ const MAX = 500;
 export function HomePage() {
   const navigate = useNavigate();
   const client = useQueryClient();
-  const projects = useProjects().data ?? [];
+  const list = useProjects();
+  const projects = list.data ?? [];
   const [idea, setIdea] = useState("");
   const [attached, setAttached] = useState(NO_ATTACHMENTS);
   const [attachError, setAttachError] = useState("");
   const [sidebar, setSidebar] = useState<boolean | null>(null);
   const wide = typeof matchMedia !== "function" || matchMedia("(min-width: 768px)").matches;
-  const open = sidebar ?? (wide && projects.length > 0);
+  const open = sidebar ?? (wide && (projects.length > 0 || list.isError));
   const resume = projects.find((p) => p.pending_action) ?? projects.find((p) => p.phase !== "closed");
 
   const create = useMutation({
@@ -46,7 +48,9 @@ export function HomePage() {
         <aside className={s.sidebar} aria-label="專案">
           <div className={s.sideHead}><b className={s.brand}>{PRODUCT_NAME}</b><Button variant="quiet" small aria-expanded onClick={() => setSidebar(false)}>收合</Button></div>
           <p className={s.label}>最近的專案</p>
-          {projects.length === 0 && <p className={s.hint}>還沒有專案，說出你的第一個想法吧</p>}
+          {list.isPending && <Skeleton lines={2} />}
+          {list.isError && <Notice tone="warn" title="讀不到專案清單" live="alert" level={2} actions={<Button small onClick={() => void list.refetch()}>再試一次</Button>} />}
+          {list.isSuccess && projects.length === 0 && <p className={s.hint}>還沒有專案，說出你的第一個想法吧</p>}
           <ul className={s.recent}>
             {projects.slice(0, 4).map((p) => (
               <li key={p.id}>
