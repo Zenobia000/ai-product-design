@@ -23,21 +23,32 @@ def closed(request, client):  # noqa: F811
 
 
 def writes():
-    return {(m, r.path) for r in app.routes for m in (getattr(r, "methods", None) or ()) if m not in ("GET", "HEAD", "OPTIONS") and r.path.startswith("/api/")}
+    """從 OpenAPI 列舉；app.routes 看不到子路由。藏起來不進 OpenAPI 的端點，由 guard 的預設拒絕擋下。"""
+    return {(m.upper(), p) for p, ops in app.openapi()["paths"].items() for m in ops if m not in ("get", "head", "options")}
 
 
 def test_every_write_endpoint_is_in_the_table():
     assert writes() == set(lifecycle.AFTER_CLOSE), "新增或移除端點時，要在 lifecycle.AFTER_CLOSE 決定結案後能不能用"
+    assert all(reason for _, reason in lifecycle.AFTER_CLOSE.values())
+
+
+def test_a_forgotten_endpoint_is_blocked(client, closed, monkeypatch):  # noqa: F811
+    key = ("PUT", f"{P}/iteration/closing-prd")
+    monkeypatch.delitem(lifecycle.AFTER_CLOSE, key)
+    assert code(client.put(key[1].format(pid=closed), json={"base_version": 1, "outcome": {"metric": "x"}})) == "project_closed"
 
 
 def _state(c, pid):
     paths = ("", "/messages", "/checkpoints", "/artifacts", "/tasks", "/usage", "/real-evidence", "/flow")
-    return {p: c.get(f"/api/projects/{pid}{p}").json() for p in paths}
+    out = {p: c.get(f"/api/projects/{pid}{p}").json() for p in paths}
+    if out["/real-evidence"]["empty"]:
+        out["/real-evidence"].pop("created_at")          # 還沒有資料時是每次現產生的時間
+    return out
 
 
 def test_closed_project_follows_the_table(client, closed):  # noqa: F811
     before = _state(client, closed)
-    for (method, path), rule in lifecycle.AFTER_CLOSE.items():
+    for (method, path), (rule, _) in lifecycle.AFTER_CLOSE.items():
         if rule != "block":
             continue
         url = path.replace("{pid}", closed)

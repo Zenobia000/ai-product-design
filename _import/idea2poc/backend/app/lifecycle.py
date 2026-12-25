@@ -15,44 +15,45 @@ from . import db, events
 
 Rule = Literal["block", "allow", "resend", "no_project"]
 _P = "/api/projects/{pid}"
-AFTER_CLOSE: dict[tuple[str, str], Rule] = {      # 每個非 GET 端點都要列；漏列時測試會失敗
-    # 不屬於某個既有專案
-    ("POST", "/api/projects"): "no_project",
-    ("POST", "/api/projects/import"): "no_project",
-    ("POST", "/api/projects/upload"): "no_project",
-    # 原型裡的 AI 功能：結案後原型仍可操作；不改專案資料，另有自己的次數與花費上限
-    ("POST", "/api/poc/ask"): "no_project",
-    ("POST", "/api/poc/fill"): "no_project",
-    # 0→1
-    ("POST", f"{_P}/messages"): "block",
-    ("POST", f"{_P}/checkpoints/{{cid}}/decision"): "resend",      # 只有重送同一個決定會回目前狀態，不會再做一次
-    ("POST", f"{_P}/checkpoints/{{cid}}/reopen"): "block",
-    ("POST", f"{_P}/retry"): "block",
-    ("POST", f"{_P}/interview/sessions"): "block",
-    ("POST", f"{_P}/real-evidence/files"): "block",
-    ("DELETE", f"{_P}/real-evidence/files/{{fid}}"): "block",
-    ("POST", f"{_P}/real-evidence/extract"): "block",
-    ("POST", f"{_P}/real-evidence/testimonies/{{tid}}/review"): "block",
-    # 專案
-    ("POST", f"{_P}/budget"): "block",
-    ("POST", f"{_P}/uploads"): "block",
-    # 內測
-    ("POST", f"{_P}/testing/personas/generate"): "block",
-    ("PUT", f"{_P}/testing/personas"): "block",
-    ("POST", f"{_P}/testing/personas/confirm"): "block",
-    ("POST", f"{_P}/testing/plan/generate"): "block",
-    ("PUT", f"{_P}/testing/plan"): "block",
-    ("POST", f"{_P}/testing/plan/confirm"): "block",
-    ("POST", f"{_P}/testing/runs"): "block",
-    ("POST", f"{_P}/testing/runs/{{rid}}/stop"): "allow",          # 任何時候都要能停止花費
-    ("POST", f"{_P}/testing/runs/{{rid}}/resume"): "block",
-    ("POST", f"{_P}/testing/runs/{{rid}}/analysis"): "block",
-    # 改版
-    ("POST", f"{_P}/iteration/proposals"): "block",
-    ("POST", f"{_P}/iteration/proposals/{{proposal_id}}/select"): "block",
-    ("POST", f"{_P}/iteration/next"): "block",
-    ("POST", f"{_P}/iteration/reopen"): "allow",
-    ("PUT", f"{_P}/iteration/closing-prd"): "allow",               # 上線成效本來就是結案之後才有
+_REDO = "會推進或重做 0→1 流程，可能產生模型費用"
+_EVIDENCE = "會改變結案依據的真人資料"
+_TEST = "會改變或新增內測內容，可能產生模型費用"
+AFTER_CLOSE: dict[tuple[str, str], tuple[Rule, str]] = {      # 每個非 GET 端點都要列規則與理由；漏列時測試會失敗，執行時一律當成拒絕
+    ("POST", "/api/projects"): ("no_project", "建立新專案，不碰既有專案"),
+    ("POST", "/api/projects/upload"): ("no_project", "建立新專案，不碰既有專案"),
+    ("POST", "/api/projects/import"): ("no_project", "整包還原。只有明確帶 force=true 才會覆蓋同編號的專案，包含已結案的"),
+    ("POST", "/api/poc/ask"): ("no_project", "展示已結案的原型時仍需要；不改專案內容，費用記在該專案，另有每日次數上限"),
+    ("POST", "/api/poc/fill"): ("no_project", "展示已結案的原型時仍需要；不改專案內容，費用記在該專案，另有每日次數上限"),
+
+    ("POST", f"{_P}/messages"): ("block", _REDO),
+    ("POST", f"{_P}/checkpoints/{{cid}}/decision"): ("resend", "重送同一個決定只回目前狀態，讓斷線重試不會看到錯誤；不同的決定由端點拒絕"),
+    ("POST", f"{_P}/checkpoints/{{cid}}/reopen"): ("block", _REDO + "；要先重新打開專案"),
+    ("POST", f"{_P}/retry"): ("block", _REDO),
+    ("POST", f"{_P}/interview/sessions"): ("block", _EVIDENCE),
+    ("POST", f"{_P}/real-evidence/files"): ("block", _EVIDENCE),
+    ("DELETE", f"{_P}/real-evidence/files/{{fid}}"): ("block", _EVIDENCE),
+    ("POST", f"{_P}/real-evidence/extract"): ("block", _EVIDENCE + "，而且會呼叫模型"),
+    ("POST", f"{_P}/real-evidence/testimonies/{{tid}}/review"): ("block", _EVIDENCE),
+
+    ("POST", f"{_P}/budget"): ("block", "結案後沒有要繼續的工作，不需要調高花費上限"),
+    ("POST", f"{_P}/uploads"): ("block", "會產生新版本，結案時的版本就不再是最新版"),
+
+    ("POST", f"{_P}/testing/personas/generate"): ("block", _TEST),
+    ("PUT", f"{_P}/testing/personas"): ("block", _TEST),
+    ("POST", f"{_P}/testing/personas/confirm"): ("block", _TEST),
+    ("POST", f"{_P}/testing/plan/generate"): ("block", _TEST),
+    ("PUT", f"{_P}/testing/plan"): ("block", _TEST),
+    ("POST", f"{_P}/testing/plan/confirm"): ("block", _TEST),
+    ("POST", f"{_P}/testing/runs"): ("block", _TEST),
+    ("POST", f"{_P}/testing/runs/{{rid}}/stop"): ("allow", "只會停止花費，任何時候都要能用"),
+    ("POST", f"{_P}/testing/runs/{{rid}}/resume"): ("block", _TEST),
+    ("POST", f"{_P}/testing/runs/{{rid}}/analysis"): ("block", _TEST),
+
+    ("POST", f"{_P}/iteration/proposals"): ("block", "會呼叫模型產生新方案"),
+    ("POST", f"{_P}/iteration/proposals/{{proposal_id}}/select"): ("block", "會開始改版，產生新版本與模型費用"),
+    ("POST", f"{_P}/iteration/next"): ("block", "會再測、改版、退回或再次結案"),
+    ("POST", f"{_P}/iteration/reopen"): ("allow", "解除結案的唯一方式；不呼叫模型"),
+    ("PUT", f"{_P}/iteration/closing-prd"): ("allow", "上線成效在結案之後才會有；只存人填的內容"),
 }
 
 
@@ -64,10 +65,12 @@ def guard(request: Request) -> None:
     """掛在整個 app 上。先於欄位檢查，所以結案後一律先回 project_closed。回放模式由各端點自己擋。"""
     from . import main
     from .routers.common import fail
-    rule = AFTER_CLOSE.get((request.method, request.scope["route"].path))
-    if rule != "block" or main.mode() == "replay":
+    pid = request.path_params.get("pid")
+    if not pid or request.method in ("GET", "HEAD", "OPTIONS") or main.mode() == "replay":
         return
-    p = db.get_project(request.path_params["pid"])
+    if AFTER_CLOSE.get((request.method, request.scope["route"].path), ("block", ""))[0] != "block":
+        return
+    p = db.get_project(pid)
     if p and is_closed(p):
         raise fail("project_closed")
 
