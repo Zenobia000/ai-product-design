@@ -102,6 +102,7 @@ tester 不再有自己的專案、人設、任務、分析、設定與金鑰功�
 | POST | `/testing/runs/{rid}/analysis` | 202；只重做問題整理，不重測 |
 | GET | `/testing/runs/{rid}/report` | 每位人設的結果、問題、點擊圖、`completeness` |
 | GET | `/testing/runs/{rid}/evidence/{eid}.png` | 截圖 |
+| GET | `/testing/runs/{rid}/report.html` | 下載單一 HTML 的 AI 測試報告（標明「AI 模擬」、沒有指令碼與外連、含截圖，上限 30 MB，放不下的寫明張數；不含花費與內部編號）；沒跑完回 `409 run_not_finished`，結案後仍可下載 |
 
 **一輪的狀態**
 
@@ -507,7 +508,6 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | 分流途中碰到專案上限時原地暫停 | 現在做不到：`triage_feedback` 會吞掉例外，改走「新功能」。要改 `graph.py` |
 | 退回 0→1 前段 | 會重跑下游並產生費用，因此要 `acknowledge_cost` |
 | 匯出整個上傳專案 | 首版不做：上傳專案匯出回 409，0→1 專案包不含內測資料 |
-| 下載單一輪的離線報告 | 使用者 2026-12-25 決定要做，排在 C6 之後。預定端點 `GET /testing/runs/{rid}/report.zip`，還沒結束回 `409 run_not_finished`；在做好之前不出現在 OpenAPI。內容沿用成果包的規則：只收這個專案、這一輪自己的截圖，檔名清理，不含金鑰與本機路徑 |
 | 真手機內測 | 做不到；`mobile` 只是手機寬度的桌面瀏覽器 |
 
 ## 6. 待確認

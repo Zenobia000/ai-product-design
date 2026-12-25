@@ -113,3 +113,11 @@ test("全部被拿掉時不寫「沒有發現明顯卡點」，結案依據也�
   await user.click(screen.getByRole("button", { name: "結案" }));
   expect(screen.getByText("這一輪沒有可列出的問題，有些 AI 觀察被拿掉")).toBeInTheDocument();
 });
+
+test("下載報告：按鈕旁提醒先看截圖，失敗時說出來", async () => {
+  server.use(http.get("*/testing/runs/:rid/report.html", () => new HttpResponse(null, { status: 500 })));
+  renderApp(PATH);
+  await userEvent.click(await screen.findByRole("button", { name: "下載報告" }));
+  expect(screen.getByText("分享前請先看過截圖，裡面可能有個人資料或內部內容")).toBeInTheDocument();
+  expect(await screen.findByText("下載失敗，請再按一次")).toBeInTheDocument();
+});
