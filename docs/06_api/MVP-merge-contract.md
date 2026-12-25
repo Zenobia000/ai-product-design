@@ -246,7 +246,7 @@ stateDiagram-v2
 
 ## 3. 內部 API（backend ↔ tester）
 
-tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*` 與公開 API 同一個程序，所以**一定要驗 `X-Internal-Token`**，環境變數沒設就拒絕啟動，也不列入公開 OpenAPI。欄位沿用 1→100 專案的 JSON Schema（camelCase），放在 `contracts/tester/`。
+tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*` 與公開 API 同一個程序，所以**一定要驗 `X-Internal-Token`**（§3.0），也不列入公開 OpenAPI。欄位沿用 1→100 專案的 JSON Schema（camelCase），放在 `contracts/tester/`。
 
 欄位以 `contracts/schemas/internal.schema.json`（目前在 `_import/product_hatcher/` 底下）為準，下表的「格式」是其中的 `$defs` 名稱；範例在 `examples/valid/internal/`。本節文字與 schema 不同時，以 schema 為準並回報架構師。
 
@@ -265,6 +265,24 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 - `decide`、`judge` 的 `input` 欄位名稱是提示詞的正式輸入名稱（`persona_profile` 等），保持 snake_case。
 - `toolCall.input` 要另外用 `tools.v1.json` 同名工具的 `input_schema` 驗證；`internal.schema.json` 只檢查它是物件。
 - MVP 不支援測試帳號：不收 `logged_in` 的任務，`credentialRef` 一律為 `null`。
+
+### 3.0 兩個方向各用一個 token
+
+執行器會開別人寫的網頁，要假設它的 token 可能外流。所以兩個方向分開，外流的那一個不能動專案資料。
+
+| 環境變數 | 誰送 → 誰驗 | 能用在 |
+|---|---|---|
+| `UXT_INTERNAL_TOKEN` | backend → tester | tester 的所有端點，`GET /health` 除外 |
+| `UXT_BACKEND_TOKEN` | tester → backend | **只有** `/internal/agent-steps/decide`、`/internal/agent-steps/judge` |
+
+- 兩個變數在兩邊用同一個名稱，標頭都是 `X-Internal-Token`。
+- 任一個沒設、少於 32 個字元，或兩個相同，**backend 與 tester 都拒絕啟動**，本機開發也一樣。例外：backend 的內測執行方式是假資料（還沒接 tester）時不檢查；接上 D 線後移除這個例外。
+- 用固定時間比對，先於讀取內容與路由；不合格一律 401 `unauthorized`。帶 `Origin` 的請求一律拒絕。
+- `UXT_BACKEND_TOKEN` 用在其他路徑一律 401；公開 API 也不因為帶了它而多給權限。
+- backend 還要核對請求的 `runId` 是執行中的一輪、`attemptId` 屬於這一輪，否則 `409 run_not_active` 或 `404 not_found`。這樣 token 外流時，最多只能花掉執行中那一輪的剩餘上限。
+- 兩個 token 都不進日誌、錯誤訊息、事件、結果、資料庫與匯出檔；tester 啟動 Chromium 時只傳列出的環境變數。
+
+**殘餘風險**：Chromium 沙箱（隔離設計 C2）完成前，被攻破的瀏覽器仍可能讀到 `UXT_BACKEND_TOKEN`，並直接連到 backend。沒有 `Origin` 的請求會被當成命令列放行，所以**公開 API 也連得到**，光靠 token 分開擋不住。因此 compose 要讓 tester 只連得到 backend 的 `/internal/agent-steps/*`：backend 對 control 網路另開一個只提供這兩個端點的埠，公開 API 的埠不接這個網路。
 
 ### 3.1 backend → tester
 
@@ -363,7 +381,17 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 
 前端取得網址的方式：iframe 與「開新分頁」都用 `/versions` 的 `preview_url`（完整網址，不同來源）；要給別人看的固定網址用 `http://127.0.0.1:8000/live/<專案>/`。不要自己組網址。
 
-**內測時執行器放行的來源：** 只有 `target.allowedOrigins`（該版本自己的來源），再加 `pathPrefix`。API、前端、原型預覽與 tester 自己的位址**一律封鎖**，即使出現在 `allowedOrigins` 也一樣；沿用既有 `gate.ts` 在連線當下檢查的作法，封鎖對象要從本機的埠改成 compose 內的主機名稱與埠（待 D 線）。
+**預覽伺服器與網路**：預覽伺服器和 backend 是不同程序、不同容器，只接 `site` 網路；資料庫檔案不掛給它，版本資料夾唯讀。`control` 網路只有 backend 與 tester。compose 由 PM 寫。`/_fill`、`/_ask` 需要連 backend，所以 0→1 原型在內測時這兩項會失敗，要記成限制，不算原型的問題（**待確認**：是否改由 backend 代轉）。
+
+**被擋的連線**放在 `task-attempt` 的 `blockedConnections`（主機、埠、原因、次數），公開報告是 `results[].blocked_connections`。
+
+- 只記主機與埠，不記路徑與查詢字串，避免把網頁內容帶進報告。
+- 不改變 `outcome`，也不自動判成執行錯誤；報告在該次嘗試旁註明「部分外部內容被我們擋下」。
+- 問題整理要看得到這份清單，不可把被擋掉造成的破版列為網站問題。輸入欄位由 AI科學家定。
+
+**待決定**：受測網頁能不能連公開網際網路的 80、443 埠。決定前以「只連受測版本」為準。
+
+**內測時執行器放行的來源：** 首版 `allowedOrigins` 只有一個值，就是受測版本自己的來源；網站自己的 API 若在別的來源，首版不支援。只有 `target.allowedOrigins`（該版本自己的來源），再加 `pathPrefix`。API、前端、原型預覽與 tester 自己的位址**一律封鎖**，即使出現在 `allowedOrigins` 也一樣；沿用既有 `gate.ts` 在連線當下檢查的作法，封鎖對象要從本機的埠改成 compose 內的主機名稱與埠（待 D 線）。
 
 ### 3.5 要改的 tester schema（待 D 線）
 
