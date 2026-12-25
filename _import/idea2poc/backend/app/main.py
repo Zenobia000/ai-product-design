@@ -481,10 +481,10 @@ def get_concept(pid: str):
 def _poc_export(pid: str, version: Optional[int], fn_name: str, media: str, filename: str) -> Response:
     """POC 下載（HTML／Figma 用 SVG）：檔案由 Dev B 的 pocrt.export 產生（有快取，第一次可能要 10～40 秒）。"""
     _need(pid)
-    pb = db.current_artifact(pid, "poc_build")
+    pb = db.get_artifact(pid, "poc_build", version) if version else db.current_artifact(pid, "poc_build")
     if not pb:
-        raise HTTPException(404, "這個專案還沒有產生 POC，所以沒有東西可以下載")
-    ver = version or int(deliverable_pkg._poc_dir_name(pb)[1:])          # 資料夾號碼可能和資料庫版本差一（建置中途失敗過）
+        raise HTTPException(404, f"找不到第 {version} 版的 POC" if version else "這個專案還沒有產生 POC，所以沒有東西可以下載")
+    ver = int(deliverable_pkg._poc_dir_name(pb)[1:])          # 資料夾號碼可能和資料庫版本差一（建置中途失敗過）
     if not (bundle.versions_dir() / pid / f"v{ver}").is_dir():
         raise HTTPException(404, f"找不到第 {ver} 版的 POC 檔案，可能還沒產生或已被清掉")
     try:

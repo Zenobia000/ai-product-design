@@ -302,7 +302,7 @@ def main(argv=None) -> int:
     keys = sorted(base_checks)
     md = [f"# task=fix 評估（{mode}，{stamp}）", ""]
     if mode != "live":
-        md += [f"> ⚠️ 模式 **{mode}**：{'LLM_MOCK 只回罐頭 patch（只寫 FIXLOG.md），這份結果只能證明流程與檢查可用，**不代表改碼品質**' if mode == 'mock' else '沒有 LLM 可用，llm 欄＝重新產碼'}。", ""]
+        md += [f"> ⚠️ 模式 **{mode}**：{'LLM_MOCK 只回罐頭 patch（只寫 FIXLOG.json），這份結果只能證明流程與檢查可用，**不代表改碼品質**' if mode == 'mock' else '沒有 LLM 可用，llm 欄＝重新產碼'}。", ""]
     md += [f"- 缺陷：{len(bd)} 個（D1a/D1b＝刊登書籍路由與導覽、D2＝主色、D3＝詞彙表做不到的「共 N 筆」）；原本正常、不可改壞：{len(br)} 項（R1–R4）",
            f"- **鑑別力**：重新產碼基準在 D3 {'失敗（符合預期，D3 只能靠 LLM 改碼修好）' if discriminating else '竟然通過 → D3 沒有鑑別力，需檢查 fixture'}",
            f"- **可通過性**：手寫參考解（golden）{'4/4 修好且 0 回歸 → 每個檢查都能通過' if golden_ok else '沒有全部通過 → 有檢查本身無法通過或參考解有誤，下面結果不可信'}：" + "、".join(f"{k.split(' ')[0]}{mark(v)}" for k, v in golden.get("checks", {}).items()),
