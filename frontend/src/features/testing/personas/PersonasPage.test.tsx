@@ -28,7 +28,7 @@ test("開始內測會先確認計畫、帶花費上限，再到執行頁", async
   expect(await screen.findByText(/本輪花費上限 US\$5\.00/)).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "開始內測" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/projects/demo-upload/testing/runs/run_demo-running"));
-  expect(body).toEqual({ persona_version: 1, plan_version: 1, device: "desktop", budget_usd: 5 });
+  expect(body).toEqual({ persona_version: 1, plan_version: 1, device: "mobile", budget_usd: 5 });
 });
 
 test("已有一輪在跑時，不再給開始，只給查看進度", async () => {
@@ -128,6 +128,7 @@ test("開始內測可選手機尺寸，預設網頁", async () => {
   let body: { device?: string } | undefined;
   server.use(
     http.get(`${API}/plan`, () => HttpResponse.json(testPlan("confirmed"))),
+    http.get(`${API}/runs`, () => HttpResponse.json([])),
     http.post(`${API}/runs`, async ({ request }) => { body = (await request.json()) as { device: string }; return HttpResponse.json({ id: "run_demo-running" }, { status: 202 }); }),
   );
   const user = userEvent.setup();
@@ -136,4 +137,10 @@ test("開始內測可選手機尺寸，預設網頁", async () => {
   await user.click(screen.getByRole("radio", { name: /手機尺寸/ }));
   await user.click(screen.getByRole("button", { name: "開始內測" }));
   await waitFor(() => expect(body?.device).toBe("mobile"));
+});
+
+test("上一輪是手機尺寸就沿用", async () => {
+  server.use(http.get(`${API}/plan`, () => HttpResponse.json(testPlan("confirmed"))));
+  renderApp(PATH);
+  await waitFor(() => expect(screen.getByRole("radio", { name: /手機尺寸/ })).toBeChecked());
 });

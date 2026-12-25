@@ -218,8 +218,9 @@ function Decision({ t, onStarted }: { t: ReturnType<typeof useTesting>; onStarte
   const flow = t.flow.data;
   const project = useProject(pid).data;
   const [stayed, setStayed] = useState(false);
-  const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
+  const [picked, setDevice] = useState<"desktop" | "mobile">();
   if (!personas || !plan || !flow) return null;
+  const device = picked ?? t.lastDevice ?? "desktop";
 
   // 產生時花費到上限：暫停卡取代決定卡。
   if (personas.job?.status === "paused_budget" || plan.job?.status === "paused_budget") {
