@@ -24,7 +24,8 @@ export function Stage({ group, name, image, view, spots, actions, persona, perso
   const { viewport } = group;
   const clicks = clicksOf(group, actions, persona);
   return (
-    <figure className={s.figure} style={{ maxWidth: viewport.width < 768 ? viewport.width : undefined }}>
+    <figure className={s.figure} data-phone={viewport.width < 768 || undefined}
+      style={{ maxWidth: viewport.width < 768 ? Math.round((640 * viewport.width) / viewport.height) : undefined }}>
       <div className={s.screen} style={{ aspectRatio: `${viewport.width} / ${viewport.height}` }}>
         {!image || broken === image
           ? <p className={s.missing}>這張畫面讀不到</p>

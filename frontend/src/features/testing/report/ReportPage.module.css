@@ -19,5 +19,17 @@
 .issue { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .meta { color: var(--pv-text-tertiary); font: var(--pv-type-caption); }
 .reason { color: var(--pv-text-secondary); font: var(--pv-type-caption); overflow-wrap: anywhere; }
-.summary { font: var(--pv-type-button); }
+.summary { font: var(--pv-type-project); }
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--pv-space-12); }
+.first { display: grid; gap: var(--pv-space-6); justify-items: start; }
+.first .list { width: 100%; gap: var(--pv-space-4); }
+.pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pv-space-8); width: 100%; padding: var(--pv-space-8) var(--pv-space-12); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-12); background: var(--pv-bg-surface); color: var(--pv-text-primary); font: var(--pv-type-button); text-align: left; cursor: pointer; }
+.wrap { container-type: inline-size; }
+.web, .phone { display: grid; gap: var(--pv-space-16); align-items: start; }
+.lists { display: grid; gap: var(--pv-space-16); align-content: start; min-width: 0; }
+.figure[data-phone] .screen { border: 8px solid var(--pv-text-primary); border-radius: 32px; box-sizing: content-box; }
+.figure:not([data-phone]) .screen { border-top: 24px solid var(--pv-bg-muted); }
+/* 中欄夠寬：網頁版清單與計畫並排；手機尺寸版面左舞台、右清單。 */
+@container (min-width: 720px) { .web .lists { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 640px) { .phone { grid-template-columns: 320px minmax(0, 1fr); } }
+@container (max-width: 639px) { .phone .lists { order: -1; } }

@@ -12,11 +12,13 @@ const REPORT = "/api/projects/:pid/testing/runs/:rid/report";
 test("標示 AI 觀察；問題寫嚴重度與幾位人設，不寫信心", async () => {
   renderApp(PATH);
   expect(await screen.findByText("AI 觀察・待真人確認")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "1. 找不到預約入口" })).toBeInTheDocument();
-  expect(screen.getByText("重大阻礙")).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "1. 找不到預約入口" })).toBeInTheDocument();
+  expect(screen.getAllByText("重大阻礙").length).toBeGreaterThan(0);
   expect(screen.getByText(/首頁・1／2 位人設/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "問題 1：找不到預約入口，1 位人設卡住" })).toHaveStyle({ left: "50%", top: "30%" });
-  expect(screen.getByText(/1 個問題（阻斷 0、重大阻礙 1、輕微困擾 0）・2／2 位人設完成全部任務/)).toBeInTheDocument();
+  expect(screen.getByText("找到 1 個問題：1 個重大阻礙")).toBeInTheDocument();
+  expect(await screen.findByText("第 2 輪・網頁・2／2 位人設跑完")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "建議先看" })).toBeInTheDocument();
   expect(screen.queryByText(/信心/)).not.toBeInTheDocument();
 });
 
@@ -53,4 +55,18 @@ test("還沒結束的一輪導回進度", async () => {
   server.use(http.get(REPORT, () => HttpResponse.json({ detail: { code: "run_not_finished", message: "還在跑" } }, { status: 409 })));
   renderApp(PATH);
   expect(await screen.findByRole("link", { name: "查看進度" })).toBeInTheDocument();
+});
+
+test("手機尺寸的一輪不另放建議先看，座標照手機的 viewport", async () => {
+  renderApp("/projects/demo-upload/testing/runs/run_demo-phone/report");
+  expect(await screen.findByText(/手機尺寸・2／2 位人設跑完/)).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "建議先看" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /問題 1：找不到預約入口/ })).toHaveStyle({ left: "50%", top: "25%" });
+});
+
+test("在點擊圖點建議先看的問題，會切回卡點圖", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp(`${PATH}?view=clicks`);
+  await user.click(await screen.findByRole("button", { name: /^1\. 找不到預約入口.*位人設/ }));
+  expect(router.state.location.search).toBe("?view=stuck");
 });
