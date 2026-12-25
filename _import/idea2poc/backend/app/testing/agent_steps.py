@@ -28,7 +28,7 @@ STATUS = {"unauthorized": 401, "validation_failed": 422, "not_found": 404, "run_
           "budget_exceeded": 402, "internal_error": 500}      # 其餘 model_* 是 502
 # common/llm.py 的 error_kind → 內部錯誤碼
 KINDS = {"budget": "budget_exceeded", "rate_limit": "model_unavailable", "unavailable": "model_unavailable", "timeout": "model_timeout", "refused": "model_refused",
-         "auth": "model_auth_failed", "billing": "model_quota_exceeded", "quota": "model_quota_exceeded", "llm": "model_output_invalid"}
+         "auth": "model_auth_failed", "context": "model_context_exceeded", "billing": "model_quota_exceeded", "quota": "model_quota_exceeded", "llm": "model_output_invalid"}
 
 
 class StepError(RuntimeError):

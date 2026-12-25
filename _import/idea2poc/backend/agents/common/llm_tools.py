@@ -47,11 +47,13 @@ class OutputInvalid(LLMError):
 
 class ContextExceeded(LLMError):
     """The conversation is too long (rejected as too long, or the reply filled the context window)."""
+    error_kind = "context"
     reason = "model_context_exceeded"
 
 
 class AuthFailed(LLMError):
     """The key is missing, wrong, or may not use this model (401 / 403 / 404)."""
+    error_kind = "auth"
     reason = "model_auth_failed"
 
 
@@ -277,7 +279,7 @@ def converse(
     project_id = (state or {}).get("project_id", "") or ""
     mock, t0 = llm.is_mock(), time.perf_counter()
     rec: dict[str, Any] = {
-        "project_id": project_id, "agent": agent, "model": model, "tier": tier, "prompt_tokens": 0, "completion_tokens": 0,
+        "project_id": project_id, "agent": agent, "model": llm.MOCK_MODEL if mock else model, "tier": tier, "prompt_tokens": 0, "completion_tokens": 0,
         "cost_usd": 0.0, "latency_ms": 0, "ok": True, "error": "", "error_kind": "", "retries": 0, "rate_limited_ms": 0,
         "cost_basis": "mock" if mock else llm._cost_mode(), "tag": tag, "mock": mock,
         "created_at": datetime.now(timezone.utc).isoformat(), "fallback_from": "", "fallback_tried": [],
@@ -344,7 +346,7 @@ def converse(
                 told = _retry_after(e)
                 wait = (told if told is not None else 2.0 * 2 ** rec["retries"]) + random.uniform(0, 0.5)
                 if not again or rec["retries"] >= max_retries or (told or 0) > MAX_RETRY_WAIT_S or not llm._can_wait(wait, state):
-                    raise failure from (None if failure is e or llm.scrub_images(str(e)) != str(e) else e)
+                    raise failure from (None if failure is e or llm.hides(e) else e)
                 rec["retries"] += 1
                 llm._notify(project_id, agent, f"模型暫時沒有回應，等待 {wait:.0f} 秒後重試（第 {rec['retries']} 次）")
                 if isinstance(failure, RateLimited):
@@ -354,7 +356,7 @@ def converse(
                     llm._check_budget(state)        # other calls of the project may have used it up meanwhile
         content = msg["content"]
         calls = [ToolCall(b["id"], b["name"], b.get("input")) for b in content if b.get("type") == "tool_use"]
-        return Reply(content, msg["stop_reason"], model, rec["cost_usd"], dict(msg.get("usage") or {}), rec["retries"], calls)
+        return Reply(content, msg["stop_reason"], rec["model"], rec["cost_usd"], dict(msg.get("usage") or {}), rec["retries"], calls)
     except LLMError as e:
         rec.update(ok=False, error=llm.scrub_images(str(e))[:500], error_kind=e.error_kind, reason=reason_of(e))
         e.call_retries, e.call_cost_usd, e.received = rec["retries"], rec["cost_usd"], received

@@ -75,6 +75,11 @@ class Checked:
     """What the program makes of one reply. value None = nothing usable; problems = what the model is told."""
     value: Any = None
     problems: list[str] = field(default_factory=list)
+    kept: int = 0               # how much of the reply survived the check, where that can differ (issues of the report)
+
+    def better_than(self, other: Optional["Checked"]) -> bool:
+        """A correction may throw away what was right the first time. Equal: the later one."""
+        return other is None or (self.kept, -len(self.problems)) >= (other.kept, -len(other.problems))
 
 
 @dataclass
@@ -118,8 +123,9 @@ def ask(prompt_id: str, content: list[dict], schema: dict, check: Callable[[Any]
             if tier == "strong" and not (llm.can_use("strong") and llm.time_for("strong", state)):
                 break
             messages = original
-        if model not in models:
-            models.append(model)
+        name = llm.MOCK_MODEL if llm.is_mock() else model
+        if name not in models:
+            models.append(name)
         try:
             reply = llm_tools.converse(messages, system=system, json_schema=schema, tier=tier, model=model, effort=effort, max_tokens=max_tokens, timeout=timeout,
                                        agent=agent, state=state, tag=prompt_id + (":escalated" if escalated else ""), cache=False, check_budget=check_budget,
@@ -148,7 +154,8 @@ def ask(prompt_id: str, content: list[dict], schema: dict, check: Callable[[Any]
         except json.JSONDecodeError:
             result = Checked(problems=["回覆不是一份完整的 JSON"])
         if result.value is not None:
-            best, kept = result, reply.content
+            if result.better_than(best):
+                best, kept = result, reply.content
             if not result.problems:
                 break
         failure = OutputInvalid("；".join(result.problems)[:500] or "回覆不能使用")

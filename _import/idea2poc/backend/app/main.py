@@ -42,6 +42,8 @@ async def lifespan(app: FastAPI):
     except ImportError:
         pass
     from backend.agents.common import llm
+    from backend.agents.testing import routes
+    routes.check()                         # 內測的操作與判定只能用 Haiku
     llm.check_models()                     # 設了不使用的型號就不啟動，不要等到用到時才以「沒有額度」出現
     db.init_db()
     usage.try_register_sink()

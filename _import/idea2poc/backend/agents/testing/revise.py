@@ -98,11 +98,34 @@ def _mock(issue: str) -> dict:
 
 
 # ------------------------------------------------------------------ edits
-_HOSTS = re.compile(r"""(?:\b(?:https?|wss?):|["'`(=]\s*)//([a-z0-9][\w.-]*\.[a-z0-9-]+|localhost)""", re.I)
+# The same rule as 1→100 src/server/revision/edits.ts. It reads what a browser would: \/ and \ as /, escapes and entities decoded, the part
+# before @ not a host. An address put together at run time cannot be seen here; the tester's network rules stop those.
+_ESCAPED = re.compile(r"\\u\{([0-9a-f]{1,6})\}|\\u([0-9a-f]{4})|\\x([0-9a-f]{2})|&#x([0-9a-f]{1,6});?|&#([0-9]{1,7});?|&(sol|bsol|colon|commat|period|quot|apos|tab|newline);", re.I)
+_ENTITY = {"sol": "/", "bsol": "\\", "colon": ":", "commat": "@", "period": ".", "quot": '"', "apos": "'", "tab": "\t", "newline": "\n"}
+_WITH_SCHEME = re.compile(r"""\b(?:https?|wss?|ftp):((?:[\t\r\n]*[\\/])*)[\t\r\n]*([^\s"'`<>()\\/?#,;]+)""", re.I)
+_WITHOUT_SCHEME = re.compile(r"""["'`(=]\s*[\\/]{2,}([^\s"'`<>()\\/?#,;]+)""")
+_NAME = re.compile(r"[^\s.]+(?:\.[^\s.]+)+\.?|localhost|\[.*\]?", re.I)
+
+
+def _decoded(text: str) -> str:
+    def one(m: re.Match) -> str:
+        if m[6]:
+            return _ENTITY[m[6].lower()]
+        code = int(m[5]) if m[5] else int(m[1] or m[2] or m[3] or m[4], 16)
+        return chr(code) if code < 0x110000 else ""
+    return _ESCAPED.sub(one, text)
+
+
+def _host(authority: str) -> str:
+    """Without the user part and the port."""
+    return re.sub(r":\d*$", "", authority.rsplit("@", 1)[-1]).lower()
 
 
 def _hosts(text: str) -> list[str]:
-    return [h.lower() for h in _HOSTS.findall(text)]
+    text = _decoded(text)
+    found = [(_host(m[2]), len(re.sub(r"\s", "", m[1])) >= 2) for m in _WITH_SCHEME.finditer(text)]
+    found += [(_host(m[1]), False) for m in _WITHOUT_SCHEME.finditer(text)]
+    return [h for h, sure in found if h and (sure or _NAME.fullmatch(h))]
 
 
 def _crlf(text: str) -> bool:
@@ -141,7 +164,12 @@ def apply_edits(items: list[dict], files: dict[str, str], edits: list[dict]) -> 
         elif work[path].find(old, at + 1) >= 0:
             problems.append(f"第 {n} 筆：oldText「{_short(old)}」在 {path} 出現不只一次")
         elif old != new:
-            work[path] = work[path][:at] + new + work[path][at + len(old):]
+            edited = work[path][:at] + new + work[path][at + len(old):]
+            added = next((h for h in _hosts(edited) if h not in known), None)       # half of the address may have been there already
+            if added:
+                problems.append(f"第 {n} 筆：改完後多出計畫沒有寫明的外部網址（{_short(added)}）")
+                continue
+            work[path] = edited
             done.setdefault(path, set()).add(e["planItemId"])
     changed = {p: t for p, t in work.items() if t != for_model(files[p])}
     finished = set().union(*(done.get(p, set()) for p in changed))

@@ -25,8 +25,8 @@ def review(record, issues, observations=()):
 
 
 def test_a_correct_answer_passes_unchanged():
-    assert review(FULL, [BLOCKER, MINOR], [OBSERVATION]) == {**{k: FULL["analysis"][k] for k in ("issues", "observations")}, "problems": [], "dropped": 0, "notes": []}
-    assert review(FULL, []) == {"issues": [], "observations": [], "problems": [], "dropped": 0, "notes": []}
+    assert review(FULL, [BLOCKER, MINOR], [OBSERVATION]) == {**{k: FULL["analysis"][k] for k in ("issues", "observations")}, "problems": [], "dropped": 0, "notes": [], "message": ""}
+    assert review(FULL, []) == {"issues": [], "observations": [], "problems": [], "dropped": 0, "notes": [], "message": ""}
 
 
 @pytest.mark.parametrize("change", [
@@ -255,11 +255,67 @@ def test_what_the_tester_caused_is_not_listed_at_all(stuck):
 
 
 @pytest.mark.parametrize("stuck, following", [
-    (CLICK, {"target": {**DATE, "label": "備註"}}), ({**CLICK, "target": {**DATE, "role": "button"}}, None),
+    ({**CLICK, "target": {**DATE, "role": "button"}}, None),
     (refused("已填入，但網頁沒有保留這個值，欄位目前的內容請看畫面。", True), None), (refused("這個欄位不能直接輸入。", False), None)],
-    ids=["typed somewhere else", "a button", "the site dropped the value", "read-only"])
+    ids=["a button", "the site dropped the value", "read-only"])
 def test_what_the_site_caused_stays_an_issue(stuck, following):
     assert len(date_field(stuck, following)["issues"]) == 1
+
+
+def attempt(*steps):
+    """One attempt with these actions, in order; what is not given is taken from a stuck click on the date field."""
+    record = copy.deepcopy(FULL)
+    own = MINOR["affectedAttemptIds"][0]
+    base = next(a for a in in_order(record, own) if a["actionId"] in MINOR["relatedActionIds"] and a["progressResult"] == "no_progress")
+    record["actions"] = [a for a in record["actions"] if a["attemptId"] != own or a["phase"] != "task"] + [
+        {**copy.deepcopy(base), "actionId": f"act_t-{i}", "sequence": 100 + i, **CLICK, "noProgressStreak": 1, **s} for i, s in enumerate(steps)]
+    return record
+
+
+def cite(*ids):
+    return {**MINOR, "relatedActionIds": [f"act_t-{i}" for i in ids], "reproductionSteps": [{"text": "點日期", "actionId": f"act_t-{ids[0]}"}]}
+
+
+AGAIN, THIRD, TYPED = {"noProgressStreak": 2}, {"noProgressStreak": 3}, {"kind": "type_text", "progressResult": "progress", "noProgressStreak": 0}
+BUTTON = {"target": {**DATE, "role": "button", "label": "送出"}}
+
+
+@pytest.mark.parametrize("steps, ids", [(({}, AGAIN, THIRD, TYPED), (0, 1, 2)), (({}, {"kind": "press_key"}, {"kind": "scroll", "target": None}, TYPED), (0, 1, 2))])
+def test_clicking_a_field_again_before_typing_is_the_tester(steps, ids):
+    r = review(attempt(*steps), [cite(*ids)])
+    assert (r["issues"], r["observations"], r["dropped"]) == ([], [], 1)
+
+
+@pytest.mark.parametrize("steps", [({}, AGAIN, THIRD), ({}, {**TYPED, "target": {**DATE, "label": "備註"}})])
+def test_a_field_clicked_but_never_typed_in_is_an_observation(steps):
+    r = review(attempt(*steps), [cite(0)])
+    assert (r["issues"], r["dropped"], len(r["observations"])) == ([], 0, 1) and "測試工具的限制" in r["observations"][0]["whyUnverified"]
+
+
+def test_other_stuck_actions_still_count_without_the_testers_own():
+    assert [i["severity"] for i in review(attempt({}, AGAIN, THIRD, TYPED, BUTTON), [cite(0, 1, 2, 4)])["issues"]] == ["minor"]
+    assert [i["severity"] for i in review(attempt({}, TYPED, BUTTON, {**BUTTON, **AGAIN}), [cite(0, 2, 3)])["issues"]] == ["major"]
+
+
+# ------------------------------------------------------------------ what the user is told
+def test_the_user_is_told_what_was_taken_out():
+    wrong = {**BLOCKER, "affectedAttemptIds": ["att_x"], "relatedActionIds": ["act_x"], "evidenceIds": ["evd_x"], "reproductionSteps": [{"text": "x", "actionId": "act_x"}]}
+    r = review(FULL, [wrong, {**BLOCKER, "evidenceIds": [*BLOCKER["evidenceIds"], "evd_x"]}, {**MINOR, "impact": "會降低 30% 的轉換率"}])
+    assert r["issues"] == [] and r["message"] == "有 1 項因為對不上操作紀錄，沒有列出；有 1 個問題的部分引用對不上操作紀錄，改列為待驗證觀察；有 1 項不能由這次測試證明，或是測試工具造成的，沒有列出。"
+
+
+@pytest.mark.parametrize("text, missing", [("首頁的圖片沒有顯示", True), ("地圖無法載入", True), ("頁面上有破圖", True), ("看不到照片", True), ("預約按鈕沒有反應", False), ("圖片下方有預約按鈕", False)])
+def test_a_picture_we_blocked_is_not_the_sites_fault(text, missing):
+    record = copy.deepcopy(FULL)
+    item = {**BLOCKER, "title": text, "observedFact": text}
+    assert len(review(record, [item])["issues"]) == 1                      # nothing was blocked: the site's own
+    for a in record["attempts"]:
+        if a["attemptId"] in BLOCKER["affectedAttemptIds"]:
+            a["blockedConnections"] = [{"host": "cdn.example", "port": 443, "reason": "not_allowed", "count": 2}]
+    r = review(record, [item])
+    assert len(r["issues"]) == (not missing) and (not missing or "測試環境" in r["observations"][0]["whyUnverified"])
+    seen = review(record, [], [{**OBSERVATION, "title": text, "description": text, "relatedAttemptIds": BLOCKER["affectedAttemptIds"], "evidenceIds": []}])["observations"][0]
+    assert ("測試環境" in seen["whyUnverified"]) == missing and OBSERVATION["whyUnverified"] in seen["whyUnverified"]
 
 
 # ------------------------------------------------------------------ not on the first screen

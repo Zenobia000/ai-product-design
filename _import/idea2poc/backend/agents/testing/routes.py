@@ -8,13 +8,25 @@ import os
 
 from ..common import llm
 
-SONNET = "anthropic/claude-sonnet-5-6"
+HAIKU, SONNET = "anthropic/claude-haiku-5-5", "anthropic/claude-sonnet-5-6"
 ESCALATE = ("default", "default", "strong")
 ROUTES = {
-    "action-decision": ("default",),                    # one model per attempt, or the attempts cannot be compared
-    "outcome-judgment": ("default", "default"),
+    "action-decision": (HAIKU,),                        # one model per attempt, or the attempts cannot be compared
+    "outcome-judgment": (HAIKU, HAIKU),                 # named, not "default": LLM_MODEL_DEFAULT is there for the other steps
     "issue-analysis": (SONNET, SONNET),                 # no cheaper model behind it: when Sonnet is not available the analysis fails and can be run again
 }
+
+
+def _is_haiku(model: str) -> bool:
+    return "haiku" in model.lower()
+
+
+def check() -> None:
+    """Called when the backend starts: operating and judging only ever use Haiku."""
+    for step in ("action-decision", "outcome-judgment"):
+        other = next((m for _, m in route(step) if not _is_haiku(m)), None)
+        if other:
+            raise llm.BadModelSetting(f"設定錯誤：操作與判定只能用 Haiku，LLM_ROUTE_{step.upper().replace('-', '_')} 不能用 {other}")
 
 
 def route(prompt_id: str) -> list[tuple[str, str]]:
@@ -24,7 +36,7 @@ def route(prompt_id: str) -> list[tuple[str, str]]:
     out = []
     for entry in entries:
         if "/" in entry:
-            out.append(("strong", llm._allowed(entry)))
+            out.append(("default" if _is_haiku(entry) else "strong", llm._allowed(entry)))
         elif entry not in ("default", "strong"):
             raise llm.BadModelSetting(f"設定錯誤：{name} 只能填 default、strong 或模型名稱，不能是 {entry}")
         elif entry == "default" or llm._strong_differs("default"):

@@ -73,17 +73,36 @@ try:  # load .env when present; missing dotenv is harmless
 except ImportError:  # pragma: no cover
     pass
 
-import litellm
+# Importing LiteLLM fetches its price list and its beta-header list from GitHub unless told not to: about 10 s of retries without a
+# network, and a file outside this project would decide what the budget counts. Both settings are LiteLLM's own; set, not defaulted.
+os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] = "True"
+os.environ["LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS"] = "True"
+import litellm  # noqa: E402
 
 _ORIGINAL_COMPLETION = litellm.completion   # tests that replace it with a fake are allowed; the original function is blocked under pytest
 litellm.suppress_debug_info = True
 litellm.drop_params = True  # new models reject some sampling params; drop them instead of failing
 # LiteLLM counts a model it does not know as free, so the per-project budget (IDEA2POC_BUDGET_USD) would stop working: _need_price()
-# refuses such a model. Claude Sonnet 5.6 has Claude Sonnet 5.5's prices ($2 / $10 per MTok); register it from 5.5 until LiteLLM
-# lists it (PM 12/22).
-for _new, _old in (("claude-sonnet-5-6", "claude-sonnet-5-5"),):
-    if _new not in litellm.model_cost and _old in litellm.model_cost:
-        litellm.register_model({_new: dict(litellm.model_cost[_old])})
+# refuses such a model. The two models this project uses are priced here, whatever LiteLLM's list says.
+# USD per million tokens: input, 5-minute cache write, 1-hour cache write, cache read, output.
+# Source: https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-25). Haiku 5.5 costs more when the prompt is over 100,000 tokens.
+PRICES = {"claude-haiku-5-5": ((0.10, 0.125, 0.20, 0.01, 0.50), (0.50, 0.625, 1.00, 0.05, 2.50)),
+          "claude-sonnet-5-6": ((2.00, 2.50, 4.00, 0.10, 10.00), None)}
+_PRICE_KEYS = ("input_cost_per_token", "cache_creation_input_token_cost", "cache_creation_input_token_cost_above_1hr", "cache_read_input_token_cost", "output_cost_per_token")
+
+
+def _register_prices() -> None:
+    for name, (usual, long) in PRICES.items():
+        # what else LiteLLM knows about a model (limits, abilities); Sonnet 5.6 is not in its list yet and takes 5.5's
+        known = litellm.model_cost.get(name) or litellm.model_cost.get("claude-sonnet-5-5") or {}
+        entry = {k: v for k, v in known.items() if "cost" not in k} | {"litellm_provider": "anthropic", "mode": "chat"}
+        entry |= {k: v / 1e6 for k, v in zip(_PRICE_KEYS, usual)}
+        if long:
+            entry |= {f"{k}_above_100k_tokens": v / 1e6 for k, v in zip(_PRICE_KEYS, long)}
+        litellm.register_model({name: entry})
+
+
+_register_prices()
 
 T = TypeVar("T", bound=BaseModel)
 log = logging.getLogger(__name__)
@@ -167,6 +186,11 @@ class ModelRefused(LLMError):
     error_kind = "refused"
     reason = "model_refused"
     category: Optional[str] = None
+
+
+class BudgetUnknown(LLMError):
+    """The spending limit could not be read. Nothing is sent: an unknown limit is not "no limit"."""
+    error_kind = "budget_unknown"
 
 
 class BadModelSetting(LLMError):
@@ -323,6 +347,9 @@ def _order(chain: list[str]) -> list[str]:
 
 def _short(model: str) -> str:
     return model.split("/", 1)[-1]
+
+
+MOCK_MODEL = "mock"          # recorded as the model when LLM_MOCK answered, so it never looks as if a real one did
 
 
 def is_mock() -> bool:
@@ -524,6 +551,17 @@ def redact(text: str) -> str:
     return scrub_images(_KEYLIKE.sub("〔已遮蔽〕", t))
 
 
+def hides(e: Optional[BaseException]) -> bool:
+    """Would a traceback of e show something that must not be stored (a key, a pasted image)? Also looks at what caused it."""
+    seen: set[int] = set()
+    while e is not None and id(e) not in seen:
+        seen.add(id(e))
+        if redact(str(e)) != str(e):
+            return True
+        e = e.__cause__ or e.__context__
+    return False
+
+
 def _record(rec: dict, state: Optional[dict]) -> None:
     """raw_output (the model's reply text) goes to the sinks only (architect: llm_raw table, kept on failure); the JSONL log and
     state["llm_usage"] never get it."""
@@ -648,16 +686,20 @@ def set_budget_provider(fn: Optional[Callable[[str], tuple[float, float]]]) -> N
 
 
 def budget_status(state: Optional[dict]) -> tuple[float, float, str]:
-    """Return (limit, spent, source). limit<=0 means no cap.
+    """Return (limit, spent, source). limit<=0 means no cap. Raises BudgetUnknown when the provider cannot tell.
     - provider registered (backend) → use the provider
     - none (standalone CLI) → LLM_BUDGET_USD + in-memory spend (resets when the process restarts)"""
     pid = (state or {}).get("project_id", "") or ""
     if _budget_provider is not None:
         try:
             limit, spent = _budget_provider(pid)
-            return float(limit), float(spent), "backend"
-        except Exception:  # provider failed (e.g. project not found): do not block, and do not fall back to LLM_BUDGET_USD
-            return 0.0, project_cost(pid), "backend"
+            limit, spent = float(limit), float(spent)
+        except Exception as e:  # noqa: BLE001 — whatever it was, the limit is not known
+            log.error("the spending limit of project %s could not be read: %s", pid, type(e).__name__)
+            raise BudgetUnknown("讀不到這個專案的花費上限，所以沒有送出") from None
+        if math.isnan(limit) or math.isnan(spent):
+            raise BudgetUnknown("讀不到這個專案的花費上限，所以沒有送出")
+        return limit, spent, "backend"
     return float(os.getenv("LLM_BUDGET_USD") or 0), project_cost(pid), "cli"
 
 
@@ -953,14 +995,13 @@ def complete(
         _notify(project_id, agent, "雲端模型全部過載，請稍後重試或改看預錄")
         raise ModelUnavailable(f"{_short(model)} 和所有備援模型都過載或不能用（503 UNAVAILABLE）：" + "；".join(tried))
     except LLMError as e:
-        msg = str(e)
-        rec["ok"], rec["error"], rec["error_kind"] = False, scrub_images(msg)[:500], e.error_kind
-        if scrub_images(msg) != msg:                    # an error that echoed a pasted image: re-raised without it, nor its cause
-            raise type(e)(scrub_images(msg)) from None
+        rec["ok"], rec["error"], rec["error_kind"] = False, redact(str(e))[:500], e.error_kind
+        if hides(e):                    # an error that echoed a pasted image or a key: re-raised without it, nor its cause
+            raise type(e)(redact(str(e))) from None
         raise
     except Exception as e:
-        rec["ok"], rec["error"], rec["error_kind"] = False, scrub_images(f"{type(e).__name__}: {e}")[:500], "llm"
-        if scrub_images(str(e)) != str(e):
+        rec["ok"], rec["error"], rec["error_kind"] = False, redact(f"{type(e).__name__}: {e}")[:500], "llm"
+        if hides(e):
             raise LLMError(rec["error"]) from None
         raise LLMError(rec["error"]) from e
     finally:
