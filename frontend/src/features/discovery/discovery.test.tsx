@@ -110,6 +110,25 @@ describe("0→1 失敗與過期", () => {
     expect(await screen.findByRole("link", { name: "回上一步：人設辯論" })).toHaveAttribute("href", "/projects/demo-pains/discovery/debate");
     expect(screen.getByText(/回「人設辯論」按「重做這一步」/)).toBeInTheDocument();
   });
+  it.each([
+    ["auth", "設定好了，再試一次", true],
+    ["billing", "設定好了，再試一次", false],
+    ["quota", "再試一次", false],
+  ])("要改設定的失敗（%s）保留重試，不指去重做", async (kind, label, restart) => {
+    let retried = false;
+    server.use(
+      snapshot({ status: "failed", error: "boom", failure: { kind, retryable: false, message: "x" } }),
+      http.get("/api/projects/:pid/checkpoints", () => HttpResponse.json([{ id: "c2", kind: "debate_decide", status: "decided", options: [] }])),
+      http.get("/api/projects/:pid/artifacts", () => HttpResponse.json([])),
+      http.post("/api/projects/:pid/retry", () => { retried = true; return HttpResponse.json({}, { status: 202 }); }),
+    );
+    renderApp("/projects/demo-pains/discovery/pains");
+    await userEvent.click(await screen.findByRole("button", { name: label }));
+    await waitFor(() => expect(retried).toBe(true));
+    expect(screen.queryByText("改好設定後要先重新啟動系統，再按「設定好了，再試一次」。") !== null).toBe(restart);
+    expect(screen.queryByRole("link", { name: /回上一步/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/重做這一步/)).not.toBeInTheDocument();
+  });
   it("別頁的文件過期不在這一頁顯示", async () => {
     server.use(snapshot({ stale_artifacts: ["poc_build"] }));
     renderApp("/projects/demo-pains/discovery/pains");
