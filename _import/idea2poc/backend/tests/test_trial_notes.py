@@ -376,3 +376,6 @@ def test_internal_wording_and_crash_logs_stay_off_the_trial_card(monkeypatch, tm
     item = n["not_implemented"][0]
     assert item["name"] == "選了課程就看到指定用書" and item["detail"] == "示範版還做不到：「指定用書」"
     assert "node" not in n["unmet_criteria"][0]["reason"] and "親自確認" in n["unmet_criteria"][0]["reason"]
+    acc["results"][0]["note"] = "/｜詞彙表缺口｜頁面「首頁」自訂元件「地圖」以文字占位呈現｜已知限制，非 dev 錯誤，請人工確認"
+    why = trial_notes.build("p", {"version": 1}, brief, None, acc)["unmet_criteria"][0]["reason"]
+    assert "還沒做" in why and "詞彙表" not in why and "dev" not in why

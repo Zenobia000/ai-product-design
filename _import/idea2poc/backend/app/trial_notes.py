@@ -255,6 +255,8 @@ def unmet_criteria(brief: Optional[dict], acc: Optional[dict]) -> list[UnmetCrit
         note = (r.get("note") or "").strip()
         if _CRASH.search(note):                                          # 工具當掉的原始訊息留在驗收報告，不放到試用卡
             note = "驗收工具沒有跑完，這一條還沒有檢查，需要你親自確認"
+        elif "｜詞彙表缺口｜" in note:                                    # 驗收報告給程式與開發看的寫法
+            note = "這一條要用到的功能這一版還沒做，畫面上先用文字說明代替，需要你親自確認"
         out.append(UnmetCriterion(id=cid, description=desc.get(cid, ""), status=r["status"], owner=None if unk else r.get("owner"),
                                   reason=note or ("AI 無法判定這一條，需要你親自確認" if unk else "驗收沒有通過（沒有留下說明）"),
                                   evidence_screenshot=r.get("evidence_screenshot")))
