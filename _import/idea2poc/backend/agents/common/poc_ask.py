@@ -30,7 +30,7 @@ import unicodedata
 from datetime import date
 from typing import Any, Callable, Optional
 
-from .llm import CreditExhausted, LLMError, ModelUnavailable, QuotaExceeded, RateLimited, complete, extract_json, is_mock, model_for
+from .llm import CreditExhausted, LLMError, ModelUnavailable, QuotaExceeded, RateLimited, complete, extract_json, is_mock, model_for, raise_if_refused
 
 AGENT = "poc_ask"
 MAX_QUESTION = 300
@@ -349,8 +349,10 @@ def _effort() -> Optional[str]:
 
 
 def _call(messages: list[dict], tag: str, timeout: float) -> Any:
-    reply = complete(messages, tier="default", agent=AGENT, tag=tag, max_tokens=1200, timeout=timeout, json_mode=True, once=True,
+    meta: dict = {}
+    reply = complete(messages, tier="default", agent=AGENT, tag=tag, meta=meta, max_tokens=1200, timeout=timeout, json_mode=True, once=True,
                      overload_retry_s=OVERLOAD_RETRY_S, effort=_effort(), mock_response="{}")
+    raise_if_refused(meta)
     return extract_json(reply)
 
 

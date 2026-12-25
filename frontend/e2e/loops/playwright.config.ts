@@ -2,7 +2,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "@playwright/test";
 
-const PORT = 5176;
+const PORT = Number(process.env.E2E_LOOPS_PORT ?? 5176); // 多個工作目錄同時跑時，用 E2E_LOOPS_PORT 錯開
 const real = Boolean(process.env.E2E_PROJECT);
 
 export default defineConfig({

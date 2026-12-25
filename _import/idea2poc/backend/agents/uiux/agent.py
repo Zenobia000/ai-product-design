@@ -3053,6 +3053,7 @@ def _complete_lite(llm, messages: list[dict], model: type, retries: int, state: 
         meta: dict = {}
         text = llm.complete(msgs, mock_response=mock, json_mode=True, meta=meta, tier=tier, agent=AGENT, state=state,
                             max_tokens=max_tokens)
+        llm.raise_if_refused(meta)                       # 拒答：不重寫、不採用附帶的 JSON（同 complete_json）
         cut = meta.get("finish_reason") in ("length", "max_tokens")
         try:
             if cut:
