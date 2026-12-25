@@ -4886,6 +4886,12 @@ export interface components {
             /** Evidence */
             evidence: components["schemas"]["Evidence"][];
             /**
+             * Evidence Missing
+             * @description 執行器列出、但沒有收進來的截圖張數；不在 evidence 裡，整理問題時也沒有看到
+             * @default 0
+             */
+            evidence_missing: number;
+            /**
              * Is Synthetic
              * @description AI 模擬的使用者，不是真人證據
              * @default true

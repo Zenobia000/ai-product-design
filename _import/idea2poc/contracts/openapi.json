@@ -8418,6 +8418,13 @@
             "title": "Evidence",
             "type": "array"
           },
+          "evidence_missing": {
+            "default": 0,
+            "description": "執行器列出、但沒有收進來的截圖張數；不在 evidence 裡，整理問題時也沒有看到",
+            "minimum": 0.0,
+            "title": "Evidence Missing",
+            "type": "integer"
+          },
           "is_synthetic": {
             "const": true,
             "default": true,

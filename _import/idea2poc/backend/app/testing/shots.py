@@ -14,7 +14,10 @@ from .. import db
 from . import tester
 
 MAX_BYTES = 10_000_000
-RUN_BYTES, RUN_SECONDS = 1_000_000_000, 180.0      # 一輪的截圖總量與收取的總時間；最大的一輪（8 位人設、5 個任務）估計不到一半
+RUN_BYTES = 1_000_000_000       # 一輪的截圖總量
+# 收取的總時間（秒）：固定、每張、最多。執行器每給一張都重讀整份紀錄，張數越多每張越慢：實測 28 張時每張約 0.05 秒，
+# 1,800 張（8 位人設、5 個任務的上限附近）光重讀就要 0.08～0.3 秒。這段時間這一輪還佔著名額，所以最多 10 分鐘
+BASE_SECONDS, SHOT_SECONDS, MOST_SECONDS = 60.0, 0.35, 600.0
 _PNG = b"\x89PNG\r\n\x1a\n"
 _PID, _RID, _EID = re.compile(r"prj_[A-Za-z0-9]{1,40}"), re.compile(r"run_[A-Za-z0-9-]{1,40}"), re.compile(r"evd_[A-Za-z0-9-]{1,40}")
 log = logging.getLogger(__name__)
@@ -68,7 +71,8 @@ def save(pid: str, rid: str, evidence: dict, data: bytes) -> bool:
 def collect(pid: str, rid: str, result: dict, most: int) -> set[str]:
     """把這一輪的截圖取回來；回傳本機有的編號。取不到的略過，可以重做。most：這一輪最多可能有幾張；清單是執行器寫的，不可以照單全收。"""
     have: set[str] = set()
-    listed, room, end = result.get("evidence") or [], RUN_BYTES, time.monotonic() + RUN_SECONDS
+    listed, room = result.get("evidence") or [], RUN_BYTES
+    end = time.monotonic() + min(MOST_SECONDS, BASE_SECONDS + SHOT_SECONDS * min(len(listed), most))
     if len(listed) > most:
         log.warning("截圖張數超過這一輪的上限，多的不收：run=%s %s > %s", rid, len(listed), most)
     for e in listed[:most]:

@@ -143,6 +143,7 @@ def build(run: Run, result: dict, analysis: Optional[dict] = None, *, task_names
         raise ValueError("結果不是這一輪的")
     rows = [e for e in result["evidence"] if e["runId"] == run.id and (stored is None or e["evidenceId"] in stored)]
     have = {e["evidenceId"] for e in rows}
+    missing = len({e["evidenceId"] for e in result["evidence"] if e["runId"] == run.id} - have)
     shots: dict[str, list[str]] = {}
     for e in rows:
         shots.setdefault(e["attemptId"], []).append(e["evidenceId"])
@@ -162,4 +163,4 @@ def build(run: Run, result: dict, analysis: Optional[dict] = None, *, task_names
         results=_results(attempts, names, task_names, shots, models_used or {}), issues=issues, observations=observations,
         chart=_chart(result["chart"], path_prefix, have), actions=actions,
         evidence=[Evidence(id=e["evidenceId"], image_url=f"/api/projects/{run.project_id}/testing/runs/{run.id}/evidence/{e['evidenceId']}.png",
-                           captured_at=e["capturedAt"], persona_id=e["personaId"], task_id=e["taskId"]) for e in rows])
+                           captured_at=e["capturedAt"], persona_id=e["personaId"], task_id=e["taskId"]) for e in rows], evidence_missing=missing)
