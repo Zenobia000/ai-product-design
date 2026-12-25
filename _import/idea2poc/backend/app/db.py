@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS checkpoints(
 CREATE TABLE IF NOT EXISTS llm_usage(
   id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, task_id INTEGER, agent TEXT, model TEXT,
   tier TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, cost_usd REAL,
-  latency_ms INTEGER, ok INTEGER, error TEXT, created_at TEXT, fallback_from TEXT DEFAULT '');
+  latency_ms INTEGER, ok INTEGER, error TEXT, created_at TEXT, fallback_from TEXT DEFAULT '', cost_unknown INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS llm_raw(
   id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, task_id INTEGER, agent TEXT, model TEXT, ok INTEGER, error TEXT,
   output TEXT, created_at TEXT);
@@ -82,7 +82,9 @@ def init_db() -> None:
         for table, col, ddl in [("tasks", "error_kind", "TEXT"), ("checkpoints", "applied", "INTEGER DEFAULT 0"),
                                 ("checkpoints", "lg_checkpoint_id", "TEXT"), ("checkpoints", "superseded", "INTEGER DEFAULT 0"),
                                 ("checkpoints", "reopened_from", "TEXT"), ("artifacts", "stale", "INTEGER DEFAULT 0"),
-                                ("llm_usage", "fallback_from", "TEXT DEFAULT ''")]:
+                                ("llm_usage", "fallback_from", "TEXT DEFAULT ''"),
+                                ("llm_usage", "cost_unknown", "INTEGER DEFAULT 0"),
+                                ("projects", "mode", "TEXT DEFAULT '0to1'")]:
             if col not in {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
 
@@ -102,12 +104,12 @@ def _row(r: Optional[sqlite3.Row], json_cols: tuple[str, ...] = ()) -> Optional[
 
 
 # ---- projects
-def create_project(idea: str, title: str, options: dict) -> dict:
+def create_project(idea: str, title: str, options: dict, mode: str = "0to1") -> dict:
     pid = new_id("prj")
     with conn() as c:
-        c.execute("INSERT INTO projects(id,title,idea,status,stage,round,options,created_at,updated_at)"
-                  " VALUES(?,?,?,?,?,?,?,?,?)",
-                  (pid, title, idea, "created", "clarify", 0, _j(options), now(), now()))
+        c.execute("INSERT INTO projects(id,title,idea,status,stage,round,options,created_at,updated_at,mode)"
+                  " VALUES(?,?,?,?,?,?,?,?,?,?)",
+                  (pid, title, idea, "created", "clarify", 0, _j(options), now(), now(), mode))
     return get_project(pid)
 
 
@@ -331,12 +333,13 @@ def claim_waiting(pid: str, type_: str) -> bool:
 # ---- llm_usage
 def add_usage(pid: str, agent: str, model: str, prompt_tokens: int = 0, completion_tokens: int = 0,
               cost_usd: float = 0.0, tier: str = "", latency_ms: int = 0, ok: bool = True,
-              error: str = "", task_id: Optional[int] = None, fallback_from: str = "") -> None:
+              error: str = "", task_id: Optional[int] = None, fallback_from: str = "", cost_unknown: int = 0) -> None:
+    """cost_unknown：這次呼叫有幾次請求沒收到回覆、費用不明；cost_usd 已用最壞金額暫計。"""
     with conn() as c:
         c.execute("INSERT INTO llm_usage(project_id,task_id,agent,model,tier,prompt_tokens,completion_tokens,"
-                  "cost_usd,latency_ms,ok,error,created_at,fallback_from) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  "cost_usd,latency_ms,ok,error,created_at,fallback_from,cost_unknown) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (pid, task_id, agent, model, tier, prompt_tokens, completion_tokens, cost_usd,
-                   latency_ms, int(ok), error, now(), fallback_from or ""))
+                   latency_ms, int(ok), error, now(), fallback_from or "", cost_unknown))
 
 
 def usage_summary(pid: str) -> dict:
@@ -371,6 +374,11 @@ def add_event(pid: str, type_: str, data: dict) -> int:
     with conn() as c:
         return c.execute("INSERT INTO events(project_id,type,data,created_at) VALUES(?,?,?,?)",
                          (pid, type_, _j(data), now())).lastrowid
+
+
+def last_event_id(pid: str) -> int:
+    with conn() as c:
+        return c.execute("SELECT COALESCE(MAX(id),0) m FROM events WHERE project_id=?", (pid,)).fetchone()["m"]
 
 
 def events_after(pid: str, after_id: int) -> list[dict]:

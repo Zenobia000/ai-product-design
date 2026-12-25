@@ -1,0 +1,9 @@
+.tag { display: inline-flex; align-items: center; padding: var(--pv-space-4) var(--pv-space-10); border-radius: var(--pv-radius-pill); border: 1px solid transparent; font: var(--pv-type-tag); white-space: nowrap; }
+.ai { border: 1px dashed var(--pv-done); color: var(--pv-text-secondary); }
+.human { background: var(--pv-evidence-human); color: var(--pv-on-dark); }
+.ok { background: var(--pv-success-bg); color: var(--pv-success); }
+.warn { background: var(--pv-warning-bg); color: var(--pv-warning); }
+.bad { background: var(--pv-error-bg); color: var(--pv-error); }
+.plain { background: var(--pv-bg-muted); color: var(--pv-text-secondary); }
+.stale { background: var(--pv-warning-bg); color: var(--pv-warning); border: 1px dashed var(--pv-warning); }
+.soon { display: inline-block; color: var(--pv-text-tertiary); font: var(--pv-type-small); }

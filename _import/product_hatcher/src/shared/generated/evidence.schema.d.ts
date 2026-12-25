@@ -65,6 +65,27 @@ export interface Evidence {
   visibleTextTruncated: boolean;
   canScroll: CanScroll;
   /**
+   * 程式量到的頁面狀態，供問題整理核對原因。對話框的畫面與 2026-12-25 以前的紀錄沒有這一項；有這一項時，個別數值為 null 代表那個數值沒有量到。
+   */
+  pageFacts?: {
+    /**
+     * 網頁與它的請求都已完成。
+     */
+    loaded: boolean | null;
+    /**
+     * 整個頁面在視窗下方還有多少高度的內容；頁內自己的捲動區不計。
+     */
+    moreBelowPx: number | null;
+    /**
+     * 畫面上看得到的可操作項目數，最多算到 300。
+     */
+    controlsVisible: number | null;
+    /**
+     * 捲動整個頁面才看得到的可操作項目數；只計數，不記名稱。
+     */
+    controlsBelow: number | null;
+  };
+  /**
    * 取樣期間自行變動、未納入 progressSha256 的區域數。
    */
   noiseRegionCount: number;

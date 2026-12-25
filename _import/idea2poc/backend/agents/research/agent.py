@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from shared.schemas import Competitor, Differentiator, Evidence, IdeaBrief, MvpSuggestion, PainPoint, ResearchReport
 
-from ..common import (LLMError, ModelUnavailable, QuotaExceeded, RateLimited, StepDeadline, can_use, complete_json, is_mock,
+from ..common import (LLMError, ModelRefused, ModelUnavailable, QuotaExceeded, RateLimited, StepDeadline, can_use, complete_json, is_mock,
                       progress_handler, time_for)
 from ..common.robust import as_dict, as_list, dicts, texts
 from ..common import attachments, image_notes
@@ -159,10 +159,18 @@ def analysis_tier() -> str:
 def _analysis(ctx: "_Ctx", what: str, call: Callable[[str, int], Any]) -> Any:
     """Run one analysis call (call(tier, retries)) on the tier IDEA2POC_ANALYSIS_TIER asks for (PM 2026-12-21).
     cheap: tier "default", 2 rewrites (the shared escalation rule still applies).
+    A refusal is raised with the name of the analysis: an empty result would read as "no competitors" (PM 2026-12-25).
     strong: 1 rewrite on the strong model (it has no stronger model to escalate to; a 2nd rewrite would spend scarce quota).
     No strong quota today, not enough time left in the step for a strong call, or the strong model fails with quota / overload /
     rate limit / step deadline → the same call on the everyday tier, with a plain warning on the report. Anything else (budget,
     invalid JSON) is handled by the caller as before."""
+    try:
+        return _run_analysis(ctx, what, call)
+    except ModelRefused as e:
+        raise ModelRefused(f"{what}：{e}") from e
+
+
+def _run_analysis(ctx: "_Ctx", what: str, call: Callable[[str, int], Any]) -> Any:
     if analysis_tier() != "strong":
         return call("default", 2)
     why = None

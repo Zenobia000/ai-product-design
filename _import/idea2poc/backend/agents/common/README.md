@@ -31,7 +31,7 @@ History: smoke on 2026-12-13 used the `-latest` aliases (actual versions 3.8-fla
 - Before escalating, `can_use("strong")` is checked: if strong has no general-use quota left, do not escalate. Push 「強模型今日額度已用完…」; #0 keeps the lite brief and sets `pm.quality_warning`
 - #0: brief fails `validate_brief` → escalate straight to strong for one fix (pushes 「正在補強需求摘要」)
 
-**Cross-process rate limiting / daily quota ledger** (`quota.py`, SQLite `backend/data/llm_quota.db`)
+**Cross-process rate limiting / daily quota ledger** (`quota.py`, SQLite `llm_quota.db` in the same folder as `IDEA2POC_DB`, else `backend/data/`; `LLM_QUOTA_DB` overrides; an existing ledger in `backend/data/` is copied once)
 - Every attempt really sent to the provider (retries, failures, 429s included) is recorded first under BEGIN IMMEDIATE; all processes share one count
 - Per-model RPM (lite 12, flash 4) and RPD (lite 500, flash 20 of which **5 are reserved**). Ordinary work cannot use the reserve; the Demo sets `LLM_USE_RESERVE=1`
 - RPD used up → `QuotaExceeded` (`error_kind="quota"`, message contains "per day"); nothing is sent

@@ -7,11 +7,13 @@ import { MAX_TURNS, singles, toolInputValid, turnRequest, turns, type Finding, t
 import { createSender, OFFICIAL_URL, paidAccess, printNow, redactor, sdkVersion } from "./guard.ts";
 import { BudgetStop, createMeter, type Call } from "./meter.ts";
 import type { Screens } from "./pages.ts";
-import { bound, MODEL_IDS, PRICES, worstUsd, type Bound, type ModelId } from "./pricing.ts";
+import { bound, PRICES, worstUsd, type Bound, type ModelId } from "./pricing.ts";
 import { planText, summary } from "./report.ts";
 
 export { OFFICIAL_URL, parseMaxUsd, printNow } from "./guard.ts";
 
+/** 連線檢查原本比較的兩個型號；Haiku 只用在 compare.ts 與 evals。 */
+const CHECK_MODELS: ModelId[] = ["claude-opus-5-6", "claude-sonnet-5-6"];
 export type PlanItem = { check: string; label: string; calls: number; inputTokens: number; outputTokens: number; worstUsd: number; roughUsd: number };
 export type Plan = { models: { model: ModelId; items: PlanItem[] }[]; calls: number; worstUsd: number; roughUsd: number };
 export type TurnResult = { turn: number; expectedTool: string; tool: string | null; inputValid: boolean; followed: boolean; toolCalls: number };
@@ -37,7 +39,7 @@ function roughUsd(model: ModelId, check: string, bounds: Bound[]): number {
 }
 
 export function makePlan(checks: Single[], script: Turn[]): Plan {
-  const models = MODEL_IDS.map((model) => {
+  const models = CHECK_MODELS.map((model) => {
     const item = (check: string, label: string, bounds: Bound[]): PlanItem => ({
       check, label, calls: bounds.length, inputTokens: bounds.reduce((n, b) => n + b.inputTokens, 0), outputTokens: bounds.reduce((n, b) => n + b.outputTokens, 0),
       worstUsd: bounds.reduce((n, b) => n + worstUsd(model, b), 0), roughUsd: roughUsd(model, check, bounds),
@@ -59,7 +61,7 @@ export function makePlan(checks: Single[], script: Turn[]): Plan {
 /** 準備所有請求並計算費用；不連線，也不需要金鑰。 */
 export function prepare(screens: Screens) {
   // 只借用產品載入提示的方式；這個連線不會送出任何請求。
-  const { prompts } = createModel({ modelId: MODEL_IDS[0]!, baseURL: OFFICIAL_URL, secrets: { apiKey: async () => null } });
+  const { prompts } = createModel({ modelId: CHECK_MODELS[0]!, baseURL: OFFICIAL_URL, secrets: { apiKey: async () => null } });
   const checks = singles(screens, prompts), script = turns(screens);
   if (script.length !== MAX_TURNS) throw new Error("往返輪數與文件不符");
   return { checks, script, prompts: [...prompts.values()].map((p) => p.promptVersion), plan: makePlan(checks, script) };
@@ -80,7 +82,7 @@ export async function runLiveCheck({ screens, env, outDir, baseURL = OFFICIAL_UR
   const redact = redactor(apiKey);
   const report: Report = {
     status: "running", stopReason: null, startedAt: new Date().toISOString(), finishedAt: null, maxUsd, chargedUsd: 0, sdkVersion, prompts, plan,
-    models: MODEL_IDS.map((model) => ({ model, findings: [], notRun: [], turns: [] })), calls: [],
+    models: CHECK_MODELS.map((model) => ({ model, findings: [], notRun: [], turns: [] })), calls: [],
   };
   mkdirSync(outDir, { recursive: true });
   const put = (name: string, text: string) => { const file = join(outDir, name); writeFileSync(`${file}.tmp`, redact(text)); renameSync(`${file}.tmp`, file); };

@@ -1,0 +1,123 @@
+/** P09 產品概念書與功能範圍。移植自 next/ConceptView.tsx。採用前再次確認（mvp-screens.md §3.4）。 */
+import { useState } from "react";
+import { useParams } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { ApiFailure, api } from "../../../shared/api/client";
+import { projectKey } from "../../../shared/api/queries";
+import { ConfirmDecision } from "../../../shared/ui/ConfirmDecision";
+import { DecisionCard } from "../../../shared/ui/DecisionCard";
+import { ReportDialog } from "../../../shared/ui/Dialog";
+import { Choice, TextArea } from "../../../shared/ui/Field";
+import { Notice } from "../../../shared/ui/Notice";
+import { EntryCard } from "../../../shared/ui/Prototype";
+import { EmptyState, Skeleton } from "../../../shared/ui/States";
+import { Tag } from "../../../shared/ui/Tag";
+import { DiscoveryShell } from "../DiscoveryShell";
+import { pendingOf, useDecide } from "../data";
+import { useReportView } from "../report";
+import type { Checkpoint, Concept, ConceptSource } from "../types";
+import s from "./ConceptPage.module.css";
+
+function Source({ source, count }: { source: ConceptSource; count?: number | undefined }) {
+  if (!source) return null;
+  if (source === "human_verified") return <Tag tone="human">{count ? `真人 ${count} 位` : "真人證據"}</Tag>;
+  if (source === "research") return <Tag tone="plain">{count ? `研究 ${count} 則引用` : "研究"}</Tag>;
+  if (source === "user") return <Tag tone="plain">你提供</Tag>;
+  return <Tag tone="ai">{source === "ai_simulated" ? "AI 模擬" : "AI 推測"}</Tag>;
+}
+
+const hasHumanEvidence = (c: Concept) => c.sections.some((x) => x.items.some((i) => i.source === "human_verified"));
+const summary = (c: Concept) => `v${c.version}・${c.sections.filter((x) => x.status !== "not_generated").length}／${c.sections.length} 段有內容・${c.unverified.length} 處還沒驗證`;
+
+function Book({ concept }: { concept: Concept }) {
+  return (
+    <div className={s.book}>
+      {concept.sections.map((section, i) => (
+        <section key={section.id} aria-label={section.title}>
+          <h3>{i + 1}. {section.title}{section.status === "unverified" && <Tag tone="warn">還沒驗證</Tag>}</h3>
+          {section.status === "not_generated" ? <p>這一段這次沒有產生。</p> : (
+            <ul>{section.items.map((item, j) => <li key={j}><b>{item.label}</b> {item.text} <Source source={item.source} count={item.evidence_count} /></li>)}</ul>
+          )}
+        </section>
+      ))}
+      <section aria-label="還沒驗證的地方">
+        <h3>還沒驗證的地方</h3>
+        {concept.unverified.length ? <ul>{concept.unverified.map((u) => <li key={u.text}>{u.text}</li>)}</ul> : <p>目前沒有標出還沒驗證的地方。</p>}
+      </section>
+    </div>
+  );
+}
+
+/** 勾選與備註由頁面持有：入口卡與報告彈窗共用同一份。 */
+type Draft = { chosen: string[]; setChosen(v: string[]): void; note: string; setNote(v: string): void };
+
+function Scope({ pid, checkpoint, concept, draft, onDone }: { pid: string; checkpoint: Checkpoint; concept: Concept; draft: Draft; onDone(): void }) {
+  const decide = useDecide(pid);
+  const { chosen, setChosen, note, setNote } = draft;
+  const [confirming, setConfirming] = useState(false);
+  const labels = checkpoint.options.filter((o) => chosen.includes(o.id)).map((o) => o.label);
+  return (
+    <>
+      <DecisionCard kind="decide" title="要用這個方案開始設計產品嗎？"
+        primary={{ label: "開始設計介面", onClick: () => setConfirming(true), blockedReason: chosen.length ? undefined : "至少勾 1 個功能" }}
+        busy={decide.isPending} error={decide.isError ? "沒有收到結果，請先重新讀取" : undefined}
+      >
+        {!hasHumanEvidence(concept) && <p><Tag tone="warn">尚未用真人驗證</Tag></p>}
+        <Choice legend="第一版要做哪些功能？" multi value={chosen} onChange={setChosen}
+          options={checkpoint.options.map((o) => ({ value: o.id, label: o.recommended ? `${o.label}（AI 建議）` : o.label, ...(o.description && { description: o.description }) }))} />
+        <TextArea label="想補充或修正什麼？（選填）" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+      </DecisionCard>
+      {confirming && (
+        <ConfirmDecision title="採用這份概念書？" confirm="開始設計介面" busy={decide.isPending}
+          basis={[`概念書 v${concept.version}`, `功能範圍：${labels.join("、")}`]}
+          unverified={[...(hasHumanEvidence(concept) ? [] : ["尚未用真人驗證"]), ...concept.unverified.map((u) => u.text)]}
+          next="設計大師（AI）會提出 3 個視覺提案。" onClose={() => setConfirming(false)}
+          onConfirm={() => decide.mutate(
+            { checkpointId: checkpoint.id, optionIds: chosen, ...(note.trim() && { text: note.trim() }) },
+            { onSuccess: onDone, onSettled: () => setConfirming(false) },
+          )} />
+      )}
+    </>
+  );
+}
+
+export function ConceptPage() {
+  const { pid = "" } = useParams();
+  const view = useReportView();
+  const concept = useQuery({
+    queryKey: [...projectKey(pid), "concept"],
+    queryFn: () => api<Concept>(`/projects/${pid}/concept`).catch((e: unknown) => (e instanceof ApiFailure && e.status === 404 ? null : Promise.reject(e))),
+  });
+  const c = concept.data;
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [note, setNote] = useState("");
+  const draft = { chosen, setChosen, note, setNote };
+
+  return (
+    <DiscoveryShell title="產品概念書" checkpointKind="select_mvp" artifacts={["idea_brief", "research_report", "persona_debate"]}
+      card={(p) => {
+        const gate = pendingOf(p, "select_mvp");
+        return gate && c && !view.open ? <Scope key={gate.id} pid={p.id} checkpoint={gate} concept={c} draft={draft} onDone={view.close} /> : null;
+      }}
+    >
+      {(p) => {
+        const gate = pendingOf(p, "select_mvp");
+        if (concept.isPending) return <Skeleton label="正在整理概念書" />;
+        if (concept.isError) return <Notice tone="warn" title="讀不到概念書" live="alert" />;
+        if (!c) return <EmptyState title="還沒有概念書">研究完成後，研究大師（AI）會整理成概念書。</EmptyState>;
+        return (
+          <>
+            <EntryCard title="產品概念書" summary={summary(c)} onOpen={view.show} />
+            {!hasHumanEvidence(c) && <p><Tag tone="warn">尚未用真人驗證</Tag></p>}
+            {view.open && (
+              <ReportDialog title="產品概念書" sub={summary(c)} onClose={view.close}
+                aside={gate ? <Scope key={gate.id} pid={p.id} checkpoint={gate} concept={c} draft={draft} onDone={view.close} /> : <p>這一步已經決定過了。</p>}>
+                <Book concept={c} />
+              </ReportDialog>
+            )}
+          </>
+        );
+      }}
+    </DiscoveryShell>
+  );
+}

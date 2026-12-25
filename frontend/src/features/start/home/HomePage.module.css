@@ -1,0 +1,50 @@
+.page { display: flex; min-height: 100vh; background: var(--pv-grad-daybreak); color: var(--pv-start-text); }
+.sidebar { flex: none; width: var(--pv-start-sidebar-w); display: flex; flex-direction: column; gap: var(--pv-space-8); padding: var(--pv-space-24) var(--pv-space-16); background: var(--pv-start-sidebar-bg); border-right: 1px solid var(--pv-start-divider); }
+.sideHead { display: flex; justify-content: space-between; align-items: center; }
+.brand { font: var(--pv-type-wordmark); }
+.label { margin-top: var(--pv-space-16); color: var(--pv-start-text-secondary); font: var(--pv-type-small-strong); }
+.recent { display: grid; gap: var(--pv-space-4); margin: 0; padding: 0; list-style: none; }
+.recent a { display: grid; padding: var(--pv-space-8); border-radius: var(--pv-radius-12); color: inherit; text-decoration: none; }
+.recent small { color: var(--pv-start-text-secondary); font: var(--pv-type-caption); }
+/* 版面寬度以主區為準（側欄展開時較窄）。底部留白＝太陽露出＋地面高度＋24，裝飾不蓋到內容。 */
+.main { position: relative; isolation: isolate; container-type: inline-size; flex: 1; min-width: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: var(--pv-space-20) var(--pv-space-20) 0; }
+.space { flex: none; height: 146px; }
+.scene { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; --sun: 140px; --rise: 66px; --ground: 56px; }
+.scene i { position: absolute; left: 50%; translate: -50% 0; border-radius: 50%; }
+.glow { width: 1520px; height: 700px; bottom: calc(var(--ground) + var(--rise) - var(--sun) / 2 - 350px); background: var(--pv-grad-horizon-glow); }
+.sun { width: var(--sun); height: var(--sun); bottom: calc(var(--ground) + var(--rise) - var(--sun)); background: var(--pv-grad-sun); box-shadow: var(--pv-shadow-sun); animation: rise 600ms ease-out; }
+.ground { width: 2840px; height: 560px; bottom: calc(var(--ground) - 560px); background: var(--pv-grad-horizon-ground); }
+@keyframes rise { from { transform: translateY(24px); } }
+.top { display: flex; align-items: center; gap: var(--pv-space-12); width: 100%; white-space: nowrap; }
+.resume { margin-left: auto; }
+.stage { width: 100%; max-width: var(--pv-start-stage-w); display: grid; gap: var(--pv-space-20); margin: auto 0; justify-items: center; }
+.heading { text-align: center; display: grid; gap: var(--pv-space-12); }
+.title { font: var(--pv-type-display); letter-spacing: var(--pv-ls-display); }
+.composer { width: 100%; display: grid; gap: var(--pv-space-16); padding: var(--pv-space-24); background: var(--pv-bg-surface); border-radius: var(--pv-radius-hero); box-shadow: var(--pv-shadow-composer-hero); }
+.composer textarea { width: 100%; resize: vertical; border: 0; background: transparent; font: var(--pv-type-lead); }
+.composer textarea::placeholder { color: var(--pv-start-placeholder); }
+.send { display: flex; align-items: center; gap: var(--pv-space-12); }
+.add { flex: none; width: 44px; height: 44px; border: 1px solid var(--pv-start-stroke-strong); border-radius: 50%; background: var(--pv-start-attach-bg); color: var(--pv-start-text); font-size: 20px; cursor: pointer; }
+.speech { flex: 1; min-width: 0; text-align: right; color: var(--pv-start-text-secondary); font: var(--pv-type-caption); }
+.mic { position: relative; flex: none; display: grid; place-items: center; width: 56px; height: 56px; margin: var(--pv-space-8); border: 0; border-radius: 50%; background: var(--pv-grad-mic); box-shadow: var(--pv-shadow-mic); color: #fff; cursor: pointer; }
+.mic:disabled { opacity: 0.5; cursor: default; }
+/* 焦點框畫在 7px 外圈之外，不被蓋住 */
+.mic:focus-visible { outline: 2px solid var(--pv-text-brand); outline-offset: 9px; box-shadow: var(--pv-shadow-mic); }
+.mic[data-listening]::after { content: ""; position: absolute; inset: -7px; border: 2px solid var(--pv-brand-primary); border-radius: 50%; animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(1.18); } }
+.hint { color: var(--pv-start-text-secondary); font: var(--pv-type-caption); }
+.error { color: var(--pv-error); }
+.entries { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--pv-space-12); width: 100%; }
+.entry { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 var(--pv-space-20); border: 1px solid var(--pv-start-stroke); border-radius: var(--pv-radius-pill); background: var(--pv-start-glass-strong); color: var(--pv-start-text); font: var(--pv-type-button); text-decoration: none; cursor: pointer; }
+.entry b { color: var(--pv-start-brand); }
+@media (max-width: 767px) { .page { flex-direction: column; } .sidebar { width: 100%; } }
+@container (max-width: 1279px) { .title { font-size: 38px; } }
+@container (max-width: 767px) { .title { font-size: 30px; } .entry { width: 100%; } }
+@container (min-width: 768px) { .scene { --sun: 184px; --rise: 88px; --ground: 76px; } .space { height: 188px; } .mic { width: 64px; height: 64px; } }
+@container (min-width: 1280px) { .scene { --sun: 232px; --rise: 112px; --ground: 94px; } .space { height: 230px; } }
+/* 矮視窗不畫太陽，只留光暈與地面 */
+@media (max-height: 719px) { .sun { display: none; } .space { height: 100px; } }
+@media (prefers-reduced-motion: reduce) {
+  .sun { animation: none; }
+  .mic[data-listening]::after { animation: none; border-width: 4px; }
+}

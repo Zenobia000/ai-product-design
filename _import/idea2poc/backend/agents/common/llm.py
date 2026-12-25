@@ -44,11 +44,13 @@ Error types (all subclass LLMError; error_kind lets the orchestrator classify th
                                             tier's model and every backup failed
                                             (each tried briefly; the message lists what happened to each model)
   StepDeadline    error_kind="timeout"     the step's time limit is (almost) up: no further call / retry / escalation was started
+  ModelRefused    error_kind="refused"     complete_json: the model declined to answer; not asked again, no escalation
   LLMError        error_kind="llm"         anything else
 """
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 import random
@@ -76,13 +78,15 @@ import litellm
 _ORIGINAL_COMPLETION = litellm.completion   # tests that replace it with a fake are allowed; the original function is blocked under pytest
 litellm.suppress_debug_info = True
 litellm.drop_params = True  # new models reject some sampling params; drop them instead of failing
-# LiteLLM counts a model it does not know as free, so the per-project budget (IDEA2POC_BUDGET_USD) would stop working.
-# Claude Sonnet 5.6 has Claude Sonnet 5.5's prices ($2 / $10 per MTok); register it from 5.5 until LiteLLM lists it (PM 12/22).
+# LiteLLM counts a model it does not know as free, so the per-project budget (IDEA2POC_BUDGET_USD) would stop working: _need_price()
+# refuses such a model. Claude Sonnet 5.6 has Claude Sonnet 5.5's prices ($2 / $10 per MTok); register it from 5.5 until LiteLLM
+# lists it (PM 12/22).
 for _new, _old in (("claude-sonnet-5-6", "claude-sonnet-5-5"),):
     if _new not in litellm.model_cost and _old in litellm.model_cost:
         litellm.register_model({_new: dict(litellm.model_cost[_old])})
 
 T = TypeVar("T", bound=BaseModel)
+log = logging.getLogger(__name__)
 
 _HERE = Path(__file__).resolve().parent
 
@@ -157,6 +161,27 @@ class StepDeadline(LLMError):
     error_kind = "timeout"
 
 
+class ModelRefused(LLMError):
+    """The model declined to answer (Claude stop_reason "refusal", HTTP 200). The same request on a stronger model is not a repair,
+    so nothing is sent again. `category` is known only on the llm_tools.py route and may be None there too."""
+    error_kind = "refused"
+    reason = "model_refused"
+    category: Optional[str] = None
+
+
+class BadModelSetting(LLMError):
+    """A model this project does not use is set in the environment. Never hidden as "no quota" or "not configured"."""
+
+
+REFUSED_MSG = "模型拒絕回答這個請求（拒答），已停止，沒有重送。可以按重試；如果仍被拒絕，請改寫輸入內容"
+
+
+def raise_if_refused(meta: dict) -> None:
+    """meta: what complete(meta=...) filled in. LiteLLM reports Claude's "refusal" as "content_filter"."""
+    if meta.get("finish_reason") in ("content_filter", "refusal"):
+        raise ModelRefused(REFUSED_MSG)
+
+
 # ------------------------------------------------------------------ provider / model
 def provider() -> str:
     p = (os.getenv("LLM_PROVIDER") or "").strip().lower()
@@ -185,20 +210,39 @@ def is_configured() -> bool:
         model_for("cheap")
         model_for("default")
         return True
+    except BadModelSetting:
+        raise
     except LLMError:
         return False
+
+
+def _allowed(model: str) -> str:
+    """The user's rule (2026-12-25): Haiku 5.5 first, Sonnet 5.6 when needed, nothing above it. A setting that breaks it is an error."""
+    if re.search(r"opus|fable|mythos", model, re.I):
+        raise BadModelSetting(f"設定錯誤：本專案不使用 {model}（只用 Haiku，必要時升到 Sonnet）。請改 LLM_MODEL_* 或 LLM_FALLBACK_*")
+    return model
+
+
+def check_models() -> None:
+    """Called when the backend starts: every LLM_MODEL_* / LLM_FALLBACK_* that is set, whether or not anything uses it yet."""
+    for name, value in sorted(os.environ.items()):
+        if name.startswith(("LLM_MODEL_", "LLM_FALLBACK_")):
+            try:
+                _allowed(value)
+            except BadModelSetting as e:
+                raise BadModelSetting(f"{name}：{e}") from None
 
 
 def model_for(tier: str) -> str:
     """Tier -> model name. LLM_MODEL_* env vars win; otherwise the current provider's defaults.
     cheap / default / vision: everyday (lite-first on the free tier); strong: escalation only when lite fails a step's check (defaults to default)."""
     if tier == "vision":
-        return os.getenv("LLM_MODEL_VISION") or model_for("default")
+        return _allowed(os.getenv("LLM_MODEL_VISION") or model_for("default"))
     if tier == "strong":
-        return os.getenv("LLM_MODEL_STRONG") or model_for("default")
+        return _allowed(os.getenv("LLM_MODEL_STRONG") or model_for("default"))
     env = os.getenv("LLM_MODEL_CHEAP" if tier == "cheap" else "LLM_MODEL_DEFAULT")
     if env:
-        return env
+        return _allowed(env)
     name = PROVIDER_DEFAULTS[provider()]["cheap" if tier == "cheap" else "default"]
     if name:
         return name
@@ -217,7 +261,7 @@ def fallback_chain(tier: str, primary: Optional[str] = None) -> list[str]:
         names = [] if env.lower() in ("none", "0", "off") else [x.strip() for x in env.split(",") if x.strip()]
     else:
         names = FALLBACK_DEFAULTS.get(primary.split("/", 1)[0], {}).get(tier, [])
-    return [n for i, n in enumerate(names) if n != primary and n not in names[:i]]
+    return [_allowed(n) for i, n in enumerate(names) if n != primary and n not in names[:i]]
 
 
 def _strong_backup(tier: str, chain: list[str]) -> Optional[str]:
@@ -226,6 +270,8 @@ def _strong_backup(tier: str, chain: list[str]) -> Optional[str]:
         return None
     try:
         s = model_for("strong")
+    except BadModelSetting:
+        raise
     except LLMError:
         return None
     return None if s in chain or s.split("/", 1)[0] != chain[0].split("/", 1)[0] else s
@@ -360,6 +406,8 @@ def can_use(tier: str) -> bool:
         return True
     try:
         left = quota.remaining(model_for(tier))
+    except BadModelSetting:
+        raise
     except Exception:
         return False
     return left is None or left > 0
@@ -516,15 +564,75 @@ def _record_invalid(text: str, err: Exception, *, project_id: str, agent: str, t
             pass
 
 
-def _cost(resp: Any) -> float:
+def _cost_mode() -> str:
+    return (os.getenv("LLM_COST_MODE") or "equivalent").lower()
+
+
+def _need_price(model: str) -> None:
+    """Refuse a model whose price is unknown: every call would be booked as $0 and the budget would never stop it."""
+    if is_mock() or _cost_mode() == "zero":
+        return
+    try:
+        listed = litellm.model_cost[litellm.get_model_info(model)["key"]]
+    except Exception:  # noqa: BLE001 — not listed
+        listed = {}
+    if listed.get("input_cost_per_token") is None or listed.get("output_cost_per_token") is None:
+        raise LLMError(f"查不到 {model} 的單價，花費上限無法計算，所以沒有送出。請改用有單價的型號，或在 llm.py 登記單價")
+
+
+def _cost(resp: Any, model: str) -> float:
+    """model: the one that was asked for. The name in the reply may carry a date, which the price list does not know."""
     if is_mock():
         return float(os.getenv("LLM_MOCK_COST_USD") or 0)  # tests can inject a cost per call (e.g. budget tests)
-    if (os.getenv("LLM_COST_MODE") or "equivalent").lower() == "zero":
+    if _cost_mode() == "zero":
         return 0.0
     try:
-        return float(litellm.completion_cost(completion_response=resp) or 0.0)
-    except Exception:  # model not in the price list
+        return float(litellm.completion_cost(completion_response=resp, model=model) or 0.0)
+    except Exception:  # noqa: BLE001 — the price is known (_need_price), the reply is odd: do not lose a paid answer over it
+        log.warning("cost of a %s reply could not be calculated; booked as 0", model)
         return 0.0
+
+
+IMAGE_TOKENS = 5000         # assumed upper limit for one image; ours (1280x800) should be well below it
+
+
+def _worst_cost(model: str, sent: Any, max_tokens: int) -> float:
+    """What a request may have cost when its answer never arrived: every byte of text a token (it cannot be more), all written to the
+    cache (x1.25), and the whole output limit used. Too high on purpose: the budget has to stop at some point."""
+    if is_mock() or _cost_mode() == "zero":
+        return 0.0
+    images = 0
+
+    def size(x: Any) -> int:
+        nonlocal images
+        if isinstance(x, dict):
+            if x.get("type") in ("image", "image_url"):
+                images += 1
+                return 0
+            return sum(len(str(k)) + size(v) for k, v in x.items())
+        if isinstance(x, (list, tuple)):
+            return sum(map(size, x))
+        return len(str(x).encode("utf-8", "replace"))
+    text = size(sent)
+    try:
+        given, written = litellm.cost_per_token(model=model, prompt_tokens=text + images * IMAGE_TOKENS, completion_tokens=max_tokens)
+        return float(given) * 1.25 + float(written)
+    except Exception:  # noqa: BLE001
+        log.warning("worst cost of a %s request could not be calculated; booked as 0", model)
+        return 0.0
+
+
+def _answer_lost(e: Exception) -> bool:
+    """complete(): no answer came (timeout, connection lost), so it may have been billed. Not when no connection was made at all."""
+    lost = tuple(t for t in (getattr(litellm, n, None) for n in ("Timeout", "APIConnectionError")) if isinstance(t, type))
+    if not isinstance(e, lost):
+        return False
+    seen: list[str] = []
+    at: Optional[BaseException] = e
+    while at is not None and len(seen) < 10:
+        seen.append(type(at).__name__)
+        at = at.__cause__ or at.__context__
+    return not {"ConnectError", "ConnectTimeout", "ConnectionRefusedError", "gaierror"} & set(seen)
 
 
 # ------------------------------------------------------------------ budget
@@ -668,6 +776,7 @@ def complete(
     _guard_tests()
     _check_budget(state)
     model = model_for(tier)
+    _need_price(model)
     kwargs: dict[str, Any] = {"model": model, "messages": messages, "max_tokens": max_tokens, "timeout": timeout}
     effort = effort or os.getenv(f"LLM_REASONING_{tier.upper()}") or os.getenv("LLM_REASONING_EFFORT")
     if effort and not is_mock():
@@ -682,9 +791,10 @@ def complete(
         "project_id": project_id, "agent": agent, "model": model, "tier": tier,
         "prompt_tokens": 0, "completion_tokens": 0, "cost_usd": 0.0, "latency_ms": 0,
         "ok": True, "error": "", "error_kind": "", "retries": 0, "rate_limited_ms": 0,
-        "cost_basis": "mock" if is_mock() else (os.getenv("LLM_COST_MODE") or "equivalent").lower(),
+        "cost_basis": "mock" if is_mock() else _cost_mode(),
         "tag": tag, "mock": is_mock(), "created_at": datetime.now(timezone.utc).isoformat(),
         "fallback_from": "", "fallback_tried": [],
+        "cost_unknown": 0,              # attempts whose answer was lost: cost_usd holds the worst case for each
     }
     max_retries = 0 if once else int(os.getenv("LLM_MAX_RETRIES") or 5)
     chain = [model] + ([] if once else fallback_chain(tier, model))
@@ -705,6 +815,11 @@ def complete(
                 out_of_quota += 1
                 continue
             if backup:
+                try:
+                    _need_price(cur)
+                except LLMError:
+                    tried.append(f"{_short(cur)}：查不到單價，未使用")
+                    continue
                 if cur == strong and not can_use("strong"):
                     tried.append(f"{_short(cur)}：今日一般額度不足，未使用（保留額度不動）")
                     out_of_quota += 1
@@ -742,6 +857,9 @@ def complete(
                             resp = litellm.completion(num_retries=0, **kwargs)
                 except Exception as e:
                     kind = _classify(e)
+                    if _answer_lost(e):
+                        rec["cost_unknown"] += 1
+                        rec["cost_usd"] += _worst_cost(cur, messages, int(kwargs["max_tokens"]))
                     if kind == "billing":               # same account for every model: no backup, no retry
                         if not once:
                             _notify(project_id, agent, CREDIT_MSG)
@@ -816,7 +934,7 @@ def complete(
                 usage = getattr(resp, "usage", None)
                 rec["prompt_tokens"] += int(getattr(usage, "prompt_tokens", 0) or 0)
                 rec["completion_tokens"] += int(getattr(usage, "completion_tokens", 0) or 0)
-                rec["cost_usd"] += _cost(resp)
+                rec["cost_usd"] += _cost(resp, cur)
                 choice = resp.choices[0]
                 text = choice.message.content or ""
                 rec["raw_output"] = redact(text)       # the reply only (no request, no headers); a JSON that fails later is kept too
@@ -924,6 +1042,7 @@ def complete_json(
     No strong quota → push a progress message and fail with the lite result's error (LLMError).
     Truncation (finish_reason=length or unclosed brackets / fence): one extra retry on the SAME tier with a "keep it short" prompt and
     1.5x max_tokens; it does not count toward `retries` and never escalates.
+    A refusal raises ModelRefused at once, even when it comes with complete JSON.
     The error text sent back to the model is capped at LLM_JSON_ERROR_CHARS (default 1500)."""
     if mock_response is not None and not isinstance(mock_response, str):
         mock_response = json.dumps(mock_response, ensure_ascii=False)
@@ -951,6 +1070,7 @@ def complete_json(
             tier, tag = "strong", f"escalated_from={base_tier}"
         meta: dict = {}
         text = complete(msgs, mock_response=mock_response, json_mode=True, meta=meta, tier=tier, tag=tag, **kw)
+        raise_if_refused(meta)
         try:
             data = extract_json(text)
             if meta.get("finish_reason") in ("length", "max_tokens"):
@@ -976,5 +1096,7 @@ def complete_json(
 def _strong_differs(tier: str) -> bool:
     try:
         return model_for("strong") != model_for(tier)
+    except BadModelSetting:
+        raise
     except LLMError:
         return False

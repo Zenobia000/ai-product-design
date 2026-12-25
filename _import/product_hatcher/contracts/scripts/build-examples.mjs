@@ -1,12 +1,13 @@
 // 產生互相一致的正確範例。內容全部是虛構示意，不是真實測試結果。
 // 產出固定（不含隨機值與目前時間），重跑後 git diff 應為空。
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { deflateSync, crc32 } from "node:zlib";
 import * as d from "./derive.mjs";
 import { reasons } from "./rules.mjs";
 
 const OUT = new URL("../examples/valid/", import.meta.url);
-rmSync(OUT, { recursive: true, force: true });
+// internal/ 是手寫範例，不由這支程式產生，所以保留。
+if (existsSync(OUT)) for (const f of readdirSync(OUT)) if (f !== "internal") rmSync(new URL(f, OUT), { recursive: true, force: true });
 const save = (name, value) => { const u = new URL(name, OUT); mkdirSync(new URL(".", u), { recursive: true }); writeFileSync(u, Buffer.isBuffer(value) ? value : JSON.stringify(value, null, 2) + "\n"); };
 const V = "1.2.0", TOOLS = "1.1.0", ORIGIN = "http://127.0.0.1:4173";
 const time = (sec) => new Date(Date.UTC(2026, 11, 24, 2, 0, 0) + sec * 1000).toISOString().replace(".000Z", "Z");
@@ -239,7 +240,7 @@ const events = [
   ev(7, "progress.updated", last),
   ev(8, "run.status_changed", { status: "stopped", stopReason: "user_stopped", error: null }),
 ];
-const observation = { observationIndex: 1, viewport, scroll: { x: 0, y: 0 }, canScroll: { up: false, down: true, left: false, right: false },
+const observation = { observationIndex: 1, viewport, scroll: { x: 0, y: 0 }, canScroll: { up: false, down: true, left: false, right: false }, page: { loaded: true, moreBelowPx: 356 },
   elements: [{ elementId: "e1", role: "link", visibleLabel: "開放時間", box: EL.hours.box, enabled: true, states: [], value: null, options: null }, { elementId: "e2", role: "clickable", visibleLabel: null, box: EL.menu.box, enabled: true, states: [], value: null, options: null }], visibleText: "社區圖書館\n開放時間", visibleTextTruncated: false, dialog: null, openTabs: 1 };
 
 save("project.json", project);
@@ -271,6 +272,8 @@ save("api/run-view.response.json", { run: stopped.run, attempts: stopped.attempt
 save("api/error.response.json", { error: { code: "task_spec_needs_review", message: "設定已修改，請重新檢視並確認測試任務。", retryable: false, requestId: "req-1", details: [] } });
 save("api/settings.response.json", { apiKeyConfigured: false, apiKeySource: null, modelId: "claude-opus-5-6", modelVerification: "candidate", browserReady: true });
 save("model/observation.json", observation);
+const { page: _page, ...withoutPage } = observation; // 對話框開著時讀不到頁面，不帶 page，也不補 false 或 0
+save("model/observation.dialog.json", { ...withoutPage, canScroll: { up: false, down: false, left: false, right: false }, elements: [], visibleText: "", dialog: { kind: "confirm", message: "要離開這個頁面嗎？" } });
 save("model/tool-result.json", { ok: false, actionStatus: "failed", errorCode: "target_obscured", message: "目標被其他內容擋住。", visibleChange: false, observation });
 save("model/success-judgment.json", { criteria: [{ criterionId: "crt_01-1", verdict: "met", rationale: "畫面列出星期六的開門時間。", quote: "星期六 09:00", evidenceIds: ["evd_full-002"] }], blockedReason: null, blockedRationale: null, blockedEvidenceIds: [] });
 save("model/persona-draft.json", { personas: personas.map(({ personaId, ...p }) => p), assumptions: [] });

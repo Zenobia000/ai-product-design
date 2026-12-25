@@ -194,6 +194,10 @@ test("費用算式：以手算結果核對", () => {
   expect(worstUsd("claude-opus-5-6", { inputTokens: 1_000_000, outputTokens: 1_000_000 })).toBeCloseTo((5 + 20) * 1.1, 10);
   expect(worstUsd("claude-sonnet-5-6", { inputTokens: 1_000_000, outputTokens: 1_000_000 })).toBeCloseTo((2.5 + 10) * 1.1, 10);
   const million = usage({ input_tokens: 1e6, output_tokens: 1e6, cache_creation_input_tokens: 2e6, cache_read_input_tokens: 1e6, cache_creation: { ephemeral_5m_input_tokens: 1e6, ephemeral_1h_input_tokens: 1e6 } });
+  // Haiku：提示（含快取）超過 10 萬 token 時，整次請求改用高的單價
+  expect(worstUsd("claude-haiku-5-5", { inputTokens: 100_000, outputTokens: 8000 })).toBeCloseTo((0.0125 + 0.004) * 1.1, 10);
+  expect(worstUsd("claude-haiku-5-5", { inputTokens: 100_001, outputTokens: 8000 })).toBeGreaterThan(0.08);
+  expect(actualUsd("claude-haiku-5-5", usage({ input_tokens: 1, cache_read_input_tokens: 100_000, output_tokens: 0, inference_geo: "global" }))).toBeCloseTo((0.5 + 5000) / 1e6, 10);
   expect(actualUsd("claude-opus-5-6", million)).toBeCloseTo(4 + 20 + 5 + 8 + 0.2, 10);
   expect(actualUsd("claude-sonnet-5-6", { ...million, inference_geo: "us" })).toBeCloseTo((2 + 10 + 2.5 + 4 + 0.1) * 1.1, 10);
   expect(actualUsd("claude-opus-5-6", usage({ inference_geo: null }))).toBeCloseTo(((100 * 4 + 50 * 20) / 1e6) * 1.1, 12);

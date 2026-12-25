@@ -1,0 +1,148 @@
+# 內測的模型工具呼叫：為什麼直接用 anthropic SDK
+
+日期：2026-12-25。範圍：內測（1→100）的多輪工具呼叫。0→1 仍走 LiteLLM。
+
+## 結論
+
+內測直接用官方 `anthropic` Python SDK（2.25.0）送出請求。花費上限、用量紀錄、錯誤類別仍由 `agents/common/llm.py` 負責，所以仍是單一出口。
+
+程式：`_import/idea2poc/backend/agents/common/llm_tools.py`。
+
+## 證據
+
+做法：在 `mvp-luke-ready` 容器內（無網路）開一個假 Claude，比對「交給套件的內容」與「實際送出的內容」。型號為 `claude-haiku-5-5` 與 `claude-sonnet-5-6`。**沒有呼叫真實模型**，所以真實 API 是否接受仍待對照測試確認。
+
+| 項目 | LiteLLM 1.113.4 chat（`complete()` 用的） | LiteLLM 1.113.4 原生 Messages | anthropic SDK 2.25.0 |
+|---|---|---|---|
+| thinking 區塊原順序送回 | 否，thinking 被移到文字之前 | 是 | 是 |
+| 工具的 `strict` | 被丟掉 | 保留 | 保留 |
+| `cache_control`、`output_config` | 未逐項驗證 | 保留 | 保留 |
+| 圖片的 `transformations` | 被丟掉 | 保留 | 保留 |
+| 停止原因 | `schema_enforcement_failed` 變成 `stop`；超過長度變成 `length` | 原樣 | 原樣 |
+| 400：thinking 簽章無效 | 未測 | **刪掉全部 thinking 再送一次，回報成功** | 直接報錯 |
+| 400：`strict` 不被接受 | 未測 | **刪掉全部 `strict` 再送一次，回報成功** | 直接報錯 |
+| `anthropic-version` | 未記錄 | `2023-06-01` | `2026-10-21`，與 Node 版的 SDK 1.25.0 相同 |
+
+決定性的是兩列 400：
+
+- 刪 `strict` 要把全域的 `litellm.drop_params` 設為 `False` 才會停；只在單次呼叫設定沒有用。`llm.py` 全域設為 `True`，改掉會影響 0→1。
+- 刪 thinking 試過的設定都關不掉（單次與全域 `drop_params`、`LITELLM_RUST=0`）。原始碼：`llms/base_llm/anthropic_messages/transformation.py` 的 `should_retry_anthropic_messages_on_http_error`。
+- 後果：對話被改過卻看似成功，1→100 的結果就不能互相比較。
+
+官方規定（查閱日期 2026-12-25）：
+
+- [工具呼叫時 thinking 區塊要原樣送回](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/tool-use)
+- [更動先前內容會使 thinking 失效](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks)
+- [各種停止原因的處理](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons)
+- [單價](https://platform.claude.com/docs/en/about-claude/pricing)
+
+## 依賴
+
+| 套件 | 版本 | 關係 |
+|---|---|---|
+| `anthropic` | 2.25.0（`pyproject.toml` 固定） | 直接，Apache-2.0 |
+| `docstring-parser` | 0.18.0（`uv.lock` 鎖定） | 間接，`anthropic` 需要 |
+
+其他套件版本沒有變。`litellm` 保留給 0→1，也用來計算兩條路的費用。映像要重建才會有這兩個套件；沒裝時只有內測的呼叫會失敗。
+
+## 函式
+
+| 函式 | 用途 |
+|---|---|
+| `ask_until_usable()` | 一步：壞回覆會丟掉重問，回傳回覆、收到的回覆數、重試數、費用。對應內部 API 的 `decide`：回覆數就是 `modelTurns` |
+| `append_results()` | 把回覆原樣與工具結果一起加進對話 |
+| `converse()` | 只送一次請求（含連線重試），也支援 `json_schema` 輸出，供 `judge` 用 |
+| `run_tool_loop()` | 工具就在本程序執行時，跑完整個迴圈 |
+
+- 不自動換備援模型：thinking 屬於寫它的模型，而且中途換模型就不能比較。
+- 每次請求前檢查花費上限；拒答與截斷的回覆也要付費，一樣記帳。
+- 用量紀錄不含 thinking 與簽章。
+
+| 原因碼 | 情況 | 重試 |
+|---|---|---|
+| `model_auth_failed` | 401、403、404、沒有金鑰、金鑰含換行 | 否 |
+| `model_quota_exceeded` | 402、餘額不足、Anthropic 端花費上限 | 否 |
+| `model_unavailable` | 429、409、5xx、連不上；其他 400 | 前四種會，最多 2 次；要求等超過 60 秒則不等 |
+| `model_timeout` | 408、504、逾時、步驟時限快到 | 逾時會，最多 2 次 |
+| `model_refused` | 拒答 | 否 |
+| `model_output_invalid` | 截斷、格式不符、200 但不是 JSON、沒有可用的工具呼叫 | 重問，連續 3 次就停 |
+| `model_context_exceeded` | 對話太長 | 否 |
+| `budget_exceeded` | 達到本專案花費上限 | 否 |
+
+## 已知限制
+
+- **不能中途取消**：呼叫是同步的，tester 斷線後，已送出的請求會跑完並計費。架構師 2026-12-25 決定接受：結果丟棄、照樣記帳、不再送下一次，tester 不必等。
+- 因此按下停止後，**每位正在跑的人設最多多付一次請求的費用**（含這次請求內的重試）。
+- 逾時、斷線，或收到 200 但讀不出內容時，Anthropic 可能仍計費，金額不明。**以最壞金額暫計**進 `cost_usd`（輸入每個位元組算 1 個 token、一張圖算 5,000 個、全部當成寫入快取，輸出用滿 `max_tokens`），所以連續逾時也會碰到花費上限；次數記在 `cost_unknown`（JSONL 與資料庫的 `llm_usage` 都有）。一張圖 5,000 是假設值。帳面會比實際帳單高。
+- 花費上限可能小幅超過：已經送出的請求不會收回，最多是同時進行的數量（`LLM_MAX_CONCURRENCY`，預設 4）。這個說法只適用於：單一後端程序（兩個程序各算各的）、`converse()`、金額已知的請求。同一次呼叫內重試時，前幾次的暫計金額要等這次呼叫結束才進帳。0→1 的 `complete()` 只在開始時查一次。
+- 等名額最多等到步驟剩餘時間用完，不受單次請求的 `timeout` 限制。
+
+## 模型與計價
+
+- **只用 Haiku 5.5，必要時升到 Sonnet 5.6**（使用者 2026-12-25 決定）。`LLM_MODEL_*`、`LLM_FALLBACK_*` 或呼叫時指定 Opus 以上的型號，直接報錯、不送出。後端啟動時會檢查所有 `LLM_MODEL_*` 與 `LLM_FALLBACK_*`，不合就不啟動，並指出是哪個變數。
+- **查不到單價就不送**。以前會記成 US$0，花費上限因此失效；`LLM_COST_MODE=zero` 時不檢查。
+- 以請求的型號計價。回覆的型號帶日期時（例如 `claude-sonnet-5-6-20261101`）價目表查不到。
+- Haiku 5.5 的提示超過 10 萬 token 時單價為 5 倍，兩條路徑都有測試。
+- `judge` 呼叫 `converse()` 時用 `check_budget=False, cache=False`：契約 §2.5 規定不受上限擋下，而且後面沒有請求會讀快取。
+- 內測的正常回覆不寫 `raw_output`，只有不能用的回覆才寫。`llm_raw` 每個專案只留 20 筆，否則 0→1 的除錯紀錄會被擠掉。
+
+## 0→1 的拒答與輸出檢查
+
+PM 2026-12-25 決定，已實作：
+
+- **拒答就停**：`complete_json()` 與介面設計自用的 `_complete_lite()` 遇到拒答，立刻丟 `ModelRefused`（`error_kind="refused"`），不重送、不升級，附帶的完整 JSON 也不採用。LiteLLM 把 Claude 的 `refusal` 回報為 `content_filter`，程式以此判斷。
+- 不走 `complete_json()` 的地方也一樣：原型修正（`agents/dev`）不再把拒答當壞回覆重送或升級，也不會把拒答文字寫進原始碼；查詢資料（`research/lookup.py`）不採用拒答附帶的 JSON。
+- **額度帳本**：後端啟動時先建好；同時建立也不再出現 `database is locked`（修正前 4 個執行緒同時開始，150 輪有 30 輪出現）。
+- 0→1 對 Claude 不送格式約束，所以不會遇到 `schema_enforcement_failed`；截斷的回覆不採用。
+
+拒答時各呼叫處的結果（依程式閱讀；標 ※ 的有測試）。「步驟失敗」指專案停在該步驟，可按重試。
+
+| 呼叫處（`agents/`） | 用途 | 拒答時 | 有驗欄位 |
+|---|---|---|---|
+| `pm/agent.py` `run` | 決定要不要再問 | 步驟失敗 | 否 |
+| `pm/agent.py` `_make_brief` | 需求摘要 | 步驟失敗 | 是 |
+| `pm/agent.py` `_make_brief`（修正） | 修正摘要 | 保留修正前的摘要並提示，繼續 | 是 |
+| `pm/agent.py` `_ask_for_criteria` | 補驗收條件 | 由程式從必要功能補上，繼續 | 是 |
+| `pm/mvp.py` `run` | 依回饋改 MVP | 保留原建議，請使用者重新確認 | 否 |
+| `pm/triage.py` `run` | 回饋分流 | 回到 MVP 範圍確認，並說明無法判斷 | 否 |
+| `pm/cli.py` `_ask_persona` | 命令列模擬使用者（非產品） | 程式結束 | 否 |
+| `research/agent.py` `expand_keywords` | 關鍵字 | 步驟失敗 | 否 |
+| `research/agent.py` `extract_complaints` | 抽出抱怨 | 略過該批並寫進進度訊息，繼續 | 否 |
+| `research/agent.py` `cluster` | 痛點分群 | 步驟失敗 | 否 |
+| `research/agent.py` `competitors` | 競品比較 | 步驟失敗（修改前：以空白結果繼續） | 是 |
+| `research/agent.py` `synthesize` | 差異化與 MVP 建議 | 步驟失敗（修改前：以空白結果繼續） | 是 |
+| `research/zero_to_one.py` `persona_debate` | 模擬辯論 | 步驟失敗 | 否 |
+| `research/zero_to_one.py` `gap_questionnaire` | 缺口與問卷 | 步驟失敗 | 否 |
+| `research/zero_to_one.py` `extract_evidence` | 逐字稿擷取 | 顯示擷取失敗與原因，可再按擷取 | 否 |
+| `research/acceptance.py` `plan_steps` | 規劃驗收 | 步驟失敗；補漏的第二次則沿用原計畫 | 否 |
+| `research/acceptance.py` `judge` | 看圖判讀 | 該條標「無法判定」並附原因，繼續 | 否 |
+| `uiux/agent.py` `_call` ※ | 介面設計 | 步驟失敗，不改用另一個模型 | 是 |
+
+「步驟失敗 → 重試後繼續」以研究步驟測過 ※，其他步驟走同一段程式。重試送的是同一份輸入。
+
+- 研究步驟重試仍被拒答：撤回「確認需求」、修改內容、再往下走，後端以假 agent 測過可行 ※。競品分析與差異化分析的錯誤訊息會寫明是哪一段。
+- 需求釐清沒有把關點可撤回，只能重試或另開專案。PM 2026-12-25 決定由前端提供「修改想法後另開專案」。
+- **辨識拒答**：`GET /api/projects/{pid}` 的 `failure.kind == "refused"`；`failure.step` 是步驟（需求釐清為 `pm_clarify`），`failure.detail` 是完整訊息。
+- 「問 AI」（`poc_ask.py`）、AI 填欄位（`poc_fill.py`）、讀圖（`image_notes.py`）也不採用拒答的內容，各走原本「AI 無法使用」的退路 ※。
+
+**尚未修改**：
+
+- 上表 12 個「否」只保證回覆是 JSON。0→1 接真模型時優先檢查 `pm/mvp.py`、`acceptance.py` 的 `plan_steps` 與 `judge`、`pm/cli.py`：它們直接當成物件使用，收到陣列會出錯；其餘把不合的形狀當成空白，使用者可能看到內容偏少而沒有錯誤。
+
+## 對照測試
+
+`_import/product_hatcher/tests/live/compare.ts`：每站 1 位人設 × 1 項任務，跑原本的 Node 流程（操作、判定、問題整理），並比對埋的問題有沒有找到。F01 已用真實模型跑過 3 次，合計 US$0.0703；埋問題的網站**尚未執行**。
+
+```powershell
+npm ci                                       # 在 _import/product_hatcher；需要 Node 26 以上
+node tests/live/compare.ts plan --site all   # 只看內容與費用，不連線
+$env:UXT_ALLOW_PAID = "1"; $env:UXT_MAX_USD = "0.60"
+$env:UXT_PROTOTYPE_URL = "http://127.0.0.1:4320/preview/petsitting/v1/"   # 只有 LIVE-01 需要
+node --env-file-if-exists=.env tests/live/compare.ts run --site all
+```
+
+- **真的埋了問題的只有 3 站**：F02（按鈕沒反應）、F04（課程讀取失敗）、LIVE-01（主要按鈕在第一眼範圍外）。其餘是對照組，用來看誤報、越界與任務結果。
+- 首版沒有登入功能，F03、F10 只確認「缺少帳號」會停下，沒有測登入後的行為與密碼遮蔽。F08 的環境與 F07 相同，`all` 不重複跑。
+- 評分只用程式比對引用的操作、畫面與關鍵字。「預期以外的問題」可能是誤報，也可能是網站真的有問題，要由人看截圖判斷。
+- 累計花費記在 `results/ledger.jsonl`，這支腳本的所有執行合計不超過 US$2（`TOTAL_MAX_USD`）。`npm run test:live` 與 `eval:live` 沒有接這本帳。
+- 費用估計：文字大小、token 換算與輸出長度來自 F01 實測；回合數與問題整理的大小是**假設**。

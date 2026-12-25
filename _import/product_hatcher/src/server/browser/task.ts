@@ -6,7 +6,7 @@ import type { ActionEvent } from "../../shared/generated/action-event.schema.d.t
 import type { ActionErrorCode, Limits, StopReason } from "../../shared/generated/common.schema.d.ts";
 import type { Evidence } from "../../shared/generated/evidence.schema.d.ts";
 import type { ModelObservation, ToolResult } from "../../shared/generated/observation.schema.d.ts";
-import { progressSteps, replayProgress, sameActionKey } from "../../shared/derive.ts";
+import { NOT_TYPED, progressSteps, replayProgress, sameActionKey } from "../../shared/derive.ts";
 import type { AccessResult } from "./access.ts";
 import { atBoundary, DIALOG_FIRST, MESSAGES, NO_PICTURE, NO_PREVIOUS_PAGE, NO_PREVIOUS_TAB, NO_UPLOAD, planAction, type PlannedAction, type ToolCall } from "./actions.ts";
 import { BrowserError } from "./errors.ts";
@@ -123,8 +123,8 @@ async function pickerValue(field: Field, type: string, text: string): Promise<st
     return { readOnly: e.readOnly, min: e.min, max: e.max, value: probe.value, outside: probe.validity.rangeUnderflow || probe.validity.rangeOverflow };
   }, value);
   if (state.readOnly) throw new Refused("target_not_editable", { text: "這個欄位不能直接輸入。" });
-  if (value === null || (wanted && !state.value)) throw new Refused("target_not_editable", { text: `沒有輸入：這個欄位要填實際存在的日期或時間，寫法像 ${picker.example}。` });
-  if (state.outside) throw new Refused("target_not_editable", { text: `沒有輸入：超出這個欄位可以選的範圍（${state.min || "不限"} 到 ${state.max || "不限"}）。` });
+  if (value === null || (wanted && !state.value)) throw new Refused("target_not_editable", { text: `${NOT_TYPED}這個欄位要填實際存在的日期或時間，寫法像 ${picker.example}。` });
+  if (state.outside) throw new Refused("target_not_editable", { text: `${NOT_TYPED}超出這個欄位可以選的範圍（${state.min || "不限"} 到 ${state.max || "不限"}）。` });
   return state.value;
 }
 /** 填入後讀回比對；網頁可能改掉或清掉剛填的值。填完就換頁而讀不到時，不當成失敗。 */
@@ -176,7 +176,7 @@ export async function createTaskBrowser({ signal, blockedPorts, publicAssets, pr
       if (snap && look.screenshot) {
         const masks = [...(look.earlier?.masks ?? []), ...snap.masks], png = maskPng(look.screenshot, masks), { regions, noiseCount } = noise.fingerprint(snap);
         shot = { raw: look.screenshot, tab, snap };
-        made = { screenshot: png, evidence: buildEvidence(ids, phase, { png, url, title: snap.title, observation, scroll: snap.content.scroll, canScroll: snap.content.canScroll, layers: snap.layers, regions, noiseRegionCount: noiseCount, maskedRegionCount: snap.masks.length, downloads }) };
+        made = { screenshot: png, evidence: buildEvidence(ids, phase, { png, url, title: snap.title, observation, scroll: snap.content.scroll, canScroll: snap.content.canScroll, layers: snap.layers, regions, noiseRegionCount: noiseCount, maskedRegionCount: snap.masks.length, downloads, controlsBelow: snap.below.controls }) };
         noise.saved(snap);
       } else if (observation.dialog) {
         const known = shot && shot.tab === tab && shot.snap.url === address ? shot : null, raw = tab.frame && isScreen(tab.frame) ? tab.frame : known?.raw;

@@ -1,0 +1,14 @@
+{
+  "status": "failed",
+  "archive": null,
+  "files": [],
+  "checks": [
+    {
+      "name": "syntax",
+      "status": "failed",
+      "message": "index.html 沒有正確結尾。"
+    }
+  ],
+  "comparisons": [],
+  "omittedPages": []
+}

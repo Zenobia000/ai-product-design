@@ -1,4 +1,4 @@
-/// <reference types="vitest" />
+/// <reference types="vitest/config" />
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
@@ -6,10 +6,13 @@ const backend = process.env.INSIGHTDOCK_API ?? "http://127.0.0.1:8000";
 
 export default defineConfig({
   plugins: [react()],
-  // 同源：/api 與 /demo 由 dev server 轉給後端，後端不必開 CORS（12 號文件 §3.3）
-  server: { port: 5173, strictPort: true, proxy: { "/api": backend, "/demo": backend } },
+  // /api 由 dev server 轉給後端，後端不必開 CORS。只綁本機（沒有登入）。
+  // 原型不走代理：和前端同源的話，原型裡的程式能讀寫所有專案。iframe 一律用後端給的完整 preview_url。
+  server: { host: "127.0.0.1", port: 5173, strictPort: true, proxy: { "/api": backend } },
   test: {
     environment: "jsdom",
+    testTimeout: 15_000,
+    environmentOptions: { jsdom: { url: "http://localhost/" } },
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
     css: { modules: { classNameStrategy: "non-scoped" } },
