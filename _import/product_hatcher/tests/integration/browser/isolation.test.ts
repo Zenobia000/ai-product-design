@@ -110,7 +110,7 @@ test("公開網路：只有圖片、樣式、字型與程式檔的 GET 連得出
 test("設定成完全不連時，公開網路的圖片與樣式也不連", { timeout: 400_000 }, async () => {
   const seen = await attack({ inside: [], exfil: [], assets: [publish("cdn.test", cdn.port)] }, { publicAssets: false });
   expect([outside, seen.connected]).toEqual([[], [`127.0.0.1:${site.port}`]]);
-  expect(seen.refused).toEqual([{ host: "cdn.test", port: 80, reason: "not_allowed", count: 3 }]);
+  expect(seen.refused.map((x) => [x.host, x.port, x.reason, x.count, x.resourceType, x.actionIds]).sort()).toEqual(["image", "script", "stylesheet"].map((type) => ["cdn.test", 80, "not_allowed", 1, type, null]));
 });
 
 test("只能走到路徑前綴底下：連結、轉址都擋；圖片與資料不受限。預覽名稱轉到部署設定的主機", { timeout: 200_000 }, async () => {
@@ -144,4 +144,20 @@ test.runIf(process.platform === "linux")("Linux：瀏覽器程序的環境變數
       for (const secret of [...Object.values(TOKENS), "fake-key-in-env-000001", "UXT_", "ANTHROPIC"]) expect(found.join("\n")).not.toContain(secret);
     });
   } finally { vi.unstubAllEnvs(); }
+});
+
+test("操作期間被擋的圖片記得是哪一個操作；開起始頁與操作之後才載入的不算", { timeout: 200_000 }, async () => {
+  const image = (host: string) => `new Image().src='http://${host}:9/a.png'`;
+  const page = await serve((_req, res) => { res.setHeader("content-type", "text/html; charset=utf-8"); res.end(`<p>頁面</p><script>${image("first")}</script><button onclick="${image("clicked")}">顯示圖片</button><button onclick="setTimeout(()=>{${image("later")}},9000)">晚一點</button>`); });
+  try {
+    await withTask({ startUrl: page.origin }, async (task) => {
+      const one = await task.click("顯示圖片"), two = await task.click("顯示圖片");
+      await task.click("晚一點");
+      await expect.poll(() => names(task.refused()), { timeout: 30_000 }).toContain("later");
+      const row = (host: string) => task.refused().find((x) => x.host === host);
+      expect(row("first")).toMatchObject({ resourceType: "image", actionIds: null });
+      expect(row("clicked")).toMatchObject({ resourceType: "image", count: 2, actionIds: [one.action.actionId, two.action.actionId] });
+      expect(row("later")).toMatchObject({ resourceType: "image", actionIds: null });
+    });
+  } finally { await page.close(); }
 });

@@ -14,11 +14,19 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "network",
         "startUrl",
         "allowedOrigins",
         "pathPrefix"
       ],
       "properties": {
+        "network": {
+          "enum": [
+            "preview",
+            "external"
+          ],
+          "description": "preview：我們自己的預覽；external：外部網站。漏送就拒絕，不猜。首版收到 external 回 422 validation_failed。"
+        },
         "startUrl": {
           "$ref": "common.schema.json#/$defs/httpUrl"
         },

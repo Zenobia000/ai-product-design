@@ -493,6 +493,7 @@ export async function createTaskBrowser({ signal, viewport: wanted, blockedPorts
         if (prepared) {
           const { send, navigation, opens } = prepared as Prepared, tab = current();
           await scope.recorder.action(event({ status: "in_progress", dispatched: true, settled: false, error: null, endedAt: null }, null));
+          engine.during(base.actionId);
           blocked = 0;
           Object.assign(tab, { main: null, loadFailed: false });
           await film(async () => {
@@ -524,7 +525,7 @@ export async function createTaskBrowser({ signal, viewport: wanted, blockedPorts
         if (!(error instanceof BrowserError)) throw error;
         await crashed(error);
         look = null;
-      }
+      } finally { engine.during(null); }
 
       // 3. 存下操作後的畫面與結果。瀏覽器自己的錯誤頁不是網站內容，不當成證據，也不交給模型。
       const usable = look && !(look as Look).tab.page.url().startsWith("chrome-error:") ? look as Look : null;
