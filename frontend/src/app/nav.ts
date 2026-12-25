@@ -20,8 +20,8 @@ const PENDING_PAGE: Record<string, string> = {
 };
 
 const BACK_NAME: Record<string, string> = {
-  confirm_brief: "產品需求", select_pain: "痛點研究", debate_decide: "人設辯論", expert_decide: "競品缺口與專家問卷",
-  evidence: "真人資料", select_mvp: "產品概念書", select_style: "設計方案", trial: "開發原型",
+  confirm_brief: "產品需求", select_pain: "痛點收集", debate_decide: "人設辯論", expert_decide: "競品缺口與專家問卷",
+  evidence: "真人證據", select_mvp: "產品概念書", select_style: "設計方案", trial: "開發原型",
 };
 
 /** 失敗時可以回去重做的上一步：最近一個已決定、還有效的把關點。 */

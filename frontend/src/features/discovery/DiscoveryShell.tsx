@@ -176,7 +176,7 @@ function Failed({ p }: { p: Project }) {
         </>
       )}>
       <p>{knownReason(kind) ?? p.failure?.message ?? p.error ?? reasonText(kind)}</p>
-      {refused && <p>{step === "research" ? "可以重試一次；仍被拒絕時，到產品需求按「重做這一步」修改內容。" : "可以重試一次；仍被拒絕時，請修改內容。原專案會保留。"}</p>}
+      {refused && !back && <p>{step === "research" ? "可以重試一次；仍被拒絕時，到產品需求按「重做這一步」修改內容。" : "可以重試一次；仍被拒絕時，請修改內容。原專案會保留。"}</p>}
       {back && <p>{retryable ? "再試仍失敗時，可以" : "可以"}{back.path === pathname ? "" : `回「${back.name}」`}按「重做這一步」換個選擇；送出前會先列出影響與花費。</p>}
       {retry.isError && <p>{retry.error.message || "沒有重試成功"}</p>}
     </Notice>
