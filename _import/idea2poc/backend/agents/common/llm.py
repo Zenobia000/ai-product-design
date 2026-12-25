@@ -44,9 +44,11 @@ Error types (all subclass LLMError; error_kind lets the orchestrator classify th
                                             tier's model and every backup failed
                                             (each tried briefly; the message lists what happened to each model)
   StepDeadline    error_kind="timeout"     the step's time limit is (almost) up: no further call / retry / escalation was started; or a
-                                            request ran out its own time: the backup is asked if there is one, the same request is not sent again
+                                            request ran out its own time (NoReply): not sent again and not given to a backup, the user tries again
   ModelRefused    error_kind="refused"     complete_json: the model declined to answer; not asked again, no escalation
-  LLMError        error_kind="llm"         anything else
+  AuthFailed      error_kind="auth"        the key is missing, wrong, or may not use the model (401 / 403 / 404)
+  ConnectionFailed error_kind="connection" the service could not be reached, or 5xx, on every attempt
+  LLMError        error_kind="llm"         anything else (mostly: a reply that cannot be used)
 """
 from __future__ import annotations
 
@@ -191,6 +193,29 @@ class StepDeadline(LLMError):
     """The step's time limit is (almost) up: the next call, retry or escalation was not started (PM 2026-12-21: a slow escalation
     must never take the whole step down; the caller keeps what it already has)."""
     error_kind = "timeout"
+
+
+class NoReply(StepDeadline):
+    """A request was sent and its whole time limit passed without an answer. Not sent again and not given to a backup: the user decides to try again."""
+
+
+class AuthFailed(LLMError):
+    """The key is missing, wrong, or may not use this model (401 / 403 / 404). Trying again does not help."""
+    error_kind = "auth"
+    reason = "model_auth_failed"
+
+
+class ConnectionFailed(LLMError):
+    """The AI service could not be reached, the line was cut, or it answered with an internal error, on every attempt."""
+    error_kind = "connection"
+
+
+def _as_llm_error(e: BaseException) -> type[LLMError]:
+    """Which of the three "anything else" errors this is: the person is told something different for each."""
+    if getattr(e, "status_code", None) in (401, 403, 404) or isinstance(e, tuple(t for t in (getattr(litellm, n, None) for n in (
+            "AuthenticationError", "PermissionDeniedError", "NotFoundError")) if isinstance(t, type))):
+        return AuthFailed
+    return ConnectionFailed if isinstance(e, Exception) and _classify(e) in ("transient", "unavailable") else LLMError
 
 
 class ModelRefused(LLMError):
@@ -1058,7 +1083,7 @@ def complete(
     short_cap = float(os.getenv("LLM_UNAVAILABLE_MAX_WAIT") or 15)
     tried: list[str] = rec["fallback_tried"]                  # what happened to each model given up on (for the error and the log)
     out_of_quota = 0                                          # how many of those were given up for the day's quota
-    sent = timed_out = False
+    sent = False
     hold = Hold(state, rec=rec)
     try:
         for i, cur in enumerate(order):
@@ -1124,12 +1149,9 @@ def complete(
                         rec["cost_unknown"] += 1
                         rec["cost_usd"] += _worst_cost(cur, messages, int(kwargs["max_tokens"]))
                     hold.after(rec["cost_usd"] - before)
-                    if _waited_out(e) and not once:     # the same request would take as long again and be billed again (2026-12-25: 2 x 218 s, US$0.48)
+                    if _waited_out(e) and not once:     # neither the same request again nor the dearer backup: it may take as long, and is billed (PM 12/26)
                         tried.append(f"{_short(cur)}：等了 {kwargs['timeout']:.0f} 秒沒有回覆")
-                        timed_out = True
-                        if i + 1 < len(order) and rec["cost_unknown"] <= MAX_LOST_RETRIES:
-                            break
-                        raise StepDeadline("AI 等太久沒有回覆，沒有原樣再送一次：" + "；".join(tried)) from e
+                        raise NoReply("AI 等太久沒有回覆，沒有再送：" + "；".join(tried)) from e
                     if rec["cost_unknown"] > MAX_LOST_RETRIES:
                         raise
                     if kind == "spend":                 # same account for every model: no backup, no retry
@@ -1230,8 +1252,6 @@ def complete(
         if out_of_quota and out_of_quota >= len(tried):      # every model was given up for the day's quota, none for overload
             _notify(project_id, agent, f"模型今日免費額度已用完（備援模型也是），請在 {_reset_local()} 額度重置後再按重試")
             raise QuotaExceeded("daily quota exhausted (per day / PerDay)｜每日額度用完（含備援）：" + "；".join(tried))
-        if timed_out:                                        # not an overload: say what really happened
-            raise StepDeadline("AI 等太久沒有回覆，備援模型也沒有回答：" + "；".join(tried))
         _notify(project_id, agent, "雲端模型全部過載，請稍後重試或改看預錄")
         raise ModelUnavailable(f"{_short(model)} 和所有備援模型都過載或不能用（503 UNAVAILABLE）：" + "；".join(tried))
     except LLMError as e:
@@ -1240,10 +1260,11 @@ def complete(
             raise type(e)(redact(str(e))) from None
         raise
     except Exception as e:
-        rec["ok"], rec["error"], rec["error_kind"] = False, redact(f"{type(e).__name__}: {e}")[:500], "llm"
+        kind = _as_llm_error(e)
+        rec["ok"], rec["error"], rec["error_kind"] = False, redact(f"{type(e).__name__}: {e}")[:500], kind.error_kind
         if hides(e):
-            raise LLMError(rec["error"]) from None
-        raise LLMError(rec["error"]) from e
+            raise kind(rec["error"]) from None
+        raise kind(rec["error"]) from e
     finally:
         rec["latency_ms"] = int((time.perf_counter() - t0) * 1000)
         # stopped by the budget before anything was sent: not a call, so no usage record

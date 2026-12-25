@@ -294,7 +294,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
                 if isinstance(e, (fixer.CopyGuardError, fixer.HonestyGuardError)):
                     rejections.append({"tier": tier, "kind": "honesty" if isinstance(e, fixer.HonestyGuardError) else "copy", "reason": str(e)[:400]})
                 notes.append(f"LLM 修正未套用（{tier}：{feedback[:160]}）")
-                if isinstance(e, TimeoutError) or getattr(e, "error_kind", "") in ("refused", "truncated", "timeout"):
+                if isinstance(e, TimeoutError) or getattr(e, "error_kind", "") in ("refused", "truncated", "timeout", "auth"):
                     # refused, still cut off with twice the room, or waited out: asking the same again costs as much and ends the same
                     break
                 continue

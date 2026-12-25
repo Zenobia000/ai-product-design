@@ -41,6 +41,20 @@ def test_rate_limit_failure_kind_and_record_resumes(monkeypatch, tmp_path):
         assert kinds == ["rate_limit"]
 
 
+def test_a_timeout_is_told_by_its_kind_and_tried_again(monkeypatch, tmp_path):
+    from backend.agents.common.llm import NoReply
+    good, calls = registry.FAKES["research"], []
+
+    def slow(state):
+        calls.append(1)
+        if len(calls) == 1:
+            raise NoReply("AI 等太久沒有回覆，沒有再送")               # no word in it that the text rules know
+        return good(state)
+    monkeypatch.setitem(registry.FAKES, "research", slow)
+    demo_record.record("大學生二手教科書交換平台", str(tmp_path / "t.i2p.zip"), say=lambda m: None, backoff=0)
+    assert len(calls) == 2
+
+
 def test_daily_quota_stops_and_keeps_project(monkeypatch, tmp_path):
     def dead(state):
         raise RuntimeError("429 RESOURCE_EXHAUSTED: Quota exceeded for GenerateRequestsPerDayPerProjectPerModel-FreeTier")

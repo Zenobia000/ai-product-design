@@ -23,13 +23,14 @@ log = logging.getLogger(__name__)
 # common/llm.py 的 error_kind → 給使用者的說明；沒列到的一律是「程式出錯」
 MODEL_ERRORS = {"rate_limit": "AI 服務暫時限速，請等一下再試", "unavailable": "AI 服務暫時過載，請等一下再試", "timeout": "等太久沒有回應，請再試一次",
                 "refused": "AI 拒絕回答這次的內容，請改寫意見後再試", "billing": "Claude 帳戶的額度用完了，請先加值再試", "quota": "今天的 AI 額度用完了，請明天再試",
-                "auth": "AI 服務的金鑰無效，或沒有使用這個模型的權限。再試也沒有用，請先檢查設定", "context": "內容太長，AI 一次處理不完，請減少內容後再試",
+                "connection": "連不上 AI 服務，請確認網路，或稍後再試",
+                "auth": "AI 服務的金鑰或帳號有問題，要先改好設定，再試才有用", "context": "內容太長，AI 一次處理不完，請減少內容後再試",
                 "budget_unknown": "讀不到或寫不進花費記錄，為了不超支先停下。請確認磁碟空間後再試",
                 "truncated": "內容太長，AI 沒有寫完，所以這次沒有存下任何部分。先前的資料都還在，請再試一次",
                 "spend_limit": "已達 Anthropic 帳戶設定的花費上限。再試也沒有用，請先到 Anthropic Console 調整",
                 "price_unknown": "查不到這個 AI 型號的單價，無法計算花費，所以沒有送出。再試也沒有用，請先檢查型號設定",
                 "model_setting": "AI 型號設定錯誤，用了這個專案不使用的型號，所以沒有送出。再試也沒有用，請先檢查設定",
-                "llm": "AI 的回覆不能用，請再試一次"}
+                "llm": "AI 這次的回覆沒辦法採用，請再試一次"}
 
 
 def log_failure(what: str, ref: str) -> None:

@@ -85,7 +85,7 @@ class _Run:
             turn += 1
             reply = agent_steps.decide(agent_steps.DecideBody.model_validate({**ids, "turn": turn, **body}))
             call, a["modelTurnCount"] = reply["toolCall"], a["modelTurnCount"] + reply["modelTurns"]
-            body = {"toolResult": {"ok": True, "actionStatus": "succeeded", "errorCode": None, "message": "", "visibleChange": False}, "screenshot": self._image()}
+            body = {"toolResult": {"ok": True, "actionStatus": "succeeded", "errorCode": None, "message": "", "visibleChange": False, "observation": None}, "screenshot": self._image()}
         self._click(a, shot, call["input"].get("reason"))
         if first.index(p) == 1:
             end = {"stopReason": "persona_gave_up", "outcome": "not_completed", "outcomeReason": "persona_gave_up", "outcomeMessage": "人設依耐心設定放棄"}

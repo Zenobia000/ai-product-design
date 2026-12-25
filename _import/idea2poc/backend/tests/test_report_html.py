@@ -132,6 +132,9 @@ def test_the_prototype_host_and_unknown_names_hide_internal_ids():
     assert "沒有列出" not in out
     first.blocked_connections_truncated = True
     assert render(r).count("還有其他連線被擋下，沒有列出") == 1
+    kept, first.blocked_connections = first.blocked_connections, []
+    assert render(r).count("被擋下的連線沒有列出") == 1 and "還有其他連線" not in render(r)
+    first.blocked_connections = kept
     assert "未知人設" in out and "未知任務" in out and first.persona_id not in out and first.task_id not in out
 
 

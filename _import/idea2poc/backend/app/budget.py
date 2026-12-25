@@ -56,15 +56,20 @@ def judging_spent(pid: str, run_id: str) -> bool:
     return st["spent_usd"] >= _with_extra(st["limit_usd"])
 
 
+def check_run(pid: str, run_id: str, step: str) -> None:
+    """這一輪還能不能花錢；判定另有一小筆額度。"""
+    st = run_status(pid, run_id)
+    limit = _with_extra(st["limit_usd"]) if step == "judge" else st["limit_usd"]
+    if st["spent_usd"] >= limit:
+        raise BudgetExceeded(f"這一輪已花費 ${st['spent_usd']}，到達上限 ${limit}")
+
+
 def check_current(pid: str) -> None:
     """依目前的用量情境檢查該檢查的那個上限；判定另有一小筆額度。"""
     c = usage.context()
     if not c.get("run_id"):
         return check(pid)
-    st = run_status(pid, c["run_id"])
-    limit = _with_extra(st["limit_usd"]) if c.get("step") == "judge" else st["limit_usd"]
-    if st["spent_usd"] >= limit:
-        raise BudgetExceeded(f"這一輪已花費 ${st['spent_usd']}，到達上限 ${limit}")
+    check_run(pid, c["run_id"], c.get("step") or "")
 
 
 def status(pid: str, options: dict | None = None) -> dict:

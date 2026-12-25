@@ -371,8 +371,17 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | 嘗試的人設與任務在快照裡；第一次使用後不能改掛別的人設、任務或輪次 | `not_found` |
 | 同一位人設、同一個任務最多 1 ＋「使用者按續跑的次數」次嘗試 | `not_found` |
 | `decide` 第 1 次的六項輸入、`judge` 的任務目標與成功條件，和快照完全相同 | `validation_failed` |
-| 一次嘗試最多 `maxActions × modelTurnsPerAction ＋ extraModelTurns` 次 `decide`（和執行器的回合上限同一個算法）；`judge` 最多 2 次。同一次請求重送用同一個編號，不多算 | `turn_out_of_order`、`validation_failed` |
-| `judge` 的操作紀錄、錯誤與畫面證據的筆數，單一畫面文字 20,000 字 | `validation_failed` |
+| 一次嘗試最多有 `maxActions × modelTurnsPerAction ＋ extraModelTurns` 次得到回答的 `decide`（和執行器的回合上限同一個算法）；`judge` 最多 2 次。算的是有回答的次數，不是送給模型的請求次數：失敗後重送、壞回覆重問都不算，只受花費上限限制 | `turn_out_of_order`、`validation_failed` |
+| `judge` 的操作紀錄、錯誤與畫面證據的筆數；一個畫面的文字 20,000 字，其他每段文字 4,000 字 | `validation_failed` |
+| 請求大小：`decide` 16 MB、`judge` 80 MB，依實際收到的位元組數；一張截圖的 base64 最多 600 萬字元；一次嘗試的截圖副本最多「可問的次數 × 2 MB」 | `validation_failed` |
+
+截圖在確定還能花錢之後才存；沒有得到回答就刪掉。`judge` 第 2 次要更正的內容由 backend 依第 1 次的判定重算，執行器送來的 `problems` 只代表「需要更正」，不會交給模型。
+
+內容不符合契約格式也回 `validation_failed`。格式、內容與花費都在存截圖之前檢查。
+
+backend 啟動時就檢查契約檔（`TESTER_CONTRACTS`，沒設時找 `contracts/tester` 或 `_import/product_hatcher/contracts`）：有接執行器時，缺檔就不啟動並說明缺哪個；沒接執行器時只印警告，0→1 照常可用。打包 backend 時要一起帶上。
+
+停止後執行器超過 120 秒仍說還在跑，backend 就把這一輪標成已停止，讓出名額。
 
 操作紀錄與畫面內容本身仍只能相信執行器。
 

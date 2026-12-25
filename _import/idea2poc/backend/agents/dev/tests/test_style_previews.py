@@ -1,5 +1,5 @@
 """Style previews: real screenshots from real builds, computed (never invented) metrics. No model call."""
-import json, sys, tempfile, unittest, urllib.request
+import http.client, json, sys, tempfile, unittest, urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -10,6 +10,21 @@ from pocrt import VersionStore, PreviewServer
 FIX = ROOT / "poc-runtime/fixtures"
 WARM = {"primary": "#C2410C", "primary_fg": "#FFFFFF", "bg": "#FFF4E8", "ink": "#2B1A0E", "font_size": "22px"}
 DARK = {"primary": "#FFD23F", "primary_fg": "#101114", "bg": "#101114", "ink": "#FFD23F", "font_size": "24px"}
+
+
+def fetch(url):
+    """What a browser does: the old address answers with the version's own *.localhost host, which browsers send to this machine.
+    Python asks the system resolver, which may not know that name, so connect here and keep the Host header."""
+    for _ in range(2):
+        u = urllib.parse.urlsplit(url)
+        c = http.client.HTTPConnection("127.0.0.1", u.port, timeout=10)
+        c.request("GET", u.path, headers={"Host": u.netloc})
+        r = c.getresponse(); body = r.read(); c.close()
+        if r.status != 302:
+            assert r.status == 200, (r.status, url)
+            return body
+        url = r.headers["Location"]
+    raise AssertionError(f"redirected twice: {url}")
 
 
 def store_versions(d):
@@ -47,9 +62,9 @@ class Build(unittest.TestCase):
                 for oid, r in out.items():
                     self.assertNotIn("error", r, r); self.assertEqual(len(r["screens"]), 3)
                     for s in r["screens"]:
-                        data = urllib.request.urlopen(s["image_url"], timeout=10).read()
+                        data = fetch(s["image_url"])
                         self.assertTrue(data.startswith(b"\x89PNG") and len(data) > 3000, s)
-                a = urllib.request.urlopen(out["warm"]["screens"][0]["image_url"]).read(); b = urllib.request.urlopen(out["dark"]["screens"][0]["image_url"]).read()
+                a = fetch(out["warm"]["screens"][0]["image_url"]); b = fetch(out["dark"]["screens"][0]["image_url"])
                 self.assertNotEqual(a, b)                                                   # different styles -> different pictures
                 self.assertEqual(out["dark"]["metrics"]["body_px"], 24)
             finally:

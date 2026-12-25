@@ -311,8 +311,9 @@ def test_a_lost_answer_is_asked_for_once_more_and_no_further(claude, monkeypatch
         asked = answers(monkeypatch, *[llm.litellm.Timeout(message="timed out", model=H, llm_provider="anthropic")] * 6)
         with pytest.raises(llm.LLMError):
             llm.complete(HI, state={"project_id": "p1"})
-        assert len(asked) == 2                              # the backup, not the same request again
-    assert claude.records[-1]["cost_unknown"] == 2 and claude.records[-1]["retries"] == (1 if path == "tools" else 0)
+        assert len(asked) == 1                              # waited out: stops there (PM 2026-12-26)
+    n = 2 if path == "tools" else 1
+    assert claude.records[-1]["cost_unknown"] == n and claude.records[-1]["retries"] == n - 1
 
 
 def test_judging_is_not_stopped_but_others_see_it(monkeypatch):
@@ -454,10 +455,22 @@ def test_a_project_nobody_knows_is_not_sent_under_the_default_limit(backend, mon
 
 def test_a_cut_off_request_of_a_test_round_counts_for_that_round(backend):
     db, usage = backend.db, backend.usage
+    from backend.app.testing import store
+    run = store.create_run(backend.pid, device="desktop", target_version=1, persona_version=1, plan_version=1, budget_usd=0.15, snapshot={}, progress={})["id"]
+    rec = {"project_id": backend.pid, "agent": "a", "model": H, "tier": "fast"}
     before = usage.context()
-    usage.set_context(backend.pid, "a", None, run_id="run1", step="action")
-    llm.Hold({"project_id": backend.pid}, rec={"project_id": backend.pid, "agent": "a", "model": H, "tier": "fast"}).before(0.1)
-    usage.restore(before)
-    llm._holds.clear()
-    db.book_cut_off()
-    assert db.spent(backend.pid, "run1") == pytest.approx(0.1) and db.spent(backend.pid) == 0
+    usage.set_context(backend.pid, "a", None, run_id=run, step="decide")
+    try:
+        llm.Hold({"project_id": backend.pid}, rec=rec).before(0.1)
+        llm._holds.clear()                                   # the process is gone; the next one starts
+        db.book_cut_off()
+        assert db.spent(backend.pid, run) == pytest.approx(0.1) and db.spent(backend.pid) == 0
+        asked_again = llm.Hold({"project_id": backend.pid}, rec=rec)
+        asked_again.before(0.1)                              # not refused: 0.1 of 0.15 is used
+        asked_again.done(lambda: usage.record_usage(H, 1, 1, 0.1))
+        assert db.spent(backend.pid, run) == pytest.approx(0.2) and db.book_cut_off() == 0           # counted once, for the same run
+        with pytest.raises(llm.BudgetExceeded):
+            llm.Hold({"project_id": backend.pid}, rec=rec).before(0.1)
+    finally:
+        usage.restore(before)
+        llm._holds.clear()

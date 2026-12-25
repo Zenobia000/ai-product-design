@@ -91,6 +91,33 @@ test("沒有這個欄位或是空的就不顯示", async () => {
   expect(screen.queryByText(/被我們擋下/)).not.toBeInTheDocument();
 });
 
+test("清單放不下時寫只列出幾個與還有沒列出的；不靠數量猜", async () => {
+  const report = testReport("run_demo-completed");
+  const row = { host: "fonts.example", port: 443, reason: "not_allowed", count: 1 };
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, results: report.results.map((r, i) => ({ ...r, blocked_connections: [row], blocked_connections_truncated: i === 0 })) })));
+  renderApp(PATH);
+  expect(await screen.findByText("擋下了哪些（只列出 1 個）")).toBeInTheDocument();
+  expect(screen.getByText("還有其他連線被擋下，沒有列出")).toBeInTheDocument();
+});
+
+test("清單完整時維持原樣", async () => {
+  const report = testReport("run_demo-completed");
+  const row = { host: "fonts.example", port: 443, reason: "not_allowed", count: 1 };
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, results: report.results.map((r) => ({ ...r, blocked_connections: [row], blocked_connections_truncated: false })) })));
+  renderApp(PATH);
+  expect(await screen.findByText("擋下了哪些（1）")).toBeInTheDocument();
+  expect(screen.queryByText("還有其他連線被擋下，沒有列出")).not.toBeInTheDocument();
+});
+
+test("清單是空的但不完整：不放展開鈕，只寫一行", async () => {
+  const report = testReport("run_demo-completed");
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, results: report.results.map((r) => ({ ...r, blocked_connections: [], blocked_connections_truncated: true })) })));
+  renderApp(PATH);
+  expect(await screen.findByText("被擋下的連線沒有列出")).toBeInTheDocument();
+  expect(screen.queryByText(/擋下了哪些/)).not.toBeInTheDocument();
+  expect(screen.queryByText("還有其他連線被擋下，沒有列出")).not.toBeInTheDocument();
+});
+
 const DROPPED = "有 2 則觀察引用了不存在的畫面，沒有列為問題";
 
 test("整理完成但有項目被拿掉：清單照列，並說明原因", async () => {

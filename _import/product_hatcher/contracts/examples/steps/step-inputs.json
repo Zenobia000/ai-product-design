@@ -1,0 +1,47 @@
+{
+  "note": "同一位人設與任務，執行器（backendSteps）和 backend（agent_steps.decide_input、judge_criteria）必須算出相同的內容，否則 backend 會拒絕正常的一輪。兩邊的測試都讀這份。",
+  "persona": {
+    "personaId": "per_sample-1", "name": "陳小安", "goal": "找到便宜的二手書", "productFamiliarity": "low", "operationExperience": "medium", "explorationPatience": "high",
+    "strategy": { "scanScope": "viewport_first", "entryPreference": "search_first", "labelMatching": "literal", "switchAfter": 2, "giveUpAfter": 4, "reviewBeforeSubmit": true },
+    "strategySummary": "先用搜尋"
+  },
+  "task": {
+    "taskId": "tsk_sample-1", "name": "找書", "goal": "找到一本「微積分」並送出申請", "personaScope": "all", "availableData": ["姓名：王小明", "學號 \"B123\"\n第二行"],
+    "startConditions": { "startUrl": "http://prj-v1.localhost:4173/", "session": "fresh", "login": "not_required", "credentialRef": null, "requiredData": [], "prerequisiteTaskIds": [] },
+    "successCriteria": [
+      { "criterionId": "crt_sample-1", "description": "看到申請成功的訊息", "check": "visible_text", "expected": "申請成功" },
+      { "criterionId": "crt_sample-2", "description": "申請的是《微積分》", "check": "semantic", "expected": null }
+    ],
+    "maxActions": 30, "noProgressLimit": 4, "allowedScope": { "origins": ["http://prj-v1.localhost:4173"], "description": "只在受測網站內操作。" },
+    "stopBoundaries": [{ "boundaryId": "bnd_sample-1", "description": "不要付款", "blockedLabels": ["付款"] }], "missingConditionHandling": "標示為條件不足並停止此任務。"
+  },
+  "limits": { "modelTurnsPerAction": 2, "extraModelTurns": 10 },
+  "maxTurns": 70,
+  "decideInput": {
+    "persona_profile": {
+      "name": "陳小安",
+      "goal": "找到便宜的二手書",
+      "productFamiliarity": "low",
+      "operationExperience": "medium",
+      "explorationPatience": "high"
+    },
+    "strategy_rules": [
+      "目前畫面有看起來合適的項目時，直接嘗試，不先捲動",
+      "看得到搜尋欄時，先用搜尋",
+      "只點文字與任務用詞直接相關的項目；都沒有時才嘗試其他項目",
+      "同一個動作 2 次沒有反應，就換別的方法",
+      "累計 4 次走不通，才可以回報做不到",
+      "送出表單前，先看過已填的內容，有錯就改"
+    ],
+    "task_goal": "找到一本「微積分」並送出申請",
+    "available_data": [
+      "姓名：王小明",
+      "學號 \"B123\"\n第二行"
+    ],
+    "allowed_scope": "只在受測網站內操作。",
+    "stop_boundaries": [
+      "不要付款"
+    ]
+  },
+  "judgeCriteria": [{ "criterionId": "crt_sample-2", "description": "申請的是《微積分》" }]
+}
