@@ -264,7 +264,7 @@ def converse(
     resend_timeout: False for long requests: one that ran out its time is not sent again as it was (it would take as long and be billed again).
     model: pin the model of a conversation (default: the tier's model). Must be an Anthropic model.
     cache: False for a request nothing follows (judge): writing the cache costs extra and would never be read.
-    check_budget: False only for judge, which the budget must not stop (merge contract §2.5: the steps are already paid for).
+    check_budget: False: the budget does not stop this call. No step uses it.
     At most one tool call per reply is asked for (disable_parallel_tool_use); tool_choice is auto because Sonnet 5.6 rejects forcing.
     mock_reply (LLM_MOCK=1): {"content": [...], "stop_reason": ...} or a function of the messages."""
     model = model or llm.model_for(tier)

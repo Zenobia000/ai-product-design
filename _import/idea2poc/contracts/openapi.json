@@ -913,6 +913,12 @@
             "title": "Blocked Connections",
             "type": "array"
           },
+          "blocked_connections_truncated": {
+            "default": false,
+            "description": "清單不完整：還有其他連線被擋下、沒有列出",
+            "title": "Blocked Connections Truncated",
+            "type": "boolean"
+          },
           "evidence_ids": {
             "default": [],
             "items": {

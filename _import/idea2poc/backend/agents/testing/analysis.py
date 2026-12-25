@@ -49,6 +49,7 @@ def _screen_in(e: dict) -> dict:
 _WHY_BLOCKED = {"not_allowed": "不在這次測試允許連線的範圍", "internal_address": "內部位址", "port_not_allowed": "不允許的連接埠"}
 
 
+MAX_BLOCKED = 20                 # places per attempt, after rows for the same place are put together
 _HOST = re.compile(r"[A-Za-z0-9._:\[\]-]{1,253}")
 
 
@@ -61,7 +62,9 @@ def blocked_connections(attempts: list[dict]) -> list[dict]:
             key = (b["host"] if _HOST.fullmatch(b["host"]) else "（名稱不是正常的主機名稱）", _WHY_BLOCKED.get(b["reason"], b["reason"]))
             of = per.setdefault(a["attemptId"], {})
             of[key] = of.get(key, 0) + b["count"]
-    return [{"attemptId": i, "host": h, "reason": r, "count": n} for i, of in per.items() for (h, r), n in list(of.items())[:20]]
+    cut = {a["attemptId"] for a in attempts if a.get("blockedConnectionsTruncated") or len(per.get(a["attemptId"], ())) > MAX_BLOCKED}
+    return [{"attemptId": i, "host": h, "reason": r, "count": n} for i, of in per.items() for (h, r), n in list(of.items())[:MAX_BLOCKED]] + [
+        {"attemptId": a["attemptId"], "incomplete": True} for a in attempts if a["attemptId"] in cut]
 
 
 def inputs(*, project_brief: str, personas: list[dict], tasks: list[dict], result: dict) -> dict:

@@ -222,7 +222,7 @@ def _edit(p: dict, rid: str) -> None:
     except site_edit.EditFailed as e:
         store.move_revision(rid, ("running",), "failed", closed=True, error={"code": "edit_failed", "message": str(e)})
     except Exception as e:  # noqa: BLE001      沒接住就會永遠停在修改中
-        log.exception("修改上傳的網站失敗：%s", rid)
+        documents.log_failure("修改上傳的網站失敗", rid)
         status, error = documents.explain(e)
         store.move_revision(rid, ("running",), status, closed=status == "failed", error=error)
     now, r = db.get_project(pid), store.get_revision(rid)
