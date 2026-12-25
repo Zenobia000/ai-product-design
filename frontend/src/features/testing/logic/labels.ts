@@ -63,9 +63,12 @@ export function actionText({ kind, target, params, click }: Pick<Action, 'kind' 
     case 'click': return `${params.click_count === 2 ? '連點兩下' : '點擊'}${name}`
     case 'type_text': return params.sensitive
       ? `在${name}輸入測試帳號的${params.credential_field === 'password' ? '密碼' : '帳號'}（內容不保存）`
-      : `在${name}輸入「${String(params.text ?? '')}」`
+      : params.text ? `在${name}輸入「${String(params.text)}」` : `清空${name}`
     case 'press_key': return `按下 ${String(params.key)} 鍵`
-    case 'scroll': return `往${DIRECTION[String(params.direction)] ?? ''}捲動 ${String(params.amount_px)} px`
+    case 'scroll': {
+      const direction = DIRECTION[String(params.direction)]
+      return direction && typeof params.amount_px === 'number' ? `往${direction}捲動 ${params.amount_px} px` : '捲動畫面'
+    }
     case 'hover': return `把游標移到${name}`
     case 'select_option': return `在${name}選擇「${String(params.option_label)}」`
     case 'navigate': return DESTINATION[String(params.destination)] ?? '換頁'
@@ -81,7 +84,8 @@ const NOT_DONE: Record<Action['status'], string | null> = {
 }
 
 export function actionResult(a: Pick<Action, 'status' | 'error' | 'state_changed' | 'no_progress_streak'>): string {
-  const changed = a.state_changed === null
+  // 被攔下的操作沒有送出，不寫畫面有沒有改變。
+  const changed = a.status === 'rejected' ? null : a.state_changed === null
     ? (a.status === 'succeeded' ? '無法確認畫面是否改變' : null)
     : a.state_changed ? '畫面有改變' : '畫面沒有改變'
   return [

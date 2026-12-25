@@ -10,8 +10,11 @@ test('八種操作都有白話說明；帳號密碼不顯示內容', () => {
   expect(say('click', { click_count: 1, requested_point: { x: 10.4, y: 20 } }, null)).toBe('點擊畫面位置（10, 20）')
   expect(say('type_text', { sensitive: false, text: '海邊' })).toBe('在「欄位」輸入「海邊」')
   expect(say('type_text', { sensitive: true, text: null, credential_field: 'password' })).toBe('在「欄位」輸入測試帳號的密碼（內容不保存）')
+  expect(say('type_text', { sensitive: false, text: '' })).toBe('清空「欄位」')
   expect(say('press_key', { key: 'Enter' })).toBe('按下 Enter 鍵')
   expect(say('scroll', { direction: 'down', amount_px: 600 })).toBe('往下捲動 600 px')
+  expect(say('scroll', { direction: 'down' })).toBe('捲動畫面')
+  expect(say('scroll', { amount_px: 600 })).toBe('捲動畫面')
   expect(say('hover', {})).toBe('把游標移到「欄位」')
   expect(say('select_option', { option_label: '甲' })).toBe('在「欄位」選擇「甲」')
   expect(say('navigate', { destination: 'previous_tab' })).toBe('回到上一個分頁')
@@ -24,7 +27,7 @@ test('結果照後端給的狀態，不確定就說不確定', () => {
   expect(result({ state_changed: true })).toBe('畫面有改變')
   expect(result({ state_changed: false, no_progress_streak: 3 })).toBe('畫面沒有改變，連續 3 次沒有進展')
   expect(result({})).toBe('無法確認畫面是否改變')
-  expect(result({ status: 'rejected', error: { message: '遇到停止邊界。' } })).toBe('操作被攔下，遇到停止邊界')
+  expect(result({ status: 'rejected', state_changed: false, error: { message: '遇到停止邊界。' } })).toBe('操作被攔下，遇到停止邊界')
 })
 
 test('原因文字取自契約目錄；不認得的代碼照實說', () => {
