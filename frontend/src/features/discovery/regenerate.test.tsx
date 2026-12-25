@@ -22,7 +22,7 @@ describe("重新產生", () => {
     expect(screen.queryByRole("button", { name: "重新產生痛點" })).not.toBeInTheDocument();
   });
 
-  it("說明必填；沒有預估時寫會產生費用；送出說明", async () => {
+  it("說明必填；沒有預估時寫沒有可參考的花費；送出說明", async () => {
     let body: unknown;
     server.use(checkpoints({ attempt: 1 }), preview({}),
       http.post("/api/projects/:pid/checkpoints/:cid/regenerate", async ({ request }) => { body = await request.json(); return HttpResponse.json({}, { status: 202 }); }));
@@ -30,7 +30,7 @@ describe("重新產生", () => {
     await userEvent.click(await screen.findByRole("button", { name: "重新產生痛點" }));
     expect(screen.getByText("對這頁的結果不滿意，按標題旁的「重新產生」。")).toBeInTheDocument();
     const dialog = within(screen.getByRole("dialog"));
-    expect(await dialog.findByText("會產生費用")).toBeInTheDocument();
+    expect(await dialog.findByText("會花費 AI 額度，沒有過去的花費可以參考")).toBeInTheDocument();
     expect(dialog.queryByText(/依舊版產生/)).not.toBeInTheDocument();
     expect(dialog.getByRole("button", { name: "重新產生" })).toBeDisabled();
     await userEvent.type(dialog.getByLabelText(/^要怎麼改？/), "多找學生的意見");
@@ -62,7 +62,7 @@ describe("重新產生", () => {
   it("程式錯誤不寫成模型失敗", async () => {
     server.use(checkpoints({ attempt: 2, regen_failure: { kind: "bug", message: "KeyError: 'x'", note: "a" } }));
     open();
-    expect(await screen.findByText("系統出錯")).toBeInTheDocument();
+    expect(await screen.findByText("系統出錯，沒有重新產生")).toBeInTheDocument();
     expect(screen.queryByText(/KeyError/)).not.toBeInTheDocument();
   });
 
@@ -74,8 +74,12 @@ describe("重新產生", () => {
     open();
     expect(await screen.findByText("花費到上限，這次沒有重新產生")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /採納/ })).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText("新的上限（US$）"), "999");
-    await userEvent.click(screen.getByRole("button", { name: "調高上限並再試一次" }));
+    await userEvent.click(screen.getByRole("button", { name: "調高上限" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("你的說明：加上面交")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await userEvent.type(dialog.getByLabelText("新的上限（US$）"), "999");
+    await userEvent.click(dialog.getByRole("button", { name: "調高並重新產生" }));
     await waitFor(() => expect(sent).toEqual([{ limit_usd: 999 }, { note: "加上面交" }]));
   });
 

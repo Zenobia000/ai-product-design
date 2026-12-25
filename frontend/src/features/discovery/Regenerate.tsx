@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, post } from "../../shared/api/client";
 import { projectKey } from "../../shared/api/queries";
 import { Button } from "../../shared/ui/Button";
+import { Dialog } from "../../shared/ui/Dialog";
 import { TextField } from "../../shared/ui/Field";
 import { Notice } from "../../shared/ui/Notice";
 import { RegenerateDialog } from "../../shared/ui/RegenerateDialog";
@@ -15,7 +16,7 @@ import { writeError, useRaiseBudget } from "./data";
 import type { Checkpoint, Project } from "./types";
 
 export const REGEN_STEPS: Partial<Record<string, { button: string; noun: string; redo: string; example: string }>> = {
-  select_pain: { button: "重新產生痛點", noun: "痛點", redo: "重新找公開貼文並整理痛點", example: "例如：多找學生的意見、加上「面交」這個關鍵字" },
+  select_pain: { button: "重新產生痛點", noun: "痛點", redo: "重新做一次研究：找公開貼文、整理痛點、比較競品", example: "例如：多找學生的意見、加上「面交」這個關鍵字" },
   debate_decide: { button: "重新產生辯論", noun: "辯論", redo: "重新產生人設與辯論", example: "例如：加入賣家的角度" },
   select_mvp: { button: "重新產生概念書", noun: "概念書", redo: "重新整理功能範圍與概念書", example: "例如：範圍再小一點，先不做付款" },
   select_style: { button: "重新產生風格提案", noun: "風格提案", redo: "重新產生三個風格提案", example: "例如：三個都太花，想要更安靜的版面" },
@@ -78,7 +79,7 @@ export function RegenDialog({ pid, gate, initialNote, onClose }: { pid: string; 
             <li>這次的結果會保留</li>
             {p.will_mark_stale.length > 0 && <li>這些結果會標成「依舊版產生」：{p.will_mark_stale.join("、")}</li>}
           </ul>
-          <p>{cost == null ? "會產生費用" : `會花費 AI 額度，預估 ${usd(cost)}`}</p>
+          <p>會花費 AI 額度，{cost == null ? "沒有過去的花費可以參考" : `預估 ${usd(cost)}`}</p>
           {cost != null && p.remaining_usd != null && cost > p.remaining_usd && <Notice tone="warn" title={`剩餘額度 ${usd(p.remaining_usd)}，可能會在途中暫停`} level={3} />}
         </>
       )}
@@ -88,15 +89,15 @@ export function RegenDialog({ pid, gate, initialNote, onClose }: { pid: string; 
 
 /** 失敗原因：只寫看得懂的話；完整錯誤在後端日誌。 */
 const reason = (f: NonNullable<RegenInfo["regen_failure"]>) =>
-  f.kind === "refused" ? "AI 不處理這個說明，請換個說法" : f.kind === "bug" ? "系統出錯" : (knownReason(f.kind) ?? f.message ?? "原因不明");
+  f.kind === "refused" ? "AI 不處理這個說明，請換個說法" : (knownReason(f.kind) ?? f.message ?? "原因不明");
 
 export function RegenResult({ gate, onRetry }: { gate: Checkpoint; onRetry(note: string): void }) {
   const { regen_failure: failure, note } = regenInfo(gate);
   if (failure?.kind === "budget") return null; // 到上限的處理放在決定卡上方
   if (failure) {
     return (
-      <Notice tone="bad" title="重新產生沒有完成" live="alert" actions={<Button small onClick={() => onRetry(failure.note)}>再試一次</Button>}>
-        <p>{reason(failure)}</p>
+      <Notice tone="bad" title={failure.kind === "bug" ? "系統出錯，沒有重新產生" : "重新產生沒有完成"} live="alert" actions={<Button small onClick={() => onRetry(failure.note)}>再試一次</Button>}>
+        {failure.kind !== "bug" && <p>{reason(failure)}</p>}
         <p>上一次的結果沒有被改動，可以照舊決定。</p>
       </Notice>
     );
@@ -104,24 +105,38 @@ export function RegenResult({ gate, onRetry }: { gate: Checkpoint; onRetry(note:
   return note ? <Notice tone="info" title="已依你的說明重新產生" live="status"><p>你的說明：{note}</p></Notice> : null;
 }
 
-/** 花費到上限：舊結果照樣可以決定；調高上限後帶原說明再做一次。 */
+/** 花費到上限：舊結果照樣可以決定；要再做一次得先在對話框填新上限。 */
 export function RegenBudget({ p, gate }: { p: Project; gate: Checkpoint }) {
   const { regen_failure: failure } = regenInfo(gate);
+  const [open, setOpen] = useState(false);
+  if (failure?.kind !== "budget") return null;
+  return (
+    <>
+      <Notice tone="warn" title="花費到上限，這次沒有重新產生" live="alert" actions={<Button small onClick={() => setOpen(true)}>調高上限</Button>}>
+        <p>上一次的結果可以照舊決定。</p>
+      </Notice>
+      {open && <RaiseDialog p={p} gate={gate} note={failure.note} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function RaiseDialog({ p, gate, note, onClose }: { p: Project; gate: Checkpoint; note: string; onClose(): void }) {
   const [value, setValue] = useState("");
   const raise = useRaiseBudget(p.id);
   const regenerate = useRegenerate(p.id, gate.id);
-  if (failure?.kind !== "budget") return null;
   const limit = p.usage?.limit_usd;
   const next = Number(value);
+  const busy = raise.isPending || regenerate.isPending;
   const error = raise.error ?? regenerate.error;
+  const blocked = next > (limit ?? 0) ? undefined : "填比目前高的金額";
   return (
-    <Notice tone="warn" title="花費到上限，這次沒有重新產生" live="alert">
-      <p>{limit != null && `目前上限 ${usd(limit)}。`}上一次的結果可以照舊決定。</p>
+    <Dialog title="調高上限" size="sm" busy={busy} dirty={value !== ""} onClose={onClose}
+      onSubmit={() => { if (!blocked) raise.mutate(next, { onSuccess: () => regenerate.mutate(note, { onSuccess: onClose }) }); }}
+      footer={<><Button busy={busy} onClick={onClose}>先不要</Button><Button type="submit" variant="primary" busy={busy} blockedReason={blocked}>{busy ? "送出中" : "調高並重新產生"}</Button></>}>
+      {limit != null && <p>目前上限 {usd(limit)}。</p>}
       <TextField label="新的上限（US$）" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
-      <Button small busy={raise.isPending || regenerate.isPending}
-        blockedReason={next > (limit ?? 0) ? undefined : "填比目前高的金額"}
-        onClick={() => raise.mutate(next, { onSuccess: () => regenerate.mutate(failure.note) })}>調高上限並再試一次</Button>
-      {error && <p>{writeError(error)}</p>}
-    </Notice>
+      <p>你的說明：{note}</p>
+      {error && <Notice tone="bad" title={writeError(error)} live="alert" level={3} />}
+    </Dialog>
   );
 }
