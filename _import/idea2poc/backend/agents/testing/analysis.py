@@ -50,9 +50,13 @@ def _screen_in(e: dict) -> dict:
 _WHY_BLOCKED = {"not_allowed": "不在這次測試允許連線的範圍", "internal_address": "內部位址", "port_not_allowed": "不允許的連接埠"}
 
 
+_HOST = re.compile(r"[A-Za-z0-9._:\[\]-]{1,253}")
+
+
 def blocked_connections(attempts: list[dict]) -> list[dict]:
-    """What our own network rules stopped (an attempt recorded before that field existed has none)."""
-    return [{"attemptId": a["attemptId"], "host": b["host"], "reason": _WHY_BLOCKED.get(b["reason"], b["reason"]), "count": b["count"]}
+    """What our own network rules stopped (an attempt recorded before that field existed has none).
+    The page chooses the host name, so it is page text: data only, and dropped when it does not look like a host name."""
+    return [{"attemptId": a["attemptId"], "host": b["host"] if _HOST.fullmatch(b["host"]) else "（名稱不是正常的主機名稱）", "reason": _WHY_BLOCKED.get(b["reason"], b["reason"]), "count": b["count"]}
             for a in attempts for b in (a.get("blockedConnections") or [])[:20]]
 
 
