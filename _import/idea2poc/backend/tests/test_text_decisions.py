@@ -124,6 +124,42 @@ def test_new_feature_selected_from_feedback_becomes_an_ac_in_new_brief_version()
         assert new[0]["id"] in {r["criterion_id"] for r in ar["results"]}
 
 
+def test_only_a_new_choice_of_scope_lets_a_criterion_go_back_to_the_design(monkeypatch):
+    """驗收實際收到的狀態：第一次、修正、新功能、再修正。"""
+    from backend.app import registry
+    seen, real = [], registry.FAKES["verify"]
+    monkeypatch.setitem(registry.FAKES, "verify", lambda s: seen.append((s["acceptance_first_run"], list(s.get("new_criteria") or []))) or real(s))
+    with TestClient(app) as c:
+        pid, s = _start(c, fake_triage="fix")
+        for ids in (["approve"], ["mvp-1"], None):
+            s = _decide(c, pid, s, ids or [s["pending_checkpoint"]["options"][0]["id"]])
+        assert s["pending_checkpoint"]["kind"] == "trial" and all(first for first, _ in seen)
+        n = len(seen)
+        s = _decide(c, pid, s, ["revise"], "搜尋框沒有反應")
+        assert s["pending_checkpoint"]["kind"] == "trial" and len(seen) > n and set(map(str, seen[n:])) == {"(False, [])"}
+
+
+def test_a_new_feature_is_the_only_new_criterion_and_the_next_fix_forgets_it(monkeypatch):
+    from backend.app import registry
+    seen, real = [], registry.FAKES["verify"]
+    monkeypatch.setitem(registry.FAKES, "verify", lambda s: seen.append((s["acceptance_first_run"], list(s.get("new_criteria") or []))) or real(s))
+    with TestClient(app) as c:
+        pid, s = _start(c, fake_triage="new_feature", fake_triage_at=["/"])
+        for ids in (["approve"], ["mvp-1"], None):
+            s = _decide(c, pid, s, ids or [s["pending_checkpoint"]["options"][0]["id"]])
+        s = _decide(c, pid, s, ["revise"], "首頁要像 ChatGPT 可以對話")
+        n = len(seen)
+        s = _decide(c, pid, s, ["mvp-new-1"])
+        while s["status"] == "waiting" and s["pending_checkpoint"]["kind"] != "trial":
+            s = _decide(c, pid, s, [s["pending_checkpoint"]["options"][0]["id"]])
+        new = [a["id"] for a in c.get(f"/api/projects/{pid}/artifacts/idea_brief").json()["acceptance_criteria"] if a.get("source") == "feedback"]
+        assert len(new) == 1 and seen[n] == (False, new)
+        from backend.app import graph
+        after = {"new_criteria": new, "round": 1, "acceptance_report": {"results": []}}
+        graph._apply_trial(after, {}, {"option_ids": ["revise"], "text": "字大一點"})
+        assert "new_criteria" not in after
+
+
 def test_select_style_accepts_text_and_records_style_note(monkeypatch):
     from backend.app import db
     with TestClient(app) as c:

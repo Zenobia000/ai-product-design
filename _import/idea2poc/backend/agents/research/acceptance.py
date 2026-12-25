@@ -1156,10 +1156,18 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
     theme = theme_check(spec, build)
     acc["theme_check"] = theme
     sent_back = acc.setdefault("sent_back", {})      # {criterion id: its text}: given back to the design once in this project
+    new_ids = set(state.get("new_criteria") or [])
+
+    def may_send_back(c) -> bool:
+        """Before the user has seen a prototype: any chosen feature. After that only what a new choice of scope added (the graph
+        clears new_criteria at every trial decision); a small fix never touches a design the user has already looked at."""
+        return bool(c.maps_to_feature) and round_no == 1 and sent_back.get(c.id) != c.description \
+            and (state.get("acceptance_first_run", True) is not False or c.id in new_ids)
+
     gaps = vocabulary_gaps(build, spec, brief)
     if gaps:
         acc["vocabulary_gaps"] = gaps
-        log(f"有 {len(gaps)} 條條件碰到詞彙表缺口（自訂元件以文字占位）{'；還沒退過的選定功能會退回設計改一次' if round_no == 1 else '，標為原型做不到'}")
+        log(f"有 {len(gaps)} 條條件碰到詞彙表缺口（自訂元件以文字占位）{'；還沒退過的選定功能會退回設計改一次' if any(may_send_back(crits[i]) for i in gaps if i in crits) else '，標為原型做不到'}")
     degraded = degraded_features(build, spec)
     if degraded:
         acc["degraded"] = degraded
@@ -1382,7 +1390,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
             v = {"status": "fail", "owner": "dev",
                  "note": f"{route}｜{'F' if c.type == 'functional' else 'V4'}｜點擊「{d['label']}」後應有反應｜"
                          f"點擊後網址、畫面文字與 DOM 都沒有變化，按鈕沒有作用（程式判定{'，改用文字點擊重試' if d['probe'] else ''}）"}
-        elif cid in gaps and c.maps_to_feature and round_no == 1 and sent_back.get(cid) != c.description:      # a chosen feature left as a placeholder: the design gets one chance to build it
+        elif cid in gaps and may_send_back(c):      # a chosen feature left as a placeholder: the design gets one chance to build it
             sent_back[cid] = c.description               # the round restarts at 1 after every feedback, this does not
             v = {"status": "fail", "owner": "uiux",
                  "note": f"{_route((res.get('steps') or [{}])[-1].get('url', ''))}｜詞彙表缺口｜{gaps[cid]}｜這是選定的功能「{c.maps_to_feature}」，"

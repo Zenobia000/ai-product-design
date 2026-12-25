@@ -98,7 +98,7 @@ def test_inner_fix_path_skips_mvp_and_style():
         assert labels[0] == "triage" and labels[-1] == "verify" and "pm_mvp" not in labels and "design" not in labels, labels
         assert any(x in labels for x in ("fix", "build")), labels
         assert [x["kind"] for x in db.list_checkpoints(pid)] == kinds0 + ["trial"]
-        assert c.get(f"/api/projects/{pid}/artifacts/poc_build").json()["version"] > v0
+        assert c.get(f"/api/projects/{pid}/artifacts/poc_build").json()["version"] == v0 + 1      # 修正只多一版，不會再退回設計
         ft = db.list_tasks(pid)[n0]
         assert ft["status"] == "done"
         msgs = [m["content"] for m in c.get(f"/api/projects/{pid}/messages").json()]

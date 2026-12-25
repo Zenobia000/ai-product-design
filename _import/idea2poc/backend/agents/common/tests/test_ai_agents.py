@@ -233,6 +233,17 @@ def test_acceptance_vocabulary_gap_is_unknown_not_dev(monkeypatch, tmp_path):
     late = {**after, "round": 1, "acceptance": {**after["acceptance"], "sent_back": {"AC-7": "以前的條件"}}}       # this text was never given back
     late = {r["criterion_id"]: r for r in acc.run(late, None, _fake_tool())["acceptance_report"]["results"]}["AC-7"]
     assert late["status"] == "unknown" and "設計已修改過一次" not in late["note"]
+    # once the user has seen a prototype, only a criterion added by a new choice of scope goes back; an older project has neither key
+    def seen(**more):
+        out = acc.run(copy.deepcopy({**st, "acceptance_first_run": False, **more}), None, _fake_tool())
+        return out, {r["criterion_id"]: r for r in out["acceptance_report"]["results"]}["AC-7"]
+    old, r = seen()
+    assert r["status"] == "unknown" and r["owner"] is None and "原型做不到" in r["note"] and "設計已修改過一次" not in r["note"]
+    assert old["acceptance"]["sent_back"] == {} and not any("退回設計" in x for x in old["acceptance"]["log"])
+    assert seen(new_criteria=["AC-1"])[1]["status"] == "unknown"
+    out, r = seen(new_criteria=["AC-7"])
+    assert (r["status"], r["owner"]) == ("fail", "uiux")
+    assert seen(new_criteria=["AC-7"], acceptance=out["acceptance"])[1]["status"] == "unknown"      # one chance only
     st["round"] = 1                                                # still a placeholder after that: the prototype cannot do it
     rep = acc.run(st, None, _fake_tool())["acceptance_report"]
     got = {r["criterion_id"]: r for r in rep["results"]}
