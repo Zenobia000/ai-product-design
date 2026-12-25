@@ -10,7 +10,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.getByRole("status").filter({ hasText: "讀取中" })).toHaveCount(0);
-      await page.waitForLoadState("networkidle");
+      await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {}); // 只是多等一下；上面已確認內容讀完，機器忙時網路可能一直不安靜
       const result = await new AxeBuilder({ page }).analyze();
       expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
       await page.screenshot({ path: info.outputPath(`${viewport.width}.png`), fullPage: true });

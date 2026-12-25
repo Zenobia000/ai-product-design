@@ -4,12 +4,13 @@ import { useNavigate, useParams } from "react-router";
 import { ProjectShell } from "../../../app/ProjectShell";
 import { ApiFailure } from "../../../shared/api/client";
 import { useProject } from "../../../shared/api/queries";
-import { BudgetPausedCard, Button, ConfirmDialog, DecisionCard, Dialog, EmptyState, LinkButton, Notice, ProgressCard, Skeleton, Tag, TextArea, reasonText, ClosedNotice, useClosed } from "../../../shared/ui";
+import { BudgetPausedCard, Button, ConfirmDialog, DecisionCard, EmptyState, LinkButton, Notice, ProgressCard, RegenerateDialog, Skeleton, Tag, reasonText, ClosedNotice, useClosed } from "../../../shared/ui";
 import { usd } from "../../../shared/time";
 import { groundedLabel, LEVEL, strategyText } from "../logic/labels";
 import { blankPersona, PersonaDialog } from "./PersonaDialog";
 import { blankTask, TaskDialog } from "./TaskDialog";
 import { useTesting, type Kind, type Persona, type PersonaSet, type Task, type TestPlan } from "./queries";
+import { PrototypeLink } from "../PrototypeLink";
 import { RunActiveLink } from "../RunActiveLink";
 import s from "./PersonasPage.module.css";
 
@@ -46,6 +47,8 @@ export function PersonasPage() {
   const people = personas?.personas ?? [];
   const tasks = plan?.tasks ?? [];
 
+  // 0→1 的原型還沒做好（不在等試用）時後端不讓產生，一開始就停用。
+  const notReady = t.flow.data?.blockers.find((b) => b.code === "prototype_not_ready")?.message;
   const reloadFromDialog = () => { t.reload(); setEditing(undefined); setRemoving(undefined); };
   const regenerate = (kind: Kind) => { t.generate.reset(); setRegenerating(kind); };
   const save = (kind: "persona" | "task", done: () => void) => ({
@@ -56,11 +59,16 @@ export function PersonasPage() {
   return (
     <ProjectShell
       title="受測人設與測試計畫"
-      aside={closed ? <ClosedNotice /> : <Decision t={t} onStarted={(rid) => void navigate(`/projects/${pid}/testing/runs/${rid}`)} />}
+      actions={<PrototypeLink pid={pid} />}
+      aside={closed ? <ClosedNotice />
+        : notReady ? null
+        : <Decision t={t} onStarted={(rid) => void navigate(`/projects/${pid}/testing/runs/${rid}`)} />}
     >
       {({ connection }) => (
         <>
-          <Document kind="personas" doc={personas} query={t.personas} t={t} connection={connection} empty="還沒有受測人設" closed={closed} onRegenerate={() => regenerate("personas")}>
+          {/* 放在內容區：手機寬度時右欄排在最下面，看不到原因 */}
+          {!closed && notReady && <Notice tone="warn" title={notReady} actions={<LinkButton to={`/projects/${pid}/discovery/prototype`} variant="primary">回原型頁</LinkButton>} />}
+          <Document kind="personas" doc={personas} query={t.personas} t={t} connection={connection} empty="還沒有受測人設" closed={closed} notReady={Boolean(notReady)} onRegenerate={() => regenerate("personas")}>
             <ul className={s.cards}>
               {people.map((p) => (
                 <li key={p.id} className={s.card}>
@@ -96,7 +104,7 @@ export function PersonasPage() {
           </Document>
 
           {personas && personas.status !== "none" && (
-            <Document kind="plan" doc={plan} query={t.plan} t={t} connection={connection} empty="還沒有測試計畫" closed={closed} onRegenerate={() => regenerate("plan")}>
+            <Document kind="plan" doc={plan} query={t.plan} t={t} connection={connection} empty="還沒有測試計畫" closed={closed} notReady={Boolean(notReady)} onRegenerate={() => regenerate("plan")}>
               {!!plan?.review_items?.length && (
                 <Notice tone="warn" title="開始前請看一下"><ul>{plan.review_items.map((r) => <li key={r.task_id + r.message}>{r.message}</li>)}</ul></Notice>
               )}
@@ -139,9 +147,11 @@ export function PersonasPage() {
               error={failureText(t.savePlan.error, "計畫")} onReload={isConflict(t.savePlan.error) ? reloadFromDialog : undefined} onClose={() => setEditing(undefined)} onSave={save("task", () => setEditing(undefined)) as (task: Task) => void} />
           )}
           {regenerating && (
-            <RegenerateDialog kind={regenerating} busy={t.generate.isPending} error={failureText(t.generate.error, NAME[regenerating])}
+            <RegenerateDialog title={`重新產生${NAME[regenerating]}`} label="希望這次怎麼改（選填）" cancelLabel="取消" busy={t.generate.isPending} error={failureText(t.generate.error, NAME[regenerating])}
               onClose={() => setRegenerating(undefined)}
-              onConfirm={(note) => t.generate.mutate({ kind: regenerating, ...(note && { note }) }, { onSuccess: () => setRegenerating(undefined) })} />
+              onConfirm={(note) => t.generate.mutate({ kind: regenerating, ...(note && { note }) }, { onSuccess: () => setRegenerating(undefined) })}>
+              <p>舊版本會保留，畫面上目前還不能查看。</p>
+            </RegenerateDialog>
           )}
           {removing && (
             <ConfirmDialog title={`刪除「${removing.name}」？`} confirm="刪除" busy={t.savePersonas.isPending || t.savePlan.isPending} onClose={() => setRemoving(undefined)}
@@ -150,7 +160,7 @@ export function PersonasPage() {
                 if (removing.kind === "persona") t.savePersonas.mutate(people.filter((p) => p.id !== removing.id), done);
                 else t.savePlan.mutate(tasks.filter((x) => x.id !== removing.id), done);
               }}>
-              <p>舊版本會保留。</p>
+              <p>舊版本會保留，畫面上目前還不能查看。</p>
               {(t.savePersonas.error ?? t.savePlan.error) && (
                 <Notice tone="bad" title={failureText(t.savePersonas.error ?? t.savePlan.error, "內容")!} live="alert" level={3}
                   actions={isConflict(t.savePersonas.error ?? t.savePlan.error) && <Button small onClick={reloadFromDialog}>載入最新內容</Button>} />
@@ -171,12 +181,14 @@ type DocumentProps = {
   connection: "live" | "reconnecting";
   empty: string;
   closed: boolean;
+  /** 不能產生；原因寫在標題下方。 */
+  notReady: boolean;
   onRegenerate(): void;
   children: React.ReactNode;
 };
 
 /** 人設與計畫共用的狀態：讀取、讀取失敗、產生中、產生失敗、還沒有、過期。 */
-function Document({ kind, doc, query, t, connection, empty, closed, onRegenerate, children }: DocumentProps) {
+function Document({ kind, doc, query, t, connection, empty, closed, notReady, onRegenerate, children }: DocumentProps) {
   const title = kind === "personas" ? "受測人設" : "測試計畫";
   const generate = () => t.generate.mutate({ kind });
   const running = doc?.job?.status === "running";
@@ -185,7 +197,7 @@ function Document({ kind, doc, query, t, connection, empty, closed, onRegenerate
     <section aria-labelledby={`${kind}-title`} className={s.section}>
       <div className={s.head}>
         <h2 id={`${kind}-title`}>{title}</h2>
-        {!closed && doc && doc.status !== "none" && !running && !paused && <Button small onClick={onRegenerate}>重新產生<span className="sr-only">{NAME[kind]}</span></Button>}
+        {!closed && doc && doc.status !== "none" && !running && !paused && <Button small blockedReason={notReady} onClick={onRegenerate}>重新產生<span className="sr-only">{NAME[kind]}</span></Button>}
       </div>
       {query.isPending && <Skeleton />}
       {query.isError && <Notice tone="warn" title={`讀不到${title}`} live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
@@ -193,7 +205,7 @@ function Document({ kind, doc, query, t, connection, empty, closed, onRegenerate
       {running && <p className={s.meta}>可以先離開這一頁。</p>}
       {doc?.job?.status === "failed" && (
         <Notice tone="bad" title={doc.job.error?.message ?? reasonText(doc.job.error?.code)} live="alert"
-          actions={!closed && <Button small busy={t.generate.isPending} onClick={generate}>再試一次</Button>} />
+          actions={!closed && <Button small busy={t.generate.isPending} blockedReason={notReady} onClick={generate}>再試一次</Button>} />
       )}
       {t.generate.error && t.generate.variables?.kind === kind && <Notice tone="bad" title={failureText(t.generate.error, NAME[kind])!} live="alert" />}
       {doc?.stale && (
@@ -204,7 +216,7 @@ function Document({ kind, doc, query, t, connection, empty, closed, onRegenerate
         </Notice>
       )}
       {doc && doc.status === "none" && !running && !paused && doc.job?.status !== "failed" && (
-        <EmptyState title={empty} action={!closed && <Button variant="primary" busy={t.generate.isPending} onClick={generate}>產生{NAME[kind]}</Button>} />
+        <EmptyState title={empty} action={!closed && <Button variant="primary" busy={t.generate.isPending} blockedReason={notReady} onClick={generate}>產生{NAME[kind]}</Button>} />
       )}
       {doc && doc.status !== "none" && children}
     </section>
@@ -262,27 +274,14 @@ function Decision({ t, onStarted }: { t: ReturnType<typeof useTesting>; onStarte
   const oldPlan = plan.stale;
   return (
     <DecisionCard kind="decide" title="用這份計畫開始內測？" busy={t.startRun.isPending}
-      error={failureText(t.startRun.error, "計畫")} secondary={reload(t.startRun.error)}
+      error={failureText(t.startRun.error, "計畫")} errorAction={<RunActiveLink error={t.startRun.error} />} secondary={reload(t.startRun.error)}
       choice={{ legend: "用哪種畫面測", value: [device], onChange: (v) => setDevice(v[0] as "desktop" | "mobile"), options: [
         { value: "desktop", label: "網頁（1280×800）" },
         { value: "mobile", label: "手機尺寸（390×844）", description: "手機尺寸是把瀏覽器開成手機大小，不是用真手機" },
       ] }}
       primary={{ label: oldPlan ? "沿用這份計畫並開始內測" : "開始內測", onClick: () => t.startRun.mutate(device, { onSuccess: (run) => onStarted(run.id) }) }}>
-      <RunActiveLink error={t.startRun.error} />
       {oldPlan && <p>這份計畫是依舊版人設寫的。</p>}
       <p>{personas.personas?.length ?? 0} 位人設 × {plan.tasks?.length ?? 0} 個任務。本輪花費上限 {usd(flow.default_run_budget_usd)}，到上限會暫停。</p>
     </DecisionCard>
-  );
-}
-
-function RegenerateDialog({ kind, busy, error, onConfirm, onClose }: { kind: Kind; busy: boolean; error?: string | undefined; onConfirm(note?: string): void; onClose(): void }) {
-  const [note, setNote] = useState("");
-  return (
-    <Dialog title={`重新產生${NAME[kind]}`} size="sm" busy={busy} dirty={note !== ""} onClose={onClose} onSubmit={() => onConfirm(note.trim() || undefined)}
-      footer={<><Button busy={busy} onClick={onClose}>取消</Button><Button type="submit" variant="primary" busy={busy}>{busy ? "送出中" : "重新產生"}</Button></>}>
-      <p>舊版本會保留。</p>
-      <TextArea label="希望這次怎麼改（選填）" value={note} onChange={(e) => setNote(e.target.value)} />
-      {error && <Notice tone="bad" title={error} live="alert" level={3} />}
-    </Dialog>
   );
 }

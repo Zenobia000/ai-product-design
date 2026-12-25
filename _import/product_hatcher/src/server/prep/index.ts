@@ -12,6 +12,6 @@ const shared = new WeakMap<Storage, Prep>();
 /** 三個路由檔共用同一個，才能依序寫入並沿用進行中的工作。 */
 export function prepFor({ config, storage, secrets, model }: RouteOptions): Prep {
   let prep = shared.get(storage);
-  if (!prep) shared.set(storage, prep = createPrep({ port: config.port, storage, secrets, model, openPage }));
+  if (!prep) shared.set(storage, prep = createPrep({ port: config.port, network: { publicAssets: config.publicAssets, previewUpstream: config.previewUpstream }, storage, secrets, model, openPage }));
   return prep;
 }

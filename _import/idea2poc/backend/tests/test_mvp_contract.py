@@ -20,7 +20,7 @@ CONTRACT = {  # 契約第 2 節的新端點
         ("get", "runs"), ("post", "runs"), ("get", "runs/{rid}"), ("post", "runs/{rid}/stop"), ("post", "runs/{rid}/resume"),
         ("post", "runs/{rid}/analysis"), ("get", "runs/{rid}/report"), ("get", "runs/{rid}/evidence/{eid}.png")]},
     *{(m, f"/api/projects/{{pid}}/iteration/{p}") for m, p in [
-        ("get", "proposals"), ("post", "proposals"), ("post", "proposals/{proposal_id}/select"), ("get", "revisions"),
+        ("get", "proposals"), ("post", "proposals"), ("post", "proposals/{proposal_id}/select"), ("get", "revisions"), ("get", "revisions/{revision_id}/{name}.png"),
         ("post", "next"), ("post", "reopen"), ("get", "closing-prd"), ("put", "closing-prd")]},
 }
 FILE = {"name": "site.html", "data": "PGgxPmhpPC9oMT4="}
@@ -67,8 +67,8 @@ def finished(c, pid, rid):
     pytest.fail("一輪沒有結束")
 
 
-def drive(c, until=None):
-    s = c.post("/api/projects?wait=true", json={"idea": "x", "options": {"fake_rejections": 0}}).json()
+def drive(c, until=None, **options):
+    s = c.post("/api/projects?wait=true", json={"idea": "x", "options": {"fake_rejections": 0, **options}}).json()
     for t in ("a", "b"):
         s = c.post(f"/api/projects/{s['id']}/messages?wait=true", json={"content": t}).json()
     while s["pending_checkpoint"] and s["pending_checkpoint"]["kind"] != until:
@@ -264,7 +264,7 @@ def test_proposals_can_be_regenerated_and_reselected(client, pid):
         assert r["proposal_id"] == x and r["status"] == "running" and r["note"] == "按鈕大一點"
     assert client.get(f"{base}?_stub=not_editable").json()["reason_code"] == "bundled_output"
     assert len(client.get(f"{base}?_stub=not_editable").json()["proposals"]) == 2
-    assert {r["status"] for r in client.get(f"/api/projects/{pid}/iteration/revisions").json()} == \
+    assert {r["status"] for r in client.get(f"/api/projects/{pid}/iteration/revisions?_stub=1").json()} == \
         {"running", "needs_decision", "completed", "no_change", "paused_budget", "failed"}
 
 
@@ -405,7 +405,7 @@ def _calls():
         if "{pid}" in p:
             key = f"{m} {p.rsplit('/', 1)[1]}"
             body = bodies.get(key) or next((v for k, v in bodies.items() if k.startswith("/") and p.endswith(k)), None)
-            yield m, p.format(pid="{pid}", rid="run_demo-paused", eid="evd_demo-1", proposal_id="prp_demo-a") + ("?step=plan" if p.endswith("/impact") else ""), body
+            yield m, p.format(pid="{pid}", rid="run_demo-paused", eid="evd_demo-1", proposal_id="prp_demo-a", revision_id="rev_demo", name="1-before") + ("?step=plan" if p.endswith("/impact") else ""), body
 
 
 @pytest.mark.parametrize("method,path,body", list(_calls()))
@@ -414,6 +414,6 @@ def test_unknown_project_and_replay_mode(client, pid, monkeypatch, method, path,
     monkeypatch.setenv("IDEA2POC_MODE", "replay")
     r = client.request(method, path.format(pid=pid), json=body)
     if method == "get":
-        assert r.status_code in (200, 409)
+        assert r.status_code in (200, 409) or path.endswith(".png") and code(r, 404) == "not_found"
     else:
         assert code(r, 403) == "replay_mode"

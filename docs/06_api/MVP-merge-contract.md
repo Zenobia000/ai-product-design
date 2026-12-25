@@ -4,7 +4,7 @@
 > 語域：L2／L3。名詞對照：內測＝testing、改版＝iteration、執行器＝tester、方案＝proposal、過期＝stale、輪＝run、一次嘗試＝attempt（一位人設 × 一個任務）。
 > 標「待 C 線」「待 D 線」「待 E 線」的是規則已定、程式還沒做的部分；骨架目前只回假資料。
 
-> **資料前提：MVP 只用虛構資料。** 0→1 不詢問能否送雲端，想法、附件與逐字稿直接送 Claude（使用者 2026-12-25 決定）；只有上傳專案要確認 `external_ok`。正式環境使用真實資料前必須重新評估，D-006「機敏資料不外送」仍有效。
+> **資料前提：MVP 只用虛構資料。** 0→1 不詢問能否送雲端，想法、附件與逐字稿直接送 Claude（使用者 2026-12-25 決定）；只有上傳專案要確認 `external_ok`。**結案 PRD 引用真人證言是例外**（PM 2026-12-25）：只傳已核可、而且那一則標明 `external_ok=true` 的原話，沒標明就不傳，並在 PRD 說明有幾則沒納入。正式環境使用真實資料前必須重新評估，D-006「機敏資料不外送」仍有效。
 
 ## 1. 誰擁有什麼資料
 
@@ -172,9 +172,14 @@ stateDiagram-v2
 **與 `trial` 關卡的關係**
 
 - 停在 `trial` 時，專案是 `waiting`；內測不改專案狀態，所以**不會互鎖**。
-- 一輪正在跑時，`checkpoints/{cid}/decision` 與 `reopen` 回 `409 run_active`（待 C 線）。`stop` 永遠可用，所以一定解得開。
+- 一輪正在跑時，`checkpoints/{cid}/decision` 與 `reopen` 回 `409 run_active`；因上限暫停的一輪不擋。`stop` 永遠可用，所以一定解得開。
 - `select` 與 `finish` 用既有的 `claim_checkpoint` 搶佔 `trial`；別處已先作答就回 `409 trial_not_waiting`。
 - **`finish` 對 `trial` 送 `accept` 時，`text` 必須是空字串**：帶文字會被 `_apply_trial` 當成 `revise`。
+- **專案花費已到上限時，`select` 與內測後的直接修改回 `409 budget_exceeded`，不開始。** 原因：回饋分流遇到上限時不會暫停，而是退回重選功能範圍，使用者會不知道為什麼。開始後才到上限的，照常記成 `paused_budget`。
+- **上傳專案**：靜態網站可以自動修改，成功才存成新的一版（`versions` 的 `source=revision`），原本的版本不動。不能改時方案照常產生，`editable=false`，`reason_code` 為 `framework_source`、`bundled_output`，或 `not_checked`（執行器沒開、還沒判斷）。能不能改以選案時出發的那一版為準。
+- 上傳專案改檔時，backend 自己核對三件事：只改方案內的檔案、錯誤訊息把 `planItemId` 換成項目名稱、執行器回來的檔案照上傳的規則重新檢查。檢查沒過會請 AI 再改一次，仍不過就 `failed`，不產生新版本。後端重啟時改到一半的，記為失敗，要重新選案。改版進行中不能上傳新檔（`409 revision_running`）。
+- 前後對照圖由 `comparisons[].before_url`、`after_url` 給，沒有圖就是 `null`。0→1 的改版目前沒有對照圖。
+- 改版的狀態由流程實際停在哪裡推出來，所以重試、調高上限與後端重啟後都會自己對上。
 - **每個方案最多 3 項修改**：`_fix_acs` 只會把前 3 項寫成驗收條件，第 4 項起不會被驗收。
 - 先產生結案 PRD 再送 `accept`。PRD 失敗時仍停在 `trial`，可以重試，不會出現「已結案但沒有 PRD」。
 
@@ -279,7 +284,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | `/internal/files/inspect`、`/internal/files/apply` | `inspectRequest`、`applyRequest` | `inspectResponse`、`applyResponse` |
 | `/internal/agent-steps/decide`、`…/judge` | `decideRequest`、`judgeRequest` | `decideResponse`、`judgeResponse` |
 
-- 錯誤一律用 `error`。HTTP 狀態：`unauthorized` 401、`validation_failed` 422、`not_found` 404；`run_conflict`、`run_already_active`、`run_not_active`、`run_not_finished`、`turn_conflict`、`turn_out_of_order` 409；`budget_exceeded` 402；`site_unreachable`、`browser_crashed` 與各種 `model_*` 502；`source_unsupported` 422；其餘 500。**呼叫端看 `code`，不看狀態碼。**
+- 錯誤一律用 `error`。HTTP 狀態：`unauthorized` 401、`validation_failed` 422、`not_found` 404；`run_conflict`、`run_already_active`、`run_not_active`、`run_not_finished`、`turn_conflict`、`turn_out_of_order` 409；`budget_exceeded` 402；`site_unreachable`、`browser_crashed` 與各種 `model_*` 502；`source_unsupported`、`result_too_large` 422（後者是 `files/apply` 的回應超過 40,000,000 位元組，重試沒有用）；其餘 500。**呼叫端看 `code`，不看狀態碼。**
 - `decide`、`judge` 的 `input` 欄位名稱是提示詞的正式輸入名稱（`persona_profile` 等），保持 snake_case。
 - `toolCall.input` 要另外用 `tools.v1.json` 同名工具的 `input_schema` 驗證；`internal.schema.json` 只檢查它是物件。
 - MVP 不支援測試帳號：不收 `logged_in` 的任務，`credentialRef` 一律為 `null`。
@@ -302,6 +307,22 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 - 兩個 token 都不進日誌、錯誤訊息、事件、結果、資料庫與匯出檔；tester 啟動 Chromium 時只傳列出的環境變數。
 
 **殘餘風險**：Chromium 沙箱（隔離設計 C2）完成前，被攻破的瀏覽器仍可能讀到 `UXT_BACKEND_TOKEN`，並直接連到 backend。沒有 `Origin` 的請求會被當成命令列放行，所以**公開 API 也連得到**，光靠 token 分開擋不住。因此 compose 要讓 tester 只連得到 backend 的 `/internal/agent-steps/*`：backend 對 control 網路另開一個只提供這兩個端點的埠，公開 API 的埠不接這個網路。
+
+### 3.0.1 環境變數
+
+| 變數 | 設在哪裡 | 用途 |
+|---|---|---|
+| `UXT_TESTER_URL` | backend | 執行器的位址。沒設時，假 AI 用程式裡的假執行器；真 AI 一律回 `503 tester_unavailable` |
+| `UXT_STEPS_BIND`、`UXT_STEPS_PORT` | backend | agent-steps 另開的埠，預設 `127.0.0.1:8001`；只有設了 `UXT_TESTER_URL` 才開，token 沒設好 backend 不啟動 |
+| `UXT_PREVIEW_URL` | backend | 受測原型的網址樣板，必須含 `{host}`，例如 `http://{host}.localhost:4173` |
+| `UXT_BACKEND_URL` | tester | agent-steps 的位址，只收 `http://主機:埠`；一律自動列入封鎖 |
+| `UXT_BLOCKED_HOSTS` | tester | 不能受測的產品服務：公開 API、前端等 |
+| `UXT_TARGET_HOSTS` | tester | `127.0.0.1`、`localhost`、`*.localhost` 以外可以受測的主機 |
+| `UXT_PREVIEW_UPSTREAM` | tester | `*.localhost` 實際要連的 `主機:埠` |
+
+對接用的現成環境：`_import/idea2poc/scripts/link/start.sh`（假 AI、示範原型、只聽本機）。
+
+**目標在內部或外部（已定，待 D 線改 schema 後兩邊一起上）：** `target` 加必填的 `network`，值為 `preview`（我們自己的預覽）或 `external`。首版 backend 一律送 `preview`；tester 收到 `external` 回 `422 validation_failed`。漏送也要擋，不可以猜。
 
 ### 3.1 backend → tester
 
@@ -365,6 +386,8 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 - **逾時**：backend 一次 `decide` 或 `judge` 的總時限 300 秒，含重試與重問；tester 等 330 秒。原本單次 120 秒 × 重試 3 次 × 重問 3 次可達 18 分鐘，所以要設總時限。
 
 錯誤碼沿用 1→100 的原因碼，另加 `budget_exceeded`。它**不屬於** `executionErrorReason`：tester 收到時把正在跑的人設標 `interrupted`、整輪標 `paused`，關閉瀏覽器並保留進度，不計入連續錯誤次數，也不判任務失敗。
+
+**tester 端已確認的行為**（2026-12-25 對接）：成功一律回 200，包含建立；已停止的一輪重送 `stop` 回同樣結果，已完成或失敗的回 `409 run_not_active`；執行中重送 `resume` 回目前狀態；暫停中的一輪撐得過 tester 重啟；連不上 backend 滿 60 秒，整輪 `failed`＋`internal_error`；同時只跑一輪，暫停中的不佔名額。`success_criteria` 可以是空陣列，表示只問有沒有被擋住。
 
 ### 3.4 網址與隔離（待 C、D 線）
 

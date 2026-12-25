@@ -404,18 +404,21 @@ def add_usage(pid: str, agent: str, model: str, prompt_tokens: int = 0, completi
 
 
 def spent(pid: str, run_id: Optional[str] = None) -> float:
-    """run_id 空的＝專案自己的花費；有值＝那一輪內測的花費。兩者分開算（契約 §2.5）。"""
+    """run_id 空的＝專案自己的花費；有值＝那一輪內測的花費。兩者分開算（契約 §2.5）。
+    示範用的假費用（tier=fake）只在示範模式算進上限；換回真 AI 後不會佔用真的額度。"""
+    from .testing import ai
     with conn() as c:
-        return c.execute("SELECT COALESCE(SUM(cost_usd),0) FROM llm_usage WHERE project_id=? AND run_id IS ?", (pid, run_id)).fetchone()[0]
+        return c.execute("SELECT COALESCE(SUM(cost_usd),0) FROM llm_usage WHERE project_id=? AND run_id IS ? AND (COALESCE(tier,'')<>'fake' OR ?)", (pid, run_id, ai.scripted())).fetchone()[0]
 
 
 def usage_summary(pid: str) -> dict:
     with conn() as c:
         rows = [dict(r) for r in c.execute("SELECT * FROM llm_usage WHERE project_id=? ORDER BY id", (pid,))]
+    real = [r for r in rows if r["tier"] != "fake"]          # 示範用的假費用列在明細，不算進合計
     return {"calls": rows,
-            "total": {"prompt_tokens": sum(r["prompt_tokens"] or 0 for r in rows),
-                      "completion_tokens": sum(r["completion_tokens"] or 0 for r in rows),
-                      "cost_usd": round(sum(r["cost_usd"] or 0 for r in rows), 6)}}
+            "total": {"prompt_tokens": sum(r["prompt_tokens"] or 0 for r in real),
+                      "completion_tokens": sum(r["completion_tokens"] or 0 for r in real),
+                      "cost_usd": round(sum(r["cost_usd"] or 0 for r in real), 6)}}
 
 
 RAW_LIMIT, RAW_KEEP = 20000, 20          # 每筆最多 2 萬字；每個專案只留最後 20 筆（不讓 DB 無限長）

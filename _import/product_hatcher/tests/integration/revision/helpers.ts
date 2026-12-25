@@ -1,4 +1,5 @@
 // 靜態修改測試共用：真正的後端、暫存資料夾、本機假 Claude，以及會真的向預覽伺服器讀檔的假瀏覽器。
+import { AUTH, TOKENS } from "../../fixtures/tokens.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -77,12 +78,12 @@ export async function start(open: ReturnType<typeof vi.fn<OpenPreviewPage>>, han
   put(`projects/${PROJECT}/project.json`, full.run.snapshot.project);
   put(`runs/${RUN}/run.json`, full.run);
   put(`runs/${RUN}/analysis.json`, full.analysis);
-  const config = { ...loadConfig({ UXT_DATA_DIR: data, UXT_SECRETS_DIR: join(dir, "secrets") }), modelBaseUrl: claude.url };
+  const config = { ...loadConfig({ ...TOKENS, UXT_DATA_DIR: data, UXT_SECRETS_DIR: join(dir, "secrets") }), modelBaseUrl: claude.url };
   const build = () => buildApp({ config, logStream: { write: (line) => { log.push(line); } } });
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key-not-real");
   let app = await build();
   onTestFinished(async () => { await app.close(); vi.unstubAllEnvs(); });
-  const host = `127.0.0.1:${config.port}`, headers = { host, origin: `http://${host}`, "x-uxt-request": "1" };
+  const host = `127.0.0.1:${config.port}`, headers = { host, origin: `http://${host}`, "x-uxt-request": "1", ...AUTH };
   const call = async (method: Method, url: string, payload?: object) => {
     const response = await app.inject({ method, url: `/api/v1${url}`, headers, ...(payload && { payload }) });
     const body = response.headers["content-type"]?.toString().startsWith("application/json") ? response.json() : response.rawPayload;

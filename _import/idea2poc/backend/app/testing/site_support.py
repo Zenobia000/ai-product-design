@@ -30,19 +30,24 @@ def of(pid: str, version: int) -> Optional[dict]:
     return None
 
 
+def pack(pid: str, version: int) -> str:
+    """這一版的全部檔案，base64 的 zip。"""
+    folder, packed = uploads.version_dir(pid, version), io.BytesIO()
+    with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(folder.rglob("*")):
+            if f.is_file() and not f.is_symlink():
+                z.write(f, f.relative_to(folder).as_posix())
+    return base64.b64encode(packed.getvalue()).decode()
+
+
 def check(pid: str, version: int) -> Optional[dict]:
     """判斷並存起來，可以重做。執行器沒開或回不出結果就回 None，不存。"""
     site = db.get_artifact(pid, uploads.ARTIFACT, version)
     if not site:
         return None
-    folder, packed = uploads.version_dir(pid, version), io.BytesIO()
     try:
-        with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as z:
-            for f in sorted(folder.rglob("*")):
-                if f.is_file() and not f.is_symlink():
-                    z.write(f, f.relative_to(folder).as_posix())
         support = tester.call("POST", "/internal/files/inspect",
-                              {"archive": base64.b64encode(packed.getvalue()).decode(), "entryHtml": site["entry"]})["support"]
+                              {"archive": pack(pid, version), "entryHtml": site["entry"]})["support"]
         status, reasons = support["status"], support["reasons"]
     except (tester.TesterError, OSError, KeyError, TypeError) as e:
         log.warning("source inspection unavailable: project=%s version=%s %s", pid, version, type(e).__name__)

@@ -26,7 +26,8 @@ from .origin import LocalCORS, LocalOriginGuard
 from .routers import iteration as iteration_router, live as live_router, projects as projects_router, testing as testing_router
 from .routers.common import fail
 from .orchestrator import Orchestrator
-from .testing import agent_steps, documents, runs
+from .iteration import changes
+from .testing import agent_steps, ai as testing_ai, documents, runs, store
 
 log = logging.getLogger(__name__)
 STAGES = [("clarify", "釐清需求"), ("research", "研究"), ("design", "設計"), ("develop", "開發"), ("verify", "驗收")]
@@ -42,6 +43,7 @@ async def lifespan(app: FastAPI):
         pass
     from backend.agents.common import llm
     llm.check_models()                     # 設了不使用的型號就不啟動，不要等到用到時才以「沒有額度」出現
+    testing_ai.scripted()                  # 示範模式沒有關掉真 AI 就不啟動
     db.init_db()
     usage.try_register_sink()
     app.state.orch = Orchestrator()
@@ -54,6 +56,7 @@ async def lifespan(app: FastAPI):
             msg = "後端重啟，執行被中斷；按「重試」會從中斷的步驟繼續"
             db.update_project(p["id"], status="failed", error=msg, waiting_for=None)
             db.add_event(p["id"], "error", {"error": msg, "retryable": True, "kind": "interrupted", "stage": p["stage"]})
+    changes.after_restart()
     yield
     if steps:
         steps.should_exit = True
@@ -216,7 +219,7 @@ def snapshot(pid: str) -> dict:
             "round": p["round"], "stages": stages, "waiting_for": waiting, "pending_checkpoint": cp,
             "error": p["error"], "failure": fail,
             "phase": phase_mod.compute(MODE, p["status"], at_trial=(cp or {}).get("kind") == "trial",
-                                       last_step="testing" if documents.started(pid) else None),
+                                       revision_open=changes.current(pid) is not None, last_step=changes.last_step(pid)),
             "paused": projects_router.paused_state(p, fail), "created_at": p["created_at"], "updated_at": p["updated_at"]}
 
 
@@ -661,8 +664,15 @@ async def post_decision(pid: str, cid: str, body: PostDecision, request: Request
         raise HTTPException(422, "略過不能和其他選項一起選")
     if cp["kind"] in ("confirm_brief", "trial") and body.option_ids == ["revise"] and not body.text.strip():
         raise HTTPException(422, "revise requires text feedback")
+    if changes.testing_now(pid):
+        raise fail("run_active")
+    revision = changes.direct(p, cp, body.option_ids, body.text)
     if not db.claim_checkpoint(cid, mine):          # 原子 claim：並發重送只有一個贏
+        if revision:
+            store.drop_revision(revision)
         return snapshot(pid)
+    if revision:
+        changes.sent(revision)
     db.update_project(pid, status="running", waiting_for=None)
     imgs = images.save(pid, parsed_imgs)
     extra = await _attach_docs(pid, pfiles, purls)
@@ -755,11 +765,14 @@ async def reopen(pid: str, cid: str, body: ReopenBody, request: Request, wait: b
         raise HTTPException(409, plan["blocked_reason"])
     if not body.acknowledge_cost:
         raise HTTPException(422, "acknowledge_cost 必須為 true（先用 reopen-preview 提示使用者並取得確認）")
+    if changes.testing_now(pid):
+        raise fail("run_active")
     orch = request.app.state.orch
     lg = db.get_checkpoint_lg_id(cid)
     if not lg or not orch.has_snapshot(pid, lg):
         raise HTTPException(409, "此把關點沒有可回溯的快照（可能是舊版資料）")
     casc = db.reopen_cascade(pid, cp["created_at"], cid)
+    changes.reopened(pid, cp["kind"])
     db.update_project(pid, status="running", waiting_for=None, error=None)
     from . import events
     events.emit(pid, "checkpoint_reopened", {"checkpoint_id": cid, "kind": cp["kind"], "reason": body.reason,

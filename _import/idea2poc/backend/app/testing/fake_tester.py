@@ -6,7 +6,9 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import threading
+import zipfile
 from typing import Any, Optional
 
 from .. import db
@@ -159,12 +161,37 @@ class _Run:
         self.go()
 
 
+def _apply(body: dict) -> dict:
+    """照順序套用；找不到原文就是沒過。不開瀏覽器，前後對照圖是示意。"""
+    files = {}
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(body["archive"]))) as z:
+        files = {n: z.read(n) for n in z.namelist()}
+    for e in body["edits"]:
+        text = files.get(e["path"], b"").decode()
+        if text.count(e["oldText"]) != 1:
+            return {"status": "failed", "archive": None, "files": [], "comparisons": [], "omittedPages": [],
+                    "checks": [{"name": "within_scope", "status": "failed", "message": f"「{e['planItemId']}」找不到要改的內容"}]}
+        files[e["path"]] = text.replace(e["oldText"], e["newText"]).encode()
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for n, b in files.items():
+            z.writestr(n, b)
+    png = stubs.png(1280, 800)
+    shot = {"mediaType": "image/png", "sha256": hashlib.sha256(png).hexdigest(), "data": base64.b64encode(png).decode()}
+    return {"status": "ready", "archive": base64.b64encode(out.getvalue()).decode(), "files": [], "omittedPages": [], "checks": [{"name": "syntax", "status": "passed", "message": "可以開啟"}],
+            "comparisons": [{"pagePath": body["entryHtml"], "role": "entry", "visualChange": "changed", "before": shot, "after": shot}]}
+
+
 def call(method: str, path: str, body: Optional[dict] = None) -> Any:
     parts = path.strip("/").split("/")[1:]          # internal/ 之後
     if parts == ["runs"]:
         with _lock:
             r = _runs.get(body["runId"]) or _runs.setdefault(body["runId"], _Run(body))
         return r.view()
+    if parts == ["files", "inspect"]:
+        return {"support": {"status": "supported", "reasons": []}}
+    if parts == ["files", "apply"]:
+        return _apply(body)
     r = _runs.get(parts[1]) if len(parts) > 1 and parts[0] == "runs" else None
     if not r:
         raise NotFound(path)

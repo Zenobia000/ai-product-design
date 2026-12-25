@@ -130,6 +130,12 @@ def mark_runs_stale(pid: str, reason: dict) -> int:
         return _add_reason(c, "runs", "project_id=?", (pid,), reason)
 
 
+def all_docs(pid: str, kind: Kind) -> list[dict]:
+    """每一版，舊的在前。"""
+    with db.conn() as c:
+        return [_load(r, *_DOC) for r in c.execute("SELECT * FROM docs WHERE project_id=? AND kind=? ORDER BY version", (pid, kind)).fetchall()]
+
+
 # ---------------------------------------------------------------- 產生工作：每種文件同時一個
 def start_job(pid: str, kind: Kind, inp: dict) -> tuple[dict, bool]:
     """回傳（工作, 是不是新開的）。已經在跑就回同一個，不會多花一次錢。"""
@@ -345,6 +351,17 @@ def create_revision(pid: str, proposal_version: int, proposal_id: str, data: dic
 def get_revision(rid: str) -> Optional[dict]:
     with db.conn() as c:
         return _load(c.execute("SELECT * FROM revisions WHERE id=?", (rid,)).fetchone(), "data")
+
+
+def drop_revision(rid: str) -> None:
+    """還沒交給流程就不能開始：當作沒按過。"""
+    with db.conn() as c:
+        c.execute("DELETE FROM revisions WHERE id=?", (rid,))
+
+
+def projects_with_revisions() -> list[str]:
+    with db.conn() as c:
+        return [r[0] for r in c.execute("SELECT DISTINCT project_id FROM revisions")]
 
 
 def list_revisions(pid: str) -> list[dict]:

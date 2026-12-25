@@ -50,6 +50,7 @@ class Orchestrator:
         with self._lock(pid):
             db.update_project(pid, status="running", error=None)
             events.emit(pid, "status", {"status": "running"})
+            self._tell_iteration(pid)
             try:
                 self.graph.invoke(inp, cfg or self._cfg(pid))
                 self._settle(pid, reopened_from, unclose)
@@ -60,6 +61,16 @@ class Orchestrator:
                     return
                 db.update_project(pid, status="failed", error=str(e) or repr(e), waiting_for=None)
                 events.emit(pid, "error", failure.on_graph_error(pid, e))
+            self._tell_iteration(pid)
+
+    @staticmethod
+    def _tell_iteration(pid: str) -> None:
+        """改版紀錄跟著流程走；它出錯不可以影響流程。"""
+        from .iteration import changes
+        try:
+            changes.sync(pid)
+        except Exception:  # noqa: BLE001
+            log.exception("改版紀錄沒有更新：%s", pid)
 
     @staticmethod
     def _back_to_closed(pid: str) -> None:

@@ -52,11 +52,11 @@ test("F10：帳號密碼由程式代填；密碼不進紀錄，截圖、網址�
 });
 
 test("遮蔽：拆成幾段、只露出一部分、轉大寫的密碼，以及密碼欄改成明碼顯示；不在允許網站的欄位不代填", { timeout: 120_000 }, async () => {
-  const secret = "Tiger-9-lily", evil = await serve((_, res) => { res.setHeader("content-type", "text/html;charset=utf-8"); res.end(`<input type="password" style="width:200px;height:40px">`); });
+  const secret = "Tiger-9-lily", evil = "data:text/html,<input type=password style=width:200px;height:40px>"; // 其他網站的 iframe 載入不了，用 data: 代表「不在允許網站」
   const page = await serve((_, res) => {
     res.setHeader("content-type", "text/html;charset=utf-8");
     res.end(`<meta charset="utf-8"><title>${secret}</title><body style="margin:0;font:20px monospace"><p>Tiger<b>-9-</b>lily</p><p style="width:70px;overflow:hidden;white-space:nowrap">${secret}</p><p style="text-transform:uppercase">${secret}</p><button>${secret}</button><input value="${secret}"><p>一般文字</p>
-      <button onclick="alert('${secret}')">顯示</button><iframe src="${evil.origin}" style="width:300px;height:80px"></iframe>`);
+      <button onclick="alert('${secret}')">顯示</button><iframe src="${evil}" style="width:300px;height:80px"></iframe>`);
   });
   try {
     const t = await begin(browser, { startUrl: page.origin, ...credentialFor({ account: "someone", password: secret }) });
@@ -70,7 +70,7 @@ test("遮蔽：拆成幾段、只露出一部分、轉大寫的密碼，以及�
     const all = shownToModel(t) + JSON.stringify([t.log.lines, t.log.evidence.map((e) => e.evidence)]);
     expect(all).not.toMatch(/tiger|lily/i);
     audit(expect, t);
-  } finally { await Promise.all([page.close(), evil.close()]); }
+  } finally { await page.close(); }
 });
 
 test("代填時網頁移走焦點，密碼也不會跑到別的欄位", { timeout: 60_000 }, async () => {

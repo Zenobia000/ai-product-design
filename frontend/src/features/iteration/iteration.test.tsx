@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { expect, test } from "vitest";
 import { renderApp } from "../../test/renderApp";
 import { server } from "../../test/server";
+import { flow } from "../testing/fixtures";
 import { proposalSet, revision } from "./fixtures";
 
 const PATH = "/projects/demo-upload/iteration";
@@ -66,7 +67,7 @@ test("還沒改完的版號導回改版中；改完預設再測一輪", async ()
 test("回到前面的步驟先看影響再確認", async () => {
   let body: unknown;
   server.use(
-    http.get("/api/projects/:pid/flow", () => HttpResponse.json({ phase: "iteration", actions: ["back"], default_run_budget_usd: 5, last_event_id: 0, back_targets: [{ step: "plan", label: "改測試計畫", needs_cost_ack: false }] })),
+    http.get("/api/projects/:pid/flow", () => HttpResponse.json({ ...flow, phase: "iteration", actions: ["back"], back_targets: [{ step: "plan", label: "改測試計畫", needs_cost_ack: false }] })),
     http.get("/api/projects/:pid/impact", () => HttpResponse.json({ step: "plan", will_stale: [{ item: "report", label: "內測報告", version: 1 }], reruns: ["再跑一輪內測"], estimated_cost_usd: 2, blocked: null })),
     http.post(`${API}/next`, async ({ request }) => { body = await request.json(); return HttpResponse.json({ action: "back", phase: "testing", run: null }); }),
   );
@@ -80,6 +81,7 @@ test("回到前面的步驟先看影響再確認", async () => {
   expect(body).toBeUndefined();
   await user.click(dialog.getByRole("button", { name: "確認重做" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/projects/demo-upload/testing/personas"));
+  expect(await screen.findByRole("heading", { level: 2, name: "受測人設" })).toBeInTheDocument();
   expect(body).toEqual({ action: "back", step: "plan" });
 });
 
@@ -117,10 +119,10 @@ test("上傳專案沒有預覽與下載網址時寫明", async () => {
   expect(screen.queryByTitle("v2 預覽")).not.toBeInTheDocument();
 });
 
-test("改版用的方案已不在目前這一組：寫舊版方案", async () => {
+test("改版用的方案已不在目前這一組：寫先前的方案", async () => {
   server.use(http.get(`${API}/revisions`, () => HttpResponse.json([{ ...revision("running"), proposal_id: "prp_demo-old" }])));
   renderApp(`${PATH}/revising`);
-  expect(await screen.findByText("照舊版方案・從 v1 改起")).toBeInTheDocument();
+  expect(await screen.findByText("照先前的方案・從 v1 改起")).toBeInTheDocument();
 });
 
 test("後端的錯誤原因照原文顯示，不寫成「發生錯誤」", async () => {
@@ -132,4 +134,21 @@ test("後端的錯誤原因照原文顯示，不寫成「發生錯誤」", async
   renderApp(`${PATH}/proposals?run=run_demo-completed`);
   await user.click(await screen.findByRole("button", { name: "產生方案" }));
   expect(await screen.findByText("這一輪沒有找到問題，不需要改版")).toBeInTheDocument();
+});
+
+test("方案清單讀不到時只寫從哪一版改起", async () => {
+  server.use(
+    http.get(`${API}/revisions`, () => HttpResponse.json([revision("running")])),
+    http.get(`${API}/proposals`, () => new HttpResponse(null, { status: 500 })),
+  );
+  renderApp(`${PATH}/revising`);
+  expect(await screen.findByText("從 v1 改起")).toBeInTheDocument();
+});
+
+test.each([["0→1", "demo-iteration", true], ["上傳", "demo-upload", false]])("%s 專案的「看目前的原型」", async (_, pid, shown) => {
+  renderApp(`/projects/${pid}/iteration/revisions/2`);
+  await screen.findByRole("heading", { level: 1, name: "改版完成：v2" });
+  await screen.findByRole("heading", { level: 2, name: "接下來要做什麼？" });
+  if (shown) expect(await screen.findByRole("link", { name: "看目前的原型" })).toHaveAttribute("href", `/projects/${pid}/discovery/prototype`);
+  else expect(screen.queryByRole("link", { name: "看目前的原型" })).not.toBeInTheDocument();
 });

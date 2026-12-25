@@ -86,7 +86,7 @@ test("隨時可以重新產生，意見帶在 note", async () => {
   renderApp(PATH);
   await user.click(await screen.findByRole("button", { name: /重新產生.*人設/ }));
   const dialog = within(screen.getByRole("dialog"));
-  expect(dialog.getByText("舊版本會保留。")).toBeInTheDocument();
+  expect(dialog.getByText("舊版本會保留，畫面上目前還不能查看。")).toBeInTheDocument();
   await user.type(dialog.getByLabelText("希望這次怎麼改（選填）"), "多一位長者");
   await user.click(dialog.getByRole("button", { name: "重新產生" }));
   await waitFor(() => expect(body).toEqual({ note: "多一位長者" }));
@@ -161,4 +161,17 @@ test.each([
   expect(await screen.findByText("已有一輪內測在跑")).toBeInTheDocument();
   if (linked) expect(await screen.findByRole("link", { name: "看「範例專案庚」正在跑的那一輪" })).toHaveAttribute("href", `/projects/${(extra as { project_id?: string }).project_id}/testing/runs/run_demo-running`);
   else expect(screen.queryByRole("link", { name: /正在跑的那一輪/ })).not.toBeInTheDocument();
+});
+
+test("原型還沒做好：產生按鈕一開始就停用，寫原因並可回原型頁", async () => {
+  const message = "原型還沒準備好，不能開始內測";
+  server.use(
+    http.get("/api/projects/:pid/flow", () => HttpResponse.json({ ...flow, blockers: [{ code: "prototype_not_ready", message }] })),
+    http.get(`${API}/personas`, () => HttpResponse.json(personaSet("none"))),
+    http.get(`${API}/plan`, () => HttpResponse.json(testPlan("none"))),
+  );
+  renderApp(PATH);
+  expect(await screen.findByRole("link", { name: "回原型頁" })).toHaveAttribute("href", "/projects/demo-upload/discovery/prototype");
+  expect(screen.getByRole("main")).toContainElement(screen.getByText(message));
+  expect(screen.getByRole("button", { name: "產生人設" })).toBeDisabled();
 });

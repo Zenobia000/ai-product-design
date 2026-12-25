@@ -79,11 +79,11 @@ export function ProposalsPage() {
       : null)
     : !set.editable ? <DecisionCard kind="decide" title="這個版本不能由 AI 直接改" busy={busy} error={error}
         primary={{ label: "上傳新版", onClick: () => setUploading(true) }} secondary={{ label: "結案", onClick: () => setFinishing(true) }} />
-    : <><DecisionCard kind="decide" title="要照哪個方案改？" busy={busy} error={error} note={noteField}
+    : <DecisionCard kind="decide" title="要照哪個方案改？" busy={busy} error={error} errorAction={<RunActiveLink error={select.error} />} note={noteField}
         choice={{ legend: "改版方案", value: chosen ? [chosen] : [], onChange: (v) => setChosen(v[0]),
           options: (set.proposals ?? []).map((p) => ({ value: p.id, label: `方案 ${p.label}`, description: p.title })) }}
         primary={{ label: "照這個方案改", blockedReason: chosen ? undefined : "先選一個方案", onClick: () => setAsking(true) }}
-        secondary={{ label: "重新產生方案", onClick: () => generate.mutate() }} /><RunActiveLink error={select.error} /></>;
+        secondary={{ label: "重新產生方案", onClick: () => generate.mutate() }} />;
 
   const issues = numberIssues(report?.issues ?? []);
   return (

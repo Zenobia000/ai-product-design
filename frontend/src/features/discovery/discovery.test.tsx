@@ -109,12 +109,12 @@ describe("P09 選擇保留", () => {
   it("開啟報告再關掉，勾選與備註都還在", async () => {
     renderApp("/projects/demo-concept/discovery/concept");
     await userEvent.click(await screen.findByRole("checkbox", { name: /拍照記帳/ }));
-    await userEvent.type(screen.getByRole("textbox", { name: /想補充/ }), "要能離線");
+    await userEvent.type(screen.getByRole("textbox", { name: /^給下一步的補充/ }), "要能離線");
     await userEvent.click(screen.getByRole("button", { name: "開啟報告" }));
     expect(screen.getByRole("checkbox", { name: /拍照記帳/ })).toBeChecked();
     await userEvent.click(screen.getByRole("button", { name: "關閉" }));
     expect(screen.getByRole("checkbox", { name: /拍照記帳/ })).toBeChecked();
-    expect(screen.getByRole("textbox", { name: /想補充/ })).toHaveValue("要能離線");
+    expect(screen.getByRole("textbox", { name: /^給下一步的補充/ })).toHaveValue("要能離線");
   });
 });
 

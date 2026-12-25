@@ -136,6 +136,7 @@ class AnalyzeIn(M):
 
 class AnalyzeOut(Out):
     analysis: dict = Field(description="model-outputs.schema.json#/$defs/analysis；編號、受影響人設與圖上位置由程式補")
+    message: str = Field("", max_length=500, description="給使用者看的說明，例如有幾個問題因為引用對不上紀錄被拿掉；沒有就是空字串")
 
 
 # ---------------------------------------------------------------- 改版與結案
@@ -185,11 +186,23 @@ STEPS: dict[str, tuple[type[M], type[M]]] = {
 }
 
 
+def scripted() -> bool:
+    """測試與示範用：照劇本操作示範原型的假 AI。必須同時關掉真 AI，設錯就報錯，不可以悄悄混用。"""
+    if os.environ.get("UXT_FAKE_AI", "").lower() != "scripted":
+        return False
+    if os.environ.get("LLM_MOCK", "").strip().lower() not in ("1", "true", "yes"):      # 和 agents/common/llm.is_mock 相同；開著時所有模型呼叫都不連網
+        raise RuntimeError("UXT_FAKE_AI=scripted 只能在 LLM_MOCK=1 時使用")
+    return True
+
+
 def get(step: str) -> tuple[Callable[[Any], Any], bool]:
     """回傳（函式, 是不是真的 AI）。模組在、但裡面壞掉時要報錯，不可以悄悄改用假的。"""
     from . import fake_ai
     if step not in STEPS:
         raise KeyError(step)
+    if scripted():
+        from . import scripted_ai
+        return getattr(scripted_ai, step), False
     if os.environ.get("IDEA2POC_AGENTS", "auto").lower() != "fake":
         try:
             fn = getattr(importlib.import_module(MODULE), step, None)

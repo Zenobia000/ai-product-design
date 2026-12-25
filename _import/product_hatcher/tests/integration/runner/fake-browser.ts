@@ -26,6 +26,8 @@ export type Script = {
   wait?: (now: Screen) => { to?: Screen; stopReason?: StopReason };
   /** 網頁要求過上傳檔案。 */
   uploadAsked?: boolean;
+  /** 這個任務中被擋下的連線。 */
+  refused?: ReturnType<TaskSession["refused"]>;
   /** 測修改版時，這個任務實際遇到的限制。 */
   limits?: ReturnType<TaskSession["previewLimits"]>;
 };
@@ -88,7 +90,7 @@ export function fakeBrowser(script: Script) {
       return {
         started: { access: { status: "reachable", message: "可以開啟。", checkedAt: now(), finalUrl: scope.startUrl, ...script.access }, evidence: opened?.evidence ?? null, observation: opened?.observation ?? null, screenshot: opened?.screenshot ?? null, stopReason: script.startStop ?? null },
         act, actions: (phase = "task") => actions.filter((a) => a.phase === phase), evidenceById, previewLimits: () => script.limits ?? [],
-        uploadAsked: () => script.uploadAsked ?? false,
+        uploadAsked: () => script.uploadAsked ?? false, refused: () => script.refused ?? [],
         async waitAndObserve() {
           const next = script.wait?.(screen) ?? {};
           screen = next.to ?? screen;

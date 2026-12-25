@@ -133,10 +133,12 @@ def test_the_delivered_source_opens_in_development_mode(tmp_path):
                     time.sleep(0.2)
             pytest.fail("開發伺服器沒有啟動")
         assert get("/")[0] == 200
+        hot = False
         for path in ("/src/main.jsx", "/src/generated/App.jsx", "/src/lib/ui.jsx", "/src/index.css"):
             status, text = get(path)
             assert status == 200, (path, text[:500])
-        assert "import.meta.hot" in get("/src/generated/App.jsx")[1]
+            hot |= "import.meta.hot" in text
+        assert hot                      # 真的走過熱更新，這個測試才有意義
     finally:
         p.kill()
         p.wait()

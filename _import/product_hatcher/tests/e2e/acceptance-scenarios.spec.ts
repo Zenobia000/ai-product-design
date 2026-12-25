@@ -1,4 +1,5 @@
 // AC-13 與跨功能情境：示範站的情境由正式的六人排程執行，結果逐一對照 demo-site/expected。真正的產品程序與測試瀏覽器；只有 Claude 是本機假伺服器。
+import { AUTH } from "../fixtures/tokens.ts";
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -28,7 +29,7 @@ function inOrder(report: any, tasks: number) {
 }
 /** 下載 ZIP 並解壓縮；同一輪的 JSON 端點也一起存下來。 */
 async function exported(p: Product, dir: string, runId: string): Promise<string> {
-  const zip = await fetch(`${p.url}/api/v1/runs/${runId}/export.zip`), json = await fetch(`${p.url}/api/v1/runs/${runId}/export.json`), folder = join(dir, `匯出 ${runId}`), file = join(dir, `${runId}.zip`);
+  const zip = await fetch(`${p.url}/api/v1/runs/${runId}/export.zip`, { headers: AUTH }), json = await fetch(`${p.url}/api/v1/runs/${runId}/export.json`, { headers: AUTH }), folder = join(dir, `匯出 ${runId}`), file = join(dir, `${runId}.zip`);
   expect([zip.status, json.status]).toEqual([200, 200]);
   writeFileSync(file, Buffer.from(await zip.arrayBuffer()));
   unzip(file, folder);

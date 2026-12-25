@@ -1,4 +1,5 @@
 // 以真正的程序檢查：只綁定 127.0.0.1、埠被占用時的說明，以及付費測試的開關。
+import { AUTH } from "../../fixtures/tokens.ts";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { request } from "node:http";
@@ -38,7 +39,7 @@ describe.concurrent("真正的程序", () => {
     await once(server, "close");
     const backend = node(["src/server/main.ts"], { UXT_PORT: String(port) });
     try {
-      await expect.poll(backend.output, { timeout: 10_000 }).toContain(`http://127.0.0.1:${port}`);
+      await expect.poll(backend.output, { timeout: 40_000 }).toContain(`http://127.0.0.1:${port}`);
       expect(await canConnect("127.0.0.1", port)).toBe(true);
       const others = Object.values(networkInterfaces()).flatMap((list) => list ?? []).filter((a) => !a.internal && !a.address.startsWith("fe80")).map((a) => a.address);
       const reachable = await Promise.all(["::1", ...others].map(async (address) => ((await canConnect(address, port)) ? address : null)));
@@ -47,7 +48,7 @@ describe.concurrent("真正的程序", () => {
       backend.child.kill();
       await backend.closed;
     }
-  }, 20_000);
+  }, 60_000); // 電腦忙碌時單獨啟動一次就要 4～9 秒，這裡又同時啟動好幾個
 
   test("埠被占用時說明原因並結束", async ({ expect }) => {
     const { server, port } = await listen();
@@ -76,7 +77,7 @@ describe("真正的程序：開放給其他容器與資料夾鎖", () => {
     server.close();
     await once(server, "close");
     const backend = node(["src/server/main.ts"], { UXT_PORT: String(port), UXT_HOST: address, UXT_ALLOWED_HOSTS: "tester" });
-    const get = (host: string) => new Promise<number>((resolve, reject) => { request({ host: address, port, path: "/api/v1/projects", headers: { host } }, (r) => { r.resume(); resolve(r.statusCode!); }).on("error", reject).end(); });
+    const get = (host: string) => new Promise<number>((resolve, reject) => { request({ host: address, port, path: "/api/v1/projects", headers: { ...AUTH, host } }, (r) => { r.resume(); resolve(r.statusCode!); }).on("error", reject).end(); });
     try {
       await expect.poll(backend.output, { timeout: 20_000 }).toContain("已啟動");
       expect(await get(`tester:${port}`)).toBe(200);

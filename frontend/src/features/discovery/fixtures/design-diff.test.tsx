@@ -1,5 +1,6 @@
 /** 設計稿比對清單 D6、D8、D11，用真回應驗。 */
-import { screen } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { buildStages } from "../../../app/nav";
@@ -64,5 +65,99 @@ describe("入口卡與立場變化（D7、D19）", () => {
     expect(screen.getByText("真人確認 0 項")).toBeInTheDocument();
     expect(screen.getByText(`還沒驗證 ${c.unverified.length} 處`)).toBeInTheDocument();
     expect(screen.queryByText(/段有內容・/)).not.toBeInTheDocument();
+  });
+});
+
+describe("0→1 接真後端", () => {
+  it("停在把關點時不給聊天輸入框", async () => {
+    renderApp("/projects/real-select_pain/discovery/pains");
+    await screen.findByRole("button", { name: /採納/ });
+    expect(screen.queryByRole("button", { name: "傳送訊息" })).not.toBeInTheDocument();
+    expect(screen.getByText("要改前面的步驟，到那一頁按「重做這一步」。")).toBeInTheDocument();
+  });
+  it("P04 可以要求修改需求，送出 revise 與說明", async () => {
+    let body: unknown;
+    server.use(http.post("/api/projects/:pid/checkpoints/:cid/decision", async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json({ detail: { code: "run_active", message: "已經有一輪內測在執行" } }, { status: 409 });
+    }));
+    renderApp("/projects/real-confirm_brief/discovery/intake");
+    await userEvent.click(await screen.findByRole("button", { name: "需要修改" }));
+    await userEvent.type(screen.getByLabelText("要改什麼？"), "只做同校");
+    await userEvent.click(screen.getByRole("button", { name: "送出修改" }));
+    expect(await screen.findByText("已經有一輪內測在執行")).toBeInTheDocument();
+    expect(body).toEqual({ option_ids: ["revise"], text: "只做同校" });
+  });
+});
+
+describe("改版途中要重新決定", () => {
+  it("網址沒帶 from=revising，決定完一樣回改版頁", async () => {
+    const snap = real.gates.select_style.snapshot;
+    server.use(
+      http.get("/api/projects/:pid", () => HttpResponse.json({ ...snap, id: "real-select_style", phase: "iteration" })),
+      http.post("/api/projects/:pid/checkpoints/:cid/decision", () => HttpResponse.json({}, { status: 202 })),
+    );
+    const { router } = renderApp("/projects/real-select_style/discovery/style");
+    await userEvent.click((await screen.findAllByRole("radio"))[0]!);
+    await userEvent.click(screen.getByRole("button", { name: "做成原型" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/projects/real-select_style/iteration/revising"));
+  });
+});
+
+describe("決定卡的說明欄", () => {
+  it("P06 寫的補充會跟決定一起送出", async () => {
+    let body: { text?: string } = {};
+    server.use(http.post("/api/projects/:pid/checkpoints/:cid/decision", async ({ request }) => {
+      body = (await request.json()) as typeof body;
+      return HttpResponse.json({}, { status: 202 });
+    }));
+    renderApp("/projects/real-debate_decide/discovery/debate?view=report");
+    await userEvent.type(await screen.findByLabelText(/^給下一步的補充/), "先看賣家");
+    await userEvent.click(within(screen.getByRole("group", { name: "哪些假設要排進驗證？" })).getAllByRole("checkbox")[0]!);
+    await userEvent.click(screen.getByRole("button", { name: "用問卷驗證假設" }));
+    await waitFor(() => expect(body.text).toBe("先看賣家"));
+  });
+});
+
+describe("右欄指路與 P11", () => {
+  const trial = real.gates.trial.snapshot;
+  it("AI 處理中不出現那句話", async () => {
+    const snap = real.gates.select_pain.snapshot;
+    server.use(http.get("/api/projects/:pid", () => HttpResponse.json({
+      ...snap, id: "real-select_pain", status: "running", waiting_for: null,
+      stages: snap.stages.map((x) => (x.key === "research" ? { ...x, status: "running" } : x)),
+    })));
+    renderApp("/projects/real-select_pain/discovery/pains");
+    await screen.findByText(/研究處理中/);
+    expect(screen.queryByText(/按決定卡的|重做這一步」/)).not.toBeInTheDocument();
+  });
+  it("P04 指向決定卡的「需要修改」", async () => {
+    renderApp("/projects/real-confirm_brief/discovery/intake");
+    expect(await screen.findByText("想修改，按決定卡的「需要修改」。")).toBeInTheDocument();
+  });
+  it("P07 沒有說明欄，只說怎麼改前面的步驟", async () => {
+    renderApp("/projects/real-expert_decide/discovery/gap");
+    expect(await screen.findByText("要改前面的步驟，到那一頁按「重做這一步」。")).toBeInTheDocument();
+  });
+  it("已有內測報告時，P11 改導去改版方案，不送 revise", async () => {
+    server.use(http.get("/api/projects/:pid", () => HttpResponse.json({ ...trial, id: "real-trial", phase: "iteration" })));
+    const { router } = renderApp("/projects/real-trial/discovery/prototype");
+    const go = await screen.findByRole("button", { name: "依內測報告修改" });
+    expect(screen.queryByRole("button", { name: "需要修改" })).not.toBeInTheDocument();
+    await userEvent.click(go);
+    expect(router.state.location.pathname).toBe("/projects/real-trial/iteration/proposals");
+  });
+  it("預設顯示流程所在的版本，不是編號最大的", async () => {
+    const cp = real.gates.trial.checkpoints.find((c) => c.kind === "trial")!;
+    server.use(
+      http.get("/api/projects/:pid/artifacts", () => HttpResponse.json([1, 2, 3].map((version) => ({ type: "poc_build", version, created_at: "2026-12-25T00:00:00Z" })))),
+      http.get("/api/projects/:pid/artifacts/:type", ({ request }) => {
+        const version = Number(new URL(request.url).searchParams.get("version"));
+        return HttpResponse.json({ ...real.artifacts.poc_build, version, preview_url: "/demo-prototype.html" });
+      }),
+      http.get("/api/projects/:pid/checkpoints", () => HttpResponse.json([{ ...cp, context: { ...cp.context, poc_version: 1 } }])),
+    );
+    renderApp("/projects/real-trial/discovery/prototype");
+    expect(await screen.findByTitle("原型 v1 預覽")).toBeInTheDocument();
   });
 });

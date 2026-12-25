@@ -15,13 +15,15 @@ export type DecisionCardProps = {
   secondary?: Action;
   soon?: { label: string }[];
   error?: string | undefined;
+  /** 緊接在錯誤文字下面的下一步（例如連到正在跑的那一輪）。 */
+  errorAction?: ReactNode;
   busy?: boolean;
 };
 
 const KIND = { decide: "等你決定", answer: "等你回答", fill: "等你填寫", fix: "等你修正" } as const;
 
 /** 右欄的決定卡，一頁最多一張。剛出現時用 status 念出，不搶焦點。 */
-export function DecisionCard({ kind, title, children, choice, note, primary, secondary, soon, error, busy = false }: DecisionCardProps) {
+export function DecisionCard({ kind, title, children, choice, note, primary, secondary, soon, error, errorAction, busy = false }: DecisionCardProps) {
   const id = useId();
   return (
     <section data-card="decision" className={s.card} aria-labelledby={`${id}-kind ${id}-title`}>
@@ -33,6 +35,7 @@ export function DecisionCard({ kind, title, children, choice, note, primary, sec
       {soon?.map((item) => <ComingSoon key={item.label} label={item.label} />)}
       {note && <TextArea label={note.label} value={note.value} onChange={(e) => note.onChange(e.target.value)} />}
       {error && <p className={s.error} role="alert">{error}</p>}
+      {errorAction}
       <div className={s.actions}>
         {secondary && <Button busy={busy} blockedReason={secondary.blockedReason} onClick={secondary.onClick}>{secondary.label}</Button>}
         <Button variant="primary" busy={busy} blockedReason={primary.blockedReason} onClick={primary.onClick}>{busy ? "送出中" : primary.label}</Button>

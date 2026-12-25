@@ -11,6 +11,7 @@ import { FileBar, PrototypeFrame, VersionSelect } from "../../shared/ui/Prototyp
 import { gatePath, useDoc, useRefresh } from "./common";
 import { failureText } from "./ProposalsPage";
 import { DEVICE } from "../testing/logic/labels";
+import { PrototypeLink } from "../testing/PrototypeLink";
 import { RunActiveLink } from "../testing/RunActiveLink";
 import s from "./iteration.module.css";
 
@@ -95,7 +96,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
     : undefined;
 
   const aside = closed ? <ClosedNotice /> : (
-    <DecisionCard kind="decide" title="接下來要做什麼？" busy={send.isPending || select.isPending} error={failureText(send.error ?? select.error)}
+    <DecisionCard kind="decide" title="接下來要做什麼？" busy={send.isPending || select.isPending} error={failureText(send.error ?? select.error)} errorAction={<RunActiveLink error={send.error ?? select.error} />}
       soon={[{ label: "交給真人測試" }]}
       choice={{ legend: "下一步", value: [next], onChange: (x) => setNext(x[0] as Next), options: [
         { value: "retest", label: "再測一輪", description: runs.data ? `用同一批人設、任務與裝置（${DEVICE[device]}）測 v${version}` : `用同一批人設與任務測 v${version}` },
@@ -104,7 +105,6 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
         { value: "finish", label: "結案", description: "產生結案 PRD。之後仍可重新打開" },
       ] }}
       primary={{ label: "確認", blockedReason: blocked, onClick: confirm }}>
-      <RunActiveLink error={send.error ?? select.error} />
       {next === "retest" && runs.isError && <p><Button small onClick={() => void runs.refetch()}>重新讀取上一輪</Button></p>}
       {next === "retest" && <p><Link to={`${base}/testing/personas`}>先調整人設或計畫</Link></p>}
       {next === "revise" && (
@@ -146,7 +146,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
   const issuesPath = proposals?.run_id ? `${base}/testing/runs/${proposals.run_id}/report` : undefined;
 
   return (
-    <ProjectShell title={`改版完成：v${version}`} aside={aside}>
+    <ProjectShell title={`改版完成：v${version}`} actions={<PrototypeLink pid={pid} />} aside={aside}>
       {revision.acceptance_verdict === "fail" && <Notice tone="warn" title="已改好，但自動驗收沒有全部通過" />}
       {versions.length > 1 && <VersionSelect label="看哪一版" versions={versions} value={version} onChange={(x) => void navigate(`${base}/iteration/revisions/${x}`)} />}
       {file?.preview_url

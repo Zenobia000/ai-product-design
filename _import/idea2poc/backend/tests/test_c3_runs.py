@@ -169,7 +169,8 @@ def test_closing_the_project_stops_its_run(client, slow):
     ready(client, s["id"])
     url = begin(client, s["id"])
     until(client, url, lambda r: r["status"] == "running")
-    client.post(f"/api/projects/{s['id']}/checkpoints/{s['pending_checkpoint']['id']}/decision?wait=true", json={"option_ids": ["accept"]})
+    assert code(client.post(f"/api/projects/{s['id']}/checkpoints/{s['pending_checkpoint']['id']}/decision", json={"option_ids": ["accept"]})) == "run_active"
+    db.update_project(s["id"], status="delivered")                                # 萬一還是結案了，也不可以繼續花錢
     slow.set()
     r = until(client, url, lambda r: r["status"] in runs.ENDED)
     assert r["status"] == "stopped" and r["analysis"]["status"] == "not_started"
