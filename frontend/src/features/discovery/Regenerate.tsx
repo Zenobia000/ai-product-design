@@ -28,11 +28,15 @@ export const regenInfo = (gate: Checkpoint | undefined): RegenInfo => (gate?.con
 
 /**
  * 勾選跟著把關點走：重新產生後選項編號可能和上次一樣、內容卻不同，換了把關點就當沒勾。
- * 回傳的函式給某個把關點取得 [值, 設定]。
+ * 失敗退回來的新把關點內容沒變，沿用原本的勾選。回傳的函式給某個把關點取得 [值, 設定]。
  */
 export function usePicks() {
   const [state, setState] = useState<{ gate: string; ids: string[] }>({ gate: "", ids: [] });
-  return (gate: string) => [state.gate === gate ? state.ids : [], (ids: string[]) => setState({ gate, ids })] as const;
+  return (gate: Checkpoint) => {
+    const same = state.gate === gate.id || Boolean(regenInfo(gate).regen_failure);
+    const ids = same ? state.ids.filter((id) => gate.options.some((o) => o.id === id)) : [];
+    return [ids, (next: string[]) => setState({ gate: gate.id, ids: next })] as const;
+  };
 }
 
 /** 這一步現在能不能重新產生；能的話給打開對話框的方法（頁面內的第二顆按鈕用）。 */
@@ -44,6 +48,9 @@ export function RegenInReport({ close }: { close(): void }) {
   const regen = useRegen();
   return regen && <div><Button small onClick={() => { close(); regen.open(); }}>{regen.label}</Button></div>;
 }
+
+/** 後端與模型看到的同一個上限（agents/common/regen.MAX_NOTE）。 */
+const NOTE_MAX = 1000;
 
 type Preview = { estimated_cost_usd: number | null; remaining_usd: number | null; will_mark_stale: string[]; blocked_reason: string | null };
 const usd = (n: number) => `US$${n.toFixed(2)}`;
@@ -66,7 +73,7 @@ export function RegenDialog({ pid, gate, initialNote, onClose }: { pid: string; 
   const p = preview.data;
   const cost = p?.estimated_cost_usd;
   return (
-    <RegenerateDialog title={step.button} hint={step.example} initialNote={initialNote} noteRequired
+    <RegenerateDialog title={step.button} hint={step.example} initialNote={initialNote} noteRequired maxLength={NOTE_MAX}
       busy={regenerate.isPending} error={regenerate.isError ? writeError(regenerate.error) : undefined}
       blockedReason={p ? (p.blocked_reason ?? undefined) : preview.isError ? "讀不到影響範圍" : "讀取影響範圍中"}
       onConfirm={(note) => regenerate.mutate(note, { onSuccess: onClose })} onClose={onClose}>
@@ -78,7 +85,7 @@ export function RegenDialog({ pid, gate, initialNote, onClose }: { pid: string; 
           <ul>
             <li>{step.redo}，完成後再請你決定</li>
             <li>決定卡上已勾選的項目會清空</li>
-            <li>這次的結果會保留</li>
+            <li>這次的結果會保留，畫面上目前還不能查看</li>
             {p.will_mark_stale.length > 0 && <li>這些結果會標成「依舊版產生」：{p.will_mark_stale.join("、")}</li>}
           </ul>
           <p>會花費 AI 額度，{!cost ? "沒有過去的花費可以參考" : cost < 0.01 ? "預估不到 US$0.01" : `預估 ${usd(cost)}`}</p>

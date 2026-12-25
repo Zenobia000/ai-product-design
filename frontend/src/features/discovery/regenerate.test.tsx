@@ -152,3 +152,49 @@ describe("調高上限再試之後", () => {
     expect(screen.queryByText("花費到上限，這次沒有重新產生")).not.toBeInTheDocument();
   });
 });
+
+describe("重新產生後的勾選", () => {
+  const run = async (after: object) => {
+    let sent = false;
+    server.use(
+      http.get("/api/projects/:pid/checkpoints", () => HttpResponse.json(sent
+        ? [{ ...gate, status: "decided", superseded: true }, { ...gate, id: "cp_new", context: { ...gate.context, ...after } }]
+        : [{ ...gate, context: { ...gate.context, attempt: 1 } }])),
+      preview({}),
+      http.post("/api/projects/:pid/checkpoints/:cid/regenerate", () => { sent = true; return HttpResponse.json({}, { status: 202 }); }),
+    );
+    open();
+    const card = async () => within(await screen.findByRole("region", { name: /等你決定/ }));
+    await userEvent.click((await card()).getAllByRole("checkbox")[0]!);
+    await userEvent.type((await card()).getByLabelText(/^給下一步的補充/), "先顧學生");
+    await userEvent.click(screen.getByRole("button", { name: "重新產生痛點" }));
+    const dialog = within(screen.getByRole("dialog"));
+    await userEvent.type(dialog.getByLabelText(/^要怎麼改？/), "換一批");
+    await userEvent.click(await dialog.findByRole("button", { name: "重新產生" }));
+    await screen.findByText(/重新產生沒有完成|已依你的說明重新產生/);
+    return card();
+  };
+
+  it("失敗時勾選留著", async () => {
+    const card = await run({ attempt: 1, regen_failure: { kind: "timeout", note: "換一批" } });
+    expect(card.getAllByRole("checkbox")[0]).toBeChecked();
+    expect(card.getByLabelText(/^給下一步的補充/)).toHaveValue("先顧學生");
+  });
+
+  it("成功時清空勾選，補充留著", async () => {
+    const card = await run({ attempt: 2, regen_note: "換一批" });
+    expect(card.getAllByRole("checkbox")[0]).not.toBeChecked();
+    expect(card.getByLabelText(/^給下一步的補充/)).toHaveValue("先顧學生");
+  });
+
+  it("說明超過上限不能送", async () => {
+    server.use(checkpoints({ attempt: 1 }), preview({}));
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "重新產生痛點" }));
+    const dialog = within(screen.getByRole("dialog"));
+    await userEvent.click(dialog.getByLabelText(/^要怎麼改？/));
+    await userEvent.paste("字".repeat(1001));
+    expect(dialog.getByText("最多 1000 字，目前 1001 字")).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "重新產生" })).toBeDisabled();
+  });
+});
