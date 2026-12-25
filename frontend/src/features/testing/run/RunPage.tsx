@@ -7,9 +7,8 @@ import { NotFoundPage } from "../../../app/StatusPages";
 import { ApiFailure, api, post } from "../../../shared/api/client";
 import { projectKey } from "../../../shared/api/queries";
 import type { Schemas } from "../../../shared/api/types";
-import { BudgetPausedCard, Button, LinkButton, Notice, ProgressCard, Skeleton, reasonText, type ProgressStep } from "../../../shared/ui";
+import { BudgetPausedCard, Button, LinkButton, Notice, ProgressCard, Skeleton, reasonText, type ProgressStep, ClosedNotice, useClosed } from "../../../shared/ui";
 import { usd } from "../../../shared/time";
-import { ClosedNotice, useClosed } from "../../iteration/common";
 import { STAGE } from "../logic/labels";
 
 type Run = Schemas["Run"];

@@ -1,11 +1,10 @@
 /** 改版與結案各頁共用的查詢與小元件（線 B）。 */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useParams } from "react-router";
 import { api, post } from "../../shared/api/client";
 import { projectKey, useProject } from "../../shared/api/queries";
 import type { Schemas } from "../../shared/api/types";
-import { BudgetPausedCard, Button, LinkButton, Notice } from "../../shared/ui";
+import { BudgetPausedCard, Button, Notice } from "../../shared/ui";
 
 export const useDoc = <T,>(pid: string, key: (string | number)[], path: string, enabled = true) =>
   useQuery({ queryKey: [...projectKey(pid), ...key], queryFn: () => api<T>(`/projects/${pid}${path}`), enabled });
@@ -32,13 +31,6 @@ export function ProjectPaused({ pid }: { pid: string }) {
     </Notice>
   );
 }
-
-export function ClosedNotice() {
-  const { pid = "" } = useParams();
-  return <Notice tone="info" title="專案已結案，重新打開後才能修改" actions={<LinkButton to={`/projects/${pid}/iteration/closing-prd`}>看結案 PRD</LinkButton>} />;
-}
-
-export const useClosed = (pid: string) => useProject(pid).data?.phase === "closed";
 
 const GATE_PAGE: Record<string, string> = {
   confirm_brief: "intake", select_pain: "pains", debate_decide: "debate", expert_decide: "gap",

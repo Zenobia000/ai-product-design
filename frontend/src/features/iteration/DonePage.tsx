@@ -6,9 +6,9 @@ import { ProjectShell } from "../../app/ProjectShell";
 import { post } from "../../shared/api/client";
 import { useFlow } from "../../shared/api/queries";
 import type { Schemas } from "../../shared/api/types";
-import { Button, ConfirmDecision, DecisionCard, Notice, ReopenDialog, Select, Skeleton, TextArea, type ReopenPreview } from "../../shared/ui";
+import { Button, ConfirmDecision, DecisionCard, Notice, ReopenDialog, Select, Skeleton, TextArea, type ReopenPreview, ClosedNotice, useClosed } from "../../shared/ui";
 import { FileBar, PrototypeFrame, VersionSelect } from "../../shared/ui/Prototype";
-import { ClosedNotice, gatePath, useClosed, useDoc, useRefresh } from "./common";
+import { gatePath, useDoc, useRefresh } from "./common";
 import { failureText } from "./ProposalsPage";
 import s from "./iteration.module.css";
 

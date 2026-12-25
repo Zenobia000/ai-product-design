@@ -5,8 +5,8 @@ import { useNavigate, useParams } from "react-router";
 import { ProjectShell } from "../../app/ProjectShell";
 import { post } from "../../shared/api/client";
 import type { Schemas } from "../../shared/api/types";
-import { Button, DecisionCard, Dialog, EmptyState, LinkButton, Notice, ProgressCard, Skeleton, TextArea } from "../../shared/ui";
-import { ClosedNotice, ProjectPaused, gatePath, useClosed, useDoc, useRefresh } from "./common";
+import { Button, DecisionCard, Dialog, EmptyState, LinkButton, Notice, ProgressCard, Skeleton, TextArea, ClosedNotice, useClosed } from "../../shared/ui";
+import { ProjectPaused, gatePath, useDoc, useRefresh } from "./common";
 import { failureText } from "./ProposalsPage";
 
 const STAGE = { editing: "正在修改", checking: "正在檢查", capturing: "正在拍前後畫面" } as const;

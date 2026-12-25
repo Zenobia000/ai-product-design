@@ -5,8 +5,8 @@ import { Link, useNavigate, useParams } from "react-router";
 import { ProjectShell } from "../../app/ProjectShell";
 import { ApiFailure, api, post, put } from "../../shared/api/client";
 import type { Schemas } from "../../shared/api/types";
-import { Button, ConfirmDialog, EmptyState, LinkButton, Notice, Skeleton, Tag, TextArea, TextField } from "../../shared/ui";
-import { useClosed, useDoc, useRefresh } from "./common";
+import { Button, ConfirmDialog, EmptyState, LinkButton, Notice, Skeleton, Tag, TextArea, TextField, useClosed } from "../../shared/ui";
+import { useDoc, useRefresh } from "./common";
 import { failureText } from "./ProposalsPage";
 import s from "./iteration.module.css";
 

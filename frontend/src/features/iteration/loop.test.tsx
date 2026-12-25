@@ -50,6 +50,12 @@ test("已結案：人設、計畫、報告、方案都沒有可改的動作，�
   expect(await screen.findByRole("heading", { name: "方案 A：首頁直接預約" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "看結案 PRD" })).toBeInTheDocument();
   gone(/重新產生|照這個方案改|選這個|上傳新版|再試一次/);
+
+  await router.navigate("/projects/demo-closed/iteration/revisions/2");
+  expect(await screen.findByRole("heading", { name: "改版完成：v2" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "看結案 PRD" })).toBeInTheDocument();
+  gone(/^確認$/);
+  expect(screen.queryByRole("radio")).not.toBeInTheDocument();
 });
 
 test("方案頁結案要再次確認，確認後到結案 PRD", async () => {

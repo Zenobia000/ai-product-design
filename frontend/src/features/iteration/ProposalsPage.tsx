@@ -5,10 +5,10 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ProjectShell } from "../../app/ProjectShell";
 import { ApiFailure, post } from "../../shared/api/client";
 import type { Schemas } from "../../shared/api/types";
-import { Button, Choice, ConfirmDecision, DecisionCard, Dialog, EmptyState, LinkButton, Notice, Select, Skeleton, StaleBanner, Tag, reasonText } from "../../shared/ui";
+import { Button, Choice, ConfirmDecision, DecisionCard, Dialog, EmptyState, LinkButton, Notice, Select, Skeleton, StaleBanner, Tag, reasonText, ClosedNotice, useClosed } from "../../shared/ui";
 import { numberIssues } from "../testing/logic/report";
 import { toBase64 } from "../testing/upload/UploadPage";
-import { ClosedNotice, ProjectPaused, useClosed, useDoc, useRefresh } from "./common";
+import { ProjectPaused, useDoc, useRefresh } from "./common";
 import s from "./iteration.module.css";
 
 type Set_ = Schemas["ProposalSet"];

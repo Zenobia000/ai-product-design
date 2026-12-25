@@ -1,6 +1,7 @@
 /** 共用元件入口。features/* 一律從這裡引用。 */
 export * from "./brand";
 export * from "./Button";
+export * from "./Closed";
 export * from "./ConfirmDecision";
 export * from "./DecisionCard";
 export * from "./Dialog";
