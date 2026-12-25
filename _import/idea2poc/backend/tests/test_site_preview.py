@@ -152,7 +152,9 @@ def test_live_and_versions_point_at_a_url_built_by_the_backend(client, monkeypat
 
 def test_support_is_saved_per_version_and_can_be_redone(client, monkeypatch):
     pid = upload(client)
-    assert site_support.of(pid, 1) is None and site_support.check(pid, 1) is None      # 執行器沒開：維持還沒判斷
+    with monkeypatch.context() as m:
+        m.setattr(tester, "call", lambda *a, **k: (_ for _ in ()).throw(tester.OFFLINE))
+        assert site_support.of(pid, 1) is None and site_support.check(pid, 1) is None      # 執行器沒開：維持還沒判斷
     sent = []
 
     def fake(method, path, body):

@@ -176,7 +176,9 @@ stateDiagram-v2
 - `select` 與 `finish` 用既有的 `claim_checkpoint` 搶佔 `trial`；別處已先作答就回 `409 trial_not_waiting`。
 - **`finish` 對 `trial` 送 `accept` 時，`text` 必須是空字串**：帶文字會被 `_apply_trial` 當成 `revise`。
 - **專案花費已到上限時，`select` 與內測後的直接修改回 `409 budget_exceeded`，不開始。** 原因：回饋分流遇到上限時不會暫停，而是退回重選功能範圍，使用者會不知道為什麼。開始後才到上限的，照常記成 `paused_budget`。
-- 上傳的檔案目前還不能自動修改：方案照常產生，`editable=false`、`reason_code=not_supported_yet`。
+- **上傳專案**：靜態網站可以自動修改，成功才存成新的一版（`versions` 的 `source=revision`），原本的版本不動。不能改時方案照常產生，`editable=false`，`reason_code` 為 `framework_source`、`bundled_output`，或 `not_checked`（執行器沒開、還沒判斷）。能不能改以選案時出發的那一版為準。
+- 上傳專案改檔時，backend 自己核對三件事：只改方案內的檔案、錯誤訊息把 `planItemId` 換成項目名稱、執行器回來的檔案照上傳的規則重新檢查。檢查沒過會請 AI 再改一次，仍不過就 `failed`，不產生新版本。後端重啟時改到一半的，記為失敗，要重新選案。改版進行中不能上傳新檔（`409 revision_running`）。
+- 前後對照圖由 `comparisons[].before_url`、`after_url` 給，沒有圖就是 `null`。0→1 的改版目前沒有對照圖。
 - 改版的狀態由流程實際停在哪裡推出來，所以重試、調高上限與後端重啟後都會自己對上。
 - **每個方案最多 3 項修改**：`_fix_acs` 只會把前 3 項寫成驗收條件，第 4 項起不會被驗收。
 - 先產生結案 PRD 再送 `accept`。PRD 失敗時仍停在 `trial`，可以重試，不會出現「已結案但沒有 PRD」。
@@ -282,7 +284,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | `/internal/files/inspect`、`/internal/files/apply` | `inspectRequest`、`applyRequest` | `inspectResponse`、`applyResponse` |
 | `/internal/agent-steps/decide`、`…/judge` | `decideRequest`、`judgeRequest` | `decideResponse`、`judgeResponse` |
 
-- 錯誤一律用 `error`。HTTP 狀態：`unauthorized` 401、`validation_failed` 422、`not_found` 404；`run_conflict`、`run_already_active`、`run_not_active`、`run_not_finished`、`turn_conflict`、`turn_out_of_order` 409；`budget_exceeded` 402；`site_unreachable`、`browser_crashed` 與各種 `model_*` 502；`source_unsupported` 422；其餘 500。**呼叫端看 `code`，不看狀態碼。**
+- 錯誤一律用 `error`。HTTP 狀態：`unauthorized` 401、`validation_failed` 422、`not_found` 404；`run_conflict`、`run_already_active`、`run_not_active`、`run_not_finished`、`turn_conflict`、`turn_out_of_order` 409；`budget_exceeded` 402；`site_unreachable`、`browser_crashed` 與各種 `model_*` 502；`source_unsupported`、`result_too_large` 422（後者是 `files/apply` 的回應超過 40,000,000 位元組，重試沒有用）；其餘 500。**呼叫端看 `code`，不看狀態碼。**
 - `decide`、`judge` 的 `input` 欄位名稱是提示詞的正式輸入名稱（`persona_profile` 等），保持 snake_case。
 - `toolCall.input` 要另外用 `tools.v1.json` 同名工具的 `input_schema` 驗證；`internal.schema.json` 只檢查它是物件。
 - MVP 不支援測試帳號：不收 `logged_in` 的任務，`credentialRef` 一律為 `null`。

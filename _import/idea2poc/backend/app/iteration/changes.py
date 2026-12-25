@@ -13,15 +13,15 @@ from .. import budget, db, events, failure, lifecycle, runner, uploads
 from ..routers.common import fail
 from ..testing import ai, documents, runs, store, tester
 from ..testing.schemas import Job, StaleReason
-from . import fork
+from . import fork, site_edit
 from .schemas import IterationUpdated, Proposal, ProposalCreate, ProposalSelect, ProposalSet, Revision
 
 log = logging.getLogger(__name__)
 STEP_SECONDS = 600
+EDIT_SECONDS = 1800
 OPEN = ("running", "needs_decision", "paused_budget", "failed")
 EDITING = ("editing", "checking")
 REOPENED = StaleReason(code="upstream_reopened", message="你重做了先前的決定，這份內容可能不再適用")
-CANNOT_EDIT_UPLOAD = ("not_supported_yet", "目前還不能自動修改上傳的檔案。方案可以參考，請改好後上傳新版本")
 
 
 def notify(pid: str, item: str, ref: str, status: str, stage: Optional[str] = None) -> None:
@@ -82,11 +82,12 @@ def _work(p: dict, job: dict) -> None:
 
 
 def _generate(p: dict, inp: dict) -> dict:
-    code, reason = CANNOT_EDIT_UPLOAD if p["mode"] == "1to100" else (None, None)
+    can = site_edit.support(p["id"], inp["base_version"]) if p["mode"] == "1to100" else {"editable": True, "reason_code": None, "reason": None}
     before = [x for d in store.all_docs(p["id"], "proposals") for x in d["data"]["proposals"]]
     out = ai.call("proposals", p["id"], ai.ProposalsIn(product=documents.product(p), issues=[i.model_dump(mode="json") for i in runs.full_report(store.get_run(inp["run_id"])).issues],
-                                                       editable=code is None, previous=[Proposal(**x) for x in before[-6:]], note=inp["note"]))
-    return {**inp, "note": inp["note"] or None, "editable": code is None, "reason_code": code, "reason": reason,      # 編號由這裡給：舊組的方案也能選，不可以重複
+                                                       editable=can["editable"], source_files=site_edit.sources(p["id"], inp["base_version"]) if can["editable"] and p["mode"] == "1to100" else [],
+                                                       previous=[Proposal(**x) for x in before[-6:]], note=inp["note"]))
+    return {**inp, "note": inp["note"] or None, **can,      # 編號由這裡給：舊組的方案也能選，不可以重複
             "proposals": [{**x.model_dump(mode="json"), "id": db.new_id("prp")} for x in out.proposals]}
 
 
@@ -131,20 +132,27 @@ def _trial(p: dict) -> Optional[dict]:
 def select(p: dict, proposal_id: str, body: ProposalSelect, orch) -> Revision:
     pid = p["id"]
     group, data, x = _find(pid, proposal_id)
-    if not data["editable"] or p["mode"] == "1to100":
+    upload = p["mode"] == "1to100"
+    if not upload and not data["editable"]:
         raise fail("not_editable", data["reason"])
     if any(r["status"] == "running" for r in store.list_revisions(pid)):
         raise fail("revision_running")
     if testing_now(pid):
         raise fail("run_active")
-    if not _trial(p):
+    if not upload and not _trial(p):
         raise fail("trial_not_waiting")
     _affordable(p)
     base = _base(p, body.base_version or (data["base_version"] if data["base_version"] in bases(p, orch) else None), orch)
+    if upload and not (can := site_edit.support(pid, base))["editable"]:      # 看實際出發的那一版
+        raise fail("not_editable", can["reason"])
     try:
-        r = store.create_revision(pid, group, x.id, {"source": "proposal", "base_version": base, "note": body.note, "changes": [c.model_dump() for c in x.changes], "unverified": x.unverified, "sent": False})
+        r = store.create_revision(pid, group, x.id, {"summary": x.summary, "expected_effect": x.expected_effect, "source": "proposal", "base_version": base, "note": body.note, "changes": [c.model_dump() for c in x.changes], "unverified": x.unverified, "sent": False})
     except store.Conflict as e:
         raise fail(e.code) from None
+    if upload:
+        sent(r["id"])
+        _spawn_edit(p, r["id"])
+        return public(pid, store.get_revision(r["id"]))
     text = feedback(x, body.note)
     try:
         cp = fork.start_from(pid, base, orch)
@@ -164,6 +172,33 @@ def select(p: dict, proposal_id: str, body: ProposalSelect, orch) -> Revision:
     return public(pid, store.get_revision(r["id"]))
 
 
+# ---------------------------------------------------------------- 上傳專案：沒有流程，自己跑完
+def _spawn_edit(p: dict, rid: str) -> None:
+    notify(p["id"], "revision", rid, "running", "editing")
+    threading.Thread(target=_edit, args=(p, rid), daemon=True, name=f"revision-{rid}").start()
+
+
+def _edit(p: dict, rid: str) -> None:
+    pid = p["id"]
+
+    def stage(name: str) -> None:
+        store.move_revision(rid, ("running",), "running", stage=name)
+        notify(pid, "revision", rid, "running", name)
+    try:
+        done = runner.within(EDIT_SECONDS, site_edit.edit, p, store.get_revision(rid), stage)
+        store.move_revision(rid, ("running",), "completed", **done)
+    except site_edit.EditFailed as e:
+        store.move_revision(rid, ("running",), "failed", closed=True, error={"code": "edit_failed", "message": str(e)})
+    except Exception as e:  # noqa: BLE001      沒接住就會永遠停在修改中
+        log.exception("修改上傳的網站失敗：%s", rid)
+        status, error = documents.explain(e)
+        store.move_revision(rid, ("running",), status, closed=status == "failed", error=error)
+    now, r = db.get_project(pid), store.get_revision(rid)
+    if now and r and not lifecycle.is_closed(now):
+        notify(pid, "revision", rid, r["status"])
+
+
+# ---------------------------------------------------------------- 直接修改
 def direct(p: dict, cp: dict, option_ids: list[str], text: str) -> Optional[str]:
     """已進入內測時，在原型頁直接寫的修改也記成一筆改版。回傳編號；不用記就是 None。流程還沒開始，之後要呼叫 sent 或 store.drop_revision。"""
     if cp["kind"] != "trial" or not documents.started(p["id"]) or (option_ids == ["accept"] and not text.strip()):
@@ -220,7 +255,7 @@ def _where(p: dict, r: dict) -> tuple[str, dict]:
 def sync(pid: str) -> None:
     """流程開始、停下、失敗時呼叫。"""
     r, p = current(pid), db.get_project(pid)
-    if not r or not p or lifecycle.is_closed(p):
+    if not r or not p or lifecycle.is_closed(p) or p["mode"] == "1to100":
         return
     status, changes = _where(p, r)
     if status != r["status"] or any(r["data"].get(k) != v for k, v in changes.items()):
@@ -242,17 +277,20 @@ def reopened(pid: str, kind: str) -> None:
 def after_restart() -> None:
     for pid in store.projects_with_revisions():
         for r in store.list_revisions(pid):
-            if r["status"] == "running" and not r["data"]["sent"]:       # 還沒交給流程就被關掉
-                store.move_revision(r["id"], ("running",), "failed", closed=True, error={"code": "interrupted", "message": "後端重新啟動，這次修改沒有開始，請再選一次"})
+            if r["status"] == "running" and (not r["data"]["sent"] or (db.get_project(pid) or {}).get("mode") == "1to100"):       # 還沒交給流程就被關掉；上傳專案改到一半也只能重來
+                store.move_revision(r["id"], ("running",), "failed", closed=True, error={"code": "interrupted", "message": "後端重新啟動，這次修改沒有做完，請再選一次"})
         sync(pid)
 
 
 def resume_paused(p: dict) -> bool:
-    j = store.get_job(p["id"], "proposals")
-    if not j or j["status"] != "paused_budget":
-        return False
-    _start(p, j["input"])
-    return True
+    out, j, r = False, store.get_job(p["id"], "proposals"), current(p["id"])
+    if j and j["status"] == "paused_budget":
+        _start(p, j["input"])
+        out = True
+    if p["mode"] == "1to100" and r and store.move_revision(r["id"], ("paused_budget",), "running", error=None):
+        _spawn_edit(p, r["id"])
+        out = True
+    return out
 
 
 # ---------------------------------------------------------------- 給前端
@@ -260,9 +298,9 @@ def public(pid: str, r: dict) -> Revision:
     d: dict[str, Any] = r["data"]
     stage = None
     if r["status"] == "running":
-        stage = "checking" if (db.get_project(pid) or {}).get("stage") == "verify" else "editing"
+        stage = d.get("stage") or "checking" if d.get("stage") or (db.get_project(pid) or {}).get("stage") == "verify" else "editing"
     return Revision(id=r["id"], status=r["status"], stage=stage, source=d["source"], proposal_id=r["proposal_id"] or None, created_at=r["created_at"],
-                    **{k: d[k] for k in ("note", "base_version", "to_version", "changes", "unverified", "checkpoint_id", "acceptance_verdict", "error") if d.get(k) is not None})
+                    **{k: d[k] for k in ("note", "base_version", "to_version", "changes", "unverified", "checkpoint_id", "acceptance_verdict", "comparisons", "error") if d.get(k) is not None})
 
 
 def last_step(pid: str) -> Optional[str]:
@@ -285,4 +323,4 @@ def actions(p: dict) -> list[str]:
     last = max(done, key=lambda r: r["created_at"])
     out = ["propose", "revise"] if ((last["report"] or {}).get("analysis") or {}).get("issues") else []
     d = store.get_doc(pid, "proposals")
-    return out + (["select_proposal"] if d and d["data"]["editable"] else [])
+    return out + (["select_proposal"] if d and d["data"]["editable"] and not any(r["status"] == "running" for r in store.list_revisions(pid)) else [])

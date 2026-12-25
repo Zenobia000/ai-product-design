@@ -59,7 +59,7 @@ def upload_snapshot(p: dict, stub: Optional[str] = None) -> dict:
     return {"id": p["id"], "title": p["title"], "idea": p["idea"], "status": p["status"], "stage": None, "short_title": p["title"],
             "mode": "1to100", "status_label": "1→100・已結案" if closed else "1→100・準備內測", "pending_action": None, "stale_artifacts": [], "round": p["round"],
             "stages": [], "waiting_for": None, "pending_checkpoint": None, "error": p["error"], "failure": None,
-            "phase": phase_mod.compute("1to100", p["status"], finished=closed, last_step=changes.last_step(p["id"])), "paused": paused, "created_at": p["created_at"], "updated_at": p["updated_at"]}
+            "phase": phase_mod.compute("1to100", p["status"], finished=closed, revision_open=changes.current(p["id"]) is not None, last_step=changes.last_step(p["id"])), "paused": paused, "created_at": p["created_at"], "updated_at": p["updated_at"]}
 
 
 def _accept(pid_for, f: UploadFileIn) -> tuple[str, dict]:
@@ -80,7 +80,8 @@ def list_versions(pid: str):
     """上傳專案的 preview_url 還是 null：要先有隔離的預覽來源（契約 §3.4）。"""
     p = need(pid)
     if p["mode"] == "1to100":
-        return [Version(version=r["version"], source="upload", preview_url=site_preview.url(pid, r["version"]), created_at=r["created_at"]) for r in db.list_artifact_rows(pid) if r["type"] == uploads.ARTIFACT]
+        return [Version(version=r["version"], source="revision" if (made := (db.get_artifact(pid, uploads.ARTIFACT, r["version"]) or {}).get("revision_id")) else "upload", revision_id=made or None,
+                        preview_url=site_preview.url(pid, r["version"]), created_at=r["created_at"]) for r in db.list_artifact_rows(pid) if r["type"] == uploads.ARTIFACT]
     out = []
     for r in db.list_artifact_rows(pid):
         if r["type"] == "poc_build":
@@ -110,12 +111,14 @@ def upload_project(body: UploadProject) -> dict:
 
 
 @upload_router.post("/projects/{pid}/uploads", status_code=201, response_model=UploadedVersion,
-             responses=errors("project_not_found", "replay_mode", "project_closed", *UPLOAD_ERRORS, "wrong_mode", "run_active"))
+             responses=errors("project_not_found", "replay_mode", "project_closed", *UPLOAD_ERRORS, "wrong_mode", "run_active", "revision_running"))
 def upload_version(pid: str, body: UploadVersion):
     if need_write(pid)["mode"] != "1to100":
         raise fail("wrong_mode")
     if not body.external_ok:
         raise fail("external_not_allowed")
+    if any(r["status"] == "running" for r in store.list_revisions(pid)):
+        raise fail("revision_running")
     return UploadedVersion(version=_accept(lambda: pid, body.file)[1]["version"])
 
 

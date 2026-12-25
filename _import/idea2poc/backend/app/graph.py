@@ -884,11 +884,13 @@ def _post_dev(s: dict) -> None:
 
 
 def triage_feedback(gs: GraphState) -> dict:
-    """分類失敗／逾時／預算 → 不卡住，退回原本的行為（走選 MVP）；失敗的任務紀錄仍保留供查。"""
+    """分類失敗／逾時 → 不卡住，退回原本的行為（走選 MVP）；失敗的任務紀錄仍保留供查。"""
     inner = agent_node("pm_triage", "verify", [], task="triage", post=_after_triage)
     try:
         return inner(gs)
     except Exception as e:  # noqa: BLE001
+        if type(e).__name__ == "BudgetExceeded" or getattr(e, "error_kind", None) == "budget":      # 到上限只暫停，調高後從這裡接著判斷
+            raise
         s = copy.deepcopy(gs["s"])
         quote = (s.get("user_feedback") or "").strip()
         s["feedback_triage"] = {"kind": "new_feature", "targets": [], "quote": quote, "fallback": True,

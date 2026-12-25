@@ -12956,6 +12956,73 @@
         ]
       }
     },
+    "/api/projects/{pid}/iteration/revisions/{revision_id}/{name}.png": {
+      "get": {
+        "description": "改版前後的對照圖；網址由 Revision.comparisons 給。",
+        "operationId": "revision_image_api_projects__pid__iteration_revisions__revision_id___name__png_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "title": "Revision Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "project_not_found、not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revision Image",
+        "tags": [
+          "iteration"
+        ]
+      }
+    },
     "/api/projects/{pid}/messages": {
       "get": {
         "operationId": "get_messages_api_projects__pid__messages_get",
@@ -14972,7 +15039,7 @@
                 }
               }
             },
-            "description": "project_closed、external_not_allowed、wrong_mode、run_active"
+            "description": "project_closed、external_not_allowed、wrong_mode、run_active、revision_running"
           },
           "411": {
             "content": {
