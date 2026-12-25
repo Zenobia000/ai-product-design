@@ -206,12 +206,12 @@ test("拒絕：沒有 token、帶 Origin、產品自己的服務、範圍外的�
   refused(await call("POST", "/runs", request(), { "x-internal-token": "wrong" }), 401, "unauthorized");
   refused(await call("POST", "/runs", request(), { origin: "http://127.0.0.1:4310" }), 403, "unauthorized");
   refused(await call("GET", "/nothing"), 404, "not_found");
-  const aimed = (origin: string) => { const r = structuredClone(request()) as unknown as { target: object; tasks: { startConditions: object; allowedScope: object }[] }; r.target = { startUrl: `${origin}/`, allowedOrigins: [origin], pathPrefix: "/" }; Object.assign(r.tasks[0]!.startConditions, { startUrl: `${origin}/` }); Object.assign(r.tasks[0]!.allowedScope, { origins: [origin] }); return r; };
+  const aimed = (origin: string) => { const r = structuredClone(request()) as unknown as { target: object; tasks: { startConditions: object; allowedScope: object }[] }; r.target = { network: "preview", startUrl: `${origin}/`, allowedOrigins: [origin], pathPrefix: "/" }; Object.assign(r.tasks[0]!.startConditions, { startUrl: `${origin}/` }); Object.assign(r.tasks[0]!.allowedScope, { origins: [origin] }); return r; };
   for (const origin of ["http://api:8000", "http://frontend:5173", backend.url, "https://example.com", "http://93.184.216.34", "http://10.0.0.5", "http://preview:4175", "http://localhost.example.com"]) {
     refused(await call("POST", "/runs", aimed(origin)), 422, "validation_failed");
     refused(await call("POST", "/observe", { target: aimed(origin).target, viewport: example.viewport }), 422, "validation_failed");
   }
-  refused(await call("POST", "/runs", { ...request(), target: { startUrl: "http://127.0.0.1:4173/app/", allowedOrigins: ["http://127.0.0.1:4173"], pathPrefix: "/app/" } }), 422, "validation_failed");
+  refused(await call("POST", "/runs", { ...request(), target: { network: "preview", startUrl: "http://127.0.0.1:4173/app/", allowedOrigins: ["http://127.0.0.1:4173"], pathPrefix: "/app/" } }), 422, "validation_failed");
   expect(backend.seen).toEqual([]);
   for (const origin of ["http://preview:4174", "http://demo-v2.localhost:4174"]) {
     const runId = `run_${new URL(origin).hostname.replaceAll(/\W/g, "-")}`;
@@ -300,3 +300,30 @@ test("啟動時剛好讀不到、其實是暫停中的一輪：維持暫停，�
   const done = await until("completed");
   expect(done.attempts.map((a) => [a.personaId, a.scheduleStatus])).toEqual([["per_01", "interrupted"], ["per_02", "finished"], ["per_01", "finished"]]);
 });
+
+test.each([["漏送", undefined], ["external", "external"], ["不認得的值", "internal"]])("target.network %s：建立與觀察都拒絕，不開瀏覽器", async (_, network) => {
+  await start({ decide: happy });
+  const target = { ...request().target, network };
+  refused(await call("POST", "/runs", { ...request(), target }), 422, "validation_failed");
+  refused(await call("POST", "/observe", { target, viewport: example.viewport }), 422, "validation_failed");
+  refused(await call("GET", "/runs/run_one"), 404, "not_found");
+  expect(opened).toEqual([]);
+  expect((await call("POST", "/runs", request())).statusCode).toBe(200);
+  await until("completed");
+});
+
+test("結果超過 40 MB：回 result_too_large，這一輪與單筆證據照常查得到", async () => {
+  await start({ decide: happy });
+  await call("POST", "/runs", request());
+  await until("completed");
+  const file = join(dir, "data", "runs", "run_one", "evidence.jsonl"), [line] = (await readFile(file, "utf8")).split("\n"), one = JSON.parse(line!) as { evidenceId: string; visibleText: string };
+  // 中文一個字三個位元組；用字數量會少算，所以總字數刻意壓在 4000 萬以下。
+  const copies = Array.from({ length: 1000 }, (_, i) => JSON.stringify({ ...one, evidenceId: `evd_big-${i}`, visibleText: "字".repeat(20_000) }));
+  expect(copies.join("").length).toBeLessThan(40_000_000);
+  await appendFile(file, `${copies.join("\n")}\n`);
+  const response = await call("GET", "/runs/run_one/result");
+  refused(response, 422, "result_too_large");
+  expect(response.json()).toMatchObject({ error: { retryable: false } });
+  expect((await view()).status).toBe("completed");
+  expect((await call("GET", `/runs/run_one/evidence/${one.evidenceId}`)).statusCode).toBe(200);
+}, 60_000);

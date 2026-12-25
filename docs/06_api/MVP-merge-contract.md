@@ -331,13 +331,13 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 
 現成環境：`_import/idea2poc/scripts/link/start.sh`（不呼叫模型、原型真的建置、只聽本機）；`scripts/link/run.py proto` 或 `upload` 會自己走完一圈。
 
-**目標在內部或外部（已定，待 D 線改 schema 後兩邊一起上）：** `target` 加必填的 `network`，值為 `preview`（我們自己的預覽）或 `external`。首版 backend 一律送 `preview`；tester 收到 `external` 回 `422 validation_failed`。漏送也要擋，不可以猜。
+**目標在內部或外部（backend 與 tester 必須同一批上線；只換一邊，內測就開始不了）：** `target` 加必填的 `network`，值為 `preview`（我們自己的預覽）或 `external`。首版 backend 一律送 `preview`；tester 收到 `external` 回 `422 validation_failed`。漏送也要擋，不可以猜。
 
 ### 3.1 backend → tester
 
 | 方法 | 路徑 | 說明 |
 |---|---|---|
-| POST | `/internal/runs` | 完整快照：`runId`、`target`（起始網址、允許的來源與路徑前綴）、`personas`、`tasks`、`limits`；同一 `runId` 重送回同一輪 |
+| POST | `/internal/runs` | 完整快照：`runId`、`target`（`network`、起始網址、允許的來源與路徑前綴）、`personas`、`tasks`、`limits`；同一 `runId` 重送回同一輪 |
 | GET | `/internal/runs/{runId}` | 狀態與每次嘗試的結果 |
 | GET | `/internal/runs/{runId}/result` | 報告要用的操作、證據與點擊圖；暫停或結束後可取，backend 不必從事件拼 |
 | GET | `/internal/runs/{runId}/events?after=` | SSE；backend 轉成 §2.6 的事件 |
@@ -448,7 +448,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 
 **預覽伺服器與網路**：預覽伺服器和 backend 是不同程序、不同容器，只接 `site` 網路；資料庫檔案不掛給它，版本資料夾唯讀。`control` 網路只有 backend 與 tester。compose 由 PM 寫。`/_fill`、`/_ask` 需要連 backend，所以 0→1 原型在內測時這兩項會失敗，要記成限制，不算原型的問題（**待確認**：是否改由 backend 代轉）。
 
-**被擋的連線**放在 `task-attempt` 的 `blockedConnections`（主機、埠、原因、次數），公開報告是 `results[].blocked_connections`。
+**被擋的連線**放在 `task-attempt` 的 `blockedConnections`（主機、埠、原因、次數、資源類型 `resourceType`、當時的操作 `actionIds`；後兩項可為 null，舊紀錄沒有），公開報告是 `results[].blocked_connections`。
 
 - 只記主機與埠，不記路徑與查詢字串，避免把網頁內容帶進報告。
 - 主機名稱仍是受測網頁自己選的文字，可能寫成一句指令。交給模型時和網頁文字一樣當**不可信資料**，不可以放進說明；報告只當純文字顯示。

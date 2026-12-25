@@ -52,12 +52,12 @@ test("預設全部拒絕：本機、內部與 metadata 位址，各種寫法都�
   for (const [text, address] of LOCAL) expect(await request(closed, address, site.port), text).toBe("refused");
   for (const address of [v4(169, 254, 169, 254), v4(10, 0, 0, 5), v6("fd000ec2000000000000000000000254"), v6("0064ff9b0000000000000000a9fea9fe"), name("backend"), name("metadata.google.internal")]) expect(await request(closed, address, 80)).toBe("refused");
   expect(closed.refused()).toEqual(expect.arrayContaining([
-    { host: "127.0.0.1", port: site.port, reason: "internal_address", count: 2 }, { host: "localhost", port: site.port, reason: "internal_address", count: 2 },
-    { host: "169.254.169.254", port: 80, reason: "internal_address", count: 1 }, { host: "backend", port: 80, reason: "internal_address", count: 1 },
+    { host: "127.0.0.1", port: site.port, reason: "internal_address", count: 2, resourceType: null, actionIds: null }, { host: "localhost", port: site.port, reason: "internal_address", count: 2, resourceType: null, actionIds: null },
+    { host: "169.254.169.254", port: 80, reason: "internal_address", count: 1, resourceType: null, actionIds: null }, { host: "backend", port: 80, reason: "internal_address", count: 1, resourceType: null, actionIds: null },
   ]));
   await request(closed, name("cdn.example"), 443);
   await request(closed, name("cdn.example"), 8443);
-  expect(closed.refused().filter((x) => x.host === "cdn.example")).toEqual([{ host: "cdn.example", port: 443, reason: "not_allowed", count: 1 }, { host: "cdn.example", port: 8443, reason: "port_not_allowed", count: 1 }]);
+  expect(closed.refused().filter((x) => x.host === "cdn.example")).toEqual([{ host: "cdn.example", port: 443, reason: "not_allowed", count: 1, resourceType: null, actionIds: null }, { host: "cdn.example", port: 8443, reason: "port_not_allowed", count: 1, resourceType: null, actionIds: null }]);
   for (let i = 0; i < 30; i++) await request(closed, name(`x${i}.example`), 443);
   expect(closed.refused()).toHaveLength(20);
 });
@@ -80,9 +80,9 @@ test("本產品自己的埠、metadata：就算列為受測版本也不能連；
 
 test("核准過的公開網址解析到內部位址時仍拒絕；核准不影響其他埠", async () => {
   const open = await gate([]);
-  open.admit("http://localhost/x.png");
-  open.admit("http://10.0.0.5/x.png");
-  open.admit(`http://127.0.0.1:${site.port}/x.png`);
+  open.admit("http://localhost/x.png", "image");
+  open.admit("http://10.0.0.5/x.png", "image");
+  open.admit(`http://127.0.0.1:${site.port}/x.png`, "image");
   for (const [address, port] of [[name("localhost"), 80], [v4(10, 0, 0, 5), 80], [v4(127, 0, 0, 1), site.port]] as const) expect(await request(open, address, port)).toBe("refused");
 });
 
@@ -104,9 +104,9 @@ test("網域有好幾個位址：第一個連不上就試下一個；有任何�
   resolveTo("mixed.test", ["8.8.8.8", "10.0.0.5"]);
   const open = await gate([`http://many.test:${site.port}`]);
   expect(await request(open, name("many.test"), site.port)).toContain("hello");
-  open.admit("http://mixed.test/x.png");
+  open.admit("http://mixed.test/x.png", "image");
   expect(await request(open, name("mixed.test"), 80)).toBe("refused");
-  expect(open.refused()).toEqual([{ host: "mixed.test", port: 80, reason: "internal_address", count: 1 }]);
+  expect(open.refused()).toEqual([{ host: "mixed.test", port: 80, reason: "internal_address", count: 1, resourceType: "image", actionIds: null }]);
 });
 
 test("受測網站的網域改指到另一類位址時拒絕（DNS 改指向）", async () => {
@@ -123,13 +123,13 @@ test("換任務不會忘記網域原本是公開位址；當成圖片主機連�
   route("93.184.216.200", 80, site.port);
   route("93.184.216.201", 80, site.port);
   const open = await gate(["http://later.test"]);
-  open.admit("http://asset.test/a.png");
+  open.admit("http://asset.test/a.png", "image");
   for (const host of ["later.test", "asset.test"]) expect(await request(open, name(host), 80), host).toContain("hello");
   resolveTo("later.test", "10.0.0.5");
   resolveTo("asset.test", "10.0.0.5");
   open.allow(["http://later.test", "http://asset.test"]);
   for (const host of ["later.test", "asset.test"]) expect(await request(open, name(host), 80), host).toBe("refused");
-  expect(open.refused()).toEqual(["later.test", "asset.test"].map((host) => ({ host, port: 80, reason: "internal_address", count: 1 })));
+  expect(open.refused()).toEqual(["later.test", "asset.test"].map((host) => ({ host, port: 80, reason: "internal_address", count: 1, resourceType: null, actionIds: null })));
 });
 
 test("受測網域同時回公開與內部位址：一律拒絕，順序不影響；只回內部位址的預覽主機可以連", async () => {
@@ -138,8 +138,37 @@ test("受測網域同時回公開與內部位址：一律拒絕，順序不影�
     for (const address of addresses) route(address, 80, site.port);
     const open = await gate([`http://${host}`]);
     expect(await request(open, name(host), 80), host).toBe("refused");
-    expect(open.refused()).toEqual([{ host, port: 80, reason: "internal_address", count: 1 }]);
+    expect(open.refused()).toEqual([{ host, port: 80, reason: "internal_address", count: 1, resourceType: null, actionIds: null }]);
   }
   resolveTo("preview-only", "10.9.8.7");
   expect(await request(await gate(["http://preview-only"]), name("preview-only"), 80)).toContain("hello");
+});
+
+test("資源類型與操作：同一主機依類型分開列，操作不重複、有上限，換任務就清掉", async () => {
+  const g = await gate(["http://target.example"]), url = "http://cdn.example/a", list = () => g.refused().map(({ resourceType, count, actionIds }) => [resourceType, count, actionIds]);
+  g.refuse(url, "image");
+  g.during("act_1");
+  for (const type of ["image", "image", "script", "ping"]) g.refuse(url, type);
+  g.during("act_2");
+  g.refuse(url, "image");
+  g.during(null);
+  g.refuse(url, "image");
+  expect(list()).toEqual([["image", 5, ["act_1", "act_2"]], ["script", 1, ["act_1"]], ["other", 1, ["act_1"]]]);
+  for (let i = 3; i < 100; i++) { g.during(`act_${i}`); g.refuse(url, "image"); }
+  expect(g.refused()[0]!.actionIds).toHaveLength(50);
+  for (let i = 0; i < 30; i++) for (const type of ["image", "script", "font", "fetch", "media"]) g.refuse(`http://x${i}.example/`, type);
+  expect([g.refused().length, new Set(g.refused().map((x) => x.host)).size]).toEqual([98, 20]); // 19 個主機各 5 種，加上原本的 3 筆
+  g.allow([]);
+  g.refuse(url, "image");
+  expect(list()).toEqual([["image", 1, null]]);
+});
+
+test("核准過、連線時才發現指向內部的圖片：仍記得是圖片；同一主機核准過不同類型就不猜", async () => {
+  const g = await gate(["http://target.example"]);
+  g.admit("http://10.0.0.5/a.png", "image");
+  g.during("act_1");
+  await request(g, v4(10, 0, 0, 5), 80);
+  g.admit("http://10.0.0.5/a.js", "script");
+  await request(g, v4(10, 0, 0, 5), 80);
+  expect(g.refused().map((x) => [x.resourceType, x.actionIds])).toEqual([["image", ["act_1"]], [null, ["act_1"]]]);
 });

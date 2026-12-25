@@ -15,7 +15,7 @@ type Options = { /** 啟動時復原失敗的測試。 */ unrecovered: readonly 
 /**
  * 只測我們自己的預覽主機：本機名稱、*.localhost，以及部署設定列出的。產品自己的服務一律不行，只寫主機名稱的擋它的每一個埠。
  * 指向這台電腦的寫法（localhost、x.localhost、127.0.0.1、0.0.0.0、::1）視為同一台，換寫法繞不過封鎖清單。
- * 外部網址先全部拒絕：契約還沒有欄位說明目標在內部還是外部，外部網域解析到內部位址時分不出是不是攻擊。
+ * 外部網址首版全部拒絕：請求標明 external 就不收；標成 preview 的也要在這份清單裡，不能只憑請求自己說。
  */
 export function blockedTargets({ port, backendUrl, blockedHosts, targetHosts }: Pick<Config, "port" | "backendUrl" | "blockedHosts" | "targetHosts">): (url: string) => boolean {
   const same = (name: string) => name.replace(/^(?:127(?:\.\d+){3}|0\.0\.0\.0|::1?|(?:.+\.)?localhost)(?=:\d+$|$)/, HOST);
@@ -44,7 +44,7 @@ export function createInternal({ config, storage, unrecovered, onError, openBrow
     },
     async observe({ target, viewport }: ObserveRequest, signal: AbortSignal): Promise<ObserveResponse> {
       const allowed = target.allowedOrigins.map((o) => new URL(o).origin);
-      if (!allowed.includes(new URL(target.startUrl).origin) || !underPrefix(target.startUrl, target.pathPrefix) || allowed.some(isBlocked)) throw new InternalError("validation_failed");
+      if (target.network !== "preview" || !allowed.includes(new URL(target.startUrl).origin) || !underPrefix(target.startUrl, target.pathPrefix) || allowed.some(isBlocked)) throw new InternalError("validation_failed");
       const { access, title, observation, screenshot } = await openAndObserve(target.startUrl, { ...network, viewport, signal, origins: allowed }).catch((error: unknown) => {
         throw new InternalError(!(error instanceof BrowserError) ? "internal_error" : error.code === "url_not_allowed" ? "validation_failed" : "browser_crashed", error);
       });

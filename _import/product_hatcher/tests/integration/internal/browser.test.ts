@@ -29,7 +29,7 @@ async function world(decide: Script["decide"], { site: options, from = desktop, 
   const app = await buildApp({ config: loadConfig({ ...process.env, UXT_DATA_DIR: `${dir}/data`, UXT_SECRETS_DIR: `${dir}/keys`, UXT_BACKEND_URL: backend.url }) });
   onTestFinished(() => app.close());
   const base = structuredClone(from) as unknown as Omit<CreateRunRequest, "tasks"> & { tasks: Record<string, any>[] }, startUrl = `${site.origin}/sports/index.html`;
-  const target = { startUrl, allowedOrigins: [site.origin], pathPrefix: "/sports/" }, task = base.tasks[0]!;
+  const target = { network: "preview", startUrl, allowedOrigins: [site.origin], pathPrefix: "/sports/" }, task = base.tasks[0]!;
   const request = { ...base, runId: "run_real", target, tasks: Array.from({ length: tasks }, (_, i) => ({
     ...task, taskId: `tsk_0${i + 1}`, goal: "找出星期三晚上的課程", startConditions: { ...task.startConditions, startUrl }, allowedScope: { ...task.allowedScope, origins: [site.origin] },
     successCriteria: [{ criterionId: `crt_0${i + 1}-1`, description: `看到「${EXPECTED}」`, check: "visible_text", expected: EXPECTED }],
