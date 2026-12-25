@@ -44,8 +44,8 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
   const proposals = useDoc<Schemas["ProposalSet"]>(pid, ["proposals"], "/iteration/proposals").data;
   const personas = useDoc<Schemas["PersonaSet"]>(pid, ["personas"], "/testing/personas").data;
   const plan = useDoc<Schemas["TestPlan"]>(pid, ["plan"], "/testing/plan").data;
-  const runs = useDoc<Schemas["Run"][]>(pid, ["runs"], "/testing/runs").data;
-  const device = runs?.at(-1)?.device ?? "desktop";
+  const runs = useDoc<Schemas["Run"][]>(pid, ["runs"], "/testing/runs");
+  const device = runs.data?.at(-1)?.device ?? "desktop";
 
   const [next, setNext] = useState<Next>("retest");
   const [how, setHow] = useState<Revise>("note");
@@ -84,7 +84,8 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
     if (how === "other") return select.mutate();
     revise();
   };
-  const blocked = !flow || !runs ? "讀取中"
+  const blocked = !flow ? "讀取中"
+    : next === "retest" && !runs.data ? (runs.isError ? "讀不到上一輪的裝置" : "讀取中")
     : next === "retest" && oldInputs ? "人設或計畫是舊版的，先到受測人設頁更新"
     : next === "back" && !chosen ? "先選要回到哪一步"
     : next === "revise" && how === "other" && !other ? "沒有另一個方案"
@@ -96,12 +97,13 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
     <DecisionCard kind="decide" title="接下來要做什麼？" busy={send.isPending || select.isPending} error={failureText(send.error ?? select.error)}
       soon={[{ label: "交給真人測試" }]}
       choice={{ legend: "下一步", value: [next], onChange: (x) => setNext(x[0] as Next), options: [
-        { value: "retest", label: "再測一輪", description: `用同一批人設、任務與裝置（${DEVICE[device]}）測 v${version}` },
+        { value: "retest", label: "再測一輪", description: runs.data ? `用同一批人設、任務與裝置（${DEVICE[device]}）測 v${version}` : `用同一批人設與任務測 v${version}` },
         { value: "revise", label: "再改一次" },
         { value: "back", label: "回到前面的步驟" },
         { value: "finish", label: "結案", description: "產生結案 PRD。之後仍可重新打開" },
       ] }}
       primary={{ label: "確認", blockedReason: blocked, onClick: confirm }}>
+      {next === "retest" && runs.isError && <p><Button small onClick={() => void runs.refetch()}>重新讀取上一輪</Button></p>}
       {next === "retest" && <p><Link to={`${base}/testing/personas`}>先調整人設或計畫</Link></p>}
       {next === "revise" && (
         <>

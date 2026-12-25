@@ -99,3 +99,13 @@ test("上線成效沒填寫「還沒填」，儲存帶版本號", async () => {
   expect(await screen.findByRole("button", { name: "載入最新內容" })).toBeInTheDocument();
   expect(body).toMatchObject({ base_version: 1, outcome: { metric: "預約完成率" } });
 });
+
+test("讀不到內測清單只擋「再測一輪」，結案仍可按", async () => {
+  server.use(http.get("/api/projects/:pid/testing/runs", () => new HttpResponse(null, { status: 500 })));
+  const user = userEvent.setup();
+  renderApp("/projects/demo-upload/iteration/revisions/2");
+  expect(await screen.findByRole("button", { name: "重新讀取上一輪" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "確認" })).toBeDisabled();
+  await user.click(screen.getByRole("radio", { name: /結案/ }));
+  expect(screen.getByRole("button", { name: "確認" })).toBeEnabled();
+});
