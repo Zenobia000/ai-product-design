@@ -186,6 +186,51 @@ class LangSwitchAudit(unittest.TestCase):
         self.assertEqual(by.get("other-toggle"), "no_effect", r["controls"])         # class-only change on a non-lang button: judged as before
 
 
+class StateAudit(unittest.TestCase):
+    """A control may change only a pressed / selected / expanded / checked / open state, with the same text and url: it works. A dead one is still reported."""
+
+    def test_map_pins_of_a_built_poc_work(self):
+        from backend.agents.dev.tests.test_layout import spec
+        s = spec({"archetype": "map_list"})
+        with tempfile.TemporaryDirectory() as d:
+            store = VersionStore(Path(d)); srv = PreviewServer(Path(d), port=0).start()
+            try:
+                b = agent.build_poc(s, project_id="mapaudit", store=store, serve=False)
+                r = audit_poc(f"http://127.0.0.1:{srv.port}/preview/mapaudit/{b['version']}/", spec=s)
+            finally:
+                srv.stop()
+        pins = [c for c in r["controls"] if c.get("testid") == "map-pin"]
+        self.assertGreaterEqual(len(pins), 3, r["controls"])
+        self.assertEqual({(c["outcome"], c["detail"]) for c in pins}, {("works", "選取、勾選或展開狀態改變")}, pins)
+        self.assertEqual([c for c in r["controls"] if c["outcome"] in ("no_effect", "error")], [])
+
+    def test_each_state_counts_and_dead_buttons_are_still_reported(self):
+        set_ = "document.getElementById('{}').setAttribute('{}','{}')".format
+        html = f"""<!doctype html><meta charset=utf-8><body><main><h1>切換類元件的巡檢測試頁面</h1>
+<button data-testid=pressed id=p aria-pressed=false onclick="{set_('p', 'aria-pressed', 'true')}">釘選</button>
+<button data-testid=selected onclick="{set_('tab', 'aria-selected', 'true')}">選分頁</button><i id=tab role=tab aria-selected=false></i>
+<button data-testid=expanded id=e aria-expanded=false onclick="{set_('e', 'aria-expanded', 'true')}">展開</button>
+<button data-testid=aria-checked id=c role=switch aria-checked=false onclick="{set_('c', 'aria-checked', 'true')}">開關</button>
+<button data-testid=checked onclick="document.getElementById('b').checked=true">全選</button><input id=b type=checkbox aria-label=一項>
+<button data-testid=open onclick="document.getElementById('d').open=true">打開說明</button><details id=d></details>
+<button data-testid=dead>沒接功能</button>
+<button data-testid=dead-toggle aria-pressed=false>壞掉的切換</button>
+<button data-testid=same-value id=s aria-pressed=false onclick="{set_('s', 'aria-pressed', 'false')}">設成一樣的值</button>
+<button data-testid=style-only onclick="this.className='x'">只換樣式</button></main></body>"""
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "index.html").write_text(html, encoding="utf-8")
+            import functools, http.server, threading
+            srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=d))
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            try:
+                r = audit_poc(f"http://127.0.0.1:{srv.server_address[1]}/index.html", routes=[{"pattern": "/", "visit": "/"}])
+            finally:
+                srv.shutdown(); srv.server_close()
+        by = {c["testid"]: c["outcome"] for c in r["controls"] if c.get("testid")}
+        self.assertEqual(by, {**dict.fromkeys(["pressed", "selected", "expanded", "aria-checked", "checked", "open"], "works"),
+                              **dict.fromkeys(["dead", "dead-toggle", "same-value", "style-only"], "no_effect")}, r["controls"])
+
+
 class SaveAudit(unittest.TestCase):
     def test_controls_are_kept_in_poc_meta_and_failures_write_nothing(self):
         from pocrt.audit import save_audit
