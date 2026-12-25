@@ -176,6 +176,9 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
         add(f'<div class="card" id="issue-{index[i.id]}"><h3>{index[i.id]}. {_e(i.title)}（{_SEVERITY[i.severity]}）</h3>'
             f'<p class="meta">{len(i.affected_persona_ids)}／{len(people)} 位人設：{_e("、".join(people.get(p, "未知人設") for p in i.affected_persona_ids))}</p>'
             f"<p>{_e(i.observed_fact)}</p><p><b>影響：</b>{_e(i.impact)}</p>")
+        note = getattr(i, "environment_note", None)      # 欄位併入契約前沒有
+        if note:
+            add(f'<p class="meta">{_e(note)}</p>')
         if i.possible_cause:
             add(f"<p><b>可能原因（推測）：</b>{_e(i.possible_cause)}</p>")
         add(f"<p><b>建議：</b>{_e(i.recommendation)}</p><p>證據：{shots(i.evidence_ids)}</p></div>")

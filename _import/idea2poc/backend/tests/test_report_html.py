@@ -134,3 +134,9 @@ def test_the_prototype_host_and_unknown_names_hide_internal_ids():
 
 def test_demo_run_ids_cannot_be_downloaded(client, pid):  # noqa: F811
     assert client.get(f"/api/projects/{pid}/testing/runs/run_demo-completed/report.html").status_code == 404
+
+
+def test_the_environment_note_is_shown_as_text():
+    r = stubs.report("prj_abc", "run_demo-completed").model_copy(deep=True)
+    object.__setattr__(r.issues[0], "environment_note", "圖片被擋下 <b>x</b>")     # 欄位併入契約前，直接掛在物件上
+    assert "圖片被擋下 &lt;b&gt;x&lt;/b&gt;" in render(r)
