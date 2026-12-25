@@ -98,23 +98,23 @@ def testable(p: dict, version: int) -> bool:
 
 
 def target(p: dict, version: int, start_path: str = "/") -> dict:
-    """受測版本在內部網路的位置。原型與上傳的網站同一個預覽伺服器、同一個埠，依主機名稱分開（契約 §3.4）；UXT_SITE_URL 只在上傳網站另外架時才設。"""
+    """受測版本在內部網路的位置。原型與上傳的網站同一個預覽伺服器、同一個埠，依主機名稱分開（契約 §3.4）；一律是我們自己的預覽，所以 network 固定是 preview；UXT_SITE_URL 只在上傳網站另外架時才設。"""
     if fake():
-        return {"startUrl": f"http://preview.invalid/{start_path.lstrip('/')}", "allowedOrigins": ["http://preview.invalid"], "pathPrefix": "/"}
+        return {"network": "preview", "startUrl": f"http://preview.invalid/{start_path.lstrip('/')}", "allowedOrigins": ["http://preview.invalid"], "pathPrefix": "/"}
     if p["mode"] == "1to100":
         site, a = (os.environ.get("UXT_SITE_URL") or os.environ.get("UXT_PREVIEW_URL") or "").rstrip("/"), db.get_artifact(p["id"], uploads.ARTIFACT, version)
         if "{host}" not in site or not a:
             raise TesterError("upload_preview_missing", "上傳的檔案目前還不能開啟來測試")
         site = site.replace("{host}", f"{p['id']}-v{version}")
         page = start_path.lstrip("/") or ("" if a["entry"] == "index.html" else quote(a["entry"]))
-        return {"startUrl": f"{site}/{page}", "allowedOrigins": [site], "pathPrefix": "/"}
+        return {"network": "preview", "startUrl": f"{site}/{page}", "allowedOrigins": [site], "pathPrefix": "/"}
     base = os.environ.get("UXT_PREVIEW_URL", "").rstrip("/")
     if "{host}" not in base:                  # 每個版本要有自己的來源；路徑前綴不能當成專案之間的隔離
         raise OFFLINE
     a = db.get_artifact(p["id"], "poc_build", version) or {}
     folder = (a.get("preview_url") or "").rstrip("/").rsplit("/", 1)[-1] or f"v{version}"
     base, prefix = base.replace("{host}", f"{p['id']}-{folder}"), f"/preview/{p['id']}/{folder}/"
-    return {"startUrl": f"{base}{prefix}" + (f"#{start_path}" if start_path != "/" else ""), "allowedOrigins": [base], "pathPrefix": prefix}
+    return {"network": "preview", "startUrl": f"{base}{prefix}" + (f"#{start_path}" if start_path != "/" else ""), "allowedOrigins": [base], "pathPrefix": prefix}
 
 
 def current_version(p: dict) -> int:
