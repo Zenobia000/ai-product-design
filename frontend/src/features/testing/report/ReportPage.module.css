@@ -1,4 +1,4 @@
-.section { display: grid; gap: var(--pv-space-12); min-width: 0; }
+.section { display: grid; align-content: start; gap: var(--pv-space-12); min-width: 0; }
 .tabs { display: flex; flex-wrap: wrap; gap: var(--pv-space-8); }
 .tabs a, .tabs button { padding: var(--pv-space-6) var(--pv-space-12); border: 1px solid var(--pv-border-strong); border-radius: var(--pv-radius-pill); background: var(--pv-bg-surface); color: var(--pv-text-primary); font: var(--pv-type-button); text-decoration: none; cursor: pointer; }
 .tabs a[aria-current="page"], .tabs button[aria-pressed="true"] { border-color: var(--pv-text-primary); background: var(--pv-bg-selected); }
