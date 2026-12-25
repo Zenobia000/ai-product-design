@@ -117,10 +117,10 @@ test("上傳專案沒有預覽與下載網址時寫明", async () => {
   expect(screen.queryByTitle("v2 預覽")).not.toBeInTheDocument();
 });
 
-test("改版用的方案已不在目前這一組：寫舊版方案", async () => {
+test("改版用的方案已不在目前這一組：寫先前的方案", async () => {
   server.use(http.get(`${API}/revisions`, () => HttpResponse.json([{ ...revision("running"), proposal_id: "prp_demo-old" }])));
   renderApp(`${PATH}/revising`);
-  expect(await screen.findByText("照舊版方案・從 v1 改起")).toBeInTheDocument();
+  expect(await screen.findByText("照先前的方案・從 v1 改起")).toBeInTheDocument();
 });
 
 test("後端的錯誤原因照原文顯示，不寫成「發生錯誤」", async () => {
@@ -132,4 +132,13 @@ test("後端的錯誤原因照原文顯示，不寫成「發生錯誤」", async
   renderApp(`${PATH}/proposals?run=run_demo-completed`);
   await user.click(await screen.findByRole("button", { name: "產生方案" }));
   expect(await screen.findByText("這一輪沒有找到問題，不需要改版")).toBeInTheDocument();
+});
+
+test("方案清單讀不到時只寫從哪一版改起", async () => {
+  server.use(
+    http.get(`${API}/revisions`, () => HttpResponse.json([revision("running")])),
+    http.get(`${API}/proposals`, () => new HttpResponse(null, { status: 500 })),
+  );
+  renderApp(`${PATH}/revising`);
+  expect(await screen.findByText("從 v1 改起")).toBeInTheDocument();
 });

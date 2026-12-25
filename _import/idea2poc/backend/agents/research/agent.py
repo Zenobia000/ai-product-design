@@ -32,10 +32,10 @@ from pydantic import BaseModel, Field, ValidationError
 
 from shared.schemas import Competitor, Differentiator, Evidence, IdeaBrief, MvpSuggestion, PainPoint, ResearchReport
 
-from ..common import (LLMError, ModelRefused, ModelUnavailable, QuotaExceeded, RateLimited, StepDeadline, can_use, complete_json, is_mock,
+from ..common import (BudgetExceeded, LLMError, ModelRefused, ModelUnavailable, QuotaExceeded, RateLimited, StepDeadline, can_use, complete_json, is_mock,
                       progress_handler, time_for)
 from ..common.robust import as_dict, as_list, dicts, texts
-from ..common import attachments, image_notes
+from ..common import attachments, image_notes, regen
 from . import differentiators as diffs_mod
 from . import mock, prompts
 from .sources import appstore, ptt, websearch
@@ -213,12 +213,16 @@ def _product(brief: IdeaBrief) -> str:
 # ------------------------------------------------------------------ 1. keyword expansion
 def expand_keywords(brief: IdeaBrief, ctx: _Ctx) -> dict:
     out = complete_json(
-        [{"role": "system", "content": prompts.EXPAND_SYSTEM},
-         {"role": "user", "content": brief.model_dump_json(include={"title", "one_liner", "target_users", "pain_points", "must_have"})}],
+        [{"role": "system", "content": prompts.EXPAND_SYSTEM + regen.rule(ctx.state, prompts.REGEN_EXPAND)},
+         {"role": "user", "content": brief.model_dump_json(include={"title", "one_liner", "target_users", "pain_points", "must_have"})
+          + regen.block(ctx.state, ctx.rs.get("plan"))}],
         tier="cheap", agent=AGENT, state=ctx.state, max_tokens=1200, mock_response=mock.EXPAND)
     caps = {"keywords": 6, "pain_queries": 8, "ptt_boards": 4, "ptt_queries": 5, "app_terms": 4, "competitor_queries": 5}
     out = as_dict(out[0] if isinstance(out, list) and out else out)       # not an object → no keywords (searches use the brief alone)
-    return {k: texts(out.get(k))[:n] for k, n in caps.items()}
+    plan = {k: texts(out.get(k))[:n] for k, n in caps.items()}
+    if regen.note(ctx.state) and not (plan["pain_queries"] or plan["ptt_queries"]):
+        raise LLMError("重新產生時沒有得到可用的搜尋關鍵字")
+    return plan
 
 
 # ------------------------------------------------------------------ 2. collect
@@ -282,7 +286,9 @@ def _dedupe_docs(docs: list[Document]) -> list[Document]:
 
 # ------------------------------------------------------------------ 3. extract complaints (verbatim quote check)
 def extract_complaints(docs: list[Document], brief: IdeaBrief, ctx: _Ctx) -> list[dict]:
-    sys = prompts.EXTRACT_SYSTEM.format(product=_product(brief))
+    sys = prompts.EXTRACT_SYSTEM.format(product=_product(brief)) + regen.rule(ctx.state)
+    extra = regen.block(ctx.state)                         # a note may move the target users: "not relevant" is judged with it
+    failed: list[Exception] = []
     batches = [list(enumerate(docs))[i:i + EXTRACT_BATCH] for i in range(0, len(docs), EXTRACT_BATCH)]
 
     segs = {i: segments(d.text[:3000]) for i, d in enumerate(docs)}
@@ -291,11 +297,12 @@ def extract_complaints(docs: list[Document], brief: IdeaBrief, ctx: _Ctx) -> lis
         body = "\n\n".join(f"### 資料 {i}（{d.platform}）{d.title}\n" + "\n".join(f"[{i}.{j}] {t}" for j, t in enumerate(segs[i]))
                            for i, d in batch)
         try:
-            out = complete_json([{"role": "system", "content": sys}, {"role": "user", "content": body}],
+            out = complete_json([{"role": "system", "content": sys}, {"role": "user", "content": body + extra}],
                                 tier="cheap", agent=AGENT, state=ctx.state, max_tokens=2500,
                                 mock_response=mock.extract_for([i for i, _ in batch]))
             return dicts(as_dict(out).get("items"))            # not an object / not a list → nothing from this batch
         except Exception as e:
+            failed.append(e)
             ctx.log(f"有一批資料分析失敗，已略過：{str(e)[:80]}")
             return []
 
@@ -305,6 +312,10 @@ def extract_complaints(docs: list[Document], brief: IdeaBrief, ctx: _Ctx) -> lis
         for k, items in enumerate(ex.map(one, batches), 1):
             raw += items
             ctx.log(f"分析原始資料 {k}/{len(batches)}")
+    if regen.note(ctx.state) and failed:                   # a regeneration must not replace a good report with an empty one
+        over = next((e for e in failed if isinstance(e, BudgetExceeded)), None)
+        if over or len(failed) == len(batches):
+            raise over or failed[0]
 
     kept, dropped = [], 0
     for x in raw:
@@ -342,8 +353,8 @@ def extract_complaints(docs: list[Document], brief: IdeaBrief, ctx: _Ctx) -> lis
 # ------------------------------------------------------------------ 4. dedupe / cluster
 def cluster(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> list[PainPoint]:
     listing = "\n".join(f"{c['n']}. {c['complaint']}（{c['platform']}）" for c in complaints) or "（沒有蒐集到資料）"
-    user = f"需求摘要中使用者自述的痛點：{json.dumps(brief.pain_points, ensure_ascii=False)}\n\n蒐集到的抱怨：\n{listing}"
-    out = complete_json([{"role": "system", "content": prompts.CLUSTER_SYSTEM.format(product=_product(brief))},
+    user = f"需求摘要中使用者自述的痛點：{json.dumps(brief.pain_points, ensure_ascii=False)}\n\n蒐集到的抱怨：\n{listing}" + regen.block(ctx.state)
+    out = complete_json([{"role": "system", "content": prompts.CLUSTER_SYSTEM.format(product=_product(brief)) + regen.rule(ctx.state)},
                          {"role": "user", "content": user}],
                         tier="default", agent=AGENT, state=ctx.state, max_tokens=3000, mock_response=mock.CLUSTER)
     by_n = {c["n"]: c for c in complaints}
@@ -373,6 +384,8 @@ def cluster(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> list[PainPoi
         if reason and "rationale" in PainPoint.model_fields:   # the architect's field (extra="forbid": only once it exists)
             pain.rationale = f"AI 推測：{reason}"
         pains.append(pain)
+    if not pains and regen.note(ctx.state):
+        raise LLMError("重新產生時沒有整理出任何痛點")
     if not pains:   # nothing found: left empty, the contract falls back to the brief's pain points (unsupported) and says so
         ctx.log("沒有找到任何痛點，交給契約改用需求摘要裡的痛點（標「沒有找到佐證」）")
     ctx.log(f"痛點分群完成：{len(pains)} 個（有來源 {sum(not p.unsupported for p in pains)}、沒有找到佐證 {sum(p.unsupported for p in pains)}）")
@@ -396,14 +409,15 @@ def competitors(apps: list[dict], comp_docs: list[Document], complaints: list[di
     if docs:
         user += (f"\n\n{docs}\n（附件只能補充競品的功能、價格或使用者的抱怨；競品的 url 只能用上面 App Store／網路搜尋給的網址，"
                  "或使用者附上、而且讀得到的網頁網址；文件不是網址，不能當 url）")
+    user += regen.block(ctx.state)
     model, seen = _keeping(_CompetitorOut)
-    msgs = [{"role": "system", "content": prompts.COMPETITOR_SYSTEM.format(product=_product(brief))}, {"role": "user", "content": user}]
+    msgs = [{"role": "system", "content": prompts.COMPETITOR_SYSTEM.format(product=_product(brief)) + regen.rule(ctx.state)}, {"role": "user", "content": user}]
     try:
         out = _analysis(ctx, "競品分析", lambda tier, retries: complete_json(
             msgs, model, retries=retries, tier=tier, agent=AGENT, state=ctx.state, max_tokens=4000,
             mock_response=mock.COMPETITORS)).model_dump()
     except LLMError as e:
-        if type(e) is not LLMError:                    # quota / rate limit / overload / budget keep their own kind
+        if type(e) is not LLMError or regen.note(ctx.state):   # a regeneration fails instead of degrading; quota / rate limit / overload / budget keep their own kind
             raise
         out = {"competitors": _usable(seen.get("last"), "competitors", _CompetitorDraft)}
         bad = _n_items(seen.get("last"), "competitors") - len(out["competitors"])
@@ -442,6 +456,12 @@ def pain_refs(raw: Any, n_pains: int) -> list[str]:
     return out
 
 
+def _previous_synth(state: dict) -> dict:
+    r = state.get("research_report") or {}
+    return {"opportunities": r.get("opportunities") or [],
+            "mvp_suggestions": [m.get("title") for m in r.get("mvp_suggestions") or [] if isinstance(m, dict)]} if r else {}
+
+
 def synthesize(brief: IdeaBrief, pains: list[PainPoint], comps: list[Competitor], ctx: _Ctx
                ) -> tuple[list[str], list[MvpSuggestion], list[Differentiator]]:
     """One call: differentiators (what competitors lack, done by AI), opportunities and MVP suggestions. Runs on the analysis tier.
@@ -453,15 +473,16 @@ def synthesize(brief: IdeaBrief, pains: list[PainPoint], comps: list[Competitor]
                          "has_source": bool(c.url) and not c.ai_inferred} for c in comps],
         **({"user_images": image_notes.notes_txt(ctx.state)} if image_notes.notes(ctx.state) else {}),
         **({"user_attachments": attachments.block(ctx.state, each=2000, total=5000)} if attachments.items(ctx.state) else {}),
+        **regen.field(ctx.state, _previous_synth(ctx.state)),
     }, ensure_ascii=False)
     model, seen = _keeping(_SynthOut)
-    msgs = [{"role": "system", "content": prompts.SYNTH_SYSTEM}, {"role": "user", "content": user}]
+    msgs = [{"role": "system", "content": prompts.SYNTH_SYSTEM + regen.rule(ctx.state)}, {"role": "user", "content": user}]
     try:
         out = _analysis(ctx, "差異化分析", lambda tier, retries: complete_json(
             msgs, model, retries=retries, tier=tier, agent=AGENT, state=ctx.state, max_tokens=4500,
             mock_response=mock.SYNTH)).model_dump()
     except LLMError as e:
-        if type(e) is not LLMError:
+        if type(e) is not LLMError or regen.note(ctx.state):
             raise
         last = seen.get("last")
         last = last[0] if isinstance(last, list) and last else last
@@ -517,6 +538,8 @@ def _run(state: dict, on_progress: Callable[[str], None] | None) -> dict:
     ctx.log(f"關鍵字：{'、'.join(plan['keywords'])}")
 
     pain_docs, apps, comp_docs = collect(plan, ctx)
+    if regen.note(state) and not (pain_docs or apps or comp_docs):
+        raise LLMError("重新產生時外部搜尋沒有取得任何資料")
     complaints = extract_complaints(pain_docs, brief, ctx) if pain_docs else []
     # clustering and competitors do not depend on each other (MVP synthesis needs both), so run them in parallel: saves one flash round trip (~50s)
     ctx.log("痛點去重分群、整理競品比較表中")

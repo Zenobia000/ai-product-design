@@ -162,3 +162,16 @@ test.each([
   if (linked) expect(await screen.findByRole("link", { name: "看「範例專案庚」正在跑的那一輪" })).toHaveAttribute("href", `/projects/${(extra as { project_id?: string }).project_id}/testing/runs/run_demo-running`);
   else expect(screen.queryByRole("link", { name: /正在跑的那一輪/ })).not.toBeInTheDocument();
 });
+
+test("原型還沒做好：產生按鈕一開始就停用，寫原因並可回原型頁", async () => {
+  const message = "原型還沒準備好，不能開始內測";
+  server.use(
+    http.get("/api/projects/:pid/flow", () => HttpResponse.json({ ...flow, blockers: [{ code: "prototype_not_ready", message }] })),
+    http.get(`${API}/personas`, () => HttpResponse.json(personaSet("none"))),
+    http.get(`${API}/plan`, () => HttpResponse.json(testPlan("none"))),
+  );
+  renderApp(PATH);
+  expect(await screen.findByRole("link", { name: "回原型頁" })).toHaveAttribute("href", "/projects/demo-upload/discovery/prototype");
+  expect(screen.getByText(message)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "產生人設" })).toBeDisabled();
+});

@@ -13,7 +13,7 @@ import { EntryCard } from "../../../shared/ui/Prototype";
 import { EmptyState, Skeleton } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
-import { decidedOf, decisionText, pendingOf, useDecide } from "../data";
+import { writeError, decidedOf, decisionText, pendingOf, useDecide } from "../data";
 import { useReportView } from "../report";
 import type { Checkpoint, Concept, ConceptSource } from "../types";
 import s from "./ConceptPage.module.css";
@@ -67,7 +67,7 @@ function Scope({ pid, checkpoint, concept, draft, onDone }: { pid: string; check
     <>
       <DecisionCard kind="decide" title="要用這個方案開始設計產品嗎？"
         primary={{ label: "開始設計介面", onClick: () => setConfirming(true), blockedReason: chosen.length ? undefined : "至少勾 1 個功能" }}
-        busy={decide.isPending} error={decide.isError ? "沒有收到結果，請先重新讀取" : undefined}
+        busy={decide.isPending} error={decide.isError ? writeError(decide.error) : undefined}
       >
         {!hasHumanEvidence(concept) && <p><Tag tone="warn">尚未用真人驗證</Tag></p>}
         <Choice legend="第一版要做哪些功能？" multi value={chosen} onChange={setChosen}

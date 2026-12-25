@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+from ..common import regen
 from .styles import presets_for_prompt
 
 COMPONENT_VOCAB = """\
@@ -247,9 +248,22 @@ def _brief_block(state: dict) -> str:
     return "\n\n".join(parts)
 
 
+REGEN_DESIGN = """- 可以調整的是頁面、元件的選用與順序、文案、主流程，以及 recommended_style 和 style_notes（為什麼推薦）。
+- 三套風格的顏色、字級由系統固定，note 要求換顏色或字級時不要在 summary 說已經改了；挑最接近的一套推薦，並在 style_notes 說明。
+- 功能範圍不變：note 要求的新功能不在功能清單裡時不要加頁面，在 summary 說明要回到選擇功能的步驟。"""
+
+
+def _previous_design(state: dict) -> dict:
+    d = state.get("design_spec") or {}
+    rec = next((s.get("id") for s in d.get("style_options") or [] if isinstance(s, dict) and s.get("recommended")), None)
+    return {"pages": [{"name": p.get("name"), "purpose": p.get("purpose"),
+                       "components": [c.get("type") for c in p.get("components") or [] if isinstance(c, dict)]}
+                      for p in d.get("pages") or [] if isinstance(p, dict)], "recommended_style": rec} if d else {}
+
+
 def design_messages(state: dict) -> list[dict]:
-    user = _brief_block(state) + "\n\n請產出 DesignSpec JSON（changes 留空陣列）。"
-    return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
+    user = _brief_block(state) + regen.block(state, _previous_design(state)) + "\n\n請產出 DesignSpec JSON（changes 留空陣列）。"
+    return [{"role": "system", "content": SYSTEM + regen.rule(state, REGEN_DESIGN)}, {"role": "user", "content": user}]
 
 
 def _keep(state: dict) -> list[dict]:

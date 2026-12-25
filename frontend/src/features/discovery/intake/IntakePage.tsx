@@ -2,11 +2,11 @@
 import { useState } from "react";
 import { Button } from "../../../shared/ui/Button";
 import { DecisionCard } from "../../../shared/ui/DecisionCard";
-import { Choice, TextField } from "../../../shared/ui/Field";
+import { Choice, TextArea, TextField } from "../../../shared/ui/Field";
 import { Skeleton } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
-import { pendingOf, useDecide, useSend } from "../data";
+import { writeError, pendingOf, useDecide, useSend } from "../data";
 import type { Checkpoint, Draft, Project, Question } from "../types";
 import s from "./IntakePage.module.css";
 
@@ -91,13 +91,21 @@ function Questions({ pid, questions }: { pid: string; questions: Question[] }) {
 
 function Confirm({ pid, checkpoint, missing }: { pid: string; checkpoint: Checkpoint; missing: string[] }) {
   const decide = useDecide(pid);
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState("");
+  const revise = checkpoint.options.find((o) => o.id === "revise");
   const option = checkpoint.options.find((o) => o.id === "approve") ?? checkpoint.options.find((o) => o.recommended) ?? checkpoint.options[0]!;
   return (
     <DecisionCard kind="decide" title="需求整理好了"
-      primary={{ label: "就照這樣開始", onClick: () => decide.mutate({ checkpointId: checkpoint.id, optionIds: [option.id] }) }}
-      busy={decide.isPending} error={decide.isError ? "沒有收到結果，請先重新讀取" : undefined}
+      primary={editing && revise
+        ? { label: "送出修改", onClick: () => decide.mutate({ checkpointId: checkpoint.id, optionIds: [revise.id], text: text.trim() }), blockedReason: text.trim() ? undefined : "寫下要改什麼" }
+        : { label: "就照這樣開始", onClick: () => decide.mutate({ checkpointId: checkpoint.id, optionIds: [option.id] }) }}
+      {...(revise && { secondary: { label: editing ? "先不改" : "需要修改", onClick: () => setEditing(!editing) } })}
+      busy={decide.isPending} error={decide.isError ? writeError(decide.error) : undefined}
     >
-      <p>看過需求草稿沒問題就開始研究；要改的地方直接在下面告訴我。</p>
+      {editing
+        ? <TextArea label="要改什麼？" rows={3} value={text} onChange={(e) => setText(e.target.value)} />
+        : <p>看過需求草稿沒問題就開始研究。</p>}
       {missing.length > 0 && <p>還沒說：{missing.join("、")}。開始後由 AI 先假設。</p>}
     </DecisionCard>
   );
