@@ -1102,10 +1102,133 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Versions
+         * @description 0→1 專案是真的；上傳專案是假資料，網址要等 C 線把檔案存下來才會有。
+         */
+        get: operations["list_versions_api_projects__pid__versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/upload-limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Upload Limits */
+        get: operations["upload_limits_api_upload_limits_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * Action
+         * @description 一步操作；action-event.schema.json 的公開子集，內部欄位（雜湊、模型回合等）不帶出。
+         */
+        Action: {
+            /** Action Id */
+            action_id: string;
+            /** After Evidence Id */
+            after_evidence_id?: string | null;
+            /** Attempt Id */
+            attempt_id: string;
+            /** Before Evidence Id */
+            before_evidence_id: string;
+            click?: components["schemas"]["ActionClick"] | null;
+            /** Ended At */
+            ended_at?: string | null;
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "click" | "type_text" | "press_key" | "scroll" | "hover" | "select_option" | "navigate" | "respond_dialog";
+            /**
+             * Model Reason
+             * @description AI 自述，不是證據
+             */
+            model_reason?: string | null;
+            /** Persona Id */
+            persona_id: string;
+            /**
+             * Progress Result
+             * @enum {string}
+             */
+            progress_result: "progress" | "no_progress" | "indeterminate";
+            /** Sequence */
+            sequence: number;
+            /** Started At */
+            started_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "succeeded" | "failed" | "rejected" | "unknown";
+            target?: components["schemas"]["ActionTarget"] | null;
+            /** Task Id */
+            task_id: string;
+        };
+        /**
+         * ActionClick
+         * @description 只有真的送到瀏覽器的點擊才有。
+         */
+        ActionClick: {
+            /**
+             * Click Count
+             * @enum {integer}
+             */
+            click_count: 1 | 2;
+            point: components["schemas"]["Point"];
+            /** Screen Group Id */
+            screen_group_id: string;
+            /**
+             * @default {
+             *       "x": 0,
+             *       "y": 0
+             *     }
+             */
+            scroll: components["schemas"]["Scroll"];
+            /**
+             * @default {
+             *       "device_scale_factor": 1,
+             *       "height": 800,
+             *       "width": 1280
+             *     }
+             */
+            viewport: components["schemas"]["Viewport"];
+        };
+        /** ActionTarget */
+        ActionTarget: {
+            /**
+             * Label
+             * @description 畫面上看得到的文字；純圖示為 null
+             */
+            label?: string | null;
+            /** Role */
+            role?: string | null;
+        };
         /** Analysis */
         Analysis: {
             /** Message */
@@ -1308,47 +1431,53 @@ export interface components {
             /** Spent Usd */
             spent_usd: number;
         };
-        /** Click */
-        Click: {
-            /** Persona Id */
-            persona_id: string;
-            /** Task Id */
-            task_id: string;
-            /** X */
-            x: number;
-            /** Y */
-            y: number;
+        /** ChartFilter */
+        ChartFilter: {
+            /** Persona Ids */
+            persona_ids: string[];
+            /** Task Ids */
+            task_ids: string[];
         };
-        /** ClickMap */
-        ClickMap: {
-            /** Clicks */
-            clicks: components["schemas"]["Click"][];
-            /** Evidence Id */
-            evidence_id: string;
+        /** ChartTotals */
+        ChartTotals: {
+            /** Click Count */
+            click_count: number;
+            /** Persona Count */
+            persona_count: number;
+            /** Task Count */
+            task_count: number;
+        };
+        /**
+         * ClickChart
+         * @description 點擊圖；欄位同 chart.schema.json。回全部人設與任務，篩選由前端做。
+         */
+        ClickChart: {
+            filter: components["schemas"]["ChartFilter"];
+            /** Groups */
+            groups: components["schemas"]["ScreenGroup"][];
             /**
-             * Height
-             * @default 800
+             * Metric
+             * @default agent_click_density
              * @constant
              */
-            height: 800;
-            /** Page Title */
-            page_title: string;
-            /** Path */
-            path: string;
-            /** Screen Id */
-            screen_id: string;
-            /**
-             * Width
-             * @default 1280
-             * @constant
-             */
-            width: 1280;
+            metric: "agent_click_density";
+            totals: components["schemas"]["ChartTotals"];
         };
         /**
          * ClosingOutcome
          * @description 上線成效：由人填寫，AI 不產生。
          */
         ClosingOutcome: {
+            /**
+             * After
+             * @default
+             */
+            after: string;
+            /**
+             * Before
+             * @default
+             */
+            before: string;
             /**
              * Metric
              * @default
@@ -1359,18 +1488,14 @@ export interface components {
              * @default
              */
             notes: string;
+            /**
+             * Period
+             * @description 觀察期間
+             * @default
+             */
+            period: string;
             /** Released On */
             released_on?: string | null;
-            /**
-             * Result
-             * @default
-             */
-            result: string;
-            /**
-             * Target
-             * @default
-             */
-            target: string;
         };
         /** ClosingPrd */
         ClosingPrd: {
@@ -1386,6 +1511,11 @@ export interface components {
              */
             job: components["schemas"]["Job"];
             outcome?: components["schemas"]["ClosingOutcome"] | null;
+            /**
+             * Requirements
+             * @default []
+             */
+            requirements: components["schemas"]["PrdRequirement"][];
             /** Run Id */
             run_id?: string | null;
             /**
@@ -1626,6 +1756,11 @@ export interface components {
             /** Current Version */
             current_version?: number | null;
             /**
+             * Default Run Budget Usd
+             * @description 開始內測前顯示的每輪花費上限
+             */
+            default_run_budget_usd: number;
+            /**
              * Last Event Id
              * @description 先讀這裡，再用 ?last_event_id= 連 SSE，避免重播全部歷史
              */
@@ -1738,6 +1873,12 @@ export interface components {
             id: string;
             /** Impact */
             impact: string;
+            /**
+             * Markers
+             * @description 卡點圖的位置；問題對不到畫面位置時為空陣列
+             * @default []
+             */
+            markers: components["schemas"]["IssueMarker"][];
             /** Observed Fact */
             observed_fact: string;
             /**
@@ -1747,6 +1888,8 @@ export interface components {
             possible_cause?: string | null;
             /** Recommendation */
             recommendation: string;
+            /** Related Action Ids */
+            related_action_ids: string[];
             /**
              * Severity
              * @enum {string}
@@ -1754,6 +1897,14 @@ export interface components {
             severity: "blocker" | "major" | "minor";
             /** Title */
             title: string;
+        };
+        /** IssueMarker */
+        IssueMarker: {
+            /** Persona Ids */
+            persona_ids: string[];
+            point: components["schemas"]["Point"];
+            /** Screen Group Id */
+            screen_group_id: string;
         };
         /** IterationUpdated */
         IterationUpdated: {
@@ -1767,6 +1918,11 @@ export interface components {
              * @description 方案組或 PRD 的版本、改版編號；project 時為 phase
              */
             ref: string;
+            /**
+             * Stage
+             * @default null
+             */
+            stage: string | null;
             /** Status */
             status: string;
         };
@@ -1984,6 +2140,16 @@ export interface components {
             /** Tasks */
             tasks: components["schemas"]["TestTask"][];
         };
+        /**
+         * Point
+         * @description 視窗座標，CSS px，原點在截圖左上角。
+         */
+        Point: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
         /** PostDecision */
         PostDecision: {
             /** Files */
@@ -2023,6 +2189,33 @@ export interface components {
             /** Urls */
             urls?: string[] | null;
         };
+        /** PrdRequirement */
+        PrdRequirement: {
+            /**
+             * Acceptance
+             * @default []
+             */
+            acceptance: string[];
+            /**
+             * Evidence Ids
+             * @default []
+             */
+            evidence_ids: string[];
+            /** Id */
+            id: string;
+            /** Run Id */
+            run_id?: string | null;
+            /**
+             * Source
+             * @description 只有已核可的真人證言可標 human_evidence
+             * @enum {string}
+             */
+            source: "ai_test" | "human_evidence" | "ai_inference";
+            /** Text */
+            text: string;
+            /** Version */
+            version?: number | null;
+        };
         /** PrdSection */
         PrdSection: {
             /** Body */
@@ -2052,6 +2245,12 @@ export interface components {
             title: string;
             /** Tradeoff */
             tradeoff: string;
+            /**
+             * Unverified
+             * @description 還沒驗證的事
+             * @default []
+             */
+            unverified: string[];
         };
         /** ProposalCreate */
         ProposalCreate: {
@@ -2150,9 +2349,13 @@ export interface components {
         };
         /** Report */
         Report: {
+            /**
+             * Actions
+             * @description 操作步驟，依人設、任務、順序排列；點擊座標在 click
+             */
+            actions: components["schemas"]["Action"][];
             analysis: components["schemas"]["Analysis"];
-            /** Click Maps */
-            click_maps: components["schemas"]["ClickMap"][];
+            chart: components["schemas"]["ClickChart"];
             /**
              * Completeness
              * @enum {string}
@@ -2210,7 +2413,7 @@ export interface components {
              * Changes
              * @default []
              */
-            changes: string[];
+            changes: components["schemas"]["ProposedChange"][];
             /**
              * Checkpoint Id
              * @description needs_decision 時，用既有的決定端點作答
@@ -2231,12 +2434,22 @@ export interface components {
             /** Proposal Id */
             proposal_id: string;
             /**
+             * Stage
+             * @description running 才有值
+             */
+            stage?: ("editing" | "checking" | "capturing") | null;
+            /**
              * Status
              * @enum {string}
              */
             status: "running" | "needs_decision" | "completed" | "no_change" | "paused_budget" | "failed";
             /** To Version */
             to_version?: number | null;
+            /**
+             * Unverified
+             * @default []
+             */
+            unverified: string[];
         };
         /** Run */
         Run: {
@@ -2341,6 +2554,11 @@ export interface components {
             /** Current Persona Id */
             current_persona_id?: string | null;
             /**
+             * Last Reason
+             * @description 目前這位人設最近一步的理由；AI 自述，不是證據。沒有就不顯示
+             */
+            last_reason?: string | null;
+            /**
              * Personas
              * @default []
              */
@@ -2373,6 +2591,61 @@ export interface components {
              * @description 新的上限；必須高於已花費
              */
             budget_usd: number;
+        };
+        /** ScreenGroup */
+        ScreenGroup: {
+            /** Click Action Ids */
+            click_action_ids: string[];
+            /** Click Count */
+            click_count: number;
+            /**
+             * Open Layers
+             * @default []
+             */
+            open_layers: string[];
+            /**
+             * Page Key
+             * @description 相對於受測版本根目錄的路徑
+             */
+            page_key: string;
+            /** Page Title */
+            page_title?: string | null;
+            /** Persona Ids */
+            persona_ids: string[];
+            /** Representative Evidence Id */
+            representative_evidence_id: string;
+            /** Screen Group Id */
+            screen_group_id: string;
+            /**
+             * @default {
+             *       "x": 0,
+             *       "y": 0
+             *     }
+             */
+            scroll: components["schemas"]["Scroll"];
+            /** Task Ids */
+            task_ids: string[];
+            /**
+             * @default {
+             *       "device_scale_factor": 1,
+             *       "height": 800,
+             *       "width": 1280
+             *     }
+             */
+            viewport: components["schemas"]["Viewport"];
+        };
+        /** Scroll */
+        Scroll: {
+            /**
+             * X
+             * @default 0
+             */
+            x: number;
+            /**
+             * Y
+             * @default 0
+             */
+            y: number;
         };
         /**
          * SseEvents
@@ -2623,6 +2896,13 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** UploadLimits */
+        UploadLimits: {
+            /** Extensions */
+            extensions: string[];
+            /** Max Bytes */
+            max_bytes: number;
+        };
         /** UploadProject */
         UploadProject: {
             /** Description */
@@ -2673,6 +2953,54 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * Version
+         * @description 一個可以看、可以測的版本。網址由後端給，前端不要自己組；null＝還不能用。
+         */
+        Version: {
+            /** Created At */
+            created_at: string;
+            /** Download Url */
+            download_url?: string | null;
+            /** Preview Url */
+            preview_url?: string | null;
+            /** Revision Id */
+            revision_id?: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "prototype" | "upload" | "revision";
+            /**
+             * Stale
+             * @description 上游決定被撤回，舊版仍可看
+             * @default false
+             */
+            stale: boolean;
+            /** Version */
+            version: number;
+        };
+        /** Viewport */
+        Viewport: {
+            /**
+             * Device Scale Factor
+             * @default 1
+             * @constant
+             */
+            device_scale_factor: 1;
+            /**
+             * Height
+             * @default 800
+             * @constant
+             */
+            height: 800;
+            /**
+             * Width
+             * @default 1280
+             * @constant
+             */
+            width: 1280;
         };
         /** ReopenBody */
         backend__app__iteration__schemas__ReopenBody: {
@@ -2919,13 +3247,22 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Validation Error */
+            /** @description upload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description upload_bad_format、upload_no_entry_html、upload_unsafe_path、upload_too_many_files */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -3774,7 +4111,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、run_active、run_paused、run_not_finished、no_issues、not_editable、base_version_unavailable、revision_running、trial_not_waiting */
+            /** @description project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、run_active、run_paused、run_not_finished、no_issues、base_version_unavailable、revision_running、trial_not_waiting */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3879,7 +4216,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description project_closed、run_not_finished、no_issues、not_editable、base_version_unavailable、revision_running */
+            /** @description project_closed、run_not_finished、no_issues、base_version_unavailable、revision_running */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3942,7 +4279,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description project_closed、revision_running、trial_not_waiting、base_version_unavailable、run_active */
+            /** @description project_closed、revision_running、trial_not_waiting、base_version_unavailable、not_editable、run_active */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5445,13 +5782,22 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Validation Error */
+            /** @description upload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description upload_bad_format、upload_no_entry_html、upload_unsafe_path、upload_too_many_files */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -5483,6 +5829,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_versions_api_projects__pid__versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Version"][];
+                };
+            };
+            /** @description project_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_limits_api_upload_limits_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadLimits"];
                 };
             };
         };
