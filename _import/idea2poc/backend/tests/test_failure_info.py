@@ -40,6 +40,25 @@ def test_quota_and_budget_not_retryable():
         assert s["failure"]["kind"] == "quota" and s["failure"]["retryable"] is False
 
 
+def test_a_refusal_stops_the_step_and_can_be_retried(monkeypatch):
+    from backend.agents.common import llm
+    from backend.app import faults
+    left = [1]
+
+    def refuse_once(pid, stage, *_):
+        if stage == "research" and left:
+            left.pop()
+            raise llm.ModelRefused(llm.REFUSED_MSG)
+    monkeypatch.setattr(faults, "maybe_inject", refuse_once)
+    with TestClient(app) as c:
+        pid, s = _fail_at_research(c)
+        f = s["failure"]
+        assert s["status"] == "failed" and f["kind"] == "refused" and f["retryable"] is True
+        assert "拒絕回答" in f["message"] and "拒答" in f["detail"]
+        s = c.post(f"/api/projects/{pid}/retry?wait=true").json()
+        assert s["failure"] is None and s["status"] == "waiting"
+
+
 def test_batch_preserves_failed_evidence_and_replays(tmp_path, monkeypatch):
     with TestClient(app) as c:
         pid, _ = _fail_at_research(c)

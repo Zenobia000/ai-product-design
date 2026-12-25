@@ -298,7 +298,6 @@ def test_only_the_first_of_several_calls_runs(claude):
 
 # ---------------------------------------------------------------- surroundings
 def test_calls_from_several_threads(claude):
-    llm.quota._conn().close()      # quota.py: parallel first use of a new ledger file can fail with "database is locked" (known, not fixed here)
     claude.script += [ok(use())] * 4
     with ThreadPoolExecutor(4) as pool:
         assert [r.stop_reason for r in pool.map(lambda _: ask(), range(4))] == ["tool_use"] * 4

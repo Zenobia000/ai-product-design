@@ -71,14 +71,46 @@
 
 ## 已知限制
 
-- **不能中途取消**：呼叫是同步的，tester 斷線後，已送出的請求會跑完並計費。契約 §3.3 要求能取消，待與架構師決定。
+- **不能中途取消**：呼叫是同步的，tester 斷線後，已送出的請求會跑完並計費。架構師 2026-12-25 決定接受：結果丟棄、照樣記帳、不再送下一次，tester 不必等。
 - 逾時或斷線的請求，Anthropic 可能仍計費，用量紀錄看不到。
 
-## 查證時發現的既有問題（未修改）
+## 0→1 的拒答與輸出檢查
 
-- **0→1 的格式檢查**：`complete()` 對 Claude 不送格式約束，所以不會遇到 `schema_enforcement_failed`。`complete_json()` 會自己解析 JSON，截斷的回覆不採用。18 個呼叫處有 12 個沒有傳結構定義，只保證是 JSON，欄位由呼叫端自行處理。
-- **0→1 的拒答**：`complete_json()` 不看拒答。假伺服器測試中，拒答會被當成壞 JSON，共送 3 到 4 次並升級到 Sonnet，最後回報「格式不正確」；拒答若附上完整 JSON，會被當成正常結果。
-- **額度帳本**：`quota.py` 的帳本檔第一次建立時，若同時有多個呼叫，可能回報 `database is locked`。4 個執行緒同時開始，150 輪有 30 輪出現；帳本已存在時 150 輪都沒有。
+PM 2026-12-25 決定，已實作：
+
+- **拒答就停**：`complete_json()` 與介面設計自用的 `_complete_lite()` 遇到拒答，立刻丟 `ModelRefused`（`error_kind="refused"`），不重送、不升級，附帶的完整 JSON 也不採用。LiteLLM 把 Claude 的 `refusal` 回報為 `content_filter`，程式以此判斷。
+- **額度帳本**：後端啟動時先建好；同時建立也不再出現 `database is locked`（修正前 4 個執行緒同時開始，150 輪有 30 輪出現）。
+- 0→1 對 Claude 不送格式約束，所以不會遇到 `schema_enforcement_failed`；截斷的回覆不採用。
+
+拒答時各呼叫處的結果（依程式閱讀；標 ※ 的有測試）。「步驟失敗」指專案停在該步驟，可按重試。
+
+| 呼叫處（`agents/`） | 用途 | 拒答時 | 有驗欄位 |
+|---|---|---|---|
+| `pm/agent.py` `run` | 決定要不要再問 | 步驟失敗 | 否 |
+| `pm/agent.py` `_make_brief` | 需求摘要 | 步驟失敗 | 是 |
+| `pm/agent.py` `_make_brief`（修正） | 修正摘要 | 保留修正前的摘要並提示，繼續 | 是 |
+| `pm/agent.py` `_ask_for_criteria` | 補驗收條件 | 由程式從必要功能補上，繼續 | 是 |
+| `pm/mvp.py` `run` | 依回饋改 MVP | 保留原建議，請使用者重新確認 | 否 |
+| `pm/triage.py` `run` | 回饋分流 | 回到 MVP 範圍確認，並說明無法判斷 | 否 |
+| `pm/cli.py` `_ask_persona` | 命令列模擬使用者（非產品） | 程式結束 | 否 |
+| `research/agent.py` `expand_keywords` | 關鍵字 | 步驟失敗 | 否 |
+| `research/agent.py` `extract_complaints` | 抽出抱怨 | 略過該批並寫進進度訊息，繼續 | 否 |
+| `research/agent.py` `cluster` | 痛點分群 | 步驟失敗 | 否 |
+| `research/agent.py` `competitors` | 競品比較 | 步驟失敗（修改前：以空白結果繼續） | 是 |
+| `research/agent.py` `synthesize` | 差異化與 MVP 建議 | 步驟失敗（修改前：以空白結果繼續） | 是 |
+| `research/zero_to_one.py` `persona_debate` | 模擬辯論 | 步驟失敗 | 否 |
+| `research/zero_to_one.py` `gap_questionnaire` | 缺口與問卷 | 步驟失敗 | 否 |
+| `research/zero_to_one.py` `extract_evidence` | 逐字稿擷取 | 顯示擷取失敗與原因，可再按擷取 | 否 |
+| `research/acceptance.py` `plan_steps` | 規劃驗收 | 步驟失敗；補漏的第二次則沿用原計畫 | 否 |
+| `research/acceptance.py` `judge` | 看圖判讀 | 該條標「無法判定」並附原因，繼續 | 否 |
+| `uiux/agent.py` `_call` ※ | 介面設計 | 步驟失敗，不改用另一個模型 | 是 |
+
+「步驟失敗 → 重試後繼續」以研究步驟測過 ※，其他步驟走同一段程式。重試送的是同一份輸入；要改輸入，得撤回先前的把關點，**第一步（需求釐清）沒有把關點可撤回，只能重試或另開專案**。
+
+**尚未修改**：
+
+- 上表 12 個「否」只保證回覆是 JSON。0→1 接真模型時優先檢查 `pm/mvp.py`、`acceptance.py` 的 `plan_steps` 與 `judge`、`pm/cli.py`：它們直接當成物件使用，收到陣列會出錯；其餘把不合的形狀當成空白，使用者可能看到內容偏少而沒有錯誤。
+- 直接呼叫 `complete()` 的 `poc_ask.py`、`poc_fill.py`、`image_notes.py` 不看停止原因：空的拒答會失敗並走各自的退路，附帶完整 JSON 的拒答仍會被採用。
 
 ## 對照測試（未執行）
 

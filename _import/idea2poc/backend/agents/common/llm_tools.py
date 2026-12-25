@@ -31,19 +31,13 @@ from typing import Any, Callable, Iterable, Optional, Union
 from urllib.parse import urlsplit
 
 from . import llm
-from .llm import (BudgetExceeded, CreditExhausted, LLMError, ModelUnavailable, QuotaExceeded, RateLimited, StepDeadline)
+from .llm import (BudgetExceeded, CreditExhausted, LLMError, ModelRefused, ModelUnavailable, QuotaExceeded, RateLimited, StepDeadline)
 
 MAX_RETRY_WAIT_S = 60      # told to wait longer than this: report it instead of looking frozen (same as the Node version)
 NOT_RUN = "一次只能做一個動作，這個沒有執行。"
 
 
 # ------------------------------------------------------------------ failures
-class ModelRefused(LLMError):
-    """stop_reason "refusal" (HTTP 200): a safety classifier declined. `category` may be None."""
-    reason = "model_refused"
-    category: Optional[str] = None
-
-
 class OutputInvalid(LLMError):
     """The reply cannot be used: cut off at max_tokens, schema_enforcement_failed, no usable tool call. `stop_reason` says which."""
     reason = "model_output_invalid"

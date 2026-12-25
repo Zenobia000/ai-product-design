@@ -2,6 +2,7 @@
 from .llm import (  # noqa: F401
     BudgetExceeded,
     LLMError,
+    ModelRefused,
     QuotaExceeded,
     CreditExhausted,
     RateLimited,
@@ -32,7 +33,6 @@ from .llm_tools import (  # noqa: F401
     AuthFailed,
     CallTimeout,
     ContextExceeded,
-    ModelRefused,
     OutputInvalid,
     ToolOutput,
     append_results,

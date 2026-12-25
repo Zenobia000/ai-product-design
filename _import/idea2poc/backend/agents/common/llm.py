@@ -44,6 +44,7 @@ Error types (all subclass LLMError; error_kind lets the orchestrator classify th
                                             tier's model and every backup failed
                                             (each tried briefly; the message lists what happened to each model)
   StepDeadline    error_kind="timeout"     the step's time limit is (almost) up: no further call / retry / escalation was started
+  ModelRefused    error_kind="refused"     complete_json: the model declined to answer; not asked again, no escalation
   LLMError        error_kind="llm"         anything else
 """
 from __future__ import annotations
@@ -155,6 +156,23 @@ class StepDeadline(LLMError):
     """The step's time limit is (almost) up: the next call, retry or escalation was not started (PM 2026-12-21: a slow escalation
     must never take the whole step down; the caller keeps what it already has)."""
     error_kind = "timeout"
+
+
+class ModelRefused(LLMError):
+    """The model declined to answer (Claude stop_reason "refusal", HTTP 200). The same request on a stronger model is not a repair,
+    so nothing is sent again. `category` is known only on the llm_tools.py route and may be None there too."""
+    error_kind = "refused"
+    reason = "model_refused"
+    category: Optional[str] = None
+
+
+REFUSED_MSG = "模型拒絕回答這個請求（拒答），已停止，沒有重送。可以按重試；如果仍被拒絕，請改寫輸入內容"
+
+
+def raise_if_refused(meta: dict) -> None:
+    """meta: what complete(meta=...) filled in. LiteLLM reports Claude's "refusal" as "content_filter"."""
+    if meta.get("finish_reason") in ("content_filter", "refusal"):
+        raise ModelRefused(REFUSED_MSG)
 
 
 # ------------------------------------------------------------------ provider / model
@@ -924,6 +942,7 @@ def complete_json(
     No strong quota → push a progress message and fail with the lite result's error (LLMError).
     Truncation (finish_reason=length or unclosed brackets / fence): one extra retry on the SAME tier with a "keep it short" prompt and
     1.5x max_tokens; it does not count toward `retries` and never escalates.
+    A refusal raises ModelRefused at once, even when it comes with complete JSON.
     The error text sent back to the model is capped at LLM_JSON_ERROR_CHARS (default 1500)."""
     if mock_response is not None and not isinstance(mock_response, str):
         mock_response = json.dumps(mock_response, ensure_ascii=False)
@@ -951,6 +970,7 @@ def complete_json(
             tier, tag = "strong", f"escalated_from={base_tier}"
         meta: dict = {}
         text = complete(msgs, mock_response=mock_response, json_mode=True, meta=meta, tier=tier, tag=tag, **kw)
+        raise_if_refused(meta)
         try:
             data = extract_json(text)
             if meta.get("finish_reason") in ("length", "max_tokens"):
