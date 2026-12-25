@@ -4,7 +4,7 @@ import pytest
 from backend.agents.testing import contracts
 from backend.agents.testing.operate import usable
 from backend.app import db
-from backend.app.testing import ai, scripted_ai as s
+from backend.app.testing import ai, demo_fix, scripted_ai as s
 from backend.tests.test_c1_documents import ready
 from backend.tests.test_c3_runs import begin, done, quick, until  # noqa: F401
 from backend.tests.test_mvp_contract import client, code, pid  # noqa: F401
@@ -24,9 +24,9 @@ def scripted(client, monkeypatch):  # noqa: F811
 class Site:
     """首頁、找書、詳情、紀錄四頁；書在第一個畫面以下，編號每次都不同。"""
 
-    def __init__(self, kind="fixture", broken=False):
+    def __init__(self, kind="fixture", broken=False, fixed=None):
         self.ask, self.mine, self.status = SITES[kind]
-        self.page, self.query, self.down, self.sent, self.n, self.broken = "home", "", False, False, 0, broken
+        self.page, self.query, self.down, self.sent, self.n, self.broken, self.fixed = "home", "", False, False, 0, broken, fixed
 
     def see(self):
         self.n += 1
@@ -39,9 +39,14 @@ class Site:
             rows.append(("textbox", "搜尋書名、作者、科系"))
         if self.page in ("home", "browse"):
             found = [b for b in BOOKS if self.query in b]
+            if not found and self.fixed == "closest":
+                found = [s.BOOK]
             shown = found if self.down or self.page == "browse" else []
             rows += [("link", f"{b}\nStewart\n書況：九成新") for b in shown]
             text += shown or ([] if found else [s.NOTHING])
+            if not found and self.fixed == "suggest":
+                rows.append(("button", "改找「微積分」"))
+                text.append("改找「微積分」")
         if self.page == "book":
             text += [s.BOOK, "九成新"]
             rows += [] if self.broken else [("button", self.ask)]
@@ -64,6 +69,8 @@ class Site:
                 self.page, self.down = "browse", False
             elif label.startswith(s.BOOK):
                 self.page = "book"
+            elif label == "改找「微積分」":
+                self.query = "微積分"
             elif label == self.ask:
                 self.page, self.sent = "mine", True
 
@@ -182,3 +189,96 @@ def test_pretend_cost_pauses_and_resumes_but_is_never_real_money(client, pid, mo
     assert db.spent(pid, rid) > 1
     monkeypatch.delenv("UXT_FAKE_AI")                       # 換回真 AI：假費用不佔真的額度
     assert db.spent(pid, rid) == 0
+
+
+# ---------------------------------------------------------------- 改版：方案寫的、實際改的、再測看到的是同一件事
+@pytest.mark.parametrize("kind", SITES)
+@pytest.mark.parametrize("fixed", ["closest", "suggest"])
+def test_everyone_gets_through_once_the_search_is_fixed(kind, fixed):
+    for p in people():
+        site = Site(kind, fixed=fixed)
+        end, _ = play(p, site)
+        assert (end["claim"], site.sent) == ("completed", True), p.name
+
+
+ISSUE = {"id": "iss_7", "title": "搜尋時多打幾個字就找不到書"}
+
+
+def offered():
+    return ai.call("proposals", "p1", ai.ProposalsIn(product=PRODUCT, issues=[{"id": "iss_1", "title": "別的"}, ISSUE], editable=True)).proposals
+
+
+def test_both_proposals_are_taken_as_a_fix_for_the_developer_only():
+    from backend.agents.pm import triage
+    from backend.app.iteration.changes import feedback
+    ctx = {"mvp": ["依課程／書名搜尋", "刊登教科書", "預約面交"], "pages": [{"name": "找書", "route": "/browse", "components": []}, {"name": "刊登書籍", "route": "/post", "components": []}]}
+    a, b = offered()
+    assert a.changes != b.changes and {i for p in (a, b) for c in p.changes for i in c.issue_ids} == {"iss_7"}
+    for p in (a, b):
+        text = feedback(p, None)
+        out = triage._finalize(triage._mock(text, ctx), text, ctx)
+        assert (out["kind"], out["targets"], len(out["items"])) == ("fix", ["dev"], 1), out
+
+
+def test_no_proposal_for_a_problem_it_cannot_fix():
+    with pytest.raises(Exception, match="只準備了"):
+        ai.call("proposals", "p1", ai.ProposalsIn(product=PRODUCT, issues=[{"id": "iss_1", "title": "別的"}], editable=True))
+
+
+PAGE = """import React from 'react'
+import { Page, SearchBar, CardGrid } from '../../lib/ui.jsx'
+
+export default function Page1() {
+  return (
+    <Page title="找書">
+      <SearchBar placeholder="輸入「書名」" buttonLabel={undefined} />
+      <CardGrid collection="books" titleField="title" />
+    </Page>
+  )
+}
+"""
+
+
+def test_the_prototype_fix_goes_through_the_checks_of_a_model_reply(tmp_path):
+    import json
+
+    from backend.agents.dev import fixer
+    pages = tmp_path / "src/generated/pages"
+    pages.mkdir(parents=True)
+    (pages / "Page0.jsx").write_text(PAGE.replace("<SearchBar", "<Other"), encoding="utf-8")
+    page = pages / "Page1.jsx"
+    page.write_text(PAGE, encoding="utf-8")
+    for p, flag in zip(offered(), ("false", "true")):
+        text = "\n".join(c.text for c in p.changes)
+        patch = fixer.parse_patch(json.dumps(demo_fix.search_fix(tmp_path, text), ensure_ascii=False))
+        fixer.check_honest(patch)
+        new = {f["path"]: f["content"] for f in patch["files"]}
+        assert set(new) == {"src/generated/pages/Page1.jsx", demo_fix.COMPONENT} and page.read_text(encoding="utf-8") != new["src/generated/pages/Page1.jsx"]
+        page.write_text(new["src/generated/pages/Page1.jsx"], encoding="utf-8")
+        assert f'<BookSearch collection="books" placeholder="輸入「書名」" suggest={{{flag}}} />' in page.read_text(encoding="utf-8")
+        assert demo_fix.search_fix(tmp_path, text) is None                                     # 已經改過
+    with pytest.raises(demo_fix.NotPrepared):
+        demo_fix.search_fix(tmp_path, "把標題改成紅色")
+    page.unlink()
+    with pytest.raises(demo_fix.NotPrepared):
+        demo_fix.search_fix(tmp_path)
+
+
+def site_files():
+    from pathlib import Path
+    folder = Path(__file__).resolve().parents[2] / "scripts/link/book-site"
+    return [{"path": f.name, "content": f.read_text(encoding="utf-8")} for f in sorted(folder.iterdir())]
+
+
+@pytest.mark.parametrize("n", [0, 1])
+def test_the_edits_of_the_static_site_apply_and_cover_every_item(n):
+    from backend.agents.testing import revise
+    files, p = site_files(), offered()[n]
+    items = [{"planItemId": f"pit_{k}", "issueIds": c.issue_ids, "purpose": c.text, "files": [f["path"] for f in files], "approach": p.summary, "expectedEffect": p.expected_effect} for k, c in enumerate(p.changes, 1)]
+    out = ai.call("edits", "p1", ai.EditsIn(plan_items=items, source_files=files)).edits
+    changed, problems = revise.apply_edits(items, {f["path"]: f["content"] for f in files}, out)
+    assert problems == [] and set(changed) == {"app.js"}
+    with pytest.raises(Exception, match="已經在這一版"):
+        ai.call("edits", "p1", ai.EditsIn(plan_items=items, source_files=[{"path": "app.js", "content": changed["app.js"]}]))
+    with pytest.raises(Exception, match="只準備了"):
+        ai.call("edits", "p1", ai.EditsIn(plan_items=[{**items[0], "purpose": "標題改紅色"}], source_files=files))
