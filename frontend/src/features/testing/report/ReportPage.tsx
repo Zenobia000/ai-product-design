@@ -9,7 +9,7 @@ import type { Schemas } from "../../../shared/api/types";
 import { Button, ConfirmDecision, DecisionCard, EmptyState, LinkButton, Notice, Select, Skeleton, StaleBanner, Tag, ClosedNotice, useClosed } from "../../../shared/ui";
 import { screenGroupNames } from "../logic/chart";
 import { actionResult, actionText, DEVICE, RESULT, SEVERITY } from "../logic/labels";
-import { BLOCKED_REASON, blockedConnections, finishedPersonas, numberIssues } from "../logic/report";
+import { BLOCKED_REASON, blockedConnections, environmentNote, finishedPersonas, numberIssues } from "../logic/report";
 import type { Report } from "../logic/types";
 import { Stage, type Spot } from "./Stage";
 import s from "./ReportPage.module.css";
@@ -167,6 +167,7 @@ function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }:
                   ・{i.affected_persona_ids.length}／{total} 位人設
                 </p>
                 <p>{i.observed_fact}</p>
+                {environmentNote(i) && <p className={s.reason}>{environmentNote(i)}</p>}
                 <details>
                   <summary>影響、可能原因與建議</summary>
                   <p>影響：{i.impact}</p>

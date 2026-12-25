@@ -121,3 +121,11 @@ test("下載報告：按鈕旁提醒先看截圖，失敗時說出來", async ()
   expect(screen.getByText("分享前請先看過截圖，裡面可能有個人資料或內部內容")).toBeInTheDocument();
   expect(await screen.findByText("下載失敗，請再按一次")).toBeInTheDocument();
 });
+
+test("問題有測試環境提醒時，原文顯示在該問題下", async () => {
+  const report = testReport("run_demo-completed");
+  const note = "測試時有圖片被擋下，這個問題可能是測試環境造成的，請自己打開網站確認。";
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, issues: report.issues.map((i) => ({ ...i, environment_note: note })) })));
+  renderApp(PATH);
+  expect((await screen.findAllByText(note)).length).toBe(report.issues.length);
+});
