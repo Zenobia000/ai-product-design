@@ -189,7 +189,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
       {!noneDone && (
         <>
           <h2>{changesTitle}</h2>
-          <p>{notDone.length > 0 && "AI 沒有回報做不到。"}有沒有改好，{file?.preview_url ? "請看預覽確認" : "請再測一輪確認"}</p>
+          {all && <p>{notDone.length > 0 && "AI 沒有回報做不到。"}{file?.preview_url ? "有沒有改好，請看預覽確認" : closed ? "還沒有確認有沒有改好" : "有沒有改好，請再測一輪確認"}</p>}
           <ul>
             {revision.changes?.map((c) => (
               <li key={c.text}>{c.text}{issuesPath && !!c.issue_ids?.length && <>　<Link to={issuesPath}>看對應的問題</Link></>}</li>
