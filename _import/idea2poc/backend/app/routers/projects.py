@@ -10,7 +10,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.routing import APIRoute
 
-from .. import budget, bundle, db, failure, lifecycle, untrusted, uploads
+from .. import budget, bundle, db, failure, lifecycle, site_preview, untrusted, uploads
 from .. import phase as phase_mod
 from ..discovery_schemas import ProjectSnapshot, documents
 from ..iteration.schemas import (BackTarget, BudgetBody, BudgetState, Flow, Impact, ImpactItem, UploadedVersion,
@@ -79,7 +79,7 @@ def list_versions(pid: str):
     """上傳專案的 preview_url 還是 null：要先有隔離的預覽來源（契約 §3.4）。"""
     p = need(pid)
     if p["mode"] == "1to100":
-        return [Version(version=r["version"], source="upload", created_at=r["created_at"]) for r in db.list_artifact_rows(pid) if r["type"] == uploads.ARTIFACT]
+        return [Version(version=r["version"], source="upload", preview_url=site_preview.url(pid, r["version"]), created_at=r["created_at"]) for r in db.list_artifact_rows(pid) if r["type"] == uploads.ARTIFACT]
     out = []
     for r in db.list_artifact_rows(pid):
         if r["type"] == "poc_build":
