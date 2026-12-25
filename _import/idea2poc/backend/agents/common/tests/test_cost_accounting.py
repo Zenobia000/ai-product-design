@@ -253,14 +253,16 @@ def test_a_batch_passes_the_limit_by_one_request_at_most(claude, monkeypatch):  
     """Without holds all 12 are sent: they are checked before any of them is booked."""
     monkeypatch.setenv("LLM_BUDGET_USD", "0.01")
     monkeypatch.setenv("LLM_MAX_CONCURRENCY", "12")
-    most, now, lock = 0, 0, threading.Lock()
+    most, now, sent, lock = 0, 0, 0, threading.Lock()
+    pair = threading.Barrier(2)                             # the first two wait for each other: no guessing how busy the machine is
 
     def slow(**kw):
-        nonlocal most, now
+        nonlocal most, now, sent
         with lock:
-            now += 1
-            most = max(most, now)
-        time.sleep(0.05)
+            now, sent = now + 1, sent + 1
+            most, first = max(most, now), sent <= 2
+        if first:
+            pair.wait(30)
         with lock:
             now -= 1
         return NS(choices=[NS(message=NS(content="ok"), finish_reason="stop")], usage=NS(prompt_tokens=10, completion_tokens=5))

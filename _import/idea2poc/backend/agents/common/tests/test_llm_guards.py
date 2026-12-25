@@ -238,6 +238,10 @@ def test_settings_and_the_anthropic_limit_are_not_a_bad_reply(claude, monkeypatc
     monkeypatch.setenv("LLM_MODEL_STRONG", "anthropic/claude-opus-5-6")
     kind(lambda: llm.model_for("strong"))
     assert found == ["spend_limit", "spend_limit", "price_unknown", "model_setting"]
+    from backend.app.testing import agent_steps
+    seen = {k: agent_steps._error(type("E", (Exception,), {"error_kind": k})()) for k in ("budget_unknown", "context", "spend_limit", "truncated")}
+    assert {k: e.code for k, e in seen.items()} == {"budget_unknown": "storage_failed", "context": "model_context_exceeded",
+                                                    "spend_limit": "model_quota_exceeded", "truncated": "model_output_invalid"}
     words = [documents.MODEL_ERRORS[k] for k in (*dict.fromkeys(found), "llm", "quota", "truncated")]
     assert len(set(words)) == len(words) and all("再試也沒有用" in w for w in words[:3])
     assert all(k in failure.PLAIN and k in failure.NOT_RETRYABLE for k in found)
