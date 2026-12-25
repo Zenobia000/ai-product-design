@@ -593,3 +593,53 @@ def test_requests_without_a_body_do_not_claim_to_be_json(monkeypatch):
         with pytest.raises(tester.TesterError):
             tester.call("POST", "/internal/runs/run_x/stop", body)
     assert ["Content-type" in h for h in seen] == [False, True]
+
+
+def test_a_run_and_its_project_are_held_to_their_own_limits(client, pid, steps, monkeypatch):
+    """內測從 /internal 端點進來、產生人設從背景執行緒進來，兩邊同時各有一個快到上限的請求。"""
+    from backend.agents.common import llm
+    from backend.app import usage
+    monkeypatch.setattr(llm, "_budget_provider", None)          # 測完還原
+    monkeypatch.setattr(llm, "_budget_scope", None)
+    usage.try_register_sink()
+    db.update_project(pid, options={"budget_usd": 1})           # 這一輪的上限是 5
+    asking, go, seen = threading.Event(), threading.Event(), {}
+    decide, personas = fake_ai.decide, fake_ai.personas
+
+    def in_run(i):
+        h = llm.Hold({"project_id": pid})
+        try:
+            h.before(4.9, timeout=5)
+            seen["run"] = llm.budget_status({"project_id": pid})[0]
+            asking.set()
+            assert go.wait(20)
+            return decide(i)
+        finally:
+            h.done()
+
+    def in_project(i):
+        h, late = llm.Hold({"project_id": pid}), llm.Hold({"project_id": pid})
+        try:
+            h.before(0.9, timeout=1)                            # 和內測算在一起的話，會等到逾時
+            seen["project"] = llm.budget_status({"project_id": pid})[0]
+            with pytest.raises(llm.StepDeadline):
+                late.before(0.9, timeout=0.2)                   # 同一個上限內仍要排隊
+            seen["queued"] = True
+            return personas(i)
+        finally:
+            h.done(), late.done()
+    monkeypatch.setattr(fake_ai, "decide", in_run)
+    monkeypatch.setattr(fake_ai, "personas", in_project)
+    replies = []
+    t = threading.Thread(target=lambda: replies.append(steps("decide", turn=1, input=INPUT)))
+    t.start()
+    try:
+        assert asking.wait(10)
+        base = f"/api/projects/{pid}/testing/personas"
+        client.post(f"{base}/generate", json={"note": None})
+        d = until(client, base, lambda d: d["job"]["status"] != "running")
+        assert t.is_alive() and d["job"] == {"status": "idle", "error": None}      # 內測那個請求還在路上
+    finally:
+        go.set()
+        t.join(20)
+    assert replies[0].status_code == 200 and seen == {"run": 5, "project": 1, "queued": True} and not llm._holds
