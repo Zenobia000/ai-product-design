@@ -3,7 +3,7 @@
 The host name decides what a page may touch: a version host serves that version only and speaks for that project only.
 The old address on 127.0.0.1 redirects there. An uploaded website (no /preview/ path) is answered by the `site` hook on the same port."""
 from __future__ import annotations
-import os, re, threading, urllib.error, urllib.request
+import os, re, sys, threading, urllib.error, urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -24,6 +24,22 @@ def host_ok(host: str) -> bool:
         return False
     extra = {h.strip().lower() for h in os.environ.get("IDEA2POC_ALLOWED_HOSTS", "").split(",") if h.strip()}
     return name in {"127.0.0.1", "localhost", "::1"} | extra or name.endswith(".localhost")
+
+
+# Sent on every answer, so a new process only reuses a listener that runs this same kind of server (not an older one left behind).
+MARKER, VERSION = "X-Insightdock-Preview", "2"
+
+
+def frame_ancestors() -> str:
+    """Only the product's own pages may put a prototype in a frame."""
+    raw = os.environ.get("IDEA2POC_ALLOWED_ORIGINS") or "http://127.0.0.1:5173,http://localhost:5173"
+    origins = sorted({o.strip().rstrip("/").lower() for o in raw.split(",") if o.strip()})
+    return "frame-ancestors " + (" ".join(origins) or "'none'")
+
+
+class _Server(ThreadingHTTPServer):
+    # On Windows SO_REUSEADDR lets two processes listen on one port and either may answer.
+    allow_reuse_address = sys.platform != "win32"
 
 
 _ROUTE = re.compile(r"^/preview/([A-Za-z0-9_.-]+)/(v\d+)(/.*)?$")
@@ -55,6 +71,7 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
     """site(host, path) -> (status, body, content type, headers) answers for uploaded websites; None = there are none."""
     class H(SimpleHTTPRequestHandler):
         site_headers: dict | None = None
+        timeout = 30                                                  # a silent connection does not keep its thread
 
         def translate_path(self, path):
             path = path.split("?", 1)[0].split("#", 1)[0]
@@ -62,6 +79,8 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
             if not m:
                 return str(root / "__none__")
             pid, ver, rest = m.group(1), m.group(2), (m.group(3) or "/")
+            if "\\" in rest or "\0" in rest:                            # same refusal as for uploaded websites
+                return str(root / "__none__")
             dist = (root / pid / ver / "dist").resolve()
             target = (dist / rest.lstrip("/")).resolve()
             if dist not in target.parents and target != dist:
@@ -200,6 +219,7 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
             self.reply(204)
 
         def end_headers(self):
+            self.send_header(MARKER, VERSION)
             if self.site_headers is not None:
                 for k, v in self.site_headers.items():
                     self.send_header(k, v)
@@ -208,7 +228,7 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
                 thumbnail = re.search(r"-style-[^/]+/v\d+/_style/\d+\.png$", self.path.split("?", 1)[0])
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Cross-Origin-Resource-Policy", "cross-origin" if thumbnail else "same-origin")
-                self.send_header("Content-Security-Policy", CSP)
+                self.send_header("Content-Security-Policy", f"{CSP}; {frame_ancestors()}")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 # allow embedding in the main product's iframe
             super().end_headers()
@@ -231,7 +251,7 @@ class PreviewServer:
 
     def start(self, background=True):
         self.root.mkdir(parents=True, exist_ok=True)
-        self.httpd = ThreadingHTTPServer((self.host, self.port), make_handler(self.root, self.tts, self.fill, self.ask, self.site))
+        self.httpd = _Server((self.host, self.port), make_handler(self.root, self.tts, self.fill, self.ask, self.site))
         self.port = self.httpd.server_address[1]          # real port when started with port=0
         if background:
             threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
@@ -246,20 +266,26 @@ class PreviewServer:
 
 
 def _alive(host, port) -> bool:
+    """A preview server of this version is listening there."""
     try:
-        urllib.request.urlopen(f"http://{host}:{port}/preview/_/v0/", timeout=1)
-    except urllib.error.HTTPError:
-        return True          # server answered (404)
+        headers = urllib.request.urlopen(f"http://{host}:{port}/preview/_/v0/", timeout=1).headers
+    except urllib.error.HTTPError as e:
+        headers = e.headers          # it answered (404)
     except Exception:
         return False
-    return True
+    return headers.get(MARKER) == VERSION
 
 
-def ensure_preview_server(root: Path | None = None) -> str:
-    """Start the preview server in this process if nothing is listening yet. Returns base url."""
-    if not _alive(PREVIEW_HOST, PREVIEW_PORT):
-        PreviewServer(root).start()
-    return f"http://{PREVIEW_HOST}:{PREVIEW_PORT}"
+def ensure_preview_server(root: Path | None = None, port: int | None = None, site=None) -> str:
+    """Start the preview server in this process unless this version of it is already listening. Returns base url.
+    IDEA2POC_PREVIEW_AUTOSTART=0 turns it off (tests open the backend many times)."""
+    port = PREVIEW_PORT if port is None else port
+    if os.environ.get("IDEA2POC_PREVIEW_AUTOSTART") != "0" and not _alive(PREVIEW_HOST, port):
+        try:
+            PreviewServer(root, port=port, site=site).start()
+        except OSError as e:          # something else holds the port: say so, the backend still starts
+            print(f"preview server not started on :{port}: {e}", file=sys.stderr)
+    return f"http://{PREVIEW_HOST}:{port}"
 
 
 if __name__ == "__main__":

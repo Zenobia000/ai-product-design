@@ -20,6 +20,7 @@ from shared.schemas import ARTIFACT_TYPES, SCHEMA_VERSION, Stage
 
 from .discovery_schemas import responses as documented
 from . import budget, bundle, concept, db, docs, failure, faults, files, images, graph, lifecycle, poc_ask, poc_fill, toolcheck, trial_notes, usage, validation
+from . import site_preview
 from . import phase as phase_mod
 from . import deliverable as deliverable_pkg
 from .origin import LocalCORS, LocalOriginGuard
@@ -48,6 +49,7 @@ async def lifespan(app: FastAPI):
     usage.try_register_sink()
     app.state.orch = Orchestrator()
     documents.after_restart()
+    site_preview.ensure()
     steps = agent_steps.serve()
     runs.after_restart()
     threading.Thread(target=toolcheck.screenshot, daemon=True).start()      # 缺截圖工具時，啟動紀錄就會有錯誤
