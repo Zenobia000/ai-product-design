@@ -270,7 +270,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
@@ -446,7 +446,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
@@ -622,7 +622,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
@@ -798,7 +798,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
@@ -974,7 +974,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
@@ -1150,7 +1150,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
@@ -1326,7 +1326,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
@@ -1502,7 +1502,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
@@ -1678,7 +1678,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
@@ -1854,7 +1854,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
@@ -2030,7 +2030,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
@@ -2206,7 +2206,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
@@ -2382,7 +2382,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
@@ -2558,7 +2558,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
@@ -2734,7 +2734,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
@@ -2910,7 +2910,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
@@ -3086,7 +3086,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
@@ -3262,7 +3262,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
@@ -3438,7 +3438,7 @@ export type TaskAttempt = {
     host: string;
     port: number;
     /**
-     * not_allowed：不在允許清單；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
      */
     reason: "not_allowed" | "internal_address" | "port_not_allowed";
     count: number;
