@@ -65,7 +65,7 @@ function Overview({ project }: { project: ProjectSummary }) {
       )}
 
       <Block title="內測" query={runs}>
-        {(rows) => rows.length === 0 ? <p>還沒有跑過內測。</p> : (
+        {(rows) => rows.length === 0 ? <p>還沒有跑過內測。{project.mode === "1to100" ? "到「開發原型」確認受測人設與測試計畫後就能開始。" : "做出可互動原型、按「送去測試」後，確認受測人設與測試計畫就能開始。"}</p> : (
           <ul>
             {rows.map((r, i) => (
               <li key={r.id}>

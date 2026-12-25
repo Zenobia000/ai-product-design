@@ -4,7 +4,7 @@ import { mockProjects } from "../mocks/handlers";
 import { renderApp } from "../test/renderApp";
 import { buildNav, buildStages } from "./nav";
 
-const [discovery, upload, iteration] = mockProjects;
+const [discovery, upload, iteration] = ["demo-discovery", "demo-upload", "demo-iteration"].map((id) => mockProjects.find((p) => p.id === id));
 
 describe("左欄與階段列", () => {
   it("上傳專案的前三站是沒有這一步，不打勾", () => {

@@ -54,7 +54,7 @@ export function buildNav(project: ProjectSummary): NavItem[] {
     discovery("research", "研究中心", "pains", 1, "需求"),
     design,
     prototype,
-    { id: "verification", label: "測試驗證", state: "soon", reason: "尚未開放" },
+    { id: "verification", label: "測試驗證", state: "soon", reason: "真人測試，尚未開放" },
     { id: "decisions", label: "決策紀錄", state: "soon", reason: "尚未開放" },
     project.phase === "closed"
       ? { id: "delivery", label: "交付文件", state: "open", to: `${base}/iteration/closing-prd` }

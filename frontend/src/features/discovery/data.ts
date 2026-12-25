@@ -1,0 +1,42 @@
+/** 0→1 各頁共用的讀取與寫入。 */
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, post } from "../../shared/api/client";
+import { projectKey } from "../../shared/api/queries";
+import { attachmentBody, type AttachmentValue } from "../../shared/ui/Attachments";
+import { compose } from "./compose";
+import type { Checkpoint, CheckpointKind, Project, ReopenPreview } from "./types";
+
+export const useDiscovery = (pid: string) => useQuery({ queryKey: [...projectKey(pid), "discovery"], queryFn: () => compose(pid) });
+
+/** 目前還沒決定的某種把關點。kind 包含型別檔沒列的 select_pain 等。 */
+export const pendingOf = (p: Project, kind: string): Checkpoint | undefined =>
+  [...p.checkpoints].reverse().find((c) => (c.kind as string) === kind && c.status === "pending" && !c.superseded);
+export const decidedOf = (p: Project, kind: string): Checkpoint | undefined =>
+  [...p.checkpoints].reverse().find((c) => (c.kind as CheckpointKind | string) === kind && c.status === "decided" && !c.superseded);
+
+function useWrite<V>(pid: string, write: (value: V) => Promise<unknown>) {
+  const client = useQueryClient();
+  return useMutation({ mutationFn: write, onSettled: () => client.invalidateQueries({ queryKey: projectKey(pid) }) });
+}
+
+export const useDecide = (pid: string) =>
+  useWrite(pid, ({ checkpointId, optionIds, text }: { checkpointId: string; optionIds: string[]; text?: string }) =>
+    post(`/projects/${pid}/checkpoints/${checkpointId}/decision`, { option_ids: optionIds, ...(text && { text }) }));
+
+export type Outgoing = { content: string; answers?: Record<string, string | string[]>; startNow?: boolean; attached?: AttachmentValue };
+export const useSend = (pid: string) =>
+  useWrite(pid, ({ content, answers, startNow, attached }: Outgoing) =>
+    post(`/projects/${pid}/messages`, { content, ...(answers && { answers }), ...(startNow && { start_now: true }), ...(attached && attachmentBody(attached)) }));
+
+export const useRaiseBudget = (pid: string) => useWrite(pid, (limit_usd: number) => post(`/projects/${pid}/budget`, { limit_usd }));
+
+export const useReopen = (pid: string) =>
+  useWrite(pid, ({ checkpointId, reason }: { checkpointId: string; reason?: string | undefined }) =>
+    post(`/projects/${pid}/checkpoints/${checkpointId}/reopen`, { acknowledge_cost: true, ...(reason && { reason }) }));
+
+export const useReopenPreview = (pid: string, checkpointId: string | null) =>
+  useQuery({
+    queryKey: [...projectKey(pid), "reopen", checkpointId],
+    queryFn: () => api<ReopenPreview>(`/projects/${pid}/checkpoints/${checkpointId}/reopen-preview`),
+    enabled: Boolean(checkpointId),
+  });
