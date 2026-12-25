@@ -12,28 +12,28 @@ export const toDisplay = (p: Point, viewport: Size, shown: Size): Point => ({
 })
 export const toPage = (p: Point, scroll: Point): Point => ({ x: p.x + scroll.x, y: p.y + scroll.y })
 
-export type ChartFilter = { personaIds: string[]; taskIds: string[] }
+export type ChartFilter = { persona_ids: string[]; task_ids: string[] }
 export type ScreenGroup = {
-  screenGroupId: string
-  pageKey: string
-  pageTitle: string | null
-  openLayers: string[]
+  screen_group_id: string
+  page_key: string
+  page_title: string | null
+  open_layers: string[]
   viewport: Size
   scroll: Point
-  representativeEvidenceId: string
-  clickActionIds: string[]
-  clickCount: number
-  personaIds: string[]
-  taskIds: string[]
+  representative_evidence_id: string
+  click_action_ids: string[]
+  click_count: number
+  persona_ids: string[]
+  task_ids: string[]
 }
 export type ChartData = {
   metric: 'agent_click_density'
   filter: ChartFilter
   groups: ScreenGroup[]
-  totals: { clickCount: number; personaCount: number; taskCount: number }
+  totals: { click_count: number; persona_count: number; task_count: number }
 }
 export type ChartSource = {
-  attempts: Pick<Attempt, 'attemptId' | 'order'>[]
+  attempts: Pick<Attempt, 'attempt_id' | 'order'>[]
   actions: Action[]
   evidence: Evidence[]
 }
@@ -43,12 +43,12 @@ const unique = (xs: string[]) => [...new Set(xs)].sort()
 
 /** 只算 phase=task、kind=click、dispatched=true 的事件，一筆算一次（連點兩下也算一次）。 */
 export function chartData({ attempts, actions, evidence }: ChartSource, filter: ChartFilter): ChartData {
-  const orders = new Map(attempts.map((a) => [a.attemptId, a.order]))
-  const order = (x: { attemptId: string }) => orders.get(x.attemptId) ?? Number.NaN
-  const inScope = (x: { phase: string; personaId: string; taskId: string }) =>
-    x.phase === 'task' && filter.personaIds.includes(x.personaId) && filter.taskIds.includes(x.taskId)
+  const orders = new Map(attempts.map((a) => [a.attempt_id, a.order]))
+  const order = (x: { attempt_id: string }) => orders.get(x.attempt_id) ?? Number.NaN
+  const inScope = (x: { phase: string; persona_id: string; task_id: string }) =>
+    x.phase === 'task' && filter.persona_ids.includes(x.persona_id) && filter.task_ids.includes(x.task_id)
   const shots = evidence.filter(inScope).sort(
-    (a, b) => order(a) - order(b) || compare(a.capturedAt, b.capturedAt) || compare(a.evidenceId, b.evidenceId),
+    (a, b) => order(a) - order(b) || compare(a.captured_at, b.captured_at) || compare(a.evidence_id, b.evidence_id),
   )
   const clicks = actions
     .filter((a) => inScope(a) && a.kind === 'click' && a.dispatched)
@@ -56,20 +56,20 @@ export function chartData({ attempts, actions, evidence }: ChartSource, filter: 
 
   const groups = new Map<string, ScreenGroup>()
   for (const e of shots) {
-    if (groups.has(e.screenGroupId)) continue
-    const own = clicks.filter((c) => c.click?.screenGroupId === e.screenGroupId)
-    groups.set(e.screenGroupId, {
-      screenGroupId: e.screenGroupId,
-      pageKey: e.state.pageKey,
-      pageTitle: e.pageTitle,
-      openLayers: e.state.openLayers,
+    if (groups.has(e.screen_group_id)) continue
+    const own = clicks.filter((c) => c.click?.screen_group_id === e.screen_group_id)
+    groups.set(e.screen_group_id, {
+      screen_group_id: e.screen_group_id,
+      page_key: e.state.page_key,
+      page_title: e.page_title,
+      open_layers: e.state.open_layers,
       viewport: e.viewport,
       scroll: e.scroll,
-      representativeEvidenceId: e.evidenceId,
-      clickActionIds: own.map((c) => c.actionId),
-      clickCount: own.length,
-      personaIds: unique(own.map((c) => c.personaId)),
-      taskIds: unique(own.map((c) => c.taskId)),
+      representative_evidence_id: e.evidence_id,
+      click_action_ids: own.map((c) => c.action_id),
+      click_count: own.length,
+      persona_ids: unique(own.map((c) => c.persona_id)),
+      task_ids: unique(own.map((c) => c.task_id)),
     })
   }
   return {
@@ -77,21 +77,21 @@ export function chartData({ attempts, actions, evidence }: ChartSource, filter: 
     filter,
     groups: [...groups.values()],
     totals: {
-      clickCount: clicks.length,
-      personaCount: new Set(clicks.map((c) => c.personaId)).size,
-      taskCount: new Set(clicks.map((c) => c.taskId)).size,
+      click_count: clicks.length,
+      persona_count: new Set(clicks.map((c) => c.persona_id)).size,
+      task_count: new Set(clicks.map((c) => c.task_id)).size,
     },
   }
 }
 
-type Labelled = Pick<ScreenGroup, 'screenGroupId' | 'pageTitle' | 'pageKey' | 'openLayers' | 'scroll'>
+type Labelled = Pick<ScreenGroup, 'screen_group_id' | 'page_title' | 'page_key' | 'open_layers' | 'scroll'>
 
 /** 分頁標題（沒有就用路徑），加上捲動位置與開啟的彈窗，讓同一頁的不同狀態分得開。 */
-export const screenGroupLabel = (g: Omit<Labelled, 'screenGroupId'>): string =>
+export const screenGroupLabel = (g: Omit<Labelled, 'screen_group_id'>): string =>
   [
-    g.pageTitle ?? new URL(g.pageKey).pathname,
+    g.page_title ?? new URL(g.page_key).pathname,
     g.scroll.y > 0 && `往下捲 ${g.scroll.y} px`,
-    g.openLayers.length > 0 && `開啟：${g.openLayers.join('、')}`,
+    g.open_layers.length > 0 && `開啟：${g.open_layers.join('、')}`,
   ].filter(Boolean).join('・')
 
 /** 同名的畫面加序號。請傳未篩選的全部畫面，名稱才不會隨篩選改變。 */
@@ -102,7 +102,7 @@ export function screenGroupNames(groups: Labelled[]): Map<string, string> {
     const label = screenGroupLabel(g)
     const n = (used.get(label) ?? 0) + 1
     used.set(label, n)
-    names.set(g.screenGroupId, n > 1 ? `${label}（${n}）` : label)
+    names.set(g.screen_group_id, n > 1 ? `${label}（${n}）` : label)
   }
   return names
 }

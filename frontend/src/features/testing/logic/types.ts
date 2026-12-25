@@ -1,5 +1,5 @@
-// 內測純邏輯用到的欄位子集。名稱照 tester 的 JSON Schema（camelCase）。
-// 假設：公開 API 的報告回應格式未定（畫面規格 §6 G11）；定案後改用 openapi 產生的型別。
+// 內測純邏輯用到的欄位子集。公開 API 一律 snake_case（tester 的 camelCase 由 backend 轉換）。
+// 欄位以之後的 openapi.json 為準；產生型別後換掉這裡的手寫宣告。
 
 export type Point = { x: number; y: number }
 export type Size = { width: number; height: number }
@@ -10,13 +10,13 @@ export type Outcome = 'completed' | 'not_completed' | 'blocked_precondition' | '
 export type ActionKind =
   | 'click' | 'type_text' | 'press_key' | 'scroll' | 'hover' | 'select_option' | 'navigate' | 'respond_dialog'
 
-export type Click = { point: Point; screenGroupId: string }
+export type Click = { point: Point; screen_group_id: string }
 
 export type Action = {
-  actionId: string
-  attemptId: string
-  personaId: string
-  taskId: string
+  action_id: string
+  attempt_id: string
+  persona_id: string
+  task_id: string
   phase: Phase
   sequence: number
   kind: ActionKind
@@ -25,41 +25,41 @@ export type Action = {
   target: { label: string | null } | null
   params: Record<string, unknown>
   status: 'succeeded' | 'failed' | 'rejected' | 'unknown'
-  stateChanged: boolean | null
-  noProgressStreak: number
+  state_changed: boolean | null
+  no_progress_streak: number
   error: { message: string } | null
 }
 
 export type Evidence = {
-  evidenceId: string
-  attemptId: string
-  personaId: string
-  taskId: string
+  evidence_id: string
+  attempt_id: string
+  persona_id: string
+  task_id: string
   phase: Phase
-  capturedAt: string
-  pageTitle: string | null
+  captured_at: string
+  page_title: string | null
   viewport: Size
   scroll: Point
-  state: { pageKey: string; openLayers: string[] }
-  screenGroupId: string
+  state: { page_key: string; open_layers: string[] }
+  screen_group_id: string
 }
 
 export type Attempt = {
-  attemptId: string
-  personaId: string
-  taskId: string
+  attempt_id: string
+  persona_id: string
+  task_id: string
   order: number
-  scheduleStatus: 'pending' | 'running' | 'finished' | 'interrupted' | 'not_run'
-  scheduleReason: string | null
+  schedule_status: 'pending' | 'running' | 'finished' | 'interrupted' | 'not_run'
+  schedule_reason: string | null
   outcome: Outcome | null
-  outcomeReason: string | null
-  outcomeMessage: string | null
+  outcome_reason: string | null
+  outcome_message: string | null
 }
 
 export type Issue = {
-  issueId: string
+  issue_id: string
   severity: Severity
-  affectedAttemptIds: string[]
-  relatedActionIds: string[]
-  reproductionSteps: { actionId: string }[]
+  affected_attempt_ids: string[]
+  related_action_ids: string[]
+  reproduction_steps: { action_id: string }[]
 }

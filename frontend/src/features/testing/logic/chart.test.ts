@@ -42,20 +42,20 @@ describe('點擊密度', () => {
 
 describe('統計規則', () => {
   const shot = (id: string, group: string, y = 0, extra: Partial<Evidence> = {}): Evidence => ({
-    evidenceId: id, screenGroupId: group, attemptId: 'a1', personaId: 'p1', taskId: 't1', phase: 'task', capturedAt: id,
-    pageTitle: null, viewport: VIEWPORT, scroll: { x: 0, y }, state: { pageKey: 'http://x/', openLayers: [] }, ...extra,
+    evidence_id: id, screen_group_id: group, attempt_id: 'a1', persona_id: 'p1', task_id: 't1', phase: 'task', captured_at: id,
+    page_title: null, viewport: VIEWPORT, scroll: { x: 0, y }, state: { page_key: 'http://x/', open_layers: [] }, ...extra,
   })
   const click = (id: string, group: string, extra: Partial<Action> = {}): Action => ({
-    actionId: id, attemptId: 'a1', personaId: 'p1', taskId: 't1', phase: 'task', kind: 'click', dispatched: true,
-    status: 'succeeded', sequence: 1, click: { screenGroupId: group, point: { x: 1, y: 1 } }, target: null, params: {},
-    stateChanged: null, noProgressStreak: 0, error: null, ...extra,
+    action_id: id, attempt_id: 'a1', persona_id: 'p1', task_id: 't1', phase: 'task', kind: 'click', dispatched: true,
+    status: 'succeeded', sequence: 1, click: { screen_group_id: group, point: { x: 1, y: 1 } }, target: null, params: {},
+    state_changed: null, no_progress_streak: 0, error: null, ...extra,
   })
-  const run = (evidence: Evidence[], actions: Action[], filter: ChartFilter = { personaIds: ['p1', 'p2'], taskIds: ['t1'] }) =>
-    chartData({ attempts: [{ attemptId: 'a1', order: 1 }, { attemptId: 'a2', order: 2 }], evidence, actions }, filter)
+  const run = (evidence: Evidence[], actions: Action[], filter: ChartFilter = { persona_ids: ['p1', 'p2'], task_ids: ['t1'] }) =>
+    chartData({ attempts: [{ attempt_id: 'a1', order: 1 }, { attempt_id: 'a2', order: 2 }], evidence, actions }, filter)
 
   test('同一網址但捲動位置不同，點擊不會疊到另一張畫面', () => {
     const c = run([shot('e1', 'top'), shot('e2', 'down', 600)], [click('c1', 'top'), click('c2', 'down'), click('c3', 'down')])
-    expect(c.groups.map((g) => [g.screenGroupId, g.scroll.y, g.clickActionIds])).toEqual([['top', 0, ['c1']], ['down', 600, ['c2', 'c3']]])
+    expect(c.groups.map((g) => [g.screen_group_id, g.scroll.y, g.click_action_ids])).toEqual([['top', 0, ['c1']], ['down', 600, ['c2', 'c3']]])
   })
   test('失敗但已送出的點擊要算；攔下、準備階段與其他操作不算', () => {
     const c = run([shot('e1', 'top')], [
@@ -64,21 +64,21 @@ describe('統計規則', () => {
       click('prep', 'top', { phase: 'preparation' }),
       click('scroll', 'top', { kind: 'scroll', click: null }),
     ])
-    expect(c.groups[0]!.clickActionIds).toEqual(['failed'])
-    expect(c.totals).toEqual({ clickCount: 1, personaCount: 1, taskCount: 1 })
+    expect(c.groups[0]!.click_action_ids).toEqual(['failed'])
+    expect(c.totals).toEqual({ click_count: 1, persona_count: 1, task_count: 1 })
   })
   test('篩選是人設且任務；沒選就是零筆；看過但沒點的畫面仍列出', () => {
-    const evidence = [shot('e1', 'top'), shot('e2', 'other', 0, { attemptId: 'a2', personaId: 'p2' })]
+    const evidence = [shot('e1', 'top'), shot('e2', 'other', 0, { attempt_id: 'a2', persona_id: 'p2' })]
     const actions = [click('c1', 'top')]
-    expect(run(evidence, actions).groups.map((g) => g.clickCount)).toEqual([1, 0])
-    expect(run(evidence, actions, { personaIds: ['p2'], taskIds: ['t1'] }).totals.clickCount).toBe(0)
-    expect(run(evidence, actions, { personaIds: ['p1'], taskIds: [] }).groups).toEqual([])
+    expect(run(evidence, actions).groups.map((g) => g.click_count)).toEqual([1, 0])
+    expect(run(evidence, actions, { persona_ids: ['p2'], task_ids: ['t1'] }).totals.click_count).toBe(0)
+    expect(run(evidence, actions, { persona_ids: ['p1'], task_ids: [] }).groups).toEqual([])
   })
   test('同名畫面加序號；捲動與彈窗讓名稱分開', () => {
     const groups = run([
-      shot('e1', 'g1', 0, { pageTitle: '同名' }),
-      shot('e2', 'g2', 0, { pageTitle: '同名' }),
-      shot('e3', 'g3', 600, { state: { pageKey: 'http://x/a', openLayers: ['選單'] } }),
+      shot('e1', 'g1', 0, { page_title: '同名' }),
+      shot('e2', 'g2', 0, { page_title: '同名' }),
+      shot('e3', 'g3', 600, { state: { page_key: 'http://x/a', open_layers: ['選單'] } }),
     ], []).groups
     expect([...screenGroupNames(groups).values()]).toEqual(['同名', '同名（2）', '/a・往下捲 600 px・開啟：選單'])
   })

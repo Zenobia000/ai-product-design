@@ -38,9 +38,11 @@ export const STAGE = {
 export const groundedLabel = (groundedIn: unknown[]): string =>
   groundedIn.length > 0 ? `有依據 ${groundedIn.length} 則` : '沒有依據'
 
+const snake = (name: string) => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)
+
 export function strategyText(strategy: Record<string, string | number | boolean>): string {
   const label = (field: string) =>
-    strategyCatalog.fields.find((f) => f.field === field)?.options.find((o) => o.value === strategy[field])?.label ?? ''
+    strategyCatalog.fields.find((f) => f.field === field)?.options.find((o) => o.value === strategy[snake(field)])?.label ?? ''
   return `${label('scanScope')}，${label('entryPreference')}；${label('labelMatching')}。${label('switchAfter')}沒反應就換方法，${label('giveUpAfter')}走不通就放棄；送出前：${label('reviewBeforeSubmit')}。`
 }
 
@@ -53,19 +55,19 @@ const DESTINATION: Record<string, string> = {
 }
 
 export function actionText({ kind, target, params, click }: Pick<Action, 'kind' | 'target' | 'params' | 'click'>): string {
-  const point = click?.point ?? (params.requestedPoint as Point | null | undefined)
+  const point = click?.point ?? (params.requested_point as Point | null | undefined)
   const name = target?.label
     ? `「${target.label}」`
     : point ? `畫面位置（${Math.round(point.x)}, ${Math.round(point.y)}）` : '沒有文字的項目'
   switch (kind) {
-    case 'click': return `${params.clickCount === 2 ? '連點兩下' : '點擊'}${name}`
+    case 'click': return `${params.click_count === 2 ? '連點兩下' : '點擊'}${name}`
     case 'type_text': return params.sensitive
-      ? `在${name}輸入測試帳號的${params.credentialField === 'password' ? '密碼' : '帳號'}（內容不保存）`
+      ? `在${name}輸入測試帳號的${params.credential_field === 'password' ? '密碼' : '帳號'}（內容不保存）`
       : `在${name}輸入「${String(params.text ?? '')}」`
     case 'press_key': return `按下 ${String(params.key)} 鍵`
-    case 'scroll': return `往${DIRECTION[String(params.direction)] ?? ''}捲動 ${String(params.amountPx)} px`
+    case 'scroll': return `往${DIRECTION[String(params.direction)] ?? ''}捲動 ${String(params.amount_px)} px`
     case 'hover': return `把游標移到${name}`
-    case 'select_option': return `在${name}選擇「${String(params.optionLabel)}」`
+    case 'select_option': return `在${name}選擇「${String(params.option_label)}」`
     case 'navigate': return DESTINATION[String(params.destination)] ?? '換頁'
     case 'respond_dialog': return params.response === 'accept' ? '在對話框按下確定' : '在對話框按下取消'
   }
@@ -78,15 +80,15 @@ const NOT_DONE: Record<Action['status'], string | null> = {
   unknown: '已送出，但無法確認結果',
 }
 
-export function actionResult(a: Pick<Action, 'status' | 'error' | 'stateChanged' | 'noProgressStreak'>): string {
-  const changed = a.stateChanged === null
+export function actionResult(a: Pick<Action, 'status' | 'error' | 'state_changed' | 'no_progress_streak'>): string {
+  const changed = a.state_changed === null
     ? (a.status === 'succeeded' ? '無法確認畫面是否改變' : null)
-    : a.stateChanged ? '畫面有改變' : '畫面沒有改變'
+    : a.state_changed ? '畫面有改變' : '畫面沒有改變'
   return [
     NOT_DONE[a.status],
     a.error?.message.replace(/。$/, ''),
     changed,
-    a.noProgressStreak >= 2 && `連續 ${a.noProgressStreak} 次沒有進展`,
+    a.no_progress_streak >= 2 && `連續 ${a.no_progress_streak} 次沒有進展`,
   ].filter(Boolean).join('，')
 }
 
