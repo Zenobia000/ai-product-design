@@ -139,6 +139,29 @@ def test_only_a_new_choice_of_scope_lets_a_criterion_go_back_to_the_design(monke
         assert s["pending_checkpoint"]["kind"] == "trial" and len(seen) > n and set(map(str, seen[n:])) == {"(False, [])"}
 
 
+@pytest.mark.parametrize("gate", ["select_mvp", "select_style"])
+def test_redoing_a_choice_made_before_the_prototype_starts_without_a_report(monkeypatch, gate):
+    """重選範圍或風格後，設計是全新的：驗收收到的狀態沒有上一份報告，可以再退回設計一次；之後的小修改有報告，不退回。"""
+    from backend.app import registry
+    seen, real = [], registry.FAKES["verify"]
+    monkeypatch.setitem(registry.FAKES, "verify", lambda s: seen.append((s["acceptance_first_run"], bool(s.get("acceptance_report")))) or real(s))
+    with TestClient(app) as c:
+        pid, s = _start(c, fake_triage="fix")
+
+        def on(s):
+            while s["pending_checkpoint"]["kind"] != "trial":
+                s = _decide(c, pid, s, [s["pending_checkpoint"]["options"][0]["id"]])
+            return s
+        s = on(s)
+        assert seen[0] == (True, False)
+        n, cp = len(seen), next(x for x in c.get(f"/api/projects/{pid}/checkpoints").json() if x["kind"] == gate)
+        s = on(c.post(f"/api/projects/{pid}/checkpoints/{cp['id']}/reopen?wait=true", json={"acknowledge_cost": True}).json())
+        assert seen[n] == (False, False)
+        n = len(seen)
+        _decide(c, pid, s, ["revise"], "搜尋框沒有反應")
+        assert len(seen) > n and set(seen[n:]) == {(False, True)}
+
+
 def test_a_new_feature_is_the_only_new_criterion_and_the_next_fix_forgets_it(monkeypatch):
     from backend.app import registry
     seen, real = [], registry.FAKES["verify"]
