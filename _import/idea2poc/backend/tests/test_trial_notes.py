@@ -402,6 +402,8 @@ def test_fixes_that_were_not_kept_are_listed_in_the_users_words(tmp_path):
     assert listed(_fix(2, "x", "AC-9", lost=True)) == [{"text": "能刪除", "version": 2}]
     assert listed({"version": "v3", "files": ["a"], "summary": "改了搜尋", "lost": True}) == [{"text": "改了搜尋", "version": 3}]      # 舊版本沒有存問題原文
     assert listed({"version": "v3", "files": ["a"], "lost": True})[0]["text"] == "先前的一項修正"
+    many = "請照方案「先列最接近的書」修改：\n1. 改用最長的一段來找\n2. 說明用什麼來找（對應：找書）"
+    assert [x["text"] for x in listed(_fix(2, many, lost=True))] == ["改用最長的一段來找", "說明用什麼來找"]
     assert trial_notes.lost_fixes("nope", None) == []
 
 

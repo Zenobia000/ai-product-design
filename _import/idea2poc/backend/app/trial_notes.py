@@ -56,8 +56,8 @@ def lost_fixes(pid: str, poc: Optional[dict], acc: Optional[dict] = None, desc: 
         for i in h.get("issues") or []:
             cid, note = str(i.get("criterion_id") or ""), re.sub(r"（對應：[^（）]*）\s*$", "", str(i.get("note") or "")).strip()
             text = note if cid.startswith("USER-FB") else (desc or {}).get(cid) or note
-            if text:
-                asked[text] = cid
+            points = [m[1].strip() for m in re.finditer(r"^\s*\d+\s*[.、)）]\s*(.+)$", text, re.M)]      # 選方案送出的說明是「請照方案…修改：」加上編號的項目，逐項列
+            asked.update({t: cid for t in points or [text] if t})
         gone = bool(h.get("lost") or h.get("gone"))
         if gone and not asked:                      # 舊版本沒有存問題原文，只有修改摘要
             asked = {str(h.get("summary") or "").strip() or "先前的一項修正": ""}
