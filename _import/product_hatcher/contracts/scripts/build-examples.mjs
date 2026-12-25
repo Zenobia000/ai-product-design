@@ -1,12 +1,13 @@
 // 產生互相一致的正確範例。內容全部是虛構示意，不是真實測試結果。
 // 產出固定（不含隨機值與目前時間），重跑後 git diff 應為空。
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { deflateSync, crc32 } from "node:zlib";
 import * as d from "./derive.mjs";
 import { reasons } from "./rules.mjs";
 
 const OUT = new URL("../examples/valid/", import.meta.url);
-rmSync(OUT, { recursive: true, force: true });
+// internal/ 是手寫範例，不由這支程式產生，所以保留。
+if (existsSync(OUT)) for (const f of readdirSync(OUT)) if (f !== "internal") rmSync(new URL(f, OUT), { recursive: true, force: true });
 const save = (name, value) => { const u = new URL(name, OUT); mkdirSync(new URL(".", u), { recursive: true }); writeFileSync(u, Buffer.isBuffer(value) ? value : JSON.stringify(value, null, 2) + "\n"); };
 const V = "1.2.0", TOOLS = "1.1.0", ORIGIN = "http://127.0.0.1:4173";
 const time = (sec) => new Date(Date.UTC(2026, 11, 24, 2, 0, 0) + sec * 1000).toISOString().replace(".000Z", "Z");

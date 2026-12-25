@@ -3,13 +3,11 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal, Optional, Union
 
-from pydantic import Field
+from pydantic import Field, StrictBool
 
 from ..testing.schemas import ErrorDetail, Job, Model, Run, RunId, ShortText, StaleReason, Text, Versioned
 
 Phase = Literal["discovery", "testing", "iteration", "closed"]
-MAX_UPLOAD_BYTES = 20_000_000
-UPLOAD_EXTENSIONS = [".html", ".zip"]
 
 
 # ---------------------------------------------------------------- 專案
@@ -21,17 +19,20 @@ class UploadFileIn(Model):
 class UploadProject(Model):
     name: ShortText
     description: Text
-    external_ok: bool = Field(description="使用者確認內容可送往外部模型；不是 true 就回 409")
+    external_ok: StrictBool = Field(description="使用者確認內容可送往外部模型。false 回 409；不是布林值（例如 \"yes\"、1）回 422")
     file: UploadFileIn
 
 
 class UploadVersion(Model):
-    external_ok: bool
+    external_ok: StrictBool
     file: UploadFileIn
 
 
 class UploadLimits(Model):
-    max_bytes: int
+    max_bytes: int = Field(description="上傳檔本身的大小")
+    max_file_bytes: int = Field(description="zip 解開後單一檔案的大小")
+    max_unpacked_bytes: int = Field(description="zip 解開後的總大小")
+    max_files: int
     extensions: list[str]
 
 
@@ -48,7 +49,7 @@ class Version(Model):
 
 class UploadedVersion(Model):
     version: int
-    editable: bool
+    editable: Optional[bool] = Field(None, description="AI 能不能直接改；null＝還沒判斷")
     reason_code: Optional[str] = None
 
 
