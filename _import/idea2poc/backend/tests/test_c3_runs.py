@@ -1,6 +1,9 @@
 """內測的一輪：從開始到結束、停止、暫停續跑、重啟核對、整理問題，以及 AI 步驟的防重送。執行器與 AI 都是假的，但走同一條路。"""
+import asyncio
 import base64
 import hashlib
+import json
+import socket
 import threading
 import time
 
@@ -523,6 +526,54 @@ def test_a_redirect_never_carries_the_token_elsewhere(monkeypatch):
         srv.server_close()
 
 
+@pytest.mark.parametrize("head", [b"", b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n"])
+def test_a_reply_that_drips_is_cut_off_in_time(monkeypatch, head):
+    """每 0.05 秒回一個位元組：每次讀取都不算逾時，所以要另外限制總時間。標頭與內容都一樣。"""
+    srv, gone = socket.create_server(("127.0.0.1", 0)), threading.Event()
+
+    def drip():
+        c, _ = srv.accept()
+        c.recv(9999)
+        try:
+            c.sendall(head)
+            for _ in range(200):
+                c.sendall(b" " if head else b"H")
+                time.sleep(0.05)
+        except OSError:
+            gone.set()
+        c.close()
+    threading.Thread(target=drip, daemon=True).start()
+    monkeypatch.setenv("UXT_TESTER_URL", f"http://127.0.0.1:{srv.getsockname()[1]}")
+    began = time.monotonic()
+    try:
+        with pytest.raises(tester.TesterError) as e:
+            tester.call("GET", "/internal/runs/x", timeout=0.5)
+        assert e.value.code == "tester_unavailable" and time.monotonic() - began < 3 and gone.wait(3)
+    finally:
+        srv.close()
+
+
+def test_screenshots_taken_back_have_limits(monkeypatch, tmp_path):
+    from backend.app.testing import shots
+    monkeypatch.setenv("RUN_SHOTS_DIR", str(tmp_path))
+    png, asked = b"\x89PNG\r\n\x1a\n" + b"x" * 92, []
+    one = lambda n: {"runId": "run_a", "evidenceId": f"evd_{n}", "byteLength": 100, "sha256": hashlib.sha256(png).hexdigest()}      # noqa: E731
+    monkeypatch.setattr(tester, "fetch", lambda path, *a: asked.append(path) or png)
+    listed = {"evidence": [one(1), one(1), *(one(n) for n in range(2, 10))]}
+    assert shots.collect("prj_a", "run_a", listed, 4) == {"evd_1", "evd_2", "evd_3"} and len(asked) == 3          # 張數
+    monkeypatch.setattr(shots, "RUN_BYTES", 550)
+    assert len(shots.collect("prj_a", "run_a", listed, 99)) == 5 and len(asked) == 5                              # 總大小，含先前已有的
+    monkeypatch.setattr(shots, "RUN_SECONDS", 0)
+    assert shots.collect("prj_a", "run_b", listed, 99) == set() and len(asked) == 5                               # 總時間
+
+
+def test_a_whole_normal_run_fits_the_screenshot_limit(client, pid):
+    ready(client, pid)
+    r = until(client, begin(client, pid), lambda r: r["status"] in runs.ENDED)
+    row = store.get_run(r["id"])
+    assert len(row["result"]["evidence"]) <= runs._most_shots(row) < runs._most_shots({**row, "resumes": 1})
+
+
 def test_the_same_request_is_asked_once(steps, monkeypatch):
     calls, real, gate = [], fake_ai.decide, threading.Event()
 
@@ -607,12 +658,13 @@ def test_a_stop_that_did_not_arrive_is_sent_again(client, pid, slow, monkeypatch
 
 
 def test_a_tester_that_never_stops_does_not_keep_the_only_place(client, pid, slow, monkeypatch):
-    real = tester.call
+    real, asked = tester.call, []
 
     def never(method, path, *a, **k):
         if path.endswith("/stop"):
             return {}
         if path.endswith("/result"):
+            asked.append(path)
             raise tester.TesterError("run_not_finished", "還在跑")
         return {**real(method, path, *a, **k), "status": "running", "endedAt": None}
     ready(client, pid)
@@ -623,6 +675,7 @@ def test_a_tester_that_never_stops_does_not_keep_the_only_place(client, pid, slo
     client.post(f"{url}/stop")
     r = until(client, url, lambda r: r["status"] in runs.ENDED)
     assert (r["status"], r["reason_code"]) == ("stopped", "user_stopped") and r["ended_at"] and store.busy(pid) is None
+    assert "沒有收回來" in r["message"] and not asked                                  # 先讓出名額，不去等拿不到的結果
 
 
 def test_requests_without_a_body_do_not_claim_to_be_json(monkeypatch):
@@ -883,6 +936,43 @@ def test_decide_and_judge_together_pass_the_limit_by_one_request_at_most(client,
     [t.join(30) for t in ts]
     spent = db.spent(pid, steps.run)
     assert 6 <= spent <= 6 + 0.9 + 1e-6 and refused.count("decide") >= 3 and budget.judging_spent(pid, steps.run) and not llm._holds
+
+
+def test_uploads_wait_for_a_place_and_must_arrive_in_time(steps, monkeypatch):
+    places = threading.BoundedSemaphore(1)
+    monkeypatch.setattr(agent_steps, "_places", places)
+    monkeypatch.setattr(agent_steps, "WAIT_SECONDS", 0.3)
+    c, head, read = TestClient(agent_steps.app), {"X-Internal-Token": B}, []
+
+    def body():
+        read.append(1)
+        yield b"{}"
+    places.acquire()
+    r = c.post("/internal/agent-steps/judge", content=body(), headers=head)
+    assert why(r, 500) == "internal_error" and "太多" in r.json()["error"]["message"]
+    monkeypatch.setattr(agent_steps, "WAIT_SECONDS", 10)                     # 有空位就輪到它，正常的重送不會被拒絕
+    threading.Timer(0.3, places.release).start()
+    assert steps("decide", turn=1, input=INPUT).status_code == 200
+    assert places.acquire(blocking=False)                                    # 做完有還回去
+    places.release()
+
+    async def slow():
+        sent, first = [], iter([{"type": "http.request", "body": b"{", "more_body": True}])
+
+        async def receive():
+            m = next(first, None)
+            if m is None:
+                await asyncio.sleep(30)
+            return m
+
+        async def send(m):
+            sent.append(m)
+        scope = {"type": "http", "method": "POST", "path": "/internal/agent-steps/judge", "headers": [(b"x-internal-token", B.encode())], "query_string": b""}
+        await agent_steps._Gate(None)(scope, receive, send)
+        return sent
+    monkeypatch.setattr(agent_steps, "RECEIVE_SECONDS", 0.2)
+    sent = asyncio.run(slow())
+    assert sent[0]["status"] == 422 and "太久" in json.loads(sent[1]["body"])["error"]["message"] and places.acquire(blocking=False)
 
 
 def test_the_same_content_as_the_tester_works_out():
