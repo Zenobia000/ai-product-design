@@ -156,6 +156,25 @@
       "title": "LastFeedback",
       "type": "object"
     },
+    "LostFix": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "text",
+        "version"
+      ],
+      "title": "LostFix",
+      "type": "object"
+    },
     "SmokeSummary": {
       "additionalProperties": false,
       "properties": {
@@ -412,6 +431,14 @@
         "$ref": "#/$defs/TrialFix"
       },
       "title": "Auto Fixed",
+      "type": "array"
+    },
+    "lost_fixes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/LostFix"
+      },
+      "title": "Lost Fixes",
       "type": "array"
     },
     "unmet_criteria": {

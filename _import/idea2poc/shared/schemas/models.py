@@ -333,6 +333,11 @@ class TrialFix(Base):
     kind: Literal["fixed", "unresolved", "invariant"] = "fixed"   # fixed→標「系統補的」；unresolved／invariant→標「可能看得出來的小問題」
 
 
+class LostFix(Base):
+    text: str                                # 當時的問題（使用者原話或驗收條件）
+    version: int                             # 修好它的那一版；0＝不明
+
+
 class TrialNotes(Base):
     version: int = 4
     usable: list[TrialItem] = []             # ① 可以試用的功能
@@ -345,6 +350,7 @@ class TrialNotes(Base):
     feedback: Optional[LastFeedback] = None  # 上一次使用者回饋的處理結果；第一次試用（沒有回饋過）為 null
     by_feature: list[FeatureStatus] = []     # v4：依功能整理（同一功能多種狀況取最差：沒有畫面 > 只有畫面 > 示範資料 > 點得動）
     auto_fixed: list[TrialFix] = []          # 設計時自動修補了哪些處（來自 design_spec.warnings 的 plain，非空才列；試用卡預設收合顯示「設計時自動修補了 N 處」，N＝長度）；內部檢查錯誤不放這裡
+    lost_fixes: list[LostFix] = []           # 先前修好、但這一版重新產生頁面時沒有保留的修正；可能又壞了，建議重測
     unmet_criteria: list[UnmetCriterion] = []  # v3：驗收整體不是 pass 時，還沒通過的驗收條件（先未通過、後無法判定；依編號排序）
 
 

@@ -39,6 +39,35 @@ def _poc_dir(pid: str, poc: dict) -> Optional[Path]:
     return None
 
 
+def lost_fixes(pid: str, poc: Optional[dict], acc: Optional[dict] = None, desc: Optional[dict[str, str]] = None) -> list[dict]:
+    """先前修好、但這一版重新產生頁面時沒有保留的修正：[{text, version}]，text 是當時的問題，version 是修好它的那一版。
+    這一版驗收已通過的條件、之後又用同一句話修好的，都不算。"""
+    d = _poc_dir(pid, poc or {})
+    try:
+        history = json.loads((d / "poc_meta.json").read_text("utf-8")).get("fix_history") if d else None
+    except (OSError, ValueError):
+        return []
+    passed = {str(r.get("criterion_id")) for r in (acc or {}).get("results") or [] if isinstance(r, dict) and r.get("status") == "pass"}
+    out: dict[str, int] = {}
+    for h in history if isinstance(history, list) else []:
+        if not isinstance(h, dict):
+            continue
+        asked = {}
+        for i in h.get("issues") or []:
+            cid, note = str(i.get("criterion_id") or ""), re.sub(r"（對應：[^（）]*）\s*$", "", str(i.get("note") or "")).strip()
+            text = note if cid.startswith("USER-FB") else (desc or {}).get(cid) or note
+            if text:
+                asked[text] = cid
+        gone = bool(h.get("lost") or h.get("gone"))
+        if gone and not asked:                      # 舊版本沒有存問題原文，只有修改摘要
+            asked = {str(h.get("summary") or "").strip() or "先前的一項修正": ""}
+        for text, cid in asked.items():
+            out.pop(text, None)
+            if gone and cid not in passed:
+                out[text] = int(re.sub(r"\D", "", str(h.get("version"))) or 0)
+    return [{"text": t, "version": v} for t, v in out.items()]
+
+
 def _meta_gaps(pid: str, poc: dict) -> list[dict]:
     d = _poc_dir(pid, poc)
     if not d or not (d / "poc_meta.json").is_file():
@@ -394,7 +423,7 @@ def build(pid: str, poc: Optional[dict], brief: Optional[dict], design: Optional
     not_impl = [_plain(it, desc) for it in not_impl]
     return TrialNotes(usable=usable, not_implemented=not_impl, simulated=simulated, smoke=summary,
                       looked_up=looked_up, lookup_not_found=lk_missing, lookup_disclaimer=(lookup_data or {}).get("disclaimer") if looked_up or lk_missing else None, feedback=fb,
-                      unmet_criteria=unmet_criteria(brief, acc), by_feature=feat_rows, auto_fixed=auto_fixed(design)).model_dump(mode="json")
+                      lost_fixes=lost_fixes(pid, poc, acc, desc), unmet_criteria=unmet_criteria(brief, acc), by_feature=feat_rows, auto_fixed=auto_fixed(design)).model_dump(mode="json")
 
 
 def for_state(s: dict) -> dict:

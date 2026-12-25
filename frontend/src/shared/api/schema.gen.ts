@@ -3812,6 +3812,13 @@ export interface components {
              */
             text: string;
         };
+        /** LostFix */
+        LostFix: {
+            /** Text */
+            text: string;
+            /** Version */
+            version: number;
+        };
         /**
          * MessageMeta
          * @description 每個鍵都只在用得到時才有。
@@ -4993,6 +5000,12 @@ export interface components {
             /** Id */
             id: string;
             /**
+             * Lost Fixes
+             * @description 先前修好、但這次改版重新產生頁面時沒有保留的修正；不是這次要求的項目，所以不在 not_done。可能又壞了，建議重測
+             * @default []
+             */
+            lost_fixes: components["schemas"]["LostFix"][];
+            /**
              * Not Done
              * @description 這次沒有做到的項目；changes 只列有做到的
              * @default []
@@ -5693,6 +5706,11 @@ export interface components {
              * @default []
              */
             lookup_not_found: string[];
+            /**
+             * Lost Fixes
+             * @default []
+             */
+            lost_fixes: components["schemas"]["LostFix"][];
             /**
              * Not Implemented
              * @default []

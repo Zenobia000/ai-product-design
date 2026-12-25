@@ -5988,6 +5988,25 @@
         "title": "LookupTopic",
         "type": "object"
       },
+      "LostFix": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "text",
+          "version"
+        ],
+        "title": "LostFix",
+        "type": "object"
+      },
       "MessageMeta": {
         "additionalProperties": false,
         "description": "每個鍵都只在用得到時才有。",
@@ -8684,6 +8703,15 @@
             "title": "Id",
             "type": "string"
           },
+          "lost_fixes": {
+            "default": [],
+            "description": "先前修好、但這次改版重新產生頁面時沒有保留的修正；不是這次要求的項目，所以不在 not_done。可能又壞了，建議重測",
+            "items": {
+              "$ref": "#/components/schemas/LostFix"
+            },
+            "title": "Lost Fixes",
+            "type": "array"
+          },
           "not_done": {
             "default": [],
             "description": "這次沒有做到的項目；changes 只列有做到的",
@@ -10307,6 +10335,14 @@
               "type": "string"
             },
             "title": "Lookup Not Found",
+            "type": "array"
+          },
+          "lost_fixes": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LostFix"
+            },
+            "title": "Lost Fixes",
             "type": "array"
           },
           "not_implemented": {

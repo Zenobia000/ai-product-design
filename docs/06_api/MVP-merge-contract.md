@@ -167,6 +167,7 @@ stateDiagram-v2
 - `no_change`：沒有改到任何東西，`to_version` 是空的，原因在 `error`。`unsupported_capability`＝分流判定做不到，沒有新版本；`not_applied`＝流程產生了新的版本號，但兩版產生的原始碼完全相同；只改設計或配色也算有改到。
 - 每一版的需求、設計與驗收報告取自該版 `trial` 的流程快照；從舊版改起時，內測、方案與下載不會拿到別版的規格。沒有快照的匯入專案用目前的一份。
 - `completed` 但只做到一部分：沒做到的在 `not_done`（`{text, reason}[]`），`changes` 只列有做到的。
+- 只改設計時，頁面會依新設計重新產生，先前對同一頁的程式修正可能沒有保留。這些列在 `lost_fixes`（`{text, version}[]`：當時的問題、修好它的那一版），不放進 `not_done`，因為不是這次要求的項目。只列這次改版才弄丟的；試用卡的 `trial_notes.lost_fixes` 列出這一版目前仍缺的全部。有內容時，標題不可以寫成全部完成，要建議重測。
 - 0→1 改版 `failed` 後，`/flow` 會有 `select_proposal`：再選同一案且沒改說明與出發版，從中斷處接續，是同一筆改版；否則回到出發版的 `trial` 重新開始，是新的一筆。
 - 產生方案時，問題還沒整理好或整理失敗回 `409 issues_not_ready`；`no_issues` 只表示整理完、沒有問題。
 - 自動驗收三輪沒過也會回到 `trial`：狀態是 `completed`，`acceptance_verdict=fail`，畫面要說明。
