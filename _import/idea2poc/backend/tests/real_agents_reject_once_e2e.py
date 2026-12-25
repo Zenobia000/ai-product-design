@@ -68,7 +68,7 @@ def test_inner_reject_once_then_reopen_has_only_one_rejection():
         s = demo_record.drive(c, pid, say=lambda m: None)
         assert s["status"] == "delivered", s["error"]
         reps = _reports(c, pid)
-        assert sum(r["verdict"] == "fail" for r in reps) == 1, [(r["round"], r["verdict"]) for r in reps]   # 只退回 1 次
+        assert sum(r["verdict"] == "fail" for r in reps) == 1, [(r["round"], r["verdict"], [(x["criterion_id"], x["owner"], x["note"]) for x in r["results"] if x["status"] == "fail"]) for r in reps]   # 只退回 1 次
         # 撤回後的驗收走真實判讀（stub 不再生效）：mock 下可能是 pass 或 unknown，但不會是被指定的 fail
         assert reps[-1]["verdict"] in ("pass", "unknown")
         assert len(reps) >= 3 and reps[-1]["poc_version"] >= 2

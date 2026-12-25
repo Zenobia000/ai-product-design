@@ -53,7 +53,7 @@ def test_new_feature_goes_back_to_mvp():
         assert s["pending_checkpoint"]["kind"] == "select_mvp"
         assert _labels(pid)[n:n + 2] == ["triage", "pm_mvp"]
         msgs = [m["content"] for m in c.get(f"/api/projects/{pid}/messages").json()]
-        new = [m for m in msgs if "新功能" in m and "MVP 範圍" in m]
+        new = [m for m in msgs if "新功能" in m and "功能範圍" in m]
         assert new and all("撤回" not in m for m in new)               # 判斷為新功能時，不叫使用者去撤回
         # 後端一定建立新的 select_mvp 把關點，也有推 checkpoint_created
         cps = [x for x in c.get(f"/api/projects/{pid}/checkpoints").json() if x["kind"] == "select_mvp"]

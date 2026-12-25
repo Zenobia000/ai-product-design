@@ -114,7 +114,7 @@ def test_new_feature_selected_from_feedback_becomes_an_ac_in_new_brief_version()
         assert len(new) == 1 and new[0]["description"] and new[0]["type"] in ("functional", "visual") and new[0]["maps_to_feature"] == "首頁要像 ChatGPT 可以對話"[:40]
         assert "「首頁要像 ChatGPT 可以對話」" not in new[0]["description"]               # 原話不放進「」（#1 會把「」內當畫面測試字串）
         assert len(v1["acceptance_criteria"]) == len(v0["acceptance_criteria"]) + 1 and new[0]["id"] not in {a["id"] for a in v0["acceptance_criteria"]}
-        assert any("驗收條件" in m["content"] and new[0]["id"] in m["content"] for m in c.get(f"/api/projects/{pid}/messages").json())
+        assert any(f"第 {new[0]['id'][3:]} 條驗收條件" in m["content"] for m in c.get(f"/api/projects/{pid}/messages").json())
         assert s["pending_checkpoint"]["kind"] == "select_style" or s["status"] in ("waiting", "delivered")
         # 驗收報告也要涵蓋這條 AC（fake verify 逐條判定，contracts 要求全覆蓋）
         s = c.get(f"/api/projects/{pid}").json()
@@ -135,7 +135,7 @@ def test_select_style_accepts_text_and_records_style_note(monkeypatch):
         sid = cp["options"][0]["id"]
         s = _decide(c, pid, s, [sid], "字再大一點")
         msgs = [m["content"] for m in c.get(f"/api/projects/{pid}/messages").json()]
-        assert any("並要求調整：字再大一點" in m for m in msgs)
+        assert any("並要求調整：「字再大一點」" in m for m in msgs)
         assert s["pending_checkpoint"]["kind"] == "trial" or s["status"] in ("waiting", "delivered")                 # 沒有多一個關卡、沒有重跑風格提案
 
 

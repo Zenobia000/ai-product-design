@@ -105,7 +105,7 @@ def test_inner_fix_path_skips_mvp_and_style():
         assert any("修正現有功能" in m for m in msgs)
         reps = [c.get(f"/api/projects/{pid}/artifacts/acceptance_report?version={a['version']}").json()
                 for a in c.get(f"/api/projects/{pid}/artifacts").json() if a["type"] == "acceptance_report"]
-        assert all(r["verdict"] != "fail" for r in reps)          # 沒有 stub、acceptance_first_run=False：不會被指定退回
+        assert all(r["verdict"] != "fail" for r in reps), [(r["round"], r["verdict"], [(x["criterion_id"], x["owner"], x["note"]) for x in r["results"] if x["status"] == "fail"]) for r in reps]          # 沒有 stub、acceptance_first_run=False：不會被指定退回
         assert c.post(f"/api/projects/{pid}/checkpoints/{s['pending_checkpoint']['id']}/decision",
                       json={"option_ids": ["accept"]}).status_code < 300
         t0 = time.time()

@@ -249,7 +249,7 @@ def test_restart_marks_running_projects_failed_and_retry_resumes(tmp_path):
         _db.update_project(pid, status="running", waiting_for=None)   # 模擬後端在執行中被殺掉
     with TestClient(app) as c:                                        # 重啟
         s = c.get(f"/api/projects/{pid}").json()
-        assert s["status"] == "failed" and "後端重啟" in s["error"]
+        assert s["status"] == "failed" and "服務重新啟動過" in s["error"]
         s = c.post(f"/api/projects/{pid}/retry?wait=true").json()
         assert s["status"] == "waiting" and s["waiting_for"]["type"] == "message"
 
