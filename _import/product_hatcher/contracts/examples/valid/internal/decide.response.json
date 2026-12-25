@@ -1,0 +1,10 @@
+{
+  "toolCall": {
+    "name": "wait_and_observe",
+    "input": {
+      "reason": "先看畫面。"
+    }
+  },
+  "modelTurns": 1,
+  "retryCount": 0
+}

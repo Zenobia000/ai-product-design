@@ -216,12 +216,31 @@ stateDiagram-v2
 
 tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*` 與公開 API 同一個程序，所以**一定要驗 `X-Internal-Token`**，環境變數沒設就拒絕啟動，也不列入公開 OpenAPI。欄位沿用 1→100 專案的 JSON Schema（camelCase），放在 `contracts/tester/`。
 
+欄位以 `contracts/schemas/internal.schema.json`（目前在 `_import/product_hatcher/` 底下）為準，下表的「格式」是其中的 `$defs` 名稱；範例在 `examples/valid/internal/`。本節文字與 schema 不同時，以 schema 為準並回報架構師。
+
+| 端點 | 請求 | 回應 |
+|---|---|---|
+| `POST /internal/runs` | `createRunRequest` | `runView` |
+| `GET /internal/runs/{runId}`、`…/stop`、`…/resume` | 無 | `runView` |
+| `…/events` | 無 | `run-event.schema.json` |
+| `…/result` | 無 | `runResult` |
+| `…/evidence/{evidenceId}` | 無 | `evidence.schema.json`；`…/image` 回 PNG |
+| `/internal/observe` | `observeRequest` | `observeResponse` |
+| `/internal/files/inspect`、`/internal/files/apply` | `inspectRequest`、`applyRequest` | `inspectResponse`、`applyResponse` |
+| `/internal/agent-steps/decide`、`…/judge` | `decideRequest`、`judgeRequest` | `decideResponse`、`judgeResponse` |
+
+- 錯誤一律用 `error`。HTTP 狀態：`unauthorized` 401、`validation_failed` 422、`not_found` 404；`run_conflict`、`run_already_active`、`run_not_active`、`run_not_finished`、`turn_conflict`、`turn_out_of_order` 409；`budget_exceeded` 402；`site_unreachable`、`browser_crashed` 與各種 `model_*` 502；`source_unsupported` 422；其餘 500。**呼叫端看 `code`，不看狀態碼。**
+- `decide`、`judge` 的 `input` 欄位名稱是提示詞的正式輸入名稱（`persona_profile` 等），保持 snake_case。
+- `toolCall.input` 要另外用 `tools.v1.json` 同名工具的 `input_schema` 驗證；`internal.schema.json` 只檢查它是物件。
+- MVP 不支援測試帳號：不收 `logged_in` 的任務，`credentialRef` 一律為 `null`。
+
 ### 3.1 backend → tester
 
 | 方法 | 路徑 | 說明 |
 |---|---|---|
 | POST | `/internal/runs` | 完整快照：`runId`、`target`（起始網址、允許的來源與路徑前綴）、`personas`、`tasks`、`limits`；同一 `runId` 重送回同一輪 |
 | GET | `/internal/runs/{runId}` | 狀態與每次嘗試的結果 |
+| GET | `/internal/runs/{runId}/result` | 報告要用的操作、證據與點擊圖；暫停或結束後可取，backend 不必從事件拼 |
 | GET | `/internal/runs/{runId}/events?after=` | SSE；backend 轉成 §2.6 的事件 |
 | POST | `/internal/runs/{runId}/stop`、`…/resume` | 停止；依 §2.5 續跑 |
 | GET | `/internal/runs/{runId}/evidence/{evidenceId}`、`…/image` | 可見文字、截圖 |
