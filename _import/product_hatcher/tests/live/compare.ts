@@ -1,7 +1,7 @@
 // 移植對照的基準：1 位 Persona × 1 項示範站任務，用原本的 Node 流程（runAttempt）跑一次，記錄花費、時間、回合數與結果。
 //   node tests/live/compare.ts plan   只列出設定與費用；不需要金鑰、不連線到 Claude
 //   node --env-file-if-exists=.env tests/live/compare.ts run   會呼叫 Claude 並產生費用；需要 ANTHROPIC_API_KEY、UXT_ALLOW_PAID=1、UXT_MAX_USD
-// 選項：--model claude-sonnet-5-6｜claude-opus-5-6、--task hours｜book｜story、--persona per_06、--max-actions 15
+// 選項：--model claude-haiku-5-5｜claude-sonnet-5-6、--task hours｜book｜story、--persona per_06、--max-actions 15
 // 之後 Python 版用同一個人設、任務與限制，輸出同樣欄位的 result.json（engine 改成 "python"）就能逐項比較。
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -22,15 +22,16 @@ import type { Run } from "../../src/shared/generated/run.schema.d.ts";
 import type { Task } from "../../src/shared/generated/task-specification.schema.d.ts";
 import { createSender, OFFICIAL_URL, paidAccess, printNow, redactor, sdkVersion } from "./guard.ts";
 import { createMeter, type Call } from "./meter.ts";
-import { actualUsd, inputTotal, MODEL_IDS, usd, worstUsd, type ModelId } from "./pricing.ts";
+import { actualUsd, inputTotal, usd, worstUsd, type ModelId } from "./pricing.ts";
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(`../../${path}`, import.meta.url), "utf8"));
 type SiteTask = { id: string; goal: string; availableData: string[]; startPage: string; successCriteria: { id: string; description: string; check: "visible_text" | "semantic"; expected: string | null }[] };
 const siteTasks: SiteTask[] = read("demo-site/expected/F01.json").tasks;
 
 export type Setup = { model: ModelId; task: string; persona: string; maxActions: number };
-/** book 有一個要由模型判定的條件，所以操作與判定兩種請求都會用到。內測操作預定用 Sonnet 5.6。 */
-export const DEFAULTS: Setup = { model: "claude-sonnet-5-6", task: "book", persona: "per_06", maxActions: 15 };
+/** book 有一個要由模型判定的條件，所以操作與判定兩種請求都會用到。內測先用 Haiku 5.5，必要時才升到 Sonnet 5.6，不用 Opus（使用者 2026-12-25）。 */
+const COMPARE_MODELS: ModelId[] = ["claude-haiku-5-5", "claude-sonnet-5-6"];
+export const DEFAULTS: Setup = { model: "claude-haiku-5-5", task: "book", persona: "per_06", maxActions: 15 };
 
 /** 以契約範例為底，換上示範站任務、目前的提示與預設限制。 */
 export function buildRun(setup: Setup, origin: string, prompts: ReturnType<typeof createModel>["prompts"]): { run: Run; taskId: string } {
@@ -163,7 +164,7 @@ if (import.meta.main) {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { model: { type: "string" }, task: { type: "string" }, persona: { type: "string" }, "max-actions": { type: "string" } } });
   const setup: Setup = { model: (values.model ?? DEFAULTS.model) as ModelId, task: values.task ?? DEFAULTS.task, persona: values.persona ?? DEFAULTS.persona, maxActions: Number(values["max-actions"] ?? DEFAULTS.maxActions) };
   try {
-    if (!MODEL_IDS.includes(setup.model)) throw new Error(`--model 只能是 ${MODEL_IDS.join("、")}`);
+    if (!COMPARE_MODELS.includes(setup.model)) throw new Error(`--model 只能是 ${COMPARE_MODELS.join("、")}`);
     if (!Number.isInteger(setup.maxActions) || setup.maxActions < 1 || setup.maxActions > 30) throw new Error("--max-actions 要是 1 到 30 的整數");
     if (positionals[0] === "plan") printNow(planText(setup));
     else if (positionals[0] === "run") {

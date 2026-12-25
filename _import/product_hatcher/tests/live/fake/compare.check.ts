@@ -40,17 +40,17 @@ test("跑完一項任務，留下可比較的紀錄", async () => {
   const { fake, outDir, printed, run } = await setup(reader()), r = await run();
   expect(r).toMatchObject({ engine: "node", budgetStop: null, error: null, outcome: "completed", modelTurns: 5, judgeCalls: 1, actionCount: 3, modelRetryCount: 0 });
   expect(r.turns.map((t) => t.tool)).toEqual(["wait_and_observe", "type_text", "click", "click", "finish_task"]);
-  expect(r.costUsd).toBeCloseTo(6 * (10 * 2 + 2000 * 2.5 + 5000 * 0.1 + 120 * 10) / 1e6, 10);
-  expect(fake.requests.every(({ body }) => body.model === "claude-sonnet-5-6")).toBe(true);
+  expect(r.costUsd).toBeCloseTo(6 * (10 * 0.1 + 2000 * 0.125 + 5000 * 0.01 + 120 * 0.5) / 1e6, 10);
+  expect(fake.requests.every(({ body }) => body.model === "claude-haiku-5-5")).toBe(true);
   const saved = readFileSync(join(outDir, "result.json"), "utf8");
   expect(JSON.parse(saved).tokens).toEqual(r.tokens);
   expect(saved + printed.join() + readFileSync(join(outDir, "summary.md"), "utf8")).not.toContain(KEY);
 });
 
 test("放不下費用上限就停，而且標明不能比較", async () => {
-  const { fake, printed, run } = await setup(reader()), r = await run({ UXT_MAX_USD: "0.2" });
+  const { fake, printed, run } = await setup(reader()), r = await run({ UXT_MAX_USD: "0.01" });
   expect(r.budgetStop).toContain("會超過上限");
-  expect(r.chargedUsd).toBeLessThanOrEqual(0.2);
+  expect(r.chargedUsd).toBeLessThanOrEqual(0.01);
   expect(fake.requests.length).toBeLessThan(6);
   expect(printed.at(-1)).toContain("不能拿來比較");
 });
