@@ -108,6 +108,9 @@ class Asked:
     retries: int = 0
 
 
+SHORT = {"outcome-judgment"}      # may be sent once more after a timeout; reports, plans, changed files and the closing PRD may not (converse)
+
+
 def correction(problems: list[str]) -> dict:
     return {"role": "user", "content": "程式核對後，下列內容不符合要求：\n" + json.dumps(problems[:MAX_PROBLEMS], ensure_ascii=False)
             + "\n請修正後重新輸出完整結果。沒有根據的內容請移除，不要編造。"}
@@ -146,6 +149,7 @@ def ask(prompt_id: str, content: list[dict], schema: dict, check: Callable[[Any]
         try:
             reply = llm_tools.converse(messages, system=system, json_schema=schema, tier=tier, model=model, effort=effort, max_tokens=max_tokens, timeout=timeout,
                                        agent=agent, state=state, tag=prompt_id + (":escalated" if escalated else ""), cache=False, check_budget=check_budget,
+                                       resend_timeout=prompt_id in SHORT,
                                        mock_reply=None if mock is None else {"stop_reason": "end_turn", "content": [{"type": "text", "text": json.dumps(mock, ensure_ascii=False)}]})
         except llm.LLMError as e:
             cost += getattr(e, "call_cost_usd", 0.0)

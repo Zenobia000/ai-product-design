@@ -263,3 +263,13 @@ def test_the_host_of_the_version_under_test_has_a_neutral_name_in_the_analysis()
     assert sent == {"url": "http://site.test/books?q=1", "visibleText": "連到 site.test 與 https://shop.example/prj_x", "n": 3}
     assert given["url"].startswith("http://prj_")                     # the caller's own record, with the address that is really opened, stays
     assert json.loads(asking.fill("{{page}}", {"page": given})) == given         # the other steps quote the page as it is
+
+
+# ---------------------------------------------------------------- a request that ran out of time
+@pytest.mark.parametrize("prompt_id, expected", [("outcome-judgment", [HAIKU, HAIKU]), ("issue-analysis", [SONNET]), ("closing-prd", [HAIKU, SONNET])])
+def test_only_short_requests_are_sent_again_after_a_timeout(claude, monkeypatch, prompt_id, expected):  # noqa: F811
+    monkeypatch.setattr(asking.llm_tools.time, "sleep", lambda s: None)
+    claude.script += ["hang"] * 6
+    with pytest.raises(llm.LLMError) as e:
+        asking.ask(prompt_id, [{"type": "text", "text": "x"}], {"type": "object"}, lambda v: asking.Checked(value=v), agent="t", state=dict(STATE), max_tokens=100, timeout=0.3)
+    assert models(claude) == expected and e.value.error_kind == "timeout"
