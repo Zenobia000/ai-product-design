@@ -1,10 +1,10 @@
 # MVP 頁面清單與共用元件規格
 
-> **版本:** v0.1 | **更新:** 2026-12-25 | **狀態:** 草稿，供 P1／P2 前端開發使用
+> **版本:** v0.2 | **更新:** 2026-12-25 | **狀態:** 草稿，供 P1／P2 前端開發使用
 >
 > **語域:** L3（畫面文案為 L1）。
 >
-> **依據:** MVP 融合計畫（使用者 2026-12-25 核准，含「循環原則」）、[MVP 融合契約](../06_api/MVP-merge-contract.md)（草案，下稱「契約」）、新版設計稿（下稱 pen）。畫面代號如 `S9bD7` 是 pen 的節點 ID，可在 `origin/HONG_UI_design_test` 分支的 `HONG_UI_design_test/app/src/generated/index.ts` 對到畫面檔。
+> **依據:** MVP 融合計畫（使用者 2026-12-25 核准，含「循環原則」）、[MVP 融合契約](../06_api/MVP-merge-contract.md)（草案 v2，commit `5805ee1`，下稱「契約」）、新版設計稿（下稱 pen）。畫面代號如 `S9bD7` 是 pen 的節點 ID，可在 `origin/HONG_UI_design_test` 分支的 `HONG_UI_design_test/app/src/generated/index.ts` 對到畫面檔。
 >
 > **來源縮寫:** `N/`＝`_import/idea2poc/frontend/src/next/`；`I/`＝`_import/idea2poc/frontend/src/`；`H/`＝`_import/product_hatcher/src/web/`；`R/`＝`_import/product_hatcher/src/report/`。
 >
@@ -14,7 +14,7 @@
 
 - 共 **19 頁**：開始 3、0→1 8、內測 4、改版與結案 4；另有 1 個共用的「找不到／尚未開放」頁，不計入。
 - 開工順序：§3 共用元件 → 線 A 做 P04～P11，線 B 做 P12～P19；P01～P03 跟外殼一起做。
-- 契約還缺的端點集中在 §6，以 `G1`…標示。**缺的端點不要做假按鈕**：依各頁寫的替代方式處理。
+- 契約缺口的處理結果在 §6，以 `G1`…標示。**契約沒有的端點不要做假按鈕**。
 - 標「**pen 未提供**」的狀態，用 §3 的元件組合，不另外設計新樣式。
 
 ### 0.1 全站規則
@@ -29,7 +29,7 @@
 
 ## 1. 頁面清單
 
-路由用 React Router；`:pid` 是專案 ID。資料夾在 `frontend/src/` 底下。端點省略前綴 `/api/projects/{pid}`；以 `/api` 開頭的是完整路徑。每頁都另外用到 `GET /api/projects/{pid}` 與 `GET /events`，表中不重複。
+路由用 React Router；`:pid` 是專案 ID。資料夾在 `frontend/src/` 底下。端點省略前綴 `/api/projects/{pid}`；以 `/api` 開頭的是完整路徑。專案內每頁都另外用到 `GET /api/projects/{pid}`、`GET /flow` 與 `GET /events`，表中不重複。先讀 `/flow` 的 `last_event_id` 再連 `/events`，避免從第一筆重播。
 
 ### 1.1 總表
 
@@ -58,7 +58,7 @@
 - 左欄與階段列的對應照 pen：**AI 內測屬於「開發原型」**，「測試驗證」專指真人測試，所以停用。
 - pen 的 P09 左欄亮「產品需求」、階段列亮「研究」，照做。
 - P06、P08、P09 的第二層是彈窗，網址加 `?view=report`；重新整理後彈窗仍開著，返回鍵可關閉。
-- P15 的圖表用 `?view=stuck`（卡點圖，預設）或 `?view=clicks`（點擊圖）；手機或網頁排版由受測畫面寬度決定，不是兩個路由。
+- P15 的圖表用 `?view=stuck`（卡點圖，預設）或 `?view=clicks`（點擊圖）；MVP 的 tester 固定 1280×800，所以**只做網頁寬度的舞台**；`rpj4O` 的手機舞台先不做。
 - 停用入口（無頁面）：左欄「測試驗證」「決策紀錄」；P18 選項「交給真人測試」；P15 的「拿去給真人測」。直接輸入舊網址時顯示共用頁：「這個功能尚未開放」＋「回專案總覽」。
 
 ### 1.2 開始
@@ -83,7 +83,7 @@
 | 項目 | 內容 |
 |---|---|
 | 沿用 | `H/pages/projects.tsx` 的清單結構、`N/util.ts` 的 `ago()` |
-| 端點 | `GET /api/projects`（用 `entry`、`phase`） |
+| 端點 | `GET /api/projects`（用 `mode`、`phase`、`paused`；`mode=1to100` 是上傳專案） |
 | 內容 | 每列：專案名、「0→1」或「1→100」、一句狀態、更新時間。等你決定的排最前面 |
 | 空 | 「還沒有專案」＋「新增專案」 |
 
@@ -92,8 +92,8 @@
 | 項目 | 內容 |
 |---|---|
 | 沿用 | `N/Sections.tsx` 的 `Overview`、`H/pages/overview.tsx` |
-| 端點 | `GET /testing/runs`、`GET /iteration/revisions`、`GET /usage` |
-| 內容 | (1)「接下來」卡：連到等你決定的頁；(2) 各步驟狀態：完成／進行中／等你／**依舊版產生**，每列可點；(3) 每輪內測與每個版本的清單；(4) 花費：已花與上限 |
+| 端點 | `GET /flow`、`GET /testing/runs`、`GET /iteration/revisions`、`GET /versions`、`GET /usage` |
+| 內容 | (1)「接下來」卡：連到等你決定的頁；(2) 各步驟狀態：完成／進行中／等你／**依舊版產生**，每列可點；(3) 每輪內測與每個版本的清單；(4) 花費：專案上限與每輪內測上限**分開列**，不加總 |
 | 錯誤 | 三個區塊各自讀取、各自失敗，不讓一塊壞掉整頁 |
 
 ### 1.3 0→1 找方向
@@ -124,12 +124,12 @@
 | 項目 | 內容 |
 |---|---|
 | 沿用 | 版面照 pen 新寫；檔案選取與拖放參考 `N/StartPage.tsx`。`H/pages/site.tsx` 是填網址，只取表單錯誤處理 |
-| 端點 | `POST /api/projects/upload`（`name`、`description`、`external_ok`、`file`） |
+| 端點 | `POST /api/projects/upload`（`name`、`description`、`external_ok`、`file`）、`GET /api/upload-limits`（大小與副檔名） |
 | 內容 | 卡 1 產品介面（上傳 `.html`／`.zip`；Figma 連結停用，寫「尚未開放」）；卡 2 產品描述（多行，附「可以寫這些」提示）；專案名稱與資料能否外送（pen 未提供） |
 | 資料能否外送 | 單選，**沒有預設值**：「可以送到雲端 AI」／「含機敏資料，或不確定」。選後者時主要按鈕停用，寫「這一版沒有接地端模型，含機敏資料的介面還不能測」 |
 | 決定卡 | 「等你填寫」→ 三項都填好後變成「建立測試計畫」→ P13。pen 的「暫存」不做：專案要送出後才建立 |
 | 上傳中 | 主要按鈕顯示「上傳中」，欄位鎖定 |
-| 錯誤 | 指在上傳區下方並說明：找不到首頁 HTML、檔案太大、壓縮檔含不安全路徑、格式不對。描述保留。大小上限由後端回傳，不寫死（G8） |
+| 錯誤 | 指在上傳區下方並說明：找不到首頁 HTML、檔案太大、壓縮檔含不安全路徑、格式不對。描述保留。大小上限與副檔名取自 `/api/upload-limits`，不寫死。代碼對應見契約 §2.1 |
 | 注意 | pen 的「檔案只在你們的環境裡處理」**不可照用**：內容會送到 Claude |
 
 **P13 受測人設與測試計畫**
@@ -142,9 +142,13 @@
 | 決定卡 | 依序只出現一張：① 「用這 {n} 位人設？」→ 確認後產生計畫；② 「用這份計畫開始內測？」→ 確認並開始 → P14。②寫明本輪花費上限（後端回傳值） |
 | 新增人設彈窗 | 「手動輸入」可用；「匯入自己的資料庫」停用，寫「尚未開放」。欄位見下方 |
 | 人數與任務 | 人設 1～8、任務 1～5。到上限時「新增」停用並寫「最多 8 位」；剩 1 位時不能刪 |
+| 重新產生 | 人設與計畫隨時都能「重新產生」，不限過期時；可附意見（`note`），舊版保留 |
 | 產生中 | `ProgressCard` 不定長度；可離開頁面 |
+| 產生時到上限 | `job.status=paused_budget`：用 `BudgetPausedCard`（專案上限） |
 | 錯誤 | 產生失敗：原因＋「再試一次」，舊的人設保留。`409 version_conflict`：「這份人設在其他地方改過了」＋「載入最新內容」。`409 run_active`：「已有一輪內測在跑」＋「查看進度」 |
-| 計畫過期 | `needs_review`：計畫卡標「人設改過，計畫要重新確認」，提供「沿用並確認」與「重新產生」 |
+| 過期 | 看 `stale` 與 `stale_reasons`，人設與計畫都可能過期。卡片標「依舊版產生」並列出 `message`，提供「內容仍適用，再確認一次」（對同一版 `confirm`）與「重新產生」 |
+| 過期時開始內測 | 人設過期：先出現人設的確認卡。計畫過期：主要按鈕改成「沿用這份計畫並開始內測」，卡內寫明計畫是依舊版人設寫的，按下才確認同一版並開始。仍收到 `409 personas_stale`／`plan_stale` 時重新讀取並顯示同一句 |
+| 不能開始的其他原因 | `409 run_paused`：「上一輪暫停中，先繼續或停止它」＋「查看」。`409 prototype_not_ready`：「原型還沒完成」。`run_active` 可能是別的專案：寫出是哪個專案 |
 
 人設彈窗欄位（pen → 契約）：
 
@@ -164,14 +168,16 @@
 | 項目 | 內容 |
 |---|---|
 | 沿用 | `H/pages/run.tsx`、`H/components/run-progress.tsx`、`run-text.ts`、`H/api/run-events.ts` 的補讀規則 |
-| 端點 | `GET /testing/runs/{rid}`、`POST …/stop`、`GET …/evidence/{eid}.png`；事件 `run_progress`、`run_finished` |
+| 端點 | `GET /testing/runs/{rid}`、`POST …/stop`、`POST …/resume`、`POST …/analysis`、`GET …/evidence/{eid}.png`；事件 `run_progress`、`run_paused`、`run_finished` |
 | 內容 | 進度卡（已執行時間、分段進度、停止）、目前這位人設在做什麼、人設清單與狀態、目前花費 |
-| 狀態 | 準備中、執行中、停止中、已停止、已完成、整理報告中、**已暫停（到花費上限）**、失敗 |
+| 狀態 | 準備中、執行中、停止中、已停止、已完成、**已暫停（到花費上限）**、失敗。「整理報告中」另看 `analysis.status`，不是整輪狀態 |
+| 暫停後繼續 | 用 `BudgetPausedCard`，加一句「已跑完的人設不會重跑；停下時的那位會從第一個任務重來，會再花一次這位的費用」 |
+| 整理失敗或暫停 | 測試結果照常可看，提供「只重做問題整理」，不必重測 |
 | 停止 | 先開確認彈窗：「已完成的紀錄會保留，停下後可看部分報告」。按下後按鈕變「停止中」 |
 | 完成 | 使用者停在這頁時自動前往 P15；之後再開這頁不自動跳走 |
 | 斷線 | 「進度暫時無法更新，正在重新連線」，保留最後畫面 |
 | 右欄 | 說明卡：「離開這頁也會繼續跑，結果會留在這裡」。不寫「會通知你」 |
-| 不照 pen | 「大約還要」不顯示；「放聲思考」要等 G4，沒有資料時整行不畫 |
+| 不照 pen | 「大約還要」不顯示；「放聲思考」改用 `last_reason`，標「AI 自述的理由」，不當成證據；沒有值時整行不畫 |
 
 **P15 內測報告**
 
@@ -180,7 +186,10 @@
 | 沿用 | `H/pages/report.tsx`；`R/charts.tsx`（點擊圖）、`R/detail.tsx`（問題與單次紀錄）、`R/parts.tsx`（截圖、標記） |
 | 端點 | `GET /testing/runs`、`GET /testing/runs/{rid}/report`、`…/evidence/{eid}.png` |
 | 內容 | 標題旁標「AI 觀察・待真人確認」；輪次選單；人設篩選；舞台（圖表切換、換頁縮圖）；問題清單；測試計畫摘要；單一人設的操作步驟 |
-| 舞台 | 手機寬度：直式外框，問題清單在右側。網頁寬度：瀏覽器外框占滿寬度，問題清單與計畫移到下方並排 |
+| 舞台 | 瀏覽器外框占滿寬度，問題清單與計畫在下方並排（照 `krey3`） |
+| 操作理由 | `actions[].model_reason` 標「AI 自述的理由」 |
+| 篩選 | `chart` 回全部人設，由前端篩選；`issues[].markers` 為空時只列在清單，寫「這個問題沒有對應的畫面位置」，不放假圈 |
+| 舊版 | `stale` 時用 `StaleBanner`，但主要動作是「測目前版本」；這一輪對當時版本仍是有效紀錄 |
 | 卡點圖 | 圈的大小＝卡住的人設數，圈內是問題編號；點圈或點清單會互相對應 |
 | 點擊圖 | 每個 × 是一次實際送出的點擊；圖下說明「不代表真人會看哪裡」 |
 | 問題卡 | 標題、哪一頁哪一步、「{n}／{總數} 位人設」、嚴重度標籤（阻斷／重大阻礙／輕微困擾）。pen 的「信心高／低」沒有資料來源，不使用（§7） |
@@ -198,11 +207,11 @@
 |---|---|
 | 沿用 | 版面照 pen 新寫；`H/pages/change-parts.tsx` 的 `IssueLinks`、`NotPlanned` |
 | 端點 | `POST /iteration/proposals`、`GET /iteration/proposals`、`POST /iteration/proposals/{id}/select` |
-| 內容 | 兩張方案卡：名稱、取捨一句話、對應的問題（可點回報告）、還沒驗證的事；「從 v{n} 改起」選單（預設最新版，可選舊版） |
+| 內容 | 兩張方案卡：名稱、取捨一句話、對應的問題（可點回報告）、還沒驗證的事；「從 v{n} 改起」選單（預設最新版；選項只列 `selectable_base_versions`）。每案最多 3 項修改。可切換看舊組的方案，也能選 |
 | 決定卡 | 選 A 或 B，可加註意見（`note`）→ 再次確認（§3.4）→ P17。次要：「重新產生方案」，可附意見 |
 | 產生中 | 兩張卡用骨架，說明「正在依內測問題整理方案」 |
 | 空 | 還沒有報告：「先完成一輪內測，才有依據產生方案」＋「前往內測」 |
-| 不能自動改 | `editable=false`：方案照常顯示，`Notice` 寫出 `reason`，例如「你上傳的是編譯後的檔案，AI 不能直接改；可以依方案自行修改後重新上傳」。主要按鈕停用，提供「上傳新版」（G7）與「結案」 |
+| 不能自動改 | `editable=false`：方案照常顯示，`Notice` 寫出 `reason`，例如「你上傳的是編譯後的檔案，AI 不能直接改；可以依方案自行修改後重新上傳」。主要按鈕停用，提供「上傳新版」（`POST /uploads`，同樣要選資料能否外送）與「結案」。上傳後回 P13，用同一批人設再測 |
 | 不照 pen | 「比較細節」鈕、難度標籤：沒有資料，不做。左側「選這個」與右側選項是同一個狀態 |
 
 **P17 AI 修改介面中**
@@ -211,27 +220,38 @@
 |---|---|
 | 沿用 | 與 P14 共用 `ProgressCard`；`H/pages/revision.tsx` 的 `Progress`、`FailedRevision` |
 | 端點 | `GET /iteration/revisions`；事件 `iteration_updated`；0→1 專案另看 `agent_progress` |
-| 內容 | 已執行時間、「照方案 {名稱}・從 v{n} 改成 v{n+1}」、修改項目清單 |
-| 項目進度 | 契約未定逐項進度（G2）。有資料才畫「正在改第 3 項」與分段；沒有時只顯示目前階段（修改／檢查／截圖） |
-| 停止 | 契約沒有停止端點（G1），補上前**不放「停止修改」鈕**，右欄寫「離開這頁也會繼續改」 |
-| 失敗 | 「修改沒有完成」＋原因＋「v{n} 沒有被改動」；動作：「再試一次」「回方案比較」 |
-| 完成 | 停在這頁時自動前往 P18 |
+| 內容 | 已執行時間、「照方案 {名稱}・從 v{n} 改起」、這次要改的項目（純清單，不標進度）。不預告新版號：一次改版可能產生好幾個版本 |
+| 進度 | 只有 `running` 有 `stage`：「正在修改」「正在檢查」「正在拍前後畫面」。不寫「正在改第 3 項」，也不傳 `steps` |
+| 停止 | MVP 不能停止，**不放「停止修改」鈕**。右欄寫「這一步不能中途停止。離開這頁也會繼續改，v{n} 不受影響」 |
+
+依改版狀態 `status`：
+
+| 狀態 | 畫面 |
+|---|---|
+| `running` | 進度卡。這時回到前面步驟的入口停用，寫「改完後才能回到前面的步驟」（`409 revision_running`） |
+| `needs_decision` | 進度卡收起。決定卡「這次修改需要你先決定」，說明「AI 判斷這是新功能，要先重新確認範圍或風格」，按「前往決定」。依 `checkpoint_id` 的關卡到 P09（`select_mvp`）或 P10（`select_style`），送出後回到這頁 |
+| `no_change` | 提示（一般色，不是錯誤）：「這次沒有改動」＋`error.message`（有才顯示）＋「目前仍是 v{n}」。動作：「加註意見再改」「換另一案」 |
+| `paused_budget` | `BudgetPausedCard`，用**專案**上限（`POST /budget`） |
+| `failed` | 「修改沒有完成」＋原因＋「v{n} 沒有被改動」。動作：「再試一次」「回方案比較」 |
+| `completed` | 停在這頁時自動前往 P18 |
 
 **P18 改版完成**
 
 | 項目 | 內容 |
 |---|---|
 | 沿用 | `H/pages/revision.tsx` 的 `Result`、`Comparisons`；預覽外框沿用 P11 |
-| 端點 | `GET /iteration/revisions`、`POST /iteration/next`；0→1 專案的下載用 `GET /poc.html`，上傳專案的下載見 G3 |
+| 端點 | `GET /iteration/revisions`、`GET /versions`（預覽與下載網址，`null` 就不放該按鈕）、`POST /iteration/next` |
+| 開啟條件 | 路由的 `:v` 是 `to_version`。只有 `completed` 有這一頁；其他狀態都留在 P17 |
+| 驗收沒過 | `acceptance_verdict=fail`：警告提示「已改好，但自動驗收沒有全部通過」，仍可選下面任一項。`null` 時不顯示驗收結果 |
 | 內容 | 檔案列（複製連結、下載 HTML）；預覽或前後截圖；「這次改了 {n} 項」，每項連回問題；「還沒驗證」黃色提示；版本選單 |
 | 決定卡「接下來要做什麼？」 | 單選＋「確認」，見下表。pen 只畫了兩個選項，其餘 **pen 未提供** |
 | 錯誤 | 前後截圖缺圖：「{n} 頁沒有拍到前後畫面，修改本身已完成」 |
 
 | 選項 | 展開內容 | 送出 |
 |---|---|---|
-| 再測一輪（預設） | 「用同一批人設與任務測 v{n}」；連結「先調整人設或計畫」→ P13 | `next: retest` → P14（G5） |
-| 再改一次 | 三選一：加註意見再改／換另一案／從舊版改起（版本選單） | `POST /iteration/proposals` 或 `select` → P16／P17 |
-| 回到前面的步驟 | 步驟清單，選了開 `ReopenDialog`（§3.8） | 依 §2.1 |
+| 再測一輪（預設） | 「用同一批人設與任務測 v{n}」；連結「先調整人設或計畫」→ P13 | `next: retest`，用回傳的 `run.id` 前往 P14。人設或計畫過期時停用並連到 P13 |
+| 再改一次 | 三選一：加註意見再改／換另一案／從舊版改起（只列 `selectable_base_versions`） | `next: revise` → P16；換另一案用 `select` → P17 |
+| 回到前面的步驟 | 步驟清單取自 `/flow` 的 `back_targets`，選了開 `ReopenDialog`（§3.8） | `next: back`；回 0→1 關卡時帶 `acknowledge_cost=true` |
 | 結案 | 「產生結案 PRD。之後仍可重新打開」 | 再次確認 → `next: finish` → P19 |
 | 交給真人測試 | 停用，「尚未開放」 | 無 |
 
@@ -240,12 +260,12 @@
 | 項目 | 內容 |
 |---|---|
 | 沿用 | 新寫；版面參考 pen 與 `N/ConceptView.tsx` 的分段樣式 |
-| 端點 | `GET`／`PUT /iteration/closing-prd` |
+| 端點 | `GET`／`PUT /iteration/closing-prd`（PUT 帶 `base_version`，只存 `outcome`）、`POST /iteration/reopen` |
 | 內容 | 需求清單，每項附來源標籤、驗收條件、可回查的版本與輪次；右側「上線後成效」與匯出 |
 | 上線成效 | 由人填：指標、觀察期間、上線前、上線後（`outcome`）。空值顯示「還沒填」。說明「內測結果不當成上線數字」 |
 | 來源標籤 | 只有 AI 內測時標「AI 觀察」；只有 P08 已核可的證言可標「真人」 |
-| 右欄 | 「重新打開專案」（pen 未提供）→ 回 P18，PRD 保留並標「依 v{n} 產生」 |
-| 產生中／失敗 | 骨架；失敗可「再試一次」，專案不會停在半結案狀態 |
+| 右欄 | 「重新打開專案」（pen 未提供）→ `POST /iteration/reopen` → 回 P18，PRD 保留並標「依舊版產生」，已填的成效帶到下一版。重新打開前，其他頁的寫入動作停用，寫「專案已結案，重新打開後才能修改」 |
+| 產生中／失敗 | 看 `job`。骨架；失敗可「再試一次」，此時專案還沒結案 |
 | 編輯衝突 | 同 P13 的處理 |
 | 不照 pen | 「主管摘要／決策報告／證據索引」頁籤與唯讀分享連結不做；「看那次決策」不做 |
 
@@ -276,14 +296,16 @@
 
 | 步驟 | 重做後會標成「依舊版產生」的結果 | 影響與花費來源 |
 |---|---|---|
-| P04～P11 | 該步之後的 0→1 結果，以及內測、方案、改版、結案 PRD | `GET /checkpoints/{cid}/reopen-preview`（只算 0→1 段，1→100 段見 G6） |
-| P13 人設 | 測試計畫、之後的方案、結案 PRD | G6 |
-| P13 計畫 | 之後的方案、結案 PRD | G6 |
+| P04～P11 | 該步之後的 0→1 結果，以及內測、方案、改版、結案 PRD | `GET /impact?step=checkpoint`；還沒進內測時用 `GET /checkpoints/{cid}/reopen-preview` |
+| P13 人設 | 測試計畫 | `GET /impact?step=personas` |
+| P13 計畫 | 以預覽回傳為準 | `GET /impact?step=plan` |
 | P15 再測 | 不影響舊報告；新增一輪 | 本輪花費上限 |
-| P16 重新產生或改選 | 新增版本，舊版保留 | G6 |
-| P19 重新打開 | 只有結案 PRD，且只在內容改變後 | 不花費 |
+| P16 重新產生或改選 | 新增版本，舊版保留 | `GET /impact?step=proposals` |
+| P19 重新打開 | 結案 PRD，按下就過期 | 不花費 |
 
-已跑過的內測報告保留**當時的**人設與計畫快照，仍是有效紀錄。它顯示的是「這一輪用的是舊版人設」，不說結果錯誤。
+已跑過的內測報告保留**當時的**人設與計畫快照，仍是有效紀錄。目前版本變了時會標過期，文案說「這一輪測的是 v{n}」，不說結果錯誤。
+
+上表是說明用；畫面列的項目一律以預覽回傳的 `will_stale`、`reruns` 為準，不在前端寫死。
 
 ### 2.2 重做後誰先跑
 
@@ -294,10 +316,12 @@
 `StaleBanner` 放在標題下方，舊結果照常可讀、可下載：
 
 > **這份結果依舊版產生**
-> {上游步驟} 在 {時間} 改過。你可以先看舊結果，或依新內容重跑。
+> {`stale_reasons[].message`，逐條列出}
+> 你可以先看舊結果，或依新內容重跑。
 > 〔依新版重跑〕〔看改了什麼〕
 
 - 「依新版重跑」先顯示預估花費；沒有預估時寫「沒有過去的花費可以參考」，不寫 0。
+- 契約沒有變更時間，不顯示時間。
 - 「看改了什麼」在有版本差異資料時才顯示。
 - 依舊版的頁面，決定卡的主要按鈕改為「依新版重跑」，原決定降為次要「仍用這份往下」。
 - 左欄與階段列對應項目加「舊版」小標；階段列不退回未完成。
@@ -311,7 +335,11 @@
 > 新的上限 US$〔　　〕
 > 〔先停在這裡看目前結果〕〔調高上限並繼續〕
 
-- 用警告色，不用錯誤色，也不寫「失敗」。繼續時從停下的地方接續（端點見 G9）。
+- 用警告色，不用錯誤色，也不寫「失敗」。
+- 兩個上限互相獨立，卡片標題下要寫是哪一個：
+  - **專案上限**（0→1 與改版）：看快照的 `paused`，用 `POST /budget`，從停下的步驟繼續。
+  - **這一輪內測的上限**：看 `status=paused_budget`，用 `POST /testing/runs/{rid}/resume`；問題整理用 `/analysis`。停下時的那位人設會重跑（P14）。
+- `status=failed` 且有 `paused` 時，顯示暫停，不顯示失敗。
 - 新上限必須大於已花金額，錯誤顯示在欄位下方。欄位預填目前上限，不自動代填更高的金額。
 - 選「先停在這裡」後，頁首仍留一行「已暫停」與「調高上限並繼續」。
 - 接近上限（事件 `budget_warning`）：頁首一行提示，不打斷操作。
@@ -325,7 +353,7 @@
 
 ```ts
 type AppShellProps = {
-  project: ProjectHeader            // 名稱、一句狀態、entry、phase
+  project: ProjectHeader            // 名稱、一句狀態、mode、phase
   nav: NavItem[]                    // 由 buildNav(project) 產生，頁面不自己組
   stages: StageItem[]
   saved?: 'saved' | 'saving' | 'unsaved'
@@ -338,8 +366,8 @@ type NavItem = { id: string; label: string; to?: string; state: 'open' | 'locked
 | 項目 | 規格 |
 |---|---|
 | 尺寸 | 頂列 65、左欄 232、右欄 380（`--pv-topbar-h`、`--pv-project-nav-w`、`--pv-steward-w`） |
-| 寬度 | ≥1280 三欄；768～1279 左欄收合；<768 直排，順序為決定卡、內容、對話 |
-| 導覽狀態 | `open` 連結；`locked`「先完成 {步驟}」；`soon`「尚未開放」；`skipped`「這個專案沒有這一步」 |
+| 寬度 | ≥1280 三欄；768～1279 左欄收合；<768 直排，順序為決定卡、內容、對話；P12 是填表頁，決定卡放在內容之後 |
+| 導覽狀態 | `open` 連結；`locked`「先完成 {步驟}」；`soon`「尚未開放」，其中「測試驗證」寫「真人測試，尚未開放」，避免誤以為 AI 內測也沒有；`skipped`「這個專案沒有這一步」 |
 | 上傳專案 | 「產品需求」「研究中心」為 `skipped`；「設計方案」在有內測報告後開放，內容是 P16～P18 |
 | 0→1 專案 | 「設計方案」第一輪連到 P10；有改版後連到最近的 P16～P18，頁內可切回 P10 |
 | 鍵盤 | 第一個 Tab 是「跳到主要內容」；導覽是一般連結；收合鈕有 `aria-expanded`；換頁後焦點移到 `h1` |
@@ -444,8 +472,8 @@ type ComingSoonProps = { label: string }          // 顯示「{label}　尚未�
 
 ```ts
 type ReopenDialogProps = { step: string; current: string; preview: { rerun: { label: string; pastCostUsd?: number }[]; stale: string[]; estimatedUsd?: number; remainingUsd?: number; blockedReason?: string } | 'loading' | 'error'; onConfirm(reason?: string): Promise<void>; onClose(): void }
-type StaleBannerProps = { upstream: string; changedAt: string; estimatedUsd?: number; onRerun(): void; onDiff?(): void }
-type BudgetPausedCardProps = { spentUsd: number; limitUsd: number; onRaise(limitUsd: number): Promise<void>; onStay(): void }
+type StaleBannerProps = { reasons: string[]; rerunLabel?: string; estimatedUsd?: number; onRerun(): void; onDiff?(): void }
+type BudgetPausedCardProps = { scope: 'project' | 'run'; note?: string; spentUsd: number; limitUsd: number; onRaise(limitUsd: number): Promise<void>; onStay(): void }
 ```
 
 - `ReopenDialog` 沿用 `I/components/ReopenDialog.tsx` 的內容順序：目前的選擇 → 會標成舊版的結果 → 會重跑的工作 → 預估花費 → 原因（選填）。焦點先停在「先不要」。外框換成 §3.5。
@@ -515,7 +543,7 @@ pen 原始的 `#A55F25` 與 `#72717B` 已在色票內調成 `#9D5A23`、`#6B6A74
 | 首頁「1→100」停用 | 開放，連到 P12 |
 | 五位大師（含管理、測試） | 三位並加「（AI）」：需求、研究、內測＝研究大師；方案＝設計大師；原型、驗收、修改、結案＝開發大師 |
 | 左欄「決策紀錄」可看已決定項目 | 停用；已決定的內容仍在對話中，並可從該步重做 |
-| 左欄「測試驗證」放驗收報告 | 停用；報告移到 P11 |
+| 左欄「測試驗證」放驗收報告 | 停用，寫「真人測試，尚未開放」；報告移到 P11 |
 | P11 決定卡「拿這個原型去找真人試用？」「確認，整理交付」 | 「送去測試」「修改」，下一步是 AI 內測 |
 | P11 的結案交付 | 移到 P18／P19；ZIP 下載留在 P11「更多」 |
 | 到花費上限顯示錯誤 | 「已暫停」（§2.4） |
@@ -548,25 +576,25 @@ pen 原始的 `#A55F25` 與 `#72717B` 已在色票內調成 `#9D5A23`、`#6B6A74
 | P12～P19 右欄輸入框 | 1→100 沒有對話端點 |
 | 選舊版、再改、重做、過期、暫停、重新打開 | pen 未提供；依循環原則新增 |
 
-## 6. 契約缺口（給架構師）
+## 6. 契約缺口與處理結果
 
-| # | 缺什麼 | 影響 | 補上前的畫面 |
+依契約 v2（`5805ee1`）逐項核對。「已補」指契約已有欄位或端點，**不代表後端已實作**；骨架目前只回假資料。
+
+| # | 原缺口 | 狀態 | 結果 |
 |---|---|---|---|
-| G1 | 停止改版的端點 | P17 | 不放停止鈕 |
-| G2 | `iteration_updated` 的逐項進度 | P17 | 只顯示階段 |
-| G3 | 上傳專案某一版的下載與固定預覽網址；`/live/{pid}/` 只指向目前版本 | P18、版本選單 | 只給目前版本的連結，舊版只看截圖 |
-| G4 | 操作理由：tester 的工具呼叫有 `reason`，但事件沒有帶出 | P14、P15 | 不顯示 |
-| G5 | `next: retest` 是否直接開始並回傳 `rid`；`finish` 後如何重新打開 | P18、P19 | 再測改走 P13 的「開始內測」；重新打開鈕先不顯示 |
-| G6 | 1→100 段的影響預覽、過期標記與來源版本（人設、計畫、報告、方案、PRD） | §2 | 沒有預覽就不開放該步的「重做」 |
-| G7 | `proposals` 的輸入：依哪一輪、加註意見、從哪一版改起；以及為既有專案上傳新版 | P16、P18 | 只能依最新一輪、最新版 |
-| G8 | 上傳錯誤的代碼與大小上限 | P12 | 顯示後端 `detail` |
-| G9 | 調高上限並續跑；目前後端把到上限記為 `failed`，上限只能由環境變數或建立時的選項設定 | §2.4 | 顯示已暫停與目前結果，不放調高欄位 |
-| G10 | `GET /api/projects/{pid}` 對上傳專案回什麼（`entry`、`phase`、階段） | 外殼 | 用清單的欄位 |
-| G11 | 報告的點擊座標、畫面分組、問題位置 | P15 | 建議沿用 `chart.schema.json` 與 `action-event.schema.json` 的 `click` |
-| G12 | `closing-prd` 的 `base_version` 與產生狀態 | P19 | 無版本保護，後寫的會蓋掉先寫的 |
-| G13 | 已撤回（使用者 2026-12-25：0→1 不詢問資料能否外送） | 無 | 無 |
-
-優先補 G5、G6、G7、G9：少了它們，循環原則走不通。
+| G1 | 停止改版 | 不做 | MVP 沒有取消點，P17 不放停止鈕 |
+| G2 | 改版逐項進度 | 不做 | 只有 `stage` 三個階段 |
+| G3 | 各版本的預覽與下載 | 已補 | `GET /versions`；網址為 `null` 時不放按鈕 |
+| G4 | 操作理由 | 已補 | `last_reason`、`model_reason`；標「AI 自述的理由」 |
+| G5 | 再測與重新打開 | 已補 | `next: retest` 回傳 `run`；`POST /iteration/reopen` |
+| G6 | 影響預覽與過期 | 已補 | `GET /impact`；各文件的 `stale`、`stale_reasons`、`based_on` |
+| G7 | 加註意見、從舊版改起、上傳新版 | 已補 | `note`、`base_version`、`POST /uploads`。0→1 回到已作廢版本的做法，契約標「還沒驗證」 |
+| G8 | 上傳錯誤碼與大小上限 | 已補 | 契約 §2.1、`GET /api/upload-limits` |
+| G9 | 調高上限並繼續 | 已補 | `POST /budget`、`/resume`、`/analysis` |
+| G10 | 上傳專案的專案資料 | 已補 | `mode=1to100`、`stage=null`、`stages=[]` |
+| G11 | 點擊座標、畫面分組、問題位置 | 已補 | `actions[].click`、`chart.groups`、`issues[].markers` |
+| G12 | 結案 PRD 的版本保護與產生狀態 | 已補 | `base_version`、`job` |
+| G13 | 0→1 詢問資料能否外送 | 已撤回 | 使用者 2026-12-25：0→1 不詢問 |
 
 ## 7. 使用者決定
 
