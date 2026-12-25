@@ -81,6 +81,13 @@ const CENTER = { x: VIEWPORT.width / 2, y: VIEWPORT.height / 2 }, WAIT_MS = 1000
 const TYPE_LIMIT = 200;
 const ACCESS_STOP: Record<AccessResult["status"], StopReason | null> = { reachable: null, unreachable: "site_unreachable", login_required: "login_required", access_denied: "access_denied", human_verification_required: "human_verification_required" };
 
+const PICKERS: Record<string, RegExp> = { date: /^\d{4}-\d\d-\d\d$/, month: /^\d{4}-\d\d$/, week: /^\d{4}-W\d\d$/, time: /^\d\d:\d\d(:\d\d)?$/, "datetime-local": /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/ };
+/** 日期與時間欄位可以直接填入的值；日期也接受 2026/12/24。不是這類欄位，或格式看不懂時回 null，照一般方式輸入。 */
+function pickerValue(type: string, text: string): string | null {
+  const value = text.trim().replace(/^(\d{4})\/(\d\d)(?:\/(\d\d))?/, (_, y, m, d) => [y, m, d].filter(Boolean).join("-")).replace(/^(\d{4}-\d\d-\d\d) (?=\d\d:)/, "$1T");
+  return PICKERS[type]?.test(value) ? value : null;
+}
+
 export async function createTaskBrowser({ signal, blockedPorts, previewPort, limits }: TaskBrowserOptions): Promise<TaskBrowser> {
   let allowed: ReadonlySet<string> = new Set(), blocked = 0;
   const limitsMet = previewPort ? createLimits(`http://127.0.0.1:${previewPort}`) : null;
@@ -283,11 +290,15 @@ export async function createTaskBrowser({ signal, blockedPorts, previewPort, lim
       if (element.role !== "textbox" && element.role !== "password") throw new Refused("target_not_editable");
       if (!element.enabled) throw new Refused("target_disabled");
       const text = await textFor(params, element.role, where), { point } = await aim(found);
+      const field = (await where.frame.evaluateHandle(locate, where.at)).asElement() as ElementHandle<HTMLElement> | null;
+      const picked = pickerValue(await field?.evaluate((e) => (e instanceof HTMLInputElement ? e.type : "")) ?? "", text);
       return { target, send: async (stopped) => {
         await mouse.click(point.x, point.y);
         const focus = await focused();
         // 焦點不在目標欄位就不輸入，避免文字（尤其是密碼）跑到別的地方。
         if (stopped() || focus.prefix !== where.prefix || !focus.chain.some((l) => l.at === where.at)) throw new Refused("target_not_editable");
+        // 日期與時間欄位分成年、月、日幾格，逐字輸入會填錯格；真人是從選單挑，所以整個值一次填入。
+        if (picked !== null) return field!.fill(picked, { timeout: limits.actionTimeoutMs });
         await keyboard.press(params.clearFirst ? "ControlOrMeta+a" : "Control+End");
         if (params.clearFirst) await keyboard.press("Backspace");
         // 帳號密碼一次填入：逐字輸入時網頁可能中途移走焦點，後半段會跑到別的欄位。
@@ -410,8 +421,6 @@ export async function createTaskBrowser({ signal, blockedPorts, previewPort, lim
           await scope.recorder.action(event({ status: "in_progress", dispatched: true, settled: false, error: null, endedAt: null }, null));
           blocked = 0;
           Object.assign(tab, { main: null, loadFailed: false, chooser: false });
-          const onChooser = () => { tab.chooser = true; };
-          tab.page.on("filechooser", onChooser);
           await film(async () => {
             let stopped = false;
             const work = send(() => stopped);
@@ -432,7 +441,6 @@ export async function createTaskBrowser({ signal, blockedPorts, previewPort, lim
             look = after.look;
             if (!after.arrived) { fail("navigation_failed"); stopReason = "site_unreachable"; }
           });
-          tab.page.off("filechooser", onChooser);
           if (look) {
             const page = (look as Look).tab;
             if (tab.chooser) { fail("browser_error", "failed", NO_UPLOAD); stopReason = "unsupported_interaction"; }

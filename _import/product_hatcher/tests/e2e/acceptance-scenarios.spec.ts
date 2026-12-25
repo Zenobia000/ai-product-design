@@ -5,6 +5,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { DEMO_ACCOUNTS, startDemoSite, type DemoSite } from "../../demo-site/server.ts";
 import { expected, ISSUE, KEY, leaks, matches, prepareProject, processesUsing, startClaude, startProduct, unzip, violations, WRONG, type Play, type Product, type TaskPlan } from "../acceptance/world.ts";
 
+/** 這組驗收從畫面輸入金鑰（DPAPI）、以 cmd 執行 npm start、用 PowerShell 查殘留程序，都是 Windows 才有的功能。 */
+test.skip(process.platform !== "win32", "只在 Windows 執行：使用 DPAPI 金鑰、cmd、taskkill 與 PowerShell；金鑰功能在融合後移除");
 test.describe.configure({ mode: "parallel" });
 const LIMIT = 1_500_000, PERSONAS = 6;
 const goalOf = (scenario: string, task: string) => expected.get(scenario)!.tasks.find((t) => t.id === task)!.goal;

@@ -1,7 +1,7 @@
 /** P01 首頁：說出想法。0→1 是假資料 MVP，不問外送（使用者 2026-12-25）。 */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { ApiFailure, post } from "../../../shared/api/client";
 import { useProjects } from "../../../shared/api/queries";
 import type { ProjectSummary } from "../../../shared/api/types";
@@ -29,7 +29,7 @@ export function HomePage() {
   const client = useQueryClient();
   const list = useProjects();
   const projects = list.data ?? [];
-  const [idea, setIdea] = useState("");
+  const [idea, setIdea] = useState<string>((useLocation().state as { idea?: string } | null)?.idea ?? "");
   const [attached, setAttached] = useState(NO_ATTACHMENTS);
   const [attachError, setAttachError] = useState("");
   const [sidebar, setSidebar] = useState<boolean | null>(null);

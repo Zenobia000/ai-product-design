@@ -11,6 +11,19 @@ test('八種操作都有白話說明', () => {
   expect(say('click', null)).toBe('點擊沒有文字的項目')
 })
 
+test('有操作參數就寫出來；敏感內容不顯示', () => {
+  const say = (kind: Parameters<typeof actionText>[0]['kind'], input: Parameters<typeof actionText>[0]['input']) =>
+    actionText({ kind, target: { label: '欄位', role: null }, input: input! })
+  expect(say('type_text', { text: '王小明' })).toBe('在「欄位」輸入「王小明」')
+  expect(say('type_text', { text: null, sensitive: true })).toBe('在「欄位」輸入文字（內容已隱藏）')
+  expect(say('type_text', { text: '' })).toBe('清空「欄位」')
+  expect(say('press_key', { key: 'Enter' })).toBe('按下 Enter 鍵')
+  expect(say('scroll', { direction: 'down', amount_px: 600 })).toBe('往下捲 600 px')
+  expect(say('select_option', { option_label: '下午' })).toBe('在「欄位」選「下午」')
+  expect(say('navigate', { destination: 'back' })).toBe('返回上一頁')
+  expect(say('respond_dialog', { response: 'dismiss' })).toBe('在對話框按取消')
+})
+
 test('結果照後端給的狀態，不確定就說不確定', () => {
   const result = (x: Partial<Parameters<typeof actionResult>[0]>) =>
     actionResult({ status: 'succeeded', error: null, progress_result: 'indeterminate', ...x })
