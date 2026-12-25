@@ -11,13 +11,13 @@ HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { t
 HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
-// 頁面當掉時 react-router 只印訊息、換成錯誤畫面，沒斷言到的測試會照樣通過；這裡讓它失敗。
+// 頁面當掉時 react-router 只印訊息、換成錯誤畫面（有沒有自訂錯誤頁，訊息不同），沒斷言到的測試會照樣通過；這裡讓它失敗。
 const crashes: string[] = [];
 for (const method of ["error", "warn"] as const) {
   const log = console[method].bind(console);
   console[method] = (...args: unknown[]) => {
     const text = args.map(String).join(" ");
-    if (text.includes("React Router default ErrorBoundary")) crashes.push(text);
+    if (/React Router (default ErrorBoundary|caught the following error)/.test(text)) crashes.push(text);
     log(...args);
   };
 }
