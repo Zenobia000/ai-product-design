@@ -42,6 +42,12 @@ if (!input.no_default_lang) await ctx.addInitScript(DEFAULT_LANG)
 
 // state fingerprint of the language controls only (aria-pressed + class): a language switch on a page without Taiwanese text changes no text
 const SFP = () => [...document.querySelectorAll('[data-testid^="lang-"]')].map((e) => `${e.getAttribute('data-testid')}|${e.getAttribute('aria-pressed')}|${e.className}`).join('#')
+// pressed / selected / expanded / checked / open state of every element: a map pin or a toggle may change only this, with the same text and url.
+// Class and style changes alone do not count.
+const TFP = () => [...document.querySelectorAll('*')].map((e, i) => {
+  const s = ['aria-pressed', 'aria-selected', 'aria-expanded', 'aria-checked'].map((a) => e.getAttribute(a) ?? '').concat(e.checked === true ? 'checked' : '', e.hasAttribute('open') ? 'open' : '').join('|')
+  return s === '|||||' ? '' : `${i}:${s}`
+}).filter(Boolean).join('#')
 const pages = [], controls = [], summaries = {}   // summaries[pattern] = {buttons:[names], fields:n}
 let used = 0, truncated = false
 const queue = [...patterns]
@@ -176,13 +182,13 @@ async function worker() {
       let target = cur.find((x) => x.idx === d.idx && x.label === d.label) || cur.find((x) => x.label === d.label && x.kind === d.kind)   // (the page was reloaded: ids are new, so match by label)
       if (target) await fillGroup(target.gid)
       if (!target) { rec.outcome = 'no_effect'; rec.detail = '重新載入後找不到這個元素'; controls.push(rec); continue }
-      const sBefore = await page.evaluate(SFP)
+      const sBefore = await page.evaluate(SFP), tBefore = await page.evaluate(TFP)
       const before = await page.evaluate(FP), routeBefore = routeOf(page.url())
       const hrefRoute = d.href && d.href.startsWith('#') ? d.href.slice(1).split('?')[0] || '/' : null
       try { await page.locator(`[data-audit-id="${target.aid}"]`).click({ timeout: 2500 }) }
       catch (e) { rec.outcome = 'error'; rec.detail = `無法點擊：${String(e.message || e).split('\n')[0].slice(0, 100)}`; controls.push(rec); continue }
       await page.waitForTimeout(450)
-      const sAfter = await page.evaluate(SFP)
+      const sAfter = await page.evaluate(SFP), tAfter = await page.evaluate(TFP)
       const after = await page.evaluate(FP), routeAfter = routeOf(page.url())
       const state = await page.evaluate(() => ({ toast: !!document.querySelector('[data-testid=toast]'), dialog: !!document.querySelector('[role=dialog]'),
         len: document.body.innerText.trim().length, main: document.querySelector('main')?.innerText.trim().length ?? 0,
@@ -209,6 +215,7 @@ async function worker() {
       else if (hrefRoute != null && hrefRoute === routeBefore) { rec.outcome = 'works'; rec.detail = '已在這個頁面' }
       else if (after !== before || state.toast || state.dialog) { rec.outcome = 'works'; rec.detail = state.dialog ? '開啟確認視窗' : state.toast ? '顯示提示訊息' : '畫面內容改變' }
       else if (/^lang-(switch|option)-/.test(d.testid || '') && sAfter !== sBefore) { rec.outcome = 'works'; rec.detail = '切換語言（選取狀態改變；這頁沒有台語內容，文字不變）' }
+      else if (tAfter !== tBefore) { rec.outcome = 'works'; rec.detail = '選取、勾選或展開狀態改變' }
       else if (d.pressed) { rec.outcome = 'works'; rec.detail = '這一項已是目前選取的狀態，再按不會變' }
       else if (/^(減少|減一|−|-|－)/.test(d.label)) { rec.outcome = 'works'; rec.detail = '已在下限，不能再減少' }
       else { rec.outcome = 'no_effect'; rec.detail = '點了之後網址、畫面內容、提示都沒有變' }
