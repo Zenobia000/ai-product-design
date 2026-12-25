@@ -2,7 +2,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { isTested } from "../../../app/nav";
 import { api } from "../../../shared/api/client";
 import { projectKey, useFlow, useProject } from "../../../shared/api/queries";
 import { Button } from "../../../shared/ui/Button";
@@ -105,9 +104,9 @@ function Trial({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
   const decide = useDecide(pid);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
-  const project = useProject(pid).data;
   const flow = useFlow(pid).data;
-  const tested = Boolean(project && isTested(project, flow));
+  // 有報告可依才換成「依內測報告修改」；只做過人設或直接改過原型，都還能在這裡寫
+  const tested = Boolean(flow?.actions?.some((a) => a === "propose" || a === "select_proposal"));
   return (
     <DecisionCard kind="decide" title="這個原型可以送去測試了嗎？"
       primary={editing && !tested

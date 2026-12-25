@@ -56,7 +56,7 @@ def render(report=None, image=lambda e: PNG, **kw):
 def test_text_from_the_site_and_the_model_stays_text():
     out = render()
     page = Page(out)
-    assert {t for t, _ in page.tags} <= {"html", "head", "meta", "title", "style", "body", "div", "h1", "h2", "h3", "p", "b", "a", "ul", "ol", "li", "table", "tr",
+    assert {t for t, _ in page.tags} <= {"html", "head", "meta", "title", "style", "body", "div", "h1", "h2", "h3", "p", "b", "a", "ul", "ol", "li", "table", "thead", "tr",
                                          "th", "td", "br", "details", "summary", "span", "figure", "figcaption", "img", "main"}
     assert [t for t, _ in page.tags].count("style") == 1
     for tag, attrs in page.tags:

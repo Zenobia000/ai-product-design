@@ -17,7 +17,7 @@ export function LostFixes({ version, lost, notDone = [], advice, actions }: {
   version: number;
   lost: LostFix[];
   notDone?: { text: string; reason: string }[];
-  /** 清單下的下一步建議；不給就不寫（已結案）。 */
+  /** 清單下那段的第二句（下一步建議）；已結案不給，只留原因。 */
   advice?: string | undefined;
   actions?: ReactNode;
 }) {
@@ -29,7 +29,7 @@ export function LostFixes({ version, lost, notDone = [], advice, actions }: {
   const lostList = (
     <>
       <ul>{lost.map((f) => <li key={`${f.version}-${f.text}`}>{lostFixName(f)}</li>)}</ul>
-      {advice && <p>{WHY}{advice}</p>}
+      <p>{WHY}{advice}</p>
     </>
   );
   return (
