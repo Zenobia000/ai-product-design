@@ -28,6 +28,8 @@ export function toMarkdown(prd: Prd): string {
   ].join("\n\n") + "\n";
 }
 
+const REOPEN_UNAVAILABLE = "這個專案是匯入的，沒有當時的流程紀錄，不能重新打開。你仍然可以查看和下載內容。";
+
 function download(prd: Prd) {
   const url = URL.createObjectURL(new Blob([toMarkdown(prd)], { type: "text/markdown" }));
   const a = Object.assign(document.createElement("a"), { href: url, download: `${prd.title}.md` });
@@ -60,15 +62,19 @@ export function ClosingPage() {
   const reopen = useMutation({
     mutationFn: () => post<Schemas["NextResult"]>(`/projects/${pid}/iteration/reopen`, { reason: reason.trim() }),
     onSuccess: (result) => void refresh().then(async () => navigate(await afterReopen(pid, result.phase, prd!.target_version))),
-    onError: () => setReopening(false),
+    // 連按兩次會回 project_not_closed：重新讀取即可
+    onError: () => { setReopening(false); void refresh(); },
   });
+  const reopenCode = reopen.error instanceof ApiFailure ? reopen.error.code : undefined;
 
   const aside = prd?.status === "ready" ? (
     <>
       <OutcomeForm key={prd.version} pid={pid} prd={prd} />
       <Button onClick={() => download(prd)}>匯出 Markdown</Button>
-      {closed && <Button onClick={() => setReopening(true)}>重新打開專案</Button>}
-      {reopen.error && <Notice tone="bad" title={failureText(reopen.error)!} live="alert" />}
+      {closed && reopenCode !== "reopen_unavailable" && <Button onClick={() => setReopening(true)}>重新打開專案</Button>}
+      {reopenCode === "reopen_unavailable"
+        ? <Notice tone="warn" title={REOPEN_UNAVAILABLE} live="alert" />
+        : reopen.error && reopenCode !== "project_not_closed" && <Notice tone="bad" title={failureText(reopen.error)!} live="alert" />}
     </>
   ) : null;
 

@@ -90,3 +90,14 @@ test.each([
   await waitFor(() => expect(router.state.location.pathname).toBe(path));
   expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
 });
+
+test("匯入的專案不能重新打開：說明原因並收掉按鈕", async () => {
+  server.use(http.post(`${API}/reopen`, () => HttpResponse.json({ detail: { code: "reopen_unavailable", message: "x" } }, { status: 409 })));
+  const user = userEvent.setup();
+  renderApp("/projects/demo-closed/iteration/closing-prd");
+  await user.click(await screen.findByRole("button", { name: "重新打開專案" }));
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "重新打開" }));
+  expect(await screen.findByText(/沒有當時的流程紀錄/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "重新打開專案" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "匯出 Markdown" })).toBeInTheDocument();
+});
