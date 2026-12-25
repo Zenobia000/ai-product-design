@@ -30,7 +30,9 @@ export function HomePage() {
   const resume = projects.find((p) => p.pending_action) ?? projects.find((p) => p.phase !== "closed");
 
   const create = useMutation({
-    mutationFn: () => post<ProjectSummary>("/projects", { idea: idea.trim(), ...attachmentBody(attached) }),
+    mutationFn: () =>
+      // 後端預設略過辯論、問卷、真人證據（P06～P08），要明說開啟
+      post<ProjectSummary>("/projects", { idea: idea.trim(), options: { validation: "on" }, ...attachmentBody(attached) }),
     onSuccess: (project) => {
       void client.invalidateQueries({ queryKey: ["projects"] });
       navigate(`/projects/${project.id}/discovery/intake`);

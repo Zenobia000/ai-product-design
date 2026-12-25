@@ -4,8 +4,14 @@ import s from "./States.module.css";
 /** 流程失敗時設為 true：空狀態與骨架不顯示，避免和失敗原因互相矛盾。 */
 export const FailedContext = createContext(false);
 
+/** AI 還在做的步驟名稱；有值時空狀態改成進度，避免看起來像使用者漏了步驟。 */
+export const WorkingContext = createContext<string | null>(null);
+
 export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
-  if (useContext(FailedContext)) return null;
+  const failed = useContext(FailedContext);
+  const working = useContext(WorkingContext);
+  if (failed) return null;
+  if (working) return <div className={s.empty}><p>正在{working}，完成後會出現在這裡。</p><Skeleton label={`正在${working}`} /></div>;
   return <div className={s.empty}><h2>{title}</h2>{children && <p>{children}</p>}{action}</div>;
 }
 

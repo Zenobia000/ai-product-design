@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Button } from "../../../shared/ui/Button";
 import { DecisionCard } from "../../../shared/ui/DecisionCard";
-import { TextField } from "../../../shared/ui/Field";
+import { Choice, TextField } from "../../../shared/ui/Field";
 import { Skeleton } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
@@ -61,18 +61,15 @@ function Questions({ pid, questions }: { pid: string; questions: Question[] }) {
 
   return (
     <DecisionCard kind="answer" title={q.text}
-      choice={{
-        legend: `第 ${index + 1} 題，共 ${questions.length} 題${q.multi ? "（可複選）" : ""}`,
-        multi: Boolean(q.multi),
-        options: q.options.map((o) => ({ value: o, label: o, ...(q.descs?.[o] && { description: q.descs[o] }) })),
-        value: picked[q.id] ?? [],
-        onChange: (v) => { setPicked({ ...picked, [q.id]: v }); if (!q.multi) setOther({ ...other, [q.id]: "" }); },
-      }}
       primary={{ label: last ? "送出" : "下一題", onClick: () => next(false), blockedReason: value.length ? undefined : "選一個、自己寫，或略過" }}
       secondary={{ label: "略過", onClick: () => next(true) }}
       busy={send.isPending}
       error={send.isError ? "沒有收到結果，請先重新讀取" : undefined}
     >
+      <Choice legend={`第 ${index + 1} 題，共 ${questions.length} 題${q.multi ? "（可複選）" : ""}`} multi={Boolean(q.multi)}
+        options={q.options.map((o) => ({ value: o, label: o, ...(q.descs?.[o] && { description: q.descs[o] }) }))}
+        value={picked[q.id] ?? []}
+        onChange={(v) => { setPicked({ ...picked, [q.id]: v }); if (!q.multi) setOther({ ...other, [q.id]: "" }); }} />
       <TextField label="其他答案" value={other[q.id] ?? ""}
         onChange={(e) => { setOther({ ...other, [q.id]: e.target.value }); if (!q.multi) setPicked({ ...picked, [q.id]: [] }); }} />
       <p>略過的題目我會先假設，並標成 AI 推測。</p>

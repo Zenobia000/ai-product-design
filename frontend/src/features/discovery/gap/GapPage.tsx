@@ -16,7 +16,7 @@ const CELL: Record<MatrixCell, string> = { has: "✓ 有", partial: "◐ 部分"
 const OURS = { yes: "✓ 有", to_verify: "待驗證", later: "後續" } as const;
 const KIND = { info_gap: "資訊缺口，建議詢問", ai_only: "只有 AI 模擬", evidence_sufficient: "證據充足，不問" } as const;
 
-function Expert({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
+function Expert({ pid, checkpoint, empty }: { pid: string; checkpoint: Checkpoint; empty: boolean }) {
   const decide = useDecide(pid);
   const [error, setError] = useState<string>();
   const [downloading, setDownloading] = useState(false);
@@ -37,7 +37,9 @@ function Expert({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
 
   return (
     <DecisionCard kind="decide" title={checkpoint.question || "這些缺口要怎麼補？"}
-      primary={{ label: "下載問卷", onClick: () => void exportThen("export", "/questionnaire.md", "questionnaire.md") }}
+      primary={empty
+        ? { label: "往下", onClick: () => choose("export") }
+        : { label: "下載問卷並往下", onClick: () => void exportThen("export", "/questionnaire.md", "questionnaire.md") }}
       secondary={{ label: "直接進行訪談", onClick: () => choose("interview") }}
       busy={decide.isPending || downloading} error={error ?? (decide.isError ? "沒有收到結果，請先重新讀取" : undefined)}
     >
@@ -113,7 +115,7 @@ export function GapPage() {
     <DiscoveryShell title="競品缺口與專家問卷" checkpointKind="expert_decide" artifacts={["gap_questionnaire"]}
       card={(p) => {
         const gate = pendingOf(p, "expert_decide");
-        return gate && <Expert key={gate.id} pid={p.id} checkpoint={gate} />;
+        return gate && <Expert key={gate.id} pid={p.id} checkpoint={gate} empty={gap.data?.questions.length === 0} />;
       }}
     >
       {() => {

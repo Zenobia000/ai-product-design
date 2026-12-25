@@ -1,7 +1,7 @@
 /** P05 痛點收集。移植自 next/PainStep.tsx、PainCard.tsx、pain.ts。選項預設不勾（mvp-screens.md §3.3）。 */
 import { useState } from "react";
 import { DecisionCard } from "../../../shared/ui/DecisionCard";
-import { TextArea } from "../../../shared/ui/Field";
+import { Choice, TextArea } from "../../../shared/ui/Field";
 import { Notice } from "../../../shared/ui/Notice";
 import { EmptyState, Skeleton } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
@@ -78,10 +78,6 @@ function Select({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
   const decide = useDecide(pid);
   return (
     <DecisionCard kind="decide" title={checkpoint.question || "用哪些痛點往下做產品？"}
-      choice={{
-        legend: `已選 ${picked.length}／${checkpoint.options.length} 個`, multi: true, value: picked, onChange: setPicked,
-        options: checkpoint.options.map((o) => ({ value: o.id, label: o.label, ...(o.description && { description: o.description }) })),
-      }}
       primary={{
         label: picked.length ? `採納 ${picked.length} 個痛點` : "採納痛點",
         onClick: () => decide.mutate({ checkpointId: checkpoint.id, optionIds: picked, ...(note.trim() && { text: note.trim() }) }),
@@ -90,6 +86,8 @@ function Select({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
       busy={decide.isPending} error={decide.isError ? "沒有收到結果，請先重新讀取" : undefined}
     >
       <p><Tag tone="ai">AI 推測</Tag> 分群還沒驗證，需要用問卷和訪談確認。</p>
+      <Choice legend={`已選 ${picked.length}／${checkpoint.options.length} 個`} multi value={picked} onChange={setPicked}
+        options={checkpoint.options.map((o) => ({ value: o.id, label: o.label, ...(o.description && { description: o.description }) }))} />
       <TextArea label="補充說明（選填）" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
     </DecisionCard>
   );

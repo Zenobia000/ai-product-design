@@ -8,7 +8,7 @@ import { TextArea } from "../../shared/ui/Field";
 import { BudgetPausedCard, ReopenDialog } from "../../shared/ui/Loop";
 import { MicButton, appendText } from "../../shared/ui/MicButton";
 import { Notice } from "../../shared/ui/Notice";
-import { FailedContext, Skeleton } from "../../shared/ui/States";
+import { FailedContext, Skeleton, WorkingContext } from "../../shared/ui/States";
 import { knownReason, reasonText } from "../../shared/ui/reasonText";
 import { decidedOf, useDiscovery, useRetry, useRaiseBudget, useReopen, useReopenPreview, useSend } from "./data";
 import type { Checkpoint, Project } from "./types";
@@ -73,6 +73,7 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
         const stale = p?.stale_artifacts?.some((x) => artifacts.includes(x));
         return (
         <FailedContext.Provider value={failed}>
+        <WorkingContext.Provider value={working?.label ?? null}>
           {query.isPending && <Skeleton />}
           {query.isError && <Notice tone="warn" title="讀不到內容" live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
           {failed && p && <Failed p={p} />}
@@ -83,6 +84,7 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
               preview={preview.isError ? "error" : (shown ?? "loading")} onRetry={() => void preview.refetch()} onClose={() => setRedo(null)}
               onConfirm={(reason) => reopen.mutateAsync({ checkpointId: redo.id, reason }).then(() => {})} />
           )}
+        </WorkingContext.Provider>
         </FailedContext.Provider>
         );
       }}
