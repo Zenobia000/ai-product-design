@@ -10,3 +10,7 @@
   .footer { position: sticky; bottom: calc(-1 * var(--pv-space-20)); z-index: 1; margin: 0 calc(-1 * var(--pv-space-18)) calc(-1 * var(--pv-space-18)); padding: var(--pv-space-10) var(--pv-space-18) var(--pv-space-18); background: var(--pv-bg-selected); border-radius: 0 0 var(--pv-radius-card) var(--pv-radius-card); }
 }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--pv-space-8); }
+/* 右欄：停用原因排在兩個按鈕上方，按鈕維持同一行 */
+@media (min-width: 768px) {
+  .actions > span { order: -1; }
+}

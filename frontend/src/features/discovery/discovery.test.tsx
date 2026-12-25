@@ -96,6 +96,20 @@ describe("0→1 失敗與過期", () => {
     await userEvent.click(screen.getByRole("button", { name: "再試一次" }));
     await waitFor(() => expect(retried).toBe(true));
   });
+  it("失敗時指回最近一個做過決定的步驟", async () => {
+    server.use(
+      snapshot({ status: "failed", error: "boom", failure: { kind: "exception", retryable: true, message: "x" } }),
+      http.get("/api/projects/:pid/checkpoints", () => HttpResponse.json([
+        { id: "c1", kind: "confirm_brief", status: "decided", options: [] },
+        { id: "c2", kind: "debate_decide", status: "decided", options: [] },
+        { id: "c3", kind: "select_mvp", status: "decided", superseded: true, options: [] },
+      ])),
+      http.get("/api/projects/:pid/artifacts", () => HttpResponse.json([])),
+    );
+    renderApp("/projects/demo-pains/discovery/pains");
+    expect(await screen.findByRole("link", { name: "回上一步：人設辯論" })).toHaveAttribute("href", "/projects/demo-pains/discovery/debate");
+    expect(screen.getByText(/回「人設辯論」按「重做這一步」/)).toBeInTheDocument();
+  });
   it("別頁的文件過期不在這一頁顯示", async () => {
     server.use(snapshot({ stale_artifacts: ["poc_build"] }));
     renderApp("/projects/demo-pains/discovery/pains");
