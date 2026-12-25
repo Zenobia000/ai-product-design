@@ -41,6 +41,19 @@ const ask = r.filled.length ? '' : A.askFirst(r, {json.dumps(text, ensure_ascii=
 console.log(JSON.stringify({{...r, ask}}));""")
 
 
+class AskReadsTheReply(unittest.TestCase):
+    def test_a_refused_question_reads_the_reply(self):
+        """An unread reply keeps the request open, and the tester waits for it at every step."""
+        got = run(f"""globalThis.window = {{ location: {{ protocol: 'http:', hostname: 'localhost', origin: 'http://localhost', pathname: '/', search: '', hash: '#/', href: 'http://localhost/#/' }} }}
+globalThis.document = {{ querySelector: () => null }}
+const A = await import({json.dumps((LIB / 'aifill.js').as_uri())}); let read = 0
+const reply = (text) => async () => ({{ ok: false, status: 503, text }})
+const a = await A.askAi({{ question: 'q' }}, reply(async () => {{ read++; return 'busy' }}))
+const b = await A.askAi({{ question: 'q' }}, reply(async () => {{ throw new Error('cut') }}))
+console.log(JSON.stringify({{ a, b, read }}))""")
+        self.assertEqual(got, {"a": {"source": "off", "reason": "http-503"}, "b": {"source": "off", "reason": "http-503"}, "read": 1})
+
+
 def ai(values=None, **kw):
     return {"source": "ai", "values": values or {}, "records": kw.get("records"), "missing": kw.get("missing", []), "heard": kw.get("heard", "")}
 
