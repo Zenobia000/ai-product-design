@@ -107,6 +107,7 @@ def test_complete_books_them_too_but_not_a_failed_connection(claude, monkeypatch
     with pytest.raises(llm.LLMError):
         llm.complete(HI, state={"project_id": "p1"}, max_tokens=4000)
     assert claude.records[-1]["cost_unknown"] == 1 and claude.records[-1]["cost_usd"] >= 0.002
+    assert claude.records[-1]["error_kind"] == "timeout"
     refused = llm.litellm.APIConnectionError(message="refused", model=H, llm_provider="anthropic")
     refused.__cause__ = ConnectionRefusedError()
     answers(monkeypatch, refused)

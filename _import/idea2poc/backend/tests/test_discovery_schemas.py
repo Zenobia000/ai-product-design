@@ -145,7 +145,7 @@ def test_extract_marks_running_first_and_always_ends_with_an_event(call, monkeyp
         assert time.monotonic() < end
         time.sleep(0.05)
     e = call("get", f"{P}/real-evidence", pid=pid)
-    assert e["extract_status"] == "error" and "沒有擷取器" in e["extract_error"] and len(started) == 1
+    assert e["extract_status"] == "error" and e["extract_error"] == "這一步程式出錯" and len(started) == 1
 
 
 def test_uploaded_project_uses_the_same_snapshot(call):

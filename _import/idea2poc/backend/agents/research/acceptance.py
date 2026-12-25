@@ -392,7 +392,7 @@ def judge(crit: dict, plan: dict, run: dict, spec: Optional[dict], state: dict, 
     content += [i for i in (_img(p) for p in _pick_shots(run)) if i]
     mock = {"status": "unknown", "owner": None, "note": "（離線模式，未實際判讀）", "design_mismatch": ""}
     return complete_json([{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": content}],
-                         tier="vision", agent=AGENT, state=state, max_tokens=800, effort="low", mock_response=mock)
+                         tier="vision", agent=AGENT, state=state, max_tokens=800, effort="medium", mock_response=mock)      # weighs screens against spec and exceptions; no program catches a wrong fail
 
 
 _AFTER = re.compile(r"後[，,、]?")

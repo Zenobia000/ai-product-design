@@ -115,6 +115,23 @@ def test_overloaded_sonnet_gives_up_quickly_so_the_caller_can_use_haiku(claude):
     assert _models(calls) == [S] * 3 and sum(sleeps) <= 15
 
 
+def _waited(model):
+    return llm.litellm.Timeout(message="timed out", model=model, llm_provider="anthropic")
+
+
+def test_a_request_that_ran_out_of_time_is_not_sent_again_as_it_was(claude):
+    calls, _, _ = claude({H: [_waited(H)], S: [_resp("from sonnet")]})
+    assert llm.complete(HI, state={"project_id": "c1"}) == "from sonnet" and _models(calls) == [H, S]      # a backup: asked once
+    calls, _, _ = claude({S: [_waited(S)] * 3})
+    with pytest.raises(llm.StepDeadline) as e:                                                              # none: stops, and the caller may use Haiku
+        llm.complete(HI, tier="strong")
+    assert _models(calls) == [S] and e.value.error_kind == "timeout"
+    calls, _, _ = claude({H: [_waited(H)] * 3, S: [_waited(S)] * 3})
+    with pytest.raises(llm.StepDeadline):
+        llm.complete(HI, state={"project_id": "c1"})
+    assert _models(calls) == [H, S]
+
+
 def test_research_analysis_falls_back_to_haiku_when_sonnet_is_overloaded(claude, monkeypatch):
     from backend.agents.research import agent as research
     monkeypatch.setenv("IDEA2POC_ANALYSIS_TIER", "strong")
@@ -254,4 +271,4 @@ def test_effort_is_sent_per_call_and_never_as_none(claude):
     calls, _, _ = claude({H: [_resp("a"), _resp("b")]})
     llm.complete(HI, effort="low")
     llm.complete(HI)
-    assert calls[0]["reasoning_effort"] == "low" and "reasoning_effort" not in calls[1]
+    assert [c["reasoning_effort"] for c in calls] == ["low", "medium"]      # medium is sent even when nobody asked: it is what the room is reserved for

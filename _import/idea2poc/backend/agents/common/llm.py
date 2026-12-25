@@ -43,7 +43,8 @@ Error types (all subclass LLMError; error_kind lets the orchestrator classify th
   ModelUnavailable error_kind="unavailable" provider overloaded (Gemini 503 / UNAVAILABLE, Claude 529 overloaded_error): the
                                             tier's model and every backup failed
                                             (each tried briefly; the message lists what happened to each model)
-  StepDeadline    error_kind="timeout"     the step's time limit is (almost) up: no further call / retry / escalation was started
+  StepDeadline    error_kind="timeout"     the step's time limit is (almost) up: no further call / retry / escalation was started; or a
+                                            request ran out its own time: the backup is asked if there is one, the same request is not sent again
   ModelRefused    error_kind="refused"     complete_json: the model declined to answer; not asked again, no escalation
   LLMError        error_kind="llm"         anything else
 """
@@ -689,6 +690,8 @@ ONCE_MIN_S = 1.0                # a person is waiting: with less than this left 
 
 
 def _thinks(model: str) -> bool:
+    """Claude 5: room for thinking is added. This does NOT mean other models do not think: Gemini and local reasoning models can, and theirs
+    may count toward the limit too. They get no extra room yet (to do: docs/ai/llm-tool-calls.md)."""
     return bool(re.search(r"claude-(?:haiku|sonnet|opus|fable|mythos)-5", model))
 
 
@@ -784,6 +787,11 @@ def _answer_lost(e: Exception) -> bool:
     lost = tuple(t for t in (getattr(litellm, n, None) for n in ("Timeout", "APIConnectionError")) if isinstance(t, type))
     return isinstance(e, lost) or bool(names & {"RemoteProtocolError", "ReadError", "WriteError", "CloseError", "ReadTimeout", "WriteTimeout",
                                                 "ConnectionResetError", "ConnectionAbortedError", "BrokenPipeError", "IncompleteRead", "DecodingError"})
+
+
+def _waited_out(e: BaseException) -> bool:
+    """The request was sent and its whole time limit passed. A connection that was never made or was cut is not this: that one may be sent again."""
+    return isinstance(e, getattr(litellm, "Timeout", ())) and _answer_lost(e)
 
 
 # ------------------------------------------------------------------ budget
@@ -1022,8 +1030,8 @@ def complete(
     _need_price(model)
     kwargs: dict[str, Any] = {"model": model, "messages": messages}
     asked_effort = effort if _thinks(model) else None       # what a step asks for is meant for Claude; the environment applies to every model
-    effort = asked_effort or os.getenv(f"LLM_REASONING_{tier.upper()}") or os.getenv("LLM_REASONING_EFFORT")
-    if effort and not is_mock():
+    effort = asked_effort or os.getenv(f"LLM_REASONING_{tier.upper()}") or os.getenv("LLM_REASONING_EFFORT") or ("medium" if _thinks(model) else None)
+    if effort and not is_mock():              # medium is Claude's default today; sent anyway, so the room reserved for thinking stays right if that changes
         kwargs["reasoning_effort"] = effort   # low|medium|high (LiteLLM maps it to Gemini thinking); unsupported models drop it
     if is_mock():
         if mock_response is None:
@@ -1116,6 +1124,11 @@ def complete(
                         rec["cost_unknown"] += 1
                         rec["cost_usd"] += _worst_cost(cur, messages, int(kwargs["max_tokens"]))
                     hold.after(rec["cost_usd"] - before)
+                    if _waited_out(e) and not once:     # the same request would take as long again and be billed again (2026-12-25: 2 x 218 s, US$0.48)
+                        tried.append(f"{_short(cur)}：等了 {kwargs['timeout']:.0f} 秒沒有回覆")
+                        if i + 1 < len(order) and rec["cost_unknown"] <= MAX_LOST_RETRIES:
+                            break
+                        raise StepDeadline("AI 等太久沒有回覆，沒有原樣再送一次：" + "；".join(tried)) from e
                     if rec["cost_unknown"] > MAX_LOST_RETRIES:
                         raise
                     if kind == "spend":                 # same account for every model: no backup, no retry
