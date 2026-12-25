@@ -3,6 +3,8 @@ import { Link, useLocation } from "react-router";
 import { PRODUCT_NAME } from "../shared/ui/brand";
 import { StageRail, type StageItem } from "../shared/ui/StageRail";
 import { Tag } from "../shared/ui/Tag";
+import { useNarrow } from "../shared/ui/useNarrow";
+import { CardContext, type CardTarget } from "./CardJump";
 import type { NavItem } from "./nav";
 import s from "./AppShell.module.css";
 
@@ -14,8 +16,36 @@ export type AppShellProps = {
   saved?: "saved" | "saving" | "unsaved";
   /** 右欄：對話、最多一張決定卡、輸入框 */
   aside?: ReactNode;
+  /** 手機寬度時右欄排在內容前面。只有 P04 用：回答問題是那頁的主要工作。 */
+  cardFirst?: boolean | undefined;
   children: ReactNode;
 };
+
+/** 右欄裡的決定卡或暫停卡；手機寬度且排在內容之後時，提供跳轉。 */
+function useCardTarget(aside: HTMLElement | null, enabled: boolean): CardTarget {
+  const [label, setLabel] = useState<string | null>(null);
+  useEffect(() => {
+    if (!enabled || !aside) return setLabel(null);
+    const read = () => {
+      const card = aside.querySelector<HTMLElement>("[data-card]");
+      setLabel(!card ? null : card.dataset.card === "paused" ? "已暫停：花費到上限了" : `等你決定：${card.querySelector("h2")?.textContent ?? ""}`);
+    };
+    read();
+    const observer = new MutationObserver(read);
+    observer.observe(aside, { subtree: true, childList: true, characterData: true });
+    return () => observer.disconnect();
+  }, [aside, enabled]);
+  if (!label) return null;
+  return {
+    label,
+    go() {
+      const heading = aside?.querySelector<HTMLElement>("[data-card] h2");
+      heading?.setAttribute("tabindex", "-1");
+      heading?.focus();
+      heading?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    },
+  };
+}
 
 // 外殼每頁重新掛載，這兩個值要記在模組層
 const wide = () => typeof matchMedia !== "function" || matchMedia("(min-width: 1280px)").matches;
@@ -24,7 +54,10 @@ let navChoice: boolean | null = null;
 
 const SAVED = { saved: "已儲存", saving: "儲存中", unsaved: "尚未儲存" } as const;
 
-export function AppShell({ project, nav, stages, saved, aside, children }: AppShellProps) {
+export function AppShell({ project, nav, stages, saved, aside, cardFirst = false, children }: AppShellProps) {
+  const narrow = useNarrow();
+  const [asideEl, setAsideEl] = useState<HTMLElement | null>(null);
+  const card = useCardTarget(asideEl, narrow && !cardFirst);
   const [open, setOpen] = useState(() => wide() && (navChoice ?? true));
   const main = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
@@ -39,6 +72,11 @@ export function AppShell({ project, nav, stages, saved, aside, children }: AppSh
     heading?.setAttribute("tabindex", "-1");
     heading?.focus();
   }, [pathname]);
+
+  const content = <main key="main" id="main" className={s.main} ref={main} tabIndex={-1}><CardContext.Provider value={card}>{children}</CardContext.Provider></main>;
+  const side = aside
+    ? <aside key="aside" ref={setAsideEl} className={s.aside} aria-label="對話與決定">{aside}</aside>
+    : <div key="aside" className={s.aside} data-empty />;
 
   return (
     <div className={s.shell} data-nav={open ? "open" : "closed"}>
@@ -71,8 +109,8 @@ export function AppShell({ project, nav, stages, saved, aside, children }: AppSh
         </ul>
         <p className={s.back}><Link to="/projects">全部專案</Link></p>
       </nav>
-      <main id="main" className={s.main} ref={main} tabIndex={-1}>{children}</main>
-      {aside ? <aside className={s.aside} aria-label="對話與決定">{aside}</aside> : <div className={s.aside} data-empty />}
+      {/* 手機寬度直排時，DOM 順序就是畫面順序 */}
+      {narrow && cardFirst ? [side, content] : [content, side]}
     </div>
   );
 }

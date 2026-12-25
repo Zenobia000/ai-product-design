@@ -27,9 +27,16 @@ export const testPlan = (state: DocState): Schemas["TestPlan"] => ({
 
 export const flow: Schemas["Flow"] = { phase: "testing", last_event_id: 0, default_run_budget_usd: 5, actions: [], active_run_id: null, paused_run_id: null, back_targets: [], blockers: [] };
 
+/** 示範專案 demo-reported：已跑完兩輪內測，可以產生方案。 */
+export const reportedFlow: Schemas["Flow"] = {
+  ...flow, phase: "iteration", current_version: 2, actions: ["propose", "retest", "revise", "back", "finish"],
+  back_targets: [{ step: "personas", label: "改受測人設", needs_cost_ack: false }, { step: "plan", label: "改測試計畫", needs_cost_ack: false }],
+};
+
 const RUN_STATUS = {
   "run_demo-running": "running", "run_demo-paused": "paused_budget", "run_demo-completed": "completed",
   "run_demo-stopped": "stopped", "run_demo-failed": "failed", "run_demo-analyzing": "completed",
+  "run_demo-phone": "completed",
 } as const;
 export type DemoRunId = keyof typeof RUN_STATUS;
 
@@ -54,5 +61,48 @@ export function testRun(id: DemoRunId): Schemas["Run"] {
     },
     cost_usd: status === "paused_budget" ? 5.02 : 1.84, budget_usd: 5, created_at: "2026-12-25T08:00:00Z",
     started_at: "2026-12-25T08:00:00Z", ended_at: ended ? "2026-12-25T08:10:00Z" : null, stale: false, stale_reasons: [],
+  };
+}
+
+const GROUP = "sgr_0000000000000001";
+
+export function testReport(rid: DemoRunId): Schemas["Report"] {
+  const run = testRun(rid);
+  const ready = run.analysis.status === "completed";
+  // 手機尺寸的示範輪次；契約型別目前只寫死網頁尺寸，所以這裡轉型。
+  const phone = rid === "run_demo-phone";
+  const viewport = { width: phone ? 390 : 1280, height: phone ? 844 : 800, device_scale_factor: 1 } as unknown as Schemas["Viewport"];
+  const action = (n: number, persona: string, kind: "scroll" | "click", why: string): Schemas["Action"] => ({
+    action_id: `act_demo-${n}`, attempt_id: `att_${persona}`, persona_id: persona, task_id: "tsk_demo-1", sequence: n, kind,
+    target: kind === "click" ? { role: "link", label: "空間服務" } : null, model_reason: why, status: "succeeded",
+    progress_result: kind === "click" ? "progress" : "no_progress", before_evidence_id: "evd_demo-1", after_evidence_id: "evd_demo-1", error: null,
+    click: kind === "click" ? { point: phone ? { x: 100, y: 240 } : { x: 320, y: 240 }, click_count: 1, screen_group_id: GROUP, scroll: { x: 0, y: 0 }, viewport } : null,
+    started_at: `2026-12-25T08:00:0${n}Z`, ended_at: null,
+  });
+  return {
+    run_id: rid, target_version: 1, is_synthetic: true, stale: false, stale_reasons: [], analysis: run.analysis,
+    completeness: run.status === "completed" ? "full" : "partial",
+    results: run.progress.personas.map((p) => ({
+      attempt_id: `att_${p.persona_id}`, persona_id: p.persona_id, persona_name: p.name, task_id: "tsk_demo-1", task_name: "預約座位",
+      status: p.status, outcome: p.status === "finished" ? "completed" : null, reason_code: null,
+      message: p.status === "finished" ? "所有成功條件都有畫面證據" : run.message, needs_review: false, action_count: p.action_count, evidence_ids: ["evd_demo-1"],
+    })),
+    issues: ready ? [{
+      id: "iss_demo-1", severity: "major", title: "找不到預約入口", observed_fact: "人設在首頁來回捲動，沒有點到「空間服務」",
+      impact: "繞了好幾步才找到預約入口", possible_cause: "「空間服務」沒有提到座位", recommendation: "首頁直接放「預約座位」按鈕",
+      affected_persona_ids: ["per_demo-2"], evidence_ids: ["evd_demo-1"], related_action_ids: ["act_demo-1"],
+      markers: [{ screen_group_id: GROUP, point: phone ? { x: 195, y: 211 } : { x: 640, y: 240 }, persona_ids: ["per_demo-2"] }],
+    }] : [],
+    observations: [],
+    actions: [action(1, "per_demo-2", "scroll", "首頁沒有看到預約，先往下找。"), action(2, "per_demo-1", "click", "這個選單可能有座位。")],
+    chart: {
+      metric: "agent_click_density", filter: { persona_ids: ["per_demo-1", "per_demo-2"], task_ids: ["tsk_demo-1"] },
+      totals: { click_count: 1, persona_count: 2, task_count: 1 },
+      groups: [{
+        screen_group_id: GROUP, page_key: "/", page_title: "首頁", open_layers: [], scroll: { x: 0, y: 0 }, viewport,
+        representative_evidence_id: "evd_demo-1", click_action_ids: ["act_demo-2"], click_count: 1, persona_ids: ["per_demo-1"], task_ids: ["tsk_demo-1"],
+      }],
+    },
+    evidence: [{ id: "evd_demo-1", image_url: `/api/projects/demo-upload/testing/runs/${rid}/evidence/evd_demo-1.png`, captured_at: "2026-12-25T08:00:00Z", persona_id: "per_demo-1", task_id: "tsk_demo-1" }],
   };
 }

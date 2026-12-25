@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type DragEvent } from "react";
 import { useNavigate } from "react-router";
 import { AppShell } from "../../../app/AppShell";
+import { CardJump } from "../../../app/CardJump";
 import { ApiFailure, api, post } from "../../../shared/api/client";
 import type { Schemas } from "../../../shared/api/types";
 import { Choice, ComingSoon, DecisionCard, Notice, TextArea, TextField, type StageItem } from "../../../shared/ui";
@@ -16,7 +17,7 @@ const STAGES: StageItem[] = [
 
 const DEFAULT_EXTENSIONS = [".html", ".zip"];
 
-const toBase64 = (file: File) =>
+export const toBase64 = (file: File) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
@@ -109,6 +110,7 @@ export function UploadPage() {
       }
     >
       <h1>上傳產品介面</h1>
+      <CardJump />
       <fieldset className={s.form} disabled={busy}>
         <section className={s.card} aria-labelledby="upload-file">
           <h2 id="upload-file">產品介面</h2>

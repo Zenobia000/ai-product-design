@@ -1,7 +1,7 @@
 // 代碼 → 畫面文字。原因與策略文字取自 catalog/（複製自 1→100 專案的契約目錄），這裡不另寫一份。
 import reasonCatalog from './catalog/reason-codes.v1.json'
 import strategyCatalog from './catalog/persona-strategy.v1.json'
-import type { Action, Outcome, Point, Severity } from './types'
+import type { Action, Outcome, Severity } from './types'
 
 const lookup = (list: { code: string; label: string }[]) => {
   const map = new Map(list.map((x) => [x.code, x.label]))
@@ -46,33 +46,22 @@ export function strategyText(strategy: Record<string, string | number | boolean>
   return `${label('scanScope')}，${label('entryPreference')}；${label('labelMatching')}。${label('switchAfter')}沒反應就換方法，${label('giveUpAfter')}走不通就放棄；送出前：${label('reviewBeforeSubmit')}。`
 }
 
-const DIRECTION: Record<string, string> = { up: '上', down: '下', left: '左', right: '右' }
-const DESTINATION: Record<string, string> = {
-  back: '返回上一頁',
-  reload: '重新整理頁面',
-  start_page: '回到起始頁',
-  previous_tab: '回到上一個分頁',
-}
+type Described = Pick<Action, 'kind' | 'target'> & { click?: Pick<NonNullable<Action['click']>, 'click_count' | 'point'> | null }
 
-export function actionText({ kind, target, params, click }: Pick<Action, 'kind' | 'target' | 'params' | 'click'>): string {
-  const point = click?.point ?? (params.requested_point as Point | null | undefined)
+/** 契約的操作紀錄沒有輸入內容、按鍵、捲動方向與選項，所以這幾種只寫做了什麼。 */
+export function actionText({ kind, target, click }: Described): string {
   const name = target?.label
     ? `「${target.label}」`
-    : point ? `畫面位置（${Math.round(point.x)}, ${Math.round(point.y)}）` : '沒有文字的項目'
+    : click ? `畫面位置（${Math.round(click.point.x)}, ${Math.round(click.point.y)}）` : '沒有文字的項目'
   switch (kind) {
-    case 'click': return `${params.click_count === 2 ? '連點兩下' : '點擊'}${name}`
-    case 'type_text': return params.sensitive
-      ? `在${name}輸入測試帳號的${params.credential_field === 'password' ? '密碼' : '帳號'}（內容不保存）`
-      : params.text ? `在${name}輸入「${String(params.text)}」` : `清空${name}`
-    case 'press_key': return `按下 ${String(params.key)} 鍵`
-    case 'scroll': {
-      const direction = DIRECTION[String(params.direction)]
-      return direction && typeof params.amount_px === 'number' ? `往${direction}捲動 ${params.amount_px} px` : '捲動畫面'
-    }
+    case 'click': return `${click?.click_count === 2 ? '連點兩下' : '點擊'}${name}`
+    case 'type_text': return `在${name}輸入文字`
+    case 'press_key': return '按下鍵盤按鍵'
+    case 'scroll': return '捲動畫面'
     case 'hover': return `把游標移到${name}`
-    case 'select_option': return `在${name}選擇「${String(params.option_label)}」`
-    case 'navigate': return DESTINATION[String(params.destination)] ?? '換頁'
-    case 'respond_dialog': return params.response === 'accept' ? '在對話框按下確定' : '在對話框按下取消'
+    case 'select_option': return `在${name}選擇選項`
+    case 'navigate': return '換頁'
+    case 'respond_dialog': return '回應對話框'
   }
 }
 
@@ -82,18 +71,16 @@ const NOT_DONE: Record<Action['status'], string | null> = {
   rejected: '操作被攔下',
   unknown: '已送出，但無法確認結果',
 }
+const PROGRESS: Record<Action['progress_result'], string> = {
+  progress: '有進展',
+  no_progress: '沒有進展',
+  indeterminate: '無法確認是否有進展',
+}
 
-export function actionResult(a: Pick<Action, 'status' | 'error' | 'state_changed' | 'no_progress_streak'>): string {
-  // 被攔下的操作沒有送出，不寫畫面有沒有改變。
-  const changed = a.status === 'rejected' ? null : a.state_changed === null
-    ? (a.status === 'succeeded' ? '無法確認畫面是否改變' : null)
-    : a.state_changed ? '畫面有改變' : '畫面沒有改變'
-  return [
-    NOT_DONE[a.status],
-    a.error?.message.replace(/。$/, ''),
-    changed,
-    a.no_progress_streak >= 2 && `連續 ${a.no_progress_streak} 次沒有進展`,
-  ].filter(Boolean).join('，')
+export function actionResult(a: Pick<Action, 'status' | 'error' | 'progress_result'>): string {
+  // 被攔下的操作沒有送出，不寫有沒有進展。
+  return [NOT_DONE[a.status], a.error?.message.replace(/。$/, ''), a.status === 'rejected' ? null : PROGRESS[a.progress_result]]
+    .filter(Boolean).join('，')
 }
 
 /** 只代表系統執行時間，不是真人完成任務的時間。 */

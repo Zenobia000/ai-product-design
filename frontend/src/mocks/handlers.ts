@@ -18,6 +18,8 @@ export const mockProjects: ProjectSummary[] = [
   },
   { id: "demo-pains", title: "範例專案丁", mode: "0to1", phase: "discovery", status_label: "等你決定", stages: stages(1, "waiting"), updated_at: "2026-12-22T09:00:00Z" },
   { id: "demo-upload", title: "範例專案乙", mode: "1to100", stages: [], phase: "testing", status_label: "準備測試計畫", updated_at: "2026-12-24T09:00:00Z" },
+  { id: "demo-reported", title: "範例專案庚", mode: "1to100", stages: [], phase: "iteration", status_label: "內測完成", updated_at: "2026-12-21T09:00:00Z" },
+  { id: "demo-closed", title: "範例專案己", mode: "1to100", stages: [], phase: "closed", status_label: "已結案", updated_at: "2026-12-20T09:00:00Z" },
   { id: "demo-iteration", title: "範例專案丙", mode: "0to1", phase: "iteration", stages: stages(3, "waiting"), status_label: "內測完成", updated_at: "2026-12-23T09:00:00Z" },
 ];
 

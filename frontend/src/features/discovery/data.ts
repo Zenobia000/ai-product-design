@@ -1,5 +1,6 @@
 /** 0→1 各頁共用的讀取與寫入。 */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearchParams } from "react-router";
 import { api, post } from "../../shared/api/client";
 import { projectKey } from "../../shared/api/queries";
 import { attachmentBody, type AttachmentValue } from "../../shared/ui/Attachments";
@@ -19,9 +20,15 @@ function useWrite<V>(pid: string, write: (value: V) => Promise<unknown>) {
   return useMutation({ mutationFn: write, onSettled: () => client.invalidateQueries({ queryKey: projectKey(pid) }) });
 }
 
-export const useDecide = (pid: string) =>
-  useWrite(pid, ({ checkpointId, optionIds, text }: { checkpointId: string; optionIds: string[]; text?: string }) =>
-    post(`/projects/${pid}/checkpoints/${checkpointId}/decision`, { option_ids: optionIds, ...(text && { text }) }));
+export const useDecide = (pid: string) => {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  return useWrite(pid, async ({ checkpointId, optionIds, text }: { checkpointId: string; optionIds: string[]; text?: string }) => {
+    await post(`/projects/${pid}/checkpoints/${checkpointId}/decision`, { option_ids: optionIds, ...(text && { text }) });
+    // 改版途中過來決定的（P17），送出後回改版頁
+    if (params.get("from") === "revising") void navigate(`/projects/${pid}/iteration/revising`);
+  });
+};
 
 export type Outgoing = { content: string; answers?: Record<string, string | string[]>; startNow?: boolean; attached?: AttachmentValue };
 export const useSend = (pid: string) =>
