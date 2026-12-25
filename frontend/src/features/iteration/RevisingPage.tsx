@@ -77,7 +77,9 @@ export function RevisingPage() {
                 <Notice tone="warn" title="這次沒有改到任何東西"
                   actions={!closed && <><Button small onClick={() => setNoting(true)}>加註意見再改</Button><LinkButton to={back}>換另一案</LinkButton></>}>
                   {revision.error && <p>{revision.error.message}</p>}
-                  <p>目前仍是 v{revision.base_version}，沒有產生新版本。</p>
+                  <p>{(revision.error?.code as string | undefined) === "not_applied"
+                    ? `版本清單會多出一版，內容和 v${revision.base_version} 相同。`
+                    : `目前仍是 v${revision.base_version}，沒有產生新版本。`}</p>
                 </Notice>
               )}
               {revision.status === "failed" && (

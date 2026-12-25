@@ -143,14 +143,16 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
     : `${base}/testing/personas`;
 
   const missing = revision.comparisons?.filter((c) => !c.before_url || !c.after_url).length ?? 0;
-  // 有 not_done 這個欄位時 changes 只列做到的；沒有時它只是「要求改的清單」，不能說成改好了。
+  // not_done 只收 AI 回報做不到的項目；沒回報不等於改好了，所以任何情況都不寫「改了」。
   const notDone = revision.not_done ?? [];
   const count = revision.changes?.length ?? 0;
-  const changesTitle = revision.not_done ? `這次改了 ${count} 項` : `這次要求改的 ${count} 項`;
+  const noneDone = notDone.length > 0 && count === 0;
+  const changesTitle = notDone.length ? `其餘 ${count} 項` : `這次要求改的 ${count} 項`;
+  const title = noneDone ? `要求改的項目都沒做到：v${version}` : notDone.length ? `改版完成，部分沒做到：v${version}` : `改版完成：v${version}`;
   const issuesPath = proposals?.run_id ? `${base}/testing/runs/${proposals.run_id}/report` : undefined;
 
   return (
-    <ProjectShell title={notDone.length ? `改版完成，部分沒做到：v${version}` : `改版完成：v${version}`} actions={<PrototypeLink pid={pid} />} aside={aside}>
+    <ProjectShell title={title} actions={<PrototypeLink pid={pid} />} aside={aside}>
       {notDone.length > 0 && (
         <Notice tone="warn" title={`產生了 v${version}，但有 ${notDone.length} 項沒做到`}
           actions={!closed && <Button small onClick={() => { setNext("revise"); setHow("note"); }}>加註意見再改</Button>}>
@@ -184,13 +186,17 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
           {missing > 0 && <p>{missing} 頁沒有拍到前後畫面，請看預覽確認。</p>}
         </section>
       )}
-      <h2>{changesTitle}</h2>
-      <p>有沒有改好，請看預覽確認</p>
-      <ul>
-        {revision.changes?.map((c) => (
-          <li key={c.text}>{c.text}{issuesPath && !!c.issue_ids?.length && <>　<Link to={issuesPath}>看對應的問題</Link></>}</li>
-        ))}
-      </ul>
+      {!noneDone && (
+        <>
+          <h2>{changesTitle}</h2>
+          <p>{notDone.length ? "AI 沒有回報做不到。有沒有改好，請看預覽確認" : "有沒有改好，請看預覽確認"}</p>
+          <ul>
+            {revision.changes?.map((c) => (
+              <li key={c.text}>{c.text}{issuesPath && !!c.issue_ids?.length && <>　<Link to={issuesPath}>看對應的問題</Link></>}</li>
+            ))}
+          </ul>
+        </>
+      )}
       {!!revision.unverified?.length && (
         <Notice tone="warn" title="還沒驗證"><ul>{revision.unverified.map((u) => <li key={u}>{u}</li>)}</ul></Notice>
       )}
@@ -207,7 +213,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
       )}
       {finishing && (
         <ConfirmDecision title="結案並產生 PRD？" confirm="結案" busy={send.isPending}
-          basis={(revision.changes ?? []).map((c) => c.text)} unverified={[...notDone.map((n) => `沒做到：${n.text}`), ...(revision.unverified ?? [])]}
+          basis={(revision.changes ?? []).map((c) => `要求改：${c.text}`)} unverified={[...notDone.map((n) => `沒做到：${n.text}`), ...(revision.unverified ?? [])]}
           next="產生結案 PRD。之後仍可重新打開。"
           onConfirm={() => go({ action: "finish" }, () => `${base}/iteration/closing-prd`)} onClose={() => setFinishing(false)} />
       )}
