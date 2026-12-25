@@ -12,7 +12,7 @@ from . import db
 
 STAGE_LABEL = {"clarify": "釐清需求", "research": "研究", "design": "設計", "develop": "開發", "verify": "驗收"}
 # 不重試也沒用的種類：額度用完、預算超過；其餘（限速、過載、逾時、驗證沒過、程式例外）都可以重試這一步
-NOT_RETRYABLE = ("budget", "quota", "billing", "spend_limit", "price_unknown", "model_setting")
+NOT_RETRYABLE = ("auth", "budget", "quota", "billing", "spend_limit", "price_unknown", "model_setting")
 PLAIN = {
     "rate_limit": "模型服務暫時限速，等一下再試",
     "unavailable": "模型服務暫時過載，等一下再試",
@@ -27,6 +27,9 @@ PLAIN = {
     "price_unknown": "查不到 AI 型號的單價，無法計算花費，所以沒有送出；要先檢查型號設定",
     "model_setting": "AI 型號設定錯誤，用了這個專案不使用的型號；要先檢查設定",
     "truncated": "內容太長，AI 沒有寫完；已經加大長度再試過一次。可以重試，或把內容縮短一點再試",
+    "connection": "連不上 AI 服務，請確認網路，或稍後再試",
+    "auth": "AI 服務的金鑰或帳號有問題，要先改好設定，再試才有用",
+    "llm": "AI 這次的回覆沒辦法採用，請再試一次",
     "interrupted": "服務重新啟動過，這一步沒有做完",
     "exception": "這一步程式出錯",
 }

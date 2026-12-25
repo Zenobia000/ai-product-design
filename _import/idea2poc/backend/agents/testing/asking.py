@@ -166,7 +166,7 @@ def ask(prompt_id: str, content: list[dict], schema: dict, check: Callable[[Any]
                     step -= 1                           # the same model once more: the room was too small, not the model
                 messages = original                     # cut off or off-schema: there is no reply to correct
                 continue
-            if isinstance(e, (llm.ModelUnavailable, llm.RateLimited, llm_tools.CallTimeout)):
+            if isinstance(e, (llm.ModelUnavailable, llm.RateLimited)):      # not after a timeout: the dearer model may take as long (PM 12/26)
                 other = next((i for i in range(step, len(steps)) if steps[i][1] != model), None)
                 if other is not None:
                     step = other
