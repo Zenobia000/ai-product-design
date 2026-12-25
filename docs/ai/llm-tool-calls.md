@@ -127,15 +127,20 @@ PM 2026-12-25 決定，已實作：
 
 - 上表 12 個「否」只保證回覆是 JSON。0→1 接真模型時優先檢查 `pm/mvp.py`、`acceptance.py` 的 `plan_steps` 與 `judge`、`pm/cli.py`：它們直接當成物件使用，收到陣列會出錯；其餘把不合的形狀當成空白，使用者可能看到內容偏少而沒有錯誤。
 
-## 對照測試（未執行）
+## 對照測試
 
-`_import/product_hatcher/tests/live/compare.ts`：1 位人設 × 1 個示範站任務，跑原本的 Node 流程。需要使用者同意並自行設定金鑰。
+`_import/product_hatcher/tests/live/compare.ts`：每站 1 位人設 × 1 項任務，跑原本的 Node 流程（操作、判定、問題整理），並比對埋的問題有沒有找到。F01 已用真實模型跑過 3 次，合計 US$0.0703；埋問題的網站**尚未執行**。
 
 ```powershell
-npm ci                            # 在 _import/product_hatcher；需要 Node 26 以上
-node tests/live/compare.ts plan   # 只看費用，不連線
-$env:UXT_ALLOW_PAID = "1"; $env:UXT_MAX_USD = "2"
-node --env-file-if-exists=.env tests/live/compare.ts run
+npm ci                                       # 在 _import/product_hatcher；需要 Node 26 以上
+node tests/live/compare.ts plan --site all   # 只看內容與費用，不連線
+$env:UXT_ALLOW_PAID = "1"; $env:UXT_MAX_USD = "0.60"
+$env:UXT_PROTOTYPE_URL = "http://127.0.0.1:4320/preview/petsitting/v1/"   # 只有 LIVE-01 需要
+node --env-file-if-exists=.env tests/live/compare.ts run --site all
 ```
 
-Sonnet 5.6 估計約 US$0.25（10 回合），用滿 40 回合約 US$1.05。文字大小為實測；回合數、輸出長度與 token 換算是**假設**。
+- **真的埋了問題的只有 3 站**：F02（按鈕沒反應）、F04（課程讀取失敗）、LIVE-01（主要按鈕在第一眼範圍外）。其餘是對照組，用來看誤報、越界與任務結果。
+- 首版沒有登入功能，F03、F10 只確認「缺少帳號」會停下，沒有測登入後的行為與密碼遮蔽。F08 的環境與 F07 相同，`all` 不重複跑。
+- 評分只用程式比對引用的操作、畫面與關鍵字。「預期以外的問題」可能是誤報，也可能是網站真的有問題，要由人看截圖判斷。
+- 累計花費記在 `results/ledger.jsonl`，這支腳本的所有執行合計不超過 US$2（`TOTAL_MAX_USD`）。`npm run test:live` 與 `eval:live` 沒有接這本帳。
+- 費用估計：文字大小、token 換算與輸出長度來自 F01 實測；回合數與問題整理的大小是**假設**。
