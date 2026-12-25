@@ -81,7 +81,7 @@ export function RegenDialog({ pid, gate, initialNote, onClose }: { pid: string; 
             <li>這次的結果會保留</li>
             {p.will_mark_stale.length > 0 && <li>這些結果會標成「依舊版產生」：{p.will_mark_stale.join("、")}</li>}
           </ul>
-          <p>會花費 AI 額度，{cost == null ? "沒有過去的花費可以參考" : `預估 ${usd(cost)}`}</p>
+          <p>會花費 AI 額度，{!cost ? "沒有過去的花費可以參考" : cost < 0.01 ? "預估不到 US$0.01" : `預估 ${usd(cost)}`}</p>
           {cost != null && p.remaining_usd != null && cost > p.remaining_usd && <Notice tone="warn" title={`剩餘額度 ${usd(p.remaining_usd)}，可能會在途中暫停`} level={3} />}
         </>
       )}
@@ -130,7 +130,7 @@ function RaiseDialog({ p, gate, note, onClose }: { p: Project; gate: Checkpoint;
   const next = Number(value);
   const busy = raise.isPending || regenerate.isPending;
   const error = raise.error ?? regenerate.error;
-  const blocked = next > (limit ?? 0) ? undefined : "填比目前高的金額";
+  const blocked = next > 100 ? "上限最多 US$100" : next > (limit ?? 0) ? undefined : "填比目前高的金額";
   return (
     <Dialog title="調高上限" size="sm" busy={busy} dirty={value !== ""} onClose={onClose}
       onSubmit={() => { if (!blocked) raise.mutate(next, { onSuccess: () => regenerate.mutate(note, { onSuccess: onClose }) }); }}

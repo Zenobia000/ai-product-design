@@ -11,7 +11,7 @@ async function next(page: Page, step: string) {
   await expect(page).toHaveURL(new RegExp(`/discovery/${step}$`));
 }
 
-async function intakeToPains(page: Page) {
+async function intake(page: Page) {
   await page.goto("/");
   await page.getByLabel("你的想法").fill("做一個記帳工具");
   await click(page, "送出");
@@ -26,6 +26,10 @@ async function intakeToPains(page: Page) {
   await confirm.click();
   await next(page, "pains");
   await h1(page, "痛點收集");
+}
+
+async function intakeToPains(page: Page) {
+  await intake(page);
   await page.getByRole("checkbox").first().check();
   await click(page, /^採納 1 個痛點/);
 }
@@ -119,4 +123,75 @@ test("上傳逐字稿、核可證言後採納", async ({ page }) => {
   await next(page, "concept");
   await h1(page, "產品概念書");
   await shot(page, "concept-adopted");
+});
+
+/** 後端要用 e2e-real/fake_llm_server.py 啟動：可以讓模型故意失敗、花超過上限，並查送給模型的內容。 */
+test("重新產生：四步各走成功、AI 失敗、到上限調高再試", async ({ page }) => {
+  const api = process.env.INSIGHTDOCK_API ?? "http://127.0.0.1:18000";
+  const demo = async (path: string) => (await page.request.get(`${api}/_demo/${path}`)).json();
+  let limit = 5;
+
+  async function redo(button: string, note: string) {
+    await click(page, button);
+    const dialog = page.getByRole("dialog", { name: button });
+    await dialog.getByLabel(/^要怎麼改？/).fill(note);
+    await dialog.getByRole("button", { name: "重新產生" }).click();
+    await expect(dialog).toBeHidden();
+  }
+  const done = (note: string) => expect(page.getByRole("status").filter({ hasText: note }).filter({ hasText: "已依你的說明重新產生" })).toBeVisible({ timeout: 120_000 });
+
+  async function threeWays(tag: string, button: string) {
+    await test.step(`${tag} 成功`, async () => {
+      await redo(button, `${tag}-ok`);
+      await done(`${tag}-ok`);
+      expect(await demo(`calls?contains=${tag}-ok`), "說明要進到送給模型的內容").toBeGreaterThan(0);
+    });
+    await test.step(`${tag} AI 失敗`, async () => {
+      await demo("llm/fail");
+      await redo(button, `${tag}-fail`);
+      await expect(page.getByText("重新產生沒有完成")).toBeVisible({ timeout: 120_000 });
+      await expect(page.getByRole("button", { name: button })).toBeVisible();
+      await demo("llm/off");
+    });
+    await test.step(`${tag} 到上限`, async () => {
+      await demo("llm/budget");
+      await redo(button, `${tag}-budget`);
+      await expect(page.getByText("花費到上限，這次沒有重新產生")).toBeVisible({ timeout: 120_000 });
+      await click(page, "調高上限");
+      const dialog = page.getByRole("dialog", { name: "調高上限" });
+      limit *= 2;          // 每次假裝花掉目前上限；後端上限最多 100
+      await dialog.getByLabel("新的上限（US$）").fill(String(limit));
+      await dialog.getByRole("button", { name: "調高並重新產生" }).click();
+      await done(`${tag}-budget`);
+    });
+  }
+
+  await demo("llm/off");
+  await intake(page);
+  await threeWays("P05", "重新產生痛點");
+  await page.getByRole("checkbox").first().check();
+  await click(page, /^採納 1 個痛點/);
+
+  await next(page, "debate");
+  await threeWays("P06", "重新產生辯論");
+  await click(page, "開啟報告");
+  const report = page.getByRole("dialog", { name: "人設辯論結果" });
+  await report.getByRole("group", { name: "哪些假設要排進驗證？" }).getByRole("checkbox").first().check();
+  await report.getByRole("button", { name: "用問卷驗證假設" }).click();
+  await next(page, "gap");
+  await click(page, "下載問卷並往下");
+  await next(page, "evidence");
+  await click(page, "略過");
+
+  await next(page, "concept");
+  await threeWays("P09", "重新產生概念書");
+  await page.getByRole("checkbox").first().check();
+  await click(page, "開始設計介面");
+  await page.getByRole("dialog", { name: "採用這份概念書？" }).getByRole("button", { name: "開始設計介面" }).click();
+
+  await next(page, "style");
+  await threeWays("P10", "重新產生風格提案");
+  await page.getByRole("radio").first().check();
+  await click(page, "做成原型");
+  await next(page, "prototype");
 });

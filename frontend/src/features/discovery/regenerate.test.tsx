@@ -78,9 +78,9 @@ describe("重新產生", () => {
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByText("你的說明：加上面交")).toBeInTheDocument();
     expect(sent).toEqual([]);
-    await userEvent.type(dialog.getByLabelText("新的上限（US$）"), "999");
+    await userEvent.type(dialog.getByLabelText("新的上限（US$）"), "99");
     await userEvent.click(dialog.getByRole("button", { name: "調高並重新產生" }));
-    await waitFor(() => expect(sent).toEqual([{ limit_usd: 999 }, { note: "加上面交" }]));
+    await waitFor(() => expect(sent).toEqual([{ limit_usd: 99 }, { note: "加上面交" }]));
   });
 
   it("重做中顯示說明與上一次的結果，沒有決定卡", async () => {
@@ -108,5 +108,47 @@ describe("P10 重新產生中", () => {
     expect(await screen.findByText("你的說明：安靜一點")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: new RegExp(`提案 A ${style.options[0]!.label}`) })).toBeInTheDocument();
     expect(screen.queryByText("還沒有視覺提案")).not.toBeInTheDocument();
+  });
+});
+
+describe("重新產生送出後", () => {
+  it("換成新的把關點後，對話框不會自己再跳出來", async () => {
+    let sent = false;
+    server.use(
+      http.get("/api/projects/:pid/checkpoints", () => HttpResponse.json(sent
+        ? [{ ...gate, status: "decided", superseded: true }, { ...gate, id: "cp_new", context: { ...gate.context, attempt: 2, regen_note: "換一批" } }]
+        : [{ ...gate, context: { ...gate.context, attempt: 1 } }])),
+      preview({ estimated_cost_usd: 0.003 }),
+      http.post("/api/projects/:pid/checkpoints/:cid/regenerate", () => { sent = true; return HttpResponse.json({}, { status: 202 }); }),
+    );
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "重新產生痛點" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(await dialog.findByText("會花費 AI 額度，預估不到 US$0.01")).toBeInTheDocument();
+    await userEvent.type(dialog.getByLabelText(/^要怎麼改？/), "換一批");
+    await userEvent.click(dialog.getByRole("button", { name: "重新產生" }));
+    expect(await screen.findByText("已依你的說明重新產生")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("調高上限再試之後", () => {
+  it("換成新的把關點，舊的上限提示和對話框都要消失", async () => {
+    let sent = false;
+    server.use(
+      http.get("/api/projects/:pid/checkpoints", () => HttpResponse.json(sent
+        ? [{ ...gate, status: "decided", superseded: true }, { ...gate, id: "cp_new", context: { ...gate.context, attempt: 2, regen_note: "加上面交" } }]
+        : [{ ...gate, context: { ...gate.context, attempt: 1, regen_failure: { kind: "budget", note: "加上面交" } } }])),
+      http.post("/api/projects/:pid/budget", () => HttpResponse.json({}, { status: 200 })),
+      http.post("/api/projects/:pid/checkpoints/:cid/regenerate", () => { sent = true; return HttpResponse.json({}, { status: 202 }); }),
+    );
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "調高上限" }));
+    const dialog = within(screen.getByRole("dialog"));
+    await userEvent.type(dialog.getByLabelText("新的上限（US$）"), "99");
+    await userEvent.click(dialog.getByRole("button", { name: "調高並重新產生" }));
+    expect(await screen.findByText("已依你的說明重新產生")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByText("花費到上限，這次沒有重新產生")).not.toBeInTheDocument();
   });
 });

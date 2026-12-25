@@ -64,8 +64,9 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
   const step = REGEN_STEPS[checkpointKind];
   const gate = p && pendingOf(p, checkpointKind);
   const regen = step && gate && !closed && !working && regenInfo(gate).attempt !== undefined ? gate : undefined;
-  const [redoNote, setRedoNote] = useState<string | null>(null);
-  const openRegen = (note = "") => setRedoNote(note);
+  // 對話框記著是為哪個把關點開的：送出後換了把關點，就不會再跳出來
+  const [asking, setAsking] = useState<{ gate: string; note: string } | null>(null);
+  const openRegen = (note = "") => { if (regen) setAsking({ gate: regen.id, note }); };
   const running = p?.regenerating?.kind === checkpointKind ? p.regenerating : undefined;
 
   const shown = preview.data && {
@@ -95,7 +96,7 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
           <Fragment key="decision">
             {project.paused && !stayed
               ? <BudgetPausedCard scope="project" spentUsd={project.paused.spent_usd} limitUsd={project.paused.limit_usd} onStay={() => setStayed(true)} onRaise={(n) => raise.mutateAsync(n).then(() => {})} />
-              : <>{regen && <RegenBudget key={regen.id} p={p} gate={regen} />}{card?.(p)}</>}
+              : <>{regen && <RegenBudget key={`budget-${regen.id}`} p={p} gate={regen} />}{card?.(p)}</>}
             {!project.paused && <NextStep path={pendingPath(project)} label={project.pending_action?.short} here={pathname} />}
             {project.paused && stayed && <Notice tone="warn" title="已暫停" actions={<Button small onClick={() => setStayed(false)}>調高上限並繼續</Button>} />}
           </Fragment>
@@ -140,7 +141,7 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
           <RegenContext.Provider value={regen ? { label: step!.button, open: openRegen } : null}>
             {p && children(p)}
           </RegenContext.Provider>
-          {redoNote !== null && regen && <RegenDialog pid={pid} gate={regen} initialNote={redoNote} onClose={() => setRedoNote(null)} />}
+          {asking && regen?.id === asking.gate && <RegenDialog pid={pid} gate={regen} initialNote={asking.note} onClose={() => setAsking(null)} />}
           {redo && (
             <ReopenDialog step={title} current={decisionText(redo)}
               preview={preview.isError ? "error" : (shown ?? "loading")} onRetry={() => void preview.refetch()} onClose={() => setRedo(null)}
