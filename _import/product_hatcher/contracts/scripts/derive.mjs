@@ -94,10 +94,22 @@ export function frictionLevel({ extraActions, maxNoProgressStreak }) {
   if (extraActions >= FRICTION.majorExtraActions || maxNoProgressStreak >= FRICTION.majorNoProgressStreak) return "major";
   return extraActions >= 1 ? "minor" : null;
 }
-// related：同一個 attempt 內歸因於某問題的操作；all：該 attempt 的全部操作。
+// 工具本身造成、不能算網站問題的無進展操作：
+// 1. 點文字、日期或時間欄位後，下一步就在同一欄輸入：點一下本來就只會取得焦點。
+// 2. 日期或時間的寫法不對，工具沒有送出（訊息以 NOT_TYPED 開頭）。
+export const NOT_TYPED = "沒有輸入：";
+export function toolEffects(all) {
+  return new Set(all.filter((a, i) => {
+    if (a.progressResult !== "no_progress") return false;
+    if (a.kind === "type_text") return !a.dispatched && !!a.error?.message.startsWith(NOT_TYPED);
+    const next = all[i + 1];
+    return a.kind === "click" && a.status === "succeeded" && a.target?.role === "textbox" && next?.kind === "type_text" && next.target?.role === "textbox" && next.target.label === a.target.label && next.url === a.url;
+  }).map((a) => a.actionId));
+}
+// related：同一個 attempt 內歸因於某問題的操作；all：該 attempt 的全部操作，依序。
 export function friction(related, all, evidenceById) {
-  const back = returnedActionIds(all, evidenceById);
-  return { extraActions: related.filter((a) => a.progressResult === "no_progress" || back.has(a.actionId)).length, maxNoProgressStreak: Math.max(0, ...related.map((a) => a.noProgressStreak)) };
+  const back = returnedActionIds(all, evidenceById), ours = toolEffects(all), counted = related.filter((a) => !ours.has(a.actionId));
+  return { extraActions: counted.filter((a) => a.progressResult === "no_progress" || back.has(a.actionId)).length, maxNoProgressStreak: Math.max(0, ...counted.map((a) => a.noProgressStreak)) };
 }
 
 // 六位 Persona 的策略差異。catalog 為 persona-strategy.v1.json；回傳問題清單，空陣列代表通過。

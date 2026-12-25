@@ -194,7 +194,7 @@ test("日期與時間欄位：整個值填入，不會填錯格；也接受斜�
 test("日期與時間欄位：不存在、超出範圍、寫法不明、唯讀都不送出；網頁沒保留就回報失敗", { timeout: 60_000 }, async () => {
   const t = await open("/strict"), box = (label: string) => t.view().elements.find((e) => e.visibleLabel === label)!;
   const type = async (label: string, text: string) => (await t.tool("type_text", { elementId: box(label).elementId, text, credentialField: null, clearFirst: true })).action;
-  for (const [label, text, reason] of [["生日", "2026-02-31", "實際存在"], ["生日", "12/24/2026", "2026-12-24"], ["生日", "明天", "實際存在"], ["生日", "2027-01-01", "2026-12-01 到 2026-12-31"], ["到店", "25:00", "09:30"], ["入住", "2026-12-06", "不能直接輸入"]] as const) {
+  for (const [label, text, reason] of [["生日", "2026-02-31", "實際存在"], ["生日", "12/24/2026", "2026-12-24"], ["生日", "明天", "實際存在"], ["生日", "20261220", "2026-12-24"], ["生日", "2027-01-01", "2026-12-01 到 2026-12-31"], ["到店", "25:00", "09:30"], ["入住", "2026-12-06", "不能直接輸入"]] as const) {
     const before = box(label).value, action = await type(label, text);
     expect(action, text).toMatchObject({ status: "failed", dispatched: false, error: { code: "target_not_editable", message: expect.stringContaining(reason) } });
     expect(box(label).value, text).toBe(before);
