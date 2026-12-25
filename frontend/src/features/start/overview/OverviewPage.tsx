@@ -1,0 +1,109 @@
+/** P03 專案總覽：接下來、各步驟狀態、內測與版本、花費。各區塊各自讀取、各自失敗。 */
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { Link, useParams } from "react-router";
+import { pendingPath } from "../../../app/nav";
+import { ProjectShell } from "../../../app/ProjectShell";
+import { api } from "../../../shared/api/client";
+import { projectKey } from "../../../shared/api/queries";
+import type { ProjectSummary, Schemas } from "../../../shared/api/types";
+import { ago, usd } from "../../../shared/time";
+import { Button, LinkButton } from "../../../shared/ui/Button";
+import { Notice } from "../../../shared/ui/Notice";
+import { Skeleton } from "../../../shared/ui/States";
+import { Tag } from "../../../shared/ui/Tag";
+import s from "./OverviewPage.module.css";
+
+type Usage = { budget: { limit_usd: number; spent_usd: number } };
+
+const RUN_STATUS: Record<Schemas["Run"]["status"], string> = {
+  pending: "準備中", running: "執行中", paused_budget: "已暫停", stopping: "停止中", stopped: "已停止", completed: "已完成", failed: "失敗",
+};
+const STEP_STATUS = { pending: "未開始", running: "進行中", waiting: "等你", done: "完成", failed: "失敗" } as const;
+const STEP_PAGE = { clarify: "discovery/intake", research: "discovery/pains", design: "discovery/style", develop: "discovery/prototype" } as const;
+
+function Block<T>({ title, query, children }: { title: string; query: UseQueryResult<T>; children(data: T): ReactNode }) {
+  return (
+    <section className={s.block} aria-label={title}>
+      <h2>{title}</h2>
+      {query.isPending && <Skeleton lines={1} />}
+      {query.isError && <Notice tone="warn" title={`讀不到${title}`} live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
+      {query.isSuccess && children(query.data)}
+    </section>
+  );
+}
+
+function Overview({ project }: { project: ProjectSummary }) {
+  const { id } = project;
+  const read = <T,>(path: string) => ({ queryKey: [...projectKey(id), path], queryFn: () => api<T>(`/projects/${id}${path}`) });
+  const runs = useQuery(read<Schemas["Run"][]>("/testing/runs"));
+  const versions = useQuery(read<Schemas["Version"][]>("/versions"));
+  const usage = useQuery(read<Usage>("/usage"));
+  const next = pendingPath(project);
+
+  return (
+    <>
+      <section className={s.block} aria-label="接下來">
+        <h2>接下來</h2>
+        <p>{project.pending_action?.question ?? project.status_label ?? "沒有等你決定的事"}</p>
+        {next && <div><LinkButton to={next} variant="primary">{project.pending_action?.short ?? "前往"}</LinkButton></div>}
+      </section>
+
+      {project.stages.length > 0 && (
+        <section className={s.block} aria-label="各步驟">
+          <h2>各步驟</h2>
+          <ul>
+            {project.stages.filter((x) => x.key !== "verify").map((x) => (
+              <li key={x.key}>
+                <Link to={`/projects/${id}/${STEP_PAGE[x.key as keyof typeof STEP_PAGE]}`}>{x.label}</Link>
+                <span>{STEP_STATUS[x.status]}</span>
+              </li>
+            ))}
+          </ul>
+          {(project.stale_artifacts?.length ?? 0) > 0 && <Tag tone="stale">有結果依舊版產生</Tag>}
+        </section>
+      )}
+
+      <Block title="內測" query={runs}>
+        {(rows) => rows.length === 0 ? <p>還沒有跑過內測。</p> : (
+          <ul>
+            {rows.map((r, i) => (
+              <li key={r.id}>
+                <Link to={`/projects/${id}/testing/runs/${r.id}${r.status === "completed" || r.status === "stopped" ? "/report" : ""}`}>第 {rows.length - i} 輪</Link>
+                <span>{RUN_STATUS[r.status]}・測 v{r.target_version}・{ago(r.created_at)}</span>
+                {r.stale && <Tag tone="stale">舊版</Tag>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Block>
+
+      <Block title="版本" query={versions}>
+        {(rows) => rows.length === 0 ? <p>還沒有任何版本。</p> : (
+          <ul>
+            {rows.map((v) => (
+              <li key={v.version}>
+                {v.preview_url ? <a href={v.preview_url}>v{v.version}</a> : <span>v{v.version}</span>}
+                <span>{ago(v.created_at)}</span>
+                {v.stale && <Tag tone="stale">舊版</Tag>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Block>
+
+      <Block title="花費" query={usage}>
+        {(u) => <p>已花 {usd(u.budget.spent_usd)}／上限 {usd(u.budget.limit_usd)}</p>}
+      </Block>
+    </>
+  );
+}
+
+export function OverviewPage() {
+  const { pid } = useParams();
+  return (
+    <ProjectShell key={pid} title="專案總覽">
+      {({ project }) => <Overview project={project} />}
+    </ProjectShell>
+  );
+}

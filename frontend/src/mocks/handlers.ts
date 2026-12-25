@@ -25,6 +25,11 @@ export const handlers = [
     const project = mockProjects.find((p) => p.id === params.pid);
     return project ? HttpResponse.json(project) : HttpResponse.json({ detail: "找不到專案", code: "not_found" }, { status: 404 });
   }),
+  http.post("/api/projects", () => HttpResponse.json(mockProjects[0], { status: 201 })),
+  // 先放線 B 的假資料，下面是總覽頁的預設值（msw 取第一個符合的）
   ...testingHandlers,
   ...iterationHandlers,
+  http.get("/api/projects/:pid/testing/runs", () => HttpResponse.json([])),
+  http.get("/api/projects/:pid/versions", () => HttpResponse.json([])),
+  http.get("/api/projects/:pid/usage", () => HttpResponse.json({ budget: { limit_usd: 3, spent_usd: 0.42 } })),
 ];
