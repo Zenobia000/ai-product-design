@@ -27,6 +27,6 @@ export function Button({ variant, small, busy, blockedReason, onClick, children,
   );
 }
 
-export const LinkButton = ({ to, variant, small, children }: Look & { to: string; children: ReactNode }) => (
-  <Link to={to} className={look({ variant, small })}>{children}</Link>
+export const LinkButton = ({ to, state, variant, small, children }: Look & { to: string; state?: unknown; children: ReactNode }) => (
+  <Link to={to} state={state} className={look({ variant, small })}>{children}</Link>
 );

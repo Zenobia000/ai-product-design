@@ -10,7 +10,7 @@ import { EntryCard } from "../../../shared/ui/Prototype";
 import { EmptyState, Skeleton } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
-import { pendingOf, useDecide } from "../data";
+import { decidedOf, decisionText, pendingOf, useDecide } from "../data";
 import { useReportView } from "../report";
 import type { Checkpoint, EvidenceFile, EvidenceReport } from "../types";
 import { InterviewDialog, UploadDialog } from "./EvidenceDialogs";
@@ -138,7 +138,7 @@ export function EvidencePage() {
             {dialog === "upload" && <UploadDialog pid={p.id} onClose={() => setDialog(null)} />}
             {dialog === "interview" && <InterviewDialog pid={p.id} onClose={() => setDialog(null)} />}
             {view.open && report && (
-              <ReportDialog title="需求驗證結果" sub={summary(report)} onClose={view.close} aside={gate ? card(gate) : <p>這一步已經決定過了。</p>}>
+              <ReportDialog title="需求驗證結果" sub={summary(report)} onClose={view.close} aside={gate ? card(gate) : decidedOf(p, "evidence") && <p>當時的決定：{decisionText(decidedOf(p, "evidence")!)}</p>}>
                 <Findings pid={p.id} report={report} />
               </ReportDialog>
             )}
