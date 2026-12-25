@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import os
 
-from .. import usage
 from ..iteration import stubs as iteration_stubs
 from . import ai, stubs
 
@@ -23,10 +22,7 @@ def plan(i: ai.PlanIn) -> ai.PlanOut:
 
 
 def decide(i: ai.DecideIn) -> ai.DecideOut:
-    """先看畫面，再說做完了。對接執行器時可用環境變數多點一下（IDEA2POC_FAKE_CLICK=1）、每次記一筆假花費（IDEA2POC_FAKE_USD=0.5）。"""
-    usd = float(os.environ.get("IDEA2POC_FAKE_USD") or 0)
-    if usd:
-        usage.record_usage("fake", 0, 0, usd)
+    """先看畫面，再說做完了。對接執行器時可用環境變數多點一下（IDEA2POC_FAKE_CLICK=1）。"""
     seen = ((i.tool_result or {}).get("observation") or {}).get("elements") or []
     button = next((e for e in seen if e["enabled"] and e["role"] in ("button", "link", "clickable")), None) if i.turn == 2 and os.environ.get("IDEA2POC_FAKE_CLICK") == "1" else None
     call = ({"name": "wait_and_observe", "input": {"reason": "先看看畫面"}} if i.turn == 1 else

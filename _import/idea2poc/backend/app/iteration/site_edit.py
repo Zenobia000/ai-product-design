@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -12,6 +13,7 @@ from ..testing import ai, shots, site_support, tester
 EDITABLE = (".html", ".htm", ".css", ".js", ".mjs")
 MAX_SOURCE = 600_000                # 一次交給 AI 的原始碼總字數
 TRIES = 2
+BOM = b"\xef\xbb\xbf"
 UNKNOWN = {"editable": False, "reason_code": "not_checked", "reason": "還沒能判斷這份檔案能不能自動修改，請確認內測執行器已啟動，再重新產生方案"}
 log = logging.getLogger(__name__)
 
@@ -63,45 +65,79 @@ def edit(p: dict, r: dict, stage) -> dict:
                 raise EditFailed(tester.TOO_LARGE_SITE) from None
             raise
         if done["status"] == "ready":
-            return _save(pid, r["id"], site["entry"], done, stage, d.get("unverified") or [])
+            return _save(pid, r["id"], site["entry"], archive, edits, done, stage, d.get("unverified") or [])
         problem = "\n".join(c["message"] for c in done["checks"] if c["status"] == "failed") or "修改後的檢查沒有通過"
     for i in items:
         problem = problem.replace(i["planItemId"], i["purpose"])
     raise EditFailed(f"修改後的檢查沒有通過，沒有產生新版本：{problem[:400]}")
 
 
-def _save(pid: str, rid: str, entry: str, done: dict, stage, known: list[str]) -> dict:
+def _expected(archive: str, edits: list[dict]) -> dict[str, bytes]:
+    """原檔照核准的 edits 改完應有的內容。規則和執行器相同：整份用 Windows 換行的檔案，比對時當成一般換行。"""
+    files = uploads.unpack(base64.b64decode(archive))
+    for path in {e["path"] for e in edits}:
+        text = files[path].decode("utf-8-sig")
+        crlf = "\r\n" in text and not re.search(r"(?<!\r)\n", text)
+        if crlf:
+            text = text.replace("\r\n", "\n")
+        for e in (e for e in edits if e["path"] == path):
+            old, new = ((t.replace("\r\n", "\n") if crlf else t) for t in (e["oldText"], e["newText"]))
+            if not old or text.count(old) != 1:
+                raise ValueError("edit does not apply once")
+            text = text.replace(old, new)
+        files[path] = (text.replace("\n", "\r\n") if crlf else text).encode()
+    return files
+
+
+def _pictures(done: dict) -> list[tuple[str, dict[str, Optional[bytes]]]]:
+    """（頁面, 前後圖）。格式不對就丟例外；圖不能用只是沒有圖。"""
+    out = []
+    for c in done["comparisons"]:
+        if not isinstance(c["pagePath"], str):
+            raise TypeError("pagePath")
+        out.append((c["pagePath"], {k: _image(c[k]) for k in ("before", "after")}))
+    return out
+
+
+def _image(image: Optional[dict]) -> Optional[bytes]:
+    data = base64.b64decode(image["data"], validate=True) if image else b""
+    return data if shots.is_png(data) else None
+
+
+def _save(pid: str, rid: str, entry: str, archive: str, edits: list[dict], done: dict, stage, known: list[str]) -> dict:
     stage("capturing")
-    try:                                        # 執行器會開別人寫的網頁，回來的檔案照上傳的規則再檢查一次
-        files = uploads.unpack(base64.b64decode(done["archive"], validate=True))
+    try:                                        # 執行器會開別人寫的網頁，回來的東西全部驗完才存：存了就是新版，之後不可以再失敗
+        files, want = uploads.unpack(base64.b64decode(done["archive"], validate=True)), _expected(archive, edits)
         if entry not in files:
             raise uploads.UploadError("upload_no_entry_html")
+        changed = {e["path"] for e in edits}
+        if files.keys() != want.keys() or any((b.removeprefix(BOM) if n in changed else b) != want[n] for n, b in files.items()):
+            raise ValueError("returned site is not the original plus the approved edits")
+        pictures = _pictures(done)
         saved = uploads.save(pid, uploads.Site(files, entry), revision_id=rid)
-    except (uploads.UploadError, ValueError) as e:
+    except (uploads.UploadError, ValueError, KeyError, TypeError) as e:
         log.warning("edited site rejected: project=%s %s", pid, type(e).__name__)
         raise EditFailed("修改後的檔案不能使用，沒有產生新版本") from None
     out = []
-    for n, c in enumerate(done["comparisons"], 1):
-        urls = {k: keep(pid, rid, f"{n}-{k}", c[k]) for k in ("before", "after")}
-        out.append({"page": c["pagePath"], "before_url": urls["before"], "after_url": urls["after"]})
+    for n, (page, images) in enumerate(pictures, 1):
+        urls = {k: keep(pid, rid, f"{n}-{k}", b) for k, b in images.items()}
+        out.append({"page": page, "before_url": urls["before"], "after_url": urls["after"]})
     site_support.check_later(pid, saved["version"])
     return {"to_version": saved["version"], "comparisons": out,
             **({"unverified": [*known, "前後對照圖太大，沒有保留，請自行比較兩個版本"]} if done.get("imagesOmitted") else {})}
 
 
-def keep(pid: str, rid: str, name: str, image: Optional[dict]) -> Optional[str]:
-    """存一張前後對照圖；回傳網址。"""
-    if not image:
+def keep(pid: str, rid: str, name: str, data: Optional[bytes]) -> Optional[str]:
+    """存一張前後對照圖；回傳網址。存不了就沒有圖，新版仍然有效。"""
+    f = path(pid, rid, name)
+    if not f or not data:
         return None
     try:
-        data = base64.b64decode(image["data"], validate=True)
-    except (ValueError, KeyError):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(data)
+    except OSError:
+        log.exception("前後對照圖沒有存成：%s", rid)
         return None
-    f = path(pid, rid, name)
-    if not f or not shots.is_png(data):
-        return None
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_bytes(data)
     return f"/api/projects/{pid}/iteration/revisions/{rid}/{name}.png"
 
 

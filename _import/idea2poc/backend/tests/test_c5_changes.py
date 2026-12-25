@@ -1,5 +1,8 @@
 """改版：從內測報告產生方案、選方案、直接修改、改完再測、退回前面的決定（契約 §2.4）。AI 是假的，流程是真的。"""
+import base64
+import io
 import time
+import zipfile
 
 import pytest
 
@@ -210,7 +213,7 @@ def test_an_uploaded_site_is_edited_into_a_new_version(client, pid):      # noqa
     assert wait(lambda: client.get(f"/api/projects/{pid}/iteration/revisions").json(), lambda x: len(x) == 2 and x[-1]["status"] == "completed")[-1]["to_version"] == 3
 
 
-@pytest.mark.parametrize("bad", ["check", "scope", "archive"])
+@pytest.mark.parametrize("bad", ["check", "scope", "archive", "extra", "other", "same", "pictures"])
 def test_an_edit_that_fails_its_checks_makes_no_version(client, pid, monkeypatch, bad):      # noqa: F811
     from backend.app import uploads
     from backend.app.testing import tester
@@ -226,6 +229,21 @@ def test_an_edit_that_fails_its_checks_makes_no_version(client, pid, monkeypatch
         return out
     monkeypatch.setattr(fake_ai, "edits", edits)
     call = tester.call
+    if bad in ("extra", "other", "same", "pictures"):      # 執行器說成功，但送回來的不是核准的修改
+        def tampered(m, path, body=None, *a, **k):
+            r = call(m, path, body, *a, **k)
+            if not path.endswith("/apply"):
+                return r
+            if bad == "pictures":
+                return {**r, "comparisons": [{"pagePath": "index.html"}]}
+            files = uploads.unpack(base64.b64decode(r["archive"]))
+            files.update({"extra": {"new.js": b"x()"}, "other": {"index.html": files["index.html"] + b"<script>x()</script>"}, "same": {"style.css": b"body{display:none}"}}[bad])
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w") as z:
+                for n, b in files.items():
+                    z.writestr(n, b)
+            return {**r, "archive": base64.b64encode(out.getvalue()).decode()}
+        monkeypatch.setattr(tester, "call", tampered)
     if bad == "archive":
         monkeypatch.setattr(tester, "call", lambda m, path, *a, **k: {**call(m, path, *a, **k), "archive": "UEsDBA=="} if path.endswith("/apply") else call(m, path, *a, **k))
     rid = uploaded(client, pid)
@@ -308,3 +326,122 @@ def test_a_change_cut_off_by_a_restart_can_be_retried(client):
     db.update_project(pid, status="failed", waiting_for=None)
     changes.after_restart()
     assert client.get(f"/api/projects/{pid}/iteration/revisions").json()[-1]["status"] == "failed" and changes.current(pid)["id"] == r["id"]
+
+
+def test_windows_line_endings_survive_an_edit():
+    from backend.app.iteration import site_edit
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr("index.html", b"<title>a</title>\r\n<p>b</p>\r\n")
+    want = site_edit._expected(base64.b64encode(out.getvalue()).decode(), [{"path": "index.html", "oldText": "</title>\n<p>b", "newText": "</title>\n<p>c"}])
+    assert want == {"index.html": b"<title>a</title>\r\n<p>c</p>\r\n"}
+
+
+# ---------------------------------------------------------------- 說實話：沒改到、只改到一部分
+def test_a_new_version_without_any_change_is_not_called_completed(client):
+    pid, rid = after_a_run(client, fake_fix_noop=True, fake_triage_targets=["dev"])
+    choose(client, pid, proposed(client, pid, rid)["proposals"][0]["id"])
+    r = last(client, pid, "completed", "no_change")
+    assert (r["status"], r["to_version"], r["error"]["code"]) == ("no_change", None, "not_applied") and "沒有成功改到" in r["error"]["message"]
+
+
+def test_what_was_left_out_is_listed_and_not_counted_as_done(client, monkeypatch):
+    from backend.app import registry
+    from backend.app.iteration import stubs as iteration_stubs
+    from backend.app.testing import ai
+    pid, rid = after_a_run(client)
+    more = ai.ProposalsOut(models=["fake"], proposals=[x.model_copy(update={"changes": [*x.changes, x.changes[0].model_copy(update={"text": "加上每週統計"})]}) for x in iteration_stubs.proposals().proposals])
+    monkeypatch.setattr(fake_ai, "proposals", lambda i: more)
+    x = proposed(client, pid, rid)["proposals"][0]
+    real, skip = registry.FAKES["pm_triage"], x["changes"][-1]["text"]
+
+    def split(s):
+        s = real(s)
+        t = s["feedback_triage"]
+        t["items"] = [{"kind": "fix", "targets": t["targets"], "quote": x["changes"][0]["text"], "maps_to": None, "summary": "修"},
+                      {"kind": "new_feature", "targets": [], "quote": f"{len(x['changes'])}. {skip}", "maps_to": None, "summary": "新功能"}]
+        return s
+    monkeypatch.setitem(registry.FAKES, "pm_triage", split)
+    choose(client, pid, x["id"])
+    r = last(client, pid, "completed", "no_change")
+    assert r["status"] == "completed" and [c["text"] for c in r["changes"]] == [c["text"] for c in x["changes"][:-1]]
+    assert [n["text"] for n in r["not_done"]] == [skip] and "沒有處理" in r["not_done"][0]["reason"]
+
+
+def test_what_the_developer_step_could_not_do_is_listed(client, monkeypatch):
+    from backend.app import trial_notes
+    monkeypatch.setattr(trial_notes, "_meta_gaps", lambda pid, poc: [] if poc["version"] == 2 else [{"kind": "capability", "description": "沒做到：自動抓取書價（對應：首頁）（POC 沒有聯網、爬取、即時資料；不寫死醫療內容）"}, {"kind": "custom", "description": "x"}])
+    made = {2: "2026-01-01", 3: "2026-03-01"}                      # 第 2 版是別次改的
+    asked = []
+    monkeypatch.setattr(db, "get_artifact", lambda pid, kind, v: asked.append(v) or {"created_at": made[v], "version": v})
+    d = {"base_version": 1, "changes": [{"text": "放大按鈕"}, {"text": "自動抓取書價"}]}
+    skipped, out = changes._left_out("prj_x", {"created_at": "2026-02-01", "data": d}, {}, {"poc_version": 3})
+    assert skipped == [1] and [x["text"] for x in out] == ["自動抓取書價"] and asked == [2, 3] and "連網" in out[0]["reason"]
+
+
+def test_an_older_answer_is_not_used_to_judge_this_change():
+    ctx = {"trial_notes": {"feedback": {"quote": "上一次說的", "steps": [{"agent": "dev", "changed": False, "what": ""}]}}}
+    assert changes._told(ctx, {"said": "這一次說的"}) == {} and changes._told(ctx, {}) == {} and changes._told(ctx, {"said": "上一次說的 "})
+
+
+# ---------------------------------------------------------------- 失敗之後
+def broken_change(c, monkeypatch):
+    """第一案改到一半，開發那一步出錯。"""
+    from backend.app import registry
+    pid, rid = after_a_run(c)
+    d = proposed(c, pid, rid)["proposals"]
+    real, state = registry.FAKES["dev"], {"broken": True, "triaged": 0}
+    triage = registry.FAKES["pm_triage"]
+
+    def dev(s):
+        if state["broken"]:
+            raise RuntimeError("壞了")
+        return real(s)
+
+    def count(s):
+        state["triaged"] += 1
+        return triage(s)
+    monkeypatch.setitem(registry.FAKES, "dev", dev)
+    monkeypatch.setitem(registry.FAKES, "pm_triage", count)
+    choose(c, pid, d[0]["id"], note="小心一點")
+    failed = last(c, pid, "failed")
+    wait(lambda: c.get(f"/api/projects/{pid}").json(), lambda p: p["status"] == "failed")
+    return pid, rid, d, failed, state
+
+
+def test_choosing_the_same_proposal_after_a_failure_continues_it(client, monkeypatch):
+    pid, _, d, failed, state = broken_change(client, monkeypatch)
+    assert "select_proposal" in client.get(f"/api/projects/{pid}/flow").json()["actions"]
+    state["broken"] = False
+    r = choose(client, pid, d[0]["id"])
+    assert r.status_code == 202 and (r.json()["id"], r.json()["status"]) == (failed["id"], "running")
+    r = last(client, pid, "completed")
+    assert r["id"] == failed["id"] and r["to_version"] > 1 and r["error"] is None and state["triaged"] == 1      # 前面做完的不重做
+    assert len(client.get(f"/api/projects/{pid}/iteration/revisions").json()) == 1
+
+
+def test_choosing_another_proposal_after_a_failure_starts_from_its_base(client, monkeypatch):
+    pid, _, d, failed, state = broken_change(client, monkeypatch)
+    state["broken"] = False
+    r = choose(client, pid, d[1]["id"])
+    assert r.status_code == 202 and r.json()["id"] != failed["id"]
+    rows = wait(lambda: client.get(f"/api/projects/{pid}/iteration/revisions").json(), lambda x: len(x) == 2 and x[-1]["status"] not in ("running",))
+    assert [x["status"] for x in rows] == ["failed", "completed"] and rows[1]["to_version"] > 1 and rows[1]["proposal_id"] == d[1]["id"]
+    assert client.get(f"/api/projects/{pid}").json()["pending_checkpoint"]["kind"] == "trial"
+
+
+def test_a_failure_elsewhere_does_not_open_the_proposals(client):
+    pid, rid = after_a_run(client)
+    x = proposed(client, pid, rid)["proposals"][0]["id"]
+    r = store.create_revision(pid, 1, x, {"source": "proposal", "base_version": 1, "note": None, "changes": [], "unverified": [], "sent": True})
+    changes.reopened(pid, "select_style")
+    db.update_project(pid, status="failed", waiting_for=None)
+    assert store.get_revision(r["id"])["status"] == "failed" and code(choose(client, pid, x)) == "trial_not_waiting"
+    assert "select_proposal" not in client.get(f"/api/projects/{pid}/flow").json()["actions"]
+
+
+def test_issues_that_were_not_sorted_out_are_not_called_none(client, monkeypatch):
+    monkeypatch.setattr(fake_ai, "analyze", lambda i: 1 / 0)
+    pid, rid = after_a_run(client)
+    assert client.get(f"/api/projects/{pid}/testing/runs/{rid}").json()["analysis"]["status"] == "failed"
+    assert code(client.post(f"/api/projects/{pid}/iteration/proposals", json={"run_id": rid})) == "issues_not_ready"

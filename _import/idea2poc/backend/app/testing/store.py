@@ -176,6 +176,12 @@ def fail_job(pid: str, kind: Kind, token: str, status: Literal["failed", "paused
         return c.execute("UPDATE jobs SET status=?,error=? WHERE project_id=? AND kind=? AND token=? AND status='running'", (status, db._j(error), pid, kind, token)).rowcount == 1
 
 
+def drop_paused_job(pid: str, kind: Kind, error: dict) -> bool:
+    """暫停中的工作前提已經不成立：標成失敗並寫原因，不接續。"""
+    with db.conn() as c:
+        return c.execute("UPDATE jobs SET status='failed',error=? WHERE project_id=? AND kind=? AND status='paused_budget'", (db._j(error), pid, kind)).rowcount == 1
+
+
 def interrupted_jobs(error: dict) -> list[dict]:
     """後端啟動時呼叫：上次沒跑完的工作標成失敗，使用者可以再按一次。"""
     with db.conn() as c:

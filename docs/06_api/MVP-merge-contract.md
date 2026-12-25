@@ -137,7 +137,8 @@ stateDiagram-v2
   - 任務沒完成、人設放棄、沒有進展、判定不符合，都是測試結果，不升級也不重跑。
 - **操作理由**：`actions[].model_reason` 與 `run_progress` 的 `last_reason` 是 AI 自述，不是證據。
 - 停止或失敗的一輪仍可看已完成的部分，`completeness=partial`。還在跑或暫停時，報告回 `409 run_not_finished`。
-- 0→1 專案必須停在 `trial` 關卡才能開始，否則 `409 prototype_not_ready`。
+- 0→1 專案必須正停在 `trial` 關卡才能開始或續跑（`resume`），否則 `409 prototype_not_ready`。退回前面步驟、改從別的版本出發、改版途中都不能開始。
+- 續跑後拿不到最後結果時，這一輪是 `failed`，報告仍是暫停前的那一份。
 
 ### 2.4 改版 `/iteration`
 
@@ -163,7 +164,10 @@ stateDiagram-v2
 **改版的狀態**：`running`、`needs_decision`、`completed`、`no_change`、`paused_budget`、`failed`。後五種來自 0→1 的實際行為：
 
 - `needs_decision`：分流把方案判成新功能時，流程會停在 `select_mvp`、`select_style`。附 `checkpoint_id`，前端用既有的決定端點作答。
-- `no_change`：分流判定做不到，直接回到 `trial`，沒有新版本。
+- `no_change`：沒有改到任何東西，`to_version` 是空的，原因在 `error`。`unsupported_capability`＝分流判定做不到，沒有新版本；`not_applied`＝流程產生了新的版本號，但修改沒有套用，內容和出發版相同。
+- `completed` 但只做到一部分：沒做到的在 `not_done`（`{text, reason}[]`），`changes` 只列有做到的。
+- 0→1 改版 `failed` 後，`/flow` 會有 `select_proposal`：再選同一案且沒改說明與出發版，從中斷處接續，是同一筆改版；否則回到出發版的 `trial` 重新開始，是新的一筆。
+- 產生方案時，問題還沒整理好或整理失敗回 `409 issues_not_ready`；`no_issues` 只表示整理完、沒有問題。
 - 自動驗收三輪沒過也會回到 `trial`：狀態是 `completed`，`acceptance_verdict=fail`，畫面要說明。
 - 一次改版可能產生好幾個 `poc_build` 版本，`to_version` 取回到 `trial` 時的那一版。
 
@@ -177,7 +181,7 @@ stateDiagram-v2
 - **`finish` 對 `trial` 送 `accept` 時，`text` 必須是空字串**：帶文字會被 `_apply_trial` 當成 `revise`。
 - **專案花費已到上限時，`select` 與內測後的直接修改回 `409 budget_exceeded`，不開始。** 開始後才到上限的（包括判斷回饋那一步），記成 `paused_budget`，調高後從停下的地方接續。
 - **上傳專案**：靜態網站可以自動修改，成功才存成新的一版（`versions` 的 `source=revision`），原本的版本不動。不能改時方案照常產生，`editable=false`，`reason_code` 為 `framework_source`、`bundled_output`，或 `not_checked`（執行器沒開、還沒判斷）。能不能改以選案時出發的那一版為準。
-- 上傳專案改檔時，backend 自己核對三件事：只改方案內的檔案、錯誤訊息把 `planItemId` 換成項目名稱、執行器回來的檔案照上傳的規則重新檢查。檢查沒過會請 AI 再改一次，仍不過就 `failed`，不產生新版本。後端重啟時改到一半的，記為失敗，要重新選案。改版進行中不能上傳新檔（`409 revision_running`）。
+- 上傳專案改檔時，backend 自己核對三件事：只改方案內的檔案、錯誤訊息把 `planItemId` 換成項目名稱、執行器回來的檔案照上傳的規則重新檢查，而且必須等於「原檔加上核准的修改」。整個回應驗完才存檔。檢查沒過會請 AI 再改一次，仍不過就 `failed`，不產生新版本。後端重啟時改到一半的，記為失敗，要重新選案。改版進行中不能上傳新檔（`409 revision_running`）。
 - 前後對照圖由 `comparisons[].before_url`、`after_url` 給，沒有圖就是 `null`。0→1 的改版目前沒有對照圖。
 - 改版的狀態由流程實際停在哪裡推出來，所以重試、調高上限與後端重啟後都會自己對上。
 - **每個方案最多 3 項修改**：`_fix_acs` 只會把前 3 項寫成驗收條件，第 4 項起不會被驗收。

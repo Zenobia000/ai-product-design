@@ -20,7 +20,7 @@ from .testing import START
 
 router = APIRouter(prefix="/api/projects/{pid}/iteration", tags=["iteration"])
 VERSION = Query(None, ge=1, description="看舊版；不填＝最新版")
-PROPOSE = (*WRITE, "not_found", "run_not_finished", "no_issues", "base_version_unavailable", "revision_running")
+PROPOSE = (*WRITE, "not_found", "run_not_finished", "no_issues", "issues_not_ready", "base_version_unavailable", "revision_running")
 
 
 def _updated(pid: str, item: str, ref: str, status: str) -> None:

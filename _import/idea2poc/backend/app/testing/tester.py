@@ -53,6 +53,13 @@ def _fake(*args: Any) -> Any:
         raise TesterError("not_found", "執行器沒有這一筆") from None
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """轉址會把 token 帶到別的網址；一律當成錯誤。"""
+
+    def redirect_request(self, *a: Any) -> None:
+        return None
+
+
 def call(method: str, path: str, body: Optional[dict] = None, timeout: float = 120, raw: bool = False) -> Any:
     available()
     if fake():
@@ -61,7 +68,7 @@ def call(method: str, path: str, body: Optional[dict] = None, timeout: float = 1
                                  data=json.dumps(body, ensure_ascii=False).encode() if body is not None else None,
                                  headers={**({"Content-Type": "application/json"} if body is not None else {}), "X-Internal-Token": os.environ.get("UXT_INTERNAL_TOKEN", "")})
     try:
-        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=timeout) as r:      # 內部網路，不走代理
+        with urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect()).open(req, timeout=timeout) as r:      # 內部網路，不走代理
             data = r.read(MAX_BODY + 1)
             if len(data) > MAX_BODY:            # 沒讀完的 JSON 不可以當成執行器沒開
                 raise TesterError("result_too_large", PLAIN["result_too_large"])
@@ -76,12 +83,18 @@ def call(method: str, path: str, body: Optional[dict] = None, timeout: float = 1
         raise OFFLINE from None
 
 
+def waiting_trial(p: dict) -> Optional[dict]:
+    """專案現在就停在這張試用卡。只看卡片狀態不夠：退回前面步驟、或改從別的版本出發後，舊卡仍是 pending。"""
+    cid = (p["waiting_for"] or {}).get("checkpoint_id") if p["status"] == "waiting" else None
+    cp = db.get_checkpoint(cid) if cid else None
+    return cp if cp and cp["kind"] == "trial" and cp["status"] == "pending" and not cp["superseded"] else None
+
+
 def testable(p: dict, version: int) -> bool:
     """這一版存在，而且現在可以測：0→1 要停在試用關卡。"""
     if p["mode"] == "1to100":
         return 0 < version <= current_version(p)
-    trial = any(c["kind"] == "trial" and c["status"] == "pending" for c in db.list_checkpoints(p["id"]))
-    return trial and db.get_artifact(p["id"], "poc_build", version) is not None
+    return bool(waiting_trial(p)) and db.get_artifact(p["id"], "poc_build", version) is not None
 
 
 def target(p: dict, version: int, start_path: str = "/") -> dict:

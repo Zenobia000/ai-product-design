@@ -778,7 +778,7 @@ def _after_triage(s: dict) -> None:
     s.setdefault("messages", []).append({"role": "assistant", "agent": "pm", "content": text})
     events.emit(s["project_id"], "feedback_triaged", {"kind": t["kind"], "targets": t["targets"], "summary": t["summary"]})
     _log_feedback(s, quote, t["kind"], t["targets"], t["summary"], items,
-                  [i.get("quote") for i in news] if t["kind"] == "fix" else [])
+                  [i.get("quote") for i in [*news, *(c for c in caps if c.get("capability") == "web_lookup")]] if t["kind"] == "fix" else [])
     if t["kind"] == "fix":
         _fix_acs(s, fixes)
 
