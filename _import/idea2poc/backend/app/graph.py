@@ -772,7 +772,7 @@ def _after_triage(s: dict) -> None:
         s["user_feedback"] = ""                          # 已經交給修正；避免之後的 pm_mvp 重複讀到
         who = "、".join(_WHO[o] for o in t["targets"])
         text = (f"我判斷這是「修正現有功能」：{t['summary']}。直接交給{who}修正，不用重新選功能範圍。"
-                "如果你要的其實是新功能，請按「撤回這個決定」重新選擇。")
+                "如果你要的其實是新功能，等這次改完，再按一次「需要修改」，寫清楚要新增什麼。")
         if caps:
             text += "另外你提到的「" + "」「".join(str(c.get("quote")) for c in caps) + "」需要 AI 上網查資料，這一輪不處理，修正完成後可以再提出。"
         if news:

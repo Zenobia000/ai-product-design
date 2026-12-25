@@ -109,7 +109,7 @@ trial 把關點的 `context.trial_notes`（schema：`shared/schemas/models.py` �
 - **new_feature**：照舊走 `pm_mvp` → 選 MVP …（`state.user_feedback` 給 pm_mvp 讀）。
 - 分類失敗／逾時／預算／輸出不合格：不卡住，退回 new_feature 路徑並在對話說明（失敗的 triage 任務仍留在 tasks）。
 - `feedback_triage` 格式：`{kind, targets, summary, quote, items?:[{kind, targets, quote, maps_to, summary}]}`；有 fix 項目就 `kind=fix`（`targets`＝所有 fix 項目的聯集）。同一則回饋同時有 new_feature 項目時，這一輪只修 fix 的，並在對話列出未處理的新功能（`state.pending_new_features`）。
-- SSE 新事件 `feedback_triaged {kind, targets, summary}`；PM 會發一則說明判斷的訊息（含「撤回這個決定」提示）。測試開關：`options.fake_triage`（`fix`｜`new_feature`，預設 new_feature）、`fake_triage_targets`、`fake_revise_add_page`（模擬頁面結構變動）。
+- SSE 新事件 `feedback_triaged {kind, targets, summary}`；PM 會發一則說明判斷的訊息（並說明想要新功能時怎麼提）。測試開關：`options.fake_triage`（`fix`｜`new_feature`，預設 new_feature）、`fake_triage_targets`、`fake_revise_add_page`（模擬頁面結構變動）。
 
 ## 3. 進度推送（SSE）
 

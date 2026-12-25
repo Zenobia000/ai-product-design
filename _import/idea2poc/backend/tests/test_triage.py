@@ -73,7 +73,7 @@ def test_fix_skips_mvp_and_style_gates():
         assert _kinds(pid) == kinds_before + ["trial"]                         # 沒有新的 select_mvp／select_style
         assert s["round"] == 1
         msgs = [m["content"] for m in c.get(f"/api/projects/{pid}/messages").json()]
-        assert any("修正現有功能" in m and "如果你要的其實是新功能，請按「撤回這個決定」" in m for m in msgs)
+        assert any("修正現有功能" in m and "再按一次「需要修改」" in m for m in msgs)
         # 修正完還是能交付
         s = decide({"option_ids": ["accept"]})
         assert s["status"] == "delivered"
