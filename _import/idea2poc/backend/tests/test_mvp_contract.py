@@ -67,8 +67,8 @@ def finished(c, pid, rid):
     pytest.fail("一輪沒有結束")
 
 
-def drive(c, until=None):
-    s = c.post("/api/projects?wait=true", json={"idea": "x", "options": {"fake_rejections": 0}}).json()
+def drive(c, until=None, **options):
+    s = c.post("/api/projects?wait=true", json={"idea": "x", "options": {"fake_rejections": 0, **options}}).json()
     for t in ("a", "b"):
         s = c.post(f"/api/projects/{s['id']}/messages?wait=true", json={"content": t}).json()
     while s["pending_checkpoint"] and s["pending_checkpoint"]["kind"] != until:
@@ -264,7 +264,7 @@ def test_proposals_can_be_regenerated_and_reselected(client, pid):
         assert r["proposal_id"] == x and r["status"] == "running" and r["note"] == "按鈕大一點"
     assert client.get(f"{base}?_stub=not_editable").json()["reason_code"] == "bundled_output"
     assert len(client.get(f"{base}?_stub=not_editable").json()["proposals"]) == 2
-    assert {r["status"] for r in client.get(f"/api/projects/{pid}/iteration/revisions").json()} == \
+    assert {r["status"] for r in client.get(f"/api/projects/{pid}/iteration/revisions?_stub=1").json()} == \
         {"running", "needs_decision", "completed", "no_change", "paused_budget", "failed"}
 
 

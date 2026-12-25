@@ -10,7 +10,7 @@ export IDEA2POC_FAKE_CLICK="${IDEA2POC_FAKE_CLICK-1}" IDEA2POC_FAKE_USD="${IDEA2
 export UXT_INTERNAL_TOKEN=link-test-only-backend-to-tester-000001 UXT_BACKEND_TOKEN=link-test-only-tester-to-backend-000002
 PY="${PYTHON:-python3}"
 (cd poc-runtime && exec "$PY" -m pocrt.preview) &
-# 要試 backend 中途重啟：pkill -f backend.app.main（會自己再開）
+# 要試 backend 中途重啟：pkill -f "[b]ackend.app.main"（會自己再開）
 (while true; do "$PY" -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --log-level warning || true; echo "backend 已結束，2 秒後重開"; sleep 2; done) &
 "$PY" scripts/link/run.py
 wait

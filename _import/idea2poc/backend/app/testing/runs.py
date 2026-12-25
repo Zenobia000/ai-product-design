@@ -78,8 +78,11 @@ def public(r: dict) -> Run:
     stage = "ended" if ended else {"paused_budget": "paused", "stopping": "stopping", "pending": "waiting"}.get(r["status"]) or (view.get("progress") or {}).get("stage", "waiting")
     progress = RunProgress(stage=stage, current_persona_id=now and now["personaId"], last_reason=(said or {}).get("input", {}).get("reason") or None, action_count=sum(a["actionCount"] for a in attempts),
                            personas=[_persona(p, len(snap["tasks"]), [a for a in attempts if a["personaId"] == p["id"]], ended) for p in snap["personas"]])
-    return Run(**{k: r[k] for k in ("id", "project_id", "status", "reason_code", "message", "device", "target_version", "persona_version", "plan_version", "stale_reasons", "budget_usd", "created_at", "started_at", "ended_at")},
-               analysis=Analysis(**r["analysis"]), viewport=VIEWPORTS[r["device"]], stale=bool(r["stale_reasons"]), progress=progress, cost_usd=round(db.spent(r["project_id"], r["id"]), 6))
+    reasons = list(r["stale_reasons"])
+    if ended and tester.current_version(db.get_project(r["project_id"]) or {"mode": "", "id": ""}) != r["target_version"]:
+        reasons.append({"code": "newer_version", "message": "之後有了新版本，這份報告測的是較早的版本"})
+    return Run(demo=bool(snap.get("demo")), **{k: r[k] for k in ("id", "project_id", "status", "reason_code", "message", "device", "target_version", "persona_version", "plan_version", "budget_usd", "created_at", "started_at", "ended_at")},
+               analysis=Analysis(**r["analysis"]), viewport=VIEWPORTS[r["device"]], stale=bool(reasons), stale_reasons=reasons, progress=progress, cost_usd=round(db.spent(r["project_id"], r["id"]), 6))
 
 
 def need_run(pid: str, rid: str) -> dict:
@@ -118,7 +121,7 @@ def start(p: dict, body: RunCreate) -> Run:
         tester.available()
         rid = store.new_run_id()
         snap = {"personas": [x.model_dump(mode="json") for x in people.personas], "tasks": [x.model_dump(mode="json") for x in plan.tasks],
-                "product": documents.product(p).model_dump(mode="json"), "request": _request(rid, p, version, body.device, people.personas, plan.tasks)}
+                "demo": not ai.get("decide")[1], "product": documents.product(p).model_dump(mode="json"), "request": _request(rid, p, version, body.device, people.personas, plan.tasks)}
     except tester.TesterError as e:
         raise fail(e.code if e.code in ("tester_unavailable", "upload_preview_missing") else "tester_unavailable", e.message) from None
     try:
@@ -335,7 +338,7 @@ def _analyze(r: dict) -> None:
             product=ai.Product(**snap["product"]), personas=PersonaSet(version=1, status="draft", personas=snap["personas"]).personas, tasks=TestPlan(version=1, status="draft", tasks=snap["tasks"]).tasks,
             attempts=seen["attempts"], actions=seen["actions"], evidence=seen["evidence"], device=r["device"],
             load_image=lambda eid: ai.Image(id=eid, data=png) if eid in own and (png := shots.read(r["project_id"], rid, eid)) else None), rid)
-        store.move_run(rid, ENDED, report={"analysis": out.analysis, "prompt_version": out.prompt_version}, analysis={"status": "completed", "message": None, "models_used": out.models})
+        store.move_run(rid, ENDED, report={"analysis": out.analysis, "prompt_version": out.prompt_version}, analysis={"status": "completed", "message": out.message or None, "models_used": out.models})
     except Exception as e:  # noqa: BLE001
         log.exception("整理問題失敗：%s", rid)
         status, error = documents.explain(e)

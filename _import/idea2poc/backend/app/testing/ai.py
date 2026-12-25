@@ -136,6 +136,7 @@ class AnalyzeIn(M):
 
 class AnalyzeOut(Out):
     analysis: dict = Field(description="model-outputs.schema.json#/$defs/analysis；編號、受影響人設與圖上位置由程式補")
+    message: str = Field("", max_length=500, description="給使用者看的說明，例如有幾個問題因為引用對不上紀錄被拿掉；沒有就是空字串")
 
 
 # ---------------------------------------------------------------- 改版與結案

@@ -218,7 +218,7 @@ class RunProgress(Model):
 
 class Analysis(Model):
     status: Literal["not_started", "running", "paused_budget", "completed", "failed"]
-    message: Optional[str] = None
+    message: Optional[str] = Field(None, description="沒完成的原因；completed 時也可能有值，例如有幾個問題因為對不上紀錄被拿掉，畫面要顯示")
     models_used: list[str] = Field([], description="整理問題用的模型；還沒整理時是空陣列")
 
 
@@ -228,6 +228,7 @@ class Run(Model):
     status: RunStatus
     reason_code: Optional[str] = Field(None, description="stopped／failed／paused_budget 才有值；沿用 1→100 的原因碼")
     message: Optional[str] = None
+    demo: bool = Field(False, description="true＝操作與判定是示範用的假 AI，不是真的測試結果；畫面要標明")
     analysis: Analysis
     device: Device = DEVICE
     viewport: "Viewport"
