@@ -15,6 +15,8 @@ export type Review = {
   problems: string[];
   /** 完全沒有列出的項目數。 */
   dropped: number;
+  /** 講測試紀錄或任務設定、不是講網站的觀察。不給使用者看，只供除錯。 */
+  notes: string[];
 };
 
 const isIssue = validator<Issue>("analysis.schema.json#/$defs/issue"), isObservation = validator<Observation>("analysis.schema.json#/$defs/observation");
@@ -36,6 +38,10 @@ const LOADING = /(停在|停留在|卡在|仍在|還在|一直|正在|持續)[^�
 export const claimsLoading = (...texts: (string | null)[]) => texts.some((text) => text !== null && LOADING.test(text.replace(/(不是|並非|不屬於|並未|沒有)(因為|停在|卡在|還在|仍在)[^，。；]*|(不是|並非|不屬於)[^，。；]*/g, "")));
 /** 程式量到網頁已載入完成，畫面上也沒有載入或讀取的字，就不能把原因寫成載入中。沒有量到的畫面不列入判斷，但至少要有一張量到。 */
 const loadingDisproved = (screens: Evidence[]) => screens.some((e) => e.pageFacts?.loaded === true) && screens.every((e) => e.pageFacts?.loaded !== false && !/載入|讀取|loading/i.test(e.visibleText));
+
+/** 標題在講測試紀錄或任務設定，不是網站的事。只看標題：說明裡常順帶提到，但主題仍是網站。 */
+const ABOUT_THE_TEST = /(可見|畫面)文字(中|不含|不包含|未包含|沒有包含|未列出|沒有列出)|(無法|不能)從(可見|畫面)文字|文字證據|(沒有|未)留下證據|操作(模型)?自述|成功(判定|條件)|(targetLabel|modelReason|progressResult|visibleText|loaded|no_progress|not_found)|策略/i;
+export const aboutTheTest = (title: string) => ABOUT_THE_TEST.test(title.replace(/「[^」]*」/g, "「」"));
 
 /** 任務用到、但捲動前不在視窗內的操作項目。由程式依量測值列出，不靠模型想起來；模型已用同一個畫面說過的不重複。 */
 function belowFirstScreen({ attempts, actions, evidence }: Pick<RunRecord, "attempts" | "actions" | "evidence">, said: { text: string; evidenceIds: string[] }[]): Omit<Observation, "observationId">[] {
@@ -72,7 +78,7 @@ export function reviewDraft(draft: Draft, { attempts, actions, evidence }: Pick<
   const actionById = new Map(actions.filter((a) => a.phase === "task").map((a) => [a.actionId, a]));
   const screenById = new Map(evidence.filter((e) => e.phase === "task").map((e) => [e.evidenceId, e]));
   const evidenceById = new Map<string | null, Evidence>(evidence.map((e) => [e.evidenceId, e]));
-  const review: Review = { issues: [], observations: [], problems: [], dropped: 0 };
+  const review: Review = { issues: [], observations: [], problems: [], dropped: 0, notes: [] };
 
   function addObservation(value: Omit<Observation, "observationId">): boolean {
     const observation = { observationId: `obs_${number(review.observations.length + 1)}`, ...value };
@@ -163,6 +169,7 @@ export function reviewDraft(draft: Draft, { attempts, actions, evidence }: Pick<
   }
 
   for (const [index, item] of draft.observations.entries()) {
+    if (aboutTheTest(item.title)) { review.notes.push(`${item.title}：${item.description}`); continue; }
     const tell = (text: string) => review.problems.push(`observations[${index}]：${text}`);
     const claimed = unique(item.relatedAttemptIds), cited = unique(item.evidenceIds);
     for (const id of claimed) if (!attemptById.has(id)) tell(`relatedAttemptIds 的 ${JSON.stringify(id)} 不存在`);

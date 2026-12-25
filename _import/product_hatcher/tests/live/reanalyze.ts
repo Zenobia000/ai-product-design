@@ -2,7 +2,7 @@
 //   node tests/live/reanalyze.ts plan   只列出內容與費用；不需要金鑰、不連線到 Claude
 //   node --env-file-if-exists=.env tests/live/reanalyze.ts run   會呼叫 Claude 並產生費用；條件與 compare.ts 相同，也記在同一本帳
 // 選項：--from LIVE-01（預設；該網站以 Haiku 操作、而且存有完整設定與頁面狀態的紀錄）或以逗號分隔的結果資料夾名稱（舊紀錄只能這樣指定）
-//       --model claude-haiku-5-5,claude-sonnet-5-6（預設兩個都跑）、--prompt 2.2.0（預設）｜2.1.0｜2.0.0，可用逗號列出多個
+//       --model claude-haiku-5-5,claude-sonnet-5-6（預設兩個都跑）、--prompt 2.3.0（預設）｜2.2.0｜2.1.0｜2.0.0，可用逗號列出多個
 // 2.0.0 是改版前的提示，而且不附程式量到的頁面狀態。
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,7 +25,7 @@ import { createMeter, type Call } from "./meter.ts";
 import { actualUsd, inputTotal, usd, worstUsd, type ModelId } from "./pricing.ts";
 import { grade, pickSites, type Grade, type Record_ } from "./sites.ts";
 
-const RESULTS = fileURLToPath(new URL("./results/", import.meta.url)), OLD = "2.0.0", NEW = "2.2.0", FILES: Record<string, string> = { [OLD]: "issue-analysis.v2.md", "2.1.0": "issue-analysis.v2.1.md" };
+const RESULTS = fileURLToPath(new URL("./results/", import.meta.url)), OLD = "2.0.0", NEW = "2.3.0", FILES: Record<string, string> = { [OLD]: "issue-analysis.v2.md", "2.1.0": "issue-analysis.v2.1.md", "2.2.0": "issue-analysis.v2.2.md" };
 type SavedResult = { setup: Setup & { persona: string }; limits: { settleTimeoutMs: number }; grade: Grade; calls: Call[] };
 export type Saved = { name: string; dir: string; result: SavedResult; record: Record_ & { run?: Run } };
 

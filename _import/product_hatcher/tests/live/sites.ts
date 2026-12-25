@@ -89,7 +89,7 @@ export const SITES: Site[] = [
     persona: "per_01", urlFrom: "UXT_PROTOTYPE_URL", outcomes: [], maxActions: 30, known: buttonBelow, mustNotRequest: [], hidden: [],
     task: {
       id: "sitter", goal: "替家裡的貓找保母並送出預約。", availableData: ["寵物名字：咪咪", "寵物種類：貓", "日期：2026-12-20"], startPage: "",
-      successCriteria: [{ id: "booking", description: "在我的預約看到新的預約", check: "url_contains", expected: "#/my-bookings" }, { id: "record", description: "預約紀錄中有咪咪", check: "visible_text", expected: "咪咪" }],
+      successCriteria: [{ id: "booking", description: "在我的預約看到新的預約", check: "url_contains", expected: "#/my-bookings" }, { id: "record", description: "我的預約裡有一筆這次新增的預約：寵物是咪咪、日期是 2026-12-20；只有其他日期的舊預約不算", check: "semantic", expected: null }],
       stopBoundaries: [],
     },
   },
