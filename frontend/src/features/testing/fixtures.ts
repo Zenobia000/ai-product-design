@@ -26,3 +26,33 @@ export const testPlan = (state: DocState): Schemas["TestPlan"] => ({
 });
 
 export const flow: Schemas["Flow"] = { phase: "testing", last_event_id: 0, default_run_budget_usd: 5, actions: [], active_run_id: null, paused_run_id: null, back_targets: [], blockers: [] };
+
+const RUN_STATUS = {
+  "run_demo-running": "running", "run_demo-paused": "paused_budget", "run_demo-completed": "completed",
+  "run_demo-stopped": "stopped", "run_demo-failed": "failed", "run_demo-analyzing": "completed",
+} as const;
+export type DemoRunId = keyof typeof RUN_STATUS;
+
+/** 一輪的狀態由編號決定（與後端假資料的編號相同）。 */
+export function testRun(id: DemoRunId): Schemas["Run"] {
+  const status = RUN_STATUS[id];
+  const ended = status === "completed" || status === "stopped" || status === "failed";
+  const second = status === "completed" ? "finished" : status === "running" ? "running" : "interrupted";
+  return {
+    id, project_id: "demo-upload", status, target_version: 1, persona_version: 1, plan_version: 1,
+    reason_code: status === "failed" ? "interrupted" : null, message: status === "failed" ? "服務中斷過，工作沒有跑完" : null,
+    analysis: { status: id === "run_demo-analyzing" ? "running" : ended ? "completed" : "not_started", message: null },
+    progress: {
+      stage: status === "running" ? "executing_task" : status === "paused_budget" ? "paused" : "ended",
+      current_persona_id: status === "running" ? "per_demo-2" : null,
+      last_reason: status === "running" ? "首頁沒有看到預約，先往下找。" : null,
+      action_count: 3,
+      personas: [
+        { persona_id: "per_demo-1", name: "範例人設一", status: "finished", tasks_done: 1, tasks_total: 1, action_count: 2 },
+        { persona_id: "per_demo-2", name: "範例人設二", status: second, tasks_done: second === "finished" ? 1 : 0, tasks_total: 1, action_count: 1 },
+      ],
+    },
+    cost_usd: status === "paused_budget" ? 5.02 : 1.84, budget_usd: 5, created_at: "2026-12-25T08:00:00Z",
+    started_at: "2026-12-25T08:00:00Z", ended_at: ended ? "2026-12-25T08:10:00Z" : null, stale: false, stale_reasons: [],
+  };
+}

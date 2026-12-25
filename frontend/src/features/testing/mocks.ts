@@ -1,6 +1,6 @@
 /** /testing/* 的 MSW 假資料（線 B）。 */
 import { http, HttpResponse, type RequestHandler } from "msw";
-import { flow, personaSet, testPlan } from "./fixtures";
+import { flow, personaSet, testPlan, testRun, type DemoRunId } from "./fixtures";
 
 const DOCS = "/api/projects/:pid/testing";
 const running = { status: "running" as const };
@@ -21,6 +21,10 @@ export const testingHandlers: RequestHandler[] = [
     return HttpResponse.json({ ...testPlan("draft"), version: 2, tasks });
   }),
   http.post(`${DOCS}/plan/confirm`, () => HttpResponse.json(testPlan("confirmed"))),
+  http.get(`${DOCS}/runs/:rid`, ({ params }) => HttpResponse.json(testRun(params.rid as DemoRunId))),
+  http.post(`${DOCS}/runs/:rid/stop`, () => HttpResponse.json(testRun("run_demo-stopped"), { status: 202 })),
+  http.post(`${DOCS}/runs/:rid/resume`, () => HttpResponse.json(testRun("run_demo-running"), { status: 202 })),
+  http.post(`${DOCS}/runs/:rid/analysis`, () => HttpResponse.json(testRun("run_demo-analyzing"), { status: 202 })),
   http.post(`${DOCS}/runs`, () => HttpResponse.json({ id: "run_demo-running" }, { status: 202 })),
   http.get("/api/upload-limits", () => HttpResponse.json({ max_bytes: 20 * 1024 * 1024, extensions: [".html", ".zip"] })),
   http.post("/api/projects/upload", () => HttpResponse.json({ id: "demo-upload" }, { status: 201 })),
