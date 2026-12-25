@@ -334,7 +334,7 @@ class TrialFix(Base):
 
 
 class LostFix(Base):
-    text: str                                # 當時的問題（使用者原話或驗收條件）
+    text: Optional[str]                      # 當時的問題（使用者原話、方案的一項或驗收條件）；null＝舊版本沒有存
     version: int                             # 修好它的那一版；0＝不明
 
 

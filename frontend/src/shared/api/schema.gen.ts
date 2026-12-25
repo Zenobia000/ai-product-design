@@ -3815,7 +3815,7 @@ export interface components {
         /** LostFix */
         LostFix: {
             /** Text */
-            text: string;
+            text: string | null;
             /** Version */
             version: number;
         };

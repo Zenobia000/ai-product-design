@@ -5992,8 +5992,15 @@
         "additionalProperties": false,
         "properties": {
           "text": {
-            "title": "Text",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
           },
           "version": {
             "title": "Version",
