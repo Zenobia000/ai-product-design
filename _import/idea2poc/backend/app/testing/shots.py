@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import shutil
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -13,6 +14,7 @@ from .. import db
 from . import tester
 
 MAX_BYTES = 10_000_000
+RUN_BYTES, RUN_SECONDS = 1_000_000_000, 180.0      # 一輪的截圖總量與收取的總時間；最大的一輪（8 位人設、5 個任務）估計不到一半
 _PNG = b"\x89PNG\r\n\x1a\n"
 _PID, _RID, _EID = re.compile(r"prj_[A-Za-z0-9]{1,40}"), re.compile(r"run_[A-Za-z0-9-]{1,40}"), re.compile(r"evd_[A-Za-z0-9-]{1,40}")
 log = logging.getLogger(__name__)
@@ -63,19 +65,33 @@ def save(pid: str, rid: str, evidence: dict, data: bytes) -> bool:
     return True
 
 
-def collect(pid: str, rid: str, result: dict) -> set[str]:
-    """把這一輪的截圖取回來；回傳本機有的編號。取不到的略過，可以重做。"""
+def collect(pid: str, rid: str, result: dict, most: int) -> set[str]:
+    """把這一輪的截圖取回來；回傳本機有的編號。取不到的略過，可以重做。most：這一輪最多可能有幾張；清單是執行器寫的，不可以照單全收。"""
     have: set[str] = set()
-    for e in result.get("evidence") or []:
+    listed, room, end = result.get("evidence") or [], RUN_BYTES, time.monotonic() + RUN_SECONDS
+    if len(listed) > most:
+        log.warning("截圖張數超過這一輪的上限，多的不收：run=%s %s > %s", rid, len(listed), most)
+    for e in listed[:most]:
+        left = end - time.monotonic()
+        if room <= 0 or left <= 0:
+            log.warning("截圖總量或時間到達上限，其餘不收：run=%s 已有 %s 張", rid, len(have))
+            break
         eid = str(e.get("evidenceId"))
         if e.get("runId") != rid or not _path(pid, rid, eid):
             continue
-        if read(pid, rid, eid):
+        if eid in have:
+            continue
+        if old := read(pid, rid, eid):
             have.add(eid)
+            room -= len(old)
+            continue
+        size = e.get("byteLength")
+        if not isinstance(size, int) or size > room:
             continue
         try:
-            if save(pid, rid, e, tester.fetch(f"/internal/runs/{rid}/evidence/{eid}/image", MAX_BYTES + 1)):
+            if save(pid, rid, e, tester.fetch(f"/internal/runs/{rid}/evidence/{eid}/image", MAX_BYTES + 1, min(60, left))):
                 have.add(eid)
+                room -= size
         except (tester.TesterError, OSError) as ex:
             log.warning("evidence unavailable: run=%s %s %s", rid, eid, type(ex).__name__)
     return have

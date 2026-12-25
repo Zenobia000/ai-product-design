@@ -26,7 +26,7 @@ def root() -> Path:
 
 
 NEEDED = ("catalog/persona-strategy.v1.json", "model-tools/model-steps.v1.json", "model-tools/tools.v1.json",
-          *(f"schemas/{n}.schema.json" for n in ("action-event", "common", "model-inputs", "model-outputs", "observation", "persona-set", "task-attempt", "task-specification")))
+          *(f"schemas/{n}.schema.json" for n in ("action-event", "analysis", "common", "model-inputs", "model-outputs", "observation", "persona-set", "task-attempt", "task-specification")))
 
 
 def missing() -> str:

@@ -128,14 +128,14 @@ def test_collect_fetches_only_this_run_and_survives_failures(tmp_path, monkeypat
     monkeypatch.setenv("RUN_SHOTS_DIR", str(tmp_path))
     asked = []
 
-    def fetch(path, limit):
+    def fetch(path, limit, timeout):
         asked.append(path)
         if "evd_2" in path:
             raise tester.OFFLINE
         return PNG
     monkeypatch.setattr(tester, "fetch", fetch)
     result = {"evidence": [evidence(), evidence("evd_2"), evidence("evd_3", rid="run_b"), evidence("../x")]}
-    assert shots.collect("prj_a", "run_a", result) == {"evd_1"}
+    assert shots.collect("prj_a", "run_a", result, 9) == {"evd_1"}
     assert asked == ["/internal/runs/run_a/evidence/evd_1/image", "/internal/runs/run_a/evidence/evd_2/image"]
     shots.delete("prj_a")
     assert shots.read("prj_a", "run_a", "evd_1") is None
