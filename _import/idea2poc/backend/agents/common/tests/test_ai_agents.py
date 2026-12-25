@@ -212,12 +212,16 @@ def test_acceptance_vocabulary_gap_is_unknown_not_dev(monkeypatch, tmp_path):
     assert got["AC-7"]["status"] == "unknown" and got["AC-7"]["owner"] is None and "詞彙表缺口" in got["AC-7"]["note"]
     assert got["AC-1"]["status"] == "pass"
     # 2) without meta: known_limitations page → feature → AC
-    st2 = _acc_state()
-    st2["design_spec"] = st["design_spec"]
-    st2["poc_build"]["known_limitations"] = ["[詞彙表缺口] 頁面「找書」custom「地圖篩選」超出詞彙表，暫以文字占位呈現"]
-    rep2 = acc.run(st2, None, _fake_tool())["acceptance_report"]
-    unk = {r["criterion_id"] for r in rep2["results"] if r["status"] == "unknown"}
-    assert unk == {"AC-2", "AC-3", "AC-6"} and rep2["verdict"] == "unknown"     # all ACs for 依課程／書名搜尋
+    from backend.agents.dev import codegen
+    for line in ("[詞彙表缺口] 頁面「找書」custom「地圖篩選」超出詞彙表，暫以文字占位呈現",              # projects built before 2026-12-25
+                 codegen.gap_text("找書", "自訂元件", "地圖篩選"), codegen.gap_text("找書", "未知元件類型", "carousel")):
+        st2 = _acc_state()
+        st2["design_spec"] = st["design_spec"]
+        st2["poc_build"]["known_limitations"] = [line]
+        rep2 = acc.run(st2, None, _fake_tool())["acceptance_report"]
+        unk = {r["criterion_id"] for r in rep2["results"] if r["status"] == "unknown"}
+        assert unk == {"AC-2", "AC-3", "AC-6"} and rep2["verdict"] == "unknown", line     # all ACs for 依課程／書名搜尋
+    assert acc._GAP.findall("「找書」目前沒有資料") == []
 
 
 def test_local_asserts_order_and_hscroll():

@@ -80,6 +80,7 @@ export function bundleRules(b, c, resourceReader) {
   const { target, project } = run.snapshot;
   for (const a of attempts) check(target.kind === "revision" || !a.previewLimits.length, "R22", `${a.attemptId} 不是測修改版，不應有預覽限制`);
   for (const e of evidence) {
+    check(e.image.width === e.viewport.width && e.image.height === e.viewport.height && same(e.viewport, b.run.snapshot.browser.viewport), "R15", `${e.evidenceId} 的截圖、視窗與本輪設定的尺寸不同`);
     const t = spec.tasks.find((x) => x.taskId === e.taskId);
     if (target.kind === "revision" && t) check(d.effectiveOrigins(t.allowedScope.origins, target, project.url).includes(new URL(e.url).origin), "R23", `${e.evidenceId} 測修改版時開到了其他來源`);
     else check(!d.isProductAddress(e.url), "R23", `${e.evidenceId} 開到本產品自己的位址`);
@@ -122,7 +123,7 @@ export function bundleRules(b, c, resourceReader) {
         const before = evidenceById.get(x.beforeEvidenceId), after = evidenceById.get(x.afterEvidenceId);
         if (before) {
           check(x.sameActionKey === d.sameActionKey(x, before), "R10", `${x.actionId} 的 sameActionKey 不正確`);
-          if (x.click) check(x.click.screenGroupId === before.screenGroupId && same(x.click.scroll, before.scroll) && same(x.click.viewport, before.viewport) && same(x.click.image, before.image), "R09", `${x.actionId} 的點擊與操作前畫面不一致`);
+          if (x.click) check(x.click.screenGroupId === before.screenGroupId && same(x.click.scroll, before.scroll) && same(x.click.viewport, before.viewport) && same(x.click.image, before.image), "R09", `${x.actionId} 的點擊與操作前畫面不一致`); const at = x.params?.requestedPoint; if (at) check(at.x < before.viewport.width && at.y < before.viewport.height, "R09", `${x.actionId} 指定的點在視窗外`);
           check(x.stateChanged === (after && x.settled ? before.progressSha256 !== after.progressSha256 : null), "R10", `${x.actionId} 的 stateChanged 與前後畫面不符`);
         }
         check(x.progressResult === trail[i].progressResult, "R10", `${x.actionId} 的 progressResult 不正確`);
@@ -210,7 +211,7 @@ export function bundleRules(b, c, resourceReader) {
   if (resourceReader) for (const r of b.resources) {
     const data = resourceReader(r.path);
     check(data && data.length === r.byteLength && d.sha256(data) === r.sha256, "R15", `${r.path} 檔案不存在或內容不符`);
-    if (data && r.path.endsWith(".png")) check(data.readUInt32BE(16) === 1280 && data.readUInt32BE(20) === 800, "R15", `${r.path} 的實際尺寸不是 1280×800`);
+    if (data && r.path.endsWith(".png")) { const w = data.readUInt32BE(16), h = data.readUInt32BE(20), e = evidence.find((x) => x.resourcePath === r.path); check(e ? w === e.image.width && h === e.image.height : (w === 1280 && h === 800) || (w === 390 && h === 844), "R15", `${r.path} 的實際尺寸與紀錄不符`); };
   }
   secretRules(b, c);
 }

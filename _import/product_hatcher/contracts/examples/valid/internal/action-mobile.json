@@ -1,0 +1,65 @@
+{
+  "schemaVersion": "1.2.0",
+  "actionId": "act_full-001",
+  "runId": "run_full",
+  "personaId": "per_01",
+  "taskId": "tsk_01",
+  "attemptId": "att_full-01",
+  "phase": "task",
+  "sequence": 1,
+  "modelTurn": 1,
+  "kind": "click",
+  "target": {
+    "elementId": "e1",
+    "role": "link",
+    "label": "開放時間",
+    "region": "navigation",
+    "box": {
+      "x": 100,
+      "y": 40,
+      "width": 120,
+      "height": 40
+    }
+  },
+  "modelReason": "示意：依畫面上看得到的內容操作。",
+  "params": {
+    "targeting": "element",
+    "requestedPoint": null,
+    "clickCount": 1
+  },
+  "status": "succeeded",
+  "dispatched": true,
+  "settled": true,
+  "stateChanged": true,
+  "progressResult": "progress",
+  "sameActionKey": "e3771d17b45bc3d4f0bec8e6d9055bdcc69869e4c7148ad1067ec390cb7f0d72",
+  "noProgressStreak": 0,
+  "url": "http://127.0.0.1:4173/",
+  "urlAfter": "http://127.0.0.1:4173/hours",
+  "beforeEvidenceId": "evd_full-001",
+  "afterEvidenceId": "evd_full-002",
+  "click": {
+    "point": {
+      "x": 195,
+      "y": 830
+    },
+    "clickCount": 1,
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "deviceScaleFactor": 1
+    },
+    "scroll": {
+      "x": 0,
+      "y": 0
+    },
+    "image": {
+      "width": 390,
+      "height": 844
+    },
+    "screenGroupId": "sgr_56ddeca9a266ed47"
+  },
+  "error": null,
+  "startedAt": "2026-12-24T02:05:09Z",
+  "endedAt": "2026-12-24T02:05:11Z"
+}

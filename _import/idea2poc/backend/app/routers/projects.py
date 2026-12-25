@@ -10,8 +10,9 @@ from typing import Literal, Optional
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.routing import APIRoute
 
-from .. import budget, bundle, db, failure, uploads
+from .. import budget, bundle, db, failure, lifecycle, untrusted, uploads
 from .. import phase as phase_mod
+from ..discovery_schemas import ProjectSnapshot, documents
 from ..iteration.schemas import (BackTarget, BudgetBody, BudgetState, Flow, Impact, ImpactItem, UploadedVersion,
                                  UploadFileIn, UploadLimits, UploadProject, UploadVersion, Version)
 from .common import CODES, READ, errors, fail, need, need_write, require_live
@@ -35,7 +36,7 @@ class LimitedBody(APIRoute):
 
 router = APIRouter(prefix="/api", tags=["projects"])
 upload_router = APIRouter(prefix="/api", tags=["projects"], route_class=LimitedBody)
-UPLOAD_ERRORS = ("length_required", "external_not_allowed", "upload_too_large", "upload_bad_format", "upload_no_entry_html", "upload_unsafe_path", "upload_too_many_files", "storage_full")
+UPLOAD_ERRORS = ("length_required", "external_not_allowed", "upload_too_large", "upload_bad_format", "upload_no_entry_html", "upload_unsafe_path", "upload_too_many_files", "upload_busy", "storage_full")
 RUN_BUDGET_USD = 5.0
 
 
@@ -47,12 +48,16 @@ def paused_state(p: dict, failed: Optional[dict]) -> Optional[dict]:
     return {"reason": "budget_exceeded", "limit_usd": b["limit_usd"], "spent_usd": b["spent_usd"]}
 
 
-def upload_snapshot(p: dict) -> dict:
+def upload_snapshot(p: dict, stub: Optional[str] = None) -> dict:
     """鍵與 0→1 的 snapshot 相同；沒有五階段，所以 stage＝None、stages＝[]。"""
+    paused = paused_state(p, failure.for_project(p))      # 與 0→1 同一套：C 線在產生工作碰到上限時記成 kind=budget
+    closed = lifecycle.is_closed(p)
+    if stub == "paused":
+        paused = {"reason": "budget_exceeded", "limit_usd": 3.0, "spent_usd": 3.02}
     return {"id": p["id"], "title": p["title"], "idea": p["idea"], "status": p["status"], "stage": None, "short_title": p["title"],
-            "mode": "1to100", "status_label": "1→100・準備內測", "pending_action": None, "stale_artifacts": [], "round": p["round"],
+            "mode": "1to100", "status_label": "1→100・已結案" if closed else "1→100・準備內測", "pending_action": None, "stale_artifacts": [], "round": p["round"],
             "stages": [], "waiting_for": None, "pending_checkpoint": None, "error": p["error"], "failure": None,
-            "phase": phase_mod.compute("1to100", p["status"]), "paused": None, "created_at": p["created_at"], "updated_at": p["updated_at"]}
+            "phase": phase_mod.compute("1to100", p["status"], finished=closed), "paused": paused, "created_at": p["created_at"], "updated_at": p["updated_at"]}
 
 
 def _accept(pid_for, f: UploadFileIn) -> tuple[str, dict]:
@@ -78,12 +83,12 @@ def list_versions(pid: str):
     for r in db.list_artifact_rows(pid):
         if r["type"] == "poc_build":
             v = r["version"]
-            out.append(Version(version=v, source="prototype", preview_url=(db.get_artifact(pid, "poc_build", v) or {}).get("preview_url"),
+            out.append(Version(version=v, source="prototype", preview_url=untrusted.preview_url(pid, db.get_artifact(pid, "poc_build", v) or {}) or None,
                                download_url=f"/api/projects/{pid}/poc.html?version={v}", stale=bool(r["stale"]), created_at=r["created_at"]))
     return out
 
 
-@upload_router.post("/projects/upload", status_code=201, responses=errors("replay_mode", *UPLOAD_ERRORS))
+@upload_router.post("/projects/upload", status_code=201, response_model=None, responses={**documents(ProjectSnapshot, 201), **errors("replay_mode", *UPLOAD_ERRORS)})
 def upload_project(body: UploadProject) -> dict:
     require_live()
     if not body.external_ok:
@@ -112,7 +117,7 @@ def upload_version(pid: str, body: UploadVersion):
     return UploadedVersion(version=_accept(lambda: pid, body.file)[1]["version"])
 
 
-@router.post("/projects/{pid}/budget", response_model=BudgetState, responses=errors("project_not_found", "replay_mode", "budget_too_low"))
+@router.post("/projects/{pid}/budget", response_model=BudgetState, responses=errors("project_not_found", "replay_mode", "project_closed", "budget_too_low"))
 def raise_budget(pid: str, body: BudgetBody, request: Request):
     """只管 0→1 與改版；一輪內測的上限用 /testing/runs/{rid}/resume。"""
     p = need_write(pid)
@@ -120,7 +125,7 @@ def raise_budget(pid: str, body: BudgetBody, request: Request):
         raise fail("budget_too_low", spent_usd=budget.spent(pid))
     paused = paused_state(p, failure.for_project(p)) is not None
     db.update_project(pid, options={**(p["options"] or {}), "budget_usd": body.limit_usd})
-    if paused:
+    if paused and p["mode"] != "1to100":           # 上傳專案沒有 LangGraph 流程；重新開始產生工作由 C 線接
         request.app.state.orch.retry(pid)          # LangGraph 從停下的節點接續，前面的結果不重做
     return BudgetState(**budget.status(pid), resumed=paused)
 
@@ -182,5 +187,5 @@ def get_flow(pid: str, stub: Optional[Literal["testing", "ready", "running", "pa
     if "back" in actions and snap["mode"] == "0to1":
         back += [BackTarget(step="checkpoint", label=c["question"], checkpoint_id=c["id"], needs_cost_ack=True)
                  for c in db.list_checkpoints(pid) if c["status"] == "decided" and not c["superseded"]]
-    return Flow(phase=phase, last_event_id=db.last_event_id(pid), current_version=uploads.latest(pid) or None if snap["mode"] == "1to100" else (db.get_artifact(pid, "poc_build") or {}).get("version"),
-                default_run_budget_usd=RUN_BUDGET_USD, active_run_id=active, paused_run_id=paused, blockers=[{"code": c, "message": CODES[c][1]} for c in blockers], actions=actions, back_targets=back)
+    return Flow(phase=phase, last_event_id=db.last_event_id(pid), current_version=uploads.latest(pid) or None if snap["mode"] == "1to100" else (db.current_artifact(pid, "poc_build") or {}).get("version"),
+                default_run_budget_usd=RUN_BUDGET_USD, active_run_id=active, paused_run_id=paused, blockers=[{"code": c, "message": CODES[c][1]} for c in blockers], actions=actions, back_targets=back, history=lifecycle.history(pid))

@@ -92,6 +92,7 @@ res = run_steps(poc_build["preview_url"], steps, out_dir)
 ## 安全規則（POC 只用假資料，不連外）
 
 1. **不准新增 npm 依賴**：每次 build 前 `check_dependencies` 檢查 (a) 版本目錄 `package.json` 與模板完全一致、(b) 所有原始碼的裸 import 都在模板 dependencies 內；違規為致命錯誤、不重試（build log：`DEPENDENCY CHECK FAILED`）。
+   - **建置只能讀這一版自己的 `src/`**：CSS 在解析後檢查（`template/postcss.config.js`，Tailwind 前後各一次），JS 的 import 與 `import.meta` 在轉成純 JS 後檢查（`template/vite.config.js`）。不可用 `@config`、`@plugin`、`import.meta.glob`、worker、CSS modules。違規同樣不重試（build log：`BUILD GATE:`）。
 2. **CSP**（`template/index.html` 的 meta）：`connect-src 'self'`、`img-src 'self' data:`、`script-src 'self'`、`font-src 'self' data:`、`object-src 'none'`；`style-src` 另放寬 `'unsafe-inline'`（React inline style 需要）。佔位圖請用本地檔或 data URI。
 3. 驗證結果（`tests/test_csp.py`）：寫了 `fetch('https://example.com')` 與外部 `<img>` 的 POC，瀏覽器實際擋下（console：`violates ... "connect-src 'self'"`、`"img-src 'self' data:"`），同源 fetch 正常；Demo 正常主流程 0 個 console error。限制：CSP 是瀏覽器端防護，無法限制 build 階段，也無法阻止 `<a href>` 這類使用者主動導航。
 4. LLM 修正只能改 `src/**`（不含 `src/main.jsx`）；不能動 `index.html`（CSP 在裡面）、`package.json`、設定檔。
@@ -103,7 +104,7 @@ res = run_steps(poc_build["preview_url"], steps, out_dir)
 - patch 讓 build 失敗（含新增依賴、語法錯誤）：**還原該 patch 後重新 build**，並在 `known_limitations` 寫明「修正未解決」，不會出貨壞版本，也不會用占位頁蓋掉。
 - LLM 回覆不是合法 JSON／路徑不允許：不套用，原樣重新 build 並寫入 `known_limitations`。
 - 沒有 LLM（無 API key）：只重新 build、未改碼，並在 `known_limitations` 寫明。
-- `LLM_MOCK=1`：LLM 回罐頭 patch（只寫 `src/generated/FIXLOG.md`），只能測流程，**無法測改碼品質**；真實品質待 API key。
+- `LLM_MOCK=1`：LLM 回罐頭 patch（只寫 `src/generated/FIXLOG.json`），只能測流程，**無法測改碼品質**；真實品質待 API key。
 
 ## task=fix 品質評估（金鑰到位後直接跑）
 
@@ -117,7 +118,7 @@ PYTHONPATH=. uv run --project backend python -m backend.agents.dev.eval.fix_eval
 - D3（AC-7）是詞彙表做不到的缺陷：規格要求「共 N 筆」但 codegen 不會產生，只能靠 LLM 改碼。N 由資料算出並用三個互異的值（全部、搜尋「微積分」、搜尋「學」）驗證，寫死數字會失敗；並用 `boxes` 驗證它在卡片上方。
 - 三組：`llm`（正式路徑）、`regenerate`（無 LLM、依 DesignSpec 重新產碼的基準，修得好 D1／D2 這類「偏離規格」的缺陷，修不好 D3）、`golden`（參考解）。合格標準：llm 組缺陷 4/4 修好、0 回歸。
 - 輸出 `backend/agents/dev/eval/results/<時間>-<mock|live>.md／.json`：修好幾個、有沒有改壞、patch 改幾個檔、LLM 呼叫／tokens／花費、耗時、build 嘗試次數。
-- LLM 呼叫一律走共用層 `backend/agents/common/llm.complete`（default tier），模型選擇、重試、用量記錄、預算都由它處理；`LLM_MOCK` 的罐頭 patch 由 dev agent 這端提供（只寫 `src/generated/FIXLOG.md`）。
+- LLM 呼叫一律走共用層 `backend/agents/common/llm.complete`（default tier），模型選擇、重試、用量記錄、預算都由它處理；`LLM_MOCK` 的罐頭 patch 由 dev agent 這端提供（只寫 `src/generated/FIXLOG.json`）。
 
 ## 測試
 
@@ -129,7 +130,7 @@ PYTHONPATH=. python3 -m unittest backend.agents.dev.tests.test_fix_flow backend.
 ## custom 元件：階段 0（已做）與階段 1 前置條件
 
 **階段 0（目前）**：詞彙表放不下的需求，#2 可輸出 `{"type":"custom","name":"寵物體重計算機","description":"輸入體重算每日價格","acceptance_ids":["AC-9"]}`。#3 不產碼，只渲染成一個文字占位區塊（`data-testid="custom-placeholder"`），不影響 build，並且：
-- 在 `known_limitations` 寫 `[詞彙表缺口] 頁面「…」自訂元件「…」超出詞彙表，暫以文字占位呈現：…`；
+- 在 `known_limitations` 寫給使用者看的一句話：`「頁面」的「元件名稱」這一版還沒做，畫面上先用文字說明代替`（類型與說明只留在 `vocabulary_gaps`）；
 - 在版本目錄 `poc_meta.json` 的 `vocabulary_gaps` 記結構化紀錄：`{page, kind, name, description, acceptance_ids}`（`kind`＝自訂元件｜未知元件類型｜字串元件，後兩種是 #2 寫了詞彙表以外的 type 或猜不出類型的字串）；
 - 彙整：`cd poc-runtime && python3 -m pocrt.gaps`，列出各缺口出現次數（每個專案只算最新版），用來決定下一批要補進詞彙表的元件。
 - 給 #1：custom 占位是**已知的詞彙表缺口，不是 dev 的錯**，對應的驗收條件請判 `unknown`（附註「詞彙表缺口」），不要判 fail owner=dev。**占位頁降級**（known_limitations 含「占位頁」或「還原」）則是 dev 問題，判 fail、owner=dev。

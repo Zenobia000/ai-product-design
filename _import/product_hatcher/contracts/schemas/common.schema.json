@@ -88,7 +88,12 @@
     },
     "viewport": {
       "type": "object", "additionalProperties": false, "required": ["width", "height", "deviceScaleFactor"],
-      "properties": { "width": { "const": 1280 }, "height": { "const": 800 }, "deviceScaleFactor": { "const": 1 } }
+      "properties": { "width": { "enum": [1280, 390] }, "height": { "enum": [800, 844] }, "deviceScaleFactor": { "const": 1 } },
+      "oneOf": [
+        { "properties": { "width": { "const": 1280 }, "height": { "const": 800 } } },
+        { "properties": { "width": { "const": 390 }, "height": { "const": 844 } } }
+      ],
+      "description": "電腦 1280×800 或手機寬度 390×844；一輪只用一種。後者是手機寬度的桌面瀏覽器，不是真手機。"
     },
     "scroll": {
       "type": "object", "additionalProperties": false, "required": ["x", "y"],
@@ -102,8 +107,8 @@
     },
     "point": {
       "type": "object", "additionalProperties": false, "required": ["x", "y"],
-      "properties": { "x": { "type": "number", "minimum": 0, "exclusiveMaximum": 1280 }, "y": { "type": "number", "minimum": 0, "exclusiveMaximum": 800 } },
-      "description": "視窗座標，CSS px，原點在視窗左上角。"
+      "properties": { "x": { "type": "number", "minimum": 0, "exclusiveMaximum": 1280 }, "y": { "type": "number", "minimum": 0, "exclusiveMaximum": 844 } },
+      "description": "視窗座標，CSS px，原點在視窗左上角。上限是兩種視窗的最大值；是否在該輪的視窗內另由點擊欄位與規則 R09 檢查。"
     },
     "limits": {
       "type": "object", "additionalProperties": false,

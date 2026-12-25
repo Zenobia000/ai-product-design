@@ -56,7 +56,10 @@
             "scroll": { "$ref": "common.schema.json#/$defs/scroll" },
             "image": { "$ref": "evidence.schema.json#/$defs/image" },
             "screenGroupId": { "$ref": "common.schema.json#/$defs/screenGroupId" }
-          }
+          },
+          "if": { "properties": { "viewport": { "properties": { "width": { "const": 390 } } } } },
+          "then": { "properties": { "point": { "properties": { "x": { "exclusiveMaximum": 390 } } } } },
+          "else": { "properties": { "point": { "properties": { "y": { "exclusiveMaximum": 800 } } } } }
         }
       ]
     },

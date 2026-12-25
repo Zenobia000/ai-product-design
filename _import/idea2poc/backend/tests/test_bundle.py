@@ -16,6 +16,7 @@ def _env(monkeypatch, tmp_path):
     monkeypatch.setenv("POC_VERSIONS_DIR", str(tmp_path / "versions"))
     monkeypatch.setenv("ACCEPTANCE_OUT_DIR", str(tmp_path / "acc"))
     monkeypatch.delenv("IDEA2POC_MODE", raising=False)
+    monkeypatch.setenv("IDEA2POC_ALLOW_IMPORT", "1")       # 預設關閉，另由 test_premerge.py 測
 
 
 def _delivered(c):
@@ -69,7 +70,8 @@ def test_roundtrip_export_import_clean_db(monkeypatch, tmp_path):
         assert c.get(f"/api/projects/{pid}/evidence/v1/AC-1/s.png").content == b"\x89PNG-fake"
         assert "usage" and c.get(f"/api/projects/{pid}/usage").json()["calls"][0]["error"] == ""
         assert any(e["type"] == "delivered" for e in db.events_after(pid, 0))
-        # LangGraph 快照也在 → 撤回可用
+        # LangGraph 快照也在 → 重新打開、撤回都可用
+        assert c.post(f"/api/projects/{pid}/iteration/reopen").status_code == 202        # 結案後要先重新打開，才能撤回決定
         cp = [x for x in c.get(f"/api/projects/{pid}/checkpoints").json() if x["kind"] == "select_mvp"][0]
         r = c.post(f"/api/projects/{pid}/checkpoints/{cp['id']}/reopen?wait=true", json={"acknowledge_cost": True})
         assert r.status_code < 300 and r.json()["pending_checkpoint"]["kind"] == "select_mvp", r.text
@@ -153,3 +155,118 @@ def test_replay_mode_blocks_writes_and_preview(monkeypatch):
         pv = c.get(f"/api/projects/{pid}/checkpoints/{cp['id']}/reopen-preview").json()
         assert "回放模式" in pv["blocked_reason"]
         assert c.get(f"/api/projects/{pid}").status_code == 200            # 讀取照常
+
+
+ZIP = {"content-type": "application/zip"}
+
+
+def _everything(tmp_path):
+    """兩個資料庫的每一列，加上專案資料夾裡的每個檔案。"""
+    import sqlite3
+    rows = {}
+    for f, tables in ((db.db_path(), ("projects", *bundle.TABLES)), (bundle.langgraph_db(), bundle.LG_COLUMNS)):
+        c = sqlite3.connect(f)
+        rows.update({(f, t): sorted(map(repr, c.execute(f"SELECT * FROM {t}"))) for t in tables})
+        c.close()
+    disk = {str(x.relative_to(tmp_path)): x.read_bytes() for d in ("versions", "acc", "uploads", "att") for x in (tmp_path / d).rglob("*") if x.is_file()}
+    return rows, disk
+
+
+def _repack(z: bytes, edit) -> bytes:
+    """改包內的檔案後重算雜湊，做出「格式合法、內容有問題」的包。"""
+    import hashlib
+    src = zipfile.ZipFile(io.BytesIO(z))
+    m = {n: src.read(n) for n in src.namelist()}
+    man = json.loads(m.pop("manifest.json"))
+    edit(m)
+    man["files"] = {n: hashlib.sha256(b).hexdigest() for n, b in m.items()}
+    return _zip(m, manifest=man)
+
+
+@pytest.fixture
+def old(monkeypatch, tmp_path):
+    monkeypatch.setenv("UPLOADS_DIR", str(tmp_path / "uploads"))
+    monkeypatch.setenv("ATTACHMENTS_DIR", str(tmp_path / "att"))
+    with TestClient(app, raise_server_exceptions=False) as c:
+        pid = _delivered(c)
+        _seed_files(tmp_path, pid)
+        z = c.get(f"/api/projects/{pid}/export").content
+        # 匯出之後舊專案又有變動：成功覆蓋會消失，失敗必須還在
+        db.add_message(pid, "user", "匯出後才加的")
+        (tmp_path / "versions" / pid / "v1" / "dist" / "later.txt").write_text("later")
+        (tmp_path / "uploads" / pid).mkdir(parents=True)
+        (tmp_path / "uploads" / pid / "u.txt").write_text("u")
+        yield c, pid, z
+
+
+def _bad_rows(m):
+    m["db/events.jsonl"] += b'\n{"type": "x"}'
+
+
+def _foreign_graph(m):
+    lines = m["graph/checkpoints.jsonl"].decode().splitlines()
+    m["graph/checkpoints.jsonl"] = json.dumps({**json.loads(lines[0]), "thread_id": "prj_other"}).encode()
+
+
+@pytest.mark.parametrize("edit", [_bad_rows, _foreign_graph])
+def test_a_bad_bundle_leaves_the_old_project_untouched(old, tmp_path, edit):
+    c, pid, z = old
+    before = _everything(tmp_path)
+    r = c.post("/api/projects/import?force=true", content=_repack(z, edit), headers=ZIP)
+    assert r.status_code == 422, r.text
+    assert _everything(tmp_path) == before and not list(tmp_path.rglob(".import-*"))
+
+
+@pytest.mark.parametrize("n", range(1, 6))
+def test_failing_while_folders_are_swapped_puts_everything_back(old, tmp_path, monkeypatch, n):
+    c, pid, z = old
+    before, real, calls = _everything(tmp_path), bundle._Swap._move, []
+
+    def move(self, src, dst):
+        calls.append(src)
+        if len(calls) == n:
+            raise PermissionError("檔案被別的程式開著")
+        real(self, src, dst)
+    monkeypatch.setattr(bundle._Swap, "_move", move)
+    assert c.post("/api/projects/import?force=true", content=z, headers=ZIP).status_code == 500
+    assert len(calls) == n                                                # 每一步真的都有失敗到：舊、新版本，舊、新截圖，舊上傳
+    assert _everything(tmp_path) == before and not list(tmp_path.rglob(".import-*"))
+
+
+def test_failing_at_the_final_commit_puts_everything_back(old, tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    c, pid, z = old
+    before, real = _everything(tmp_path), db.conn
+
+    @contextmanager
+    def broken():
+        with real() as conn:
+            yield conn
+            if conn.in_transaction and conn.execute("PRAGMA database_list").fetchall()[-1][1] == "lg":
+                raise OSError("磁碟滿了")
+    monkeypatch.setattr(db, "conn", broken)
+    assert c.post("/api/projects/import?force=true", content=z, headers=ZIP).status_code == 500
+    monkeypatch.setattr(db, "conn", real)
+    assert _everything(tmp_path) == before and not list(tmp_path.rglob(".import-*"))
+
+
+def test_force_replaces_the_whole_project(old, tmp_path):
+    c, pid, z = old
+    assert c.post("/api/projects/import", content=z, headers=ZIP).json()["status"] == "skipped"
+    assert any(m["content"] == "匯出後才加的" for m in db.list_messages(pid))
+    r = c.post("/api/projects/import?force=true", content=z, headers=ZIP)
+    assert r.status_code == 201 and r.json()["graph"] is True, r.text
+    assert not any(m["content"] == "匯出後才加的" for m in db.list_messages(pid))
+    d = tmp_path / "versions" / pid / "v1" / "dist"
+    assert (d / "index.html").exists() and not (d / "later.txt").exists() and not (tmp_path / "uploads" / pid).exists()
+    assert not list(tmp_path.rglob(".import-*"))
+    assert c.post(f"/api/projects/{pid}/iteration/reopen").status_code == 202        # 流程快照也換好了
+
+
+def test_importing_a_copy_does_not_take_the_original_decisions(old, tmp_path):
+    c, pid, z = old
+    before = c.get(f"/api/projects/{pid}/checkpoints").json()
+    new = c.post("/api/projects/import?new_id=true", content=z, headers=ZIP).json()["project_id"]
+    copy = c.get(f"/api/projects/{new}/checkpoints").json()
+    assert before and c.get(f"/api/projects/{pid}/checkpoints").json() == before
+    assert len(copy) == len(before) and not {x["id"] for x in copy} & {x["id"] for x in before}

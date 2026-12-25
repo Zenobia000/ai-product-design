@@ -35,3 +35,13 @@ def test_real_llm_calls_stop_at_project_budget(monkeypatch, tmp_path):
         db.update_project(pid, options={"budget_usd": 50, "fake_rejections": 0})
         s = c.post(f"/api/projects/{pid}/retry?wait=true").json()
         assert s["status"] in ("waiting", "running"), s["error"]
+
+
+def test_starting_again_in_one_process_records_each_call_once(monkeypatch, tmp_path):
+    from backend.agents.common import llm
+    from backend.app import usage
+    monkeypatch.setenv("IDEA2POC_DB", str(tmp_path / "t.db"))
+    for _ in range(2):
+        with TestClient(app):
+            pass
+    assert llm._sinks.count(usage.sink) == 1
