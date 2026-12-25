@@ -47,7 +47,11 @@ tester 不再有自己的專案、人設、任務、分析、設定與金鑰功�
 - 上傳用 JSON＋base64，不用 multipart：既有附件都這樣傳，而且環境沒有 `python-multipart`。
 - `external_ok` 不是 `true` 就回 `409 external_not_allowed`：不建專案、不存檔、不呼叫模型。
 - 上傳的錯誤碼：`upload_too_large`（413）、`upload_bad_format`、`upload_no_entry_html`、`upload_unsafe_path`、`upload_too_many_files`（422）。
-- zip 檢查（待 C 線）：路徑穿越、符號連結、檔案數、單檔與總解壓大小、必須找得到一個入口 HTML。
+- 檢查全部在記憶體完成，任何一項不合格就整包拒收；合格才寫檔，寫完才改名成 `v<N>`，不會出現寫到一半的版本。沒有 `Content-Length`，或帶了 `Transfer-Encoding`，回 411，超過上限在讀內容之前就回 413。
+- 上限：上傳檔 20 MB、解開後單檔 25 MB、總量 100 MB、2000 個檔案、路徑 32 層與 240 字元。以實際解出的量計算，不信任檔頭。同時最多處理 2 份，其餘排隊；磁碟剩不到 1 GB 時回 507 `storage_full`。
+- `external_ok` 只收布林值：`false` 回 409 `external_not_allowed`；`"yes"`、`1` 等回 422（FastAPI 的欄位錯誤格式）。
+- 首頁取最淺的 `index.html`；沒有時，只有一個 HTML 才採用它。整包只有一個外層資料夾時會去掉。
+- 上傳的網站還不能預覽（`preview_url=null`）：要先做好 §3.4 的隔離與 CORS。`editable=null` 表示還沒判斷 AI 能不能改。
 
 **`phase` 由資料推算，不另存。** 由上往下，第一個成立的為準：
 
@@ -216,12 +220,31 @@ stateDiagram-v2
 
 tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*` 與公開 API 同一個程序，所以**一定要驗 `X-Internal-Token`**，環境變數沒設就拒絕啟動，也不列入公開 OpenAPI。欄位沿用 1→100 專案的 JSON Schema（camelCase），放在 `contracts/tester/`。
 
+欄位以 `contracts/schemas/internal.schema.json`（目前在 `_import/product_hatcher/` 底下）為準，下表的「格式」是其中的 `$defs` 名稱；範例在 `examples/valid/internal/`。本節文字與 schema 不同時，以 schema 為準並回報架構師。
+
+| 端點 | 請求 | 回應 |
+|---|---|---|
+| `POST /internal/runs` | `createRunRequest` | `runView` |
+| `GET /internal/runs/{runId}`、`…/stop`、`…/resume` | 無 | `runView` |
+| `…/events` | 無 | `run-event.schema.json` |
+| `…/result` | 無 | `runResult` |
+| `…/evidence/{evidenceId}` | 無 | `evidence.schema.json`；`…/image` 回 PNG |
+| `/internal/observe` | `observeRequest` | `observeResponse` |
+| `/internal/files/inspect`、`/internal/files/apply` | `inspectRequest`、`applyRequest` | `inspectResponse`、`applyResponse` |
+| `/internal/agent-steps/decide`、`…/judge` | `decideRequest`、`judgeRequest` | `decideResponse`、`judgeResponse` |
+
+- 錯誤一律用 `error`。HTTP 狀態：`unauthorized` 401、`validation_failed` 422、`not_found` 404；`run_conflict`、`run_already_active`、`run_not_active`、`run_not_finished`、`turn_conflict`、`turn_out_of_order` 409；`budget_exceeded` 402；`site_unreachable`、`browser_crashed` 與各種 `model_*` 502；`source_unsupported` 422；其餘 500。**呼叫端看 `code`，不看狀態碼。**
+- `decide`、`judge` 的 `input` 欄位名稱是提示詞的正式輸入名稱（`persona_profile` 等），保持 snake_case。
+- `toolCall.input` 要另外用 `tools.v1.json` 同名工具的 `input_schema` 驗證；`internal.schema.json` 只檢查它是物件。
+- MVP 不支援測試帳號：不收 `logged_in` 的任務，`credentialRef` 一律為 `null`。
+
 ### 3.1 backend → tester
 
 | 方法 | 路徑 | 說明 |
 |---|---|---|
 | POST | `/internal/runs` | 完整快照：`runId`、`target`（起始網址、允許的來源與路徑前綴）、`personas`、`tasks`、`limits`；同一 `runId` 重送回同一輪 |
 | GET | `/internal/runs/{runId}` | 狀態與每次嘗試的結果 |
+| GET | `/internal/runs/{runId}/result` | 報告要用的操作、證據與點擊圖；暫停或結束後可取，backend 不必從事件拼 |
 | GET | `/internal/runs/{runId}/events?after=` | SSE；backend 轉成 §2.6 的事件 |
 | POST | `/internal/runs/{runId}/stop`、`…/resume` | 停止；依 §2.5 續跑 |
 | GET | `/internal/runs/{runId}/evidence/{evidenceId}`、`…/image` | 可見文字、截圖 |
@@ -268,7 +291,34 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 - 既有 `preview_url` 寫死 `127.0.0.1:4173`，在 tester 容器裡會連到自己。送出快照時要換成內部主機名稱。
 - **上傳的網站必須放在來源的根路徑。** 許多網站與 Vite 預設編譯檔用 `/assets/...`，放在 `/preview/<專案>/` 底下會整頁空白。建議每版一個主機名稱（`<專案>-v<N>.localhost`），P0 先驗證 tester 開得到。
 - 0→1 的原型共用同一個來源，只限制來源的話，人設可能走到別的專案。tester 要加路徑前綴限制。
-- **既有 API 的 CORS 是 `allow_origins=["*"]`，而且沒有登入。** 使用者一打開上傳的網頁，裡面的程式就能讀寫所有專案。上線上傳功能前必須改成只允許前端來源；CORS 擋不住不需預檢的請求，寫入端點也要檢查 `Origin`。
+
+**誰可以呼叫 API（已實作，`backend/app/origin.py`）。** 本工具沒有登入，來源檢查是唯一的一道門。不合格一律回 403 `request_not_allowed`，而且在讀內容之前就拒絕。
+
+| 請求 | 處理 |
+|---|---|
+| `Host` 不是本機，也不在 `IDEA2POC_ALLOWED_HOSTS` | 拒絕，防 DNS rebinding。健康檢查也一樣 |
+| 帶 `Origin`，但不在 `IDEA2POC_ALLOWED_ORIGINS` | **讀取也拒絕**：前端開發伺服器會代轉 `/api`，只靠 CORS 標頭擋不住 |
+| 會改資料，沒有 `Origin`，但有 `Sec-Fetch-Site` | 拒絕：是瀏覽器送的，卻說不出來源 |
+| 沒有 `Origin` 也沒有 `Sec-Fetch-Site` | 放行：curl、tester、健康檢查、預覽伺服器的 `/_fill`／`/_ask` 代轉。網頁程式無法讓瀏覽器不送這些標頭 |
+| `/internal/*` 帶任何 `Origin` | 拒絕；另外仍要驗 `X-Internal-Token` |
+
+- `IDEA2POC_ALLOWED_ORIGINS`：逗號分隔的完整來源，設定後取代預設的 `http://127.0.0.1:5173,http://localhost:5173`。不支援 `*`。
+- `IDEA2POC_ALLOWED_HOSTS`：額外的主機名稱，不含埠。compose 內要設 `backend`，預覽伺服器另加自己的服務名稱；本機名稱永遠可用。
+- `POST /api/projects/import` 只收 `application/zip`，其餘回 415。
+- 存下來的截圖與附件以 `Content-Security-Policy: sandbox` 與 `nosniff` 回應：匯入的專案包可能夾帶 HTML，直接打開時不可執行。
+- `/docs` 頁面的「Try it out」因此不能送出寫入請求，除非把後端自己的來源加進清單。
+
+**原型的預覽伺服器（已實作）。** 與 API 不同來源（埠不同）。每個回應都帶 `connect-src 'self' data: blob:; form-action 'self'; base-uri 'self'; object-src 'none'`。`Host` 只收本機、`*.localhost` 與設定的名稱；POST 只收自己的來源與 `null`（前端把原型放在 sandbox iframe 裡）。殘餘風險：別的網站也能用 sandbox iframe 送出 `null`，所以仍能消耗 `/_fill`、`/_ask` 的額度，由既有的每日上限擋住；它們不能改專案資料。
+
+**上傳網站的預覽（還沒做，實作時必須符合）：**
+
+1. 每版一個主機名稱 `<專案>-v<N>.localhost`，用另一個埠，不與原型、前端、API 共用來源。只提供 GET 與 HEAD，**沒有** `/_fill`、`/_ask`、`/_tts`。
+2. 每個回應都帶上一段的標頭，另加 `frame-ancestors <前端來源>` 與 `X-Content-Type-Options: nosniff`，不送 `Access-Control-Allow-Origin`。
+3. 網址只解碼一次，解碼後再確認仍在該版本的資料夾內；`entry` 放進網址前要編碼。
+4. 前端用 `sandbox="allow-scripts allow-forms allow-same-origin"` 的 iframe 顯示：來源與前端不同，所以 `allow-same-origin` 只讓網站用自己的儲存空間，碰不到前端。不給 `allow-top-navigation` 與 `allow-popups`。
+5. CSP 擋不住圖片與頁面導向送出的 GET。這些請求讀不到內容，寫入則由上表擋下，所以 **GET 端點不可改資料**。
+
+**內測時執行器放行的來源：** 只有 `target.allowedOrigins`（該版本自己的來源），再加 `pathPrefix`。API、前端、原型預覽與 tester 自己的位址**一律封鎖**，即使出現在 `allowedOrigins` 也一樣；沿用既有 `gate.ts` 在連線當下檢查的作法，封鎖對象要從本機的埠改成 compose 內的主機名稱與埠（待 D 線）。
 
 ### 3.5 要改的 tester schema（待 D 線）
 

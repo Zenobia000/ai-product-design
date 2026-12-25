@@ -129,5 +129,17 @@
   {"name":"多個入口頁卻沒有列出候選","contract":"C06","base":"api/entry-required.error.json","patch":[{"op":"remove","path":"/error/entryCandidates"}],"expect":{"keyword":"required","path":"/error"}},
   {"name":"其他錯誤夾帶入口頁候選","contract":"C06","base":"api/error.response.json","patch":[{"op":"add","path":"/error/entryCandidates","value":["a.html","b.html"]}],"expect":{"keyword":"false schema","path":"/error/entryCandidates"}},
   {"name":"測試清單的數量與紀錄不符","contract":"C06","base":"api/run-list.response.json","patch":[{"op":"replace","path":"/items/0/counts/completed","value":18}],"expect":{"rules":["R14"]}},
-  {"name":"預覽連結指向其他位址","contract":"C08","base":"api/preview.response.json","patch":[{"op":"replace","path":"/afterUrl","value":"http://127.0.0.1:9000/"}],"expect":{"keyword":"pattern","path":"/afterUrl"}}
+  {"name":"預覽連結指向其他位址","contract":"C08","base":"api/preview.response.json","patch":[{"op":"replace","path":"/afterUrl","value":"http://127.0.0.1:9000/"}],"expect":{"keyword":"pattern","path":"/afterUrl"}},
+  {"name": "第一次決定附上畫面", "contract": "C04", "base": "internal/decide-first.request.json", "patch": [{"op": "add", "path": "/screenshot", "value": null}], "expect": {"keyword": "false schema", "path": "/screenshot"}},
+  {"name": "決定的輸入夾帶成功條件", "contract": "C04", "base": "internal/decide-first.request.json", "patch": [{"op": "add", "path": "/input/success_criteria", "value": []}], "expect": {"keyword": "additionalProperties", "path": "/input"}},
+  {"name": "決定的輸入夾帶次數上限", "contract": "C04", "base": "internal/decide-first.request.json", "patch": [{"op": "add", "path": "/input/max_actions", "value": 30}], "expect": {"keyword": "additionalProperties", "path": "/input"}},
+  {"name": "之後的決定重送輸入", "contract": "C04", "base": "internal/decide-next.request.json", "patch": [{"op": "add", "path": "/input", "value": {}}], "expect": {"keyword": "false schema", "path": "/input"}},
+  {"name": "之後的決定漏了工具結果", "contract": "C04", "base": "internal/decide-next.request.json", "patch": [{"op": "remove", "path": "/toolResult"}], "expect": {"keyword": "required", "path": ""}},
+  {"name": "第二次判定重送證據", "contract": "C04", "base": "internal/judge-again.request.json", "patch": [{"op": "add", "path": "/screenshots", "value": []}], "expect": {"keyword": "false schema", "path": "/screenshots"}},
+  {"name": "送出需要登入的任務", "contract": "C04", "base": "internal/create-run.request.json", "patch": [{"op": "replace", "path": "/tasks/0/startConditions/login", "value": "logged_in"}], "expect": {"keyword": "enum", "path": "/tasks/0/startConditions/login"}},
+  {"name": "路徑前綴不是路徑", "contract": "C04", "base": "internal/create-run.request.json", "patch": [{"op": "replace", "path": "/target/pathPrefix", "value": "//other.example"}], "expect": {"keyword": "pattern", "path": "/target/pathPrefix"}},
+  {"name": "暫停卻沒有原因", "contract": "C04", "base": "internal/run-paused.response.json", "patch": [{"op": "replace", "path": "/pause", "value": null}], "expect": {"keyword": "type", "path": "/pause"}},
+  {"name": "修改失敗卻附上檔案", "contract": "C04", "base": "internal/apply-failed.response.json", "patch": [{"op": "replace", "path": "/archive", "value": "UEsFBg=="}], "expect": {"keyword": "type", "path": "/archive"}},
+  {"name": "修改到資料夾外的檔案", "contract": "C04", "base": "internal/apply.request.json", "patch": [{"op": "replace", "path": "/edits/0/path", "value": "../index.html"}], "expect": {"keyword": "pattern", "path": "/edits/0/path"}},
+  {"name": "未定義的錯誤碼", "contract": "C04", "base": "internal/budget.error.json", "patch": [{"op": "replace", "path": "/error/code", "value": "oops"}], "expect": {"keyword": "enum", "path": "/error/code"}}
 ]

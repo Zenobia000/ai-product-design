@@ -121,11 +121,11 @@ def test_project_id_context_is_set_for_usage(env):
     assert seen["ctx"] is None or "prj_x" in str(seen["ctx"])
 
 
-def test_cors_allows_any_origin_on_the_real_app():
+def test_pages_reach_the_ai_through_the_preview_server_not_the_api():
     from backend.app.main import app
     with TestClient(app) as c:
         r = c.options("/api/projects", headers={"Origin": "http://localhost:4173", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"})
-    assert r.headers.get("access-control-allow-origin") == "*"
+    assert r.status_code == 403 and "access-control-allow-origin" not in r.headers      # 契約 §3.4：由預覽伺服器代轉 /_fill
 
 
 def test_route_is_mounted_on_the_real_app(monkeypatch, tmp_path):
