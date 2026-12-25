@@ -9,7 +9,7 @@ import { Notice } from "../../../shared/ui/Notice";
 import { EmptyState, Skeleton } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
-import { decidedOf, decisionText, pendingOf, useDecide } from "../data";
+import { writeError, decidedOf, decisionText, pendingOf, useDecide } from "../data";
 import { useArtifact, useReportView } from "../report";
 import type { Checkpoint, PersonaDebate } from "../types";
 import s from "./DebatePage.module.css";
@@ -113,7 +113,7 @@ export function DebatePage() {
         blockedReason: hypotheses.length ? undefined : "至少勾 1 個假設",
       }}
       secondary={{ label: "直接產出產品計畫", onClick: () => decide.mutate({ checkpointId: gate.id, optionIds: ["skip"] }, { onSuccess: view.close }) }}
-      busy={decide.isPending} error={decide.isError ? "沒有收到結果，請先重新讀取" : undefined}
+      busy={decide.isPending} error={decide.isError ? writeError(decide.error) : undefined}
     >
       <Choice legend="產品先服務哪一種人？（可複選）" multi options={group(gate, "focus")} value={focus} onChange={setFocus} />
       <Choice legend="哪些假設要排進驗證？" multi options={group(gate, "hypothesis")} value={hypotheses} onChange={setHypotheses} />

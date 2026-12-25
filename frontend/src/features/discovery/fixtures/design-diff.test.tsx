@@ -1,5 +1,6 @@
 /** 設計稿比對清單 D6、D8、D11，用真回應驗。 */
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { buildStages } from "../../../app/nav";
@@ -64,5 +65,41 @@ describe("入口卡與立場變化（D7、D19）", () => {
     expect(screen.getByText("真人確認 0 項")).toBeInTheDocument();
     expect(screen.getByText(`還沒驗證 ${c.unverified.length} 處`)).toBeInTheDocument();
     expect(screen.queryByText(/段有內容・/)).not.toBeInTheDocument();
+  });
+});
+
+describe("0→1 接真後端", () => {
+  it("停在把關點時不給聊天輸入框", async () => {
+    renderApp("/projects/real-select_pain/discovery/pains");
+    await screen.findByRole("button", { name: /採納/ });
+    expect(screen.queryByRole("button", { name: "傳送訊息" })).not.toBeInTheDocument();
+    expect(screen.getByText(/現在不能插話/)).toBeInTheDocument();
+  });
+  it("P04 可以要求修改需求，送出 revise 與說明", async () => {
+    let body: unknown;
+    server.use(http.post("/api/projects/:pid/checkpoints/:cid/decision", async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json({ detail: { code: "run_active", message: "已經有一輪內測在執行" } }, { status: 409 });
+    }));
+    renderApp("/projects/real-confirm_brief/discovery/intake");
+    await userEvent.click(await screen.findByRole("button", { name: "需要修改" }));
+    await userEvent.type(screen.getByLabelText("要改什麼？"), "只做同校");
+    await userEvent.click(screen.getByRole("button", { name: "送出修改" }));
+    expect(await screen.findByText("已經有一輪內測在執行")).toBeInTheDocument();
+    expect(body).toEqual({ option_ids: ["revise"], text: "只做同校" });
+  });
+});
+
+describe("改版途中要重新決定", () => {
+  it("網址沒帶 from=revising，決定完一樣回改版頁", async () => {
+    const snap = real.gates.select_style.snapshot;
+    server.use(
+      http.get("/api/projects/:pid", () => HttpResponse.json({ ...snap, id: "real-select_style", phase: "iteration" })),
+      http.post("/api/projects/:pid/checkpoints/:cid/decision", () => HttpResponse.json({}, { status: 202 })),
+    );
+    const { router } = renderApp("/projects/real-select_style/discovery/style");
+    await userEvent.click((await screen.findAllByRole("radio"))[0]!);
+    await userEvent.click(screen.getByRole("button", { name: "做成原型" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/projects/real-select_style/iteration/revising"));
   });
 });

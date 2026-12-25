@@ -6,7 +6,7 @@ import { Notice } from "../../../shared/ui/Notice";
 import { EmptyState, Skeleton } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
-import { pendingOf, useDecide } from "../data";
+import { writeError, pendingOf, useDecide } from "../data";
 import type { Checkpoint, PainCluster, Project } from "../types";
 import s from "./PainsPage.module.css";
 
@@ -89,7 +89,7 @@ function Select({ pid, checkpoint, clusters }: { pid: string; checkpoint: Checkp
         onClick: () => decide.mutate({ checkpointId: checkpoint.id, optionIds: picked, ...(note.trim() && { text: note.trim() }) }),
         blockedReason: picked.length ? undefined : "至少選 1 個",
       }}
-      busy={decide.isPending} error={decide.isError ? "沒有收到結果，請先重新讀取" : undefined}
+      busy={decide.isPending} error={decide.isError ? writeError(decide.error) : undefined}
     >
       <p><Tag tone="ai">AI 推測</Tag> 分群還沒驗證，需要用問卷和訪談確認。</p>
       <Choice legend={`已選 ${picked.length}／${checkpoint.options.length} 個`} multi value={picked} onChange={setPicked}
@@ -117,7 +117,7 @@ export function PainsPage() {
             {clusters.length ? <Clusters clusters={clusters} />
               : searching ? <Skeleton label="正在收集公開貼文" />
               : p.stages.find((x) => x.id === "research")?.status === "pending" ? <EmptyState title="先完成需求">需求確認後，研究大師（AI）才會開始收集公開貼文。</EmptyState>
-              : <EmptyState title="找不到相關的公開貼文">可以在右邊補充關鍵字，請我再找一次。</EmptyState>}
+              : <EmptyState title="找不到相關的公開貼文">可以到產品需求按「重做這一步」，換個說法再找一次。</EmptyState>}
           </>
         );
       }}

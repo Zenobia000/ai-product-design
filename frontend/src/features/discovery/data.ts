@@ -1,8 +1,8 @@
 /** 0→1 各頁共用的讀取與寫入。 */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router";
-import { api, post } from "../../shared/api/client";
-import { projectKey } from "../../shared/api/queries";
+import { ApiFailure, api, post } from "../../shared/api/client";
+import { useProject, projectKey } from "../../shared/api/queries";
 import { attachmentBody, type AttachmentValue } from "../../shared/ui/Attachments";
 import { compose } from "./compose";
 import type { Checkpoint, CheckpointKind, Project, ReopenPreview } from "./types";
@@ -19,6 +19,10 @@ export const decidedOf = (p: Project, kind: string): Checkpoint | undefined =>
 export const decisionText = (c: Checkpoint): string =>
   c.user_decision?.text || c.options.filter((o) => c.user_decision?.option_ids.includes(o.id)).map((o) => o.label).join("、") || "已決定";
 
+/** 有代碼的錯誤是後端寫給使用者看的話（例如有一輪內測在跑、專案已結案）；其他情況結果不明。 */
+export const writeError = (error: unknown): string =>
+  error instanceof ApiFailure && error.code ? error.message : "沒有收到結果，請先重新讀取";
+
 function useWrite<V>(pid: string, write: (value: V) => Promise<unknown>) {
   const client = useQueryClient();
   return useMutation({ mutationFn: write, onSettled: () => client.invalidateQueries({ queryKey: projectKey(pid) }) });
@@ -27,10 +31,12 @@ function useWrite<V>(pid: string, write: (value: V) => Promise<unknown>) {
 export const useDecide = (pid: string) => {
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  const project = useProject(pid).data;
+  const revising = project?.phase === "iteration" && ["select_mvp", "select_style"].includes(project.pending_action?.kind ?? "");
   return useWrite(pid, async ({ checkpointId, optionIds, text }: { checkpointId: string; optionIds: string[]; text?: string }) => {
     await post(`/projects/${pid}/checkpoints/${checkpointId}/decision`, { option_ids: optionIds, ...(text && { text }) });
     // 改版途中過來決定的（P17），送出後回改版頁
-    if (params.get("from") === "revising") void navigate(`/projects/${pid}/iteration/revising`);
+    if (revising || params.get("from") === "revising") void navigate(`/projects/${pid}/iteration/revising`);
   });
 };
 
