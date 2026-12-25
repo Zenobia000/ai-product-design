@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from shared.schemas import ARTIFACT_TYPES, SCHEMA_VERSION, Stage
 
 from .discovery_schemas import responses as documented
-from . import budget, bundle, concept, db, docs, failure, faults, files, images, lifecycle, poc_ask, poc_fill, trial_notes, usage, validation
+from . import budget, bundle, concept, db, docs, failure, faults, files, images, lifecycle, poc_ask, poc_fill, toolcheck, trial_notes, usage, validation
 from . import phase as phase_mod
 from . import deliverable as deliverable_pkg
 from .origin import LocalCORS, LocalOriginGuard
@@ -39,6 +39,7 @@ async def lifespan(app: FastAPI):
     db.init_db()
     usage.try_register_sink()
     app.state.orch = Orchestrator()
+    threading.Thread(target=toolcheck.screenshot, daemon=True).start()      # 缺截圖工具時，啟動紀錄就會有錯誤
     for p in db.list_projects():           # 後端重啟前正在執行的專案：標成失敗，使用者可按「重試」從中斷處續跑
         if p["status"] == "running":
             msg = "後端重啟，執行被中斷；按「重試」會從中斷的步驟繼續"
@@ -223,7 +224,8 @@ def _require_live() -> None:
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "schema_version": SCHEMA_VERSION, "mode": mode()}
+    """ok＝後端活著；screenshot.ok＝驗收能不能截圖。部署時兩個都要檢查。"""
+    return {"ok": True, "schema_version": SCHEMA_VERSION, "mode": mode(), "screenshot": toolcheck.screenshot()}
 
 
 @app.post("/api/projects", status_code=201, responses=documented("post", "/api/projects"))

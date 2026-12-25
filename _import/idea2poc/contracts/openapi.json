@@ -913,8 +913,18 @@
             ],
             "title": "Message"
           },
+          "models_used": {
+            "default": [],
+            "description": "這次嘗試實際用過的模型，依第一次使用的順序；還沒呼叫模型時為空陣列",
+            "items": {
+              "type": "string"
+            },
+            "title": "Models Used",
+            "type": "array"
+          },
           "needs_review": {
             "default": false,
+            "description": "這個結果需要人工確認",
             "title": "Needs Review",
             "type": "boolean"
           },
@@ -4224,6 +4234,15 @@
             "title": "Default Run Budget Usd",
             "type": "number"
           },
+          "history": {
+            "default": [],
+            "description": "每次結案與重新打開的時間，舊的在前",
+            "items": {
+              "$ref": "#/components/schemas/LifecycleEntry"
+            },
+            "title": "History",
+            "type": "array"
+          },
           "last_event_id": {
             "description": "先讀這裡，再用 ?last_event_id= 連 SSE，避免重播全部歷史",
             "title": "Last Event Id",
@@ -5648,6 +5667,29 @@
           }
         },
         "title": "LatestArtifacts",
+        "type": "object"
+      },
+      "LifecycleEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "closed",
+              "reopened"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "at": {
+            "title": "At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "at"
+        ],
+        "title": "LifecycleEntry",
         "type": "object"
       },
       "LookupData": {
@@ -10738,6 +10780,7 @@
   "paths": {
     "/api/health": {
       "get": {
+        "description": "ok＝後端活著；screenshot.ok＝驗收能不能截圖。部署時兩個都要檢查。",
         "operationId": "health_api_health_get",
         "responses": {
           "200": {
@@ -11020,6 +11063,16 @@
               }
             },
             "description": "upload_bad_format、upload_no_entry_html、upload_unsafe_path、upload_too_many_files"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "upload_busy"
           },
           "507": {
             "content": {
@@ -11324,7 +11377,7 @@
                 }
               }
             },
-            "description": "budget_too_low"
+            "description": "project_closed、budget_too_low"
           },
           "422": {
             "content": {
@@ -12598,7 +12651,7 @@
     },
     "/api/projects/{pid}/iteration/reopen": {
       "post": {
-        "description": "重新打開結案。結案 PRD 保留並標過期。",
+        "description": "重新打開已結案的專案：回到結案前的階段，不重跑、不花錢。與撤回決定的 /checkpoints/{cid}/reopen 是兩回事。",
         "operationId": "reopen_project_api_projects__pid__iteration_reopen_post",
         "parameters": [
           {
@@ -12667,7 +12720,7 @@
                 }
               }
             },
-            "description": "project_not_closed"
+            "description": "project_not_closed、reopen_unavailable"
           },
           "422": {
             "content": {
@@ -14779,6 +14832,16 @@
               }
             },
             "description": "upload_bad_format、upload_no_entry_html、upload_unsafe_path、upload_too_many_files"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "upload_busy"
           },
           "507": {
             "content": {

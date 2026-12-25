@@ -254,7 +254,8 @@ class AttemptResult(Model):
     outcome: Optional[Outcome] = None
     reason_code: Optional[str] = None
     message: Optional[str] = None
-    needs_review: bool = False
+    needs_review: bool = Field(False, description="這個結果需要人工確認")
+    models_used: list[str] = Field([], description="這次嘗試實際用過的模型，依第一次使用的順序；還沒呼叫模型時為空陣列")
     action_count: int = 0
     evidence_ids: list[str] = []
 

@@ -126,6 +126,7 @@ stateDiagram-v2
 - **畫面分組的名稱**：0→1 原型每一頁的標題都相同，所以要同時顯示 `page_title` 與 `page_key`。`page_key` 保留網址中的 `#`。
 - **操作參數**：`actions[].input` 說明輸入的文字、按鍵、捲動方向與距離、選項、導覽目的地、對話框回應。`sensitive=true` 時不提供文字。
 - **需要登入的版本**：MVP 不能測。產生計畫時發現起始頁要登入，計畫的 `job.error.code` 是 `login_not_supported`；確認計畫或開始一輪時回 409 同一個代碼。上傳當下還沒打開網站，所以無法在上傳時判斷。測到一半才遇到登入頁的任務，結果是 `blocked_precondition`＋`login_required`。
+- **模型**：先用 Haiku 5.5，必要時升到 Sonnet 5.6，不用 Opus（使用者 2026-12-25）。由 backend 選擇，tester 不參與。每次嘗試實際用過的模型在 `results[].models_used`，由 backend 從花費紀錄組出。**升級條件待確認**，等埋有問題的示範站實測後再定。
 - **操作理由**：`actions[].model_reason` 與 `run_progress` 的 `last_reason` 是 AI 自述，不是證據。
 - 停止或失敗的一輪仍可看已完成的部分，`completeness=partial`。還在跑或暫停時，報告回 `409 run_not_finished`。
 - 0→1 專案必須停在 `trial` 關卡才能開始，否則 `409 prototype_not_ready`。
@@ -312,6 +313,8 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 - **上傳的網站必須放在來源的根路徑。** 許多網站與 Vite 預設編譯檔用 `/assets/...`，放在 `/preview/<專案>/` 底下會整頁空白。建議每版一個主機名稱（`<專案>-v<N>.localhost`），P0 先驗證 tester 開得到。
 - 0→1 的原型共用同一個來源，只限制來源的話，人設可能走到別的專案。tester 要加路徑前綴限制。
 
+**啟動檢查**：`GET /api/health` 的 `screenshot.ok` 說明驗收能不能截圖。缺 playwright 或 Chromium 時是 `false` 並附原因，啟動紀錄也會有錯誤；部署的健康檢查要一起看這個欄位。
+
 **誰可以呼叫 API（已實作，`backend/app/origin.py`）。** 本工具沒有登入，來源檢查是唯一的一道門。不合格一律回 403 `request_not_allowed`，而且在讀內容之前就拒絕。
 
 | 請求 | 處理 |
@@ -395,4 +398,5 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 ## 6. 待確認
 
 - 每輪上限 US$5、專案上限 US$3 是暫定值（程式現在的專案預設是 US$5），P0 實測後再定。
+- 從 Haiku 升到 Sonnet 的條件；同一次嘗試中途能不能換模型（對話歷史帶有 thinking）。
 - Haiku 5.5、Sonnet 5.6 的 thinking 往返在 LiteLLM 的實際行為，由 E1 在移植前先驗證。
