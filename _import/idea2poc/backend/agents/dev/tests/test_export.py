@@ -10,6 +10,7 @@ from backend.agents.dev import agent
 from pocrt import VersionStore
 from pocrt.export import build_html, build_figma_svg, FIGMA_NOTE
 from pocrt.screenshot import run_steps
+from fake_speech import speech
 
 TOK = {"primary": "#0E7D7F", "primary_fg": "#ffffff", "accent": "#F59E0B", "bg": "#F3F8F9", "surface": "#ffffff", "ink": "#12303a", "muted": "#5b7280", "line": "#cfe0e4", "danger": "#b91c1c", "success": "#15803d", "radius": "14px"}
 FIELDS = [{"id": "title", "label": "項目", "type": "text", "required": True, "takes_rest": True},
@@ -76,7 +77,7 @@ class Export(unittest.TestCase):
     def test_ai_and_voice_say_honestly_that_the_offline_file_cannot_do_it(self):
         steps = [{"action": "goto", "value": "#/"}, {"action": "speak", "value": "午餐花了120元"}, {"action": "wait", "value": "600"},
                  {"action": "assert_text", "selector": "body", "value": "離線版不能用 AI 理解這句話"}, {"action": "assert_text", "selector": "body", "value": "離線版，沒有語音服務"}]
-        r = run_steps(self.url, steps, Path(self.tmp.name) / "o2", step_timeout_ms=6000, init_script="window.__I2P_FILL__ = true;")     # even when forced on, file: must not call out
+        r = run_steps(self.url, steps, Path(self.tmp.name) / "o2", step_timeout_ms=6000, init_script="window.__I2P_FILL__ = true;" + speech())     # even when forced on, file: must not call out
         self.assertEqual([(x["action"], x["error"]) for x in r["steps"] if not x["ok"]], [])
         self.assertEqual(r["console_errors"], [])
 

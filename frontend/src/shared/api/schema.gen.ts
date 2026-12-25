@@ -65,7 +65,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Projects */
+        /**
+         * List Projects
+         * @description 一筆資料壞掉時只標示那一筆，不讓整個清單打不開。
+         */
         get: operations["list_projects_api_projects_get"];
         put?: never;
         /** Create Project */
@@ -87,7 +90,8 @@ export interface paths {
         put?: never;
         /**
          * Import Project
-         * @description 匯入專案包：body 直接放 zip 位元組（Content-Type: application/zip）。壞包／不安全的包整包拒收（422）。
+         * @description 匯入專案包：body 直接放 zip 位元組（Content-Type: application/zip）。壞包／不安全的包整包拒收（422）；同編號的專案正在執行 409。
+         *     預設關閉，回 403 import_disabled；要打開得設 IDEA2POC_ALLOW_IMPORT=1。示範專案用命令列載入。
          */
         post: operations["import_project_api_projects_import_post"];
         delete?: never;
@@ -400,7 +404,7 @@ export interface paths {
         };
         /**
          * Full
-         * @description 一次拿快照＋對話＋把關點＋各交接物最新版（前端組合 Project 用）。
+         * @description 一次拿快照＋對話＋把關點＋各交接物目前這一版（前端組合 Project 用）。
          */
         get: operations["full_api_projects__pid__full_get"];
         put?: never;
@@ -7170,7 +7174,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description project_not_closed、reopen_unavailable */
+            /** @description project_not_closed、reopen_unavailable、reopen_failed */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -97,7 +97,8 @@ def test_tools_without_origin_work(client):
     assert client.post("/api/projects", json={"idea": "點子"}).status_code == 201
 
 
-def test_import_needs_the_zip_type(client):
+def test_import_needs_the_zip_type(client, monkeypatch):
+    monkeypatch.setenv("IDEA2POC_ALLOW_IMPORT", "1")
     for ctype in ("text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x", ""):
         assert client.post("/api/projects/import?force=true", content=b"PK", headers={"Content-Type": ctype}).status_code == 415
     assert client.post("/api/projects/import", content=b"PK", headers={"Content-Type": "application/zip"}).status_code == 422

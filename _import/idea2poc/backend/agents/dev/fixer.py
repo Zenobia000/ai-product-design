@@ -6,8 +6,13 @@ Safety: patches may only touch src/generated/** (shared components in src/lib/**
 package.json / configs; the dependency allowlist runs again at build time (new npm imports are rejected).
 """
 from __future__ import annotations
-import json, re
+import json, re, sys
 from pathlib import Path
+
+_RT = Path(__file__).resolve().parents[3] / "poc-runtime"
+if str(_RT) not in sys.path:
+    sys.path.insert(0, str(_RT))
+from pocrt.versions import src_ok                                          # noqa: E402
 
 MAX_FILES = 8
 MAX_FILE_CHARS = 60_000
@@ -102,6 +107,8 @@ def parse_patch(text: str) -> dict:
             raise ValueError(f"不允許修改共用元件 {f['path']}（src/lib/ 唯讀）；請改為在 src/generated/ 底下修改頁面或新增自己的元件檔")
         if not p.startswith(ALLOWED_PREFIX) or ".." in p.split("/") or p in FORBIDDEN:
             raise ValueError(f"不允許修改：{f['path']}（只能改 src/generated/ 底下的檔案）")
+        if not src_ok(p):
+            raise ValueError(f"不允許的檔名：{f['path']}（只收 .js、.jsx、.css、.json，檔名用英數、底線、連字號）")
         if len(f["content"]) > MAX_FILE_CHARS:
             raise ValueError(f"檔案過大：{f['path']}")
         f["path"] = p

@@ -32,7 +32,7 @@ class FixEvalMock(unittest.TestCase):
         self.assertTrue(data["discriminating"])                                          # regenerate baseline must fail D3
         llm_arm = next(a for a in data["arms"] if a["arm"] == "llm")
         self.assertEqual(llm_arm["status"], "success")
-        self.assertEqual(llm_arm["patch_files"], ["src/generated/FIXLOG.md"])           # patched in place, nothing else touched
+        self.assertEqual(llm_arm["patch_files"], ["src/generated/FIXLOG.json"])           # patched in place, nothing else touched
         self.assertEqual(llm_arm["diff"]["changed"], [])
         self.assertTrue(all(v for k, v in llm_arm["checks"].items() if k.startswith("R")))   # no regressions
 
