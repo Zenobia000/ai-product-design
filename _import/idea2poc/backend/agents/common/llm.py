@@ -1058,7 +1058,7 @@ def complete(
     short_cap = float(os.getenv("LLM_UNAVAILABLE_MAX_WAIT") or 15)
     tried: list[str] = rec["fallback_tried"]                  # what happened to each model given up on (for the error and the log)
     out_of_quota = 0                                          # how many of those were given up for the day's quota
-    sent = False
+    sent = timed_out = False
     hold = Hold(state, rec=rec)
     try:
         for i, cur in enumerate(order):
@@ -1126,6 +1126,7 @@ def complete(
                     hold.after(rec["cost_usd"] - before)
                     if _waited_out(e) and not once:     # the same request would take as long again and be billed again (2026-12-25: 2 x 218 s, US$0.48)
                         tried.append(f"{_short(cur)}：等了 {kwargs['timeout']:.0f} 秒沒有回覆")
+                        timed_out = True
                         if i + 1 < len(order) and rec["cost_unknown"] <= MAX_LOST_RETRIES:
                             break
                         raise StepDeadline("AI 等太久沒有回覆，沒有原樣再送一次：" + "；".join(tried)) from e
@@ -1229,6 +1230,8 @@ def complete(
         if out_of_quota and out_of_quota >= len(tried):      # every model was given up for the day's quota, none for overload
             _notify(project_id, agent, f"模型今日免費額度已用完（備援模型也是），請在 {_reset_local()} 額度重置後再按重試")
             raise QuotaExceeded("daily quota exhausted (per day / PerDay)｜每日額度用完（含備援）：" + "；".join(tried))
+        if timed_out:                                        # not an overload: say what really happened
+            raise StepDeadline("AI 等太久沒有回覆，備援模型也沒有回答：" + "；".join(tried))
         _notify(project_id, agent, "雲端模型全部過載，請稍後重試或改看預錄")
         raise ModelUnavailable(f"{_short(model)} 和所有備援模型都過載或不能用（503 UNAVAILABLE）：" + "；".join(tried))
     except LLMError as e:

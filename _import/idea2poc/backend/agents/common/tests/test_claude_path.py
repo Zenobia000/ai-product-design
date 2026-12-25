@@ -122,10 +122,12 @@ def _waited(model):
 def test_a_request_that_ran_out_of_time_is_not_sent_again_as_it_was(claude):
     calls, _, _ = claude({H: [_waited(H)], S: [_resp("from sonnet")]})
     assert llm.complete(HI, state={"project_id": "c1"}) == "from sonnet" and _models(calls) == [H, S]      # a backup: asked once
+    calls.clear()
     calls, _, _ = claude({S: [_waited(S)] * 3})
     with pytest.raises(llm.StepDeadline) as e:                                                              # none: stops, and the caller may use Haiku
         llm.complete(HI, tier="strong")
     assert _models(calls) == [S] and e.value.error_kind == "timeout"
+    calls.clear()
     calls, _, _ = claude({H: [_waited(H)] * 3, S: [_waited(S)] * 3})
     with pytest.raises(llm.StepDeadline):
         llm.complete(HI, state={"project_id": "c1"})

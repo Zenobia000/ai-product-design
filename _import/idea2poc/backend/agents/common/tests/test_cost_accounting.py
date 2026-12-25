@@ -83,9 +83,10 @@ def test_a_lost_answer_is_booked_and_asked_for_once_more_only(wire, claude, mode
     seen = wire(mode)
     with pytest.raises(llm.LLMError):
         text(timeout=0.5)
-    assert len(seen) == 2
+    n = 1 if mode == "hang" else 2                # waited out: not sent again as it was (2026-12-26); a cut connection: once more
+    assert len(seen) == n
     rec = claude.records[-1]
-    assert rec["cost_unknown"] == 2 and rec["cost_usd"] >= 2 * 4000 * 0.5e-6
+    assert rec["cost_unknown"] == n and rec["cost_usd"] >= n * 4000 * 0.5e-6
 
 
 @pytest.mark.parametrize("status", [500, 529])
@@ -310,8 +311,8 @@ def test_a_lost_answer_is_asked_for_once_more_and_no_further(claude, monkeypatch
         asked = answers(monkeypatch, *[llm.litellm.Timeout(message="timed out", model=H, llm_provider="anthropic")] * 6)
         with pytest.raises(llm.LLMError):
             llm.complete(HI, state={"project_id": "p1"})
-        assert len(asked) == 2
-    assert claude.records[-1]["cost_unknown"] == 2 and claude.records[-1]["retries"] == 1
+        assert len(asked) == 2                              # the backup, not the same request again
+    assert claude.records[-1]["cost_unknown"] == 2 and claude.records[-1]["retries"] == (1 if path == "tools" else 0)
 
 
 def test_judging_is_not_stopped_but_others_see_it(monkeypatch):
