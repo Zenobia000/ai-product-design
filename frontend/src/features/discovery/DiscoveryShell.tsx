@@ -1,5 +1,5 @@
 /** 0→1 頁面的外框：右欄是對話、一張決定卡、輸入框；標題列有「重做這一步」；花費到上限時換成暫停卡。 */
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useLocation, useParams } from "react-router";
 import { pendingPath } from "../../app/nav";
 import { ProjectShell } from "../../app/ProjectShell";
@@ -10,6 +10,7 @@ import { TextArea } from "../../shared/ui/Field";
 import { BudgetPausedCard, ReopenDialog } from "../../shared/ui/Loop";
 import { MicButton, appendText } from "../../shared/ui/MicButton";
 import { Notice } from "../../shared/ui/Notice";
+import { useNarrow } from "../../shared/ui/useNarrow";
 import { FailedContext, Skeleton, WorkingContext } from "../../shared/ui/States";
 import { knownReason, reasonText } from "../../shared/ui/reasonText";
 import { decidedOf, useDiscovery, useRetry, useRaiseBudget, useReopen, useReopenPreview, useSend } from "./data";
@@ -42,6 +43,7 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
   const raise = useRaiseBudget(pid);
   // 結案後所有寫入動作整個不顯示（mvp-screens.md §1.5）
   const closed = useClosed(pid);
+  const narrow = useNarrow();
   const decided = !closed && p && decidedOf(p, checkpointKind);
   const working = p?.stages.find((x) => x.status === "running");
   const { pathname } = useLocation();
@@ -60,22 +62,35 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
       actions={decided && (
         <Button small blockedReason={working ? `正在${working.label}，完成後才能重做` : undefined} onClick={() => setRedo(decided)}>重做這一步</Button>
       )}
-      aside={({ project }) => p && (
-        <>
-          <Conversation p={p} />
-          {closed ? <ClosedNotice /> : (
-            <>
-              {project.paused && !stayed
-                ? <BudgetPausedCard scope="project" spentUsd={project.paused.spent_usd} limitUsd={project.paused.limit_usd} onStay={() => setStayed(true)} onRaise={(n) => raise.mutateAsync(n).then(() => {})} />
-                : card?.(p)}
-              {!project.paused && <NextStep path={pendingPath(project)} label={project.pending_action?.short} here={pathname} />}
-              {project.paused && stayed && <Notice tone="warn" title="已暫停" actions={<Button small onClick={() => setStayed(false)}>調高上限並繼續</Button>} />}
-              <Composer pid={pid} />
-            </>
-          )}
-          {working && <p className={s.agent} role="status">{p.progress?.message ?? `${working.label}處理中`}</p>}
-        </>
-      )}
+      cardFirst={checkpointKind === "confirm_brief"}
+      aside={({ project }) => {
+        if (!p) return null;
+        const decision = closed ? <ClosedNotice key="decision" /> : (
+          <Fragment key="decision">
+            {project.paused && !stayed
+              ? <BudgetPausedCard scope="project" spentUsd={project.paused.spent_usd} limitUsd={project.paused.limit_usd} onStay={() => setStayed(true)} onRaise={(n) => raise.mutateAsync(n).then(() => {})} />
+              : card?.(p)}
+            {!project.paused && <NextStep path={pendingPath(project)} label={project.pending_action?.short} here={pathname} />}
+            {project.paused && stayed && <Notice tone="warn" title="已暫停" actions={<Button small onClick={() => setStayed(false)}>調高上限並繼續</Button>} />}
+          </Fragment>
+        );
+        const talk = (
+          <Fragment key="talk">
+            <Conversation p={p} />
+            {!closed && <Composer pid={pid} />}
+            {working && <p className={s.agent} role="status">{p.progress?.message ?? `${working.label}處理中`}</p>}
+          </Fragment>
+        );
+        // 手機寬度：決定卡在對話前面（換 DOM 順序，讓閱讀順序一致）
+        return narrow ? [decision, talk] : (
+          <Fragment>
+            <Conversation p={p} />
+            {decision}
+            {!closed && <Composer pid={pid} />}
+            {working && <p className={s.agent} role="status">{p.progress?.message ?? `${working.label}處理中`}</p>}
+          </Fragment>
+        );
+      }}
     >
       {({ project }) => {
         // 到花費上限只顯示右欄的暫停卡，不當成失敗

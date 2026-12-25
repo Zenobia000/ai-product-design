@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderApp } from "../../test/renderApp";
 import { server } from "../../test/server";
 
@@ -165,5 +165,19 @@ describe("P11 限制說明", () => {
     renderApp("/projects/demo-prototype/discovery/prototype");
     expect(await screen.findByText("收據辨識：固定回傳示意結果")).toBeInTheDocument();
     expect(screen.queryByText("辨識只是示意")).not.toBeInTheDocument();
+  });
+});
+
+describe("手機寬度的順序", () => {
+  it("決定卡在對話紀錄前面", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    try {
+      renderApp("/projects/demo-pains/discovery/pains");
+      const decide = await screen.findByRole("button", { name: /採納痛點/ });
+      const chat = screen.getByRole("list", { name: "對話紀錄" });
+      expect(decide.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
