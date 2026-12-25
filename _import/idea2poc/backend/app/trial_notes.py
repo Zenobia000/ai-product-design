@@ -18,6 +18,8 @@ from typing import Optional
 
 from shared.schemas import FeatureStatus, FeedbackStep, LastFeedback, SmokeSummary, TrialItem, TrialNotes, UnmetCriterion
 
+from backend.agents.common import ref_sync
+
 from . import bundle
 
 SIM_PREFIX = "POC 以模擬方式呈現："
@@ -317,7 +319,13 @@ def build(pid: str, poc: Optional[dict], brief: Optional[dict], design: Optional
         seen_gap.add(name)
         not_impl.append(TrialItem(id=f"gap-{i}", name=name, page=g.get("page") or None,
                                   source="custom_gap" if g.get("kind") == "custom" else "vocabulary_gap",
-                                  detail=g.get("description") or "這個功能目前只以文字占位，還不能操作"))
+                                  detail="原型做不到：" + (g.get("description") or "這個功能目前只以文字占位，還不能操作")))
+    for page, comp in ref_sync.unsynced_saves(design or {}):
+        name = f"{comp.get('label') or '用一句話登記'}：不會更新另一邊的狀態"
+        if name not in seen_gap:
+            seen_gap.add(name)
+            not_impl.append(TrialItem(id=f"gap-say-{len(seen_gap)}", name=name, source="component", page=page.get("name"),
+                                      detail="用一句話存的紀錄不知道指的是哪一筆，所以對方的狀態不會跟著改；要一起更新，請從列表按按鈕登記"))
     smoke = parse_smoke((acc or {}).get("results", []))
     for s in smoke:
         if s["outcome"] in BAD_OUTCOME:

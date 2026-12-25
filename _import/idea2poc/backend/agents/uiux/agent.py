@@ -29,7 +29,7 @@ from . import field_rules
 from . import layout as layouts
 from . import skeleton as skeletons
 from . import invariants
-from ..common import LLMError, regen
+from ..common import LLMError, ref_sync, regen
 from . import guard
 from . import shape
 from . import lookup_rules
@@ -48,6 +48,7 @@ _MOCK_PATH = _HERE / "examples" / "demo_llm_output.json"
 COMPONENT_TYPES = {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart", "custom", "voice_input", "photo_capture",
                    "export_download", "copy_button", "ai_result", "tag_editor", "action_button", "chat_home", "threshold_alert", "reminder",
                    "ai_lookup"}
+_SYNC = re.compile(r"同步.{0,10}狀態|狀態.{0,6}同步|狀態.{0,10}(?:改為|改成|變成|變為|變回|改回|恢復)|(?:變為|變回|改回).{0,6}(?:可|已|借)")
 _ROW_ACTION_KINDS = {"set_field", "navigate", "delete", "adjust"}
 _RUNTIME_COLLECTIONS = {"cart"}  # 執行時產生，不寫進 data_model
 _MAX_CUSTOM = 2
@@ -326,6 +327,7 @@ def _visible_texts(d: "LLMDesign") -> list[str]:
         out += [pg.name] + [str(pg.copy.get(k, "")) for k in _RENDERED_COPY]
         out += _strings(pg.components)
         out += [str(ra.get("value")) for c in pg.components for ra in c.get("row_actions") or [] if ra.get("kind") == "set_field"]
+        out += [str(x["ref_set"].get("value")) for c in pg.components for x in [c, *(c.get("row_actions") or [])] if isinstance(x.get("ref_set"), dict)]
         out += [str(v) for c in pg.components if c.get("type") == "action_button"
                 for v in ((c.get("create") or {}).get("values") or {}).values() if isinstance(v, (str, int, float))]
         out += [t for c in pg.components if c.get("type") == "reminder"                  # 跳窗問句（代進每一筆）、確認／稍後的鈕和訊息
@@ -2465,6 +2467,9 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
                     p.append(f"{where} custom 元件「{c.get('name')}」要填 acceptance_ids（它支援哪幾條驗收條件；沒有對應的就寫 []）")
                 elif ac_ids and (bad := [x for x in ids if x not in ac_ids]):
                     p.append(f"{where} custom 元件 acceptance_ids {bad} 不存在（只有 {ac_ids}）")
+                if len(d.data_model) > 1 and _SYNC.search(f"{c.get('name')}；{c.get('description')}"):
+                    p.append(f"{where} custom 元件「{c.get('name')}」要做的是「做完一件事，另一筆的狀態跟著改」：這做得到，拿掉 custom，改在 form 加 ref_set、"
+                             "在歸還／取消那類 row_actions 加 ref_set（見進階用法「連動另一筆的狀態」）")
                 for col in c.get("collections") or []:
                     if col not in d.data_model and col not in _RUNTIME_COLLECTIONS:
                         p.append(f"{where} custom 元件的 collection {col!r} 不在 data_model")
@@ -2563,6 +2568,7 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
             for to in links:
                 if to and not _route_exists(to, routes):
                     p.append(f"{where} 連結 {to!r} 指到不存在的 route")
+    p += [f"頁面「{pg.get('name')}」{why}" for pg, _, why in guard.safe("ref_sync", ref_sync.problems, d.model_dump(mode="json"), default=[])]
     p += guard.safe("_voice_problems", _voice_problems, d, ac_texts or [], features or [], needs_voice, default=[])
     p += guard.safe("_photo_problems", _photo_problems, d, ac_texts or [], features or [], needs_photo, default=[])
     p += guard.safe("_navbar_problems", _navbar_problems, d, ac_texts or [], default=[])

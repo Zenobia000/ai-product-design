@@ -61,6 +61,14 @@ print(run({'task':'build','project_id':'demo-textbook','design_spec':spec})['poc
 ### 圖片
 - `image_field` 指向的欄位值只接受：`data:image/…`、`emoji:☕`、`color:#c2410c|文字`。`http(s)://` 或空值 → 以標題第一字的色塊占位，且 build 時在 `known_limitations` 記 warning（CSP 禁止連外）。
 
+### 連動另一筆的狀態（`ref_set`）
+
+借還、預約這類「做完 A，對應的那一筆 B 也要改」：
+
+- `form` 加 `"ref_set": {"field": "status", "value": "借出"}`（要有 `ref_collection`，並從 `/borrow?ref=:id` 進來）：送出後改那一筆。沒有帶入哪一筆，或那一筆已經是這個值時，表單顯示原因並停用送出鈕。
+- `row_actions` 的 `delete`／`set_field` 加 `"ref_set": {"collection": "tools", "field": "status", "value": "可借"}`：依這一列的 `ref_id` 改對方，不用名稱比對。
+- 集合、欄位、狀態值或入口對不上時，codegen 會拿掉這個設定並寫進已知限制（檢查在 `backend/agents/common/ref_sync.py`）。沒寫 `ref_set` 的舊專案不受影響。
+
 ### 列表列動作（`row_actions`）
 `{label, kind, when:{field,equals}, confirm, message, error, …}`：
 - `set_field`：`field`、`value`，改這一列。`navigate`：`to`（可含 `:id`）。`delete`：移除這一列。

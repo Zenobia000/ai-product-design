@@ -323,6 +323,8 @@ function RowActions({ collection, row, actions = [] }) {
       if (!(next >= 0)) { notify(a.error || '無法執行'); return }
       update(a.target, a.target_id, { [a.field]: next })
     }
+    // ref_set: the row this record is about (ref_id, written by the form) changes with it, e.g. 歸還 -> the tool is 可借 again
+    if (a.ref_set && ['set_field', 'delete'].includes(a.kind) && row.ref_id != null) update(a.ref_set.collection, row.ref_id, { [a.ref_set.field]: a.ref_set.value })
     if (a.message) notify(a.message)
     if (a.to) nav(a.to.replace(':id', row.id))
   }
@@ -739,8 +741,8 @@ export function ThresholdAlert({ label = '合計', collection, sum, where, limit
   )
 }
 
-export function FormView({ collection, fields = [], submitLabel = '送出', successMessage = '已送出', successTo, defaultStatus, refCollection, refLabel, derive, variant }) {
-  const { add, get, notify } = useStore()
+export function FormView({ collection, fields = [], submitLabel = '送出', successMessage = '已送出', successTo, defaultStatus, refCollection, refLabel, refSet, derive, variant }) {
+  const { add, get, update, notify } = useStore()
   const stepped = useVariant('form', variant) === 'stepped' && fields.length > 2
   const PER = 2
   const nSteps = Math.ceil(fields.length / PER)
@@ -769,8 +771,12 @@ export function FormView({ collection, fields = [], submitLabel = '送出', succ
   const { forced } = usePage()
   const refId = sp.get('ref')
   const ref = refCollection && refId ? get(refCollection, refId) : null
+  // refSet: submitting also changes the row the form is about. Without that row, or when it already has the value (already lent), there is nothing to submit.
+  const done = useRef(false)
+  const blocked = !refSet || done.current ? '' : !ref ? `請先回到列表，選一筆${refLabel || '資料'}再填寫` : ref[refSet.field] === refSet.value ? `「${ref.title ?? ref.name}」目前是「${refSet.value}」，不能再登記一次` : ''
   const submit = (e) => {
     e.preventDefault()
+    if (blocked || done.current) return
     const errors = {}
     fields.forEach((f) => { if (f.required && !String(v[f.name] ?? '').trim()) errors[f.name] = `請填寫${f.label}` })
     setErr(errors)
@@ -780,6 +786,7 @@ export function FormView({ collection, fields = [], submitLabel = '送出', succ
     }
     const row = buildRow({ fields, derive }, { ...v, ...(ref ? { ref_id: ref.id, ref_title: ref.title ?? ref.name } : {}) })
     const made = add(collection, { ...(defaultStatus ? { status: defaultStatus } : {}), ...row })
+    if (refSet && ref) { done.current = !!successTo; update(refCollection, ref.id, { [refSet.field]: refSet.value }) }
     notify(successMessage)
     // success_to like /ticket/1 points at a sample row of THIS collection: show the record that was just made, not the sample
     const lit = successTo && successTo.match(/^(.*\/)(\d+)$/)
@@ -796,6 +803,7 @@ export function FormView({ collection, fields = [], submitLabel = '送出', succ
   return (
     <form onSubmit={submit} noValidate className="poc-card bg-surface border border-line rounded-card p-4 space-y-4" data-form={collection} data-component="form">
       {ref && <p data-testid="form-ref" className="text-sm"><span className="text-muted">{refLabel || '對象'}：</span><strong>{ref.title ?? ref.name}</strong></p>}
+      {blocked && <p role="alert" data-testid="form-blocked" className="text-sm text-danger">{blocked}</p>}
       {stepped && (
         <div data-testid="form-steps" className="text-sm text-muted">
           <div className="flex justify-between mb-1"><span>第 {step + 1} 步，共 {nSteps} 步</span><span>{fields.slice(step * PER, step * PER + PER).map((f) => f.label).join('、')}</span></div>
@@ -827,9 +835,9 @@ export function FormView({ collection, fields = [], submitLabel = '送出', succ
           {step > 0 && <Button key="prev" type="button" variant="secondary" data-testid="form-prev" onClick={() => setStep(step - 1)}>上一步</Button>}
           {step < nSteps - 1
             ? <Button key="next" type="button" data-testid="form-next" onClick={() => { if (!stepErr()) setStep(step + 1) }}>下一步</Button>
-            : <Button key="submit" type="submit">{submitLabel}</Button>}
+            : <Button key="submit" type="submit" disabled={!!blocked}>{submitLabel}</Button>}
         </div>
-      ) : <Button type="submit">{submitLabel}</Button>}
+      ) : <Button type="submit" disabled={!!blocked}>{submitLabel}</Button>}
     </form>
   )
 }

@@ -4,7 +4,9 @@ Every rendered component is wrapped with data-testid="<page-slug>-<type>-<n>" so
 target elements stably.
 """
 from __future__ import annotations
-import json, re
+import copy, json, re
+
+from backend.agents.common import ref_sync
 
 KEYWORDS = [  # (substring in a string-form component name, normalized type)
     (("導覽", "navbar", "nav", "選單"), "navbar"),
@@ -360,7 +362,8 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
     if t == "form":
         return (f'<FormView collection={js(col)} fields={{{js(c.get("fields", []))}}} submitLabel={js(c.get("submit_label", "送出"))} '
                 f'successMessage={js(c.get("success_message", "已送出"))} successTo={at(c.get("success_to"))} defaultStatus={at(c.get("default_status"))} '
-                f'refCollection={at(c.get("ref_collection"))} refLabel={at(c.get("ref_label"))} derive={{{js(c.get("derive") or {})}}} variant={at(c.get("variant"))} />')
+                f'refCollection={at(c.get("ref_collection"))} refLabel={at(c.get("ref_label"))} derive={{{js(c.get("derive") or {})}}} variant={at(c.get("variant"))}'
+                + (f' refSet={{{js(c["ref_set"])}}}' if c.get("ref_set") else "") + " />")
     return f'<Text text={js(c.get("text", ""))} />'
 
 
@@ -716,6 +719,19 @@ def sanitize_lookup(data, warnings: list[str]) -> dict:
             "not_found": [str(x) for x in data.get("not_found") or []], "disclaimer": str(data.get("disclaimer") or ""), "note": str(data.get("note") or "")}
 
 
+def _without_broken_sync(spec: dict, warnings: list[str]) -> dict:
+    """A ref_set that points at nothing is taken out before any code is written, and said: the form or button then does its own part only."""
+    if not ref_sync.problems(spec):
+        return spec
+    spec = copy.deepcopy(spec)
+    while bad := ref_sync.problems(spec):                 # taking one out can leave another without its partner
+        for page, holder, _ in bad:
+            if holder.pop("ref_set", None) is not None:
+                what = holder.get("label") or holder.get("submit_label") or "表單"
+                warnings.append(f"頁面「{page.get('name')}」的「{what}」按了不會更新另一邊的狀態（設計的設定對不上資料）")
+    return spec
+
+
 def generate_full(spec: dict, lookup_data=None):
     """Like generate() plus a 4th item: vocabulary_gaps [{page, kind, name, description, acceptance_ids}]."""
     warnings: list[str] = []
@@ -723,6 +739,8 @@ def generate_full(spec: dict, lookup_data=None):
     pages = spec.get("pages") or []
     if not pages:
         raise ValueError("DesignSpec.pages is empty")
+    spec = _without_broken_sync(spec, warnings)
+    pages = spec["pages"]
     files: dict[str, str] = {}
     if any(isinstance(c, dict) and c.get("type") == "ai_lookup" for p in pages for c in p.get("components") or []):
         lk = json.dumps(sanitize_lookup(lookup_data, warnings), ensure_ascii=False, indent=1)

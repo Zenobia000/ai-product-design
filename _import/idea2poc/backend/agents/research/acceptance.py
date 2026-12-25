@@ -1152,7 +1152,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
     gaps = vocabulary_gaps(build, spec, brief)
     if gaps:
         acc["vocabulary_gaps"] = gaps
-        log(f"有 {len(gaps)} 條條件碰到詞彙表缺口（自訂元件以文字占位），標為無法判定")
+        log(f"有 {len(gaps)} 條條件碰到詞彙表缺口（自訂元件以文字占位）{'；選定的功能退回設計改一次' if round_no == 1 else '，標為原型做不到'}")
     degraded = degraded_features(build, spec)
     if degraded:
         acc["degraded"] = degraded
@@ -1375,9 +1375,13 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
             v = {"status": "fail", "owner": "dev",
                  "note": f"{route}｜{'F' if c.type == 'functional' else 'V4'}｜點擊「{d['label']}」後應有反應｜"
                          f"點擊後網址、畫面文字與 DOM 都沒有變化，按鈕沒有作用（程式判定{'，改用文字點擊重試' if d['probe'] else ''}）"}
+        elif cid in gaps and c.maps_to_feature and round_no == 1:      # a chosen feature left as a placeholder: the design gets one chance to build it
+            v = {"status": "fail", "owner": "uiux",
+                 "note": f"{_route((res.get('steps') or [{}])[-1].get('url', ''))}｜詞彙表缺口｜{gaps[cid]}｜這是選定的功能「{c.maps_to_feature}」，"
+                         "要換成做得到的元件；做完一件事、另一筆的狀態要跟著改時，用 form 與 row_actions 的 ref_set"}
         elif cid in gaps:
             v = {"status": "unknown", "owner": None,
-                 "note": f"{_route((res.get('steps') or [{}])[-1].get('url', ''))}｜詞彙表缺口｜{gaps[cid]}｜已知限制，非 dev 錯誤，請人工確認"}
+                 "note": f"{_route((res.get('steps') or [{}])[-1].get('url', ''))}｜詞彙表缺口｜{gaps[cid]}｜原型做不到（{'設計已修改過一次，' if round_no > 1 else ''}已知限制，非 dev 錯誤），請人工確認"}
             cause = "template_limit"
         else:
             v = deterministic_verdict(c, plan, res, url_checks, theme)

@@ -218,8 +218,13 @@ def test_acceptance_vocabulary_gap_is_unknown_not_dev(monkeypatch, tmp_path):
     (tmp_path / "poc_meta.json").write_text('{"vocabulary_gaps": [{"page": "刊登", "kind": "custom", "name": "拍照辨識", '
                                             '"acceptance_ids": ["AC-7"]}]}', "utf-8")
     st["poc_build"]["source_path"] = str(tmp_path)
+    # round 1: AC-7 belongs to a chosen feature, so the design gets one chance to replace the placeholder
+    first = {r["criterion_id"]: r for r in acc.run(copy.deepcopy(st), None, _fake_tool())["acceptance_report"]["results"]}["AC-7"]
+    assert (first["status"], first["owner"]) == ("fail", "uiux") and "ref_set" in first["note"]
+    st["round"] = 1                                                # still a placeholder after that: the prototype cannot do it
     rep = acc.run(st, None, _fake_tool())["acceptance_report"]
     got = {r["criterion_id"]: r for r in rep["results"]}
+    assert "原型做不到" in got["AC-7"]["note"]
     assert got["AC-7"]["status"] == "unknown" and got["AC-7"]["owner"] is None and "詞彙表缺口" in got["AC-7"]["note"]
     assert got["AC-1"]["status"] == "pass"
     # 2) without meta: known_limitations page → feature → AC
@@ -227,6 +232,7 @@ def test_acceptance_vocabulary_gap_is_unknown_not_dev(monkeypatch, tmp_path):
     for line in ("[詞彙表缺口] 頁面「找書」custom「地圖篩選」超出詞彙表，暫以文字占位呈現",              # projects built before 2026-12-25
                  codegen.gap_text("找書", "自訂元件", "地圖篩選"), codegen.gap_text("找書", "未知元件類型", "carousel")):
         st2 = _acc_state()
+        st2["round"] = 1
         st2["design_spec"] = st["design_spec"]
         st2["poc_build"]["known_limitations"] = [line]
         rep2 = acc.run(st2, None, _fake_tool())["acceptance_report"]

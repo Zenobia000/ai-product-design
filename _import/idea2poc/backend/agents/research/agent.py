@@ -26,6 +26,7 @@ import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 from typing import Any, Callable
 
 from pydantic import BaseModel, Field, ValidationError
@@ -369,12 +370,33 @@ def extract_complaints(docs: list[Document], brief: IdeaBrief, ctx: _Ctx) -> lis
 
 
 # ------------------------------------------------------------------ 4. dedupe / cluster
+def cluster_effort() -> str:
+    """low until the comparison of the second real run says otherwise (PM 2026-12-26; research/eval/cluster_compare.py)."""
+    v = (os.getenv("IDEA2POC_CLUSTER_EFFORT") or "low").strip().lower()
+    return v if v in ("low", "medium", "high") else "low"
+
+
+def _keep_input(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> None:
+    """IDEA2POC_CLUSTER_DUMP=<dir>: keep what clustering was given, so two efforts can be compared on the very same opinions. Off by default."""
+    where = os.getenv("IDEA2POC_CLUSTER_DUMP")
+    if not where:
+        return
+    try:
+        Path(where).mkdir(parents=True, exist_ok=True)
+        name = f"cluster-{ctx.state.get('project_id') or 'local'}-{int(time.time())}.json"
+        (Path(where) / name).write_text(json.dumps({"brief": brief.model_dump(mode="json"), "complaints": complaints,
+                                                    "note": regen.note(ctx.state)}, ensure_ascii=False, indent=1), "utf-8")
+    except (OSError, TypeError, ValueError) as e:
+        ctx.log(f"分群輸入沒有存下來：{type(e).__name__}")
+
+
 def cluster(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> list[PainPoint]:
+    _keep_input(complaints, brief, ctx)
     listing = "\n".join(f"{c['n']}. {c['complaint']}（{c['platform']}）" for c in complaints) or "（沒有蒐集到資料）"
     user = f"需求摘要中使用者自述的痛點：{json.dumps(brief.pain_points, ensure_ascii=False)}\n\n蒐集到的抱怨：\n{listing}" + regen.block(ctx.state)
     out = complete_json([{"role": "system", "content": prompts.CLUSTER_SYSTEM.format(product=_product(brief)) + regen.rule(ctx.state)},
                          {"role": "user", "content": user}],
-                        tier="default", agent=AGENT, state=ctx.state, max_tokens=3000, mock_response=mock.CLUSTER)      # medium: it now also decides what is left out
+                        tier="default", agent=AGENT, state=ctx.state, max_tokens=3000, effort=cluster_effort(), mock_response=mock.CLUSTER)
     by_n = {c["n"]: c for c in complaints}
     used: set[int] = set()
     pains: list[PainPoint] = []

@@ -81,6 +81,11 @@ COMPONENT_VOCAB = """\
 - 脈絡傳遞（從詳情頁帶著「是哪一筆」去表單）：detail 動作 {"label":"預約這位保母","to":"/book?ref=:id"}；
   目標 form 寫 "ref_collection":"sitters","ref_label":"保母"，表單上方會顯示「保母：王奶奶」，送出的資料自動帶 ref_id、ref_title；
   derive 用範本產生欄位（可用 {ref_title} 與表單欄位名）。這種表單頁的 route 不要帶 :id（例 "/book"）。
+- 連動另一筆的狀態（借出／歸還、預約／取消、領用／繳回：做完一件事，被借的東西、被預約的對象狀態要跟著變）：
+  表單頁照上面「脈絡傳遞」寫 ref_collection，再加 "ref_set":{"field":"status","value":"借出"}：送出後把帶進來的那一筆改成這個值；那一筆已經是這個值時，表單會擋下、不能重複登記。
+  歸還／取消寫在紀錄列表的 row_actions：{"label":"歸還","kind":"delete","confirm":"確定已歸還？","message":"已歸還","ref_set":{"collection":"tools","field":"status","value":"可借"}}，會依紀錄裡的編號改回那一筆。
+  進入表單的按鈕加 "when":{"field":"status","equals":"可借"}，已借出的就不顯示按鈕。這個表單頁不要放進 nav（一定要從某一筆進來）。
+  value 要和那個集合資料裡的狀態值一字不差；紀錄集合若有示範資料，每筆要有 ref_id（填對方的 id），而且對方的狀態要一致。
 - 購物車（只有 MVP 提到點餐／購物車／下單多項時才用）：
   品項 detail 加 "options":[{"name":"ice","label":"冰量","choices":["正常冰","少冰","去冰"]}]、"quantity":true，
   動作 {"label":"加入購物車","kind":"add_to_cart","target":"cart","price_field":"price","to":"/cart"}；
@@ -105,7 +110,7 @@ COMPONENT_VOCAB = """\
   adjust：{"target":"<集合>","target_id":1,"field":"points","delta_field":"cost"} 把 target 那列的 field 減去這列的 delta_field（不足會顯示 error；例：點數兌換）。
 - 客製元件（最後手段）：上面的元件（含 row_actions、cart、options、image_field、ref_collection）真的做不到某個驗收或頁面要的功能時，才用
   {"type":"custom","name":"看得出需求的短名稱（例：月曆選日期）","description":"要做什麼，含輸入與輸出","acceptance_ids":["AC-1"],"collections":["…"](選填)}；
-  #3 會把它畫成「此功能尚未實作」的占位並記成「詞彙表缺口」，所以能變通就不要用（例：日期篩選改用單值欄位＋filter、狀態切換改用 row_actions set_field）。
+  #3 會把它畫成「此功能尚未實作」的占位並記成「詞彙表缺口」，所以能變通就不要用（例：日期篩選改用單值欄位＋filter、狀態切換改用 row_actions set_field、借出後另一筆狀態要跟著改用 ref_set）。
   每份 spec 最多 2 個，acceptance_ids 必填（填它支援的驗收條件 id；只是頁面功能、沒有對應驗收條件就寫 []）。不要自創其他 type。
 """
 

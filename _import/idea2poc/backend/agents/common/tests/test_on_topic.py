@@ -48,6 +48,29 @@ def test_what_is_left_out_is_said(monkeypatch, brief):
     assert "off_topic" in prompts.CLUSTER_SYSTEM.format(product="x")
 
 
+def test_two_efforts_are_compared_on_the_same_kept_input(monkeypatch, brief, tmp_path, capsys):
+    from backend.agents.research.eval import cluster_compare as cc
+    items = [{"n": n, "complaint": f"意見{n}", "quote": "很長的一段原文", "url": f"https://example.com/{n}", "source_type": "搜尋", "platform": "dcard"} for n in (1, 2, 3)]
+    asked = []
+
+    def fake(*a, **k):
+        asked.append(k["effort"])
+        return {"clusters": [{"summary": "甲", "members": [1, 2] if k["effort"] == "low" else [1]}], "off_topic": [] if k["effort"] == "low" else [2]}
+    monkeypatch.setattr(agent, "complete_json", fake)
+    monkeypatch.delenv("IDEA2POC_CLUSTER_EFFORT", raising=False)
+    monkeypatch.setenv("IDEA2POC_CLUSTER_DUMP", str(tmp_path))
+    agent.cluster(items, brief, agent._Ctx({"project_id": "p1"}, None))
+    dump, = tmp_path.glob("cluster-*.json")
+    assert asked == ["low"]                                             # low until the comparison says otherwise
+    assert cc.main([str(dump)]) == 0 and asked == ["low"]                 # without --pay nothing is asked
+    (tmp_path / "marks.json").write_text("[2]", "utf-8")
+    capsys.readouterr()
+    cc.main([str(dump), "--pay", "--off-topic", str(tmp_path / "marks.json")])
+    out = capsys.readouterr().out
+    assert asked == ["low", "low", "medium"] and "離題卻留下 [2]　切題卻排除或沒歸群 [3]　合計錯 2" in out and "離題卻留下 []　切題卻排除或沒歸群 [3]　合計錯 1" in out
+    assert len(list(tmp_path.glob("cluster-*.json"))) == 1
+
+
 # ---------------------------------------------------------------- the messages of the design step
 STATE = {"idea": "工具共享，用 LINE 登入", "idea_brief": {**BRIEF, "acceptance_criteria": [{"id": "AC-5", "description": "在借出清單頁可看到借出日期"}, {"id": "AC-8", "description": "卡片顯示目前狀態"}]}}
 SPEC = {"pages": [{"name": "工具列表", "route": "/"}, {"name": "借出清單", "route": "/loans"}]}
