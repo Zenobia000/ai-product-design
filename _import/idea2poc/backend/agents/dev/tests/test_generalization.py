@@ -77,7 +77,11 @@ class CustomPhase0(unittest.TestCase):
         self.assertEqual([(g["kind"], g["name"]) for g in gaps],
                          [("自訂元件", "寵物體重計算機"), ("未知元件類型", "carousel"), ("字串元件", "地圖")])
         self.assertEqual(gaps[0]["acceptance_ids"], ["AC-9"]); self.assertEqual(gaps[0]["page"], spec["pages"][0]["name"])
-        self.assertEqual(sum("[詞彙表缺口]" in w for w in warns), 3)
+        page = spec["pages"][0]["name"]
+        self.assertEqual([w for w in warns if "這一版還沒做" in w],
+                         [f"「{page}」的{x}這一版還沒做，畫面上先用文字說明代替" for x in ("「寵物體重計算機」", "一項功能", "「地圖」")])
+        self.assertNotIn("AC-9", codegen.gap_text(page, "自訂元件", "驗收條件 AC-9 的缺口"))
+        self.assertNotIn("詞彙表", "".join(warns))
         self.assertIn("CustomPlaceholder", files["src/generated/pages/Page0.jsx"])
         self.assertEqual(codegen.generate(spec)[2], warns)                    # 3-tuple API unchanged
 

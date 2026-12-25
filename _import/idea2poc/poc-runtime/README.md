@@ -129,7 +129,7 @@ PYTHONPATH=. python3 -m unittest backend.agents.dev.tests.test_fix_flow backend.
 ## custom 元件：階段 0（已做）與階段 1 前置條件
 
 **階段 0（目前）**：詞彙表放不下的需求，#2 可輸出 `{"type":"custom","name":"寵物體重計算機","description":"輸入體重算每日價格","acceptance_ids":["AC-9"]}`。#3 不產碼，只渲染成一個文字占位區塊（`data-testid="custom-placeholder"`），不影響 build，並且：
-- 在 `known_limitations` 寫 `[詞彙表缺口] 頁面「…」自訂元件「…」超出詞彙表，暫以文字占位呈現：…`；
+- 在 `known_limitations` 寫給使用者看的一句話：`「頁面」的「元件名稱」這一版還沒做，畫面上先用文字說明代替`（類型與說明只留在 `vocabulary_gaps`）；
 - 在版本目錄 `poc_meta.json` 的 `vocabulary_gaps` 記結構化紀錄：`{page, kind, name, description, acceptance_ids}`（`kind`＝自訂元件｜未知元件類型｜字串元件，後兩種是 #2 寫了詞彙表以外的 type 或猜不出類型的字串）；
 - 彙整：`cd poc-runtime && python3 -m pocrt.gaps`，列出各缺口出現次數（每個專案只算最新版），用來決定下一批要補進詞彙表的元件。
 - 給 #1：custom 占位是**已知的詞彙表缺口，不是 dev 的錯**，對應的驗收條件請判 `unknown`（附註「詞彙表缺口」），不要判 fail owner=dev。**占位頁降級**（known_limitations 含「占位頁」或「還原」）則是 dev 問題，判 fail、owner=dev。
