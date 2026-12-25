@@ -23,6 +23,7 @@ const ownFilesOnly = {
 // Runs after JSX has become plain js and before vite handles import.meta.glob, new URL(..., import.meta.url) and workers
 const plainImportsOnly = {
   name: 'plain-imports-only',
+  apply: 'build',                // the dev server adds import.meta.hot to every module itself
   transform(code, id) {
     if (!id.startsWith(src) || !/\.jsx?$/.test(id)) return null
     const check = (n, parent) => {
