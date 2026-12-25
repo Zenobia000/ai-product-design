@@ -11,7 +11,6 @@ import threading
 from typing import Any, Literal, Optional, Union
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
@@ -20,6 +19,7 @@ from shared.schemas import ARTIFACT_TYPES, SCHEMA_VERSION, Stage
 from . import budget, bundle, concept, db, docs, failure, faults, files, images, poc_ask, poc_fill, trial_notes, usage, validation
 from . import phase as phase_mod
 from . import deliverable as deliverable_pkg
+from .origin import LocalCORS, LocalOriginGuard
 from .routers import iteration as iteration_router, projects as projects_router, testing as testing_router
 from .orchestrator import Orchestrator
 
@@ -46,8 +46,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Idea→POC Backend", version=SCHEMA_VERSION, lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
+app.add_middleware(LocalCORS, allow_methods=["*"], allow_headers=["*"],
                    expose_headers=["Content-Disposition"])    # 前端跨來源下載要讀得到檔名
+app.add_middleware(LocalOriginGuard)                          # 最後加＝最外層：不合格的請求在讀內容之前就拒絕
 app.include_router(poc_ask.router)                            # POST /api/poc/ask：POC 的「問 AI」真回答（上限、逾時在 poc_ask.py）
 app.include_router(poc_fill.router)                           # POST /api/poc/fill：POC 用 AI 理解一句話再填欄位（上限與額度檢查在 poc_fill.py）
 for _r in (projects_router, testing_router, iteration_router):  # 內測、改版（MVP 融合契約第 2 節）；目前多為假資料
@@ -480,6 +481,8 @@ def deliverable(pid: str):
 @app.post("/api/projects/import", status_code=201)
 async def import_project(request: Request, force: bool = False, new_id: bool = False):
     """匯入專案包：body 直接放 zip 位元組（Content-Type: application/zip）。壞包／不安全的包整包拒收（422）。"""
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/zip":      # 這個類型一定要先預檢
+        raise HTTPException(415, "匯入要用 Content-Type: application/zip")
     n = int(request.headers.get("content-length") or 0)
     if n > bundle.MAX_UNPACKED_BYTES:
         raise HTTPException(413, "檔案太大")
@@ -720,6 +723,10 @@ def full(pid: str):
             "artifacts": {k: v for k, v in arts.items() if v}}
 
 
+# 匯入的專案包可能夾帶 HTML 或 SVG：直接打開時不可執行程式，否則就等於和 API 同來源
+_INERT = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"}
+
+
 @app.get("/api/projects/{pid}/attachments/{name}")
 def attachment(pid: str, name: str):
     """問答裡使用者貼上的截圖（messages[].meta.images[].url）。"""
@@ -727,7 +734,7 @@ def attachment(pid: str, name: str):
     f = images.resolve(pid, name)
     if not f:
         raise HTTPException(404, "attachment not found（可能是匯入的專案包沒有帶圖片）")
-    return FileResponse(f, headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"})
+    return FileResponse(f, headers={"Cache-Control": "private, max-age=3600", **_INERT})
 
 
 @app.get("/api/projects/{pid}/evidence/{rel:path}")
@@ -737,7 +744,7 @@ def evidence(pid: str, rel: str):
     f = files.resolve(pid, rel)
     if not f:
         raise HTTPException(404, "evidence not found")
-    return FileResponse(f)
+    return FileResponse(f, headers=_INERT)
 
 
 @app.get("/api/projects/{pid}/tasks")

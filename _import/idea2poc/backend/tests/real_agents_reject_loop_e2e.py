@@ -81,7 +81,7 @@ def _art(c, pid, t, version=None):
 
 
 def test_a_dev_fail_then_fix_then_pass():
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         pid, s = _drive_to_trial(c, {"default": "pass", "fail": {"AC-2": {"owner": "dev", "rounds": [1]}}})
         cp = s["pending_checkpoint"]
         assert cp["context"]["escalated"] is False and cp["context"]["acceptance_verdict"] == "pass"
@@ -97,7 +97,7 @@ def test_a_dev_fail_then_fix_then_pass():
 
 
 def test_b_uiux_fail_goes_back_to_uiux():
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         pid, s = _drive_to_trial(c, {"default": "pass", "fail": {"AC-6": {"owner": "uiux", "rounds": [1]}}})
         r1 = _art(c, pid, "acceptance_report", 1)
         assert [(r["criterion_id"], r["owner"]) for r in r1["results"] if r["status"] == "fail"] == [("AC-6", "uiux")]
@@ -107,7 +107,7 @@ def test_b_uiux_fail_goes_back_to_uiux():
 
 
 def test_c_three_fails_escalate_to_user():
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         pid, s = _drive_to_trial(c, {"default": "pass", "fail": {"AC-2": {"owner": "dev"}}})
         cp = s["pending_checkpoint"]
         assert cp["context"]["escalated"] is True and cp["context"]["acceptance_round"] == 3
