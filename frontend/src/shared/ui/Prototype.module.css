@@ -3,4 +3,5 @@
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pv-space-12); padding: var(--pv-space-10) var(--pv-space-14); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-16); background: var(--pv-bg-surface); }
 .version { display: inline-flex; align-items: center; gap: var(--pv-space-8); font: var(--pv-type-label); }
 .version select { padding: var(--pv-space-6) var(--pv-space-10); border: 1px solid var(--pv-done); border-radius: var(--pv-radius-10); background: var(--pv-bg-surface); }
+.entryAction { display: flex; justify-content: flex-end; }
 .entry { display: grid; gap: var(--pv-space-8); padding: var(--pv-space-20); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-card); background: var(--pv-bg-surface); }
