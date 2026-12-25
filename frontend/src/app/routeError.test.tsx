@@ -13,6 +13,7 @@ describe("畫面出錯", () => {
     expect(await screen.findByRole("heading", { name: "這一頁出錯了" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "重新載入" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "回專案總覽" })).toHaveAttribute("href", "/projects/p1");
+    expect(console.error).toHaveBeenCalled(); // 錯誤頁不能把錯誤吞掉
     vi.restoreAllMocks();
   });
 });
