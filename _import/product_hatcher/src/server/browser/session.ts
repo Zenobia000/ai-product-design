@@ -202,6 +202,8 @@ export async function createEngine(options: EngineOptions = {}) {
 
   function track(page: Page): void {
     const tab: Tab = { page, cdp: context.newCDPSession(page), busy: new Set(), main: null, dialog: null, leaving: null, loadFailed: false, chooser: false, frame: null };
+    // 分頁一建立就攔截檔案選擇。操作前才開始攔的話，電腦忙碌時會來不及，上傳會被誤記成操作成功。
+    page.on("filechooser", () => { tab.chooser = true; });
     tab.cdp.catch(() => {});
     tabs.push(tab);
     page.on("close", () => { tabs.splice(tabs.indexOf(tab), 1); });

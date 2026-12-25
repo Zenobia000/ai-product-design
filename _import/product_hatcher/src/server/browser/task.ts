@@ -421,8 +421,6 @@ export async function createTaskBrowser({ signal, blockedPorts, previewPort, lim
           await scope.recorder.action(event({ status: "in_progress", dispatched: true, settled: false, error: null, endedAt: null }, null));
           blocked = 0;
           Object.assign(tab, { main: null, loadFailed: false, chooser: false });
-          const onChooser = () => { tab.chooser = true; };
-          tab.page.on("filechooser", onChooser);
           await film(async () => {
             let stopped = false;
             const work = send(() => stopped);
@@ -443,7 +441,6 @@ export async function createTaskBrowser({ signal, blockedPorts, previewPort, lim
             look = after.look;
             if (!after.arrived) { fail("navigation_failed"); stopReason = "site_unreachable"; }
           });
-          tab.page.off("filechooser", onChooser);
           if (look) {
             const page = (look as Look).tab;
             if (tab.chooser) { fail("browser_error", "failed", NO_UPLOAD); stopReason = "unsupported_interaction"; }
