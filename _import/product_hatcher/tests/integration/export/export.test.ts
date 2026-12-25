@@ -11,7 +11,7 @@ import { createSecrets } from "../../../src/server/secrets/index.ts";
 import { openStorage } from "../../../src/server/storage/index.ts";
 import { validator } from "../../../src/shared/contracts.ts";
 import * as cases from "../../unit/report/fixtures.ts";
-import { ROOT, tempDir } from "../server/helpers.ts";
+import { DPAPI, ROOT, tempDir } from "../server/helpers.ts";
 import { hostile, picture, seed } from "./support.ts";
 
 const KEY = "sk-ant-FAKE-EXPORT-0001", HOST = "127.0.0.1:4310", USER = "fake-export-user", PASSWORD = `假"密碼&\\1`;
@@ -123,17 +123,17 @@ describe.concurrent("拒絕匯出並說明", () => {
   });
 
   test("金鑰、保存的帳號與密碼、本機路徑：指出位置，回應與日誌都不含內容", async ({ expect, onTestFinished }) => {
-    const secrets = [`連線用 ${KEY}`, `以 ${USER} 登入`, `?p=${encodeURIComponent(PASSWORD)}`, "見 C:\\Users\\someone\\a.txt"];
+    const saved = DPAPI ? [`以 ${USER} 登入`, `?p=${encodeURIComponent(PASSWORD)}`] : [], secrets = [`連線用 ${KEY}`, ...saved, "見 C:\\Users\\someone\\a.txt"];
     const t = await setup(change((d) => { secrets.forEach((text, i) => { d.actions[i].modelReason = text; }); }), onTestFinished);
-    expect((await t.call("/credentials", { method: "POST", payload: { label: "讀者", username: USER, password: PASSWORD } })).statusCode).toBe(201);
+    if (DPAPI) expect((await t.call("/credentials", { method: "POST", payload: { label: "讀者", username: USER, password: PASSWORD } })).statusCode).toBe(201);
     const details = await t.refused();
     expect(details.map((d) => d.path)).toEqual(secrets.map((_, i) => `/actions/${i}/modelReason`));
-    expect(details.map((d) => /檔案路徑/.test(d.message))).toEqual([false, false, false, true]);
+    expect(details.map((d) => /檔案路徑/.test(d.message))).toEqual([false, ...saved.map(() => false), true]);
     const output = JSON.stringify(details) + t.log.join("");
     for (const text of [KEY, USER, PASSWORD, encodeURIComponent(PASSWORD), "someone", t.dir, "FAKE"]) expect(output).not.toContain(text);
   }, 30_000);
 
-  test("有測試帳號無法解密：不能確認就不匯出，移除後恢復", async ({ expect, onTestFinished }) => {
+  test.runIf(DPAPI)("有測試帳號無法解密：不能確認就不匯出，移除後恢復", async ({ expect, onTestFinished }) => {
     const t = await setup(cases.example("run_full"), onTestFinished);
     const { credentialRef } = (await t.call("/credentials", { method: "POST", payload: { label: "讀者", username: USER, password: PASSWORD } })).json();
     const file = join(t.config.secretsDir, "credentials", `${credentialRef}.json`);

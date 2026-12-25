@@ -7,7 +7,7 @@ import { NotFoundPage } from "../../../app/StatusPages";
 import { ApiFailure, api, post } from "../../../shared/api/client";
 import { projectKey } from "../../../shared/api/queries";
 import type { Schemas } from "../../../shared/api/types";
-import { BudgetPausedCard, Button, LinkButton, Notice, ProgressCard, Skeleton, reasonText, type ProgressStep } from "../../../shared/ui";
+import { BudgetPausedCard, Button, LinkButton, Notice, ProgressCard, Skeleton, reasonText, type ProgressStep, ClosedNotice, useClosed } from "../../../shared/ui";
 import { usd } from "../../../shared/time";
 import { STAGE } from "../logic/labels";
 
@@ -37,6 +37,7 @@ export function RunPage() {
   const analyze = useMutation({ mutationFn: (budget_usd?: number) => post<Run>(`${base}/analysis`, budget_usd ? { budget_usd } : undefined), onSuccess: keep });
   const resume = useMutation({ mutationFn: (budget_usd: number) => post<Run>(`${base}/resume`, { budget_usd }), onSuccess: keep });
   const [stayed, setStayed] = useState(false);
+  const closed = useClosed(pid);
 
   // 只有「停在這頁看著它跑完」才自動前往報告；之後再開這頁不跳走。
   const watched = useRef(false);
@@ -59,7 +60,8 @@ export function RunPage() {
       title={run && analyzing(run) ? "整理報告中" : run ? TITLE[run.status] : "內測執行中"}
       aside={
         <>
-          {run && paused && !stayed && <BudgetPausedCard scope="run" {...(runPaused && { note: "停下時正在跑的那位人設會從頭重跑，會再花一次錢。" })} spentUsd={run.cost_usd} limitUsd={run.budget_usd} onRaise={raise} onStay={() => setStayed(true)} />}
+          {closed && <ClosedNotice />}
+          {!closed && run && paused && !stayed && <BudgetPausedCard scope="run" {...(runPaused && { note: "停下時正在跑的那位人設會從頭重跑，會再花一次錢。" })} spentUsd={run.cost_usd} limitUsd={run.budget_usd} onRaise={raise} onStay={() => setStayed(true)} />}
           {run && (active(run) || analyzing(run)) && <Notice tone="info" title="離開這頁也會繼續跑，結果會留在這裡" />}
         </>
       }
@@ -70,18 +72,18 @@ export function RunPage() {
           {query.isError && <Notice tone="warn" title="讀不到這一輪" live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
           {run && (
             <>
-              {paused && stayed && (
+              {!closed && paused && stayed && (
                 <Notice tone="warn" title="已暫停：花費到上限了" actions={<Button small onClick={() => setStayed(false)}>調高上限並繼續</Button>} />
               )}
               {run.stale && (
                 <Notice tone="warn" title="這一輪用的是舊版內容">{run.stale_reasons.map((r) => <p key={r.code}>{r.message}</p>)}</Notice>
               )}
               {run.status === "failed" && <Notice tone="bad" title={run.message ?? reasonText(run.reason_code)} live="alert"><p>已完成的紀錄會保留。</p></Notice>}
-              <Progress run={run} connection={connection} onStop={async () => { await stop.mutateAsync(); }} />
+              <Progress run={run} connection={connection} onStop={closed ? undefined : async () => { await stop.mutateAsync(); }} />
               {stop.isError && <Notice tone="bad" title="沒有收到結果，請先重新讀取" live="alert" />}
               {run.analysis.status === "failed" && (
                 <Notice tone="bad" title={run.analysis.message ?? "問題整理沒有完成"} live="alert"
-                  actions={<Button small busy={analyze.isPending} onClick={() => analyze.mutate(undefined)}>重新整理問題</Button>} />
+                  actions={!closed && <Button small busy={analyze.isPending} onClick={() => analyze.mutate(undefined)}>重新整理問題</Button>} />
               )}
               {!active(run) && !analyzing(run) && (
                 <p><LinkButton to={`/projects/${pid}/testing/runs/${rid}/report`} variant={ready ? "primary" : "secondary"}>{ready ? "看內測報告" : "看目前結果"}</LinkButton></p>
@@ -97,7 +99,7 @@ export function RunPage() {
   );
 }
 
-function Progress({ run, connection, onStop }: { run: Run; connection: "live" | "reconnecting"; onStop(): Promise<void> }) {
+function Progress({ run, connection, onStop }: { run: Run; connection: "live" | "reconnecting"; onStop: (() => Promise<void>) | undefined }) {
   const { personas, current_persona_id, last_reason, stage } = run.progress;
   if (analyzing(run)) return <ProgressCard title="正在整理問題與建議" connection={connection} spentUsd={run.cost_usd} />;
   const current = personas.find((p) => p.persona_id === current_persona_id);
@@ -114,7 +116,7 @@ function Progress({ run, connection, onStop }: { run: Run; connection: "live" | 
           ...(p.tasks_total > 1 && { detail: `任務 ${p.tasks_done}／${p.tasks_total}` }),
         }))}
         {...(current && { current: { title: `${current.name} 正在操作`, ...(last_reason && { detail: `AI 自述：${last_reason}` }) } })}
-        {...(running && { stop: { label: "停止內測", onConfirm: onStop } })}
+        {...(running && onStop && { stop: { label: "停止內測", onConfirm: onStop } })}
       />
       <p>本輪花費上限 {usd(run.budget_usd)}</p>
     </>

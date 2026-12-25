@@ -1,6 +1,7 @@
 // 測試頁伺服器（本機臨時埠）、PNG 讀取，以及只查自己啟動的 Chromium 程序。
 import { execFile } from "node:child_process";
 import { once } from "node:events";
+import { readdirSync, readFileSync } from "node:fs";
 import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo, Socket } from "node:net";
 import { promisify } from "node:util";
@@ -51,8 +52,26 @@ export function colorBox(png: ReturnType<typeof decodePng>, [r, g, b]: [number, 
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
+type Listed = { pid: number; parent: number; group?: number; name: string; type: string };
+/** Linux：直接讀 /proc，不必安裝 ps。已結束、還沒被回收的程序（狀態 Z）不算。 */
+const listProc = (): Listed[] => readdirSync("/proc").filter((id) => /^\d+$/.test(id)).flatMap((id) => {
+  try {
+    const stat = readFileSync(`/proc/${id}/stat`, "utf8"), end = stat.lastIndexOf(")"), [state, parent, group] = stat.slice(end + 2).split(" ");
+    const type = /--type=([a-z-]+)/.exec(readFileSync(`/proc/${id}/cmdline`, "utf8"))?.[1] ?? "browser";
+    return state === "Z" ? [] : [{ pid: Number(id), parent: Number(parent), group: Number(group), name: stat.slice(stat.indexOf("(") + 1, end), type }];
+  } catch { return []; } // 剛好結束
+});
+const seenGroups = new Set<number>();
+
 /** 這個測試程序底下還活著的 Chromium（含子程序；Windows 會短暫列出已結束的程序，所以另外確認）；不看也不動其他人的程序。 */
 export async function ownBrowsers(): Promise<{ pid: number; type: string }[]> {
+  if (process.platform !== "win32") {
+    const all = listProc(), mine = new Set([process.pid]), groups = new Set(all.map((p) => p.pid));
+    for (let size = 0; size !== mine.size;) { size = mine.size; for (const p of all) if (mine.has(p.parent)) mine.add(p.pid); }
+    // 主程序不在之後，子程序改由 1 號程序接手，要靠群組才找得到：看過的群組，或群組的主程序已經不在。
+    for (const p of all) if (mine.has(p.pid) && p.name === "chrome") seenGroups.add(p.group!);
+    return all.filter((p) => p.name === "chrome" && (mine.has(p.pid) || seenGroups.has(p.group!) || !groups.has(p.group!))).map(({ pid, type }) => ({ pid, type }));
+  }
   const { stdout } = await promisify(execFile)("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.Name) $(if ($_.CommandLine -match '--type=([a-z-]+)') { $Matches[1] } else { 'browser' })\" }"], { windowsHide: true, maxBuffer: 1e7 });
   const all = stdout.trim().split(/\r?\n/).map((l) => l.split(" ")).map(([pid, parent, name, type = ""]) => ({ pid: Number(pid), parent: Number(parent), name, type }));
   const mine = new Set([process.pid]);

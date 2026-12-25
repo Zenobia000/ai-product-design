@@ -1,6 +1,19 @@
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { unzipSync } from "fflate";
+
+/** Windows 用系統內建的 tar，確認使用者能直接解壓縮；Linux 的 tar 不支援 ZIP。 */
+export function unzip(zip: string, folder: string): void {
+  mkdirSync(folder, { recursive: true });
+  if (process.platform === "win32") return void execFileSync(join(process.env.SystemRoot!, "System32", "tar.exe"), ["-xf", zip, "-C", folder]);
+  for (const [name, data] of Object.entries(unzipSync(readFileSync(zip)))) {
+    if (name.endsWith("/")) continue;
+    mkdirSync(dirname(join(folder, name)), { recursive: true });
+    writeFileSync(join(folder, name), data);
+  }
+}
 
 export const WIDTHS = [{ width: 1280, height: 800 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }];
 

@@ -1,10 +1,13 @@
-/** 線 B（工程開發2）擁有 features/iteration：換掉佔位頁即可。 */
+/** 線 B（工程開發2）擁有 features/iteration。 */
 import type { RouteObject } from "react-router";
-import { PlaceholderPage } from "../../app/StatusPages";
+import { ClosingPage } from "./ClosingPage";
+import { DonePage } from "./DonePage";
+import { ProposalsPage } from "./ProposalsPage";
+import { RevisingPage } from "./RevisingPage";
 
 export const iterationRoutes: RouteObject[] = [
-  { path: "/projects/:pid/iteration/proposals", element: <PlaceholderPage key="proposals" title="改版方案比較" /> },
-  { path: "/projects/:pid/iteration/revising", element: <PlaceholderPage key="revising" title="AI 修改介面中" /> },
-  { path: "/projects/:pid/iteration/revisions/:v", element: <PlaceholderPage key="done" title="改版完成" /> },
-  { path: "/projects/:pid/iteration/closing-prd", element: <PlaceholderPage key="prd" title="結案 PRD 與上線成效" /> },
+  { path: "/projects/:pid/iteration/proposals", element: <ProposalsPage /> },
+  { path: "/projects/:pid/iteration/revising", element: <RevisingPage /> },
+  { path: "/projects/:pid/iteration/revisions/:v", element: <DonePage /> },
+  { path: "/projects/:pid/iteration/closing-prd", element: <ClosingPage /> },
 ];

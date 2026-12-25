@@ -9,6 +9,8 @@ import { seed } from "../integration/export/support.ts";
 import { hashes, writeTree } from "../integration/revision/product.ts";
 import * as cases from "../unit/report/fixtures.ts";
 
+/** 這組驗收從畫面輸入金鑰（DPAPI）、以 cmd 執行 npm start、用 PowerShell 查殘留程序，都是 Windows 才有的功能。 */
+test.skip(process.platform !== "win32", "只在 Windows 執行：使用 DPAPI 金鑰、cmd、taskkill 與 PowerShell；金鑰功能在融合後移除");
 test.use({ actionTimeout: 15_000 });
 const BAD = "sk-ant-FAKE-WRONG-KEY-3F8J1Z", SLOW = 180_000, main = (page: Page) => page.getByRole("main"), press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 async function shoot(page: Page, name: string) {

@@ -4308,12 +4308,30 @@
             "type": "array"
           },
           "max_bytes": {
+            "description": "上傳檔本身的大小",
             "title": "Max Bytes",
+            "type": "integer"
+          },
+          "max_file_bytes": {
+            "description": "zip 解開後單一檔案的大小",
+            "title": "Max File Bytes",
+            "type": "integer"
+          },
+          "max_files": {
+            "title": "Max Files",
+            "type": "integer"
+          },
+          "max_unpacked_bytes": {
+            "description": "zip 解開後的總大小",
+            "title": "Max Unpacked Bytes",
             "type": "integer"
           }
         },
         "required": [
           "max_bytes",
+          "max_file_bytes",
+          "max_unpacked_bytes",
+          "max_files",
           "extensions"
         ],
         "title": "UploadLimits",
@@ -4329,7 +4347,7 @@
             "type": "string"
           },
           "external_ok": {
-            "description": "使用者確認內容可送往外部模型；不是 true 就回 409",
+            "description": "使用者確認內容可送往外部模型。false 回 409；不是布林值（例如 \"yes\"、1）回 422",
             "title": "External Ok",
             "type": "boolean"
           },
@@ -4374,8 +4392,16 @@
         "additionalProperties": false,
         "properties": {
           "editable": {
-            "title": "Editable",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI 能不能直接改；null＝還沒判斷",
+            "title": "Editable"
           },
           "reason_code": {
             "anyOf": [
@@ -4394,8 +4420,7 @@
           }
         },
         "required": [
-          "version",
-          "editable"
+          "version"
         ],
         "title": "UploadedVersion",
         "type": "object"
@@ -4845,6 +4870,16 @@
             },
             "description": "external_not_allowed"
           },
+          "411": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "length_required"
+          },
           "413": {
             "content": {
               "application/json": {
@@ -4864,6 +4899,16 @@
               }
             },
             "description": "upload_bad_format、upload_no_entry_html、upload_unsafe_path、upload_too_many_files"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "storage_full"
           }
         },
         "summary": "Upload Project",
@@ -8487,6 +8532,16 @@
             },
             "description": "project_closed、external_not_allowed、wrong_mode、run_active"
           },
+          "411": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "length_required"
+          },
           "413": {
             "content": {
               "application/json": {
@@ -8506,6 +8561,16 @@
               }
             },
             "description": "upload_bad_format、upload_no_entry_html、upload_unsafe_path、upload_too_many_files"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "storage_full"
           }
         },
         "summary": "Upload Version",
@@ -8553,7 +8618,7 @@
     },
     "/api/projects/{pid}/versions": {
       "get": {
-        "description": "0→1 專案是真的；上傳專案是假資料，網址要等 C 線把檔案存下來才會有。",
+        "description": "上傳專案的 preview_url 還是 null：要先有隔離的預覽來源（契約 §3.4）。",
         "operationId": "list_versions_api_projects__pid__versions_get",
         "parameters": [
           {

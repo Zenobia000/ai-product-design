@@ -3,14 +3,14 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { buildApp } from "../../../src/server/app.ts";
 import { loadConfig } from "../../../src/server/config.ts";
 import { createSecrets } from "../../../src/server/secrets/index.ts";
 import { createRedactor, MASK } from "../../../src/server/secrets/redact.ts";
 import { validator } from "../../../src/shared/contracts.ts";
-import { failure, fakeClaude, modelInfo, ROOT, tempDir } from "./helpers.ts";
+import { DPAPI, failure, fakeClaude, modelInfo, ROOT, tempDir } from "./helpers.ts";
 
 const KEY = "sk-ant-FAKE-SECRET-KEY-7f3a", KEY2 = "sk-ant-FAKE-SECRET-KEY-2222", USER = "FAKE-SECRET-USER-測試", PASSWORD = 'FAKE-SECRET-PASS-"引號\\ &密碼';
 const MARKERS = [KEY, KEY2, USER, PASSWORD].flatMap((v) => [v, JSON.stringify(v).slice(1, -1), Buffer.from(v).toString("base64").replace(/.{0,3}=*$/, "")]).concat("FAKE-SECRET");
@@ -35,7 +35,7 @@ async function start(handlers: Parameters<typeof fakeClaude>[0]) {
 }
 
 describe("金鑰", () => {
-  test("確認可用後加密保存、重新啟動仍在、環境變數優先、可移除", async () => {
+  test.runIf(DPAPI)("確認可用後加密保存、重新啟動仍在、環境變數優先、可移除", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "");
     const s = await start([modelInfo]);
     expect((await s.call("GET", "/settings")).body).toMatchObject({ apiKeyConfigured: false, apiKeySource: null });
@@ -56,7 +56,7 @@ describe("金鑰", () => {
     expect(leaks(s.output())).toEqual([]);
   }, 30_000);
 
-  test("金鑰無效或連不上時不儲存，原本的金鑰不變", async () => {
+  test.runIf(DPAPI)("金鑰無效或連不上時不儲存，原本的金鑰不變", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "");
     const s = await start([modelInfo, failure(401, "authentication_error", `bad ${KEY2}`), failure(500, "api_error")]);
     await s.call("PUT", "/settings/api-key", { apiKey: KEY });
@@ -69,7 +69,7 @@ describe("金鑰", () => {
     expect(leaks(s.output())).toEqual([]);
   }, 30_000);
 
-  test("保存的檔案損壞時視為沒有金鑰，可以重新設定", async () => {
+  test.runIf(DPAPI)("保存的檔案損壞時視為沒有金鑰，可以重新設定", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "");
     const dir = tempDir();
     for (const text of ["{", "{}", '{"encrypted":"AAAA"}', `{"encrypted":"'; exit 0"}`]) {
@@ -82,14 +82,15 @@ describe("金鑰", () => {
   }, 30_000);
 
   test("機密不可放在資料夾內；Claude 位址只能改成本機", () => {
-    expect(() => loadConfig({ UXT_DATA_DIR: "C:\\d", UXT_SECRETS_DIR: "C:\\d\\secrets" })).toThrow("UXT_SECRETS_DIR");
-    expect(() => loadConfig({ UXT_DATA_DIR: "C:\\d", UXT_SECRETS_DIR: "C:\\d" })).toThrow("UXT_SECRETS_DIR");
-    expect(loadConfig({ UXT_DATA_DIR: "C:\\d", UXT_SECRETS_DIR: "C:\\d2" }).modelBaseUrl).toBe("https://api.anthropic.com");
+    const data = resolve("/d");
+    expect(() => loadConfig({ UXT_DATA_DIR: data, UXT_SECRETS_DIR: join(data, "secrets") })).toThrow("UXT_SECRETS_DIR");
+    expect(() => loadConfig({ UXT_DATA_DIR: data, UXT_SECRETS_DIR: data })).toThrow("UXT_SECRETS_DIR");
+    expect(loadConfig({ UXT_DATA_DIR: data, UXT_SECRETS_DIR: `${data}2` }).modelBaseUrl).toBe("https://api.anthropic.com");
     for (const url of ["https://evil.example", "http://127.0.0.1:1@evil.example", "http://127.0.0.1.evil.example:1"]) expect(() => loadConfig({ UXT_MODEL_BASE_URL: url })).toThrow("UXT_MODEL_BASE_URL");
   });
 });
 
-test("測試帳號：新增、列出、填入、遮蔽、刪除", async () => {
+test.runIf(DPAPI)("測試帳號：新增、列出、填入、遮蔽、刪除", async () => {
   vi.stubEnv("ANTHROPIC_API_KEY", KEY);
   const s = await start([modelInfo]);
   const created = await s.call("POST", "/credentials", { label: "測試會員", username: USER, password: PASSWORD });
@@ -118,7 +119,7 @@ test("遮蔽較長的值優先，並涵蓋沒登記的 Claude 金鑰", () => {
   expect(redact("abcdef abcd x sk-ant-other_1")).toBe(`${MASK} ${MASK} x ${MASK}`);
 });
 
-test("真正的程序：回應、日誌、data 資料夾與命令列都沒有機密；第二個程序被拒；強制結束後可再啟動", async () => {
+test.runIf(DPAPI)("真正的程序：回應、日誌、data 資料夾與命令列都沒有機密；第二個程序被拒；強制結束後可再啟動", async () => {
   const dir = tempDir(), claude = await fakeClaude([modelInfo, failure(401, "authentication_error", KEY2)]);
   const probe = createServer().listen(0, "127.0.0.1");
   await once(probe, "listening");

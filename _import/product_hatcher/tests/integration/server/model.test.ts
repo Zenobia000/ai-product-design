@@ -133,7 +133,7 @@ describe("提示", () => {
     const dir = tempDir();
     cpSync(fileURLToPath(new URL("prompts/", ROOT)), dir, { recursive: true });
     globalExpect(createModel({ ...base, promptDir: dir }).prompts.size).toBe(PROMPT_IDS.length);
-    appendFileSync(`${dir}/action-decision.v2.md`, " ");
-    globalExpect(() => createModel({ ...base, promptDir: dir })).toThrow("action-decision.v2.md");
+    appendFileSync(`${dir}/action-decision.v2.1.md`, " ");
+    globalExpect(() => createModel({ ...base, promptDir: dir })).toThrow("action-decision.v2.1.md");
   });
 });

@@ -31,6 +31,12 @@ const FORBIDDEN = [
 ];
 export const overclaims = (...texts: (string | null)[]) => texts.some((text) => text !== null && FORBIDDEN.some((pattern) => pattern.test(text.replace(/「[^」]*」/g, "「」"))));
 
+/** 把原因寫成「還在載入」。先去掉「不是載入中」這類否定的說法。 */
+const LOADING = /(停在|停留在|卡在|仍在|還在|一直|正在|持續)[^，。；]{0,6}載入|載入(中|畫面|狀態|圖示|動畫)|(沒有|未|無法|尚未|沒)(成功|完成|完整|正常)?載入|loading/i;
+export const claimsLoading = (...texts: (string | null)[]) => texts.some((text) => text !== null && LOADING.test(text.replace(/(不是|並非|不屬於|並未|沒有)(因為|停在|卡在|還在|仍在)[^，。；]*|(不是|並非|不屬於)[^，。；]*/g, "")));
+/** 程式量到網頁已載入完成，畫面上也沒有載入或讀取的字，就不能把原因寫成載入中。沒有量到的畫面不列入判斷，但至少要有一張量到。 */
+const loadingDisproved = (screens: Evidence[]) => screens.some((e) => e.pageFacts?.loaded === true) && screens.every((e) => e.pageFacts?.loaded !== false && !/載入|讀取|loading/i.test(e.visibleText));
+
 const unique = (ids: string[]) => [...new Set(ids)];
 const number = (n: number) => String(n).padStart(2, "0");
 
@@ -96,6 +102,9 @@ export function reviewDraft(draft: Draft, { attempts, actions, evidence }: Pick<
     const overclaimed = overclaims(item.title, item.observedFact, item.impact, item.possibleCause, item.recommendation, ...item.reproductionSteps.map((s) => s.text));
     if (overclaimed) reject("", "文字推論了真人的比例、注意力、感受、時間或轉換率，請只寫本輪模擬測試的紀錄");
 
+    if (loadingDisproved(shown) && claimsLoading(item.title, item.observedFact, item.impact, item.possibleCause))
+      reject("描述把原因寫成頁面還在載入，但程式量到這些畫面都已載入完成，原因不可信。", "引用的畫面量到的 page.loaded 都是 true，畫面上也沒有載入的字，不能寫成載入中；請依 page 的其他數值與截圖重寫，或改列為待驗證觀察");
+
     if (!reasons.size && severity) {
       const issue = {
         issueId: `iss_${number(review.issues.length + 1)}`, severity, title: item.title, observedFact: item.observedFact, impact: item.impact, possibleCause: item.possibleCause?.trim() ? item.possibleCause : null,
@@ -125,6 +134,7 @@ export function reviewDraft(draft: Draft, { attempts, actions, evidence }: Pick<
     });
     const overclaimed = overclaims(item.title, item.description);
     if (overclaimed) tell("文字推論了真人的比例、注意力、感受、時間或轉換率，請只寫本輪模擬測試的紀錄");
+    if (loadingDisproved(evidenceIds.map((id) => screenById.get(id)!)) && claimsLoading(item.title, item.description)) tell("引用的畫面量到的 page.loaded 都是 true，畫面上也沒有載入的字，不能寫成載入中；請重寫");
     const unsupported = claimed.length + cited.length > 0 && relatedAttemptIds.length + evidenceIds.length === 0;
     const { title, description, whyUnverified, howToVerify } = item;
     if (overclaimed || unsupported || !addObservation({ title, description, whyUnverified, howToVerify, relatedAttemptIds, evidenceIds })) {

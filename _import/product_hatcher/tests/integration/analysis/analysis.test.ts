@@ -84,7 +84,7 @@ describe.concurrent("分析流程", () => {
     expect(started.json()).toMatchObject({ status: "running", issues: [], generatedAt: null });
     const report = await t.finish("run_full");
     expect(broken(report)).toEqual([]);
-    expect(report).toMatchObject({ ...fullRecords, run: { analysisStatus: "completed" }, analysis: { status: "completed", message: null, promptVersion: "issue-analysis-2.0.0", modelId: "claude-opus-5-6", issues: bundles.run_full.analysis.issues, observations: bundles.run_full.analysis.observations } });
+    expect(report).toMatchObject({ ...fullRecords, run: { analysisStatus: "completed" }, analysis: { status: "completed", message: null, promptVersion: "issue-analysis-2.1.0", modelId: "claude-opus-5-6", issues: bundles.run_full.analysis.issues, observations: bundles.run_full.analysis.observations } });
     expect(statuses(t.dir, "run_full")).toEqual(["running", "completed"]);
     expect(t.claude.requests).toHaveLength(1);
 

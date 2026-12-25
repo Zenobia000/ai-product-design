@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderApp } from "../../test/renderApp";
 import { server } from "../../test/server";
 
@@ -127,5 +127,57 @@ describe("進行中", () => {
     renderApp("/projects/demo-pains/discovery/prototype");
     expect(await screen.findByText("正在開發，完成後會出現在這裡。")).toBeInTheDocument();
     expect(screen.queryByText("原型還沒做好")).not.toBeInTheDocument();
+  });
+});
+
+describe("下一步指引", () => {
+  it("待決定的事在別頁時給連結，在本頁時不給", async () => {
+    renderApp("/projects/demo-pains/discovery/intake");
+    expect(await screen.findByRole("link", { name: "前往：選痛點" })).toHaveAttribute("href", "/projects/demo-pains/discovery/pains");
+  });
+});
+
+describe("P11 驗收摘要", () => {
+  it("分開沒過與無法判定，預設收合", async () => {
+    renderApp("/projects/demo-prototype/discovery/prototype");
+    const summary = await screen.findByText("驗收：1 條沒過、1 條無法判定（仍可送去測試）");
+    expect(summary.closest("details")).not.toHaveAttribute("open");
+  });
+});
+
+describe("結案後停用", () => {
+  const closed = http.get("/api/projects/:pid", () => HttpResponse.json({
+    id: "demo-evidence", title: "戊", idea: "記帳", mode: "0to1", phase: "closed", status: "delivered", stage: "verify", updated_at: "2026-12-25T00:00:00Z",
+    stages: [{ key: "research", label: "研究", status: "done" }],
+  }));
+  it("P08 不顯示任何寫入動作，改放結案提示", async () => {
+    server.use(closed);
+    renderApp("/projects/demo-evidence/discovery/evidence");
+    expect(await screen.findByText("專案已結案，重新打開後才能修改")).toBeInTheDocument();
+    await screen.findByText("訪談1.txt");
+    for (const name of ["上傳逐字稿", "記錄一場訪談", "刪除 訪談1.txt", "傳送訊息", "重做這一步", "略過", "採納結論"])
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+  });
+});
+
+describe("P11 限制說明", () => {
+  it("用 trial_notes，不顯示 known_limitations", async () => {
+    renderApp("/projects/demo-prototype/discovery/prototype");
+    expect(await screen.findByText("收據辨識：固定回傳示意結果")).toBeInTheDocument();
+    expect(screen.queryByText("辨識只是示意")).not.toBeInTheDocument();
+  });
+});
+
+describe("手機寬度的順序", () => {
+  it("決定卡在對話紀錄前面", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    try {
+      renderApp("/projects/demo-pains/discovery/pains");
+      const decide = await screen.findByRole("button", { name: /採納痛點/ });
+      const chat = screen.getByRole("list", { name: "對話紀錄" });
+      expect(decide.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

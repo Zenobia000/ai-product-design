@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS checkpoints(
 CREATE TABLE IF NOT EXISTS llm_usage(
   id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, task_id INTEGER, agent TEXT, model TEXT,
   tier TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, cost_usd REAL,
-  latency_ms INTEGER, ok INTEGER, error TEXT, created_at TEXT, fallback_from TEXT DEFAULT '');
+  latency_ms INTEGER, ok INTEGER, error TEXT, created_at TEXT, fallback_from TEXT DEFAULT '', cost_unknown INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS llm_raw(
   id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, task_id INTEGER, agent TEXT, model TEXT, ok INTEGER, error TEXT,
   output TEXT, created_at TEXT);
@@ -83,6 +83,7 @@ def init_db() -> None:
                                 ("checkpoints", "lg_checkpoint_id", "TEXT"), ("checkpoints", "superseded", "INTEGER DEFAULT 0"),
                                 ("checkpoints", "reopened_from", "TEXT"), ("artifacts", "stale", "INTEGER DEFAULT 0"),
                                 ("llm_usage", "fallback_from", "TEXT DEFAULT ''"),
+                                ("llm_usage", "cost_unknown", "INTEGER DEFAULT 0"),
                                 ("projects", "mode", "TEXT DEFAULT '0to1'")]:
             if col not in {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
@@ -343,12 +344,13 @@ def supersede_checkpoint(cid: str) -> None:
 # ---- llm_usage
 def add_usage(pid: str, agent: str, model: str, prompt_tokens: int = 0, completion_tokens: int = 0,
               cost_usd: float = 0.0, tier: str = "", latency_ms: int = 0, ok: bool = True,
-              error: str = "", task_id: Optional[int] = None, fallback_from: str = "") -> None:
+              error: str = "", task_id: Optional[int] = None, fallback_from: str = "", cost_unknown: int = 0) -> None:
+    """cost_unknown：這次呼叫有幾次請求沒收到回覆、費用不明；cost_usd 已用最壞金額暫計。"""
     with conn() as c:
         c.execute("INSERT INTO llm_usage(project_id,task_id,agent,model,tier,prompt_tokens,completion_tokens,"
-                  "cost_usd,latency_ms,ok,error,created_at,fallback_from) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  "cost_usd,latency_ms,ok,error,created_at,fallback_from,cost_unknown) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (pid, task_id, agent, model, tier, prompt_tokens, completion_tokens, cost_usd,
-                   latency_ms, int(ok), error, now(), fallback_from or ""))
+                   latency_ms, int(ok), error, now(), fallback_from or "", cost_unknown))
 
 
 def usage_summary(pid: str) -> dict:
