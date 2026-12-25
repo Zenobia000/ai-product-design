@@ -774,7 +774,7 @@ async def reopen(pid: str, cid: str, body: ReopenBody, request: Request, wait: b
 def _resume_value(pid: str, cp: dict) -> dict:
     """重送已存下的決定。附件不在決定裡，從那則訊息的 meta 補回。"""
     meta = next((m["meta"] for m in reversed(db.list_messages(pid))
-                 if m["meta"].get("checkpoint_id") == cp["id"] and not m["meta"].get("regenerate")), {})
+                 if (m["meta"] or {}).get("checkpoint_id") == cp["id"] and not m["meta"].get("regenerate")), {})
     return {**cp["user_decision"], "images": [], **{k: v for k, v in meta.items() if k != "checkpoint_id"}}
 
 
