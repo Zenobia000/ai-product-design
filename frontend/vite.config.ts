@@ -10,6 +10,7 @@ export default defineConfig({
   server: { host: "127.0.0.1", port: 5173, strictPort: true, proxy: { "/api": backend, "/live": backend } },
   test: {
     environment: "jsdom",
+    testTimeout: 15_000,
     environmentOptions: { jsdom: { url: "http://localhost/" } },
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],

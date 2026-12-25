@@ -1,7 +1,10 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { server } from "./server";
+
+// 預設只等 1 秒；機器忙時，每個檔案第一次載入頁面就會超過。
+configure({ asyncUtilTimeout: 5000 });
 
 // jsdom 沒有實作 <dialog> 的開關
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };

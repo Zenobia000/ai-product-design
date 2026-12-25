@@ -1,0 +1,76 @@
+"""三個 router 共用：錯誤格式、回放模式、專案檢查。"""
+from __future__ import annotations
+
+from typing import Any, Optional
+
+from fastapi import HTTPException
+
+from .. import db
+from ..testing.schemas import ErrorBody
+
+CODES = {
+    "project_not_found": (404, "找不到這個專案"),
+    "not_found": (404, "找不到這筆資料"),
+    "external_not_allowed": (409, "要先確認內容可以送往外部模型，才能繼續"),
+    "upload_too_large": (413, "檔案太大"),
+    "upload_bad_format": (422, "只能上傳 .html 或 .zip，而且檔案內容要完整"),
+    "upload_no_entry_html": (422, "找不到首頁 HTML"),
+    "upload_unsafe_path": (422, "壓縮檔裡有不安全的路徑"),
+    "upload_too_many_files": (422, "壓縮檔裡的檔案太多，或解開後太大"),
+    "wrong_mode": (409, "這個專案的類型不支援這個動作"),
+    "project_closed": (409, "專案已結案，請先重新打開"),
+    "project_not_closed": (409, "專案還沒結案，不需要重新打開"),
+    "version_conflict": (409, "內容已經有新版本，請重新載入再改"),
+    "personas_not_confirmed": (409, "請先確認人設"),
+    "personas_stale": (409, "人設依據的決定已經改變，請再確認一次"),
+    "plan_not_confirmed": (409, "請先確認測試計畫"),
+    "plan_stale": (409, "測試計畫依據的內容已經改變，請再確認一次"),
+    "prototype_not_ready": (409, "原型還沒準備好，不能開始內測"),
+    "run_active": (409, "已經有一輪內測在執行"),
+    "run_paused": (409, "這個專案有一輪暫停中，請先繼續或停止它"),
+    "run_not_paused": (409, "這一輪沒有暫停"),
+    "run_not_finished": (409, "這一輪還沒結束"),
+    "budget_too_low": (409, "新的上限必須高於已經花掉的金額"),
+    "no_issues": (409, "這一輪沒有找到問題，不需要改版"),
+    "not_editable": (409, "這份檔案不能自動改，請換一份新檔"),
+    "base_version_unavailable": (409, "不能從這個版本出發"),
+    "revision_running": (409, "改版還在進行"),
+    "trial_not_waiting": (409, "原型目前不在等你確認的狀態"),
+    "replay_mode": (403, "回放模式不能修改專案"),
+}
+
+
+def fail(code: str, message: Optional[str] = None, **extra: Any) -> HTTPException:
+    status, default = CODES[code]
+    return HTTPException(status, detail={"code": code, "message": message or default, **extra})
+
+
+def errors(*codes: str) -> dict[int | str, dict[str, Any]]:
+    """OpenAPI 的 responses：把會回的錯誤碼列在說明裡。"""
+    out: dict[int | str, dict[str, Any]] = {}
+    for code in codes:
+        status = CODES[code][0]
+        text = out.get(status, {}).get("description")
+        out[status] = {"model": ErrorBody, "description": f"{text}、{code}" if text else code}
+    return out
+
+
+READ = errors("project_not_found")
+WRITE = ("project_not_found", "replay_mode", "project_closed")
+
+
+def need(pid: str) -> dict:
+    p = db.get_project(pid)
+    if not p:
+        raise fail("project_not_found")
+    return p
+
+
+def require_live() -> None:
+    from .. import main           # 晚一點才匯入：main 會匯入這些 router
+    main._require_live()
+
+
+def need_write(pid: str) -> dict:
+    require_live()
+    return need(pid)
