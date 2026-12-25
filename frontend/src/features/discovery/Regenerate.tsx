@@ -28,14 +28,16 @@ export const regenInfo = (gate: Checkpoint | undefined): RegenInfo => (gate?.con
 
 /**
  * 勾選跟著把關點走：重新產生後選項編號可能和上次一樣、內容卻不同，換了把關點就當沒勾。
- * 失敗退回來的新把關點內容沒變，沿用原本的勾選。回傳的函式給某個把關點取得 [值, 設定]。
+ * 失敗退回來的新把關點內容沒變（attempt 不變），沿用原本的勾選；成功過一次 attempt 就加 1，
+ * 更早的勾選不會在下一次失敗時跑回來。回傳的函式給某個把關點取得 [值, 設定]。
  */
 export function usePicks() {
-  const [state, setState] = useState<{ gate: string; ids: string[] }>({ gate: "", ids: [] });
+  const [state, setState] = useState<{ gate: string; attempt: number | undefined; ids: string[] }>({ gate: "", attempt: undefined, ids: [] });
   return (gate: Checkpoint) => {
-    const same = state.gate === gate.id || Boolean(regenInfo(gate).regen_failure);
+    const { attempt, regen_failure } = regenInfo(gate);
+    const same = state.gate === gate.id || (Boolean(regen_failure) && state.attempt === attempt);
     const ids = same ? state.ids.filter((id) => gate.options.some((o) => o.id === id)) : [];
-    return [ids, (next: string[]) => setState({ gate: gate.id, ids: next })] as const;
+    return [ids, (next: string[]) => setState({ gate: gate.id, attempt, ids: next })] as const;
   };
 }
 

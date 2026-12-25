@@ -154,37 +154,49 @@ describe("調高上限再試之後", () => {
 });
 
 describe("重新產生後的勾選", () => {
-  const run = async (after: object) => {
-    let sent = false;
+  /** 每按一次重新產生，換成下一張把關點（context 依序取自 after）。 */
+  const run = async (...after: object[]) => {
+    let sent = 0;
     server.use(
-      http.get("/api/projects/:pid/checkpoints", () => HttpResponse.json(sent
-        ? [{ ...gate, status: "decided", superseded: true }, { ...gate, id: "cp_new", context: { ...gate.context, ...after } }]
-        : [{ ...gate, context: { ...gate.context, attempt: 1 } }])),
+      http.get("/api/projects/:pid/checkpoints", () => HttpResponse.json([
+        ...(sent ? [{ ...gate, status: "decided", superseded: true }] : []),
+        sent ? { ...gate, id: `cp_new${sent}`, context: { ...gate.context, ...after[sent - 1] } } : { ...gate, context: { ...gate.context, attempt: 1 } },
+      ])),
       preview({}),
-      http.post("/api/projects/:pid/checkpoints/:cid/regenerate", () => { sent = true; return HttpResponse.json({}, { status: 202 }); }),
+      http.post("/api/projects/:pid/checkpoints/:cid/regenerate", () => { sent += 1; return HttpResponse.json({}, { status: 202 }); }),
     );
     open();
     const card = async () => within(await screen.findByRole("region", { name: /等你決定/ }));
     await userEvent.click((await card()).getAllByRole("checkbox")[0]!);
     await userEvent.type((await card()).getByLabelText(/^給下一步的補充/), "先顧學生");
-    await userEvent.click(screen.getByRole("button", { name: "重新產生痛點" }));
-    const dialog = within(screen.getByRole("dialog"));
-    await userEvent.type(dialog.getByLabelText(/^要怎麼改？/), "換一批");
-    await userEvent.click(await dialog.findByRole("button", { name: "重新產生" }));
-    await screen.findByText(/重新產生沒有完成|已依你的說明重新產生/);
+    for (const [i, context] of after.entries()) {
+      await userEvent.click(screen.getByRole("button", { name: "重新產生痛點" }));
+      const dialog = within(screen.getByRole("dialog"));
+      const note = dialog.getByLabelText(/^要怎麼改？/);
+      await userEvent.clear(note);
+      await userEvent.type(note, `第${i + 1}次`);
+      await userEvent.click(await dialog.findByRole("button", { name: "重新產生" }));
+      await screen.findByText("regen_failure" in context ? "重新產生沒有完成" : `你的說明：第${i + 1}次`);
+    }
     return card();
   };
 
   it("失敗時勾選留著", async () => {
-    const card = await run({ attempt: 1, regen_failure: { kind: "timeout", note: "換一批" } });
+    const card = await run({ attempt: 1, regen_failure: { kind: "timeout", note: "第1次" } });
     expect(card.getAllByRole("checkbox")[0]).toBeChecked();
     expect(card.getByLabelText(/^給下一步的補充/)).toHaveValue("先顧學生");
   });
 
   it("成功時清空勾選，補充留著", async () => {
-    const card = await run({ attempt: 2, regen_note: "換一批" });
+    const card = await run({ attempt: 2, regen_note: "第1次" });
     expect(card.getAllByRole("checkbox")[0]).not.toBeChecked();
     expect(card.getByLabelText(/^給下一步的補充/)).toHaveValue("先顧學生");
+  });
+
+  it("成功後不勾、再失敗：更早的勾選不會跑回來", async () => {
+    const card = await run({ attempt: 2, regen_note: "第1次" }, { attempt: 2, regen_failure: { kind: "no_sources", note: "第2次" } });
+    expect(card.getAllByRole("checkbox")[0]).not.toBeChecked();
+    expect(screen.getByText("找不到可以引用的使用者意見，換個說明再試")).toBeInTheDocument();
   });
 
   it("說明超過上限不能送", async () => {
