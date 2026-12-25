@@ -22,6 +22,13 @@ describe("重新產生", () => {
     expect(screen.queryByRole("button", { name: "重新產生痛點" })).not.toBeInTheDocument();
   });
 
+  it("過去花費是 0 時寫大約不到一美分，不寫 0", async () => {
+    server.use(checkpoints({ attempt: 1 }), preview({ estimated_cost_usd: 0 }));
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "重新產生痛點" }));
+    expect(await within(screen.getByRole("dialog")).findByText("會花費 AI 額度，大約不到 US$0.01")).toBeInTheDocument();
+  });
+
   it("說明必填；沒有預估時寫沒有可參考的花費；送出說明", async () => {
     let body: unknown;
     server.use(checkpoints({ attempt: 1 }), preview({}),

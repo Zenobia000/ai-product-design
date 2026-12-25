@@ -90,7 +90,7 @@ export function RegenDialog({ pid, gate, initialNote, onClose }: { pid: string; 
             <li>這次的結果會保留，畫面上目前還不能查看</li>
             {p.will_mark_stale.length > 0 && <li>這些結果會標成「依舊版產生」：{p.will_mark_stale.join("、")}</li>}
           </ul>
-          <p>會花費 AI 額度，{!cost ? "沒有過去的花費可以參考" : cost < 0.01 ? "預估不到 US$0.01" : `預估 ${usd(cost)}`}</p>
+          <p>會花費 AI 額度，{cost == null ? "沒有過去的花費可以參考" : cost === 0 ? "大約不到 US$0.01" : cost < 0.01 ? "預估不到 US$0.01" : `預估 ${usd(cost)}`}</p>
           {cost != null && p.remaining_usd != null && cost > p.remaining_usd && <Notice tone="warn" title={`剩餘額度 ${usd(p.remaining_usd)}，可能會在途中暫停`} level={3} />}
         </>
       )}
