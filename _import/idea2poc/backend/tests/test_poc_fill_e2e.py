@@ -62,9 +62,9 @@ def world(monkeypatch, tmp_path):
     seen = []
     answer = {"fn": lambda f: {"values": {}, "heard": ""}}
 
-    def fake_fill_fields(text, fields, today, lang, page=None):
+    def fake_fill_fields(text, fields, today, lang, page=None, project_id=None):
         usage.record_usage(LITE, 30, 10)                       # 真的 fill_fields 透過 complete_json 的用量記錄也是走這裡（帶著 poc_fill 設的專案 context）
-        seen.append({"text": text, "fields": fields, "today": today, "lang": lang, "page": page})
+        seen.append({"text": text, "fields": fields, "today": today, "lang": lang, "page": page, "project_id": project_id})
         return answer["fn"](fields)
     mod = types.ModuleType("backend.agents.common.poc_fill")
     mod.fill_fields = fake_fill_fields
@@ -101,7 +101,7 @@ def test_ai_records_saved_in_the_page_and_usage_goes_to_the_project(world):
     rec = lambda t: {"title": "降血壓藥", "amount": 1, "type": "支出", "category": "餐飲", "emoji": t}
     world.answer["fn"] = lambda fields: {"values": rec("08:00"), "records": [rec("08:00"), rec("12:30"), rec("18:30"), rec("21:30")], "heard": "降血壓藥一天四次"}
     r = _say(world, "降血壓藥一天四次三餐飯後跟睡前", [{"action": "assert_text", "selector": "[data-testid=chat-msg-ai]", "value": "已記下 ✓（共 4 筆）"}], tag="ai")
-    assert r["console_errors"] == [] and len(world.seen) == 1 and world.seen[0]["lang"] == "zh-TW"
+    assert r["console_errors"] == [] and len(world.seen) == 1 and world.seen[0]["lang"] == "zh-TW" and world.seen[0]["project_id"] == "aif"
     calls = db.usage_summary("aif")["calls"]                                # ① project_id 一路帶到後端，用量記在該專案
     assert len(calls) == 1 and calls[0]["agent"] == "poc_fill" and "lite" in calls[0]["model"]
     from backend.tests.real_ideas_batch import count_calls

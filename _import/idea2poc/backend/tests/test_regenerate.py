@@ -10,6 +10,7 @@ from langgraph.errors import GraphInterrupt
 
 from backend.agents.research.agent import NoSources
 from backend.app import db, graph, main
+from backend.app.iteration import changes
 from backend.app.main import app
 from shared.limits import MAX_NOTE
 from backend.tests.test_mvp_contract import client, code  # noqa: F401
@@ -318,3 +319,28 @@ def test_a_withdrawn_pending_card_cannot_be_decided(client):  # noqa: F811
     cid = s["pending_checkpoint"]["id"]
     db.supersede_checkpoint(cid)
     assert db.claim_decision(s["id"], cid, {"option_ids": ["a"]}) is False
+
+
+def test_shutdown_mid_step_reads_as_interrupted_and_can_be_retried(client, monkeypatch):  # noqa: F811
+    s = until(client, "select_mvp")
+    with monkeypatch.context() as m:
+        break_agents(m, RuntimeError("cannot schedule new futures after shutdown"))
+        s = redo(client, s)
+    assert s["status"] == "failed" and s["error"] == db.INTERRUPTED, s["error"]
+    s = client.post(f"/api/projects/{s['id']}/retry?wait=true").json()
+    assert s["pending_checkpoint"]["context"]["attempt"] == 2, s["error"]
+
+
+@pytest.mark.parametrize("run_status,blocked", [("running", True), ("stopping", True), ("paused_budget", False)])
+def test_no_regeneration_while_a_test_run_is_going(client, monkeypatch, run_status, blocked):  # noqa: F811
+    s = until(client, "select_mvp")
+    monkeypatch.setattr(changes.store, "list_runs", lambda pid, unfinished=False: [{"status": run_status, "created_at": ""}])
+    reason = client.get(url(s, "regenerate-preview")).json()["blocked_reason"]
+    assert (reason is not None and "內測" in reason) == blocked
+    res = client.post(url(s) + "?wait=true", json={"note": "小一點"})
+    if not blocked:
+        assert res.status_code == 202
+        return
+    assert code(res) == "run_active"
+    after = client.get(f"/api/projects/{s['id']}").json()
+    assert after["status"] == "waiting" and after["pending_checkpoint"] == s["pending_checkpoint"]

@@ -265,22 +265,35 @@ class PreviewServer:
         self.tts.close()
 
 
-def _alive(host, port) -> bool:
-    """A preview server of this version is listening there."""
+def _listening(host, port):
+    """The answer headers of a preview server of this version listening there; None = there is none."""
     try:
         headers = urllib.request.urlopen(f"http://{host}:{port}/preview/_/v0/", timeout=1).headers
     except urllib.error.HTTPError as e:
         headers = e.headers          # it answered (404)
     except Exception:
-        return False
-    return headers.get(MARKER) == VERSION
+        return None
+    return headers if headers.get(MARKER) == VERSION else None
+
+
+def _alive(host, port) -> bool:
+    return _listening(host, port) is not None
 
 
 def ensure_preview_server(root: Path | None = None, port: int | None = None, site=None) -> str:
     """Start the preview server in this process unless this version of it is already listening. Returns base url.
     IDEA2POC_PREVIEW_AUTOSTART=0 turns it off (tests open the backend many times)."""
     port = PREVIEW_PORT if port is None else port
-    if os.environ.get("IDEA2POC_PREVIEW_AUTOSTART") != "0" and not _alive(PREVIEW_HOST, port):
+    if os.environ.get("IDEA2POC_PREVIEW_AUTOSTART") == "0":
+        return f"http://{PREVIEW_HOST}:{port}"
+    # A wrong value only shows up as a blank frame in the browser, so say at startup what is in force.
+    where = "IDEA2POC_ALLOWED_ORIGINS" if os.environ.get("IDEA2POC_ALLOWED_ORIGINS") else "IDEA2POC_ALLOWED_ORIGINS not set, using the default"
+    print(f"prototype preview on :{port}: only these front ends may embed it ({where}): {frame_ancestors().removeprefix('frame-ancestors ')}. "
+          "A page at any other address shows a blank preview.", file=sys.stderr)
+    there = _listening(PREVIEW_HOST, port)
+    if there is not None and frame_ancestors() not in (there.get("Content-Security-Policy") or ""):
+        print(f"WARNING: a preview server is already running on :{port} with a different IDEA2POC_ALLOWED_ORIGINS; stop it and start the backend again.", file=sys.stderr)
+    if there is None:
         try:
             PreviewServer(root, port=port, site=site).start()
         except OSError as e:          # something else holds the port: say so, the backend still starts

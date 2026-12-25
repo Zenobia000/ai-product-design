@@ -10,7 +10,7 @@ import re
 import threading
 from typing import Any, Optional
 
-from .. import budget, db, events, failure, lifecycle, runner, trial_notes, uploads
+from .. import budget, bundle, db, events, failure, lifecycle, runner, trial_notes, uploads
 from ..routers.common import fail
 from ..testing import ai, documents, runs, store, tester
 from ..testing.schemas import Job, StaleReason
@@ -85,7 +85,7 @@ def _work(p: dict, job: dict) -> None:
 def _generate(p: dict, inp: dict) -> dict:
     can = site_edit.support(p["id"], inp["base_version"]) if p["mode"] == "1to100" else {"editable": True, "reason_code": None, "reason": None}
     before = [x for d in store.all_docs(p["id"], "proposals") for x in d["data"]["proposals"]]
-    out = ai.call("proposals", p["id"], ai.ProposalsIn(product=documents.product(p), issues=[i.model_dump(mode="json") for i in runs.full_report(store.get_run(inp["run_id"])).issues],
+    out = ai.call("proposals", p["id"], ai.ProposalsIn(product=documents.product(p, inp["base_version"]), issues=[i.model_dump(mode="json") for i in runs.full_report(store.get_run(inp["run_id"])).issues],
                                                        editable=can["editable"], source_files=site_edit.sources(p["id"], inp["base_version"]) if can["editable"] and p["mode"] == "1to100" else [],
                                                        previous=[Proposal(**x) for x in before[-6:]], note=inp["note"]))
     return {**inp, "note": inp["note"] or None, **can,      # 編號由這裡給：舊組的方案也能選，不可以重複
@@ -281,13 +281,26 @@ def _where(p: dict, r: dict) -> tuple[str, dict]:
         said = next((m["content"] for m in reversed(db.list_messages(pid)) if m["role"] == "assistant"), "")
         return "no_change", {"checkpoint_id": None, "error": {"code": "unsupported_capability", "message": said or "這項修改原型做不到，沒有產生新版本"}}
     told = _told(context, r["data"])
-    dev = [x["changed"] for x in told.get("steps") or [] if x["agent"] == "dev" and x["changed"] is not None]
-    if dev and not any(dev):                    # 版本號變了，內容沒有變
-        why = next((x["what"] for x in reversed(told["steps"]) if x["agent"] == "dev" and x["changed"] is False), "")
+    flags = [x["changed"] for x in told.get("steps") or [] if x["changed"] is not None]
+    same = _identical(pid, base, context.get("poc_version"))
+    if same or (same is None and flags and not any(flags)):      # 版本號變了，內容沒有變。只改設計時開發那一步會說沒改，所以以檔案為準
+        why = next((x["what"] for x in reversed(told.get("steps") or []) if x["agent"] == "dev" and x["changed"] is False), "")
         return "no_change", {"checkpoint_id": None, "error": {"code": "not_applied", "message": f"AI 這次沒有成功改到原型，內容和出發的版本相同。{why}"}}
     skipped, not_done = _left_out(pid, r, told, context)
     verdict = context.get("acceptance_verdict")
     return "completed", {"checkpoint_id": None, "error": None, "to_version": context.get("poc_version"), "skipped": skipped, "not_done": not_done, "acceptance_verdict": verdict if verdict in ("pass", "fail") else None}
+
+
+def _source(pid: str, version: Optional[int]) -> Optional[dict[str, bytes]]:
+    folder = trial_notes._poc_dir(pid, db.get_artifact(pid, "poc_build", version) or {}) if version else None
+    files = {f.relative_to(folder).as_posix(): f.read_bytes() for f in bundle._walk(folder)} if folder else {}
+    return {n: b for n, b in files.items() if n.startswith("src/") or n in ("index.html", "tailwind.config.js")} or None
+
+
+def _identical(pid: str, a: int, b: Optional[int]) -> Optional[bool]:
+    """兩版的原始碼是否完全相同；讀不到其中一版就是 None。"""
+    x, y = _source(pid, a), _source(pid, b)
+    return x == y if x and y else None
 
 
 def _told(context: dict, d: dict) -> dict:
@@ -311,16 +324,37 @@ def _left_out(pid: str, r: dict, told: dict, context: dict) -> tuple[list[int], 
                  if isinstance(x, dict) and str(x.get("id")).startswith(("unmet-cap-", "unmet-place-"))]
     skipped, out = [], []
     for quote, why in left:
-        q = _plain(quote)
-        hit = [n for n, c in enumerate(d["changes"]) if q and (q in _plain(c["text"]) or _plain(c["text"]) in q)]
+        hit = _items(quote, [c["text"] for c in d["changes"]])
         skipped += [n for n in hit if n not in skipped]
         out += [(d["changes"][n]["text"], why) for n in hit] or [(quote, why)]
     return sorted(skipped), [{"text": t, "reason": w} for t, w in {t: w for t, w in reversed(out)}.items()][::-1]      # 同一項只列一次
 
 
+def _items(quote: str, texts: list[str]) -> list[int]:
+    """原話說的是哪幾項。送出時逐項編了號，有編號就用編號；沒有時要能確定是哪一項才算，寧可只列原話也不要標錯項。"""
+    q, plain = _plain(quote), [_plain(t) for t in texts]
+    if not q:
+        return []
+    m = _NUMBER.match(quote)
+    n = int(m[1]) - 1 if m else -1
+    if 0 <= n < len(texts) and (q in plain[n] or plain[n] in q or trial_notes.similar(q, plain[n])):
+        return [n]
+    whole = [i for i, t in enumerate(plain) if t and t in q]
+    if whole:
+        return whole
+    for match in (lambda t: len(q) >= 4 and q in t, lambda t: trial_notes.similar(q, t)):
+        found = [i for i, t in enumerate(plain) if match(t)]
+        if found:
+            return found if len(found) == 1 else []
+    return []
+
+
+_NUMBER = re.compile(r"\s*(\d+)\s*[.、)）]\s*")
+
+
 def _plain(text: str) -> str:
     """去掉編號、空白與標點再比對。"""
-    return re.sub(r"[\W_]+", "", re.sub(r"^\s*\d+[.、)]\s*", "", text))
+    return re.sub(r"[\W_]+", "", _NUMBER.sub("", text, count=1) if _NUMBER.match(text) else text)
 
 
 def sync(pid: str) -> None:

@@ -11,7 +11,7 @@ from typing import Any, Literal, Optional
 
 from fastapi import HTTPException
 
-from .. import budget, db, events, lifecycle, runner, trial_notes
+from .. import budget, db, events, lifecycle, runner, trial_notes, versions
 from ..routers.common import CODES, fail
 from . import ai, store, tester
 from .schemas import Job, PersonaSet, StaleReason, TestingUpdated, TestPlan
@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 MODEL_ERRORS = {"rate_limit": "AI 服務暫時限速，請等一下再試", "unavailable": "AI 服務暫時過載，請等一下再試", "timeout": "等太久沒有回應，請再試一次",
                 "refused": "AI 拒絕回答這次的內容，請改寫意見後再試", "billing": "Claude 帳戶的額度用完了，請先加值再試", "quota": "今天的 AI 額度用完了，請明天再試",
                 "auth": "AI 服務的金鑰無效，或沒有使用這個模型的權限。再試也沒有用，請先檢查設定", "context": "內容太長，AI 一次處理不完，請減少內容後再試",
-                "budget_unknown": "讀不到這個專案的花費上限，為了不超支，沒有送出。請再試一次",
+                "budget_unknown": "讀不到或寫不進花費記錄，為了不超支先停下。請確認磁碟空間後再試",
                 "truncated": "內容太長，AI 沒有寫完，所以這次沒有存下任何部分。先前的資料都還在，請再試一次",
                 "spend_limit": "已達 Anthropic 帳戶設定的花費上限。再試也沒有用，請先到 Anthropic Console 調整",
                 "price_unknown": "查不到這個 AI 型號的單價，無法計算花費，所以沒有送出。再試也沒有用，請先檢查型號設定",
@@ -141,11 +141,14 @@ def confirm(pid: str, kind: Doc, version: int) -> PersonaSet | TestPlan:
 
 
 # ---------------------------------------------------------------- 產生
-def product(p: dict) -> ai.Product:
+def product(p: dict, version: Optional[int] = None) -> ai.Product:
+    """version：要說明的是哪一版；不填＝目前的版本。"""
     if p["mode"] == "1to100":
         return ai.Product(title=p["title"], summary=p["idea"] or "", source="upload")
     pid = p["id"]
-    brief, poc, design, acc = (db.current_artifact(pid, t) or {} for t in ("idea_brief", "poc_build", "design_spec", "acceptance_report"))
+    version = version or tester.current_version(p)
+    poc, then = (db.get_artifact(pid, "poc_build", version) if version else None) or {}, versions.materials(pid, version)
+    brief, design, acc = then["idea_brief"], then["design_spec"], then["acceptance_report"]
     lines = [f"{label}：{'；'.join(map(str, v)) if isinstance(v, list) else v}" for label, v in (
         ("一句話", brief.get("one_liner")), ("目標客群", brief.get("target_users")), ("想解決的問題", brief.get("pain_points")), ("主要功能", brief.get("must_have"))) if v]
     try:

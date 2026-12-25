@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { renderApp } from "../../test/renderApp";
 import { server } from "../../test/server";
 import { flow } from "../testing/fixtures";
-import { proposalSet, revision } from "./fixtures";
+import { proposalSet, revision, versions } from "./fixtures";
 
 const PATH = "/projects/demo-upload/iteration";
 const API = "/api/projects/:pid/iteration";
@@ -151,4 +151,90 @@ test.each([["0→1", "demo-iteration", true], ["上傳", "demo-upload", false]])
   await screen.findByRole("heading", { level: 2, name: "接下來要做什麼？" });
   if (shown) expect(await screen.findByRole("link", { name: "看目前的原型" })).toHaveAttribute("href", `/projects/${pid}/discovery/prototype`);
   else expect(screen.queryByRole("link", { name: "看目前的原型" })).not.toBeInTheDocument();
+});
+
+test("一項都沒改到：照實說，項目標成原本要改的", async () => {
+  server.use(http.get(`${API}/revisions`, () => HttpResponse.json([{ ...revision("no_change"), error: { code: "edit_failed", message: "這次沒有改到" } }])));
+  renderApp(`${PATH}/revising`);
+  expect(await screen.findByText("這次沒有改到任何東西")).toBeInTheDocument();
+  expect(screen.getByText("目前仍是 v1，沒有產生新版本。")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "原本要改的項目（都沒有改）" })).toBeInTheDocument();
+  expect(screen.queryByText(/改版完成/)).not.toBeInTheDocument();
+});
+
+test("部分沒做到：標題與提示都列出來，可以直接加註再改", async () => {
+  const done = { ...revision(), not_done: [{ text: "加上通知信", reason: "原型不能寄信" }] };
+  server.use(http.get(`${API}/revisions`, () => HttpResponse.json([done])));
+  const user = userEvent.setup();
+  renderApp(`${PATH}/revisions/2`);
+  await screen.findByRole("heading", { level: 1, name: "改版完成，部分沒做到：v2" });
+  expect(screen.getByText("產生了 v2，但有 1 項沒做到")).toBeInTheDocument();
+  expect(screen.getByText("加上通知信：原型不能寄信")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "其餘 1 項" })).toBeInTheDocument();
+  expect(screen.getByText("AI 沒有回報做不到。有沒有改好，請再測一輪確認")).toBeInTheDocument();
+  await user.click(await screen.findByRole("button", { name: "加註意見再改" }));
+  expect(screen.getByLabelText("意見")).toBeInTheDocument();
+});
+
+test("後端沒有給「沒做到」欄位時，不把要求改的清單說成改好了", async () => {
+  renderApp(`${PATH}/revisions/2`);
+  expect(await screen.findByRole("heading", { name: "這次要求改的 1 項" })).toBeInTheDocument();
+  expect(screen.getByText("有沒有改好，請再測一輪確認")).toBeInTheDocument();   // 上傳專案的範例沒有預覽
+});
+
+test("改版中收不到事件也會自己讀到完成", async () => {
+  let done = false;
+  server.use(http.get(`${API}/revisions`, () => HttpResponse.json([revision(done ? "completed" : "running")])));
+  const { router } = renderApp(`${PATH}/revising`);
+  await screen.findByRole("heading", { level: 2, name: "正在修改" });
+  done = true;
+  await waitFor(() => expect(router.state.location.pathname).toBe(`${PATH}/revisions/2`), { timeout: 8000 });
+}, 15000);
+
+test("再試一次遇到 409 時寫出原因", async () => {
+  server.use(
+    http.get(`${API}/revisions`, () => HttpResponse.json([revision("failed")])),
+    http.post(`${API}/proposals/:id/select`, () => HttpResponse.json({ detail: { code: "made_up", message: "有一輪內測正在跑，先停止再試" } }, { status: 409 })),
+  );
+  const user = userEvent.setup();
+  renderApp(`${PATH}/revising`);
+  await user.click(await screen.findByRole("button", { name: "再試一次" }));
+  expect(await screen.findByText("有一輪內測正在跑，先停止再試")).toBeInTheDocument();
+});
+
+test("專案和改版狀態都讀不到時只有一則提示", async () => {
+  server.use(
+    http.get("/api/projects/:pid", () => new HttpResponse(null, { status: 500 })),
+    http.get(`${API}/revisions`, () => new HttpResponse(null, { status: 500 })),
+  );
+  renderApp(`${PATH}/revising`);
+  expect(await screen.findByText("讀不到專案", {}, { timeout: 8000 })).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText("讀不到改版狀態")).not.toBeInTheDocument(), { timeout: 8000 });
+}, 20000);
+
+test("not_done 是空陣列時仍只說「要求改的」", async () => {
+  server.use(http.get(`${API}/revisions`, () => HttpResponse.json([{ ...revision(), not_done: [] }])));
+  renderApp(`${PATH}/revisions/2`);
+  expect(await screen.findByRole("heading", { name: "這次要求改的 1 項" })).toBeInTheDocument();
+  expect(screen.queryByText(/這次改了/)).not.toBeInTheDocument();
+});
+
+test("全部沒做到：不寫改版完成，也不列項目清單", async () => {
+  server.use(http.get(`${API}/revisions`, () => HttpResponse.json([{ ...revision(), changes: [], not_done: [{ text: "加上通知信", reason: "原型不能寄信" }] }])));
+  renderApp(`${PATH}/revisions/2`);
+  expect(await screen.findByRole("heading", { level: 1, name: "要求改的項目都沒做到：v2" })).toBeInTheDocument();
+  expect(screen.queryByText(/改版完成|其餘|這次要求改的/)).not.toBeInTheDocument();
+});
+
+test("no_change 且是 not_applied：說明版本清單會多一版", async () => {
+  server.use(http.get(`${API}/revisions`, () => HttpResponse.json([{ ...revision("no_change"), error: { code: "not_applied", message: "內容和原版相同" } }])));
+  renderApp(`${PATH}/revising`);
+  expect(await screen.findByText("版本清單會多出一版，內容和 v1 相同。")).toBeInTheDocument();
+  expect(screen.queryByText(/沒有產生新版本/)).not.toBeInTheDocument();
+});
+
+test("有預覽時請使用者看預覽確認", async () => {
+  server.use(http.get("/api/projects/:pid/versions", () => HttpResponse.json(versions)));
+  renderApp(`${PATH}/revisions/2`);
+  expect(await screen.findByText("有沒有改好，請看預覽確認")).toBeInTheDocument();
 });

@@ -352,6 +352,14 @@ def test_a_broken_run_is_closed_even_if_the_first_writes_fail(client, pid, monke
     assert (r["status"], r["reason_code"], len(tries)) == ("failed", "internal_error", 5) and store.busy(pid) is None
 
 
+def test_a_broken_run_is_closed_even_if_the_tester_cannot_be_told(client, pid, monkeypatch):
+    ready(client, pid)
+    monkeypatch.setattr(runs, "_follow", lambda *a: 1 / 0)
+    monkeypatch.setattr(runs, "_quietly", lambda *a: (_ for _ in ()).throw(ValueError("設定錯誤")))
+    r = until(client, begin(client, pid), lambda r: r["status"] in runs.ENDED)
+    assert r["status"] == "failed" and store.busy(pid) is None
+
+
 def test_stopping_an_unwatched_run_frees_the_place(client, pid, monkeypatch, slow):
     ready(client, pid)
     follow = runs._follow

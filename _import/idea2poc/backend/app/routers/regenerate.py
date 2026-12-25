@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from shared.limits import MAX_NOTE      # 端點收的和模型看到的同一個上限
 from .. import budget, db, events, graph, lifecycle
+from ..iteration import changes
 from .common import errors, fail, need, require_live
 
 router = APIRouter(prefix="/api/projects/{pid}/checkpoints/{cid}")
@@ -37,6 +38,8 @@ def _plan(pid: str, cid: str) -> tuple[dict, dict, Optional[tuple[str, str]]]:
         blocked = ("replay_mode", "回放模式不能修改專案")
     elif lifecycle.is_closed(p):
         blocked = ("project_closed", "專案已結案，請先重新打開")
+    elif changes.testing_now(pid):                  # 和送決定、撤回同一條規則；因花費上限暫停的一輪不算
+        blocked = ("run_active", "內測進行中，這一輪結束或停止後才能重新產生")
     elif cp["kind"] not in graph.REGEN_READY:
         blocked = ("checkpoint_not_waiting", "這一步還不能重新產生")
     elif not (cp["status"] == "pending" and not cp["superseded"] and p["status"] == "waiting"
@@ -59,7 +62,7 @@ def regenerate_preview(pid: str, cid: str):
 
 @router.post("/regenerate", status_code=202,
              responses=errors("project_not_found", "checkpoint_not_found", "replay_mode", "project_closed",
-                              "checkpoint_not_waiting", "budget_exceeded", "feedback_required", "note_too_long"))
+                              "checkpoint_not_waiting", "budget_exceeded", "feedback_required", "note_too_long", "run_active"))
 async def regenerate(pid: str, cid: str, body: RegenerateBody, request: Request, wait: bool = False):
     from .. import main
     require_live()

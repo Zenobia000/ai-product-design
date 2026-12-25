@@ -130,7 +130,7 @@ def start(p: dict, body: RunCreate) -> Run:
         tester.available()
         rid = store.new_run_id()
         snap = {"personas": [x.model_dump(mode="json") for x in people.personas], "tasks": [x.model_dump(mode="json") for x in plan.tasks],
-                "demo": not ai.get("decide")[1], "product": documents.product(p).model_dump(mode="json"), "request": _request(rid, p, version, body.device, people.personas, plan.tasks)}
+                "demo": not ai.get("decide")[1], "product": documents.product(p, version).model_dump(mode="json"), "request": _request(rid, p, version, body.device, people.personas, plan.tasks)}
     except tester.TesterError as e:
         raise fail(e.code if e.code in ("tester_unavailable", "upload_preview_missing") else "tester_unavailable", e.message) from None
     try:
@@ -222,8 +222,10 @@ def _watch(rid: str, first: Optional[str]) -> None:
         _follow(rid, first)
     except Exception:  # noqa: BLE001      沒接住就會永遠停在執行中，還佔著整台機器唯一的一輪
         log.exception("這一輪出錯：%s", rid)
-        _quietly("POST", f"/internal/runs/{rid}/stop")
-        _give_up(rid)
+        try:
+            _quietly("POST", f"/internal/runs/{rid}/stop")
+        finally:
+            _give_up(rid)
 
 
 def _follow(rid: str, first: Optional[str]) -> None:

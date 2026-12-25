@@ -445,3 +445,70 @@ def test_issues_that_were_not_sorted_out_are_not_called_none(client, monkeypatch
     pid, rid = after_a_run(client)
     assert client.get(f"/api/projects/{pid}/testing/runs/{rid}").json()["analysis"]["status"] == "failed"
     assert code(client.post(f"/api/projects/{pid}/iteration/proposals", json={"run_id": rid})) == "issues_not_ready"
+
+
+# ---------------------------------------------------------------- 有沒有改到，以產生的檔案為準
+def built(tmp_path, monkeypatch, *specs):
+    """用真的產碼寫出每一版的原始碼。"""
+    from backend.agents.dev import codegen
+    from backend.app import trial_notes
+    for v, spec in enumerate(specs, 1):
+        for name, text in codegen.generate_full(spec)[0].items():
+            f = tmp_path / f"v{v}" / name
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(db, "get_artifact", lambda pid, kind, v=None: {"version": v, "created_at": "2026"})
+    monkeypatch.setattr(trial_notes, "_poc_dir", lambda pid, poc: tmp_path / f"v{poc['version']}" if poc.get("version") else None)
+
+
+def outcome(monkeypatch, steps):
+    context = {"poc_version": 2, "trial_notes": {"feedback": {"quote": "改設計", "steps": steps}}}
+    monkeypatch.setattr(changes, "_trial", lambda p: {"context": context})
+    return changes._where({"id": "prj_x", "status": "waiting"}, {"created_at": "2025", "data": {"base_version": 1, "said": "改設計", "changes": []}})
+
+
+NOT_DEV = [{"agent": "pm", "what": "", "changed": None}, {"agent": "uiux", "what": "", "changed": False}, {"agent": "dev", "what": "沒有檔案被修改", "changed": False}]
+
+
+@pytest.mark.parametrize("what,status", [("page", "completed"), ("colour", "completed"), ("nothing", "no_change")])
+def test_a_design_only_change_counts_by_what_was_built(monkeypatch, tmp_path, what, status):
+    import copy
+    import json
+    from pathlib import Path
+    import backend.agents.uiux as uiux
+    old = json.loads((Path(uiux.__file__).parent / "examples" / "demo_design_spec.json").read_text("utf-8"))
+    old["chosen_style"] = old.get("chosen_style") or old["style_options"][0]
+    new = copy.deepcopy(old)
+    if what == "page":
+        new["pages"][0]["name"] = "換了名字的首頁"
+    if what == "colour":
+        new["chosen_style"] = {**new["chosen_style"], "tokens": {**new["chosen_style"]["tokens"], **{k: "#123456" for k, v in new["chosen_style"]["tokens"].items() if str(v).startswith("#")}}}
+    built(tmp_path, monkeypatch, old, new)
+    got, more = outcome(monkeypatch, NOT_DEV)
+    assert got == status and (more["error"] or {}).get("code") == ("not_applied" if status == "no_change" else None)
+
+
+def test_an_item_is_matched_by_its_number_and_never_guessed():
+    items = ["放大首頁的搜尋按鈕", "搜尋結果加上排序按鈕", "刪除頁尾"]
+    assert changes._items("2. 搜尋結果加上排序按鈕", items) == [1]
+    assert changes._items("2. 結果頁要能排序，加上搜尋結果排序按鈕", items) == [1]      # AI 改寫過
+    assert changes._items("按鈕", items) == [] and changes._items("搜尋", items) == [] and changes._items("加上每週統計", items) == []
+    assert changes._items("刪除頁尾（對應：首頁）", items) == [2]
+
+
+def test_each_version_keeps_the_design_it_was_built_from(client):
+    from backend.app import versions
+    from backend.app.testing import documents
+    pid, rid = after_a_run(client)
+    d = proposed(client, pid, rid)["proposals"]
+    first = versions.materials(pid, 1)
+    choose(client, pid, d[0]["id"])
+    v2 = last(client, pid, "completed")["to_version"]
+    second = versions.materials(pid, v2)
+    assert first["design_spec"]["version"] < second["design_spec"]["version"]
+    choose(client, pid, d[1]["id"], base_version=1)
+    rows = wait(lambda: client.get(f"/api/projects/{pid}/iteration/revisions").json(), lambda x: len(x) == 2 and x[-1]["status"] == "completed")
+    third = versions.materials(pid, rows[-1]["to_version"])
+    assert versions.materials(pid, 1) == first and versions.materials(pid, v2) == second and third["design_spec"]["version"] > second["design_spec"]["version"]
+    assert first["idea_brief"] and documents.product(db.get_project(pid), 1).acceptance_criteria
+    assert versions.materials(pid, 99)["design_spec"] == db.current_artifact(pid, "design_spec")      # 沒有快照：用目前的

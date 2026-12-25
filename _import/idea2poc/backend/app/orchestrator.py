@@ -55,6 +55,10 @@ class Orchestrator:
                 self.graph.invoke(inp, cfg or self._cfg(pid))
                 self._settle(pid, reopened_from, unclose)
             except Exception as e:  # noqa: BLE001      任何一步出錯都不能停在 running
+                if db.stopping_down(e):
+                    log.warning("後端關閉中，步驟沒跑完：%s", pid)
+                    db.mark_interrupted(pid)
+                    return
                 if unclose:
                     log.exception("重新打開沒有完成，恢復成已結案：%s", pid)
                     self._back_to_closed(pid)
@@ -130,6 +134,10 @@ class Orchestrator:
         """從把關節點進入前的歷史快照分叉重跑（LangGraph time-travel）。"""
         cfg = {"configurable": {"thread_id": pid, "checkpoint_id": lg_checkpoint_id}, "recursion_limit": 100}
         return self.pool.submit(self._drive, pid, None, cfg, reopened_from, unclose)
+
+    def state_at(self, pid: str, lg_checkpoint_id: str) -> dict | None:
+        """那個快照當時的流程內容；快照不在就是 None。"""
+        return (self.graph.get_state({"configurable": {"thread_id": pid, "checkpoint_id": lg_checkpoint_id}}).values or {}).get("s")
 
     def has_snapshot(self, pid: str, lg_checkpoint_id: str) -> bool:
         return self.graph.get_state({"configurable": {"thread_id": pid, "checkpoint_id": lg_checkpoint_id}}
