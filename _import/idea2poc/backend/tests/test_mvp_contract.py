@@ -414,6 +414,6 @@ def test_unknown_project_and_replay_mode(client, pid, monkeypatch, method, path,
     monkeypatch.setenv("IDEA2POC_MODE", "replay")
     r = client.request(method, path.format(pid=pid), json=body)
     if method == "get":
-        assert r.status_code in (200, 409) or path.endswith(".png") and code(r, 404) == "not_found"
+        assert r.status_code in (200, 409) or path.endswith((".png", "report.html")) and code(r, 404) == "not_found"
     else:
         assert code(r, 403) == "replay_mode"

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import html
+import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Mapping, Optional
@@ -19,7 +20,7 @@ MAX_BYTES = 30_000_000
 _PNG = b"\x89PNG\r\n\x1a\n"
 CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
 AI_NOTICE = "AI 模擬，不是真人測試"
-CHECK_NOTICE = "分享前請確認截圖內容"
+CHECK_NOTICE = "分享前請先看過截圖，裡面可能有個人資料或內部內容"
 
 _SEVERITY = {"blocker": "阻斷", "major": "重大阻礙", "minor": "輕微困擾"}
 _OUTCOME = {"completed": "完成", "not_completed": "未完成", "blocked_precondition": "條件不足", "execution_error": "執行錯誤",
@@ -29,12 +30,11 @@ _STATUS = {"failed": "操作失敗", "rejected": "操作被攔下", "unknown": "
 _PROGRESS = {"progress": "有進展", "no_progress": "沒有進展", "indeterminate": "無法確認是否有進展"}
 _DIRECTION = {"up": "上", "down": "下", "left": "左", "right": "右"}
 _DESTINATION = {"back": "返回上一頁", "reload": "重新整理頁面", "start_page": "回到起始頁", "previous_tab": "回到上一個分頁"}
-_BLOCKED = {"not_allowed": "不在允許清單", "local_network": "指向本機或內部網路", "tool_address": "是測試工具自己的位址",
-            "server_connection": "受測網站以外的伺服器連線"}
+_BLOCKED = {"not_allowed": "不在可連線的範圍", "internal_address": "內部網路位址", "port_not_allowed": "不允許的連接埠"}
 
 _STYLE = """
 body{font-family:system-ui,"Noto Sans TC","Microsoft JhengHei",sans-serif;line-height:1.7;color:#222;background:#fff;max-width:960px;margin:0 auto;padding:24px}
-h1{font-size:1.6rem}h2{font-size:1.25rem;border-bottom:1px solid #ddd;margin-top:32px;padding-bottom:4px}h3{font-size:1.05rem;margin-bottom:4px}
+h1,h3,figcaption{overflow-wrap:anywhere}h1{font-size:1.6rem}h2{font-size:1.25rem;border-bottom:1px solid #ddd;margin-top:32px;padding-bottom:4px}h3{font-size:1.05rem;margin-bottom:4px}
 .flag{background:#fff2cc;border-left:4px solid #8a5a00;padding:8px 12px}.warn{border-left:4px solid #8a5a00;padding:4px 12px}
 .meta{color:#666;font-size:.9rem}.card{border:1px solid #ddd;border-radius:8px;padding:4px 16px;margin:12px 0;break-inside:avoid}
 p,li,td,summary{overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:4px 8px;text-align:left;vertical-align:top}
@@ -107,7 +107,9 @@ def _order(report: Report) -> list[str]:
 def render(project: str, report: Report, run: Run, image: Callable[[str], Optional[bytes]], limit: int = MAX_BYTES) -> bytes:
     """image(證據編號) → PNG 位元組或 None。放不下的截圖不放，並寫明少了幾張。"""
     order = _order(report)
-    number = {e: n for n, e in enumerate(order, 1)}                        # 報告裡自己的圖號，不顯示內部編號
+    # 報告裡自己的圖號（不顯示內部編號），照「截圖」一節的擺放順序編；放圖的先後（order）是另一回事。
+    shown = [g.representative_evidence_id for g in report.chart.groups] + [x.id for x in report.evidence]
+    number = {e: n for n, e in enumerate(dict.fromkeys(e for e in shown if e in set(order)), 1)}
     text = _document(project, report, run, number, {}, len(order))
     left = limit - len(text.encode("utf-8")) - 4096                        # 4096：圖的外框文字與少圖說明
     pictures: dict[str, str] = {}
@@ -120,12 +122,15 @@ def render(project: str, report: Report, run: Run, image: Callable[[str], Option
             continue
         pictures[eid] = "data:image/png;base64," + base64.b64encode(data).decode("ascii")
         left -= size
-    return _document(project, report, run, number, pictures, len(order) - len(pictures)).encode("utf-8")
+    page = _document(project, report, run, number, pictures, len(order) - len(pictures))
+    # 受測版本自己的主機名帶著專案編號（<專案>-vN.localhost）；不論出現在哪一段文字都換掉。
+    return re.sub(re.escape(run.project_id) + r"-v\d+\.localhost", "受測網站自己", page, flags=re.IGNORECASE).encode("utf-8")
 
 
 def _document(project: str, report: Report, run: Run, number: Mapping[str, int], pictures: Mapping[str, str], missing: int) -> str:
-    people = {r.persona_id: r.persona_name for r in report.results}
-    tasks = {r.task_id: r.task_name for r in report.results}
+    # 找不到名稱時，組報告的那一層會拿編號頂替；編號不給使用者看。
+    people = {r.persona_id: r.persona_name if r.persona_name not in ("", r.persona_id) else "未知人設" for r in report.results}
+    tasks = {r.task_id: r.task_name if r.task_name not in ("", r.task_id) else "未知任務" for r in report.results}
     issues = sorted(report.issues, key=lambda i: list(_SEVERITY).index(i.severity))
     index = {i.id: n for n, i in enumerate(issues, 1)}
     finished = sum(all(r.status == "finished" for r in report.results if r.persona_id == p) for p in people)
@@ -145,7 +150,7 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
     add(f'<!doctype html>\n<html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="{CSP}">'
         f'<meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>AI 模擬測試報告：{_e(project)}</title><style>{_STYLE}</style></head><body>")
-    add(f'<div class="printflag">{AI_NOTICE}</div><h1>AI 模擬測試報告：{_e(project)}</h1>')
+    add(f'<div class="printflag">{AI_NOTICE}</div><main><h1>AI 模擬測試報告：{_e(project)}</h1>')
     add(f'<p class="flag"><b>{AI_NOTICE}。</b>以下是 AI 扮演的使用者操作出來的結果：AI 觀察・待真人確認。{CHECK_NOTICE}。</p>')
     if run.demo:
         add('<p class="flag">示範模式：操作與判定由固定劇本產生，不是真的 AI 測試結果。</p>')
@@ -184,16 +189,16 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
         outcome = r.outcome or ("interrupted" if r.status == "interrupted" else "not_run")
         notes = [r.message or ""] + (["需要人工確認"] if r.needs_review else []) + [
             f"擋下外部連線 {b.host}:{b.port}（{_BLOCKED.get(b.reason, '被擋下')}，{b.count} 次）" for b in r.blocked_connections]
-        add(f"<tr><td>{_e(r.persona_name)}</td><td>{_e(r.task_name)}</td><td>{_OUTCOME.get(outcome, '原因不明')}</td>"
+        add(f"<tr><td>{_e(people[r.persona_id])}</td><td>{_e(tasks[r.task_id])}</td><td>{_OUTCOME.get(outcome, '原因不明')}</td>"
             f"<td>{'<br>'.join(_e(n) for n in notes if n)}</td></tr>")
     add("</table>")
 
-    add("<h2>操作步驟</h2>")
+    add('<h2>操作步驟</h2><p class="meta">列印前請先展開要印的步驟。</p>')
     for r in report.results:
         steps = [a for a in report.actions if a.attempt_id == r.attempt_id]
         if not steps:
             continue
-        add(f"<details><summary>{_e(r.persona_name)}・{_e(r.task_name)}（{len(steps)} 步）</summary><ol>")
+        add(f"<details><summary>{_e(people[r.persona_id])}・{_e(tasks[r.task_id])}（{len(steps)} 步）</summary><ol>")
         for a in steps:
             result = "，".join(x for x in (_STATUS.get(a.status), None if a.status == "rejected" else _PROGRESS[a.progress_result]) if x)
             seen = shots([x for x in (a.before_evidence_id, a.after_evidence_id) if x])
@@ -216,7 +221,7 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
         placed.add(eid)
     for e in sorted(report.evidence, key=lambda e: number[e.id]):
         if e.id in pictures and e.id not in placed:
-            figure(e.id, _e(f"{people.get(e.persona_id, '未知人設')}・{tasks.get(e.task_id, '')}"))
+            figure(e.id, _e(f"{people.get(e.persona_id, '未知人設')}・{tasks.get(e.task_id, '未知任務')}"))
             placed.add(e.id)
-    add("</body></html>\n")
+    add("</main></body></html>\n")
     return "".join(out)

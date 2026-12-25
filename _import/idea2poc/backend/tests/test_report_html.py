@@ -5,7 +5,8 @@ from html.parser import HTMLParser
 from urllib.parse import unquote
 
 from backend.app import db, lifecycle
-from backend.app.testing import report_html, runs, stubs
+from backend.app.testing import report_html, stubs
+from backend.app.testing.schemas import BlockedConnection
 from backend.tests.test_c1_documents import ready
 from backend.tests.test_c3_runs import begin, done, quick, until  # noqa: F401
 from backend.tests.test_mvp_contract import client, pid  # noqa: F401
@@ -56,7 +57,7 @@ def test_text_from_the_site_and_the_model_stays_text():
     out = render()
     page = Page(out)
     assert {t for t, _ in page.tags} <= {"html", "head", "meta", "title", "style", "body", "div", "h1", "h2", "h3", "p", "b", "a", "ul", "ol", "li", "table", "tr",
-                                         "th", "td", "br", "details", "summary", "span", "figure", "figcaption", "img"}
+                                         "th", "td", "br", "details", "summary", "span", "figure", "figcaption", "img", "main"}
     assert [t for t, _ in page.tags].count("style") == 1
     for tag, attrs in page.tags:
         assert not any(k.startswith("on") for k in attrs), (tag, attrs)
@@ -66,7 +67,8 @@ def test_text_from_the_site_and_the_model_stays_text():
     css = re.search(r"<style>(.*?)</style>", out, re.S).group(1)
     assert "url(" not in css and "@import" not in css
     assert "<script>alert(1)</script>" in "".join(page.text) and "\x00" not in out and "\u202e" not in out
-    assert "default-src 'none'" in out and "AI 模擬，不是真人測試" in out and "分享前請確認截圖內容" in out
+    assert "default-src 'none'" in out and "AI 模擬，不是真人測試" in out and "分享前請先看過截圖" in out
+    assert re.findall(r"<figcaption class=\"meta\">圖 (\d+)", out) == [str(n) for n in range(1, len(hostile().evidence) + 1)]
 
 
 def test_costs_and_internal_ids_are_not_shown():
@@ -114,3 +116,21 @@ def test_download_after_closing_and_not_across_projects(client, pid):  # noqa: F
     assert client.get(f"/api/projects/{other}/testing/runs/{url.rsplit('/', 1)[1]}/report.html").status_code == 404
     lifecycle.close_upload(pid)
     assert client.get(f"{url}/report.html").status_code == 200
+
+
+def test_the_prototype_host_and_unknown_names_hide_internal_ids():
+    r = stubs.report("prj_abc", "run_demo-completed").model_copy(deep=True)
+    for x in r.results:
+        x.persona_name, x.task_name = x.persona_id, x.task_id
+    first = r.results[0]
+    first.message = "打不開 http://PRJ_ABC-v12.localhost:4173/preview/ ，別人的 my-v2.localhost 照舊"
+    first.blocked_connections = [BlockedConnection(host="prj_abc-v1.localhost", port=5000, reason="port_not_allowed", count=1),
+                                 BlockedConnection(host="10.0.0.1", port=80, reason="internal_address", count=2)]
+    out = render(r)
+    assert "prj_abc" not in out.lower() and "受測網站自己:5000（不允許的連接埠" in out and "內部網路位址" in out
+    assert "http://受測網站自己:4173/preview/" in out and "my-v2.localhost" in out
+    assert "未知人設" in out and "未知任務" in out and first.persona_id not in out and first.task_id not in out
+
+
+def test_demo_run_ids_cannot_be_downloaded(client, pid):  # noqa: F811
+    assert client.get(f"/api/projects/{pid}/testing/runs/run_demo-completed/report.html").status_code == 404

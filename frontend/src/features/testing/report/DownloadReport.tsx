@@ -29,7 +29,7 @@ export function DownloadReport({ pid, runId, analysing }: { pid: string; runId: 
     <div className={s.download}>
       <Button small busy={state === "busy"} blockedReason={analysing} onClick={start}>下載報告</Button>
       <span className={s.meta}>{analysing ? "問題整理完才能下載" : "分享前請先看過截圖，裡面可能有個人資料或內部內容"}</span>
-      <span role="status" className={s.meta}>{state === "busy" ? "正在產生報告…" : state === "failed" ? "下載失敗，請再按一次" : ""}</span>
+      <span role="status" className={state === "failed" ? s.failed : s.meta}>{state === "busy" ? "正在產生報告…" : state === "failed" ? "下載失敗，請再按一次" : ""}</span>
     </div>
   );
 }

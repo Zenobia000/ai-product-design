@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import threading
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Path, Query, Response
@@ -18,6 +19,7 @@ Stub = Literal["none", "generating", "failed", "paused", "login", "draft", "conf
 STUB = Query(None, alias="_stub", include_in_schema=False)
 VERSION = Query(None, ge=1, description="看舊版；不填＝最新版")
 SAVE = errors(*WRITE, "version_conflict")
+_ONE_REPORT = threading.Lock()
 START = (*WRITE, "version_conflict", "personas_not_confirmed", "personas_stale", "plan_not_confirmed", "plan_stale",
          "prototype_not_ready", "login_not_supported", "run_active", "run_paused", "tester_unavailable", "upload_preview_missing")
 
@@ -132,15 +134,14 @@ def get_report(pid: str, rid: str):
 def download_report(pid: str, rid: str):
     """AI 模擬測試報告。內容和 /report 同一份；沒有指令碼、沒有外連，不含花費與內部編號。"""
     p = need(pid)
-    report = get_report(pid, rid)
-    if _demo(rid):
-        run = stubs.run(pid, rid)
-        image = lambda eid: stubs.png(run.viewport.width, run.viewport.height)            # noqa: E731
-    else:
-        run = runs.public(runs.need_run(pid, rid))
-        image = lambda eid: shots.read(pid, run.id, eid)                                  # noqa: E731
+    if _demo(rid):                     # 固定的假資料不能當成這個專案的報告下載出去
+        raise fail("not_found")
     name = str(p.get("title") or "")
-    return Response(report_html.render(name, report, run, image), media_type="text/html; charset=utf-8",
+    with _ONE_REPORT:                  # 一份要在記憶體裡放幾十 MB，一次只產生一份
+        report = get_report(pid, rid)
+        run = runs.public(runs.need_run(pid, rid))
+        body = report_html.render(name, report, run, lambda eid: shots.read(pid, run.id, eid))
+    return Response(body, media_type="text/html; charset=utf-8",
                     headers={"Content-Disposition": report_html.disposition(name, report.target_version), "Cache-Control": "no-store",
                              "X-Content-Type-Options": "nosniff", "Content-Security-Policy": f"{report_html.CSP}; sandbox"})
 
