@@ -8,7 +8,7 @@ state out: poc_build (POCBuild dict: version, preview_url, source_path, features
            known_limitations, build_log) ; on failure also state["error"] for #0.
 """
 from __future__ import annotations
-import hashlib, json, os, re, sys, time
+import hashlib, html, json, os, re, sys, time
 from pathlib import Path
 
 _RT = Path(__file__).resolve().parents[3] / "poc-runtime"
@@ -253,7 +253,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
             if rel not in files:
                 store.write_file(info, rel, src)
         idx = info.path / "index.html"
-        idx.write_text(idx.read_text(encoding="utf-8").replace("<title>POC</title>", f"<title>{spec.get('app_name', 'POC')}</title>"), encoding="utf-8")
+        idx.write_text(idx.read_text(encoding="utf-8").replace("<title>POC</title>", f"<title>{html.escape(str(spec.get('app_name') or 'POC'), quote=False)}</title>"), encoding="utf-8")
         speech = _add_speech(info, spec, speech_notes)
     else:
         speech = base_meta.get("speech") or {}

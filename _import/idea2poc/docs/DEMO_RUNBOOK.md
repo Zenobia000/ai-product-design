@@ -137,6 +137,7 @@ Demo 已就緒，Ctrl-C 結束。
 | POC 預覽框空白／連不上 | 預覽伺服器掛了：另開終端 `cd poc-runtime && python3 -m pocrt.preview`（或重跑 `demo_up.sh`，會自己補起來） |
 | 專案列表是髒的（彩排留下太多專案） | 關掉 demo_up → `rm backend/data/demo.db backend/data/demo.db.langgraph*` → 重跑（只會留 1 個預錄專案）。**只刪 demo 的 DB，不要動 `app.db`** |
 | 某個預錄專案打不開／缺檔 | `backend/demo_bundles/` 的 `.i2p.zip` 重新匯入：`PYTHONPATH=. IDEA2POC_DB=backend/data/demo.db uv run --project backend python -m backend.app.bundle import backend/demo_bundles/<檔名> --force`（`--force` 會覆蓋同 id 的專案） |
+| 重錄示範檔後載入失敗，顯示「匯入功能沒有開啟」 | 程式只載入核對過的檔案。重錄後執行 `sha256sum backend/demo_bundles/*.i2p.zip`，把 `backend/app/bundle.py` 的 `DEMO_SHA256` 改成新的值與檔名，再跑 `pytest backend/tests/test_premerge.py` 確認 |
 | 被限速（畫面顯示「額度／速率限制」） | 見 3.6 |
 | 完全沒網路又沒金鑰要彩排 | `LLM_MOCK=1 MODE=live ./backend/demo_up.sh`（用內建 mock 資料走完整流程；內容是教科書範例，僅供彩排） |
 

@@ -10894,6 +10894,7 @@
     },
     "/api/projects": {
       "get": {
+        "description": "一筆資料壞掉時只標示那一筆，不讓整個清單打不開。",
         "operationId": "list_projects_api_projects_get",
         "responses": {
           "200": {
@@ -10964,7 +10965,7 @@
     },
     "/api/projects/import": {
       "post": {
-        "description": "匯入專案包：body 直接放 zip 位元組（Content-Type: application/zip）。壞包／不安全的包整包拒收（422）；同編號的專案正在執行 409。",
+        "description": "匯入專案包：body 直接放 zip 位元組（Content-Type: application/zip）。壞包／不安全的包整包拒收（422）；同編號的專案正在執行 409。\n預設關閉，回 403 import_disabled；要打開得設 IDEA2POC_ALLOW_IMPORT=1。示範專案用命令列載入。",
         "operationId": "import_project_api_projects_import_post",
         "parameters": [
           {

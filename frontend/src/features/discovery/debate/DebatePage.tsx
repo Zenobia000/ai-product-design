@@ -29,9 +29,34 @@ function camps(d: PersonaDebate, q: Question) {
     const turn = q.turns.filter((t) => t.persona_id === persona.id).at(-1);
     return turn ? [{ persona, turn }] : [];
   });
-  return { pro: last.filter((x) => x.turn.stance === "pro"), con: last.filter((x) => x.turn.stance === "con") };
+  return {
+    pro: last.filter((x) => x.turn.stance === "pro"), con: last.filter((x) => x.turn.stance === "con"),
+    neutral: last.filter((x) => x.turn.stance === "neutral"),
+  };
 }
-const zone = (v: number) => (v <= -34 ? "反對" : v >= 34 ? "支持" : "中立");
+const SIDE = { pro: "正方", con: "反方", neutral: "中立" } as const;
+
+/** 立場變化＝每位人設第一則與最後一則發言的立場，和正反方分組同一個算法（不用模型另外估的分數）。 */
+function moves(d: PersonaDebate, q: Question) {
+  return d.personas.flatMap((persona) => {
+    const turns = q.turns.filter((t) => t.persona_id === persona.id);
+    const from = turns[0]?.stance;
+    const to = turns.at(-1)?.stance;
+    return from && to && from !== to ? [`${persona.name}從${SIDE[from]}移到${SIDE[to]}`] : [];
+  });
+}
+
+/** 入口卡的一句話：只用第 1 題的發言數人頭，不推論原因。 */
+function conclusion(d: PersonaDebate) {
+  const q = d.questions[0];
+  if (!q) return undefined;
+  const { pro, con, neutral } = camps(d, q);
+  const total = pro.length + con.length + neutral.length;
+  if (!total) return undefined;
+  const parts = [pro.length && `${pro.length} 位選「${q.pro_label}」`, con.length && `${con.length} 位選「${q.con_label}」`, neutral.length && `${neutral.length} 位中立`].filter(Boolean);
+  const more = d.questions.length > 1 ? `，另有 ${d.questions.length - 1} 題` : "";
+  return `${q.text}${total} 位模擬人設中，${parts.join("、")}${more}`;
+}
 
 function Report({ d }: { d: PersonaDebate }) {
   return (
@@ -39,11 +64,7 @@ function Report({ d }: { d: PersonaDebate }) {
       <Notice tone="info" title={DISCLAIMER} level={3} />
       {d.questions.map((q, i) => {
         const sides = camps(d, q);
-        const moves = d.personas.flatMap((p) => {
-          const from = q.stance_before[p.id];
-          const to = q.stance_after[p.id];
-          return from !== undefined && to !== undefined && zone(from) !== zone(to) ? [`${p.name}從${zone(from)}移到${zone(to)}`] : [];
-        });
+        const changed = moves(d, q);
         return (
           <section key={q.id} className={s.question} aria-label={`第 ${i + 1} 題`}>
             <h3>第 {i + 1} 題：{q.text}</h3>
@@ -61,7 +82,9 @@ function Report({ d }: { d: PersonaDebate }) {
                 </div>
               ))}
             </div>
-            <p><Tag tone="ai">AI 估計</Tag> 立場變化：{moves.length ? moves.join("；") : "沒有人改變立場"}</p>
+            {sides.neutral.length > 0 && <p>中立：{sides.neutral.map(({ persona, turn }) => `${persona.name}「${turn.text}」`).join("；")}</p>}
+            <p className={s.note}>則數含每一輪發言；上面每位人設只列最後一則。</p>
+            <p><Tag tone="ai">AI 推測</Tag> 立場變化：{changed.length ? changed.join("；") : "沒有人改變立場"}</p>
             {q.common_ground.length > 0 && <p>兩邊都同意：{q.common_ground.join("；")}</p>}
           </section>
         );
@@ -113,7 +136,7 @@ export function DebatePage() {
         if (!d) return <EmptyState title="還沒有辯論結果">選好痛點後，人設會開始辯論。</EmptyState>;
         return (
           <>
-            <EntryCard title="人設辯論結果" summary={summary(d)} onOpen={view.show} />
+            <EntryCard title="人設辯論結果" summary={summary(d)} conclusion={conclusion(d)} onOpen={view.show} />
             <p><Tag tone="ai">AI 推測</Tag> {DISCLAIMER}</p>
             {view.open && (
               <ReportDialog title="人設辯論結果" sub={summary(d)} onClose={view.close} aside={gate ? card(gate) : decidedOf(p, "debate_decide") && <p>當時的決定：{decisionText(decidedOf(p, "debate_decide")!)}</p>}>

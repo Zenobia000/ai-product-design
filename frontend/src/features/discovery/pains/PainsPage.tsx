@@ -72,10 +72,16 @@ function Clusters({ clusters }: { clusters: PainCluster[] }) {
   );
 }
 
-function Select({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
+function Select({ pid, checkpoint, clusters }: { pid: string; checkpoint: Checkpoint; clusters: PainCluster[] }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const decide = useDecide(pid);
+  // 選項說明用分群資料組，不用後端的「2 則引用：爬蟲2」（內部用語）
+  const describe = (id: string, fallback: string | null | undefined) => {
+    const c = clusters.find((x) => x.id === id);
+    if (!c) return fallback;
+    return c.unsupported ? "沒有找到佐證" : onlyAi(c) ? "AI 推測" : `${c.evidence_count} 則引用`;
+  };
   return (
     <DecisionCard kind="decide" title={checkpoint.question || "用哪些痛點往下做產品？"}
       primary={{
@@ -87,7 +93,7 @@ function Select({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
     >
       <p><Tag tone="ai">AI 推測</Tag> 分群還沒驗證，需要用問卷和訪談確認。</p>
       <Choice legend={`已選 ${picked.length}／${checkpoint.options.length} 個`} multi value={picked} onChange={setPicked}
-        options={checkpoint.options.map((o) => ({ value: o.id, label: o.label, ...(o.description && { description: o.description }) }))} />
+        options={checkpoint.options.map((o) => { const description = describe(o.id, o.description); return { value: o.id, label: o.label, ...(description && { description }) }; })} />
       <TextArea label="補充說明（選填）" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
     </DecisionCard>
   );
@@ -98,7 +104,7 @@ export function PainsPage() {
     <DiscoveryShell title="痛點收集" checkpointKind="select_pain" artifacts={["research_report"]}
       card={(p) => {
         const gate = pendingOf(p, "select_pain");
-        return gate && <Select key={gate.id} pid={p.id} checkpoint={gate} />;
+        return gate && <Select key={gate.id} pid={p.id} checkpoint={gate} clusters={clustersOf(p)} />;
       }}
     >
       {(p) => {

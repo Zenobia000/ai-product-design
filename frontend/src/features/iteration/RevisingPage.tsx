@@ -20,7 +20,8 @@ export function RevisingPage() {
   const refresh = useRefresh(pid);
   const closed = useClosed(pid);
   const query = useDoc<Schemas["Revision"][]>(pid, ["revisions"], "/iteration/revisions");
-  const proposals = useDoc<Schemas["ProposalSet"]>(pid, ["proposals"], "/iteration/proposals").data;
+  const proposalQuery = useDoc<Schemas["ProposalSet"]>(pid, ["proposals"], "/iteration/proposals");
+  const proposals = proposalQuery.data;
   const revision = [...(query.data ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at)).at(-1);
   const proposal = proposals?.proposals?.find((p) => p.id === revision?.proposal_id);
   const [noting, setNoting] = useState(false);
@@ -62,7 +63,8 @@ export function RevisingPage() {
           {query.data && !revision && <EmptyState title="還沒有進行中的改版" action={<LinkButton to={back} variant="primary">去選方案</LinkButton>} />}
           {revision && (
             <>
-              <p>照方案 {proposal ? `${proposal.label}「${proposal.title}」` : "（讀取中）"}・從 v{revision.base_version} 改起</p>
+              {/* 方案重新產生後，舊改版用的方案不在目前這一組裡 */}
+              <p>照{proposal ? `方案 ${proposal.label}「${proposal.title}」` : proposalQuery.isPending ? "方案（讀取中）" : "舊版方案"}・從 v{revision.base_version} 改起</p>
               {revision.status === "running" && <ProgressCard title={revision.stage ? STAGE[revision.stage] : "正在修改"} startedAt={revision.created_at} connection={connection} />}
               {revision.status === "no_change" && (
                 <Notice tone="info" title="這次沒有改動"

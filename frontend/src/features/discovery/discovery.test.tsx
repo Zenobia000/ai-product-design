@@ -30,7 +30,7 @@ describe("P05 痛點", () => {
     renderApp("/projects/demo-pains/discovery/pains");
     const submit = await screen.findByRole("button", { name: "採納痛點" });
     expect(submit).toBeDisabled();
-    await userEvent.click(screen.getByRole("checkbox", { name: "記錄太花時間" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /^記錄太花時間/ }));
     await userEvent.click(screen.getByRole("button", { name: "採納 1 個痛點" }));
     await waitFor(() => expect(body).toEqual({ option_ids: ["pain-1"] }));
   });

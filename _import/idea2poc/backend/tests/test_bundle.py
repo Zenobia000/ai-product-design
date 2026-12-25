@@ -16,6 +16,7 @@ def _env(monkeypatch, tmp_path):
     monkeypatch.setenv("POC_VERSIONS_DIR", str(tmp_path / "versions"))
     monkeypatch.setenv("ACCEPTANCE_OUT_DIR", str(tmp_path / "acc"))
     monkeypatch.delenv("IDEA2POC_MODE", raising=False)
+    monkeypatch.setenv("IDEA2POC_ALLOW_IMPORT", "1")       # 預設關閉，另由 test_premerge.py 測
 
 
 def _delivered(c):
