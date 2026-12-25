@@ -56,7 +56,7 @@ def call(method: str, path: str, body: Optional[dict] = None, timeout: float = 1
         return _fake(method, path, body)
     req = urllib.request.Request(os.environ["UXT_TESTER_URL"].rstrip("/") + path, method=method,
                                  data=json.dumps(body, ensure_ascii=False).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json", "X-Internal-Token": os.environ.get("UXT_INTERNAL_TOKEN", "")})
+                                 headers={**({"Content-Type": "application/json"} if body is not None else {}), "X-Internal-Token": os.environ.get("UXT_INTERNAL_TOKEN", "")})
     try:
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=timeout) as r:      # 內部網路，不走代理
             data = r.read(MAX_BODY)

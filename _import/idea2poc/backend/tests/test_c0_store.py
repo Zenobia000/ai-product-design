@@ -188,3 +188,22 @@ def test_one_revision_at_a_time(pid):
     assert done["data"] == {"base_version": 1, "to_version": 2} and store.move_revision(ok[0]["id"], ("running",), "failed") is None
     store.create_revision(pid, 1, "prp_b", {})
     assert [r["proposal_id"] for r in store.list_revisions(pid)] == ["prp_a", "prp_b"] and stubs.TASK
+
+
+def test_a_brand_new_database_can_be_opened_by_several_threads_at_once(tmp_path, monkeypatch):
+    errors = []
+
+    def first(gate):
+        try:
+            gate.wait()
+            with db.conn() as c:
+                c.execute("CREATE TABLE IF NOT EXISTS t(a)")
+        except Exception as e:  # noqa: BLE001
+            errors.append(e)
+    for n in range(60):
+        monkeypatch.setenv("IDEA2POC_DB", str(tmp_path / f"{n}.db"))
+        gate = threading.Barrier(4)
+        ts = [threading.Thread(target=first, args=(gate,)) for _ in range(4)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+    assert not errors

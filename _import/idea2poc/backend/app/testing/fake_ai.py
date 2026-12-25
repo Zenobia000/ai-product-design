@@ -1,6 +1,9 @@
 """假 AI：不呼叫模型、結果固定，讓流程與畫面不必等真的實作。內容沿用虛構的圖書館預約網站。"""
 from __future__ import annotations
 
+import os
+
+from .. import usage
 from ..iteration import stubs as iteration_stubs
 from . import ai, stubs
 
@@ -20,8 +23,14 @@ def plan(i: ai.PlanIn) -> ai.PlanOut:
 
 
 def decide(i: ai.DecideIn) -> ai.DecideOut:
-    """先看畫面，再說做完了。"""
+    """先看畫面，再說做完了。對接執行器時可用環境變數多點一下（IDEA2POC_FAKE_CLICK=1）、每次記一筆假花費（IDEA2POC_FAKE_USD=0.5）。"""
+    usd = float(os.environ.get("IDEA2POC_FAKE_USD") or 0)
+    if usd:
+        usage.record_usage("fake", 0, 0, usd)
+    seen = ((i.tool_result or {}).get("observation") or {}).get("elements") or []
+    button = next((e for e in seen if e["enabled"] and e["role"] in ("button", "link", "clickable")), None) if i.turn == 2 and os.environ.get("IDEA2POC_FAKE_CLICK") == "1" else None
     call = ({"name": "wait_and_observe", "input": {"reason": "先看看畫面"}} if i.turn == 1 else
+            {"name": "click", "input": {"elementId": button["elementId"], "x": None, "y": None, "clickCount": 1, "reason": "點第一個可以按的"}} if button else
             {"name": "finish_task", "input": {"claim": "completed", "explanation": "畫面上已經看到結果"}})
     sent = {"role": "user", "content": [{"type": "text", "text": f"第 {i.turn} 次"}] + ([{"type": "image_ref", "id": i.screenshot.id}] if i.screenshot else [])}
     return ai.DecideOut(tool_call=call, append=[sent, {"role": "assistant", "content": [{"type": "tool_use", "id": f"fake-{i.turn}", **call}]}], model=i.model or "fake", models=[i.model or "fake"], model_turns=1)
