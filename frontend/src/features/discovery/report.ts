@@ -9,8 +9,9 @@ export function useReportView() {
   const [params, setParams] = useSearchParams();
   return {
     open: params.get("view") === "report",
-    show: () => setParams({ view: "report" }),
-    close: () => setParams({}, { replace: true }),
+    // 保留其他參數（例如從改版頁過來的 from）
+    show: () => setParams((p) => { p.set("view", "report"); return p; }),
+    close: () => setParams((p) => { p.delete("view"); return p; }, { replace: true }),
   };
 }
 
