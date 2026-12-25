@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ProjectShell } from "../../app/ProjectShell";
 import { ApiFailure, post } from "../../shared/api/client";
 import type { Schemas } from "../../shared/api/types";
-import { Button, Choice, ConfirmDecision, DecisionCard, Dialog, EmptyState, LinkButton, Notice, Select, Skeleton, StaleBanner, Tag, reasonText, ClosedNotice, useClosed } from "../../shared/ui";
+import { Button, Choice, ConfirmDecision, DecisionCard, Dialog, EmptyState, LinkButton, Notice, Select, Skeleton, StaleBanner, Tag, knownReason, ClosedNotice, useClosed } from "../../shared/ui";
 import { numberIssues } from "../testing/logic/report";
 import { uploadMessage } from "../testing/upload/errors";
 import { toBase64 } from "../testing/upload/UploadPage";
@@ -18,7 +18,7 @@ export const failureText = (error: unknown) => {
   if (!error) return undefined;
   if (!(error instanceof ApiFailure)) return "沒有收到結果，請先重新讀取";
   if (error.code === "project_closed") return "專案已結案，重新打開後才能修改";
-  return reasonText(error.code) ?? error.message;
+  return knownReason(error.code) ?? error.message;
 };
 
 export function ProposalsPage() {

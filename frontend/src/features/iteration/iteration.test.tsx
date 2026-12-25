@@ -122,3 +122,14 @@ test("改版用的方案已不在目前這一組：寫舊版方案", async () =>
   renderApp(`${PATH}/revising`);
   expect(await screen.findByText("照舊版方案・從 v1 改起")).toBeInTheDocument();
 });
+
+test("後端的錯誤原因照原文顯示，不寫成「發生錯誤」", async () => {
+  server.use(
+    http.get(`${API}/proposals`, () => HttpResponse.json({ ...proposalSet, status: "none", proposals: [] })),
+    http.post(`${API}/proposals`, () => HttpResponse.json({ detail: { code: "no_issues", message: "這一輪沒有找到問題，不需要改版" } }, { status: 409 })),
+  );
+  const user = userEvent.setup();
+  renderApp(`${PATH}/proposals?run=run_demo-completed`);
+  await user.click(await screen.findByRole("button", { name: "產生方案" }));
+  expect(await screen.findByText("這一輪沒有找到問題，不需要改版")).toBeInTheDocument();
+});
