@@ -55,8 +55,17 @@ class DependencyViolation(Exception):
     """Generated code tried to add/use an npm package that is not in the template."""
 
 
-# (?<!['"]) : a JSON key such as "from": "category" in the spec data is not an import
-_IMPORT_RE = re.compile(r"""(?:(?<!['"])\bfrom\s*|(?<!['"])\bimport\s*\(?\s*|(?<!['"])\brequire\s*\(\s*)(['"`])([^'"`\n]+)\1""")
+# Only real import statements: words such as `from "Amy"` in the text of a page are not one (js_code removes comments first).
+# What a build really opens is checked in the template's vite.config.js and postcss.config.js; the checks here only answer sooner and name the file.
+_IMPORT_RE = re.compile(r"""(?<![\w$.'"])(?:(?:import|export)\b[\w$*{},\s]*?\bfrom\s*|import\s*\(?\s*|require\s*\(\s*)(['"`])([^'"`\n]+)\1""")
+_JS_TOKEN = re.compile(r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|//[^\n]*|/\*.*?\*/""", re.S)
+
+
+def js_code(text: str) -> str:
+    """The script without its comments; text inside quotes stays as it is."""
+    return _JS_TOKEN.sub(lambda m: m[1] or " ", text)
+
+
 _SRC_EXT = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".css", ".html"}
 
 
@@ -82,15 +91,6 @@ def css_that_loads_code(info: VersionInfo) -> list[str]:
     return sorted(bad)
 
 
-_CSS_COMMENT = re.compile(r"/\*.*?\*/", re.S)
-_CSS_IMPORT = re.compile(r"@import\s*(?:url\(\s*)?['\"]?([^'\"\s);]*)", re.I)
-_CSS_URL = re.compile(r"\burl\(\s*(['\"]?)(.*?)\1\s*\)", re.I | re.S)
-_IMAGE_SET = re.compile(r"image-set\([^;{}]*", re.I)
-_TW_VALUE = re.compile(r"\[[^\]\s]*(?:url|image-set)\([^\]]*", re.I)          # class="bg-[url(...)]": Tailwind turns it into css
-_META = re.compile(r"\bimport\s*\.\s*meta\b(?!\s*\.\s*env\b)")             # .glob and new URL(..., .url) read files at build time
-_REMOTE = ("http:", "https:")
-
-
 def _inside(info: VersionInfo, f: Path, ref: str) -> bool:
     """A local reference must be written plainly and stay inside this version's src/."""
     if "\\" in ref or "?" in ref or "%" in ref:
@@ -100,21 +100,8 @@ def _inside(info: VersionInfo, f: Path, ref: str) -> bool:
     return at == src or at.startswith(src + os.sep)
 
 
-def _css_refs(info: VersionInfo, f: Path, text: str) -> list[str]:
-    bad = []
-    for t in (text, _CSS_COMMENT.sub(" ", text)):
-        if re.search(r"@[\w-]*\\", t):
-            bad.append("@…\\")
-        for sp in _CSS_IMPORT.findall(t):
-            if not (sp.lower().startswith(_REMOTE) or sp.lower().endswith(".css") and _inside(info, f, sp)):
-                bad.append(sp)
-        refs = [m[1] for m in _CSS_URL.findall(t)] + [q for part in _IMAGE_SET.findall(t) for _, q in re.findall(r"(['\"])(.*?)\1", part)]
-        bad += [u for u in refs if u and not u.lower().startswith((*_REMOTE, "data:", "#", "image/")) and not _inside(info, f, u)]
-    return bad
-
-
 def check_sources(info: VersionInfo) -> None:
-    """Allow-list for everything the build reads: which files may exist, and what they may point to."""
+    """Allow-list of the files the build may find, and of the files a script imports. References in css are checked by the build (postcss.config.js)."""
     root, bad = info.path, []
     for n in (*_BUILD_CONFIG, "package.json"):
         if not (root / n).is_file() or (root / n).is_symlink() or (root / n).read_text(encoding="utf-8") != (TEMPLATE / n).read_text(encoding="utf-8"):
@@ -131,16 +118,10 @@ def check_sources(info: VersionInfo) -> None:
         if f.is_symlink() or not f.is_dir() and not src_ok(rel):
             bad.append(rel)
             continue
-        if f.is_dir() or f.suffix.lower() == ".json":
+        if f.suffix.lower() not in {".js", ".jsx"}:
             continue
-        text = f.read_text(encoding="utf-8", errors="ignore")
-        if f.suffix.lower() == ".css":
-            refs = _css_refs(info, f, text)
-        else:
-            refs = [m[2] for m in _IMPORT_RE.finditer(text) if (m[2].startswith((".", "/")) and not _inside(info, f, m[2])) or "?" in m[2] or "\\" in m[2] or not m[2].startswith(".") and ".." in m[2]]
-            refs += ["import.meta"] if _META.search(text) else []
-            refs += [x for v in _TW_VALUE.findall(text) for x in _css_refs(info, f, v + ")")]
-        bad += [f"{rel} -> {x[:80]}" for x in refs]
+        refs = [m[2] for m in _IMPORT_RE.finditer(js_code(f.read_text(encoding="utf-8", errors="ignore")))]
+        bad += [f"{rel} -> {x[:80]}" for x in refs if x.startswith((".", "/")) and not _inside(info, f, x) or "?" in x or "\\" in x or not x.startswith(".") and ".." in x]
     if bad:
         raise DependencyViolation("files or references outside the allowed source: " + ", ".join(sorted(set(bad))[:10]))
 
@@ -166,7 +147,7 @@ def check_dependencies(info: VersionInfo) -> None:
         if f.suffix == ".css":
             specs = re.findall(r"@import\s+(?:url\()?['\"]([^'\")]+)", f.read_text(encoding="utf-8", errors="ignore"))
         else:
-            specs = [m.group(2) for m in _IMPORT_RE.finditer(f.read_text(encoding="utf-8", errors="ignore"))]
+            specs = [m.group(2) for m in _IMPORT_RE.finditer(js_code(f.read_text(encoding="utf-8", errors="ignore")))]
         for sp in specs:
             if sp.startswith((".", "/", "http:", "https:", "data:", "node:", "virtual:")) or sp.endswith((".css", ".json", ".svg", ".png")) and sp.startswith("."):
                 continue
@@ -201,4 +182,4 @@ def build_workspace(info: VersionInfo, timeout: int = 180) -> BuildResult:
     code, out, secs = _run([str(nm / ".bin" / "vite"), "build"], info.path, timeout)
     link.unlink()                      # keep version dir source-only + dist
     ok = code == 0 and (info.dist / "index.html").exists()
-    return BuildResult(ok, out, secs)
+    return BuildResult(ok, out, secs, fatal=not ok and "BUILD GATE:" in out)

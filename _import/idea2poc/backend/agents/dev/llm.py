@@ -17,7 +17,7 @@ def _mock() -> bool:
 def _mock_response(prompt: str) -> str:
     """Canned reply so the fix FLOW can be tested without a key (quality is not tested)."""
     return json.dumps({"summary": "[mock] 記錄驗收問題（未實際改碼）",
-                       "files": [{"path": "src/generated/FIXLOG.md", "content": "# mock fix\n" + prompt[:500]}]}, ensure_ascii=False)
+                       "files": [{"path": "src/generated/FIXLOG.json", "content": json.dumps({"mock fix": prompt[:500]}, ensure_ascii=False)}]}, ensure_ascii=False)
 
 
 def _configured() -> bool:

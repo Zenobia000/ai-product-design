@@ -35,13 +35,13 @@ def asset_ok(rel: str) -> bool:
             and (parts[-1] == "manifest.json" or Path(parts[-1]).suffix.lower() in _ASSET_EXT))
 
 
-def index_html(old: str = "") -> str:
-    """The template's page with the title and the speech tag of an earlier version; nothing else is taken over."""
+def index_html(old: str = "", speech: bool = False) -> str:
+    """The template's page with the title and the speech tag of `old`; nothing else is taken over. speech: add the speech tag."""
     page = (TEMPLATE / "index.html").read_text(encoding="utf-8")
     title = _TITLE.search(old)
     if title:
         page = _TITLE.sub(lambda _: title[0], page, count=1)
-    return page.replace("  </head>", _SPEECH + "  </head>", 1) if 'name="tts-manifest"' in old else page
+    return page.replace("  </head>", _SPEECH + "  </head>", 1) if speech or 'name="tts-manifest"' in old else page
 
 
 def _ignore(folder: str, names: list[str]) -> set[str]:
