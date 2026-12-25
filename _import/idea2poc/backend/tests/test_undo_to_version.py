@@ -54,6 +54,8 @@ def shown(c, pid):
     ctx = (c.get(f"/api/projects/{pid}").json()["pending_checkpoint"] or {}).get("context") or {}
     z = zipfile.ZipFile(io.BytesIO(c.get(f"/api/projects/{pid}/deliverable.zip").content))
     page = next(z.read(n).decode() for n in z.namelist() if n.endswith("poc/src/history.js"))
+    now = c.get(f"/api/projects/{pid}/flow").json()["current_version"]
+    assert c.get(f"/api/projects/{pid}/full").json()["artifacts"]["poc_build"]["version"] == c.get(f"/api/projects/{pid}/artifacts/poc_build").json()["version"] == now
     return ctx.get("poc_version"), c.get(f"/api/projects/{pid}/flow").json()["current_version"], page
 
 

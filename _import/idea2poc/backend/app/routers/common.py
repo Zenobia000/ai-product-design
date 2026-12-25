@@ -43,6 +43,7 @@ CODES = {
     "revision_running": (409, "改版還在進行"),
     "trial_not_waiting": (409, "原型目前不在等你確認的狀態"),
     "import_disabled": (403, "匯入功能沒有開啟，目前只能載入隨附的示範專案"),
+    "project_unreadable": (500, "這個專案的資料有問題，無法顯示。其他專案不受影響，請回專案清單改開別的專案"),
     "replay_mode": (403, "回放模式不能修改專案"),
 }
 

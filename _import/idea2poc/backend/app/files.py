@@ -29,6 +29,9 @@ def rewrite_evidence(pid: str, report: dict) -> None:
 
 
 def resolve(pid: str, rel: str) -> Optional[Path]:
-    root = (base_dir() / pid).resolve()
-    p = (root / rel).resolve()
-    return p if root in p.parents and p.is_file() else None
+    try:
+        root = (base_dir() / pid).resolve()
+        p = (root / rel).resolve()
+        return p if root in p.parents and p.is_file() else None
+    except (OSError, ValueError):               # 檔名太長、含空字元：當成沒有這個檔
+        return None

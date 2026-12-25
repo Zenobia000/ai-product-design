@@ -272,6 +272,19 @@ def list_projects():
     return out
 
 
+def _readable(pid: str, build):
+    """資料壞掉時回看得懂的錯誤，不回空白的 500。"""
+    try:
+        out = build()
+        json.dumps(jsonable_encoder(out), allow_nan=False).encode("utf-8")
+        return out
+    except HTTPException:
+        raise
+    except Exception:  # noqa: BLE001
+        log.exception("專案資料讀不出來：%r", pid)
+        raise fail("project_unreadable") from None
+
+
 def _broken(raw: dict) -> dict:
     """欄位和 snapshot 相同，但不解讀任何內容。"""
     text = {k: v if isinstance(v, str) else "" for k, v in raw.items()}
@@ -464,7 +477,7 @@ def _poc_export(pid: str, version: Optional[int], fn_name: str, media: str, file
     pb = db.current_artifact(pid, "poc_build")
     if not pb:
         raise HTTPException(404, "這個專案還沒有產生 POC，所以沒有東西可以下載")
-    ver = version or pb["version"]
+    ver = version or int(deliverable_pkg._poc_dir_name(pb)[1:])          # 資料夾號碼可能和資料庫版本差一（建置中途失敗過）
     if not (bundle.versions_dir() / pid / f"v{ver}").is_dir():
         raise HTTPException(404, f"找不到第 {ver} 版的 POC 檔案，可能還沒產生或已被清掉")
     try:
@@ -552,8 +565,10 @@ async def import_project(request: Request, force: bool = False, new_id: bool = F
 
 @app.get("/api/projects/{pid}", responses=documented("get", "/api/projects/{pid}"))
 def get_project(pid: str, stub: Optional[Literal["paused"]] = Query(None, alias="_stub", include_in_schema=False)):
-    p = _need(pid)
-    return projects_router.upload_snapshot(p, stub) if p["mode"] == "1to100" else snapshot(pid)
+    def build():
+        p = _need(pid)
+        return projects_router.upload_snapshot(p, stub) if p["mode"] == "1to100" else snapshot(pid)
+    return _readable(pid, build)
 
 
 @app.get("/api/projects/{pid}/messages", responses=documented("get", "/api/projects/{pid}/messages"))
@@ -770,7 +785,7 @@ def get_artifact(pid: str, type_: str, version: Optional[int] = None):
     _need(pid)
     if type_ not in ARTIFACT_TYPES:
         raise HTTPException(404, f"unknown artifact type; one of {ARTIFACT_TYPES}")
-    a = db.get_artifact(pid, type_, version)
+    a = db.get_artifact(pid, type_, version) if version else db.current_artifact(pid, type_)      # 撤回到 v1 後，沒指定版本就是 v1
     if not a:
         raise HTTPException(404, "artifact not produced yet")
     return a
@@ -778,11 +793,12 @@ def get_artifact(pid: str, type_: str, version: Optional[int] = None):
 
 @app.get("/api/projects/{pid}/full", responses=documented("get", "/api/projects/{pid}/full"))
 def full(pid: str):
-    """一次拿快照＋對話＋把關點＋各交接物最新版（前端組合 Project 用）。"""
-    snap = snapshot(pid)
-    arts = {t: db.get_artifact(pid, t) for t in ARTIFACT_TYPES}
-    return {**snap, "messages": db.list_messages(pid), "checkpoints": db.list_checkpoints(pid),
-            "artifacts": {k: v for k, v in arts.items() if v}}
+    """一次拿快照＋對話＋把關點＋各交接物目前這一版（前端組合 Project 用）。"""
+    def build():
+        arts = {t: db.current_artifact(pid, t) for t in ARTIFACT_TYPES}
+        return {**snapshot(pid), "messages": db.list_messages(pid), "checkpoints": db.list_checkpoints(pid),
+                "artifacts": {k: v for k, v in arts.items() if v}}
+    return _readable(pid, build)
 
 
 # 匯入的專案包可能夾帶 HTML 或 SVG：直接打開時不可執行程式，否則就等於和 API 同來源
