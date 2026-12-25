@@ -33,12 +33,16 @@ const OWNS: Record<NavId, RegExp | null> = {
   verification: null, decisions: null, delivery: /^\/iteration\/closing-prd/,
 };
 
+/** 做過至少一輪內測：改原型要走改版流程，才會留下紀錄。 */
+export const isTested = (project: ProjectSummary, flow?: Flow): boolean =>
+  // 上傳專案跑完第一輪後 phase 仍是 testing，要看 /flow 能不能產生方案
+  project.phase === "iteration" || project.phase === "closed" || Boolean(flow?.actions?.some((a) => a === "propose" || a === "select_proposal"));
+
 export function buildNav(project: ProjectSummary, flow?: Flow, pathname = ""): NavItem[] {
   const base = `/projects/${project.id}`;
   const upload = project.mode === "1to100";
   const at = reached(project);
-  // 上傳專案跑完第一輪後 phase 仍是 testing，要看 /flow 能不能產生方案
-  const tested = project.phase === "iteration" || project.phase === "closed" || Boolean(flow?.actions?.some((a) => a === "propose" || a === "select_proposal"));
+  const tested = isTested(project, flow);
 
   const discovery = (id: NavId, label: string, path: string, stage: number, before: string): NavItem => {
     if (upload) return { id, label, state: "skipped", reason: "這個專案沒有這一步" };

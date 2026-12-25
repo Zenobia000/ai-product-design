@@ -1,7 +1,8 @@
 /** 0→1 頁面的外框：右欄是對話、一張決定卡、輸入框；標題列有「重做這一步」；花費到上限時換成暫停卡。 */
+import { useFlow } from "../../shared/api/queries";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useParams } from "react-router";
-import { pendingPath } from "../../app/nav";
+import { isTested, pendingPath } from "../../app/nav";
 import { ProjectShell } from "../../app/ProjectShell";
 import { Attachments, NO_ATTACHMENTS, hasAttachments } from "../../shared/ui/Attachments";
 import { Button, LinkButton } from "../../shared/ui/Button";
@@ -33,8 +34,12 @@ export function DiscoveryShell(props: DiscoveryShellProps) {
   return <Page key={`${pid}:${props.checkpointKind}`} pid={pid} {...props} />;
 }
 
-/** 決定卡上可以寫說明的把關點（後端會讀這段文字）。 */
-const REVISABLE = ["confirm_brief", "select_pain", "debate_decide", "select_mvp", "select_style", "trial"];
+/** 右欄指路。P05、P06、P09、P10 的「重新產生」上線後，改成指向標題旁那顆按鈕（mvp-screens.md §3.1）。 */
+function whereToChange(kind: string, tested: boolean) {
+  if (kind === "trial" && tested) return null; // 按鈕是「依內測報告修改」，不用再指路
+  if (kind === "confirm_brief" || kind === "trial") return "想修改，按決定卡的「需要修改」。";
+  return "要改前面的步驟，到那一頁按「重做這一步」。";
+}
 
 function Page({ pid, title, checkpointKind, artifacts, card, children }: DiscoveryShellProps & { pid: string }) {
   const query = useDiscovery(pid);
@@ -47,6 +52,7 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
   // 結案後所有寫入動作整個不顯示（mvp-screens.md §1.5）
   const closed = useClosed(pid);
   const narrow = useNarrow();
+  const flow = useFlow(pid).data;
   const decided = !closed && p && decidedOf(p, checkpointKind);
   const working = p?.stages.find((x) => x.status === "running");
   const { pathname } = useLocation();
@@ -69,12 +75,11 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
       aside={({ project }) => {
         if (!p) return null;
         // 後端只在等訊息時收訊息；停在把關點送訊息一定回 409
+        // 不在等訊息時只在「這頁有等決定的關卡」指路；AI 處理中、已決定、等的是別頁都不說話
+        const hint = !working && pendingOf(p, checkpointKind) ? whereToChange(checkpointKind, isTested(project, flow)) : null;
         const composer = p.awaiting_message
           ? <Composer key="composer" pid={pid} />
-          : <p key="composer" className={s.agent}>{pendingOf(p, checkpointKind) && REVISABLE.includes(checkpointKind)
-              ? "要調整的地方，寫在決定卡的說明欄。"
-              : decided ? "要改這一步，按標題旁的「重做這一步」。"
-              : "要改前面的內容，回到那一步按「重做這一步」。"}</p>;
+          : hint && <p key="composer" className={s.agent}>{hint}</p>;
         const decision = closed ? <ClosedNotice key="decision" /> : (
           <Fragment key="decision">
             {project.paused && !stayed

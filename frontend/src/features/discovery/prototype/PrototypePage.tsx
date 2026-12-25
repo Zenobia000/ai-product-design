@@ -2,8 +2,9 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
+import { isTested } from "../../../app/nav";
 import { api } from "../../../shared/api/client";
-import { projectKey } from "../../../shared/api/queries";
+import { projectKey, useFlow, useProject } from "../../../shared/api/queries";
 import { Button } from "../../../shared/ui/Button";
 import { DecisionCard } from "../../../shared/ui/DecisionCard";
 import { TextArea } from "../../../shared/ui/Field";
@@ -35,14 +36,16 @@ function Viewer({ p }: { p: Project }) {
   const builds = p.poc_builds;
   const [picked, setPicked] = useState<number>();
   const [reload, setReload] = useState(0);
-  const build = builds.find((b) => b.version === picked) ?? builds.at(-1);
+  const gate = pendingOf(p, "trial");
+  // 撤回重做後，流程所在的版本不一定是編號最大的那版
+  const current = (gate?.context as { poc_version?: number } | undefined)?.poc_version ?? useFlow(p.id).data?.current_version;
+  const build = builds.find((b) => b.version === picked) ?? builds.find((b) => b.version === current) ?? builds.at(-1);
   const controls = useQuery({
     queryKey: [...projectKey(p.id), "controls", build?.version],
     queryFn: () => api<{ available: boolean; controls: Control[] }>(`/projects/${p.id}/poc/controls?version=${build!.version}`),
     enabled: Boolean(build),
   });
   if (!build) return <EmptyState title="原型還沒做好">選好設計方案後，開發大師（AI）會做成可以點的原型。</EmptyState>;
-  const gate = pendingOf(p, "trial");
   const notes = (gate?.context as { trial_notes?: TrialNotes } | undefined)?.trial_notes;
   const unmet = notes?.unmet_criteria ?? [];
   const clickable = controls.data?.available ? unique(controls.data.controls) : [];
@@ -87,15 +90,20 @@ function Trial({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
   const decide = useDecide(pid);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
+  const project = useProject(pid).data;
+  const flow = useFlow(pid).data;
+  const tested = Boolean(project && isTested(project, flow));
   return (
     <DecisionCard kind="decide" title="這個原型可以送去測試了嗎？"
-      primary={editing
+      primary={editing && !tested
         ? { label: "送出修改", onClick: () => decide.mutate({ checkpointId: checkpoint.id, optionIds: ["revise"], text: text.trim() }), blockedReason: text.trim() ? undefined : "寫下要改什麼" }
         : { label: "送去測試", onClick: () => void navigate(`/projects/${pid}/testing/personas`) }}
-      secondary={{ label: editing ? "先不改" : "修改", onClick: () => setEditing(!editing) }}
+      secondary={tested
+        ? { label: "依內測報告修改", onClick: () => void navigate(`/projects/${pid}/iteration/proposals`) }
+        : { label: editing ? "先不改" : "需要修改", onClick: () => setEditing(!editing) }}
       busy={decide.isPending} error={decide.isError ? writeError(decide.error) : undefined}
     >
-      {editing
+      {editing && !tested
         ? <TextArea label="要改什麼？" hint="例如：新增支出那頁要能點" rows={3} value={text} onChange={(e) => setText(e.target.value)} />
         : <p>下一步是 AI 內測：用模擬人設實際操作原型。</p>}
     </DecisionCard>

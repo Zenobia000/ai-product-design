@@ -72,7 +72,7 @@ function Scope({ pid, checkpoint, concept, draft, onDone }: { pid: string; check
         {!hasHumanEvidence(concept) && <p><Tag tone="warn">尚未用真人驗證</Tag></p>}
         <Choice legend="第一版要做哪些功能？" multi value={chosen} onChange={setChosen}
           options={checkpoint.options.map((o) => ({ value: o.id, label: o.recommended ? `${o.label}（AI 建議）` : o.label, ...(o.description && { description: o.description }) }))} />
-        <TextArea label="想補充或修正什麼？（選填）" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+        <TextArea label="給下一步的補充（選填）" hint="AI 做下一步時會參考，這一頁的結果不會變" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
       </DecisionCard>
       {confirming && (
         <ConfirmDecision title="採用這份概念書？" confirm="開始設計介面" busy={decide.isPending}

@@ -94,7 +94,7 @@ function Select({ pid, checkpoint, clusters }: { pid: string; checkpoint: Checkp
       <p><Tag tone="ai">AI 推測</Tag> 分群還沒驗證，需要用問卷和訪談確認。</p>
       <Choice legend={`已選 ${picked.length}／${checkpoint.options.length} 個`} multi value={picked} onChange={setPicked}
         options={checkpoint.options.map((o) => { const description = describe(o.id, o.description); return { value: o.id, label: o.label, ...(description && { description }) }; })} />
-      <TextArea label="補充說明（選填）" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+      <TextArea label="給下一步的補充（選填）" hint="AI 做下一步時會參考，這一頁的結果不會變" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
     </DecisionCard>
   );
 }

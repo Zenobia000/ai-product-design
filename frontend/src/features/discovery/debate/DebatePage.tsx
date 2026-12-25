@@ -118,7 +118,7 @@ export function DebatePage() {
     >
       <Choice legend="產品先服務哪一種人？（可複選）" multi options={group(gate, "focus")} value={focus} onChange={setFocus} />
       <Choice legend="哪些假設要排進驗證？" multi options={group(gate, "hypothesis")} value={hypotheses} onChange={setHypotheses} />
-      <TextArea label="補充說明（選填）" hint="下一步整理假設時會一起看" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+      <TextArea label="給下一步的補充（選填）" hint="選「用問卷驗證假設」時才會用到，這一頁的結果不會變" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
       <p>直接產出會略過問卷與真人資料，概念書會標明尚未用真人驗證。</p>
     </DecisionCard>
   );

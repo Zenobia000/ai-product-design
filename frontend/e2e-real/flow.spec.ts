@@ -79,7 +79,7 @@ test("略過真人證據，做出原型，送修改得到新版，再重做一�
   const first = await versionOf();
 
   // 送修改：假模型把它當新功能，回到選功能範圍，再走到新版
-  await click(page, "修改");
+  await click(page, "需要修改");
   await page.getByLabel("要改什麼？").fill("首頁的按鈕放大一點");
   await click(page, "送出修改");
   await conceptToPrototype(page);

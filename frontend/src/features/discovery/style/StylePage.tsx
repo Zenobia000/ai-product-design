@@ -63,7 +63,7 @@ function Pick({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
       busy={decide.isPending} error={decide.isError ? writeError(decide.error) : undefined}
     >
       <Choice legend="提案" value={chosen} onChange={setChosen} options={checkpoint.options.map((o, i) => ({ value: o.id, label: `${letter(i)} ${o.label}` }))} />
-      {checkpoint.allow_text && <TextArea label="想怎麼調？（選填）" hint="例如：字再大一點、主色換成藍色" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />}
+      {checkpoint.allow_text && <TextArea label="選好後要微調什麼？（選填）" hint="例如：字再大一點、主色換成藍色。只調整你選的風格，不會重出三個提案" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />}
     </DecisionCard>
   );
 }
