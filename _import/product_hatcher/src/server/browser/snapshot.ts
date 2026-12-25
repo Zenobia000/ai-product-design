@@ -3,7 +3,9 @@ import type { Frame, Page } from "playwright";
 import type { ModelObservation } from "../../shared/generated/observation.schema.d.ts";
 import { collect, type FrameMask, type RawElement, type RawItem, type RawMeta, type RawPage } from "./collect.ts";
 
-export const VIEWPORT: ModelObservation["viewport"] = { width: 1280, height: 800, deviceScaleFactor: 1 };
+export type Viewport = ModelObservation["viewport"];
+/** 沒有指定時的視窗；一輪測試只用一種尺寸。 */
+export const VIEWPORT: Viewport = { width: 1280, height: 800, deviceScaleFactor: 1 };
 /** 與 secrets/redact.ts 的標記相同（單元測試比對）。 */
 export const MASK = "[已遮蔽]";
 const MAX = { elements: 300, label: 500, value: 2000, options: 200, text: 20_000 };
@@ -22,6 +24,8 @@ export type Snapshot = {
   newPassword: boolean;
   url: string;
   title: string;
+  /** 外層網頁在視窗下方的內容；不算進 key，才不會影響畫面是否穩定的判斷。 */
+  below: RawPage["below"];
   /** 開啟中的彈窗、選單，由下到上。 */
   layers: string[];
   located: Located[];
@@ -96,12 +100,12 @@ function redactElement(e: RawElement, meta: RawMeta, redact: Redact): RawElement
   return { ...e, label: partly && label === e.label ? MASK : label, value: e.value === null ? null : redact(e.value), options: e.options && e.options.map(redact) };
 }
 
-async function visit(frame: Frame, at: Placement, mask: FrameMask | null, view: View = {}, prefix = ""): Promise<Part & Pick<RawPage, "scroll" | "canScroll" | "title">> {
+async function visit(frame: Frame, at: Placement, mask: FrameMask | null, view: View = {}, prefix = ""): Promise<Part & Pick<RawPage, "scroll" | "canScroll" | "title" | "below">> {
   const redact = view.redact ?? ((text: string) => text);
   const { children, handles } = await childFrames(frame);
   const raw = await frame.evaluate(collect, { mask, frames: handles });
   void Promise.all(handles.map((h) => h?.dispose())).catch(() => {});
-  const out: Awaited<ReturnType<typeof visit>> = { elements: [], located: [], text: [], layers: raw.layers.map(redact), regions: new Map(), masks: [], frameUrls: [], loaded: raw.loaded, scroll: raw.scroll, canScroll: raw.canScroll, title: redact(raw.title) };
+  const out: Awaited<ReturnType<typeof visit>> = { elements: [], located: [], text: [], layers: raw.layers.map(redact), regions: new Map(), masks: [], frameUrls: [], loaded: raw.loaded, scroll: raw.scroll, canScroll: raw.canScroll, below: raw.below, title: redact(raw.title) };
   for (const s of raw.scrollers) out.regions.set(`s:${prefix}${s.at}`, `${s.x},${s.y}`);
   if (prefix && (raw.scroll.x || raw.scroll.y)) out.regions.set(`s:${prefix}`, `${raw.scroll.x},${raw.scroll.y}`);
   for (const item of raw.items) {
@@ -139,5 +143,5 @@ async function visit(frame: Frame, at: Placement, mask: FrameMask | null, view: 
 export async function snapshot(page: Page, view: View = {}): Promise<Snapshot> {
   const main = await visit(page.mainFrame(), { x: 0, y: 0, scaleX: 1, scaleY: 1 }, null, view);
   const content = toContent(main);
-  return { content, key: JSON.stringify([page.url(), content]), loaded: main.loaded, frameUrls: main.frameUrls, newPassword: main.elements.some((e) => e.newPassword), url: page.url(), title: main.title, layers: main.layers, located: main.located, regions: main.regions, masks: main.masks };
+  return { content, key: JSON.stringify([page.url(), content]), loaded: main.loaded, frameUrls: main.frameUrls, newPassword: main.elements.some((e) => e.newPassword), url: page.url(), title: main.title, below: main.below, layers: main.layers, located: main.located, regions: main.regions, masks: main.masks };
 }

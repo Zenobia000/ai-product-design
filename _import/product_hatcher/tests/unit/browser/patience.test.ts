@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { patientTimer, watchStalls } from "../../../src/server/browser/patience.ts";
+import { patientClock, patientTimer, watchStalls } from "../../../src/server/browser/patience.ts";
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 /** 讓整個程式停住，和電腦太忙時一樣。 */
@@ -35,4 +35,14 @@ test("只回報真的停住的時間", async () => {
   await sleep(50);
   freeze(3000);
   expect(busy()).toBeGreaterThan(2000);
+});
+
+test("時鐘不算停住的時間", async () => {
+  const clock = patientClock();
+  await sleep(300);
+  freeze(3000);
+  const elapsed = clock.elapsed();
+  clock.stop();
+  expect(elapsed).toBeGreaterThan(250);
+  expect(elapsed).toBeLessThan(2000);
 });

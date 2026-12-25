@@ -39,6 +39,8 @@ async def lifespan(app: FastAPI):
         load_dotenv(find_dotenv(usecwd=True))
     except ImportError:
         pass
+    from backend.agents.common import llm
+    llm.check_models()                     # 設了不使用的型號就不啟動，不要等到用到時才以「沒有額度」出現
     db.init_db()
     usage.try_register_sink()
     app.state.orch = Orchestrator()

@@ -6,7 +6,7 @@ import type { ActionEvent } from "../../shared/generated/action-event.schema.d.t
 import type { ActionErrorCode, Limits, StopReason } from "../../shared/generated/common.schema.d.ts";
 import type { Evidence } from "../../shared/generated/evidence.schema.d.ts";
 import type { ModelObservation, ToolResult } from "../../shared/generated/observation.schema.d.ts";
-import { progressSteps, replayProgress, sameActionKey } from "../../shared/derive.ts";
+import { NOT_TYPED, progressSteps, replayProgress, sameActionKey } from "../../shared/derive.ts";
 import type { AccessResult } from "./access.ts";
 import { atBoundary, DIALOG_FIRST, MESSAGES, NO_PICTURE, NO_PREVIOUS_PAGE, NO_PREVIOUS_TAB, NO_UPLOAD, planAction, type PlannedAction, type ToolCall } from "./actions.ts";
 import { BrowserError } from "./errors.ts";
@@ -14,12 +14,13 @@ import { buildEvidence, safeUrl, type Ids } from "./evidence.ts";
 import { inspect, locate, type Link } from "./inspect.ts";
 import { createLimits, type EncounteredLimit } from "./limits.ts";
 import { Noise } from "./noise.ts";
+import { patientClock, patientTimer } from "./patience.ts";
 import { isScreen, keepKnown, maskPng } from "./png.ts";
 import type { Refusal } from "./gate.ts";
 import { createEngine, type Look, type SessionOptions, type Tab } from "./session.ts";
-import { childFrames, place, snapshot, VIEWPORT, type Located, type Redact, type Snapshot } from "./snapshot.ts";
+import { childFrames, place, snapshot, type Located, type Redact, type Snapshot } from "./snapshot.ts";
 
-export type TaskBrowserOptions = Pick<SessionOptions, "signal" | "blockedPorts" | "publicAssets" | "previewUpstream"> & {
+export type TaskBrowserOptions = Pick<SessionOptions, "signal" | "viewport" | "blockedPorts" | "publicAssets" | "previewUpstream"> & {
   /** 該輪快照中的限制。 */
   limits: Pick<Limits, "actionTimeoutMs" | "navigationTimeoutMs" | "settleTimeoutMs" | "noiseSampleIntervalMs">;
   /** 只在測修改版時傳入 4312；其餘情況預覽埠一律封鎖。 */
@@ -83,7 +84,9 @@ type Hit = { frame: Frame; prefix: string; chain: Link[] };
 type Prepared = { target: Target; point?: Point; navigation?: boolean; opens?: string; send: (stopped: () => boolean) => Promise<unknown> };
 
 const now = () => new Date().toISOString(), sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-const CENTER = { x: VIEWPORT.width / 2, y: VIEWPORT.height / 2 }, WAIT_MS = 1000;
+const WAIT_MS = 1000;
+/** 判定網站沒有回應之前，再收一次已經到達、還沒處理的回應。 */
+const GRACE_MS = 300;
 /** 逐字輸入會觸發網頁的鍵盤事件；太長的文字改成一次貼入，以免超過操作時限。 */
 const TYPE_LIMIT = 200;
 const ACCESS_STOP: Record<AccessResult["status"], StopReason | null> = { reachable: null, unreachable: "site_unreachable", login_required: "login_required", access_denied: "access_denied", human_verification_required: "human_verification_required" };
@@ -123,8 +126,12 @@ async function pickerValue(field: Field, type: string, text: string): Promise<st
     return { readOnly: e.readOnly, min: e.min, max: e.max, value: probe.value, outside: probe.validity.rangeUnderflow || probe.validity.rangeOverflow };
   }, value);
   if (state.readOnly) throw new Refused("target_not_editable", { text: "這個欄位不能直接輸入。" });
-  if (value === null || (wanted && !state.value)) throw new Refused("target_not_editable", { text: `沒有輸入：這個欄位要填實際存在的日期或時間，寫法像 ${picker.example}。` });
-  if (state.outside) throw new Refused("target_not_editable", { text: `沒有輸入：超出這個欄位可以選的範圍（${state.min || "不限"} 到 ${state.max || "不限"}）。` });
+  if (value === null || (wanted && !state.value)) throw new Refused("target_not_editable", { text: `${NOT_TYPED}這個欄位要填實際存在的日期或時間，寫法像 ${picker.example}。` });
+  if (state.outside) {
+    // min、max 是網頁寫的文字，不可以原樣變成程式的說明；只有讀得出日期或時間時才寫，而且用我們自己的寫法。
+    const [min, max] = [state.min, state.max].map((x) => (x ? picker.read(x) : "不限"));
+    throw new Refused("target_not_editable", { text: `${NOT_TYPED}超出這個欄位可以選的範圍${min && max ? `（${min} 到 ${max}）` : ""}。` });
+  }
   return state.value;
 }
 /** 填入後讀回比對；網頁可能改掉或清掉剛填的值。填完就換頁而讀不到時，不當成失敗。 */
@@ -135,11 +142,11 @@ async function fillPicker(field: Field, value: string, timeout: number): Promise
   if (kept !== null && kept !== value) throw new Refused("target_not_editable", { text: "已填入，但網頁沒有保留這個值，欄位目前的內容請看畫面。" });
 }
 
-export async function createTaskBrowser({ signal, blockedPorts, publicAssets, previewUpstream, previewPort, limits }: TaskBrowserOptions): Promise<TaskBrowser> {
+export async function createTaskBrowser({ signal, viewport: wanted, blockedPorts, publicAssets, previewUpstream, previewPort, limits }: TaskBrowserOptions): Promise<TaskBrowser> {
   let allowed: ReadonlySet<string> = new Set(), prefix = "/", blocked = 0;
   const limitsMet = previewPort ? createLimits(`http://127.0.0.1:${previewPort}`) : null;
   const engine = await createEngine({
-    ...(signal && { signal }), ...(blockedPorts && { blockedPorts }), ...(publicAssets !== undefined && { publicAssets }), ...(previewUpstream && { previewUpstream }), ...(previewPort && { previewPort }),
+    ...(signal && { signal }), ...(wanted && { viewport: wanted }), ...(blockedPorts && { blockedPorts }), ...(publicAssets !== undefined && { publicAssets }), ...(previewUpstream && { previewUpstream }), ...(previewPort && { previewPort }),
     navigationTimeoutMs: limits.navigationTimeoutMs, settleTimeoutMs: limits.settleTimeoutMs, sampleIntervalMs: limits.noiseSampleIntervalMs,
     allow: { check({ url, mainFrame, resourceType }) {
       if (resourceType === "websocket") limitsMet?.outside(url);
@@ -150,7 +157,10 @@ export async function createTaskBrowser({ signal, blockedPorts, publicAssets, pr
     } },
   });
   limitsMet?.watch(engine.context);
-  const { view, current, step } = engine;
+  const { view, current, step, viewport } = engine, center = { x: viewport.width / 2, y: viewport.height / 2 };
+  const clock = patientClock();
+  /** 網頁卡住，連停止載入或看畫面都做不到；下一個任務要換新的分頁，不然會被算成工具的問題。 */
+  let stuck = false;
 
   async function start(scope: TaskScope): Promise<TaskSession> {
     const noise = new Noise(), evidenceById = new Map<string, Evidence>(), actions: ActionEvent[] = [], ids: Ids = { runId: scope.runId, personaId: scope.personaId, taskId: scope.taskId, attemptId: scope.attemptId };
@@ -176,10 +186,10 @@ export async function createTaskBrowser({ signal, blockedPorts, publicAssets, pr
       if (snap && look.screenshot) {
         const masks = [...(look.earlier?.masks ?? []), ...snap.masks], png = maskPng(look.screenshot, masks), { regions, noiseCount } = noise.fingerprint(snap);
         shot = { raw: look.screenshot, tab, snap };
-        made = { screenshot: png, evidence: buildEvidence(ids, phase, { png, url, title: snap.title, observation, scroll: snap.content.scroll, canScroll: snap.content.canScroll, layers: snap.layers, regions, noiseRegionCount: noiseCount, maskedRegionCount: snap.masks.length, downloads }) };
+        made = { screenshot: png, evidence: buildEvidence(ids, phase, { png, url, title: snap.title, observation, scroll: snap.content.scroll, canScroll: snap.content.canScroll, layers: snap.layers, regions, noiseRegionCount: noiseCount, maskedRegionCount: snap.masks.length, downloads, controlsBelow: snap.below.controls }) };
         noise.saved(snap);
       } else if (observation.dialog) {
-        const known = shot && shot.tab === tab && shot.snap.url === address ? shot : null, raw = tab.frame && isScreen(tab.frame) ? tab.frame : known?.raw;
+        const known = shot && shot.tab === tab && shot.snap.url === address ? shot : null, raw = tab.frame && isScreen(tab.frame, viewport) ? tab.frame : known?.raw;
         if (!raw) return null;
         const masks = known?.snap.masks ?? [];
         const { png, masked } = scope.credential ? keepKnown(raw, known?.raw ?? null, masks) : { png: maskPng(raw, masks), masked: masks.length };
@@ -257,7 +267,7 @@ export async function createTaskBrowser({ signal, blockedPorts, publicAssets, pr
     function guardBoundary(labels: (string | null)[]): void {
       if (atBoundary(labels, scope.stopBoundaries)) throw new Refused("stop_boundary", { rejected: true });
     }
-    const inView = (p: Point): Point => ({ x: Math.min(Math.max(p.x, 0), VIEWPORT.width - 0.01), y: Math.min(Math.max(p.y, 0), VIEWPORT.height - 0.01) });
+    const inView = (p: Point): Point => ({ x: Math.min(Math.max(p.x, 0), viewport.width - 0.01), y: Math.min(Math.max(p.y, 0), viewport.height - 0.01) });
 
     type Found = { index: number; where: Located; latest: Snapshot; element: ModelObservation["elements"][number]; target: Target };
     async function findElement(look: Look, elementId: string, note: (t: Target) => void): Promise<Found> {
@@ -299,7 +309,7 @@ export async function createTaskBrowser({ signal, blockedPorts, publicAssets, pr
         return { target, send: () => keyboard.press(key) };
       }
       if (kind === "scroll") {
-        const found = elementId === null ? null : await findElement(look, elementId, note), point = found ? (await aim(found)).point : CENTER;
+        const found = elementId === null ? null : await findElement(look, elementId, note), point = found ? (await aim(found)).point : center;
         const amount = params.amountPx as number, [dx, dy] = { up: [0, -amount], down: [0, amount], left: [-amount, 0], right: [amount, 0] }[params.direction as "up"]!;
         return { target: found?.target ?? null, send: async (stopped) => { await mouse.move(point.x, point.y); if (!stopped()) await mouse.wheel(dx!, dy!); } };
       }
@@ -388,26 +398,31 @@ export async function createTaskBrowser({ signal, blockedPorts, publicAssets, pr
       return () => page.goBack(options);
     }
 
-    /** 整頁換頁還沒收到回應時繼續等，最多到換頁時限；逾時就停止載入。 */
-    async function follow(deadline: number): Promise<boolean> {
-      const opening = Date.now() + limits.settleTimeoutMs;
-      for (;;) {
+    /** 整頁換頁還沒收到回應時繼續等，最多到換頁時限（clock 的時間）；逾時先呼叫 onLate 記下結論，再停止載入。 */
+    async function follow(deadline: number, onLate: () => void): Promise<boolean> {
+      const opening = clock.elapsed() + limits.settleTimeoutMs;
+      for (let graced = false; ;) {
         const tab = current();
         if (blocked) tab.leaving = null;
-        if (tab.dialog || (!tab.leaving && !(Date.now() < opening && await engine.opening()))) return true;
-        if (Date.now() >= deadline) {
+        if (tab.dialog || (!tab.leaving && !(clock.elapsed() < opening && await engine.opening()))) return true;
+        if (clock.elapsed() >= deadline) {
+          if (!graced) { graced = true; await step("wait", sleep(GRACE_MS)); continue; }
+          onLate();
           tab.leaving = null;
-          await step("stop loading", (await tab.cdp).send("Page.stopLoading"));
+          try { await step("stop loading", (await tab.cdp).send("Page.stopLoading")); } catch (error) {
+            if (error instanceof BrowserError && error.code !== "browser_tool_failed") throw error; // 當掉或取消；其他情形照樣去看畫面
+            stuck = true;
+          }
           return false;
         }
         await step("wait", sleep(50));
       }
     }
-    async function observeAfter(deadline: number): Promise<{ look: Look; arrived: boolean }> {
+    async function observeAfter(deadline: number, onLate: () => void): Promise<Look> {
       await step("wait", sleep(30)); // 換頁請求在操作後幾毫秒內送出
-      let arrived = await follow(deadline), look = await engine.look();
-      while (arrived && look.tab.leaving && !look.observation.dialog) { arrived = await follow(deadline); look = await engine.look(); }
-      return { look, arrived };
+      let arrived = await follow(deadline, onLate), look = await engine.look();
+      while (arrived && look.tab.leaving && !look.observation.dialog) { arrived = await follow(deadline, onLate); look = await engine.look(); }
+      return look;
     }
     const failedPage = (tab: Tab) => tab.loadFailed || tab.page.url().startsWith("chrome-error:");
     const toolResult = (action: Pick<ActionEvent, "status" | "error" | "stateChanged"> | null, observation: ModelObservation | null, settled: boolean): ToolResult => ({
@@ -420,7 +435,7 @@ export async function createTaskBrowser({ signal, blockedPorts, publicAssets, pr
     const uploadAsked = () => engine.tabs.some((t) => t.chooser);
 
     async function act(call: ToolCall, { modelTurn, phase = "task", signal: stop }: Parameters<TaskSession["act"]>[1]): Promise<ActionResult> {
-      const plan = planAction(call, scope.credential?.credentialRef ?? null), before = evidence;
+      const plan = planAction(call, scope.credential?.credentialRef ?? null), before = evidence, began = clock.elapsed();
       if (!plan) throw new TypeError("工具輸入不符合契約");
       if (!before) throw new Error("起始頁沒有畫面，不能操作");
       const { kind, params } = plan, own = actions.filter((a) => a.phase === phase);
@@ -445,6 +460,11 @@ export async function createTaskBrowser({ signal, blockedPorts, publicAssets, pr
       const crashed = async (error: unknown) => {
         const reason = await engine.failure(error);
         if (reason.code === "interrupted") return fail("interrupted", prepared ? "unknown" : "failed");
+        // 已經判定網站沒有回應，之後看不到畫面不改變結論；只有瀏覽器當掉才改記。
+        if (stopReason === "site_unreachable") {
+          if (reason.code !== "browser_crashed") { stuck = true; return; }
+          failure = null;
+        }
         fatal = reason.code === "browser_crashed" ? "browser_crashed" : "browser_tool_failed";
         fail("browser_error", prepared ? "unknown" : "failed");
       };
@@ -468,7 +488,7 @@ export async function createTaskBrowser({ signal, blockedPorts, publicAssets, pr
 
       // 2. 送出一次，不重試。
       let look: Look | null = null;
-      const deadline = Date.now() + (prepared?.navigation ? limits.navigationTimeoutMs : limits.actionTimeoutMs);
+      const deadline = clock.elapsed() + (prepared?.navigation ? limits.navigationTimeoutMs : limits.actionTimeoutMs);
       try {
         if (prepared) {
           const { send, navigation, opens } = prepared as Prepared, tab = current();
@@ -476,24 +496,22 @@ export async function createTaskBrowser({ signal, blockedPorts, publicAssets, pr
           blocked = 0;
           Object.assign(tab, { main: null, loadFailed: false });
           await film(async () => {
-            let stopped = false;
-            const work = send(() => stopped);
+            let stopped = false, cancelLate = () => {};
+            const work = send(() => stopped), late = new Promise<"late">((resolve) => { cancelLate = patientTimer(Math.max(0, deadline - clock.elapsed()), () => resolve("late")); });
             work.catch(() => {});
             try {
-              const outcome = await step("dispatch", Promise.race([work.then(() => "sent" as const), engine.dialogOpened(), sleep(Math.max(0, deadline - Date.now())).then(() => "late" as const)]), limits.navigationTimeoutMs + 60_000);
+              const outcome = await step("dispatch", Promise.race([work.then(() => "sent" as const), engine.dialogOpened(), late]), limits.navigationTimeoutMs + 60_000);
               if (outcome === "late") fail(navigation ? "navigation_failed" : "action_timeout", navigation ? "failed" : "unknown");
             } catch (error) {
               if (error instanceof Refused) fail(error.code, "failed", error.text);
               else if (error instanceof BrowserError || /crash|has been closed/i.test(String(error)) && !tab.page.isClosed()) await crashed(error);
-              else if (navigation) { if (/Timeout/.test(String(error))) fail("navigation_failed"); } // 其餘由換頁結果判斷：被新的換頁取代、被對話框取消等不算失敗
+              else if (navigation) { if (/Timeout/.test(String(error)) && clock.elapsed() >= deadline) fail("navigation_failed"); } // Playwright 的時限沒有扣掉本程式停住的時間；其餘由換頁結果判斷：被新的換頁取代、被對話框取消等不算失敗
               else if (!tab.page.isClosed()) fail("browser_error"); // 分頁因操作而關閉是正常結果
-            } finally { stopped = true; }
+            } finally { stopped = true; cancelLate(); }
             if (fatal || failure?.code === "interrupted") return;
             const same = opens !== undefined && view.opened === opens;
             if (!["hover", "scroll"].includes(kind)) view.opened = opens && !same ? opens : null;
-            const after = await observeAfter(Math.max(deadline, Date.parse(base.startedAt) + limits.navigationTimeoutMs));
-            look = after.look;
-            if (!after.arrived) { fail("navigation_failed"); stopReason = "site_unreachable"; }
+            look = await observeAfter(Math.max(deadline, began + limits.navigationTimeoutMs), () => { fail("navigation_failed"); stopReason = "site_unreachable"; });
           });
           if (look) {
             const page = (look as Look).tab;
@@ -545,6 +563,7 @@ export async function createTaskBrowser({ signal, blockedPorts, publicAssets, pr
     let firstTab: Tab | null = null, firstEntry = 0;
 
     // 起始頁。沿用工作階段時，先關掉前一個任務留下的對話框與其他分頁。
+    if (stuck) { await step("new page", engine.context.newPage()); stuck = false; }
     for (const tab of [...engine.tabs]) { await tab.dialog?.dismiss().catch(() => {}); tab.dialog = null; tab.chooser = false; }
     for (const tab of engine.tabs.slice(0, -1)) await step("close tab", tab.page.close());
     const opened = await film(() => engine.open(scope.startUrl)), first = opened.observation ? engine.last() : null;
@@ -562,5 +581,5 @@ export async function createTaskBrowser({ signal, blockedPorts, publicAssets, pr
       actions: (phase = "task") => actions.filter((a) => a.phase === phase), evidenceById, previewLimits: () => limitsMet?.list() ?? [],
     };
   }
-  return { start, close: engine.close };
+  return { start, close: () => { clock.stop(); return engine.close(); } };
 }

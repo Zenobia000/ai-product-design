@@ -96,7 +96,7 @@ describe("模型草稿轉成任務", () => {
     expect(modelItems).toMatchObject([{ kind: "missing_condition", source: "model", taskId: got[1]!.taskId }]);
   });
   test.each<[string, (d: any) => void]>([
-    ["只有兩個任務", (d) => { d.tasks.pop(); }],
+    ["沒有任務", (d) => { d.tasks = []; }],
     ["六個任務", (d) => { d.tasks.push(draftTask(4), draftTask(5), draftTask(6)); }],
     ["前置任務指向自己", (d) => { d.tasks[1].prerequisiteTaskNumbers = [2]; }],
     ["提醒指向不存在的任務", (d) => { d.leakRisks = [{ taskNumber: 9, text: "x" }]; }],
@@ -110,11 +110,11 @@ describe("模型草稿轉成任務", () => {
   });
 });
 
-test("人設必須六位；太相似時只有最後一次才保留", () => {
+test("人設至少一位；太相似時只有最後一次才保留", () => {
   const draft = () => ({ personas: personas().map(({ personaId: _, ...p }: any) => p), assumptions: [] }) as any;
   expect(new Set(acceptPersonas(draft(), false).personas.map((p) => p.personaId)).size).toBe(6);
-  const five = draft(); five.personas.pop();
-  expect(() => acceptPersonas(five, true)).toThrow(DraftRejected);
+  const none = draft(); none.personas = [];
+  expect(() => acceptPersonas(none, true)).toThrow(DraftRejected);
   const alike = draft(); for (const p of alike.personas) p.strategy = alike.personas[0].strategy;
   expect(() => acceptPersonas(alike, false)).toThrow(DraftRejected);
   expect(acceptPersonas(alike, true).personas).toHaveLength(6);

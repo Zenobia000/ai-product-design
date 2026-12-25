@@ -37,6 +37,16 @@
     "visibleText": { "$ref": "observation.schema.json#/properties/visibleText", "description": "當時交給模型的可見文字（機密已遮蔽）；用來核對判定與分析引用的文字。" },
     "visibleTextTruncated": { "type": "boolean" },
     "canScroll": { "$ref": "observation.schema.json#/properties/canScroll" },
+    "pageFacts": {
+      "type": "object", "additionalProperties": false, "required": ["loaded", "moreBelowPx", "controlsVisible", "controlsBelow"],
+      "description": "程式量到的頁面狀態，供問題整理核對原因。對話框的畫面與 2026-12-25 以前的紀錄沒有這一項；有這一項時，個別數值為 null 代表那個數值沒有量到。",
+      "properties": {
+        "loaded": { "type": ["boolean", "null"], "description": "網頁與它的請求都已完成。" },
+        "moreBelowPx": { "type": ["integer", "null"], "minimum": 0, "description": "整個頁面在視窗下方還有多少高度的內容；頁內自己的捲動區不計。" },
+        "controlsVisible": { "type": ["integer", "null"], "minimum": 0, "description": "畫面上看得到的可操作項目數，最多算到 300。" },
+        "controlsBelow": { "type": ["integer", "null"], "minimum": 0, "description": "捲動整個頁面才看得到的可操作項目數；只計數，不記名稱。" }
+      }
+    },
     "noiseRegionCount": { "type": "integer", "minimum": 0, "description": "取樣期間自行變動、未納入 progressSha256 的區域數。" },
     "maskedRegionCount": { "type": "integer", "minimum": 0 }
   },

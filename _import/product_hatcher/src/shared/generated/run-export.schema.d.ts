@@ -15,8 +15,8 @@ export type Run = {
   /**
    * completed 只表示排程跑完，不表示任務成功。
    */
-  status: "pending" | "running" | "stopping" | "stopped" | "completed" | "failed";
-  stopReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  status: "pending" | "running" | "paused" | "stopping" | "stopped" | "completed" | "failed";
+  stopReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   error: RunError | null;
   analysisStatus: "not_started" | "running" | "completed" | "failed";
   snapshot: RunSnapshot;
@@ -80,10 +80,10 @@ export type PersonaSet = {
   status: "draft" | "confirmed" | "superseded";
   confirmation: Confirmation | null;
   /**
-   * @minItems 6
-   * @maxItems 6
+   * @minItems 1
+   * @maxItems 8
    */
-  personas: [Persona, Persona, Persona, Persona, Persona, Persona, ...Persona[]];
+  personas: [Persona, ...Persona[]];
   /**
    * 簡介資訊不足時模型所做的假設，供使用者確認前檢視。
    *
@@ -118,10 +118,10 @@ export type TaskSpecification = {
   /**
    * 陣列順序就是執行順序。
    *
-   * @minItems 3
+   * @minItems 1
    * @maxItems 5
    */
-  tasks: [Task, Task, Task, ...Task[]];
+  tasks: [Task, ...Task[]];
   /**
    * 確認前要讓使用者看到的提醒。包含在 contentSha256 內，因此確認即代表已看過這些提醒；只有 missing_credential 會阻擋確認。
    *
@@ -324,6 +324,7 @@ export interface RunError {
         | "model_context_exceeded"
         | "idle_turn_limit_reached"
         | "storage_failed"
+        | "internal_error"
       )
     | "app_interrupted";
   message: string;
@@ -765,6 +766,27 @@ export interface Evidence {
   visibleText: string;
   visibleTextTruncated: boolean;
   canScroll: CanScroll;
+  /**
+   * 程式量到的頁面狀態，供問題整理核對原因。對話框的畫面與 2026-12-25 以前的紀錄沒有這一項；有這一項時，個別數值為 null 代表那個數值沒有量到。
+   */
+  pageFacts?: {
+    /**
+     * 網頁與它的請求都已完成。
+     */
+    loaded: boolean | null;
+    /**
+     * 整個頁面在視窗下方還有多少高度的內容；頁內自己的捲動區不計。
+     */
+    moreBelowPx: number | null;
+    /**
+     * 畫面上看得到的可操作項目數，最多算到 300。
+     */
+    controlsVisible: number | null;
+    /**
+     * 捲動整個頁面才看得到的可操作項目數；只計數，不記名稱。
+     */
+    controlsBelow: number | null;
+  };
   /**
    * 取樣期間自行變動、未納入 progressSha256 的區域數。
    */

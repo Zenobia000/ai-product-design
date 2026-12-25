@@ -41,7 +41,7 @@ export function analysisInputs({ run, attempts, actions, evidence }: Omit<RunRec
       actionId: a.actionId, kind: a.kind, targetLabel: a.target?.label ?? null, inputText: inputText(a), status: a.status, errorCode: a.error?.code ?? null,
       progressResult: a.progressResult, afterEvidenceId: a.afterEvidenceId, attemptId: a.attemptId, modelReason: a.modelReason,
     })) as AnalysisActions,
-    evidence: evidence.filter((e) => e.phase === "task").map(({ evidenceId, visibleText }) => ({ evidenceId, visibleText })),
+    evidence: evidence.filter((e) => e.phase === "task").map(({ evidenceId, visibleText, pageFacts, canScroll }) => ({ evidenceId, visibleText, ...(pageFacts && { page: { ...pageFacts, canScrollDown: canScroll.down } }) })),
   };
   for (const [name, schema] of Object.entries(SCHEMAS))
     if (!validator(`model-inputs.schema.json#/$defs/${schema}`)(inputs[name as keyof Inputs])) throw new Error(`分析輸入 ${name} 不符合契約`);

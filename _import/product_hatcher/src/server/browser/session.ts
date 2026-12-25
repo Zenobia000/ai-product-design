@@ -11,7 +11,7 @@ import { browserEnv } from "./env.ts";
 import { hostPort, startGate } from "./gate.ts";
 import type { Noise } from "./noise.ts";
 import { patientTimer, watchStalls } from "./patience.ts";
-import { snapshot, VIEWPORT, type Snapshot, type View } from "./snapshot.ts";
+import { snapshot, VIEWPORT, type Snapshot, type View, type Viewport } from "./snapshot.ts";
 
 export type SessionOptions = {
   /** 取消時立刻關閉瀏覽器，進行中的呼叫以 interrupted 結束。 */
@@ -20,6 +20,8 @@ export type SessionOptions = {
   settleTimeoutMs?: number;
   /** 兩次取樣的間隔，用來判斷畫面是否穩定。 */
   sampleIntervalMs?: number;
+  /** 視窗大小；預設 1280×800。 */
+  viewport?: Viewport;
   /** 除了 4310～4312，另外封鎖的本機埠；產品改用其他埠啟動時要傳入。 */
   blockedPorts?: readonly number[];
   /** 可以連的來源（受測版本）。open() 的網址自己一定可以。 */
@@ -33,13 +35,13 @@ export type SessionOptions = {
 };
 export type Observed = {
   observation: ModelObservation;
-  /** 1280×800 的 PNG。對話框開著時瀏覽器無法截圖，此時為 null。 */
+  /** 與視窗同樣大小的 PNG。對話框開著時瀏覽器無法截圖，此時為 null。 */
   screenshot: Buffer | null;
   /** false：等到上限時畫面仍在變動，截圖與觀察可能差一瞬間。 */
   settled: boolean;
 };
 /** 沒有拿到網頁（例如無法連線）時，observation 與 screenshot 都是 null。 */
-export type OpenResult = { access: AccessResult; observation: ModelObservation | null; screenshot: Buffer | null; settled: boolean };
+export type OpenResult = { access: AccessResult; title: string | null; observation: ModelObservation | null; screenshot: Buffer | null; settled: boolean };
 export type BrowserSession = {
   open(url: string): Promise<OpenResult>;
   /** 觀察目前分頁。每次 observationIndex 加一，elementId 重新編號。 */
@@ -141,7 +143,7 @@ export async function createSession(options: SessionOptions = {}): Promise<Brows
 
 /** 工作階段的內部介面，供 task.ts 與 preview.ts 使用；不從 index.ts 匯出。 */
 export async function createEngine(options: EngineOptions = {}) {
-  const { signal, navigationTimeoutMs = 30_000, settleTimeoutMs = 5_000, sampleIntervalMs = 500, dialogs = "keep" } = options;
+  const { signal, navigationTimeoutMs = 30_000, settleTimeoutMs = 5_000, sampleIntervalMs = 500, dialogs = "keep", viewport = VIEWPORT } = options;
   if (signal?.aborted) throw new BrowserError("interrupted");
 
   /** 工作階段結束的原因；只記最早的一個，之後的呼叫都回報它。 */
@@ -237,6 +239,8 @@ export async function createEngine(options: EngineOptions = {}) {
     page.on("download", (d) => { downloads.add(d.url()); });
     page.on("requestfinished", (r) => tab.busy.delete(r));
     page.on("response", (r) => {
+      // 網頁不讀錯誤回應的內容時，瀏覽器不會回報「請求完成」；不移除就會一直算成還在載入。
+      if (r.status() >= 400) tab.busy.delete(r.request());
       if (!r.request().isNavigationRequest() || r.frame() !== page.mainFrame() || REDIRECTS.includes(r.status())) return;
       tab.leaving = null;
       tab.main = { status: r.status(), challenge: r.headers()["cf-mitigated"] === "challenge" };
@@ -294,7 +298,7 @@ export async function createEngine(options: EngineOptions = {}) {
     // 程序已經消失時，Playwright 的斷線通知可能晚十幾秒才到，所以自己查。
     watch = setInterval(() => { if (!running()) { clearInterval(watch); fail(new BrowserError("browser_crashed")); } }, 500).unref();
     context = await step("new context", browser.newContext({
-      viewport: { width: VIEWPORT.width, height: VIEWPORT.height }, deviceScaleFactor: VIEWPORT.deviceScaleFactor,
+      viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: viewport.deviceScaleFactor,
       colorScheme: "light", locale: "zh-TW", timezoneId: "Asia/Taipei", acceptDownloads: false,
       ...(options.still && { serviceWorkers: "block" as const, reducedMotion: "reduce" as const }),
     }), LAUNCH_TIMEOUT);
@@ -312,7 +316,7 @@ export async function createEngine(options: EngineOptions = {}) {
   const current = (): Tab => { const tab = tabs.at(-1); if (!tab) throw ended ?? new BrowserError("browser_tool_failed"); return tab; };
   const dialogOpened = () => new Promise<"dialog">((resolve) => { wakeOnDialog = () => resolve("dialog"); if (tabs.at(-1)?.dialog) resolve("dialog"); });
 
-  async function settle(tab: Tab): Promise<{ snap: Snapshot; earlier: Snapshot; screenshot: Buffer; settled: boolean }> {
+  async function settle(tab: Tab): Promise<{ snap: Snapshot; earlier: Snapshot; screenshot: Buffer; settled: boolean; loaded: boolean }> {
     const deadline = Date.now() + settleTimeoutMs, { noise } = view, shots: Snapshot[] = [];
     const same = (a: Snapshot, b: Snapshot) => (noise ? noise.same(a, b) : a.key === b.key);
     let previous: Snapshot | null = null, failures = 0;
@@ -327,7 +331,7 @@ export async function createEngine(options: EngineOptions = {}) {
           // 截圖前後的狀態相同，才能說截圖與觀察是同一個畫面。
           const { data } = await step("screenshot", (await tab.cdp).send("Page.captureScreenshot", { format: "png" }));
           const after = await step("collect again", snapshot(tab.page, view)), unchanged = same(snap, after);
-          if (unchanged || expired) return { snap: after, earlier: snap, screenshot: Buffer.from(data, "base64"), settled: unchanged && stable };
+          if (unchanged || expired) return { snap: after, earlier: snap, screenshot: Buffer.from(data, "base64"), settled: unchanged && stable, loaded: after.loaded && tab.busy.size === 0 };
           snap = after;
         }
         previous = snap;
@@ -364,15 +368,15 @@ export async function createEngine(options: EngineOptions = {}) {
         const kind = (dialog?.type() ?? "alert") as NonNullable<ModelObservation["dialog"]>["kind"];
         return {
           tab, snap: null, earlier: null, screenshot: null, settled: true,
-          observation: { observationIndex, viewport: VIEWPORT, scroll: { x: 0, y: 0 }, canScroll: { up: false, down: false, left: false, right: false }, elements: [], visibleText: "", visibleTextTruncated: false, dialog: { kind, message: (view.redact ?? String)(dialog?.message() ?? "").slice(0, 4000) }, openTabs },
+          observation: { observationIndex, viewport, scroll: { x: 0, y: 0 }, canScroll: { up: false, down: false, left: false, right: false }, elements: [], visibleText: "", visibleTextTruncated: false, dialog: { kind, message: (view.redact ?? String)(dialog?.message() ?? "").slice(0, 4000) }, openTabs },
         };
       }
-      return { tab, snap: result.snap, earlier: result.earlier, screenshot: result.screenshot, settled: result.settled, observation: { observationIndex, viewport: VIEWPORT, ...result.snap.content, dialog: null, openTabs } };
+      return { tab, snap: result.snap, earlier: result.earlier, screenshot: result.screenshot, settled: result.settled, observation: { observationIndex, viewport, ...result.snap.content, page: { loaded: result.loaded, moreBelowPx: result.snap.below.px }, dialog: null, openTabs } };
     }
   }
 
   return {
-    tabs, view, downloads, context, opening, current, step, failure, look, dialogOpened, sampleIntervalMs, navigationTimeoutMs,
+    tabs, view, viewport, downloads, context, opening, current, step, failure, look, dialogOpened, sampleIntervalMs, navigationTimeoutMs,
     /** 換一批可以連的來源。 */
     allow: gate.allow, refused: gate.refused,
     /** open() 最後看到的畫面。 */
@@ -388,7 +392,7 @@ export async function createEngine(options: EngineOptions = {}) {
       const nothing = (error: unknown): OpenResult => {
         debug("no page: %s", error);
         timedOut = isTimeout(error);
-        return { access: { ...classifyFailure(error), checkedAt: checkedAt(), finalUrl: null }, observation: null, screenshot: null, settled: true };
+        return { access: { ...classifyFailure(error), checkedAt: checkedAt(), finalUrl: null }, title: null, observation: null, screenshot: null, settled: true };
       };
 
       const start = current();
@@ -433,7 +437,7 @@ export async function createEngine(options: EngineOptions = {}) {
         requestedUrl: target.href, finalUrl, httpStatus: tab.main?.status ?? null, challengeHeader: tab.main?.challenge ?? false,
         observation: seen.observation, frameUrls: snap?.frameUrls ?? [], newPassword: snap?.newPassword ?? false,
       });
-      return { access: { ...verdict, checkedAt: checkedAt(), finalUrl: finalUrl.length <= 4096 ? finalUrl : null }, ...seen };
+      return { access: { ...verdict, checkedAt: checkedAt(), finalUrl: finalUrl.length <= 4096 ? finalUrl : null }, title: snap?.title.trim() || null, ...seen };
     },
     async observe(): Promise<Observed> {
       const { observation, screenshot, settled } = await look();

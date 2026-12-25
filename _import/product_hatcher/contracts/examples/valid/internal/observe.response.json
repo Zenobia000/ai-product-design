@@ -1,5 +1,9 @@
 {
   "pageTitle": "社區圖書館",
+  "access": {
+    "status": "reachable",
+    "message": "可以開啟。"
+  },
   "observation": {
     "observationIndex": 1,
     "viewport": {

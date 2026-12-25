@@ -21,6 +21,10 @@
       "left": false,
       "right": false
     },
+    "page": {
+      "loaded": true,
+      "moreBelowPx": 356
+    },
     "elements": [
       {
         "elementId": "e1",

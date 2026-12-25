@@ -119,7 +119,7 @@ function RunStatus({ feed, view, state }: { feed: RunFeed; view: RunView; state:
 
   const interrupted = run.stopReason === "app_interrupted" || run.error?.code === "app_interrupted";
   const cause = interrupted ? "上次本工具在測試途中關閉" : reasonLabel(run.error?.code ?? run.stopReason ?? "");
-  const title = { pending: "準備開始測試", running: "測試進行中", stopping: "正在停止", stopped: "測試已停止", failed: "測試中止", completed: "測試已跑完" }[phase];
+  const title = { pending: "準備開始測試", running: "測試進行中", stopping: "正在停止", paused: "測試已暫停", stopped: "測試已停止", failed: "測試中止", completed: "測試已跑完" }[phase];
   const spoken = lost ? "進度暫時無法更新，正在重新連線。"
     : phase === "running" && current ? `正在進行第 ${current.order} 項，共 ${total} 項：${personaName}，${taskName}。已結束 ${counts.finished} 項。`
     : phase === "stopping" ? "正在停止，不會再開始新的操作。" : phase === "failed" ? `測試中止：${cause}。${tally}。` : phase === "stopped" ? `測試已停止。${tally}。` : phase === "completed" ? `測試已跑完。${tally}。${ANALYSIS[analysis]}` : `${title}。`;
@@ -142,7 +142,7 @@ function RunStatus({ feed, view, state }: { feed: RunFeed; view: RunView; state:
       </>}><p>這一輪不能接續。{!interrupted && "處理原因後，"}要再測請另開一輪。</p></DecisionCard>;
 
   return (
-    <ProjectFrame page="run" state={state} status={{ pending: "準備測試", running: "測試中", stopping: "停止中", stopped: "測試已停止", failed: "測試中止", completed: "測試已跑完" }[phase]} aside={aside}>
+    <ProjectFrame page="run" state={state} status={{ pending: "準備測試", running: "測試中", stopping: "停止中", paused: "已暫停", stopped: "測試已停止", failed: "測試中止", completed: "測試已跑完" }[phase]} aside={aside}>
       <PageHead title={title}
         tag={<>{phase === "stopped" && <Tag tone="interrupted" icon="pause">部分結果</Tag>}{phase === "failed" && <Tag tone="bad" icon="warning">整輪中止</Tag>}{target.kind === "revision" && <Tag tone="outline">修改版第 {target.revisionNumber} 版</Tag>}</>}
         sub={phase === "stopping" ? "不會再開始新的操作" : phase === "stopped" ? `由你停止${times.endedAt ? `・${formatTime(times.endedAt)}` : ""}` : phase === "failed" ? (times.endedAt ? formatTime(times.endedAt) : "") : `${personas.length} 位人設 × ${tasks.length} 個任務・依序執行`} />

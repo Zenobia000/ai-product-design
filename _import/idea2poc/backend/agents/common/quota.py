@@ -11,12 +11,15 @@ Settings (env vars win; otherwise built-in MODEL_LIMITS; otherwise the global fa
                                                          non-alphanumerics → _ (gemini/gemini-3.8-flash → GEMINI_3_8_FLASH)
   LLM_RPM / LLM_RPD                                      fallback for models not listed (0 = no cap)
   LLM_USE_RESERVE=1                                      allow use of the reserved quota (only for the Demo and other essential runs)
-  LLM_QUOTA_DB                                           ledger path; default backend/data/llm_quota.db
+  LLM_QUOTA_DB                                           ledger path; default llm_quota.db next to the backend database (IDEA2POC_DB), or
+                                                         backend/data/llm_quota.db when that is not set. A ledger already in backend/data
+                                                         is copied once, so moving the database never sets today's count back to zero
   LLM_QUOTA_RESET_TZ                                     daily reset time zone; default America/Los_Angeles
                                                          (Gemini API RPD resets at midnight Pacific time = Taiwan 16:00 in winter, 15:00 in summer)
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
 import sqlite3
@@ -73,13 +76,58 @@ def reset_at(now: Optional[float] = None) -> datetime:
     return nxt
 
 
+def _in_test() -> bool:
+    return bool(os.getenv("PYTEST_CURRENT_TEST"))
+
+
 def db_path() -> Path:
     p = os.getenv("LLM_QUOTA_DB")
     if p:
         return Path(p)
-    if os.getenv("PYTEST_CURRENT_TEST"):          # tests never touch the real ledger
+    if _in_test():          # tests never touch the real ledger
         return Path(tempfile.gettempdir()) / f"llm_quota_test_{os.getpid()}.db"
-    return _DEFAULT_DB
+    app_db = os.getenv("IDEA2POC_DB")
+    return Path(app_db).parent / _DEFAULT_DB.name if app_db else _DEFAULT_DB
+
+
+def _old_ledger(path: Path) -> Optional[Path]:
+    """The ledger to carry over: the one in backend/data, when the path now follows IDEA2POC_DB. A path given by LLM_QUOTA_DB is used as it is."""
+    follows = not os.getenv("LLM_QUOTA_DB") and not _in_test()
+    return _DEFAULT_DB if follows and _DEFAULT_DB.exists() and path.resolve() != _DEFAULT_DB.resolve() else None
+
+
+def _read_old(path: Path) -> list[tuple]:
+    error: Optional[Exception] = None
+    # a read-only folder cannot open a WAL file normally; immutable can, unless a -wal file still holds rows it would miss
+    for how in ("mode=ro", *([] if Path(f"{path}-wal").exists() else ["immutable=1"])):
+        try:
+            c = sqlite3.connect(f"{path.resolve().as_uri()}?{how}", uri=True, timeout=30)
+            try:
+                return c.execute("SELECT model, ts, day, agent, project_id, note FROM attempts ORDER BY id").fetchall()
+            finally:
+                c.close()
+        except sqlite3.Error as e:
+            error = e
+    raise RuntimeError(f"舊的額度帳本讀不出來：{path}（{error}）。為了不讓今天的次數歸零，先停在這裡；確定不需要舊紀錄時，用 LLM_QUOTA_DB 指定新帳本的位置")
+
+
+def _carry_over(c: sqlite3.Connection, path: Path) -> None:
+    """Once per new ledger, in one transaction: several processes starting together copy the rows only once."""
+    old = _old_ledger(path)
+    if old is None or c.execute("PRAGMA user_version").fetchone()[0]:
+        return
+    c.execute("BEGIN IMMEDIATE")
+    try:
+        if not c.execute("PRAGMA user_version").fetchone()[0]:
+            rows = _read_old(old)
+            c.executemany("INSERT INTO attempts(model, ts, day, agent, project_id, note) VALUES (?,?,?,?,?,?)", rows)
+            c.execute("PRAGMA user_version=1")
+            logging.getLogger(__name__).warning("額度帳本改放在 %s，已沿用舊帳本 %s 的 %d 筆紀錄", path, old, len(rows))
+        c.execute("COMMIT")
+    except BaseException:
+        if c.in_transaction:
+            c.execute("ROLLBACK")
+        raise
 
 
 def _conn() -> sqlite3.Connection:
@@ -90,7 +138,11 @@ def _conn() -> sqlite3.Connection:
     while True:                 # switching a new file to WAL answers "database is locked" at once, without waiting for `timeout`
         try:
             _create(c)
+            _carry_over(c, path)
             return c
+        except RuntimeError:
+            c.close()
+            raise
         except sqlite3.OperationalError as e:
             if "locked" not in str(e) or time.monotonic() >= give_up:
                 c.close()

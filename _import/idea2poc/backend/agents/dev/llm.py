@@ -36,7 +36,12 @@ def strong_allowed() -> bool:
         return False
     try:
         from backend.agents.common import llm as shared
+    except ImportError:
+        return False
+    try:
         return bool(shared.can_use("strong"))
+    except shared.BadModelSetting:
+        raise
     except Exception:
         return False
 
@@ -56,6 +61,7 @@ def complete(prompt: str, system: str = "", *, state=None, tier: str = "default"
              max_tokens: int = 16384, timeout: float = 120, tag: str = "", **_ignored) -> str | None:
     """One completion via the shared layer. max_tokens is generous because 'thinking' models (e.g. Gemini flash) spend
     output tokens on reasoning before the patch JSON; a truncated patch is simply not applied (parse_patch rejects it).
+    A refusal raises the shared ModelRefused.
      `state` (with project_id) makes the usage record land in state["llm_usage"]."""
     if not available():
         return None
@@ -67,4 +73,7 @@ def complete(prompt: str, system: str = "", *, state=None, tier: str = "default"
         if _mock():
             return mock
         raise
-    return shared.complete(msgs, tier=tier, agent="dev", state=state, max_tokens=max_tokens, mock_response=mock, timeout=timeout, tag=tag)
+    meta: dict = {}
+    text = shared.complete(msgs, tier=tier, agent="dev", state=state, max_tokens=max_tokens, mock_response=mock, timeout=timeout, tag=tag, meta=meta)
+    shared.raise_if_refused(meta)             # the text of a refusal must not end up in a source file
+    return text

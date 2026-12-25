@@ -37,7 +37,7 @@
     },
     "totals": {
       "type": "object", "additionalProperties": false, "required": ["clickCount", "personaCount", "taskCount"],
-      "properties": { "clickCount": { "type": "integer", "minimum": 0 }, "personaCount": { "type": "integer", "minimum": 0, "maximum": 6 }, "taskCount": { "type": "integer", "minimum": 0, "maximum": 5 } }
+      "properties": { "clickCount": { "type": "integer", "minimum": 0 }, "personaCount": { "type": "integer", "minimum": 0, "maximum": 8 }, "taskCount": { "type": "integer", "minimum": 0, "maximum": 5 } }
     }
   }
 }

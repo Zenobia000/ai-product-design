@@ -13,6 +13,12 @@ export type Config = {
   internalToken: string;
   /** 這個服務呼叫 backend 的 /internal/agent-steps/* 時用的 token；和上面那個不同，兩個方向才不會互相冒用。 */
   backendToken: string;
+  /** backend 只提供 /internal/agent-steps/* 的位址。 */
+  backendUrl: string;
+  /** 不可當作受測對象的產品服務：「主機」或「主機:埠」。backendUrl 與本服務一定會擋，不必列；沒有設定時擋本機的 8000（backend 的公開 API）。 */
+  blockedHosts: readonly string[];
+  /** 可以受測的預覽主機：「主機」或「主機:埠」。本機名稱與 *.localhost 一定可以，不必列。 */
+  targetHosts: readonly string[];
   /** 受測網頁能不能從公開網路讀取圖片、樣式、字型與程式檔。 */
   publicAssets: boolean;
   /** 受測版本的 <名稱>.localhost 實際在哪一台主機。 */
@@ -50,6 +56,18 @@ function tokens(env: NodeJS.ProcessEnv): Pick<Config, "internalToken" | "backend
   return { internalToken, backendToken };
 }
 
+/** AI 步驟送到哪裡，以及哪些產品服務不能受測。token 會送到這個位址，所以只由部署設定。 */
+function services(env: NodeJS.ProcessEnv): Pick<Config, "backendUrl" | "blockedHosts" | "targetHosts"> {
+  const url = env.UXT_BACKEND_URL || "http://127.0.0.1:8001";
+  const hosts = (variable: string, normal = "") => {
+    const names = (env[variable] || normal).split(",").map((name) => name.trim().toLowerCase()).filter(Boolean), wrong = names.find((name) => !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/.test(name));
+    if (wrong) throw new Error(`${variable} 只能是主機名稱或「名稱:埠」，用逗號分開；不接受 ${wrong}`);
+    return names;
+  };
+  if (!/^http:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?\/?$/i.test(url) || !URL.canParse(url)) throw new Error("UXT_BACKEND_URL 必須是「http://主機:埠」，例如 http://backend:8001");
+  return { backendUrl: new URL(url).origin, blockedHosts: hosts("UXT_BLOCKED_HOSTS", `${HOST}:8000`), targetHosts: hosts("UXT_TARGET_HOSTS") };
+}
+
 /** 受測網頁能連到哪裡。放行的網址仍可能夾帶網頁看得到的內容，測真實資料時要設 UXT_PUBLIC_ASSETS=0。 */
 function outbound(env: NodeJS.ProcessEnv): Pick<Config, "publicAssets" | "previewUpstream"> {
   const assets = env.UXT_PUBLIC_ASSETS || "1", upstream = env.UXT_PREVIEW_UPSTREAM || null, parts = upstream && /^([a-z0-9]([a-z0-9.-]*[a-z0-9])?):(\d{1,5})$/i.exec(upstream);
@@ -71,6 +89,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     ...listenOn(env),
     ...tokens(env),
+    ...services(env),
     ...outbound(env),
     port,
     dataDir,

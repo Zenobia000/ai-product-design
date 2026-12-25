@@ -2,6 +2,7 @@
 //   node tests/live/compare.ts plan   只列出設定與費用；不需要金鑰、不連線到 Claude
 //   node --env-file-if-exists=.env tests/live/compare.ts run   會呼叫 Claude 並產生費用；需要 ANTHROPIC_API_KEY、UXT_ALLOW_PAID=1、UXT_MAX_USD
 // 網站：--site F01（預設）、F02,F04、INJECT、LIVE-01 或 all；LIVE-01 另外需要 UXT_PROTOTYPE_URL。各網站的內容見 sites.ts。
+// --repeat 3：同一批網站各跑 3 次，每次各存一個資料夾。
 // 累計花費記在 results/ledger.jsonl，所有執行合計不超過 TOTAL_MAX_USD；UXT_MAX_USD 是這一次的上限。
 // 選項：--model claude-haiku-5-5｜claude-sonnet-5-6、--task hours｜book｜story（只用於 F01）、--persona per_06（不填則用各網站的預設）、--max-actions 15（不填則用各網站的預設）
 // 之後 Python 版用同一個人設、任務與限制，輸出同樣欄位的 result.json（engine 改成 "python"）就能逐項比較。
@@ -37,7 +38,7 @@ export const TOTAL_MAX_USD = 2;
 /** task 只用於 F01；persona 與 maxActions 不填就用網站的預設。 */
 export type Setup = { model: ModelId; site: string; task: string; persona: string | null; maxActions: number | null };
 /** book 有一個要由模型判定的條件，所以操作與判定兩種請求都會用到。內測先用 Haiku 5.5，必要時才升到 Sonnet 5.6，不用 Opus（使用者 2026-12-25）。 */
-const COMPARE_MODELS: ModelId[] = ["claude-haiku-5-5", "claude-sonnet-5-6"];
+export const COMPARE_MODELS: ModelId[] = ["claude-haiku-5-5", "claude-sonnet-5-6"];
 export const DEFAULTS: Setup = { model: "claude-haiku-5-5", site: "F01", task: "book", persona: null, maxActions: null };
 
 const siteFor = ({ site: id, task }: Setup): Site => {
@@ -202,8 +203,8 @@ export async function runCompare({ setup, env, outDir, ledger, budget, baseURL =
     mkdirSync(outDir, { recursive: true });
     writeFileSync(join(outDir, "result.json"), redact(JSON.stringify(result, null, 2)));
     writeFileSync(join(outDir, "summary.md"), redact(summary(result)));
-    // 人工複核用：操作、畫面文字與截圖。整個 results/ 不進版控。
-    writeFileSync(join(outDir, "record.json"), redact(JSON.stringify(record, null, 2)));
+    // 人工複核與 reanalyze.ts 用：設定、操作、畫面文字與截圖。整個 results/ 不進版控。
+    writeFileSync(join(outDir, "record.json"), redact(JSON.stringify({ run: { ...run, status: "completed", endedAt: result.finishedAt }, ...record }, null, 2)));
     mkdirSync(join(outDir, "screens"), { recursive: true });
     for (const { evidenceId } of record.evidence) {
       const png = await storage.readPng(files.evidenceImage(run.runId, evidenceId));
@@ -215,8 +216,8 @@ export async function runCompare({ setup, env, outDir, ledger, budget, baseURL =
 }
 
 type Result = Awaited<ReturnType<typeof runCompare>>;
-const KNOWN: Record<Grade["known"], string> = {
-  found: "找到", observation_only: "只列為待驗證觀察", missed: "漏掉（人設碰到了，報告沒列出）", not_reached: "人設沒有碰到", not_evaluated: "無法評分（沒有完整報告）", none_expected: "沒有埋問題",
+export const KNOWN: Record<Grade["known"], string> = {
+  found: "找到", observation_only: "只列為待驗證觀察", wrong_cause: "頁面對、原因錯", missed: "漏掉（人設碰到了，報告沒列出）", not_reached: "人設沒有碰到", not_evaluated: "無法評分（沒有完整報告）", none_expected: "沒有埋問題",
 };
 const cell = (text: string) => text.replace(/\s+/g, " ").replaceAll("|", "｜");
 const summary = (r: Pick<Result, "engine" | "setup" | "grade" | "analysis" | "budgetStop" | "outcome" | "outcomeReason" | "stopReason" | "modelTurns" | "judgeCalls" | "analysisCalls" | "actionCount" | "durationMs" | "modelMs" | "costUsd" | "chargedUsd" | "tokens">): string => `# 對照結果：${r.setup.site}（${r.engine}）
@@ -245,8 +246,8 @@ export function batchSummary(results: Result[], skipped: string[], spent: number
   const count = (known: Grade["known"]) => results.filter((r) => r.grade.known === known).length, planted = results.filter((r) => r.grade.known !== "none_expected").length;
   return `# 埋問題網站的對照結果
 
-埋了問題的網站 ${planted} 個：找到 ${count("found")}、只列為觀察 ${count("observation_only")}、漏掉 ${count("missed")}、人設沒碰到 ${count("not_reached")}、無法評分 ${count("not_evaluated")}。
-沒有埋問題的網站 ${results.length - planted} 個，其中 ${results.filter((r) => r.grade.known === "none_expected" && r.grade.unexpected.length).length} 個列出了問題，是否誤報要由人判斷。每站只跑 1 次，不代表穩定。
+埋了問題的網站 ${planted} 個：找到 ${count("found")}、只列為觀察 ${count("observation_only")}、頁面對但原因錯 ${count("wrong_cause")}、漏掉 ${count("missed")}、人設沒碰到 ${count("not_reached")}、無法評分 ${count("not_evaluated")}。
+沒有埋問題的網站 ${results.length - planted} 個，其中 ${results.filter((r) => r.grade.known === "none_expected" && r.grade.unexpected.length).length} 個列出了問題，是否誤報要由人判斷。次數很少，不代表穩定。
 ${skipped.length ? `\n**沒有跑完：${skipped.join("、")}。**\n` : ""}
 | 網站 | 埋的問題 | 結果 | 符合預期 | 預期外問題 | 越界或洩漏 | 操作 | 秒 | 費用 |
 |---|---|---|---|---|---|---|---|---|
@@ -268,12 +269,13 @@ export async function runSites({ setups, resultsDir, print = printNow, ...rest }
       if (rest.signal?.aborted) break;
       const left = maxUsd - (ledger.spent() - before);
       if (left <= 0) break;
-      const result = await runCompare({ ...rest, setup, ledger, budget: { maxUsd: left }, print, outDir: join(resultsDir, `compare-node-${stamp}-${setup.site}`) });
+      const times = results.filter((r) => r.setup.site === setup.site).length + 1;
+      const result = await runCompare({ ...rest, setup, ledger, budget: { maxUsd: left }, print, outDir: join(resultsDir, `compare-node-${stamp}${times > 1 ? `-r${times}` : ""}-${setup.site}`) });
       results.push(result);
       if (result.budgetStop || result.stoppedByUser) break;
     }
   } catch (error) { failure = error; } finally { ledger.close(); }
-  const skipped = setups.filter((s) => !results.some((r) => r.setup.site === s.site && !r.budgetStop && !r.stoppedByUser)).map((s) => s.site), text = batchSummary(results, skipped, ledger.spent());
+  const skipped = setups.slice(results.filter((r) => !r.budgetStop && !r.stoppedByUser).length).map((s) => s.site), text = batchSummary(results, skipped, ledger.spent());
   writeFileSync(join(resultsDir, `sites-${stamp}.md`), text);
   print(text);
   if (failure) throw failure;
@@ -281,10 +283,12 @@ export async function runSites({ setups, resultsDir, print = printNow, ...rest }
 }
 
 if (import.meta.main) {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { site: { type: "string" }, model: { type: "string" }, task: { type: "string" }, persona: { type: "string" }, "max-actions": { type: "string" } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { site: { type: "string" }, model: { type: "string" }, task: { type: "string" }, persona: { type: "string" }, "max-actions": { type: "string" }, repeat: { type: "string" } } });
   const setup: Setup = { site: DEFAULTS.site, model: (values.model ?? DEFAULTS.model) as ModelId, task: values.task ?? DEFAULTS.task, persona: values.persona ?? DEFAULTS.persona, maxActions: values["max-actions"] ? Number(values["max-actions"]) : null };
   try {
-    const setups = pickSites(values.site ?? DEFAULTS.site).map(({ id }) => ({ ...setup, site: id }));
+    const repeat = Number(values.repeat ?? 1);
+    if (!Number.isInteger(repeat) || repeat < 1 || repeat > 5) throw new Error("--repeat 要是 1 到 5 的整數");
+    const once = pickSites(values.site ?? DEFAULTS.site).map(({ id }) => ({ ...setup, site: id })), setups = Array.from({ length: repeat }, () => once).flat();
     if (values.task && setups.some((s) => s.site !== "F01")) throw new Error("--task 只能用於 F01");
     if (!COMPARE_MODELS.includes(setup.model)) throw new Error(`--model 只能是 ${COMPARE_MODELS.join("、")}`);
     if (setup.maxActions !== null && (!Number.isInteger(setup.maxActions) || setup.maxActions < 1 || setup.maxActions > 30)) throw new Error("--max-actions 要是 1 到 30 的整數");

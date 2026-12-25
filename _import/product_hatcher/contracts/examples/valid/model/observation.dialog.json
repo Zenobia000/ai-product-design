@@ -1,0 +1,26 @@
+{
+  "observationIndex": 1,
+  "viewport": {
+    "width": 1280,
+    "height": 800,
+    "deviceScaleFactor": 1
+  },
+  "scroll": {
+    "x": 0,
+    "y": 0
+  },
+  "canScroll": {
+    "up": false,
+    "down": false,
+    "left": false,
+    "right": false
+  },
+  "elements": [],
+  "visibleText": "",
+  "visibleTextTruncated": false,
+  "dialog": {
+    "kind": "confirm",
+    "message": "要離開這個頁面嗎？"
+  },
+  "openTabs": 1
+}

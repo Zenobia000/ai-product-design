@@ -41,8 +41,8 @@ export function analysisFor(options: Services): AnalysisService {
 function createAnalysisService({ storage, model, secrets }: Services) {
   const jobs = new Map<string, Job>();
   let closed = false;
-  /** event：已寫入檔案的進度事件，供 SSE 送出。failure：分析失敗的原因，供日誌使用。 */
-  const events = new EventEmitter<{ event: [RunEvent]; failure: [runId: string, error: unknown] }>();
+  /** event：已寫入檔案的進度事件，供 SSE 送出。failure：分析失敗的原因；notes：講測試本身、沒有列進報告的觀察。後兩者供日誌使用。 */
+  const events = new EventEmitter<{ event: [RunEvent]; failure: [runId: string, error: unknown]; notes: [runId: string, notes: string[]] }>();
 
   /**
    * 保存分析狀態。run.json 是復原的依據：開始時最先寫、結束時最後寫，
@@ -92,7 +92,8 @@ function createAnalysisService({ storage, model, secrets }: Services) {
     try {
       const prompt = model.prompts.get("issue-analysis");
       if (!prompt) throw new Error("找不到分析提示");
-      const { issues, observations, dropped } = await ask(record, await analysisRequest(record, prompt, storage, await secrets.redactor()), signal);
+      const { issues, observations, dropped, notes } = await ask(record, await analysisRequest(record, prompt, storage, await secrets.redactor()), signal);
+      if (notes.length) events.emit("notes", run.runId, notes);
       await save(run, {
         schemaVersion: run.schemaVersion, runId: run.runId, status: "completed", promptVersion: prompt.promptVersion, modelId: model.modelId, generatedAt: new Date().toISOString(), issues, observations,
         message: dropped ? `AI 另外提出 ${dropped} 項內容，因為與紀錄不符、任務沒有有效結果，或推論超出模擬測試的範圍，沒有列出。` : null,

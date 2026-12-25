@@ -170,12 +170,14 @@ def _cost_unknown(e: Exception) -> bool:
 
 
 @contextmanager
-def _slot(timeout: float, state: Optional[dict]) -> Iterator[None]:
-    """One of the process's request slots. Waiting for it uses up the step's time like anything else."""
+def _slot(state: Optional[dict]) -> Iterator[None]:
+    """One of the process's request slots. Waiting may take all that is left of the step, not just one request's timeout:
+    waiting costs nothing, and giving up early would fail a step that still has time."""
     slots = llm._semaphore()
-    if llm.remaining(state) is None:
+    left = llm.remaining(state)
+    if left is None:
         slots.acquire()
-    elif not slots.acquire(timeout=timeout):
+    elif not slots.acquire(timeout=max(0.0, left - llm._env_s("LLM_DEADLINE_MARGIN_S", 5) - llm._env_s("LLM_DEADLINE_MIN_CALL_S", 8))):
         raise StepDeadline("步驟時限快到，還在等其他呼叫結束，沒有送出")
     try:
         yield
@@ -280,7 +282,7 @@ def converse(
         "cost_basis": "mock" if mock else llm._cost_mode(), "tag": tag, "mock": mock,
         "created_at": datetime.now(timezone.utc).isoformat(), "fallback_from": "", "fallback_tried": [],
         "cache_read_tokens": 0, "cache_write_tokens": 0, "stop_reason": "", "reason": "",
-        "cost_unknown": 0}              # attempts Anthropic may have billed that are not in cost_usd
+        "cost_unknown": 0}              # attempts Anthropic may have billed without us seeing it: cost_usd holds the worst case for each
     received = booked = False
 
     def book() -> None:
@@ -297,7 +299,8 @@ def converse(
         rec["cache_write_tokens"] = int(usage.get("cache_creation_input_tokens") or 0)
         rec["prompt_tokens"] = int(usage.get("input_tokens") or 0) + rec["cache_read_tokens"] + rec["cache_write_tokens"]
         rec["completion_tokens"] = int(usage.get("output_tokens") or 0)
-        rec["cost_usd"] = llm._cost(msg, model)
+        cost = llm._cost(msg, model)
+        rec["cost_usd"] += cost             # on top of the worst case of earlier attempts that were lost
         rec["stop_reason"] = msg.get("stop_reason") or ""
         try:
             _check_stop(msg)
@@ -323,8 +326,8 @@ def converse(
                     count(msg)
                 else:
                     rec["rate_limited_ms"] += int(llm._acquire(model, project_id, agent) * 1000)
-                    left = llm._call_timeout(timeout, state, "呼叫模型（等待限速後時間不夠）")
-                    with _slot(left, state):
+                    llm._call_timeout(timeout, state, "呼叫模型（等待限速後時間不夠）")
+                    with _slot(state):
                         left = llm._call_timeout(timeout, state, "呼叫模型（等待其他呼叫後時間不夠）")
                         if check_budget:
                             llm._check_budget(state)        # others may have used it up while this one waited for its turn
@@ -333,7 +336,9 @@ def converse(
                         count(msg)                          # booked before the slot is given up, so the next one sees it
                 break
             except Exception as e:
-                rec["cost_unknown"] += not received and _cost_unknown(e)
+                if not received and _cost_unknown(e):
+                    rec["cost_unknown"] += 1
+                    rec["cost_usd"] += llm._worst_cost(model, [system, tools, json_schema, request["messages"]], max_tokens)
                 received = received or isinstance(e, OutputInvalid)
                 failure, again = _failure(e, model)
                 told = _retry_after(e)

@@ -327,7 +327,7 @@ test("任務：確認人設後自動產生；失敗時說明人設還在", async
   s.done();
 });
 
-test("任務草稿：提醒、移動、焦點、新增到 5 個、刪除到 3 個", async ({ page }) => {
+test("任務草稿：提醒、移動、焦點、新增到 5 個、刪除到 1 個", async ({ page }) => {
   let version = 1;
   const s = await open(page, `${AT}/tasks`, { personas: CONFIRMED, tasks: tasks({ reviewItems: [review("missing_condition", TASKS[1]!.taskId, "需要有一場可報名的活動。", "model"), review("leak_risk", TASKS[0]!.taskId, "目標提到了選單名稱。", "model")] }) }, {
     saveTasks: (body: { tasks: TaskSpecView["taskSpecification"]["tasks"]; resolvedReviewItemIds: string[] }) => {
@@ -356,10 +356,10 @@ test("任務草稿：提醒、移動、焦點、新增到 5 個、刪除到 3 �
   }
   await expect(page.getByRole("button", { name: "新增任務" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "新增任務" })).toHaveAccessibleDescription("最多 5 個任務");
-  for (const total of [4, 5]) {
-    await page.getByRole("button", { name: `編輯 新增的任務 ${total}` }).click();
+  for (const name of ["新增的任務 4", "新增的任務 5", TASKS[2]!.name, TASKS[1]!.name]) {
+    await page.getByRole("button", { name: `編輯 ${name}` }).click();
     await page.getByRole("button", { name: "刪除任務" }).click();
-    if (total === 4) await checkLayout(page, "task-delete");
+    if (name.endsWith("4")) await checkLayout(page, "task-delete");
     await page.getByRole("dialog").getByRole("button", { name: "刪除任務" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
