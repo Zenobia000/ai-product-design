@@ -35,7 +35,7 @@
 | 4 | `/flow` 的 `history`（結案與重新打開的時間）沒有顯示 | 無功能影響 | 設計稿沒有這一塊，不做 |
 | 5 | 前端只替一部分錯誤碼寫了自己的話（上傳、`version_conflict`、`run_active`、過期、結案、重新打開），其餘顯示後端的 `message` | `run_paused`、`prototype_not_ready`、`no_issues`、`not_editable`、`revision_running`、`trial_not_waiting`、`base_version_unavailable`、`budget_too_low` 走後端文字 | 逐一在畫面上看一次後端文字是否讀得懂、是否指出下一步 |
 | 6 | `login_not_supported`：產生計畫時放在 `job.error.code`，確認或開始時回 409 | 前端顯示後端的 `message`，沒有專屬說明 | 用 `?_stub=login` 或真案例看畫面 |
-| 7 | `409 run_active` 會附專案編號、名稱與執行編號（C3 提供） | 前端已做連結，讀 `project_id`、`run_id`（**欄位名稱是假設**），缺了只顯示文字 | 向架構師確認欄位名稱 |
+| 7 | `409 run_active` 會附專案編號、名稱與執行編號（C3 提供） | 前端已做連結，讀 `project_id`、`run_id`、`project_title`（名稱已由架構師確認），缺了只顯示文字 | C3 接上後看真的值 |
 | 8 | `run_progress` 最多每 2 秒一筆 | 已處理：只重讀那一輪，其他事件才全部重讀 | 長輪次實測一次 |
 | 9 | 前端示範模式（MSW）沒有 `next`、`reopen`、`uploads`、`budget`、`impact` 的處理 | 只影響示範模式按這些按鈕；單元測試各自補 | 接真後端後不需要。若還要用示範模式展示再補 |
 | 10 | 後端假資料只認 `base_version=1`、固定的 `run_demo-*` 編號 | 用假後端走不完多輪 | 後端換真的後，跑 `frontend/e2e/loops/` 的同一套情境對真後端 |

@@ -147,6 +147,7 @@ test("上一輪是手機尺寸就沿用", async () => {
 
 test.each([
   ["附了專案與輪次", { project_id: "demo-reported", run_id: "run_demo-running" }, true],
+  ["名稱由後端附上", { project_id: "demo-none", run_id: "run_demo-running", project_title: "範例專案庚" }, true],
   ["沒有附", {}, false],
   ["找不到那個專案", { project_id: "demo-none", run_id: "run_demo-running" }, false],
 ])("run_active %s", async (_, extra, linked) => {
@@ -158,6 +159,6 @@ test.each([
   renderApp(PATH);
   await user.click(await screen.findByRole("button", { name: "開始內測" }));
   expect(await screen.findByText("已有一輪內測在跑")).toBeInTheDocument();
-  if (linked) expect(await screen.findByRole("link", { name: "看「範例專案庚」正在跑的那一輪" })).toHaveAttribute("href", "/projects/demo-reported/testing/runs/run_demo-running");
+  if (linked) expect(await screen.findByRole("link", { name: "看「範例專案庚」正在跑的那一輪" })).toHaveAttribute("href", `/projects/${extra.project_id}/testing/runs/run_demo-running`);
   else expect(screen.queryByRole("link", { name: /正在跑的那一輪/ })).not.toBeInTheDocument();
 });

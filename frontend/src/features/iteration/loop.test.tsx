@@ -101,3 +101,13 @@ test("匯入的專案不能重新打開：說明原因並收掉按鈕", async ()
   expect(screen.queryByRole("button", { name: "重新打開專案" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "匯出 Markdown" })).toBeInTheDocument();
 });
+
+test("重新打開途中出錯：顯示後端說明，可以再按一次", async () => {
+  server.use(http.post(`${API}/reopen`, () => HttpResponse.json({ detail: { code: "reopen_failed", message: "重新打開沒有完成，專案仍是結案狀態" } }, { status: 409 })));
+  const user = userEvent.setup();
+  renderApp("/projects/demo-closed/iteration/closing-prd");
+  await user.click(await screen.findByRole("button", { name: "重新打開專案" }));
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "重新打開" }));
+  expect(await screen.findByText("重新打開沒有完成，專案仍是結案狀態")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "重新打開專案" })).toBeInTheDocument();
+});
