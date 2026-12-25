@@ -90,13 +90,20 @@ def save_doc(pid: str, kind: Kind, base_version: int, status: str, data: dict, b
     return get_doc(pid, kind)
 
 
-def confirm_doc(pid: str, kind: Kind, version: int) -> dict:
+def confirm_doc(pid: str, kind: Kind, version: int, based_on: Optional[list[dict]] = None, changes: Optional[dict] = None) -> dict:
+    """based_on：確認當下的上游。同一版再確認一次，表示看過、仍適用，所以跟著更新。"""
     with db.conn() as c:
         c.execute("BEGIN IMMEDIATE")
         now = _latest(c, pid, kind)
         if version != now or not now:
             raise Conflict("version_conflict", current_version=now)
-        c.execute("UPDATE docs SET status='confirmed',confirmed_at=COALESCE(confirmed_at,?) WHERE project_id=? AND kind=? AND version=?", (db.now(), pid, kind, version))
+        where = (pid, kind, version)
+        c.execute("UPDATE docs SET status='confirmed',confirmed_at=COALESCE(confirmed_at,?) WHERE project_id=? AND kind=? AND version=?", (db.now(), *where))
+        if based_on is not None:
+            c.execute("UPDATE docs SET based_on=? WHERE project_id=? AND kind=? AND version=?", (db._j(based_on), *where))
+        if changes:
+            data = json.loads(c.execute("SELECT data FROM docs WHERE project_id=? AND kind=? AND version=?", where).fetchone()[0])
+            c.execute("UPDATE docs SET data=? WHERE project_id=? AND kind=? AND version=?", (db._j({**data, **changes}), *where))
     return get_doc(pid, kind)
 
 
