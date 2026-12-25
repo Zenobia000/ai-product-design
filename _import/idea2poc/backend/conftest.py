@@ -1,6 +1,10 @@
 """測試預設關掉「研究後的採納痛點」關卡（select_pain），讓既有的 4 個把關點流程測試維持原樣；
 要測這一關的測試用 @pytest.mark.pain_gate（見 backend/tests/test_select_pain.py）。"""
+import os
+
 import pytest
+
+os.environ.setdefault("IDEA2POC_ALLOWED_HOSTS", "testserver")      # TestClient 的預設主機名稱；正式環境只接受本機
 
 
 @pytest.fixture(autouse=True)

@@ -1,0 +1,42 @@
+import { useId, type ReactNode } from "react";
+import { Button } from "./Button";
+import { ComingSoon } from "./Tag";
+import { Choice, TextArea, type ChoiceProps } from "./Field";
+import s from "./DecisionCard.module.css";
+
+export type Action = { label: string; onClick(): void; blockedReason?: string | undefined };
+export type DecisionCardProps = {
+  kind: "decide" | "answer" | "fill" | "fix";
+  title: string;
+  children?: ReactNode;
+  choice?: ChoiceProps;
+  note?: { label: string; value: string; onChange(value: string): void };
+  primary: Action;
+  secondary?: Action;
+  soon?: { label: string }[];
+  error?: string | undefined;
+  busy?: boolean;
+};
+
+const KIND = { decide: "等你決定", answer: "等你回答", fill: "等你填寫", fix: "等你修正" } as const;
+
+/** 右欄的決定卡，一頁最多一張。剛出現時用 status 念出，不搶焦點。 */
+export function DecisionCard({ kind, title, children, choice, note, primary, secondary, soon, error, busy = false }: DecisionCardProps) {
+  const id = useId();
+  return (
+    <section className={s.card} aria-labelledby={`${id}-kind ${id}-title`}>
+      <p className={s.kind} id={`${id}-kind`}>{KIND[kind]}</p>
+      <h2 id={`${id}-title`}>{title}</h2>
+      <p className="sr-only" role="status">{KIND[kind]}：{title}</p>
+      {children}
+      {choice && <Choice {...choice} />}
+      {soon?.map((item) => <ComingSoon key={item.label} label={item.label} />)}
+      {note && <TextArea label={note.label} value={note.value} onChange={(e) => note.onChange(e.target.value)} />}
+      {error && <p className={s.error} role="alert">{error}</p>}
+      <div className={s.actions}>
+        {secondary && <Button busy={busy} blockedReason={secondary.blockedReason} onClick={secondary.onClick}>{secondary.label}</Button>}
+        <Button variant="primary" busy={busy} blockedReason={primary.blockedReason} onClick={primary.onClick}>{busy ? "送出中" : primary.label}</Button>
+      </div>
+    </section>
+  );
+}

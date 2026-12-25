@@ -60,7 +60,7 @@ def test_roundtrip_export_import_clean_db(monkeypatch, tmp_path):
         assert c.get(f"/api/projects/{pid}").status_code == 404
         r = c.post("/api/projects/import", content=z.content, headers={"content-type": "application/zip"})
         assert r.status_code == 201 and r.json()["status"] == "imported" and r.json()["graph"] is True
-        assert c.post("/api/projects/import", content=z.content).json()["status"] == "skipped"
+        assert c.post("/api/projects/import", content=z.content, headers={"content-type": "application/zip"}).json()["status"] == "skipped"
         s = c.get(f"/api/projects/{pid}").json()
         assert s["status"] == "delivered" and all(x["status"] == "done" for x in s["stages"])
         assert c.get(f"/api/projects/{pid}/artifacts").json() == orig_arts
@@ -75,7 +75,7 @@ def test_roundtrip_export_import_clean_db(monkeypatch, tmp_path):
         r = c.post(f"/api/projects/{pid}/checkpoints/{cp['id']}/reopen?wait=true", json={"acknowledge_cost": True})
         assert r.status_code < 300 and r.json()["pending_checkpoint"]["kind"] == "select_mvp", r.text
         # new-id：改寫 id，不帶快照
-        r = c.post("/api/projects/import?new_id=true", content=z.content).json()
+        r = c.post("/api/projects/import?new_id=true", content=z.content, headers={"content-type": "application/zip"}).json()
         assert r["project_id"] != pid and r["graph"] is False
         assert c.get(f"/api/projects/{r['project_id']}/artifacts/idea_brief").json()["project_id"] == r["project_id"]
 
@@ -125,7 +125,7 @@ def test_malicious_bundles_rejected(label, monkeypatch):
                "files": {k: hashlib.sha256(v).hexdigest() for k, v in good.items()}}
         data = _zip(good, manifest=man)
     with TestClient(app) as c:
-        r = c.post("/api/projects/import", content=data)
+        r = c.post("/api/projects/import", content=data, headers={"content-type": "application/zip"})
         assert r.status_code == 422, (label, r.text)
         assert db.list_projects() == []
 

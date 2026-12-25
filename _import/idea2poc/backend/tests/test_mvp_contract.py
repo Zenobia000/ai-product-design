@@ -23,7 +23,7 @@ CONTRACT = {  # 契約第 2 節的新端點
         ("get", "proposals"), ("post", "proposals"), ("post", "proposals/{proposal_id}/select"), ("get", "revisions"),
         ("post", "next"), ("post", "reopen"), ("get", "closing-prd"), ("put", "closing-prd")]},
 }
-FILE = {"name": "site.zip", "data": "UEsFBg=="}
+FILE = {"name": "site.html", "data": "PGgxPmhpPC9oMT4="}
 UPLOAD = {"name": "圖書館", "description": "預約座位的網站", "external_ok": True, "file": FILE}
 
 
@@ -106,10 +106,10 @@ def test_upload_project_has_no_discovery_stages(client, pid):
 
 def test_upload_without_consent_creates_nothing(client, monkeypatch):
     assert code(client.post("/api/projects/upload", json={**UPLOAD, "external_ok": False})) == "external_not_allowed"
-    for bad in ({"name": "a.exe"}, {"data": "不是 base64"}, {"data": "aGVsbG8="}):
+    for bad in ({"name": "a.exe"}, {"data": "不是 base64"}, {"name": "a.zip"}):
         assert code(client.post("/api/projects/upload", json={**UPLOAD, "file": {**FILE, **bad}}), 422) == "upload_bad_format"
-    from backend.app.routers import projects
-    monkeypatch.setattr(projects, "MAX_UPLOAD_BYTES", 3)
+    from backend.app import uploads
+    monkeypatch.setattr(uploads, "MAX_UPLOAD_BYTES", 3)
     assert code(client.post("/api/projects/upload", json=UPLOAD), 413) == "upload_too_large"
     assert client.get("/api/upload-limits").json()["max_bytes"] == 3
     assert client.get("/api/projects").json() == []

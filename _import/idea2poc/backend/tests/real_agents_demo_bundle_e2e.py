@@ -50,7 +50,7 @@ def test_inner_record_export_import_replay_reopen():
     os.environ["IDEA2POC_DB"] = str(_TMP / "fresh.db")
     shutil.rmtree(_TMP / "versions" / pid)
     shutil.rmtree(_TMP / "acceptance" / pid)
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         assert c.get(f"/api/projects/{pid}").status_code == 404
         r = c.post("/api/projects/import", content=Path(out).read_bytes(), headers={"content-type": "application/zip"})
         assert r.status_code == 201 and r.json()["status"] == "imported" and r.json()["graph"], r.text
