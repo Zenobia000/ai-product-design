@@ -169,6 +169,15 @@ test("一個主機用再多類型也只佔 5 筆，擠不掉別的主機；次�
   for (let i = 0; i < 20; i++) expect(rows.filter((x) => x.host === `x${i}.example`).map((x) => [x.resourceType, x.count])).toEqual([["script", 2], ["font", 2], ["fetch", 2], ["other", 12], ["image", 2]]);
 });
 
+test("瀏覽器自己的連線一樣擋下但不記錄；主機或埠不同、或由網頁發出的照樣記錄", async () => {
+  const g = await gate(["http://target.example"]), hosts = () => g.refused().map((x) => `${x.host}:${x.port} ${x.resourceType}`);
+  for (const host of ["redirector.gvt1.com", "content-autofill.googleapis.com"]) expect(await request(g, name(host), 443)).toBe("refused");
+  expect(hosts()).toEqual([]);
+  for (const [host, port] of [["redirector.gvt1.com", 80], ["r1.gvt1.com", 443], ["redirector.gvt1.com.evil.example", 443]] as const) expect(await request(g, name(host), port)).toBe("refused");
+  g.refuse("https://redirector.gvt1.com/x", "image");
+  expect(hosts()).toEqual(["redirector.gvt1.com:80 null", "r1.gvt1.com:443 null", "redirector.gvt1.com.evil.example:443 null", "redirector.gvt1.com:443 image"]);
+});
+
 test("核准過、連線時才發現指向內部的圖片：仍記得是圖片；同一主機核准過不同類型就不猜", async () => {
   const g = await gate(["http://target.example"]);
   g.admit("http://10.0.0.5/a.png", "image");

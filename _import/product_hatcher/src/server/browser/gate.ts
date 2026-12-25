@@ -91,8 +91,11 @@ const GRANTED = Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
 const REFUSED = Buffer.from([5, 5, 0, 1, 0, 0, 0, 0, 0, 0]); // 連線被拒絕
 /** 核准後多久內可以連線。瀏覽器忙碌或重試時會晚一點才真的連。 */
 const WEB_PORTS = new Set([80, 443]);
-/** Chromium 自己查詢表單自動填入用的主機，和受測網頁無關；一樣不能連，但不列入紀錄。 */
-const BROWSER_OWN = new Set(["content-autofill.googleapis.com"]);
+/**
+ * Chromium 自己的連線，和受測網頁無關；一樣不能連，但不列入紀錄：表單自動填入，以及在輸入框打字時下載拼字字典。
+ * 主機與埠要完全相同。網頁自己連這些主機時會先經過 refuse()，照樣記錄。
+ */
+const BROWSER_OWN = new Set(["content-autofill.googleapis.com:443", "redirector.gvt1.com:443"]);
 const TICKET_MS = 30_000, MAX_REFUSED = 20, MAX_TYPES = 3, MAX_ACTIONS = 50;
 
 export async function startGate(options: GateOptions = {}): Promise<Gate> {
@@ -159,7 +162,7 @@ export async function startGate(options: GateOptions = {}): Promise<Gate> {
     let found = true;
     const to = command === 1 ? await route(host, port).catch(() => { found = false; return null; }) : null; // 網域不存在不是我們擋的
     if (!to || to === "inside") {
-      if (found && !BROWSER_OWN.has(plainHost(host))) note(`${plainHost(host)}:${port}`, ticket(`${plainHost(host)}:${port}`)?.type ?? null, to === "inside");
+      if (found && !BROWSER_OWN.has(`${plainHost(host)}:${port}`)) note(`${plainHost(host)}:${port}`, ticket(`${plainHost(host)}:${port}`)?.type ?? null, to === "inside");
       return void client.end(REFUSED);
     }
     if (client.destroyed) return;
