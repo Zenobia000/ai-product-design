@@ -201,8 +201,8 @@ def build(pid: str) -> tuple[bytes, str]:
             ev = r.get("evidence_screenshot")
             if not ev or ev in shots:
                 continue
-            rel = ev[len(prefix):] if ev.startswith(prefix) else None
-            src = files.resolve(pid, rel) if rel else (Path(ev) if Path(ev).is_absolute() and Path(ev).is_file() else None)
+            rel = ev[len(prefix):] if isinstance(ev, str) and ev.startswith(prefix) else None
+            src = files.resolve(pid, rel) if rel else None       # 只收這個專案自己的截圖；其他路徑可能是匯入的包寫的
             if not src:
                 continue
             data = src.read_bytes()

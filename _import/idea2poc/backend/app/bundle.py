@@ -39,6 +39,10 @@ FORMAT_VERSION = 1
 MAX_UNPACKED_BYTES = int(os.environ.get("IDEA2POC_BUNDLE_MAX_BYTES", 50 * 1024 * 1024))
 MAX_FILES = 5000
 PRJ_ID = re.compile(r"prj_[A-Za-z0-9_-]{1,60}")
+DEMO_SHA256 = {      # 隨附的示範專案；換檔案時要一起改
+    "d6daee48c294146955ed7e19d3d3883fede6e6258cacc0a24a6b7350c1ecda5e": "textbook.i2p.zip",
+}
+IMPORT_OFF = "匯入功能沒有開啟，目前只能載入隨附的示範專案"
 CP_ID = re.compile(r"cp_[A-Za-z0-9]{1,40}")
 BUSY = "這個專案正在執行，請等它停下來再匯入"
 SAFE_ID = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
@@ -60,6 +64,16 @@ class BundleError(ValueError):
 
 class ProjectBusy(BundleError):
     """同編號的專案正在執行，現在覆蓋會被舊工作污染。"""
+
+
+def import_on() -> bool:
+    """打開之前還有待辦（契約 §6）：匯入的內容是別人寫的，還有沒檢查到的地方。"""
+    return os.environ.get("IDEA2POC_ALLOW_IMPORT") == "1"
+
+
+def check_allowed(data: bytes) -> None:
+    if not import_on() and hashlib.sha256(data).hexdigest() not in DEMO_SHA256:
+        raise BundleError(IMPORT_OFF)
 
 
 def versions_dir() -> Path:
@@ -504,7 +518,9 @@ def _main(argv: list[str]) -> int:
             print(f"exported {a.project_id} -> {a.out} ({len(data) / 1024:.0f} KB)")
         elif a.cmd == "import":
             for f in a.files:
-                r = import_bundle(Path(f).read_bytes(), force=a.force, new_id=a.new_id)
+                data = Path(f).read_bytes()
+                check_allowed(data)
+                r = import_bundle(data, force=a.force, new_id=a.new_id)
                 print(f"{Path(f).name}: {r['status']} {r['project_id']}" + (f" ({r['reason']})" if r.get("reason") else ""))
         else:
             for p in db.list_projects():

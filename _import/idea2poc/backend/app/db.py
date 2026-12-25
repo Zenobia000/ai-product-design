@@ -118,6 +118,12 @@ def get_project(pid: str) -> Optional[dict]:
                     ("waiting_for", "options"))
 
 
+def list_project_rows() -> list[dict]:
+    """原始欄位，不解析 JSON；資料壞掉的專案也列得出來。"""
+    with conn() as c:
+        return [dict(r) for r in c.execute("SELECT id,title,status,stage,created_at,updated_at FROM projects ORDER BY created_at DESC")]
+
+
 def list_projects() -> list[dict]:
     with conn() as c:
         rows = c.execute("SELECT * FROM projects ORDER BY created_at DESC").fetchall()

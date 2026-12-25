@@ -7,6 +7,23 @@ from .paths import TEMPLATE, VERSIONS_DIR
 
 _SAFE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 _SKIP = {"node_modules", "dist", "package-lock.json", "export"}
+# What a later version may take over from an earlier one. Everything else (vite, tailwind, postcss, package.json, .env, ...) always comes from the
+# template: those files run on this machine during the build, and an earlier version may hold files somebody else wrote.
+# public/assets holds the pre-recorded speech; it is copied to dist as is and never executed by the build.
+_CARRY = ("src", "public/assets")
+_ASSET_EXT = {".wav", ".mp3", ".ogg", ".m4a", ".png", ".jpg", ".jpeg", ".gif", ".webp"}
+
+
+def _asset_ok(name: str) -> bool:
+    return name == "manifest.json" or Path(name).suffix.lower() in _ASSET_EXT       # manifest.json: which sentence uses which recording
+
+
+def _ignore(folder: str, names: list[str]) -> set[str]:
+    return {n for n in names if n in _SKIP or (Path(folder) / n).is_symlink()}
+
+
+def _ignore_assets(folder: str, names: list[str]) -> set[str]:
+    return _ignore(folder, names) | {n for n in names if not (Path(folder) / n).is_dir() and not _asset_ok(n)}
 
 
 def safe_id(s: str) -> str:
@@ -51,9 +68,16 @@ class VersionStore:
         n = int(existing[-1][1:]) + 1 if existing else 1
         info = self.get(project_id, f"v{n}")
         info.path.mkdir(parents=True, exist_ok=False)
-        src = self.get(project_id, copy_from).path if copy_from else TEMPLATE
-        shutil.copytree(src, info.path, dirs_exist_ok=True,
-                        ignore=shutil.ignore_patterns(*_SKIP))
+        shutil.copytree(TEMPLATE, info.path, dirs_exist_ok=True, ignore=_ignore)
+        if copy_from:
+            old = self.get(project_id, copy_from).path
+            for rel in _CARRY:
+                if (old / rel).is_dir() and not any(p.is_symlink() for p in (old / rel, (old / rel).parent)):
+                    shutil.rmtree(info.path / rel, ignore_errors=True)
+                    shutil.copytree(old / rel, info.path / rel, ignore=_ignore if rel == "src" else _ignore_assets)
+            page = old / "index.html"
+            if page.is_file() and not page.is_symlink():
+                shutil.copyfile(page, info.path / "index.html")
         return info
 
     def write_meta(self, info: VersionInfo, meta: dict) -> None:
@@ -64,12 +88,12 @@ class VersionStore:
         return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
 
     def write_file(self, info: VersionInfo, rel: str, content: str) -> None:
-        """Write generated code; refuses paths that escape the workspace or touch tooling files."""
+        """Write generated code: only src/, public/assets/ and index.html, never the files that configure the build."""
         target = (info.path / rel).resolve()
         if info.path.resolve() not in target.parents:
             raise ValueError(f"path escapes sandbox: {rel}")
-        top = Path(rel).parts[0]
-        if top in {"node_modules", "dist"} or Path(rel).name in {"package.json", "vite.config.js", "postcss.config.js"}:
+        at = target.relative_to(info.path.resolve()).as_posix()
+        if not (at == "index.html" or at.startswith("src/") or at.startswith("public/assets/") and _asset_ok(target.name)):
             raise ValueError(f"not allowed to write: {rel}")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")

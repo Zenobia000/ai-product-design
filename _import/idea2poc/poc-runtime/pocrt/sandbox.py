@@ -47,6 +47,9 @@ def ensure_deps() -> Path:
     return DEPS_DIR / "node_modules"
 
 
+_BUILD_CONFIG = {"vite.config.js", "tailwind.config.js", "postcss.config.js"}       # from the template
+
+
 class DependencyViolation(Exception):
     """Generated code tried to add/use an npm package that is not in the template."""
 
@@ -54,6 +57,28 @@ class DependencyViolation(Exception):
 # (?<!['"]) : a JSON key such as "from": "category" in the spec data is not an import
 _IMPORT_RE = re.compile(r"""(?:(?<!['"])\bfrom\s*|(?<!['"])\bimport\s*\(?\s*|(?<!['"])\brequire\s*\(\s*)(['"])([^'"\n]+)\1""")
 _SRC_EXT = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".css", ".html"}
+
+
+_CSS_EXT = {".css", ".pcss", ".postcss", ".sss", ".scss", ".sass", ".less", ".styl", ".stylus"}
+_STYLE_TAG = re.compile(r"<style\b[^>]*>(.*?)(?:</style|\Z)", re.I | re.S)
+_LOADS_CODE = re.compile(r"@(config|plugin)\b", re.I)                      # Tailwind runs the named file on this machine during the build
+_LOADS_CODE_JS = re.compile(r"@(config|plugin)\s*\\?['\"`]", re.I)        # css text inside a script; a bare "@config" in copy is fine
+
+
+def css_that_loads_code(info: VersionInfo) -> list[str]:
+    bad = []
+    for f in info.path.rglob("*"):
+        rel = f.relative_to(info.path)
+        if not f.is_file() or f.suffix.lower() not in _SRC_EXT | _CSS_EXT or any(p in {"node_modules", "dist"} for p in rel.parts) or rel.name in _BUILD_CONFIG:
+            continue
+        text = f.read_text(encoding="utf-8", errors="ignore")
+        if f.suffix.lower() in _CSS_EXT:
+            hit = _LOADS_CODE.search(text)
+        else:
+            hit = _LOADS_CODE_JS.search(text) or any(_LOADS_CODE.search(s) for s in _STYLE_TAG.findall(text))
+        if hit:
+            bad.append(rel.as_posix())
+    return sorted(bad)
 
 
 def _pkg_name(spec: str) -> str:
@@ -83,6 +108,9 @@ def check_dependencies(info: VersionInfo) -> None:
                 continue
             if _pkg_name(sp) not in allowed:
                 bad.setdefault(_pkg_name(sp), str(f.relative_to(info.path)))
+    loads = css_that_loads_code(info)
+    if loads:
+        raise DependencyViolation("CSS may not use @config or @plugin: " + ", ".join(loads))
     if bad:
         raise DependencyViolation("imports of packages not in the template: " + ", ".join(f"{k} (in {v})" for k, v in bad.items()))
 

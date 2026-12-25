@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import re
 from urllib.parse import quote
@@ -11,6 +12,7 @@ import threading
 from typing import Any, Literal, Optional, Union
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
@@ -25,6 +27,7 @@ from .routers import iteration as iteration_router, projects as projects_router,
 from .routers.common import fail
 from .orchestrator import Orchestrator
 
+log = logging.getLogger(__name__)
 STAGES = [("clarify", "釐清需求"), ("research", "研究"), ("design", "設計"), ("develop", "開發"), ("verify", "驗收")]
 WAIT_TIMEOUT = 30.0
 
@@ -40,7 +43,7 @@ async def lifespan(app: FastAPI):
     usage.try_register_sink()
     app.state.orch = Orchestrator()
     threading.Thread(target=toolcheck.screenshot, daemon=True).start()      # 缺截圖工具時，啟動紀錄就會有錯誤
-    for p in db.list_projects():           # 後端重啟前正在執行的專案：標成失敗，使用者可按「重試」從中斷處續跑
+    for p in db.list_project_rows():       # 只看狀態、不解讀內容：一筆壞資料不可以讓後端開不起來。後端重啟前正在執行的專案：標成失敗，使用者可按「重試」從中斷處續跑
         if p["status"] == "running":
             msg = "後端重啟，執行被中斷；按「重試」會從中斷的步驟繼續"
             db.update_project(p["id"], status="failed", error=msg, waiting_for=None)
@@ -256,7 +259,28 @@ async def create_project(body: CreateProject, request: Request, wait: bool = Fal
 
 @app.get("/api/projects", responses=documented("get", "/api/projects"))
 def list_projects():
-    return [snapshot(p["id"]) for p in db.list_projects()]
+    """一筆資料壞掉時只標示那一筆，不讓整個清單打不開。"""
+    out = []
+    for raw in db.list_project_rows():
+        try:
+            item = jsonable_encoder(snapshot(raw["id"]))
+            json.dumps(item, allow_nan=False).encode("utf-8")
+        except Exception:  # noqa: BLE001
+            log.exception("專案資料讀不出來：%r", raw["id"])
+            item = _broken(raw)
+        out.append(item)
+    return out
+
+
+def _broken(raw: dict) -> dict:
+    """欄位和 snapshot 相同，但不解讀任何內容。"""
+    text = {k: v if isinstance(v, str) else "" for k, v in raw.items()}
+    title = text["title"].encode("utf-8", "replace").decode() or "（沒有名稱）"
+    msg = "這個專案的資料有問題，無法顯示"
+    return {"id": text["id"], "title": title, "idea": "", "status": "failed", "stage": "clarify", "short_title": title, "mode": MODE, "status_label": msg,
+            "pending_action": None, "stale_artifacts": [], "round": 0, "stages": [{"key": k, "label": label, "status": "pending"} for k, label in STAGES],
+            "waiting_for": None, "pending_checkpoint": None, "error": msg, "failure": None, "phase": "discovery", "paused": None,
+            "created_at": text["created_at"], "updated_at": text["updated_at"]}
 
 
 @app.get("/api/projects/{pid}/poc/controls", responses=documented("get", "/api/projects/{pid}/poc/controls"))
@@ -507,8 +531,11 @@ def deliverable(pid: str):
 
 @app.post("/api/projects/import", status_code=201)
 async def import_project(request: Request, force: bool = False, new_id: bool = False):
-    """匯入專案包：body 直接放 zip 位元組（Content-Type: application/zip）。壞包／不安全的包整包拒收（422）；同編號的專案正在執行 409。"""
+    """匯入專案包：body 直接放 zip 位元組（Content-Type: application/zip）。壞包／不安全的包整包拒收（422）；同編號的專案正在執行 409。
+    預設關閉，回 403 import_disabled；要打開得設 IDEA2POC_ALLOW_IMPORT=1。示範專案用命令列載入。"""
     _require_live()
+    if not bundle.import_on():                  # 先於讀取內容
+        raise fail("import_disabled")
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/zip":      # 這個類型一定要先預檢
         raise HTTPException(415, "匯入要用 Content-Type: application/zip")
     n = int(request.headers.get("content-length") or 0)
