@@ -58,7 +58,7 @@ def upload_snapshot(p: dict, stub: Optional[str] = None) -> dict:
         paused = {"reason": "budget_exceeded", "limit_usd": 3.0, "spent_usd": 3.02}
     return {"id": p["id"], "title": p["title"], "idea": p["idea"], "status": p["status"], "stage": None, "short_title": p["title"],
             "mode": "1to100", "status_label": "1→100・已結案" if closed else "1→100・準備內測", "pending_action": None, "stale_artifacts": [], "round": p["round"],
-            "stages": [], "waiting_for": None, "pending_checkpoint": None, "error": p["error"], "failure": None,
+            "stages": [], "waiting_for": None, "pending_checkpoint": None, "error": p["error"], "failure": None, "regenerating": None,
             "phase": phase_mod.compute("1to100", p["status"], finished=closed, revision_open=changes.current(p["id"]) is not None, last_step=changes.last_step(p["id"])), "paused": paused, "created_at": p["created_at"], "updated_at": p["updated_at"]}
 
 

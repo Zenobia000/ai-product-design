@@ -8,7 +8,7 @@ import { EmptyState, Skeleton } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
 import { writeError, pendingOf, useDecide } from "../data";
-import { useRegen } from "../Regenerate";
+import { usePicks, useRegen } from "../Regenerate";
 import type { Checkpoint, PainCluster, Project } from "../types";
 import s from "./PainsPage.module.css";
 
@@ -74,9 +74,12 @@ function Clusters({ clusters }: { clusters: PainCluster[] }) {
   );
 }
 
-function Select({ pid, checkpoint, clusters }: { pid: string; checkpoint: Checkpoint; clusters: PainCluster[] }) {
-  const [picked, setPicked] = useState<string[]>([]);
-  const [note, setNote] = useState("");
+/** 勾選與補充由頁面持有：重新產生期間決定卡不在畫面上，回來時還要在。 */
+type Draft = { pickedFor: ReturnType<typeof usePicks>; note: string; setNote(v: string): void };
+
+function Select({ pid, checkpoint, clusters, draft }: { pid: string; checkpoint: Checkpoint; clusters: PainCluster[]; draft: Draft }) {
+  const [picked, setPicked] = draft.pickedFor(checkpoint);
+  const { note, setNote } = draft;
   const decide = useDecide(pid);
   // 選項說明用分群資料組，不用後端的「2 則引用：爬蟲2」（內部用語）
   const describe = (id: string, fallback: string | null | undefined) => {
@@ -112,11 +115,13 @@ function NothingFound() {
 }
 
 export function PainsPage() {
+  const pickedFor = usePicks();
+  const [note, setNote] = useState("");
   return (
     <DiscoveryShell title="痛點收集" checkpointKind="select_pain" artifacts={["research_report"]}
       card={(p) => {
         const gate = pendingOf(p, "select_pain");
-        return gate && <Select key={gate.id} pid={p.id} checkpoint={gate} clusters={clustersOf(p)} />;
+        return gate && <Select key={gate.id} pid={p.id} checkpoint={gate} clusters={clustersOf(p)} draft={{ pickedFor, note, setNote }} />;
       }}
     >
       {(p) => {

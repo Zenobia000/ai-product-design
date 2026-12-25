@@ -106,7 +106,17 @@ def change(pid, rid):
         sys.exit(f"停在改版：{json.dumps(r, ensure_ascii=False)[:800]}")
 
 
+def ready():
+    for _ in range(120):
+        try:
+            return urllib.request.urlopen(API + "/api/projects", timeout=2).close()
+        except OSError:
+            time.sleep(1)
+    sys.exit("backend 沒有起來")
+
+
 if __name__ == "__main__":
+    ready()
     kind = (sys.argv[1:] or ["proto"])[0]
     pid = {"proto": proto, "upload": upload}[kind]()
     say(kind, "專案", pid)

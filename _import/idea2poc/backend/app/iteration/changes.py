@@ -157,7 +157,7 @@ def select(p: dict, proposal_id: str, body: ProposalSelect, orch) -> Revision:
     try:
         cp = fork.start_from(pid, base, orch)
         decision = {"option_ids": ["revise"], "text": text}
-        if not db.claim_checkpoint(cp["id"], decision):
+        if not db.claim_decision(pid, cp["id"], decision):
             raise fork.CannotFork("別處已經先作答")
     except fork.CannotFork:
         store.drop_revision(r["id"])

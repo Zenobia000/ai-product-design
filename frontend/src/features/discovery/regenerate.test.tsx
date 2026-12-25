@@ -152,3 +152,61 @@ describe("調高上限再試之後", () => {
     expect(screen.queryByText("花費到上限，這次沒有重新產生")).not.toBeInTheDocument();
   });
 });
+
+describe("重新產生後的勾選", () => {
+  /** 每按一次重新產生，換成下一張把關點（context 依序取自 after）。 */
+  const run = async (...after: object[]) => {
+    let sent = 0;
+    server.use(
+      http.get("/api/projects/:pid/checkpoints", () => HttpResponse.json([
+        ...(sent ? [{ ...gate, status: "decided", superseded: true }] : []),
+        sent ? { ...gate, id: `cp_new${sent}`, context: { ...gate.context, ...after[sent - 1] } } : { ...gate, context: { ...gate.context, attempt: 1 } },
+      ])),
+      preview({}),
+      http.post("/api/projects/:pid/checkpoints/:cid/regenerate", () => { sent += 1; return HttpResponse.json({}, { status: 202 }); }),
+    );
+    open();
+    const card = async () => within(await screen.findByRole("region", { name: /等你決定/ }));
+    await userEvent.click((await card()).getAllByRole("checkbox")[0]!);
+    await userEvent.type((await card()).getByLabelText(/^給下一步的補充/), "先顧學生");
+    for (const [i, context] of after.entries()) {
+      await userEvent.click(screen.getByRole("button", { name: "重新產生痛點" }));
+      const dialog = within(screen.getByRole("dialog"));
+      const note = dialog.getByLabelText(/^要怎麼改？/);
+      await userEvent.clear(note);
+      await userEvent.type(note, `第${i + 1}次`);
+      await userEvent.click(await dialog.findByRole("button", { name: "重新產生" }));
+      await screen.findByText("regen_failure" in context ? "重新產生沒有完成" : `你的說明：第${i + 1}次`);
+    }
+    return card();
+  };
+
+  it("失敗時勾選留著", async () => {
+    const card = await run({ attempt: 1, regen_failure: { kind: "timeout", note: "第1次" } });
+    expect(card.getAllByRole("checkbox")[0]).toBeChecked();
+    expect(card.getByLabelText(/^給下一步的補充/)).toHaveValue("先顧學生");
+  });
+
+  it("成功時清空勾選，補充留著", async () => {
+    const card = await run({ attempt: 2, regen_note: "第1次" });
+    expect(card.getAllByRole("checkbox")[0]).not.toBeChecked();
+    expect(card.getByLabelText(/^給下一步的補充/)).toHaveValue("先顧學生");
+  });
+
+  it("成功後不勾、再失敗：更早的勾選不會跑回來", async () => {
+    const card = await run({ attempt: 2, regen_note: "第1次" }, { attempt: 2, regen_failure: { kind: "no_sources", note: "第2次" } });
+    expect(card.getAllByRole("checkbox")[0]).not.toBeChecked();
+    expect(screen.getByText("找不到可以引用的使用者意見，換個說明再試")).toBeInTheDocument();
+  });
+
+  it("說明超過上限不能送", async () => {
+    server.use(checkpoints({ attempt: 1 }), preview({}));
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "重新產生痛點" }));
+    const dialog = within(screen.getByRole("dialog"));
+    await userEvent.click(dialog.getByLabelText(/^要怎麼改？/));
+    await userEvent.paste("字".repeat(1001));
+    expect(dialog.getByText("最多 1000 字，目前 1001 字")).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "重新產生" })).toBeDisabled();
+  });
+});

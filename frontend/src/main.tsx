@@ -11,6 +11,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import { routes } from "./app/routes";
+import { fitScreen } from "./shared/ui/fitScreen";
 
 async function start() {
   // 後端接好前用 VITE_API_MOCK=1 npm run dev。
@@ -28,4 +29,5 @@ async function start() {
   );
 }
 
+fitScreen();
 void start();
