@@ -21,4 +21,4 @@ if [ -z "$NO_PREVIEW" ] && [ -d poc-runtime/pocrt ]; then
 fi
 cleanup() { [ -n "$PREVIEW_PID" ] && kill "$PREVIEW_PID" 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
-uv run --project backend uvicorn backend.app.main:app --host "${HOST:-127.0.0.1}" --port "${PORT:-8000}" "$@"
+uv run --project backend uvicorn backend.app.main:app --timeout-graceful-shutdown 5 --host "${HOST:-127.0.0.1}" --port "${PORT:-8000}" "$@"
