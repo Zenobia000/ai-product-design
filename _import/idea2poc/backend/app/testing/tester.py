@@ -120,3 +120,17 @@ def observe(p: dict, version: int, device: Device = "desktop") -> tuple[dict, Op
     login = (r.get("access") or {}).get("status") == "login_required"
     shot = r.get("screenshot")
     return r.get("observation") or {}, Image(id="start", data=base64.b64decode(shot["data"])) if shot else None, login
+
+
+def fetch(path: str, limit: int, timeout: float = 60) -> bytes:
+    """不是 JSON 的回應（截圖）。"""
+    if not configured():
+        raise OFFLINE
+    req = urllib.request.Request(os.environ["UXT_TESTER_URL"].rstrip("/") + path, headers={"X-Internal-Token": os.environ.get("UXT_INTERNAL_TOKEN", "")})
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=timeout) as r:
+            return r.read(limit)
+    except urllib.error.HTTPError:
+        raise TesterError("not_found", "找不到這張截圖") from None
+    except (OSError, ValueError):
+        raise OFFLINE from None
