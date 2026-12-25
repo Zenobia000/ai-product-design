@@ -77,7 +77,10 @@ export function StylePage() {
       }}
     >
       {(p) => {
-        const gate = pendingOf(p, "select_style") ?? decidedOf(p, "select_style");
+        // 重做中舊關卡已標 superseded：上一次的提案照樣顯示（只能看）
+        const gate = p.regenerating?.kind === "select_style"
+          ? p.checkpoints.filter((c) => c.kind === "select_style").at(-1)
+          : pendingOf(p, "select_style") ?? decidedOf(p, "select_style");
         return gate ? <Proposals checkpoint={gate} /> : <EmptyState title="還沒有視覺提案">概念書定案後，設計大師（AI）會在這裡放提案。</EmptyState>;
       }}
     </DiscoveryShell>

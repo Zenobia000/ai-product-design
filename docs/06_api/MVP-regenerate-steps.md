@@ -44,7 +44,7 @@ P06 不做「只重做結論」：結論和辯論是同一次呼叫產生的，�
 
 ```
 context.attempt        第幾次（1 起）
-context.note           這次的說明（第 1 次沒有）
+context.regen_note           這次的說明（第 1 次沒有）
 context.result         這次的結果版本，例如 {"research_report": 3}
 context.concept        只有 select_mvp：建把關點當下組好的概念書全文
 context.regen_failure  上一次重新產生失敗時的 {kind, message, note}

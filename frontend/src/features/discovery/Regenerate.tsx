@@ -15,14 +15,15 @@ import { knownReason } from "../../shared/ui/reasonText";
 import { writeError, useRaiseBudget } from "./data";
 import type { Checkpoint, Project } from "./types";
 
-export const REGEN_STEPS: Partial<Record<string, { button: string; noun: string; redo: string; example: string }>> = {
+export const REGEN_STEPS: Partial<Record<string, { button: string; noun: string; redo: string; example: string; keeps?: string }>> = {
   select_pain: { button: "重新產生痛點", noun: "痛點", redo: "重新做一次研究：找公開貼文、整理痛點、比較競品", example: "例如：多找學生的意見、加上「面交」這個關鍵字" },
   debate_decide: { button: "重新產生辯論", noun: "辯論", redo: "重新產生人設與辯論", example: "例如：加入賣家的角度" },
   select_mvp: { button: "重新產生概念書", noun: "概念書", redo: "重新整理功能範圍與概念書", example: "例如：範圍再小一點，先不做付款" },
-  select_style: { button: "重新產生風格提案", noun: "風格提案", redo: "重新產生三個風格提案", example: "例如：三個都太花，想要更安靜的版面" },
+  select_style: { button: "重新產生風格提案", noun: "風格提案", redo: "重新產生三個風格提案", example: "例如：三個都太花，想要更安靜的版面",
+    keeps: "三套風格的顏色與字級是固定的，重新產生不會變。要改顏色，請在選風格時寫在調整欄。" },
 };
 
-export type RegenInfo = { attempt?: number; note?: string | null; regen_failure?: { kind: string; message?: string; note: string } | null };
+export type RegenInfo = { attempt?: number; regen_note?: string | null; regen_failure?: { kind: string; message?: string; note: string } | null };
 export const regenInfo = (gate: Checkpoint | undefined): RegenInfo => (gate?.context ?? {}) as RegenInfo;
 
 /**
@@ -72,6 +73,7 @@ export function RegenDialog({ pid, gate, initialNote, onClose }: { pid: string; 
       {preview.isError && <Notice tone="warn" title="讀不到影響範圍" level={3} actions={<Button small onClick={() => void preview.refetch()}>再試一次</Button>} />}
       {p && (
         <>
+          {step.keeps && <p>{step.keeps}</p>}
           <p>重新產生後</p>
           <ul>
             <li>{step.redo}，完成後再請你決定</li>
@@ -92,7 +94,7 @@ const reason = (f: NonNullable<RegenInfo["regen_failure"]>) =>
   f.kind === "refused" ? "AI 不處理這個說明，請換個說法" : (knownReason(f.kind) ?? f.message ?? "原因不明");
 
 export function RegenResult({ gate, onRetry }: { gate: Checkpoint; onRetry(note: string): void }) {
-  const { regen_failure: failure, note } = regenInfo(gate);
+  const { regen_failure: failure, regen_note: note } = regenInfo(gate);
   if (failure?.kind === "budget") return null; // 到上限的處理放在決定卡上方
   if (failure) {
     return (
