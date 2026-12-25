@@ -1,0 +1,126 @@
+/** P07 競品缺口與專家問卷。移植自 next/GapStep.tsx。平台不寄信，只提供下載。 */
+import { useState } from "react";
+import { useParams } from "react-router";
+import { Button } from "../../../shared/ui/Button";
+import { DecisionCard } from "../../../shared/ui/DecisionCard";
+import { Notice } from "../../../shared/ui/Notice";
+import { EmptyState, Skeleton } from "../../../shared/ui/States";
+import { Tag } from "../../../shared/ui/Tag";
+import { DiscoveryShell } from "../DiscoveryShell";
+import { pendingOf, useDecide } from "../data";
+import { download, useArtifact } from "../report";
+import type { Checkpoint, GapQuestionnaire, MatrixCell } from "../types";
+import s from "./GapPage.module.css";
+
+const CELL: Record<MatrixCell, string> = { has: "✓ 有", partial: "◐ 部分", none: "— 沒有", unknown: "未知" };
+const OURS = { yes: "✓ 有", to_verify: "待驗證", later: "後續" } as const;
+const KIND = { info_gap: "資訊缺口，建議詢問", ai_only: "只有 AI 模擬", evidence_sufficient: "證據充足，不問" } as const;
+
+function Expert({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
+  const decide = useDecide(pid);
+  const [error, setError] = useState<string>();
+  const [downloading, setDownloading] = useState(false);
+  const choose = (option: string) => decide.mutate({ checkpointId: checkpoint.id, optionIds: [option] });
+
+  async function exportThen(option: string, path: string, name: string) {
+    setDownloading(true);
+    setError(undefined);
+    try {
+      await download(`/projects/${pid}${path}`, name);
+      choose(option);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "下載失敗");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  return (
+    <DecisionCard kind="decide" title={checkpoint.question || "這些缺口要怎麼補？"}
+      primary={{ label: "下載問卷", onClick: () => void exportThen("export", "/questionnaire.md", "questionnaire.md") }}
+      secondary={{ label: "直接進行訪談", onClick: () => choose("interview") }}
+      busy={decide.isPending || downloading} error={error ?? (decide.isError ? "沒有收到結果，請先重新讀取" : undefined)}
+    >
+      <p>平台不寄信。下載題目自己問專家，收回答案後在下一步上傳。</p>
+      <div><Button variant="quiet" small onClick={() => choose("skip")}>先不問，直接往下</Button></div>
+    </DecisionCard>
+  );
+}
+
+function Gaps({ g }: { g: GapQuestionnaire }) {
+  const meta = g.matrix.competitor_meta ?? g.matrix.competitors.map((name) => ({ name, url: null, ai_inferred: false }));
+  return (
+    <>
+      <div className={s.scroll} tabIndex={0} role="region" aria-label="競品比較表">
+        <table className={s.matrix}>
+          <thead>
+            <tr>
+              <th scope="col">功能</th>
+              {meta.map((c) => <th key={c.name} scope="col">{c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer">{c.name}</a> : c.name}{c.ai_inferred && <Tag tone="ai">AI 推測</Tag>}</th>)}
+              <th scope="col">本案概念</th>
+            </tr>
+          </thead>
+          <tbody>
+            {g.matrix.features.map((f, i) => (
+              <tr key={f}>
+                <th scope="row">{f}</th>
+                {g.matrix.cells[i]?.map((cell, j) => <td key={j}>{CELL[cell]}</td>)}
+                <td>{g.matrix.ours?.[i] ? OURS[g.matrix.ours[i]!] : CELL.none}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className={s.note}>依研究報告整理；沒提到的標成未知。</p>
+
+      <section className={s.block} aria-label="產品機會點">
+        <h2>產品機會點</h2>
+        {g.opportunities.length === 0 && <p>研究報告沒有整理出機會點。</p>}
+        <ul>{g.opportunities.map((o) => <li key={o.id}>{o.text}<small>待驗證：{o.to_verify}（{o.evidence_count} 則引用）</small></li>)}</ul>
+      </section>
+
+      <section className={s.block} aria-label="缺口與問卷題目">
+        <h2>缺口與問卷題目</h2>
+        {g.questions.length === 0 ? <p>目前的資料已足夠，不需要問卷。</p> : <p><Tag tone="ai">題目由 AI 草擬</Tag></p>}
+        <ul>
+          {g.gaps.map((gap) => {
+            const question = g.questions.find((q) => q.gap_id === gap.id);
+            return (
+              <li key={gap.id}>
+                <b>{gap.question}</b>
+                <small>{KIND[gap.kind]}</small>
+                {question && <span>問卷題目：{question.text}（會補：{question.helps_with}）</span>}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      {g.questions.length > 0 && (
+        <section className={s.phone} aria-label="問卷手機預覽">
+          <p><b>問卷手機預覽</b>（示意，平台不寄出）</p>
+          <ol>{g.questions.map((q) => <li key={q.id}>{q.text}</li>)}</ol>
+        </section>
+      )}
+    </>
+  );
+}
+
+export function GapPage() {
+  const { pid = "" } = useParams();
+  const gap = useArtifact<GapQuestionnaire>(pid, "gap_questionnaire");
+  return (
+    <DiscoveryShell title="競品缺口與專家問卷" checkpointKind="expert_decide" artifacts={["gap_questionnaire"]}
+      card={(p) => {
+        const gate = pendingOf(p, "expert_decide");
+        return gate && <Expert key={gate.id} pid={p.id} checkpoint={gate} />;
+      }}
+    >
+      {() => {
+        if (gap.isPending) return <Skeleton label="正在整理競品與缺口" />;
+        if (gap.isError) return <Notice tone="warn" title="讀不到缺口分析" live="alert" />;
+        return gap.data ? <Gaps g={gap.data} /> : <EmptyState title="還沒有缺口分析">辯論後決定要驗證的假設，就會整理出來。</EmptyState>;
+      }}
+    </DiscoveryShell>
+  );
+}

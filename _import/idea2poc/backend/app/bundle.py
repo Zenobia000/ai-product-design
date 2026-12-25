@@ -131,6 +131,8 @@ def export_project(pid: str, out: Optional[str] = None, with_graph: bool = True,
     p = db.get_project(pid)
     if not p:
         raise BundleError(f"project {pid} not found")
+    if p.get("mode") == "1to100":
+        raise BundleError("上傳的專案目前不支援匯出專案包")
     if p["status"] == "running":
         raise BundleError("專案正在執行，請等它暫停後再匯出")
     members: dict[str, bytes] = {}

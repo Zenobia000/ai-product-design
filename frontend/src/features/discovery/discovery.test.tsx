@@ -35,3 +35,72 @@ describe("P05 痛點", () => {
     await waitFor(() => expect(body).toEqual({ option_ids: ["pain-1"] }));
   });
 });
+
+describe("P06 辯論", () => {
+  it("開啟報告後只有一張決定卡，勾的內容關掉後還在", async () => {
+    renderApp("/projects/demo-debate/discovery/debate");
+    await userEvent.click(await screen.findByRole("checkbox", { name: /記帳步驟少一半/ }));
+    await userEvent.click(screen.getByRole("button", { name: "開啟報告" }));
+    expect(screen.getAllByRole("button", { name: "用問卷驗證假設" })).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "關閉" }));
+    expect(screen.getByRole("checkbox", { name: /記帳步驟少一半/ })).toBeChecked();
+  });
+});
+
+describe("P08 真人證據", () => {
+  it("沒有已核可的證言時不能採納，並寫出原因", async () => {
+    renderApp("/projects/demo-evidence/discovery/evidence");
+    const adopt = await screen.findByRole("button", { name: "採納結論" });
+    expect(adopt).toBeDisabled();
+    expect(adopt).toHaveAccessibleDescription("還沒有已核可的證言，不能採納");
+  });
+});
+
+describe("P09 概念書", () => {
+  it("功能預設不勾，勾了之後要再次確認", async () => {
+    renderApp("/projects/demo-concept/discovery/concept");
+    const go = await screen.findByRole("button", { name: "開始設計介面" });
+    expect(go).toBeDisabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: /拍照記帳/ }));
+    await userEvent.click(go);
+    expect(await screen.findByRole("dialog", { name: "採用這份概念書？" })).toHaveTextContent("尚未用真人驗證");
+  });
+});
+
+describe("P11 原型", () => {
+  it("送去測試只換頁，不回覆 trial 關卡", async () => {
+    let decided = false;
+    server.use(http.post("/api/projects/:pid/checkpoints/:cid/decision", () => { decided = true; return HttpResponse.json({}); }));
+    const { router } = renderApp("/projects/demo-prototype/discovery/prototype");
+    await userEvent.click(await screen.findByRole("button", { name: "送去測試" }));
+    expect(router.state.location.pathname).toBe("/projects/demo-prototype/testing/personas");
+    expect(decided).toBe(false);
+  });
+});
+
+describe("0→1 失敗與過期", () => {
+  const snapshot = (extra: object) => http.get("/api/projects/:pid", () => HttpResponse.json({
+    id: "demo-pains", title: "丁", idea: "記帳", mode: "0to1", phase: "discovery", status: "waiting", stage: "research", updated_at: "2026-12-25T00:00:00Z",
+    stages: [{ key: "research", label: "研究", status: "waiting" }], ...extra,
+  }));
+  it("失敗時顯示原因與再試一次，不顯示空狀態", async () => {
+    let retried = false;
+    server.use(
+      snapshot({ status: "failed", error: "boom", failure: { kind: "timeout", retryable: true, message: "x" } }),
+      http.get("/api/projects/:pid/artifacts", () => HttpResponse.json([])),
+      http.post("/api/projects/:pid/retry", () => { retried = true; return HttpResponse.json({}, { status: 202 }); }),
+    );
+    renderApp("/projects/demo-pains/discovery/pains");
+    expect(await screen.findByText("等太久沒有回應")).toBeInTheDocument();
+    expect(screen.queryByText("找不到相關的公開貼文")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "再試一次" }));
+    await waitFor(() => expect(retried).toBe(true));
+  });
+  it("別頁的文件過期不在這一頁顯示", async () => {
+    server.use(snapshot({ stale_artifacts: ["poc_build"] }));
+    renderApp("/projects/demo-pains/discovery/pains");
+    await screen.findByRole("heading", { level: 1, name: "痛點收集" });
+    await screen.findByText("做一個記帳工具");
+    expect(screen.queryByText("這份結果依舊版產生")).not.toBeInTheDocument();
+  });
+});

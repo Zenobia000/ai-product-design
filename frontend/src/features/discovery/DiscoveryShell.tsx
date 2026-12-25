@@ -8,8 +8,9 @@ import { TextArea } from "../../shared/ui/Field";
 import { BudgetPausedCard, ReopenDialog } from "../../shared/ui/Loop";
 import { MicButton, appendText } from "../../shared/ui/MicButton";
 import { Notice } from "../../shared/ui/Notice";
-import { Skeleton } from "../../shared/ui/States";
-import { decidedOf, useDiscovery, useRaiseBudget, useReopen, useReopenPreview, useSend } from "./data";
+import { FailedContext, Skeleton } from "../../shared/ui/States";
+import { knownReason, reasonText } from "../../shared/ui/reasonText";
+import { decidedOf, useDiscovery, useRetry, useRaiseBudget, useReopen, useReopenPreview, useSend } from "./data";
 import type { Checkpoint, Project } from "./types";
 import s from "./DiscoveryShell.module.css";
 
@@ -17,6 +18,8 @@ export type DiscoveryShellProps = {
   title: string;
   /** 這一頁對應的把關點種類；決定過之後標題列出現「重做這一步」 */
   checkpointKind: string;
+  /** 這一頁用到的文件種類；只有這些過期才顯示「依舊版產生」 */
+  artifacts: string[];
   /** 右欄的決定卡；沒有等待事項回 null */
   card?(p: Project): ReactNode;
   children(p: Project): ReactNode;
@@ -27,7 +30,7 @@ export function DiscoveryShell(props: DiscoveryShellProps) {
   return <Page key={`${pid}:${props.checkpointKind}`} pid={pid} {...props} />;
 }
 
-function Page({ pid, title, checkpointKind, card, children }: DiscoveryShellProps & { pid: string }) {
+function Page({ pid, title, checkpointKind, artifacts, card, children }: DiscoveryShellProps & { pid: string }) {
   const query = useDiscovery(pid);
   const p = query.data;
   const [redo, setRedo] = useState<Checkpoint | null>(null);
@@ -64,20 +67,39 @@ function Page({ pid, title, checkpointKind, card, children }: DiscoveryShellProp
         </>
       )}
     >
-      {() => (
-        <>
+      {({ project }) => {
+        // 到花費上限只顯示右欄的暫停卡，不當成失敗
+        const failed = Boolean(p?.error) && !project.paused && (p?.failure?.kind ?? p?.error_kind) !== "budget";
+        const stale = p?.stale_artifacts?.some((x) => artifacts.includes(x));
+        return (
+        <FailedContext.Provider value={failed}>
           {query.isPending && <Skeleton />}
           {query.isError && <Notice tone="warn" title="讀不到內容" live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
-          {p && (p.stale_artifacts?.length ?? 0) > 0 && <Notice tone="warn" title="這份結果依舊版產生">前面的步驟改過了。你可以先看舊結果，或回到該步重做。</Notice>}
+          {failed && p && <Failed p={p} />}
+          {stale && <Notice tone="warn" title="這份結果依舊版產生">前面的步驟改過了。你可以先看舊結果，或回到該步重做。</Notice>}
           {p && children(p)}
           {redo && (
             <ReopenDialog step={title} current={redo.user_decision?.text || redo.options.filter((o) => redo.user_decision?.option_ids.includes(o.id)).map((o) => o.label).join("、") || "已決定"}
               preview={preview.isError ? "error" : (shown ?? "loading")} onRetry={() => void preview.refetch()} onClose={() => setRedo(null)}
               onConfirm={(reason) => reopen.mutateAsync({ checkpointId: redo.id, reason }).then(() => {})} />
           )}
-        </>
-      )}
+        </FailedContext.Provider>
+        );
+      }}
     </ProjectShell>
+  );
+}
+
+function Failed({ p }: { p: Project }) {
+  const retry = useRetry(p.id);
+  const kind = p.failure?.kind ?? p.error_kind;
+  const retryable = p.failure ? p.failure.retryable !== false : kind !== "quota" && kind !== "billing";
+  return (
+    <Notice tone="bad" title="這一步失敗了" live="alert"
+      actions={retryable && <Button small busy={retry.isPending} onClick={() => retry.mutate()}>再試一次</Button>}>
+      <p>{knownReason(kind) ?? p.failure?.message ?? p.error ?? reasonText(kind)}</p>
+      {retry.isError && <p>{retry.error.message || "沒有重試成功"}</p>}
+    </Notice>
   );
 }
 

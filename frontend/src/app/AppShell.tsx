@@ -18,15 +18,18 @@ export type AppShellProps = {
 };
 
 // 外殼每頁重新掛載，這兩個值要記在模組層
+const wide = () => typeof matchMedia !== "function" || matchMedia("(min-width: 1280px)").matches;
 let lastPath: string | null = null;
 let navChoice: boolean | null = null;
 
 const SAVED = { saved: "已儲存", saving: "儲存中", unsaved: "尚未儲存" } as const;
 
 export function AppShell({ project, nav, stages, saved, aside, children }: AppShellProps) {
-  const [open, setOpen] = useState(() => navChoice ?? (typeof matchMedia !== "function" || matchMedia("(min-width: 1280px)").matches));
+  const [open, setOpen] = useState(() => wide() && (navChoice ?? true));
   const main = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
+  // 只有寬螢幕記住收合選擇；較窄時換頁就收起
+  useEffect(() => { if (!wide()) setOpen(false); }, [pathname]);
   // 換頁後焦點移到標題；第一次載入不搶焦點。
   useEffect(() => {
     const changed = lastPath !== null && lastPath !== pathname;
@@ -41,7 +44,7 @@ export function AppShell({ project, nav, stages, saved, aside, children }: AppSh
     <div className={s.shell} data-nav={open ? "open" : "closed"}>
       <a className={s.skip} href="#main">跳到主要內容</a>
       <header className={s.top}>
-        <button type="button" className={s.toggle} aria-expanded={open} aria-controls="project-nav" onClick={() => { navChoice = !open; setOpen(!open); }}>
+        <button type="button" className={s.toggle} aria-expanded={open} aria-controls="project-nav" onClick={() => { if (wide()) navChoice = !open; setOpen(!open); }}>
           <span aria-hidden="true">☰</span><span className="sr-only">專案選單</span>
         </button>
         <Link to="/" className={s.brand}>{PRODUCT_NAME}</Link>

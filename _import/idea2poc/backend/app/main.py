@@ -18,7 +18,9 @@ from pydantic import BaseModel
 from shared.schemas import ARTIFACT_TYPES, SCHEMA_VERSION, Stage
 
 from . import budget, bundle, concept, db, docs, failure, faults, files, images, poc_ask, poc_fill, trial_notes, usage, validation
+from . import phase as phase_mod
 from . import deliverable as deliverable_pkg
+from .routers import iteration as iteration_router, projects as projects_router, testing as testing_router
 from .orchestrator import Orchestrator
 
 STAGES = [("clarify", "釐清需求"), ("research", "研究"), ("design", "設計"), ("develop", "開發"), ("verify", "驗收")]
@@ -48,6 +50,8 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
                    expose_headers=["Content-Disposition"])    # 前端跨來源下載要讀得到檔名
 app.include_router(poc_ask.router)                            # POST /api/poc/ask：POC 的「問 AI」真回答（上限、逾時在 poc_ask.py）
 app.include_router(poc_fill.router)                           # POST /api/poc/fill：POC 用 AI 理解一句話再填欄位（上限與額度檢查在 poc_fill.py）
+for _r in (projects_router, testing_router, iteration_router):  # 內測、改版（MVP 融合契約第 2 節）；目前多為假資料
+    app.include_router(_r.router)
 
 
 # ---------------------------------------------------------------- 請求模型
@@ -156,6 +160,8 @@ def _status_label(p: dict, action: Optional[dict]) -> str:
 
 def snapshot(pid: str) -> dict:
     p = _need(pid)
+    if p["mode"] == "1to100":
+        return projects_router.upload_snapshot(p)
     cur = p["stage"] or "clarify"
     idx = [k for k, _ in STAGES].index(cur)
     delivered = p["status"] == "delivered"
@@ -178,11 +184,14 @@ def snapshot(pid: str) -> dict:
     action = _pending_action(p, cp)
     brief = db.get_artifact(pid, "idea_brief")
     short = ((brief or {}).get("title") or "").strip() or p["title"]
+    fail = failure.for_project(p)
     return {"id": p["id"], "title": p["title"], "idea": p["idea"], "status": p["status"], "stage": cur,
             "short_title": short, "mode": MODE, "status_label": _status_label(p, action), "pending_action": action,
             "stale_artifacts": stale,
             "round": p["round"], "stages": stages, "waiting_for": waiting, "pending_checkpoint": cp,
-            "error": p["error"], "failure": failure.for_project(p), "created_at": p["created_at"], "updated_at": p["updated_at"]}
+            "error": p["error"], "failure": fail,
+            "phase": phase_mod.compute(MODE, p["status"], at_trial=(cp or {}).get("kind") == "trial"),
+            "paused": projects_router.paused_state(p, fail), "created_at": p["created_at"], "updated_at": p["updated_at"]}
 
 
 async def _maybe_wait(fut, wait: bool) -> None:

@@ -40,3 +40,8 @@ export const useReopenPreview = (pid: string, checkpointId: string | null) =>
     queryFn: () => api<ReopenPreview>(`/projects/${pid}/checkpoints/${checkpointId}/reopen-preview`),
     enabled: Boolean(checkpointId),
   });
+
+export function useRetry(pid: string) {
+  const client = useQueryClient();
+  return useMutation({ mutationFn: () => post(`/projects/${pid}/retry`), onSettled: () => client.invalidateQueries({ queryKey: projectKey(pid) }) });
+}

@@ -1,0 +1,10 @@
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--pv-space-12); }
+.card { display: grid; align-content: start; gap: var(--pv-space-8); padding: var(--pv-space-16); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-card); background: var(--pv-bg-surface); }
+.swatches { display: flex; gap: var(--pv-space-4); }
+.swatches i { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--pv-border-strong); }
+.shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--pv-space-4); }
+.shots img { width: 100%; border: 1px solid var(--pv-border-default); border-radius: var(--pv-radius-12); }
+.noshot { grid-column: 1 / -1; padding: var(--pv-space-20); text-align: center; background: var(--pv-bg-well); color: var(--pv-text-secondary); border-radius: var(--pv-radius-12); }
+.card dl { display: grid; gap: var(--pv-space-4); margin: 0; }
+.card dl div { display: flex; justify-content: space-between; }
+.card dd { margin: 0; }
