@@ -26,9 +26,15 @@ PLAIN = {
     "spend_limit": "已達 Anthropic 帳戶設定的花費上限，要先到 Anthropic Console 調整，重試才有用",
     "price_unknown": "查不到 AI 型號的單價，無法計算花費，所以沒有送出；要先檢查型號設定",
     "model_setting": "AI 型號設定錯誤，用了這個專案不使用的型號；要先檢查設定",
+    "truncated": "內容太長，AI 沒有寫完；已經加大長度再試過一次。可以重試，或把內容縮短一點再試",
     "interrupted": "後端重啟，執行被中斷",
     "exception": "這一步程式出錯",
 }
+
+
+def plain(e: BaseException) -> str:
+    """What a person reads about an error; the class name and the raw text belong in the log."""
+    return PLAIN.get(getattr(e, "error_kind", ""), PLAIN["exception"])
 
 
 def tb_text(e: BaseException) -> str:

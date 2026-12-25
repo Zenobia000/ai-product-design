@@ -43,7 +43,8 @@ Error types (all subclass LLMError; error_kind lets the orchestrator classify th
   ModelUnavailable error_kind="unavailable" provider overloaded (Gemini 503 / UNAVAILABLE, Claude 529 overloaded_error): the
                                             tier's model and every backup failed
                                             (each tried briefly; the message lists what happened to each model)
-  StepDeadline    error_kind="timeout"     the step's time limit is (almost) up: no further call / retry / escalation was started
+  StepDeadline    error_kind="timeout"     the step's time limit is (almost) up: no further call / retry / escalation was started; or a
+                                            request ran out its own time: the backup is asked if there is one, the same request is not sent again
   ModelRefused    error_kind="refused"     complete_json: the model declined to answer; not asked again, no escalation
   LLMError        error_kind="llm"         anything else
 """
@@ -166,6 +167,11 @@ class CreditExhausted(QuotaExceeded):
     low"). Anthropic has no daily quota; every model on the account fails the same way, so no backup is tried and a retry only
     helps after someone adds credit. A QuotaExceeded, so callers that stop on a used-up quota stop on it too."""
     error_kind = "billing"
+
+
+class OutputCut(LLMError):
+    """The reply reached its limit twice, the second time with twice the room. Not asked a third time, and no part of it is used."""
+    error_kind = "truncated"
 
 
 class SpendLimit(QuotaExceeded):
@@ -672,6 +678,33 @@ def _cost_mode() -> str:
     return (os.getenv("LLM_COST_MODE") or "equivalent").lower()
 
 
+# ------------------------------------------------------------------ how long a reply may be
+# Claude 5 models think before they answer, and thinking counts toward max_tokens (platform.claude.com/docs/en/build-with-claude/effort). So a caller
+# says how long its ANSWER may be, and the room for thinking is added here and nowhere else. The numbers are assumptions to be tuned: at medium one
+# real design call (2026-12-25) used 8,000 on thinking alone. Effort is a tendency, not a cap: low can think for long too.
+THINKING_ROOM = {"low": 4_000, "medium": 12_000, "high": 16_000, "xhigh": 32_000, "max": 32_000}
+MAX_OUT = 48_000                # for one request, thinking included
+TOKENS_PER_S = 110              # half of what those design calls really did (about 225 per second)
+TIMEOUTS = (120.0, 300.0)       # seconds for one request, when the caller does not say
+ONCE_MIN_S = 1.0                # a person is waiting: with less than this left a request cannot be answered, only billed
+
+
+def _thinks(model: str) -> bool:
+    """Claude 5: room for thinking is added. This does NOT mean other models do not think: Gemini and local reasoning models can, and theirs
+    may count toward the limit too. They get no extra room yet (to do: docs/ai/llm-tool-calls.md)."""
+    return bool(re.search(r"claude-(?:haiku|sonnet|opus|fable|mythos)-5", model))
+
+
+def out_limit(model: str, answer: int, effort: Optional[str] = None, more: int = 1) -> int:
+    """max_tokens of a request. more=2: after a reply that was cut off."""
+    room = THINKING_ROOM.get(effort or "medium", THINKING_ROOM["medium"]) if _thinks(model) else 0
+    return min((answer + room) * more, MAX_OUT)
+
+
+def out_timeout(limit: int) -> float:
+    return min(max(TIMEOUTS[0], limit / TOKENS_PER_S), TIMEOUTS[1])
+
+
 def _need_price(model: str) -> None:
     """Refuse a model whose price is unknown: every call would be booked as $0 and the budget would never stop it."""
     if is_mock() or _cost_mode() == "zero":
@@ -754,6 +787,11 @@ def _answer_lost(e: Exception) -> bool:
     lost = tuple(t for t in (getattr(litellm, n, None) for n in ("Timeout", "APIConnectionError")) if isinstance(t, type))
     return isinstance(e, lost) or bool(names & {"RemoteProtocolError", "ReadError", "WriteError", "CloseError", "ReadTimeout", "WriteTimeout",
                                                 "ConnectionResetError", "ConnectionAbortedError", "BrokenPipeError", "IncompleteRead", "DecodingError"})
+
+
+def _waited_out(e: BaseException) -> bool:
+    """The request was sent and its whole time limit passed. A connection that was never made or was cut is not this: that one may be sent again."""
+    return isinstance(e, getattr(litellm, "Timeout", ())) and _answer_lost(e)
 
 
 # ------------------------------------------------------------------ budget
@@ -955,16 +993,24 @@ def complete(
     state: Optional[dict] = None,
     max_tokens: int = 4096,
     mock_response: Optional[str] = None,
-    timeout: float = 120,
+    timeout: Optional[float] = None,
     json_mode: bool = False,
     meta: Optional[dict] = None,
     tag: str = "",
     once: bool = False,
     overload_retry_s: float = 0.0,
     effort: Optional[str] = None,
+    more: int = 1,
+    whole: bool = False,
 ) -> str:
     """Call the model and return its text. Every call (including its internal retries) writes one usage record.
     meta: pass a dict to get back {"finish_reason": ...} (complete_json uses it to detect truncation).
+    max_tokens: how long the ANSWER may be. The room for thinking is added per model and effort (out_limit); never count it in here.
+    timeout: per request; left out, it follows from the limit (out_timeout).
+    more: 2 = ask with twice the room, because the caller's last reply was cut off.
+    whole: a reply that was cut off is of no use to the caller (it parses or saves it). An empty one never is. Either way the call asks once more with
+          twice the room, then raises OutputCut. Without `whole` a cut-off text is returned and meta["finish_reason"] says "length"
+          (complete_json asks again itself, with a prompt to be shorter). meta["more"] = the room this call ended up using.
     tag: written into the usage record (e.g. "pm_escalate"), so evaluations can count it.
     once: one attempt on the tier's own model and nothing else — no retries, no backup models, no waiting for the per-minute
           limit (RateLimited instead), no second try with more tokens. For a person waiting on a screen (poc_fill, 8 s).
@@ -982,9 +1028,10 @@ def complete(
     _check_budget(state)
     model = model_for(tier)
     _need_price(model)
-    kwargs: dict[str, Any] = {"model": model, "messages": messages, "max_tokens": max_tokens, "timeout": timeout}
-    effort = effort or os.getenv(f"LLM_REASONING_{tier.upper()}") or os.getenv("LLM_REASONING_EFFORT")
-    if effort and not is_mock():
+    kwargs: dict[str, Any] = {"model": model, "messages": messages}
+    asked_effort = effort if _thinks(model) else None       # what a step asks for is meant for Claude; the environment applies to every model
+    effort = asked_effort or os.getenv(f"LLM_REASONING_{tier.upper()}") or os.getenv("LLM_REASONING_EFFORT") or ("medium" if _thinks(model) else None)
+    if effort and not is_mock():              # medium is Claude's default today; sent anyway, so the room reserved for thinking stays right if that changes
         kwargs["reasoning_effort"] = effort   # low|medium|high (LiteLLM maps it to Gemini thinking); unsupported models drop it
     if is_mock():
         if mock_response is None:
@@ -1011,7 +1058,7 @@ def complete(
     short_cap = float(os.getenv("LLM_UNAVAILABLE_MAX_WAIT") or 15)
     tried: list[str] = rec["fallback_tried"]                  # what happened to each model given up on (for the error and the log)
     out_of_quota = 0                                          # how many of those were given up for the day's quota
-    grew = sent = False
+    sent = timed_out = False
     hold = Hold(state, rec=rec)
     try:
         for i, cur in enumerate(order):
@@ -1035,22 +1082,24 @@ def complete(
                     continue
                 if not once:
                     _notify(project_id, agent, f"改用備援模型 {_short(cur)}（{tried[-1] if tried else _short(model) + ' 稍後再試'}）")
-            want = timeout - (time.perf_counter() - t0) if once and i else timeout   # once: the retry gets only what is left
             rec["model"], rec["fallback_from"] = cur, (model if backup else "")
-            kwargs["model"] = cur
+            kwargs["model"], kwargs["max_tokens"] = cur, out_limit(cur, max_tokens, effort, more)
             kwargs.pop("response_format", None)
             if json_mode and cur.startswith("gemini/"):
                 kwargs["response_format"] = {"type": "json_object"}  # Gemini JSON mode (response_mime_type); other providers rely on extract_json
             attempt, waited = 0, 0.0
             heavy = tier == "strong" or cur == strong
             while True:
+                want = timeout or out_timeout(kwargs["max_tokens"])
+                if once and i:                              # the retry gets only what is left
+                    want -= time.perf_counter() - t0
                 kwargs["timeout"] = _call_timeout(want, state, "呼叫模型" if attempt == 0 else "重試", heavy)   # each attempt
                 before = rec["cost_usd"]
                 hold.before(_may_cost(cur, messages, int(kwargs["max_tokens"])), kwargs["timeout"] if once else math.inf)
                 if once:                                    # a person is waiting: what the wait took comes off this attempt
-                    left = timeout - (time.perf_counter() - t0)
-                    if left <= 0:
-                        raise StepDeadline("等其他呼叫結束已用完時間，沒有送出")
+                    left = (timeout or out_timeout(kwargs["max_tokens"])) - (time.perf_counter() - t0)
+                    if left < ONCE_MIN_S:
+                        raise StepDeadline("剩下的時間不夠得到回覆，沒有送出")
                     kwargs["timeout"] = min(kwargs["timeout"], left)
                 try:
                     rec["rate_limited_ms"] += int(_acquire(cur, project_id, agent, wait=not once) * 1000)   # every attempt (retries included) is counted
@@ -1075,6 +1124,12 @@ def complete(
                         rec["cost_unknown"] += 1
                         rec["cost_usd"] += _worst_cost(cur, messages, int(kwargs["max_tokens"]))
                     hold.after(rec["cost_usd"] - before)
+                    if _waited_out(e) and not once:     # the same request would take as long again and be billed again (2026-12-25: 2 x 218 s, US$0.48)
+                        tried.append(f"{_short(cur)}：等了 {kwargs['timeout']:.0f} 秒沒有回覆")
+                        timed_out = True
+                        if i + 1 < len(order) and rec["cost_unknown"] <= MAX_LOST_RETRIES:
+                            break
+                        raise StepDeadline("AI 等太久沒有回覆，沒有原樣再送一次：" + "；".join(tried)) from e
                     if rec["cost_unknown"] > MAX_LOST_RETRIES:
                         raise
                     if kind == "spend":                 # same account for every model: no backup, no retry
@@ -1163,16 +1218,20 @@ def complete(
                 text = choice.message.content or ""
                 rec["raw_output"] = redact(text)       # the reply only (no request, no headers); a JSON that fails later is kept too
                 if meta is not None:
-                    meta["finish_reason"] = getattr(choice, "finish_reason", "") or ""
-                # thinking models can spend the whole output budget on reasoning and return nothing: double max_tokens once and retry
-                if not text.strip() and getattr(choice, "finish_reason", "") == "length" and not grew and not once:
-                    grew = True
-                    kwargs["max_tokens"] = min(int(kwargs["max_tokens"]) * 2, 32000)
+                    meta["finish_reason"], meta["more"] = getattr(choice, "finish_reason", "") or "", more
+                # thinking can use up the whole limit and leave no answer, or half of one
+                if (whole or not text.strip()) and getattr(choice, "finish_reason", "") in ("length", "max_tokens") and not once:
+                    if more > 1:
+                        raise OutputCut("AI 的回覆太長，加大長度上限後仍沒有寫完，沒有使用任何部分")
+                    more = 2
+                    kwargs["max_tokens"] = out_limit(cur, max_tokens, effort, more)
                     continue
                 return _unwrap_gemma(text) if json_mode and "gemma" in cur else text
         if out_of_quota and out_of_quota >= len(tried):      # every model was given up for the day's quota, none for overload
             _notify(project_id, agent, f"模型今日免費額度已用完（備援模型也是），請在 {_reset_local()} 額度重置後再按重試")
             raise QuotaExceeded("daily quota exhausted (per day / PerDay)｜每日額度用完（含備援）：" + "；".join(tried))
+        if timed_out:                                        # not an overload: say what really happened
+            raise StepDeadline("AI 等太久沒有回覆，備援模型也沒有回答：" + "；".join(tried))
         _notify(project_id, agent, "雲端模型全部過載，請稍後重試或改看預錄")
         raise ModelUnavailable(f"{_short(model)} 和所有備援模型都過載或不能用（503 UNAVAILABLE）：" + "；".join(tried))
     except LLMError as e:
@@ -1264,8 +1323,9 @@ def complete_json(
     (when strong is a different model and can_use("strong") says quota is left). With retries<2 one strong attempt is
     added at the end so the rule still holds. Escalated calls are tagged escalated_from=<tier> in the usage log.
     No strong quota → push a progress message and fail with the lite result's error (LLMError).
-    Truncation (finish_reason=length or unclosed brackets / fence): one extra retry on the SAME tier with a "keep it short" prompt and
-    1.5x max_tokens; it does not count toward `retries` and never escalates.
+    Truncation (finish_reason=length or unclosed brackets / fence): one extra retry on the SAME tier with a "keep it short" prompt and twice the
+    room; it does not count toward `retries` and never escalates. The larger limit stays for later rewrites. Cut off by the limit again
+    → OutputCut: never a third time, whichever call the first one was. max_tokens is the length of the answer (see complete).
     A refusal raises ModelRefused at once, even when it comes with complete JSON.
     The error text sent back to the model is capped at LLM_JSON_ERROR_CHARS (default 1500)."""
     if mock_response is not None and not isinstance(mock_response, str):
@@ -1303,9 +1363,12 @@ def complete_json(
         except (ValueError, ValidationError) as e:
             last_err = e
             _record_invalid(text, e, project_id=pid, agent=agent, tier=tier, tag=tag)
+            if meta.get("more", 1) > 1:             # complete() may have used the larger limit already, for a reply that was all thinking
+                truncation_retry_used, kw["more"] = True, 2
+                if meta.get("finish_reason") in ("length", "max_tokens"):
+                    raise OutputCut("AI 的回覆太長，加大長度上限後仍沒有寫完，沒有使用任何部分") from None
             if not truncation_retry_used and _looks_truncated(text, meta.get("finish_reason", "")):
-                truncation_retry_used = True
-                kw["max_tokens"] = min(int(kw.get("max_tokens", 4096) * 1.5), 32000)
+                truncation_retry_used, kw["more"] = True, 2
                 msgs = list(messages) + [{"role": "user", "content": TRUNCATED_MSG}]   # do not resend the truncated half (saves tokens)
                 continue
             attempt += 1

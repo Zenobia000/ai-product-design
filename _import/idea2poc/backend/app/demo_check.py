@@ -139,7 +139,7 @@ def main(argv: list[str]) -> int:
         try:
             sys.path.insert(0, str(ROOT))
             from backend.agents.common import llm
-            out = llm.complete([{"role": "user", "content": "回覆 OK 兩個字"}], tier="cheap", agent="demo_check", max_tokens=10)
+            out = llm.complete([{"role": "user", "content": "回覆 OK 兩個字"}], tier="cheap", agent="demo_check", max_tokens=10, effort="low")
             show(OK, f"真模型呼叫成功：{out.strip()[:20]!r}")
         except Exception as e:  # noqa: BLE001
             show(BAD, f"真模型呼叫失敗：{e}")

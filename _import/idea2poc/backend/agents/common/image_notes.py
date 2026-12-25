@@ -81,7 +81,7 @@ def read_one(state: dict, agent: str, mime: str, data: bytes, said: str = "") ->
     meta: dict = {}
     try:
         reply = complete([{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], tier="vision", agent=agent,
-                         state=state, max_tokens=900, json_mode=True, tag=TAG, meta=meta, mock_response=MOCK)
+                         state=state, max_tokens=900, effort="low", json_mode=True, whole=True, tag=TAG, meta=meta, mock_response=MOCK)
         raise_if_refused(meta)
         raw = extract_json(reply)
     except LLMError as e:

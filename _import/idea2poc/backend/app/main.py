@@ -465,7 +465,8 @@ def extract_real_evidence(pid: str):
             except db.ProjectClosed:
                 raise
             except Exception as e:  # noqa: BLE001      沒接住就會永遠停在 running
-                done = validation.fail_extract(pid, f"{type(e).__name__}: {e}")
+                log.warning("evidence extraction failed: %s: %s", type(e).__name__, e)
+                done = validation.fail_extract(pid, failure.plain(e))
         except db.ProjectClosed:                # 擷取途中結案：結果不存，結案的內容不變
             if tid:
                 db.finish_task(tid, "擷取途中專案已結案，結果沒有存", "interrupted")

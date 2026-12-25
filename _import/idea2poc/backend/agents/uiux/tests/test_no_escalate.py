@@ -27,7 +27,7 @@ def calls(monkeypatch):
     seen.replies = []
 
     def fake_complete(msgs, **kw):
-        seen.append({"tier": kw.get("tier", "default"), "last": msgs[-1]["content"], "max_tokens": kw.get("max_tokens")})
+        seen.append({"tier": kw.get("tier", "default"), "last": msgs[-1]["content"], "more": kw.get("more")})
         return seen.replies.pop(0) if seen.replies else BAD
 
     monkeypatch.setattr(llm, "complete", fake_complete)
@@ -85,7 +85,7 @@ def test_truncation_gets_one_extra_call_not_counted(calls, monkeypatch):
     with pytest.raises(llm.LLMError):
         agent._call(MSGS, dict(STATE))
     assert _tiers(calls) == ["default"] * 3, _tiers(calls)      # 截斷 1 次（不算）＋原本的 2 次
-    assert calls[1]["last"] == llm.TRUNCATED_MSG and calls[1]["max_tokens"] == 12000
+    assert calls[1]["last"] == llm.TRUNCATED_MSG and [c["more"] for c in calls] == [1, 2, 2]
 
 
 def test_valid_output_returns_after_one_call(calls):

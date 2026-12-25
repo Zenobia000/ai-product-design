@@ -233,7 +233,7 @@ def run(state: dict) -> dict:
         return state
     user: dict[str, Any] = {"feedback": feedback, **ctx}
     raw = complete_json([{"role": "system", "content": SYSTEM}, {"role": "user", "content": json.dumps(user, ensure_ascii=False)}],
-                        tier="cheap", agent=AGENT, state=state, max_tokens=1500, retries=1, escalate=False,
+                        tier="cheap", agent=AGENT, state=state, max_tokens=1500, effort="low", retries=1, escalate=False,
                         mock_response=_mock(feedback, ctx) if is_mock() else None)
     if isinstance(raw, list):                             # a one-item list around the object (seen with some models)
         raw = next((x for x in raw if isinstance(x, dict)), {})

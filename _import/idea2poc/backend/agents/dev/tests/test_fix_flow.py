@@ -63,6 +63,17 @@ class FixFlow(unittest.TestCase):
         self.assertTrue(any("不可刪除或改寫規格" in a["outcome"] for a in b["fix_attempts"]))
         self.assertIn("不可刪除或改寫規格", seen[1])                              # the next attempt is told why
 
+    def test_a_reply_cut_off_refused_or_waited_out_is_not_asked_for_again(self):
+        from backend.agents.common import llm as common
+        for err in (common.OutputCut("太長"), common.ModelRefused("拒答"), common.StepDeadline("等太久")):
+            with self.subTest(err.error_kind):
+                asked = []
+                def reply(prompt):
+                    asked.append(1)
+                    raise err
+                self.fix(reply)
+                self.assertEqual(len(asked), 1)
+
     def test_copy_guard_allows_behaviour_changes_and_moving_text(self):
         txt = self.page(self.base).replace("</Page>", '<button onClick={() => window.__x = 1}>測試行為</button></Page>')
         b = self.fix(json.dumps({"summary": "加行為", "files": [{"path": "src/generated/pages/Page1.jsx", "content": txt}]}))
@@ -122,7 +133,7 @@ class FixFlow(unittest.TestCase):
         seen = {}
         llm.complete = lambda prompt, system="", **kw: seen.update(kw) or "{}"
         agent.build_poc(SPEC, project_id="t", store=self.store, base_version="v1", acceptance_feedback=DEV_ISSUE, serve=False)
-        self.assertLessEqual(seen["timeout"], 120); self.assertGreaterEqual(seen["timeout"], 10)
+        self.assertLessEqual(seen["timeout"], 240); self.assertGreaterEqual(seen["timeout"], 10)
 
     GOOD = lambda self: json.dumps({"summary": "ok", "files": [{"path": "src/generated/FIXLOG.json", "content": "fixed"}]})
     @property

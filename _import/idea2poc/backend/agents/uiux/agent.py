@@ -3037,10 +3037,11 @@ def _call(messages: list[dict], state: dict, before: dict | None = None, tier: s
             state["design_model_note"] = f"{_STRONG_FAILED.get(e.error_kind, '強模型這次沒有回覆')}，設計改用輕量模型"
     if "1" in (os.getenv("UIUX_ALLOW_ESCALATE"), os.getenv("UIUX_ESCALATE")):
         return llm.complete_json(messages, model, retries=retries, escalate=True, tier="default", agent=AGENT, state=state,
-                                 max_tokens=8000, mock_response=_mock(state))
+                                 max_tokens=ANSWER_TOKENS, mock_response=_mock(state))
     return _complete_lite(llm, messages, model, retries, state)
 
 
+ANSWER_TOKENS = 12_000          # the design JSON; one of 15,000 tokens with its thinking was seen (2026-12-25)
 _REWRITE = "Your output could not be parsed or failed validation: {err}\nReturn only a corrected JSON object, with no other text."
 
 
@@ -3049,11 +3050,11 @@ def _complete_lite(llm, messages: list[dict], model: type, retries: int, state: 
     if mock is not None and not isinstance(mock, str):
         mock = json.dumps(mock, ensure_ascii=False)
     err_chars = int(os.getenv("LLM_JSON_ERROR_CHARS") or 1500)
-    msgs, max_tokens, truncation_used, attempt, last, last_data = list(messages), 8000, False, 0, None, None
+    msgs, more, attempt, last, last_data = list(messages), 1, 0, None, None
     while attempt <= retries:
         meta: dict = {}
         text = llm.complete(msgs, mock_response=mock, json_mode=True, meta=meta, tier=tier, agent=AGENT, state=state,
-                            max_tokens=max_tokens)
+                            max_tokens=ANSWER_TOKENS, more=more)
         llm.raise_if_refused(meta)                       # 拒答：不重寫、不採用附帶的 JSON（同 complete_json）
         cut = meta.get("finish_reason") in ("length", "max_tokens")
         try:
@@ -3064,8 +3065,13 @@ def _complete_lite(llm, messages: list[dict], model: type, retries: int, state: 
             return model.model_validate(data)
         except (ValueError, ValidationError) as e:
             last = e
-            if not truncation_used and (cut or _unbalanced(text)):
-                truncation_used, max_tokens = True, min(int(max_tokens * 1.5), 32000)
+            more = max(more, meta.get("more", 1))
+            if cut and more > 1:                         # 已經給過兩倍的長度：不再問第三次（同 complete_json）。之前有一份完整的就用那份
+                if last_data is None:
+                    raise llm.OutputCut("介面設計太長，加大長度上限後仍沒有寫完，沒有使用任何部分") from None
+                break
+            if more == 1 and (cut or _unbalanced(text)):
+                more = 2
                 msgs = list(messages) + [{"role": "user", "content": llm.TRUNCATED_MSG}]
                 continue
             attempt += 1

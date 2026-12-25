@@ -18,7 +18,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from . import bundle, db
+from . import bundle, db, failure
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / "agents" / "uiux" / "eval" / "cases"
@@ -122,6 +122,8 @@ def record(idea: str, out: str, title: str | None = None, say=print, resume: str
             elif tk and tk[-1].get("error_kind") in ("rate_limit", "unavailable") and kind != "daily":
                 kind = "transient"
             overloaded = bool(tk) and tk[-1].get("error_kind") == "unavailable"
+            if tk and tk[-1].get("error_kind") in failure.NOT_RETRYABLE and tk[-1]["error_kind"] != "quota":      # 花費上限、帳戶額度、型號設定：等再久也一樣
+                kind = "fatal"
             if kind == "daily":
                 raise QuotaExhausted(f"每日額度用完（專案 {pid} 已保留，明天用 --resume {pid} 續錄）：{(s.get('error') or '')[:200]}")
             if kind == "fatal" or attempts >= max_retries:

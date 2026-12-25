@@ -45,8 +45,8 @@ class OutputInvalid(LLMError):
     stop_reason: str = ""
 
 
-class OutputCut(OutputInvalid):
-    """The reply reached max_tokens and stops halfway. No part of it is used."""
+class OutputCut(OutputInvalid, llm.OutputCut):
+    """The reply reached max_tokens and stops halfway. No part of it is used. (Raised for every cut-off reply: asking again is asking.ask's job.)"""
     error_kind = "truncated"
 
 
@@ -253,6 +253,7 @@ def converse(
     tag: str = "",
     cache: bool = True,
     check_budget: bool = True,
+    resend_timeout: bool = True,
     mock_reply: Union[dict, Callable[[list[dict]], dict], None] = None,
 ) -> Reply:
     """One request, one usage record (retries included). Returns only end_turn / tool_use replies; everything else is raised.
@@ -260,6 +261,7 @@ def converse(
     messages / tools: Anthropic format. Within one conversation only ever append to messages and keep system and tools the same:
         an edit makes earlier thinking blocks invalid (Sonnet 5.6 answers 400) and misses the cache.
     json_schema: structured output instead of tools (output_config.format).
+    resend_timeout: False for long requests: one that ran out its time is not sent again as it was (it would take as long and be billed again).
     model: pin the model of a conversation (default: the tier's model). Must be an Anthropic model.
     cache: False for a request nothing follows (judge): writing the cache costs extra and would never be read.
     check_budget: False only for judge, which the budget must not stop (merge contract §2.5: the steps are already paid for).
@@ -353,7 +355,7 @@ def converse(
                 hold.after(rec["cost_usd"] - before)
                 received = received or isinstance(e, OutputInvalid)
                 failure, again = _failure(e, model)
-                again = again and rec["cost_unknown"] <= llm.MAX_LOST_RETRIES
+                again = again and rec["cost_unknown"] <= llm.MAX_LOST_RETRIES and (resend_timeout or not isinstance(failure, CallTimeout))
                 told = _retry_after(e)
                 wait = (told if told is not None else 2.0 * 2 ** rec["retries"]) + random.uniform(0, 0.5)
                 if not again or rec["retries"] >= max_retries or (told or 0) > MAX_RETRY_WAIT_S or not llm._can_wait(wait, state):
@@ -407,10 +409,10 @@ def ask_until_usable(
     This is what the tester's "decide" needs: the replies received are its `modelTurns`.
 
     A reply cut off or off-schema, naming an unknown tool, refused by `accept`, or (with require_tool) without a tool call is dropped
-    and the same request is sent again; `max_invalid` in a row raise OutputInvalid (same as 1→100). reply is None if max_turns ran out.
+    and the same request is sent again (after a cut-off one with twice the room; cut off again raises OutputCut); `max_invalid` in a row raise OutputInvalid (same as 1→100). reply is None if max_turns ran out.
     An LLMError raised here says how many replies and retries there were in `.turns` / `.retries`."""
     names = {t["name"] for t in tools}
-    turns, retries, invalid, cost = 0, 0, 0, 0.0
+    turns, retries, invalid, cost, cut = 0, 0, 0, 0.0, False
     try:
         while max_turns is None or turns < max_turns:
             try:
@@ -420,6 +422,11 @@ def ask_until_usable(
                 cost += getattr(e, "call_cost_usd", 0.0)
                 if not isinstance(e, OutputInvalid):
                     raise
+                if isinstance(e, OutputCut):    # the same limit would cut it off again: twice the room, once
+                    if cut:
+                        raise
+                    cut, kw["max_tokens"] = True, min(kw.get("max_tokens", 8000) * 2, llm.MAX_OUT)
+                    kw["timeout"] = max(kw.get("timeout", 120), llm.out_timeout(kw["max_tokens"]))
                 problem = e
             else:
                 turns, retries, cost = turns + 1, retries + reply.retries, cost + reply.cost_usd

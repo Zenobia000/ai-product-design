@@ -359,7 +359,7 @@ def lookup(state: dict, search=None, fetch=None) -> dict:
             meta: dict = {}
             try:                                            # exactly one call per subject: no JSON rewrite, no escalation
                 text = llm.complete([{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], tier="default",
-                                    agent=AGENT, state=state, max_tokens=2500, json_mode=True, tag="lookup", meta=meta,
+                                    agent=AGENT, state=state, max_tokens=2500, effort="low", json_mode=True, whole=True, tag="lookup", meta=meta,
                                     mock_response=json.dumps(offline_copy(subj, p["topics"]), ensure_ascii=False))
                 llm.raise_if_refused(meta)                  # JSON that comes with a refusal is not used
                 raw = llm.extract_json(text)

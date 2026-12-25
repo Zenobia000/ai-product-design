@@ -221,7 +221,7 @@ def expand_keywords(brief: IdeaBrief, ctx: _Ctx) -> dict:
         [{"role": "system", "content": prompts.EXPAND_SYSTEM + regen.rule(ctx.state, prompts.REGEN_EXPAND)},
          {"role": "user", "content": brief.model_dump_json(include={"title", "one_liner", "target_users", "pain_points", "must_have"})
           + regen.block(ctx.state, ctx.rs.get("plan"))}],
-        tier="cheap", agent=AGENT, state=ctx.state, max_tokens=1200, mock_response=mock.EXPAND)
+        tier="cheap", agent=AGENT, state=ctx.state, max_tokens=1200, effort="low", mock_response=mock.EXPAND)
     caps = {"keywords": 6, "pain_queries": 8, "ptt_boards": 4, "ptt_queries": 5, "app_terms": 4, "competitor_queries": 5}
     out = as_dict(out[0] if isinstance(out, list) and out else out)       # not an object → no keywords (searches use the brief alone)
     plan = {k: texts(out.get(k))[:n] for k, n in caps.items()}
@@ -303,7 +303,7 @@ def extract_complaints(docs: list[Document], brief: IdeaBrief, ctx: _Ctx) -> lis
                            for i, d in batch)
         try:
             out = complete_json([{"role": "system", "content": sys}, {"role": "user", "content": body + extra}],
-                                tier="cheap", agent=AGENT, state=ctx.state, max_tokens=2500,
+                                tier="cheap", agent=AGENT, state=ctx.state, max_tokens=2500, effort="low",
                                 mock_response=mock.extract_for([i for i, _ in batch]))
             return dicts(as_dict(out).get("items"))            # not an object / not a list → nothing from this batch
         except Exception as e:
@@ -361,7 +361,7 @@ def cluster(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> list[PainPoi
     user = f"需求摘要中使用者自述的痛點：{json.dumps(brief.pain_points, ensure_ascii=False)}\n\n蒐集到的抱怨：\n{listing}" + regen.block(ctx.state)
     out = complete_json([{"role": "system", "content": prompts.CLUSTER_SYSTEM.format(product=_product(brief)) + regen.rule(ctx.state)},
                          {"role": "user", "content": user}],
-                        tier="default", agent=AGENT, state=ctx.state, max_tokens=3000, mock_response=mock.CLUSTER)
+                        tier="default", agent=AGENT, state=ctx.state, max_tokens=3000, effort="low", mock_response=mock.CLUSTER)
     by_n = {c["n"]: c for c in complaints}
     used: set[int] = set()
     pains: list[PainPoint] = []
