@@ -118,6 +118,13 @@ def test_download_after_closing_and_not_across_projects(client, pid):  # noqa: F
     assert client.get(f"{url}/report.html").status_code == 200
 
 
+def test_screenshots_that_were_not_taken_back_are_told():
+    r = stubs.report("prj_abc", "run_demo-completed").model_copy(deep=True)
+    assert "沒有收進來" not in render(r)
+    r.evidence_missing = 3
+    assert render(r).count("有 3 張截圖沒有收進來，整理問題時也沒有看到") == 1
+
+
 def test_the_prototype_host_and_unknown_names_hide_internal_ids():
     r = stubs.report("prj_abc", "run_demo-completed").model_copy(deep=True)
     for x in r.results:

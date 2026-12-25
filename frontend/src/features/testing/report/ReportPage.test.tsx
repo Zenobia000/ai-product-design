@@ -91,6 +91,19 @@ test("沒有這個欄位或是空的就不顯示", async () => {
   expect(screen.queryByText(/被我們擋下/)).not.toBeInTheDocument();
 });
 
+test("有截圖沒有收進來時寫出張數；都收到就不提", async () => {
+  const report = testReport("run_demo-completed");
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, evidence_missing: 12 })));
+  const { unmount } = renderApp(PATH);
+  expect(await screen.findByText("有 12 張截圖沒有收進來")).toBeInTheDocument();
+  expect(screen.getByText("整理問題時也沒有看到這些畫面。")).toBeInTheDocument();
+  unmount();
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, evidence_missing: 0 })));
+  renderApp(PATH);
+  expect(await screen.findByRole("button", { name: "1. 找不到預約入口" })).toBeInTheDocument();
+  expect(screen.queryByText(/沒有收進來/)).not.toBeInTheDocument();
+});
+
 test("清單放不下時寫只列出幾個與還有沒列出的；不靠數量猜", async () => {
   const report = testReport("run_demo-completed");
   const row = { host: "fonts.example", port: 443, reason: "not_allowed", count: 1 };

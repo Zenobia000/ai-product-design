@@ -208,6 +208,7 @@ function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }:
         ? <StaleBanner reasons={report.stale_reasons.map((r) => r.message)} rerunLabel="測目前版本" onRerun={onTestCurrent} />
         : <Notice tone="warn" title="這份結果依舊版產生">{report.stale_reasons.map((r) => <p key={r.code}>{r.message}</p>)}</Notice>)}
       {report.completeness === "partial" && <Notice tone="warn" title={`這是部分結果：${finished}／${total} 位跑完`} />}
+      {!!report.evidence_missing && <Notice tone="warn" title={`有 ${report.evidence_missing} 張截圖沒有收進來`}><p>整理問題時也沒有看到這些畫面。</p></Notice>}
       {(blocked.length > 0 || truncated) && (
         <Notice tone="info" title="部分外部內容被我們擋下">
           <p>是測試工具擋的，不一定是受測網站的問題。AI 看到的畫面可能因此少了圖片、字型或部分功能。</p>

@@ -99,7 +99,7 @@ def test_only_this_run_and_only_stored_shots():
     data["evidence"][0]["runId"] = "run_other"
     keep = {e["evidenceId"] for e in data["evidence"][:3]}
     r = report.build(run(status="stopped"), data, task_names=TASKS, stored=keep)
-    assert {e.id for e in r.evidence} == keep - {data["evidence"][0]["evidenceId"]} and r.completeness == "partial"
+    assert {e.id for e in r.evidence} == keep - {data["evidence"][0]["evidenceId"]} and r.completeness == "partial" and r.evidence_missing == len(data["evidence"]) - 1 - len(r.evidence) > 0      # 別輪的那張不算
 
 
 def test_page_key_is_relative_to_the_version_folder():

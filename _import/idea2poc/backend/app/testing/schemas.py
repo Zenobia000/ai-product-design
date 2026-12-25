@@ -434,6 +434,7 @@ class Report(Model):
     chart: ClickChart
     actions: list[Action] = Field(description="操作步驟，依人設、任務、順序排列；點擊座標在 click")
     evidence: list[Evidence]
+    evidence_missing: int = Field(0, ge=0, description="執行器列出、但沒有收進來的截圖張數；不在 evidence 裡，整理問題時也沒有看到")
 
 
 # ---------------------------------------------------------------- SSE 事件的 data
