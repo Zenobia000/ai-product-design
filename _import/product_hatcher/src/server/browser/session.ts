@@ -1,5 +1,6 @@
 // 一個工作階段＝一個獨立的 Chromium 程序，關閉後不留下 cookie、儲存或程序。
 import { spawn } from "node:child_process";
+import { readdir, readFile, readlink } from "node:fs/promises";
 import { debuglog } from "node:util";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Dialog, type Page, type Request } from "playwright";
 import type { ModelObservation } from "../../shared/generated/observation.schema.d.ts";
@@ -88,9 +89,33 @@ const run = (command: string, args: string[], env = process.env) => new Promise<
 });
 const alive = (pid: number) => { try { return process.kill(pid, 0); } catch { return false; } };
 
+/**
+ * Linux：Playwright 讓每個瀏覽器自成一個程序群組，主程序當掉後，子程序仍留在群組裡。
+ * 只回執行檔是 Playwright 瀏覽器的程序；已經結束、還沒被回收的（狀態 Z）不算。
+ */
+async function browserGroup(pid: number): Promise<number[]> {
+  const ids = (await readdir("/proc")).filter((name) => /^\d+$/.test(name));
+  const mine = await Promise.all(ids.map(async (id) => {
+    try {
+      const stat = await readFile(`/proc/${id}/stat`, "utf8"), [state, , group] = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+      return state !== "Z" && Number(group) === pid && (await readlink(`/proc/${id}/exe`)) === chromium.executablePath();
+    } catch { return false; } // 剛好結束
+  }));
+  return ids.filter((_, i) => mine[i]).map(Number);
+}
+
 /** 結束自己啟動的瀏覽器與所有子程序。children 是關閉前向瀏覽器問到的子程序；問不到（例如已經當掉）時為 null。 */
 async function killBrowser(pid: number, children: number[] | null): Promise<void> {
-  if (process.platform !== "win32") { if (alive(pid)) process.kill(pid, "SIGKILL"); return; }
+  if (process.platform !== "win32") {
+    // 結束途中可能又開新的子程序，因此反覆檢查到沒有為止。
+    for (let i = 0; i < 20; i++) {
+      const left = process.platform === "linux" ? await browserGroup(pid) : alive(pid) && i === 0 ? [pid] : [];
+      if (!left.length) return;
+      for (const id of left) try { process.kill(id, "SIGKILL"); } catch { /* 剛好結束 */ }
+      await sleep(50);
+    }
+    return;
+  }
   if (children) {
     await run("taskkill", ["/PID", String(pid), "/T", "/F"]);
     for (let i = 0; i < 20; i++) { if (![pid, ...children].some(alive)) return; await sleep(50); }
