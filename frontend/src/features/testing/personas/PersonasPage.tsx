@@ -262,13 +262,12 @@ function Decision({ t, onStarted }: { t: ReturnType<typeof useTesting>; onStarte
   const oldPlan = plan.stale;
   return (
     <DecisionCard kind="decide" title="用這份計畫開始內測？" busy={t.startRun.isPending}
-      error={failureText(t.startRun.error, "計畫")} secondary={reload(t.startRun.error)}
+      error={failureText(t.startRun.error, "計畫")} errorAction={<RunActiveLink error={t.startRun.error} />} secondary={reload(t.startRun.error)}
       choice={{ legend: "用哪種畫面測", value: [device], onChange: (v) => setDevice(v[0] as "desktop" | "mobile"), options: [
         { value: "desktop", label: "網頁（1280×800）" },
         { value: "mobile", label: "手機尺寸（390×844）", description: "手機尺寸是把瀏覽器開成手機大小，不是用真手機" },
       ] }}
       primary={{ label: oldPlan ? "沿用這份計畫並開始內測" : "開始內測", onClick: () => t.startRun.mutate(device, { onSuccess: (run) => onStarted(run.id) }) }}>
-      <RunActiveLink error={t.startRun.error} />
       {oldPlan && <p>這份計畫是依舊版人設寫的。</p>}
       <p>{personas.personas?.length ?? 0} 位人設 × {plan.tasks?.length ?? 0} 個任務。本輪花費上限 {usd(flow.default_run_budget_usd)}，到上限會暫停。</p>
     </DecisionCard>
