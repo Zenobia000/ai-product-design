@@ -161,3 +161,25 @@ test("操作期間被擋的圖片記得是哪一個操作；開起始頁與操�
     });
   } finally { await page.close(); }
 });
+
+test("網頁層看不到的連線只有 worker 的 WebSocket 與 TURN；preconnect 與 dns-prefetch 不會產生連線", { timeout: 200_000 }, async () => {
+  const js = String.raw`const u = (way) => "https://" + way + ".probe.test";
+const all = (from) => { fetch(u("fetch-" + from), { mode: "no-cors" }).catch(() => {}); new WebSocket(u("ws-" + from).replace("https", "wss")).onerror = () => {}; };`;
+  const page = await serve((req, res) => {
+    res.setHeader("content-type", req.url!.endsWith(".js") ? "text/javascript" : "text/html; charset=utf-8");
+    if (req.url === "/worker.js") return void res.end(`${js} all("worker");`);
+    if (req.url === "/sw.js") return void res.end(`${js} onmessage = () => all("service");`);
+    res.end(`<p>頁面</p><script>${js} all("page"); navigator.sendBeacon(u("beacon"), "x"); new Worker("/worker.js");
+navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready).then((r) => r.active.postMessage(1));
+for (const rel of ["preconnect", "dns-prefetch", "prefetch", "preload"]) document.head.append(Object.assign(document.createElement("link"), { rel, href: u(rel), as: "fetch" }));
+for (const [way, scheme] of [["turn-tcp", "turn:"], ["turn-tls", "turns:"]]) { const c = new RTCPeerConnection({ iceServers: [{ urls: scheme + way + ".probe.test:443?transport=tcp", username: "a", credential: "b" }] }); c.createDataChannel("x"); c.createOffer().then((o) => c.setLocalDescription(o)); }</script>`);
+  });
+  try {
+    await withTask({ startUrl: page.origin }, async (task) => {
+      await new Promise((go) => setTimeout(go, 12_000));
+      const seen = (blind: boolean) => task.refused().filter((x) => (x.resourceType === null) === blind).map((x) => x.host.replace(".probe.test", "")).sort();
+      expect(seen(true)).toEqual(["turn-tcp", "turn-tls", "ws-service", "ws-worker"]);
+      expect(seen(false)).toEqual(["beacon", "fetch-page", "fetch-service", "fetch-worker", "prefetch", "preload", "ws-page"]);
+    });
+  } finally { await page.close(); }
+});

@@ -279,7 +279,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -317,6 +317,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -478,7 +482,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -516,6 +520,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -677,7 +685,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -715,6 +723,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -876,7 +888,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -914,6 +926,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -1075,7 +1091,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -1113,6 +1129,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -1274,7 +1294,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -1312,6 +1332,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -1473,7 +1497,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -1511,6 +1535,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -1672,7 +1700,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -1710,6 +1738,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -1871,7 +1903,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -1909,6 +1941,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -2070,7 +2106,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -2108,6 +2144,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -2269,7 +2309,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -2307,6 +2347,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -2468,7 +2512,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -2506,6 +2550,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -2667,7 +2715,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -2705,6 +2753,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -2866,7 +2918,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -2904,6 +2956,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -3065,7 +3121,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -3103,6 +3159,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -3264,7 +3324,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -3302,6 +3362,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -3463,7 +3527,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -3501,6 +3565,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -3662,7 +3730,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -3700,6 +3768,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -3861,7 +3933,7 @@ export type TaskAttempt = {
     | "site_link"
   )[];
   /**
-   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。超過 20 種組合就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠、原因與資源類型只列一次；依首次發生的順序，最多 20 種主機、埠與原因的組合，同一主機最多 3 種，每種最多 5 筆：圖片、最先出現的 3 種類型，其餘併入 other。組合超過上限就不再加，並把 blockedConnectionsTruncated 設為 true。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
    *
    * @maxItems 100
    */
@@ -3899,6 +3971,10 @@ export type TaskAttempt = {
      */
     actionIds?: null | [string, ...string[]];
   }[];
+  /**
+   * true：blockedConnections 不完整，至少有一種主機、埠與原因的組合因上限沒有列出。沒有這一項視為 false；舊紀錄沒有這一項。
+   */
+  blockedConnectionsTruncated?: boolean;
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
