@@ -287,7 +287,7 @@ def _result(rid: str) -> tuple[Optional[dict], Optional[tuple[str, str]]]:
     for wait in (0, 1, 3):
         time.sleep(wait)
         try:
-            return tester.call("GET", f"/internal/runs/{rid}/result", timeout=60), None
+            return tester.call("GET", f"/internal/runs/{rid}/result"), None
         except tester.TesterError as e:
             log.warning("拿不到這一輪的結果 %s：%s", rid, e.code)
             why = (e.code, e.message)

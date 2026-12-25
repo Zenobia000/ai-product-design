@@ -160,6 +160,8 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
         add('<div class="warn"><b>這份結果依舊版產生</b>' + "".join(f"<p>{_e(r.message)}</p>" for r in report.stale_reasons) + "</div>")
     if report.completeness == "partial":
         add(f'<p class="warn">這是部分結果：{finished}／{len(people)} 位跑完。</p>')
+    if report.evidence_missing:
+        add(f'<p class="warn">有 {report.evidence_missing} 張截圖沒有收進來，整理問題時也沒有看到。</p>')
     if missing:
         add(f'<p class="warn">有 {missing} 張截圖沒有放進這個檔案（超過大小上限或讀不到），請在系統裡看。</p>')
 

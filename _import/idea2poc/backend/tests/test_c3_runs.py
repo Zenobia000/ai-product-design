@@ -563,7 +563,7 @@ def test_screenshots_taken_back_have_limits(monkeypatch, tmp_path):
     assert shots.collect("prj_a", "run_a", listed, 4) == {"evd_1", "evd_2", "evd_3"} and len(asked) == 3          # 張數
     monkeypatch.setattr(shots, "RUN_BYTES", 550)
     assert len(shots.collect("prj_a", "run_a", listed, 99)) == 5 and len(asked) == 5                              # 總大小，含先前已有的
-    monkeypatch.setattr(shots, "RUN_SECONDS", 0)
+    monkeypatch.setattr(shots, "MOST_SECONDS", 0)
     assert shots.collect("prj_a", "run_b", listed, 99) == set() and len(asked) == 5                               # 總時間
 
 

@@ -83,7 +83,7 @@ export function testReport(rid: DemoRunId): Schemas["Report"] {
   });
   return {
     run_id: rid, device, viewport, target_version: 1, is_synthetic: true, stale: false, stale_reasons: [], analysis: run.analysis,
-    completeness: run.status === "completed" ? "full" : "partial",
+    completeness: run.status === "completed" ? "full" : "partial", evidence_missing: 0,
     results: run.progress.personas.map((p) => ({
       attempt_id: `att_${p.persona_id}`, persona_id: p.persona_id, persona_name: p.name, task_id: "tsk_demo-1", task_name: "預約座位",
       status: p.status, outcome: p.status === "finished" ? "completed" : null, reason_code: null,
