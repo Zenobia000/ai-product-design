@@ -47,7 +47,10 @@ tester 不再有自己的專案、人設、任務、分析、設定與金鑰功�
 - 上傳用 JSON＋base64，不用 multipart：既有附件都這樣傳，而且環境沒有 `python-multipart`。
 - `external_ok` 不是 `true` 就回 `409 external_not_allowed`：不建專案、不存檔、不呼叫模型。
 - 上傳的錯誤碼：`upload_too_large`（413）、`upload_bad_format`、`upload_no_entry_html`、`upload_unsafe_path`、`upload_too_many_files`（422）。
-- zip 檢查（待 C 線）：路徑穿越、符號連結、檔案數、單檔與總解壓大小、必須找得到一個入口 HTML。
+- 檢查全部在記憶體完成，任何一項不合格就整包拒收；合格才寫檔，寫完才改名成 `v<N>`，不會出現寫到一半的版本。沒有 `Content-Length` 回 411，超過上限在讀內容之前就回 413。
+- 上限：上傳檔 20 MB、解開後單檔 25 MB、總量 100 MB、2000 個檔案。以實際解出的量計算，不信任檔頭。
+- 首頁取最淺的 `index.html`；沒有時，只有一個 HTML 才採用它。整包只有一個外層資料夾時會去掉。
+- 上傳的網站還不能預覽（`preview_url=null`）：要先做好 §3.4 的隔離與 CORS。`editable=null` 表示還沒判斷 AI 能不能改。
 
 **`phase` 由資料推算，不另存。** 由上往下，第一個成立的為準：
 

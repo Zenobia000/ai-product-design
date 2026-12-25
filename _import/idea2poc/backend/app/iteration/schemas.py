@@ -8,8 +8,6 @@ from pydantic import Field
 from ..testing.schemas import ErrorDetail, Job, Model, Run, RunId, ShortText, StaleReason, Text, Versioned
 
 Phase = Literal["discovery", "testing", "iteration", "closed"]
-MAX_UPLOAD_BYTES = 20_000_000
-UPLOAD_EXTENSIONS = [".html", ".zip"]
 
 
 # ---------------------------------------------------------------- 專案
@@ -31,7 +29,10 @@ class UploadVersion(Model):
 
 
 class UploadLimits(Model):
-    max_bytes: int
+    max_bytes: int = Field(description="上傳檔本身的大小")
+    max_file_bytes: int = Field(description="zip 解開後單一檔案的大小")
+    max_unpacked_bytes: int = Field(description="zip 解開後的總大小")
+    max_files: int
     extensions: list[str]
 
 
@@ -48,7 +49,7 @@ class Version(Model):
 
 class UploadedVersion(Model):
     version: int
-    editable: bool
+    editable: Optional[bool] = Field(None, description="AI 能不能直接改；null＝還沒判斷")
     reason_code: Optional[str] = None
 
 

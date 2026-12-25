@@ -52,6 +52,7 @@ app.include_router(poc_ask.router)                            # POST /api/poc/as
 app.include_router(poc_fill.router)                           # POST /api/poc/fill：POC 用 AI 理解一句話再填欄位（上限與額度檢查在 poc_fill.py）
 for _r in (projects_router, testing_router, iteration_router):  # 內測、改版（MVP 融合契約第 2 節）；目前多為假資料
     app.include_router(_r.router)
+app.include_router(projects_router.upload_router)
 
 
 # ---------------------------------------------------------------- 請求模型

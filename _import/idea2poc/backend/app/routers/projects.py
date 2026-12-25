@@ -1,24 +1,41 @@
 """專案層：上傳專案、流程總覽、花費上限（契約 §2.1、§2.5）。
 
-已是真的：建立上傳專案的資料列、phase、paused、POST /budget。
-還是假的：上傳的檔案會直接丟棄，不解壓也不檢查（C 線、R2 審查）；/uploads 與 /flow 的內測部分。
+已是真的：上傳（檢查、解壓、保存、版本）、phase、paused、POST /budget。
+還是假的：/flow 與 /impact 的內測部分。上傳的網站還不能預覽，也還沒判斷 AI 能不能改。
 """
 from __future__ import annotations
 
-import base64
-import binascii
 from typing import Literal, Optional
 
+from fastapi.routing import APIRoute
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from .. import budget, db, failure
+from .. import budget, bundle, db, failure, uploads
 from .. import phase as phase_mod
-from ..iteration.schemas import (MAX_UPLOAD_BYTES, UPLOAD_EXTENSIONS, BackTarget, BudgetBody, BudgetState, Flow, Impact, ImpactItem, UploadedVersion,
+from ..iteration.schemas import (BackTarget, BudgetBody, BudgetState, Flow, Impact, ImpactItem, UploadedVersion,
                                  UploadFileIn, UploadLimits, UploadProject, UploadVersion, Version)
 from .common import CODES, READ, errors, fail, need, need_write, require_live
 
+
+
+class LimitedBody(APIRoute):
+    """讀內容之前先看長度：FastAPI 會把整個 JSON 收進記憶體才呼叫端點，等到端點裡再檢查就太晚了。"""
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def limited(request: Request):
+            size = request.headers.get("content-length", "")
+            if not size.isdecimal():                  # 分段傳送時不知道總長度
+                raise fail("length_required")
+            if int(size) > uploads.MAX_BODY_BYTES:    # 伺服器保證內容不會比宣稱的長
+                raise fail("upload_too_large", max_bytes=uploads.MAX_UPLOAD_BYTES)
+            return await handler(request)
+        return limited
+
+
 router = APIRouter(prefix="/api", tags=["projects"])
-UPLOAD_ERRORS = ("external_not_allowed", "upload_too_large", "upload_bad_format", "upload_no_entry_html", "upload_unsafe_path", "upload_too_many_files")
+upload_router = APIRouter(prefix="/api", tags=["projects"], route_class=LimitedBody)
+UPLOAD_ERRORS = ("length_required", "external_not_allowed", "upload_too_large", "upload_bad_format", "upload_no_entry_html", "upload_unsafe_path", "upload_too_many_files")
 RUN_BUDGET_USD = 5.0
 
 
@@ -38,31 +55,25 @@ def upload_snapshot(p: dict) -> dict:
             "phase": phase_mod.compute("1to100", p["status"]), "paused": None, "created_at": p["created_at"], "updated_at": p["updated_at"]}
 
 
-def _check_file(f: UploadFileIn) -> None:
-    """格式與大小是真的檢查；解壓後的檢查（首頁、路徑、檔案數）由 C 線補。"""
-    if not f.name.lower().endswith(tuple(UPLOAD_EXTENSIONS)):
-        raise fail("upload_bad_format")
+def _read(f: UploadFileIn) -> uploads.Site:
     try:
-        data = base64.b64decode(f.data.partition(",")[2] if f.data.startswith("data:") else f.data, validate=True)
-    except (binascii.Error, ValueError):
-        raise fail("upload_bad_format")
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise fail("upload_too_large", max_bytes=MAX_UPLOAD_BYTES)
-    if not data or (f.name.lower().endswith(".zip") and not data.startswith(b"PK")):
-        raise fail("upload_bad_format")
+        return uploads.read(f.name, uploads.decode(f.data))
+    except uploads.UploadError as e:
+        raise fail(e.code, **e.extra)
 
 
 @router.get("/upload-limits", response_model=UploadLimits)
 def upload_limits():
-    return UploadLimits(max_bytes=MAX_UPLOAD_BYTES, extensions=UPLOAD_EXTENSIONS)
+    return UploadLimits(max_bytes=uploads.MAX_UPLOAD_BYTES, max_file_bytes=uploads.MAX_FILE_BYTES, max_unpacked_bytes=uploads.MAX_UNPACKED_BYTES,
+                        max_files=uploads.MAX_FILES, extensions=list(uploads.EXTENSIONS))
 
 
 @router.get("/projects/{pid}/versions", response_model=list[Version], responses=READ)
 def list_versions(pid: str):
-    """0→1 專案是真的；上傳專案是假資料，網址要等 C 線把檔案存下來才會有。"""
+    """上傳專案的 preview_url 還是 null：要先有隔離的預覽來源（契約 §3.4）。"""
     p = need(pid)
     if p["mode"] == "1to100":
-        return [Version(version=1, source="upload", created_at=p["created_at"])]
+        return [Version(version=r["version"], source="upload", created_at=r["created_at"]) for r in db.list_artifact_rows(pid) if r["type"] == uploads.ARTIFACT]
     out = []
     for r in db.list_artifact_rows(pid):
         if r["type"] == "poc_build":
@@ -72,24 +83,29 @@ def list_versions(pid: str):
     return out
 
 
-@router.post("/projects/upload", status_code=201, responses=errors("replay_mode", *UPLOAD_ERRORS))
+@upload_router.post("/projects/upload", status_code=201, responses=errors("replay_mode", *UPLOAD_ERRORS))
 def upload_project(body: UploadProject) -> dict:
     require_live()
     if not body.external_ok:
         raise fail("external_not_allowed")
-    _check_file(body.file)
-    return upload_snapshot(db.create_project(body.description, body.name, {}, mode="1to100"))
+    site = _read(body.file)                    # 先檢查再建專案：檔案不合格不會留下空專案
+    p = db.create_project(body.description, body.name, {}, mode="1to100")
+    try:
+        uploads.save(p["id"], site)
+    except Exception:
+        bundle.delete_project(p["id"])
+        raise
+    return upload_snapshot(p)
 
 
-@router.post("/projects/{pid}/uploads", status_code=201, response_model=UploadedVersion,
+@upload_router.post("/projects/{pid}/uploads", status_code=201, response_model=UploadedVersion,
              responses=errors("project_not_found", "replay_mode", "project_closed", *UPLOAD_ERRORS, "wrong_mode", "run_active"))
 def upload_version(pid: str, body: UploadVersion):
     if need_write(pid)["mode"] != "1to100":
         raise fail("wrong_mode")
     if not body.external_ok:
         raise fail("external_not_allowed")
-    _check_file(body.file)
-    return UploadedVersion(version=2, editable=True)
+    return UploadedVersion(version=uploads.save(pid, _read(body.file))["version"])
 
 
 @router.post("/projects/{pid}/budget", response_model=BudgetState, responses=errors("project_not_found", "replay_mode", "budget_too_low"))
@@ -162,5 +178,5 @@ def get_flow(pid: str, stub: Optional[Literal["testing", "ready", "running", "pa
     if "back" in actions and snap["mode"] == "0to1":
         back += [BackTarget(step="checkpoint", label=c["question"], checkpoint_id=c["id"], needs_cost_ack=True)
                  for c in db.list_checkpoints(pid) if c["status"] == "decided" and not c["superseded"]]
-    return Flow(phase=phase, last_event_id=db.last_event_id(pid), current_version=1 if snap["mode"] == "1to100" else (db.get_artifact(pid, "poc_build") or {}).get("version"),
+    return Flow(phase=phase, last_event_id=db.last_event_id(pid), current_version=uploads.latest(pid) or None if snap["mode"] == "1to100" else (db.get_artifact(pid, "poc_build") or {}).get("version"),
                 default_run_budget_usd=RUN_BUDGET_USD, active_run_id=active, paused_run_id=paused, blockers=[{"code": c, "message": CODES[c][1]} for c in blockers], actions=actions, back_targets=back)

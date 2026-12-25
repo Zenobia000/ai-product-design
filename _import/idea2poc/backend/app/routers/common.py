@@ -12,6 +12,7 @@ CODES = {
     "project_not_found": (404, "找不到這個專案"),
     "not_found": (404, "找不到這筆資料"),
     "external_not_allowed": (409, "要先確認內容可以送往外部模型，才能繼續"),
+    "length_required": (411, "上傳時要附內容長度"),
     "upload_too_large": (413, "檔案太大"),
     "upload_bad_format": (422, "只能上傳 .html 或 .zip，而且檔案內容要完整"),
     "upload_no_entry_html": (422, "找不到首頁 HTML"),
