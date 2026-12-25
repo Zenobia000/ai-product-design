@@ -91,7 +91,7 @@ const warmed = new Set()
 function warmTts(lang) {
   if (typeof window === 'undefined' || !/^https?:$/.test(window.location.protocol) || warmed.has(lang)) return
   warmed.add(lang)
-  fetch('/_tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ warm: lang }) }).catch(() => {})
+  fetch('/_tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ warm: lang }) }).then((r) => r.arrayBuffer()).catch(() => {})   // read the reply: an unread one keeps the request open, and the tester waits for it at every step
 }
 export const NAN_MIC_NOTE = '台語語音辨識尚未支援，請用國語說或直接打字'
 export const NAN_SPEAK_NOTE = '台語語音尚未支援，先用國語念'
