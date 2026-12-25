@@ -1,0 +1,12 @@
+.card { display: grid; gap: var(--pv-space-12); padding: var(--pv-space-20); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-card); background: var(--pv-bg-surface); }
+.head { display: flex; align-items: center; gap: var(--pv-space-12); }
+.spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--pv-connector); border-top-color: var(--pv-brand-primary); animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; border-style: dotted; } }
+.meta { display: flex; flex-wrap: wrap; gap: var(--pv-space-16); color: var(--pv-text-secondary); font: var(--pv-type-small); }
+.bar { display: flex; gap: var(--pv-space-4); }
+.bar i { flex: 1; height: 6px; border-radius: var(--pv-radius-pill); background: var(--pv-bg-muted); }
+.bar i[data-state="done"] { background: var(--pv-done); }
+.bar i[data-state="running"] { background: var(--pv-brand-primary); }
+.bar i[data-state="failed"] { background: var(--pv-error); }
+.state { color: var(--pv-text-tertiary); font: var(--pv-type-caption); }

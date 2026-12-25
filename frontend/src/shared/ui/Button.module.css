@@ -1,0 +1,8 @@
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--pv-space-8); min-height: 40px; padding: var(--pv-space-10) var(--pv-space-18); border-radius: var(--pv-radius-pill); border: 1px solid var(--pv-border-strong); background: var(--pv-bg-surface); color: var(--pv-text-primary); font: var(--pv-type-button); cursor: pointer; text-decoration: none; }
+.primary { border-color: var(--pv-action-primary); background: var(--pv-action-primary); color: var(--pv-on-dark); font-weight: 800; }
+.secondary { }
+.quiet { border-color: transparent; background: transparent; color: var(--pv-text-brand); }
+.small { min-height: 32px; padding: var(--pv-space-6) var(--pv-space-12); }
+.btn:disabled, .btn[aria-disabled="true"] { cursor: not-allowed; color: var(--pv-disabled-text); }
+.primary:disabled, .primary[aria-disabled="true"] { background: var(--pv-bg-muted); border-color: var(--pv-border-card); }
+.reason { display: block; flex-basis: 100%; color: var(--pv-text-tertiary); font: var(--pv-type-caption); }
