@@ -210,11 +210,13 @@ function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }:
       {(blocked.length > 0 || truncated) && (
         <Notice tone="info" title="部分外部內容被我們擋下">
           <p>是測試工具擋的，不一定是受測網站的問題。AI 看到的畫面可能因此少了圖片、字型或部分功能。</p>
-          <details>
-            <summary>擋下了哪些（{truncated ? `只列出 ${blocked.length} 個` : blocked.length}）</summary>
-            <ul>{blocked.map((b) => <li key={JSON.stringify([b.host, b.port, b.reason])} className={s.reason}>{b.host}:{b.port}・{BLOCKED_REASON[b.reason]}・{b.count} 次</li>)}</ul>
-            {truncated && <p className={s.reason}>還有其他連線被擋下，沒有列出</p>}
-          </details>
+          {blocked.length === 0 ? <p className={s.reason}>被擋下的連線沒有列出</p> : (
+            <details>
+              <summary>擋下了哪些（{truncated ? `只列出 ${blocked.length} 個` : blocked.length}）</summary>
+              <ul>{blocked.map((b) => <li key={JSON.stringify([b.host, b.port, b.reason])} className={s.reason}>{b.host}:{b.port}・{BLOCKED_REASON[b.reason]}・{b.count} 次</li>)}</ul>
+              {truncated && <p className={s.reason}>還有其他連線被擋下，沒有列出</p>}
+            </details>
+          )}
         </Notice>
       )}
       {!analyzed && (
