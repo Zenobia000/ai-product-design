@@ -13,6 +13,10 @@ export const internalRunRoutes: FastifyPluginAsync<{ services: InternalServices 
   app.setErrorHandler(sendInternalError);
   app.setNotFoundHandler(() => { throw new InternalError("not_found"); });
   app.addHook("preClose", () => runs.close());
+  // backend 對沒有內容的請求（停止、續跑）也帶 JSON 標頭；預設會當成壞掉的 JSON。需要內容的端點仍由格式檢查擋下。
+  const parse = app.getDefaultJsonParser("error", "error");
+  app.removeContentTypeParser("application/json");
+  app.addContentTypeParser("application/json", { parseAs: "string" }, (request, body, done) => { if (body === "") done(null, undefined); else void parse(request, body as string, done); });
   const view = { schema: { response: { 200: format("runView") } } };
 
   app.post<{ Body: CreateRunRequest }>("/runs", { schema: { body: format("createRunRequest"), response: { 200: format("runView") } } }, (request) => runs.create(request.body));

@@ -229,3 +229,16 @@ test("兩個 token 不會出現在檔案、回應與日誌", async () => {
   expect(stored).toContain("run_one");
   for (const text of [stored, logs, JSON.stringify(await result()), JSON.stringify(await view())]) for (const token of Object.values(TOKENS)) expect(text).not.toContain(token);
 });
+
+test("沒有內容但帶 JSON 標頭的停止與續跑照常處理；需要內容的端點仍拒絕", async () => {
+  await start({ decide: () => ({ error: "budget_exceeded", status: 402 }) });
+  await call("POST", "/runs", request());
+  await until("paused");
+  const empty = { "content-type": "application/json" };
+  expect((await call("POST", "/runs/run_one/resume", undefined, empty)).json()).toMatchObject({ status: "running" });
+  await until("paused");
+  expect((await call("POST", "/runs/run_one/stop", undefined, empty)).json()).toMatchObject({ status: "stopped" });
+  for (const path of ["/runs", "/observe"]) refused(await call("POST", path, undefined, empty), 422, "validation_failed");
+  const broken = await app.inject({ method: "POST", url: "/internal/runs", headers: { ...AUTH, ...empty, host: "127.0.0.1:4310" }, payload: "{" });
+  refused(broken, 422, "validation_failed");
+});
