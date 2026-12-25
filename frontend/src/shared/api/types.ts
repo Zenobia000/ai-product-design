@@ -36,3 +36,4 @@ import type { components } from "./schema.gen";
 export type Schemas = components["schemas"];
 export type BudgetState = Schemas["BudgetState"];
 export type Impact = Schemas["Impact"];
+export type Flow = Schemas["Flow"];

@@ -41,7 +41,7 @@ describe("DecisionCard", () => {
 describe("BudgetPausedCard", () => {
   it("新上限要大於已花金額", async () => {
     const onRaise = vi.fn(async () => {});
-    render(<BudgetPausedCard spentUsd={5} limitUsd={5} onRaise={onRaise} onStay={() => {}} />);
+    render(<BudgetPausedCard scope="project" spentUsd={5} limitUsd={5} onRaise={onRaise} onStay={() => {}} />);
     await userEvent.click(screen.getByRole("button", { name: "調高上限並繼續" }));
     expect(onRaise).not.toHaveBeenCalled();
     expect(screen.getByText("新上限要大於已花金額")).toBeInTheDocument();

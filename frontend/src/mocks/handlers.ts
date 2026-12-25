@@ -1,4 +1,5 @@
 import { http, HttpResponse } from "msw";
+import { discoveryHandlers } from "../features/discovery/mocks";
 import { iterationHandlers } from "../features/iteration/mocks";
 import { testingHandlers } from "../features/testing/mocks";
 import type { ProjectSummary } from "../shared/api/types";
@@ -15,11 +16,14 @@ export const mockProjects: ProjectSummary[] = [
     stages: stages(0, "waiting"), updated_at: "2026-12-25T02:00:00Z",
     pending_action: { type: "answer", kind: "confirm_brief", label: "等你回答", short: "回答問題", question: "主要給誰用？", checkpoint_id: null },
   },
+  { id: "demo-pains", title: "範例專案丁", mode: "0to1", phase: "discovery", status_label: "等你決定", stages: stages(1, "waiting"), updated_at: "2026-12-22T09:00:00Z" },
   { id: "demo-upload", title: "範例專案乙", mode: "1to100", stages: [], phase: "testing", status_label: "準備測試計畫", updated_at: "2026-12-24T09:00:00Z" },
   { id: "demo-iteration", title: "範例專案丙", mode: "0to1", phase: "iteration", stages: stages(3, "waiting"), status_label: "內測完成", updated_at: "2026-12-23T09:00:00Z" },
 ];
 
 export const handlers = [
+  // demo 專案的 0→1 快照要排在通用的 /projects/:pid 前面
+  ...discoveryHandlers,
   http.get("/api/projects", () => HttpResponse.json(mockProjects)),
   http.get("/api/projects/:pid", ({ params }) => {
     const project = mockProjects.find((p) => p.id === params.pid);
@@ -29,7 +33,11 @@ export const handlers = [
   // 先放線 B 的假資料，下面是總覽頁的預設值（msw 取第一個符合的）
   ...testingHandlers,
   ...iterationHandlers,
-  http.get("/api/projects/:pid/testing/runs", () => HttpResponse.json([])),
-  http.get("/api/projects/:pid/versions", () => HttpResponse.json([])),
-  http.get("/api/projects/:pid/usage", () => HttpResponse.json({ budget: { limit_usd: 3, spent_usd: 0.42 } })),
+  http.get("/api/projects/:pid/flow", ({ params }) =>
+    HttpResponse.json({ phase: mockProjects.find((p) => p.id === params.pid)?.phase ?? "discovery", actions: params.pid === "demo-iteration" ? ["propose", "retest"] : [], last_event_id: 0 })),
+  http.get("/api/projects/:pid/testing/runs", ({ params }) =>
+    HttpResponse.json(params.pid === "demo-iteration" ? [{ id: "run_demo1", status: "completed", target_version: 1, created_at: "2026-12-23T08:00:00Z", stale: false }] : [])),
+  http.get("/api/projects/:pid/versions", ({ params }) =>
+    HttpResponse.json(params.pid === "demo-iteration" ? [{ version: 1, source: "prototype", created_at: "2026-12-23T07:00:00Z", stale: false }] : [])),
+  http.get("/api/projects/:pid/usage", () => HttpResponse.json({ total: { prompt_tokens: 0, completion_tokens: 0, cost_usd: 0.42 }, budget: { limit_usd: 3, spent_usd: 0.42, exceeded: false } })),
 ];

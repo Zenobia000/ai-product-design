@@ -29,8 +29,8 @@ export function Dialog({ title, size = "md", busy = false, dirty = false, onClos
     const opener = document.activeElement;
     dialog.showModal();
     // 第一個欄位；沒有欄位就到頁尾第一個按鈕（「取消」）；報告彈窗到標題。
-    const target = size === "report" ? dialog.querySelector<HTMLElement>("h2")
-      : (dialog.querySelector<HTMLElement>("[data-dialog-body] :is(input, select, textarea)") ?? dialog.querySelector<HTMLElement>("footer button"));
+    const target = dialog.querySelector<HTMLElement>("[data-autofocus]") ?? (size === "report" ? dialog.querySelector<HTMLElement>("h2")
+      : (dialog.querySelector<HTMLElement>("[data-dialog-body] :is(input, select, textarea)") ?? dialog.querySelector<HTMLElement>("footer button")));
     target?.focus();
     return () => { dialog.close(); if (opener instanceof HTMLElement) opener.focus(); };
   }, [size]);
@@ -60,7 +60,7 @@ export function Dialog({ title, size = "md", busy = false, dirty = false, onClos
       </header>
       <div className={s.body} data-dialog-body>{children}</div>
       {asking
-        ? <footer role="alert"><span className={s.ask}>要放棄修改嗎？</span><Button onClick={() => setAsking(false)}>繼續編輯</Button><Button variant="primary" onClick={onClose}>放棄修改</Button></footer>
+        ? <footer role="alert"><span className={s.ask}>要放棄修改嗎？</span><Button autoFocus onClick={() => setAsking(false)}>繼續編輯</Button><Button variant="primary" onClick={onClose}>放棄修改</Button></footer>
         : footer && <footer>{footer}</footer>}
     </>
   );
