@@ -1,11 +1,12 @@
 /** 整條 0→1 流程接真後端（假模型）。先啟動後端，再 `npm run e2e:real`。INSIGHTDOCK_API 預設 http://127.0.0.1:18000。 */
 import { defineConfig } from "@playwright/test";
 
-const PORT = 5175;
+// 後端預設只接受 127.0.0.1:5173 的來源
+const PORT = 5173;
 
 export default defineConfig({
   testDir: "./e2e-real",
-  timeout: 300_000,
+  timeout: 600_000,
   expect: { timeout: 60_000 },
   workers: 1,
   reporter: [["list"]],

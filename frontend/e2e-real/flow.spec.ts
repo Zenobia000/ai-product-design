@@ -6,7 +6,8 @@ const h1 = (page: Page, name: string) => expect(page.getByRole("heading", { leve
 
 /** 照畫面上的「前往下一步」走，像使用者一樣，不直接改網址。 */
 async function next(page: Page, step: string) {
-  await page.getByRole("link", { name: /^前往：/ }).click();
+  // 驗收要實際截圖，做完原型可能要兩三分鐘
+  await page.getByRole("link", { name: /^前往：/ }).click({ timeout: 180_000 });
   await expect(page).toHaveURL(new RegExp(`/discovery/${step}$`));
 }
 
