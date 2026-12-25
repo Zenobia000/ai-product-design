@@ -10,13 +10,13 @@ const ORDER: StageKey[] = ["clarify", "research", "design", "develop", "verify"]
 /** 0→1 專案目前走到第幾站；做完 0→1 後回 ORDER.length。 */
 function reached(project: ProjectSummary): number {
   if (project.phase !== "discovery") return ORDER.length;
-  const current = project.stages?.find((s) => s.status !== "done" && s.status !== "pending");
+  const current = project.stages.find((s) => s.status !== "done" && s.status !== "pending");
   return current ? ORDER.indexOf(current.key) : 0;
 }
 
 export function buildNav(project: ProjectSummary): NavItem[] {
   const base = `/projects/${project.id}`;
-  const upload = project.entry === "upload";
+  const upload = project.mode === "1to100";
   const at = reached(project);
   const tested = project.phase === "iteration" || project.phase === "closed";
 
@@ -52,7 +52,7 @@ export function buildNav(project: ProjectSummary): NavItem[] {
 
 export function buildStages(project: ProjectSummary): StageItem[] {
   const base = `/projects/${project.id}`;
-  const upload = project.entry === "upload";
+  const upload = project.mode === "1to100";
   const last: Record<StageKey, string> = {
     clarify: `${base}/discovery/intake`, research: `${base}/discovery/concept`, design: `${base}/discovery/style`,
     develop: `${base}/discovery/prototype`, verify: base,
@@ -65,8 +65,9 @@ export function buildStages(project: ProjectSummary): StageItem[] {
     if (project.phase !== "discovery") {
       return id === "develop" ? { id, state: "current", to: `${base}/testing/personas` } : { id, state: "done", to: last[id] };
     }
-    const status = project.stages?.find((s) => s.key === id)?.status ?? "pending";
-    const state = status === "running" ? "current" : status === "pending" ? (upload && id === "develop" ? "current" : "idle") : status;
+    const status = project.stages.find((s) => s.key === id)?.status ?? "pending";
+    const active = status === "running" || status === "waiting" || status === "failed";
+    const state = active && project.paused ? "paused" : status === "running" ? "current" : status === "pending" ? (upload && id === "develop" ? "current" : "idle") : status;
     return { id, state, ...(state !== "idle" && { to: upload ? `${base}/testing/personas` : last[id] }) };
   });
 }

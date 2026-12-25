@@ -17,20 +17,19 @@ export type AppShellProps = {
   children: ReactNode;
 };
 
+let lastPath: string | null = null;
+
 const SAVED = { saved: "已儲存", saving: "儲存中", unsaved: "尚未儲存" } as const;
 
 export function AppShell({ project, nav, stages, saved, aside, children }: AppShellProps) {
   const [open, setOpen] = useState(() => typeof matchMedia !== "function" || matchMedia("(min-width: 1280px)").matches);
   const main = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
-  const first = useRef(true);
-
-  // 換頁後焦點移到標題；第一次載入不搶焦點。
+  // 換頁後焦點移到標題；第一次載入不搶焦點。外殼每頁重新掛載，所以上一個網址記在模組層。
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    const changed = lastPath !== null && lastPath !== pathname;
+    lastPath = pathname;
+    if (!changed) return;
     const heading = main.current?.querySelector("h1");
     heading?.setAttribute("tabindex", "-1");
     heading?.focus();
