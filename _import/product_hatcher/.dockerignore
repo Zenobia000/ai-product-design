@@ -3,8 +3,6 @@ dist
 test-results
 playwright-report
 evals/results
-.env
-.env.*
-!.env.example
+**/.env*
 Dockerfile
 .dockerignore

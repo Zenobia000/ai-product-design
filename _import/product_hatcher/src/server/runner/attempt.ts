@@ -204,6 +204,7 @@ export async function runAttempt({ run, attemptId, log, browser: openBrowser, mo
         idle++;
         ({ toolResult: result, screenshot } = after);
       } else {
+        if (session.uploadAsked()) return "unsupported_interaction";
         const { claim, explanation } = decision;
         if (claim !== "gave_up" || acceptGiveUp({ deadEndCount: counts().deadEndCount, giveUpAfter: persona!.strategy.giveUpAfter, rejectedSinceLastAction })) {
           draft.personaReport = { claim, explanation: redact(explanation).slice(0, 4000) };
