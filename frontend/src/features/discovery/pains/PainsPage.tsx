@@ -39,18 +39,41 @@ function CountTag({ c }: { c: PainCluster }) {
   return <Tag tone="plain">{c.evidence_count} 則引用</Tag>;
 }
 
+/** 引用網站的則數；AI 推測沒有外部來源，不算。 */
+function sourcesOf(clusters: PainCluster[]): [string, number][] {
+  const count = new Map<string, number>();
+  for (const q of clusters.filter((c) => !c.unsupported).flatMap((c) => c.quotes)) {
+    if (q.url) count.set(host(q.url), (count.get(host(q.url)) ?? 0) + 1);
+  }
+  return [...count].sort((a, b) => b[1] - a[1]);
+}
+
+/** 長條只在最多的一群有這麼多則時才畫：1～2 則畫出來會把 2 比 1 看成兩倍聲量。 */
+const BAR_FROM = 5;
+
 function Clusters({ clusters }: { clusters: PainCluster[] }) {
   const [index, setIndex] = useState(0);
   const current = clusters[Math.min(index, clusters.length - 1)]!;
+  const quoted = (c: PainCluster) => (c.unsupported || onlyAi(c) ? 0 : c.evidence_count);
+  const total = clusters.reduce((sum, c) => sum + quoted(c), 0);
+  const most = Math.max(...clusters.map(quoted));
+  const sources = sourcesOf(clusters);
   return (
     <>
+      {total > 0 && <p>{total} 則引用整理成 {clusters.length} 群</p>}
+      {sources.length > 1 && <ul className={s.sources} aria-label="引用來源">{sources.map(([name, n]) => <li key={name}><Tag tone="plain">{name} {n} 則</Tag></li>)}</ul>}
       <p className={s.note}>依引用則數排列，則數不代表聲量。分群是 AI 整理的。</p>
       <div className={s.split}>
         <ul className={s.list} aria-label="痛點群">
-          {clusters.map((c) => (
+          {clusters.map((c, i) => (
             <li key={c.id}>
-              <button type="button" aria-current={c === current} onClick={() => setIndex(clusters.indexOf(c))}>
-                <b>{c.summary}</b>
+              <button type="button" aria-current={c === current} onClick={() => setIndex(i)}>
+                <span className={s.number} aria-hidden="true">{i + 1}</span>
+                <span className={s.item}>
+                  <b>{c.summary}</b>
+                  {!c.unsupported && c.quotes[0] && <span className={s.quote}>「{c.quotes[0].quote}」</span>}
+                  {most >= BAR_FROM && <span className={s.bar} aria-hidden="true"><span style={{ width: `${(quoted(c) / most) * 100}%` }} /></span>}
+                </span>
                 <CountTag c={c} />
               </button>
             </li>
@@ -94,11 +117,12 @@ function Select({ pid, checkpoint, clusters, draft }: { pid: string; checkpoint:
         onClick: () => decide.mutate({ checkpointId: checkpoint.id, optionIds: picked, ...(note.trim() && { text: note.trim() }) }),
         blockedReason: picked.length ? undefined : "至少選 1 個",
       }}
+      count={`已選 ${picked.length}／${checkpoint.options.length} 個`}
       busy={decide.isPending} error={decide.isError ? writeError(decide.error) : undefined}
     >
-      <p><Tag tone="ai">AI 推測</Tag> 分群還沒驗證，需要用問卷和訪談確認。</p>
-      <Choice legend={`已選 ${picked.length}／${checkpoint.options.length} 個`} multi value={picked} onChange={setPicked}
+      <Choice legend="痛點" hideLegend multi value={picked} onChange={setPicked}
         options={checkpoint.options.map((o) => { const description = describe(o.id, o.description); return { value: o.id, label: o.label, ...(description && { description }) }; })} />
+      <p><Tag tone="ai">AI 推測</Tag> 分群還沒驗證，需要用問卷和訪談確認。</p>
       <TextArea label="給下一步的補充（選填）" hint="AI 做下一步時會參考，這一頁的結果不會變" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
     </DecisionCard>
   );

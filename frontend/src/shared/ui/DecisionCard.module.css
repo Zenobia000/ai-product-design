@@ -1,5 +1,12 @@
-.card { display: grid; gap: var(--pv-space-12); padding: var(--pv-space-18); background: var(--pv-bg-selected); border: 1px solid var(--pv-brand-primary); border-radius: var(--pv-radius-card); }
+.card { display: flex; flex-direction: column; gap: var(--pv-space-12); padding: var(--pv-space-18); background: var(--pv-bg-selected); border: 1px solid var(--pv-brand-primary); border-radius: var(--pv-radius-card); }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--pv-space-8); }
+.count { color: var(--pv-text-secondary); font: var(--pv-type-small); }
 .kind { display: flex; align-items: center; gap: var(--pv-space-8); color: var(--pv-text-brand); font: var(--pv-type-small-strong); }
 .kind::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--pv-brand-primary); box-shadow: var(--pv-ring-waiting); }
 .error { color: var(--pv-error); }
+.footer { display: grid; gap: var(--pv-space-8); }
+/* 手機整頁一起捲，維持原樣 */
+@media (min-width: 768px) {
+  .footer { position: sticky; bottom: calc(-1 * var(--pv-space-20)); z-index: 1; margin: 0 calc(-1 * var(--pv-space-18)) calc(-1 * var(--pv-space-18)); padding: var(--pv-space-10) var(--pv-space-18) var(--pv-space-18); background: var(--pv-bg-selected); border-radius: 0 0 var(--pv-radius-card) var(--pv-radius-card); }
+}
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--pv-space-8); }

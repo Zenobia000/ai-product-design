@@ -28,14 +28,14 @@ export function Select({ label, hint, error, ...input }: FieldProps & Omit<Compo
 }
 
 export type Option = { value: string; label: string; description?: string };
-export type ChoiceProps = { legend: string; multi?: boolean; options: Option[]; value: string[]; onChange(value: string[]): void };
+export type ChoiceProps = { legend: string; hideLegend?: boolean; multi?: boolean; options: Option[]; value: string[]; onChange(value: string[]): void };
 
 /** 原生 radio／checkbox：方向鍵切換單選、空白鍵勾選。 */
-export function Choice({ legend, multi = false, options, value, onChange }: ChoiceProps) {
+export function Choice({ legend, hideLegend = false, multi = false, options, value, onChange }: ChoiceProps) {
   const name = useId();
   return (
     <fieldset className={s.choice}>
-      <legend>{legend}</legend>
+      <legend className={hideLegend ? "sr-only" : undefined}>{legend}</legend>
       {options.map((option) => (
         <label key={option.value} className={s.option}>
           <input type={multi ? "checkbox" : "radio"} name={name} value={option.value} checked={value.includes(option.value)}
