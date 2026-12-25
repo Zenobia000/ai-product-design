@@ -21,3 +21,18 @@ describe("設計稿差異", () => {
     expect(await screen.findByText(/^當時的決定：/)).toBeInTheDocument();
   });
 });
+
+describe("設計稿差異（第二批）", () => {
+  it("D9 決定卡選項不出現內部的來源分類", async () => {
+    renderApp("/projects/real-select_pain/discovery/pains");
+    await screen.findByRole("button", { name: /採納/ });
+    expect(document.body.textContent).not.toMatch(/爬蟲|搜尋\d/);
+  });
+  it("D15 沒有本案資料時寫「還沒決定」", async () => {
+    renderApp("/projects/real-expert_decide/discovery/gap");
+    const table = await screen.findByRole("table");
+    const ours = [...table.querySelectorAll("tbody tr")].map((row) => row.lastElementChild!.textContent);
+    expect(ours.length).toBeGreaterThan(0);
+    expect(new Set(ours)).toEqual(new Set(["還沒決定"]));
+  });
+});

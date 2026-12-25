@@ -73,7 +73,7 @@ export function AppShell({ project, nav, stages, saved, aside, cardFirst = false
     heading?.focus();
   }, [pathname]);
 
-  const content = <main key="main" id="main" className={s.main} ref={main} tabIndex={-1}><CardContext.Provider value={card}>{children}</CardContext.Provider></main>;
+  const content = <main key="main" id="main" className={s.main} ref={main} tabIndex={0}><CardContext.Provider value={card}>{children}</CardContext.Provider></main>;
   const side = aside
     ? <aside key="aside" ref={setAsideEl} className={s.aside} aria-label="對話與決定">{aside}</aside>
     : <div key="aside" className={s.aside} data-empty />;
