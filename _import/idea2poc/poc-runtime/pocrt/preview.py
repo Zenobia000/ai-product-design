@@ -3,10 +3,25 @@ from __future__ import annotations
 import os, re, threading, urllib.error, urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 from .paths import PREVIEW_HOST, PREVIEW_PORT, VERSIONS_DIR
 from .ttsd import DynamicTts
 from .fillproxy import FillProxy, MAX_BODY
 from .askproxy import AskProxy, MAX_BODY as ASK_MAX
+
+# Pages here are AI-made: they may talk to this server only, never to the product's API (contract 3.4).
+CSP = "connect-src 'self' data: blob:; form-action 'self'; base-uri 'self'; object-src 'none'"
+
+
+def host_ok(host: str) -> bool:
+    """Loopback, *.localhost, or IDEA2POC_ALLOWED_HOSTS: a rebound foreign domain is refused."""
+    try:
+        name = (urlsplit(f"//{host}").hostname or "").rstrip(".")
+    except ValueError:
+        return False
+    extra = {h.strip().lower() for h in os.environ.get("IDEA2POC_ALLOWED_HOSTS", "").split(",") if h.strip()}
+    return name in {"127.0.0.1", "localhost", "::1"} | extra or name.endswith(".localhost")
+
 
 _ROUTE = re.compile(r"^/preview/([A-Za-z0-9_.-]+)/(v\d+)(/.*)?$")
 
@@ -29,7 +44,22 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
                 return str(root / "__none__")
             return str(target / "index.html" if target.is_dir() else target)
 
+        def refused(self, post=False):
+            host, origin = self.headers.get("Host") or "", self.headers.get("Origin")
+            # "null": the product shows prototypes in a sandboxed iframe, whose requests carry an opaque origin
+            if host_ok(host) and not (post and origin not in (None, "null", f"http://{host}")):
+                return False
+            self.close_connection = True
+            self.send_response(403); self.send_header("Content-Length", "0"); self.end_headers()
+            return True
+
+        def do_HEAD(self):
+            if not self.refused():
+                super().do_HEAD()
+
         def do_GET(self):
+            if self.refused():
+                return
             m = _ROUTE.match(self.path.split("?", 1)[0])
             if m and not m.group(3):                      # /preview/p/v1  -> add trailing slash
                 self.send_response(301); self.send_header("Location", self.path.split("?")[0] + "/"); self.end_headers(); return
@@ -37,6 +67,8 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
 
         def do_POST(self):
             # POST /_tts {text, lang} -> audio/wav | 503 {fallback}; see pocrt/ttsd.py. Nothing else accepts POST.
+            if self.refused(post=True):
+                return
             route = self.path.split("?", 1)[0]
             if route == "/_fill" and fill is not None:                # POST /_fill -> backend POST /api/poc/fill (see pocrt/fillproxy.py); always 200, source "off" when it cannot be answered
                 try:
@@ -95,7 +127,9 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
 
         def end_headers(self):
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Origin", "*")   # needed by the sandboxed iframe (opaque origin); prototypes hold mock data only
+            self.send_header("Content-Security-Policy", CSP)
+            self.send_header("X-Content-Type-Options", "nosniff")
             # allow embedding in the main product's iframe
             super().end_headers()
 

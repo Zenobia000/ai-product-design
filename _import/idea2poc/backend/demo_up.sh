@@ -32,6 +32,7 @@ MODE="${MODE:-replay}"
 API_PORT="${PORT:-8000}"
 PREVIEW_PORT="${POC_PREVIEW_PORT:-4173}"
 FRONT_PORT="${FRONT_PORT:-5173}"
+export IDEA2POC_ALLOWED_ORIGINS="${IDEA2POC_ALLOWED_ORIGINS:-http://127.0.0.1:$FRONT_PORT,http://localhost:$FRONT_PORT}"   # 後端只接受這些前端來源
 PIDS=()
 cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; }
 trap cleanup EXIT INT TERM
