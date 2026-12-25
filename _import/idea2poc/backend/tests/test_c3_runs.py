@@ -548,9 +548,17 @@ def test_a_reply_that_drips_is_cut_off_in_time(monkeypatch, head):
     try:
         with pytest.raises(tester.TesterError) as e:
             tester.call("GET", "/internal/runs/x", timeout=0.5)
-        assert e.value.code == "tester_unavailable" and time.monotonic() - began < 3 and gone.wait(3)
+        assert e.value.code == "tester_unavailable" and "太慢" in e.value.message and time.monotonic() - began < 3 and gone.wait(3)
     finally:
         srv.close()
+
+
+def test_a_tester_that_is_not_running_is_said_so(monkeypatch):
+    with socket.create_server(("127.0.0.1", 0)) as srv:
+        port = srv.getsockname()[1]
+    monkeypatch.setenv("UXT_TESTER_URL", f"http://127.0.0.1:{port}")
+    with pytest.raises(tester.TesterError, match="沒有啟動"):
+        tester.call("GET", "/internal/runs/x")
 
 
 def test_screenshots_taken_back_have_limits(monkeypatch, tmp_path):
