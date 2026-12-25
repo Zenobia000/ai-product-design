@@ -45,7 +45,7 @@ export function testRun(id: DemoRunId): Schemas["Run"] {
   const status = RUN_STATUS[id];
   const ended = status === "completed" || status === "stopped" || status === "failed";
   const second = status === "completed" ? "finished" : status === "running" ? "running" : "interrupted";
-  return {
+  return { demo: false,
     device: id === "run_demo-mobile" ? "mobile" : "desktop",
     viewport: id === "run_demo-mobile" ? { width: 390, height: 844, device_scale_factor: 1 } : { width: 1280, height: 800, device_scale_factor: 1 },
     id, project_id: "demo-upload", status, target_version: 1, persona_version: 1, plan_version: 1,

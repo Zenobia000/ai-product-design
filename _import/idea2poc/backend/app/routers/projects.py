@@ -1,7 +1,7 @@
 """專案層：上傳專案、流程總覽、花費上限（契約 §2.1、§2.5）。
 
 已是真的：上傳（檢查、解壓、保存、版本）、phase、paused、POST /budget。
-還是假的：/flow 與 /impact 的內測部分。上傳的網站還不能預覽，也還沒判斷 AI 能不能改。
+/flow 的人設、計畫與每一輪與改版也是真的。上傳的網站還不能預覽，也還沒判斷 AI 能不能改。
 """
 from __future__ import annotations
 
@@ -10,11 +10,13 @@ from typing import Literal, Optional
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.routing import APIRoute
 
-from .. import budget, bundle, db, failure, lifecycle, untrusted, uploads
+from .. import budget, bundle, db, failure, lifecycle, site_preview, untrusted, uploads
 from .. import phase as phase_mod
 from ..discovery_schemas import ProjectSnapshot, documents
 from ..iteration.schemas import (BackTarget, BudgetBody, BudgetState, Flow, Impact, ImpactItem, UploadedVersion,
                                  UploadFileIn, UploadLimits, UploadProject, UploadVersion, Version)
+from ..iteration import changes
+from ..testing import documents as testing_docs, store
 from .common import CODES, READ, errors, fail, need, need_write, require_live
 
 
@@ -42,7 +44,7 @@ RUN_BUDGET_USD = 5.0
 
 def paused_state(p: dict, failed: Optional[dict]) -> Optional[dict]:
     """資料庫仍記 failed（graph.py 的行為不變）；前端看到 paused 就顯示暫停，不顯示失敗。"""
-    if (failed or {}).get("kind") != "budget":
+    if (failed or {}).get("kind") != "budget" and not store.paused_jobs(p["id"]):      # 人設、計畫等產生工作碰到上限時，專案本身沒有失敗
         return None
     b = budget.status(p["id"], p["options"])
     return {"reason": "budget_exceeded", "limit_usd": b["limit_usd"], "spent_usd": b["spent_usd"]}
@@ -57,7 +59,7 @@ def upload_snapshot(p: dict, stub: Optional[str] = None) -> dict:
     return {"id": p["id"], "title": p["title"], "idea": p["idea"], "status": p["status"], "stage": None, "short_title": p["title"],
             "mode": "1to100", "status_label": "1→100・已結案" if closed else "1→100・準備內測", "pending_action": None, "stale_artifacts": [], "round": p["round"],
             "stages": [], "waiting_for": None, "pending_checkpoint": None, "error": p["error"], "failure": None, "regenerating": None,
-            "phase": phase_mod.compute("1to100", p["status"], finished=closed), "paused": paused, "created_at": p["created_at"], "updated_at": p["updated_at"]}
+            "phase": phase_mod.compute("1to100", p["status"], finished=closed, revision_open=changes.current(p["id"]) is not None, last_step=changes.last_step(p["id"])), "paused": paused, "created_at": p["created_at"], "updated_at": p["updated_at"]}
 
 
 def _accept(pid_for, f: UploadFileIn) -> tuple[str, dict]:
@@ -78,7 +80,8 @@ def list_versions(pid: str):
     """上傳專案的 preview_url 還是 null：要先有隔離的預覽來源（契約 §3.4）。"""
     p = need(pid)
     if p["mode"] == "1to100":
-        return [Version(version=r["version"], source="upload", created_at=r["created_at"]) for r in db.list_artifact_rows(pid) if r["type"] == uploads.ARTIFACT]
+        return [Version(version=r["version"], source="revision" if (made := (db.get_artifact(pid, uploads.ARTIFACT, r["version"]) or {}).get("revision_id")) else "upload", revision_id=made or None,
+                        preview_url=site_preview.url(pid, r["version"]), created_at=r["created_at"]) for r in db.list_artifact_rows(pid) if r["type"] == uploads.ARTIFACT]
     out = []
     for r in db.list_artifact_rows(pid):
         if r["type"] == "poc_build":
@@ -108,12 +111,14 @@ def upload_project(body: UploadProject) -> dict:
 
 
 @upload_router.post("/projects/{pid}/uploads", status_code=201, response_model=UploadedVersion,
-             responses=errors("project_not_found", "replay_mode", "project_closed", *UPLOAD_ERRORS, "wrong_mode", "run_active"))
+             responses=errors("project_not_found", "replay_mode", "project_closed", *UPLOAD_ERRORS, "wrong_mode", "run_active", "revision_running"))
 def upload_version(pid: str, body: UploadVersion):
     if need_write(pid)["mode"] != "1to100":
         raise fail("wrong_mode")
     if not body.external_ok:
         raise fail("external_not_allowed")
+    if any(r["status"] == "running" for r in store.list_revisions(pid)):
+        raise fail("revision_running")
     return UploadedVersion(version=_accept(lambda: pid, body.file)[1]["version"])
 
 
@@ -123,23 +128,35 @@ def raise_budget(pid: str, body: BudgetBody, request: Request):
     p = need_write(pid)
     if body.limit_usd <= budget.spent(pid):
         raise fail("budget_too_low", spent_usd=budget.spent(pid))
-    paused = paused_state(p, failure.for_project(p)) is not None
+    failed = failure.for_project(p)
+    paused, stopped = paused_state(p, failed) is not None, (failed or {}).get("kind") == "budget"
     db.update_project(pid, options={**(p["options"] or {}), "budget_usd": body.limit_usd})
-    if paused and p["mode"] != "1to100":           # 上傳專案沒有 LangGraph 流程；重新開始產生工作由 C 線接
+    now = db.get_project(pid)
+    resumed = any([testing_docs.resume_paused(now), changes.resume_paused(now)])      # 因上限停下的人設、計畫或方案
+    if stopped and p["mode"] != "1to100":          # 上傳專案沒有 LangGraph 流程；重新開始產生工作由 C 線接
         request.app.state.orch.retry(pid)          # LangGraph 從停下的節點接續，前面的結果不重做
-    return BudgetState(**budget.status(pid), resumed=paused)
+    return BudgetState(**budget.status(pid), resumed=paused or resumed)
 
 
 _ITEMS = [("personas", "人設"), ("plan", "測試計畫"), ("report", "內測報告"), ("proposals", "改版方案"), ("closing_prd", "結案 PRD")]
 
 
+def _later(pid: str, first: int) -> list[ImpactItem]:
+    """從第 first 項起，已經有內容的才會過期；還沒做的不列。"""
+    out = []
+    for item, label in _ITEMS[first:]:
+        n = sum(r["result"] is not None for r in store.list_runs(pid)) if item == "report" else (store.get_doc(pid, item) or {}).get("version", 0)
+        if n:
+            out.append(ImpactItem(item=item, label=label, version=None if item == "report" else n))
+    return out
+
+
 @router.get("/projects/{pid}/impact", response_model=Impact, responses=errors("project_not_found", "not_found"))
 def get_impact(pid: str, step: Literal["personas", "plan", "proposals", "checkpoint"], checkpoint_id: Optional[str] = None):
-    """退回把關點的重跑階段與花費是真的（沿用 reopen-preview）；其餘版本號是假資料。"""
+    """哪些已有的內容會標過期；退回把關點另附重跑階段與花費（沿用 reopen-preview）。"""
     need(pid)
     if step != "checkpoint":
-        after = {"personas": 1, "plan": 2, "proposals": 4}[step]      # 該步之後、會受影響的項目；換方案不影響已完成的報告
-        return Impact(step=step, will_stale=[ImpactItem(item=i, label=n, version=1) for i, n in _ITEMS[after:]])
+        return Impact(step=step, will_stale=_later(pid, {"personas": 1, "plan": 2, "proposals": 4}[step]))      # 換方案不影響已完成的報告
     from .. import main
     cp = db.get_checkpoint(checkpoint_id or "")
     if not cp or cp["project_id"] != pid:
@@ -151,7 +168,7 @@ def get_impact(pid: str, step: Literal["personas", "plan", "proposals", "checkpo
     reason = plan["blocked_reason"]
     keep = {"select_style": 2, "select_mvp": 1}.get(cp["kind"], 0)     # 契約 §2.2：只有依據的決定被撤回才過期
     return Impact(step=step, reruns=[r["label"] for r in plan["rerun_stages"]], estimated_cost_usd=plan["estimated_cost_usd"] if plan["rerun_stages"] else None,
-                  will_stale=[ImpactItem(item="discovery", label="0→1 後續結果")] + [ImpactItem(item=i, label=n, version=1) for i, n in _ITEMS[keep:]],
+                  will_stale=[ImpactItem(item="discovery", label="0→1 後續結果")] + _later(pid, keep),
                   blocked={"code": "reopen_blocked", "message": reason} if reason else None)
 
 
@@ -170,17 +187,31 @@ _FLOW = {  # 狀態 → (phase, 進行中, 暫停中, 擋住的原因, 可做的
 def get_flow(pid: str, stub: Optional[Literal["testing", "ready", "running", "paused", "tested", "iteration", "closed"]] =
              Query(None, alias="_stub", include_in_schema=False)):
     from .. import main
-    snap = main.snapshot(need(pid)["id"])
+    p = need(pid)
+    snap = main.snapshot(pid)
     if stub:
         phase, active, paused, blockers, actions = _FLOW[stub]
-    elif snap["phase"] == "testing":
-        phase, active, paused, blockers, actions = _FLOW["testing"]
     elif snap["phase"] == "closed":
         phase, active, paused, blockers, actions = _FLOW["closed"]
     else:                                   # 0→1：停在 trial 才能準備內測
-        trial = (snap["pending_checkpoint"] or {}).get("kind") == "trial"
-        phase, active, paused, blockers = snap["phase"], None, None, _FLOW["testing"][3] if trial else ["prototype_not_ready"]
-        actions = (["generate_personas"] if trial else []) + (["decide_checkpoint"] if snap["pending_checkpoint"] else [])
+        mine = next(iter(store.list_runs(pid, unfinished=True)), None)
+        paused = mine["id"] if mine and mine["status"] == "paused_budget" else None
+        phase, active = snap["phase"], mine["id"] if mine and not paused else None
+        testable = snap["mode"] == "1to100" or (snap["pending_checkpoint"] or {}).get("kind") == "trial"
+        blockers = testing_docs.blockers(pid) if testable else ["prototype_not_ready"]
+        actions = ["generate_personas"] if testable else []
+        if testable and not any(b.startswith("personas_") for b in blockers):
+            actions.append("generate_plan")
+        busy = store.busy(pid)
+        if busy:
+            blockers = [*blockers, busy.code]
+        if not blockers:
+            actions.append("start_run")
+        if "start_run" in actions and store.list_runs(pid):
+            actions.append("retest")
+        actions += changes.actions(p)
+        actions += ["resume_run", "stop_run"] if paused else ["stop_run"] if active else []
+        actions += (["decide_checkpoint"] if snap["pending_checkpoint"] else []) + (["back"] if phase in ("testing", "iteration") else [])
     back = [BackTarget(step="personas", label="人設"), BackTarget(step="plan", label="測試計畫")] if "back" in actions else []
     if "select_proposal" in actions:
         back.append(BackTarget(step="proposals", label="改版方案"))

@@ -1,6 +1,7 @@
 """匯入的專案包是別人給的資料：不能執行裡面指定的函式，也不能照用裡面的網址、路徑、花費與狀態。"""
 import base64
 import json
+import os
 import threading
 
 import ormsgpack
@@ -171,6 +172,11 @@ def test_a_bundle_cannot_raise_its_own_budget(old, want, got):  # noqa: F811
 
 
 # ---------------------------------------------------------------- F2
+def _address(pid, version):
+    """每一版只能是自己的主機名稱；整個網址都由專案編號與版本決定，不含匯入檔裡的任何字。"""
+    return f"http://{pid}-v{version}.localhost:{os.environ.get('POC_PREVIEW_PORT') or 4173}/preview/{pid}/v{version}/"
+
+
 def test_addresses_and_paths_are_rebuilt(old, tmp_path):  # noqa: F811
     c, pid, z = old
     evil = {"preview_url": "javascript:alert(1)//preview/x/v1/", "source_path": "/etc"}
@@ -196,7 +202,7 @@ def test_addresses_and_paths_are_rebuilt(old, tmp_path):  # noqa: F811
         edit_rows("db/checkpoints.jsonl", cp)(m)
         edit_rows("graph/checkpoints.jsonl", graph)(m)
     assert send(c, _repack(z, edit)).status_code == 201
-    good = f"{bundle.preview_base()}/preview/{pid}/v1/"
+    good = _address(pid, 1)
     assert [v["preview_url"] for v in c.get(f"/api/projects/{pid}/versions").json()] == [good]
     poc = db.get_artifact(pid, "poc_build")
     assert poc["preview_url"] == good and poc["source_path"] == str(tmp_path / "versions" / pid / "v1")
@@ -209,7 +215,8 @@ def test_addresses_and_paths_are_rebuilt(old, tmp_path):  # noqa: F811
 def test_versions_rebuild_addresses_already_in_the_database(old):  # noqa: F811
     c, pid, _ = old
     db.save_artifact(pid, "poc_build", {**db.get_artifact(pid, "poc_build"), "preview_url": "javascript:alert(1)"}, "dev")
-    assert all(v["preview_url"].startswith(f"{bundle.preview_base()}/preview/{pid}/v") for v in c.get(f"/api/projects/{pid}/versions").json())
+    rows = c.get(f"/api/projects/{pid}/versions").json()
+    assert rows and [v["preview_url"] for v in rows] == [_address(pid, v["version"]) for v in rows]
 
 
 @pytest.mark.parametrize("url,ok", [("https://a.tw/x:1", True), ("http://a.tw", True), ("/api/projects/p/evidence/a.png", True), ("", True),

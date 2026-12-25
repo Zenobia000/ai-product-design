@@ -39,6 +39,17 @@ class _LLMClock:
         return llm.complete(prompt, system=system, state=state, tier=tier, tag=tag, timeout=min(120.0, max(10.0, remaining / 3)))
 
 
+def _demo_patch(source, issues) -> str | None:
+    """Scripted demo only (LLM_MOCK=1 and UXT_FAKE_AI=scripted): the prepared fix of the demo prototype, in the format and through the checks of a model reply."""
+    if os.environ.get("UXT_FAKE_AI", "").lower() != "scripted" or llm.real_available() or not llm.available():
+        return None
+    from backend.app.testing import demo_fix
+    patch = demo_fix.search_fix(source, "\n".join(str(i.get("note") or "") for i in issues))
+    if patch is None:
+        raise ValueError("示範的修正已經在這一版裡，沒有其他可以改的")
+    return json.dumps(patch, ensure_ascii=False)
+
+
 def _plain(x):
     """Accept dict / pydantic v1/v2 object / dataclass-like."""
     if x is None or isinstance(x, (dict, list, str, int, float, bool)):
@@ -270,7 +281,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
             undo = None
             try:
                 prompt = fixer.build_prompt(info.path, spec, issues) + (f"\n\n上一次嘗試失敗，請修正這個問題後重新回覆完整 JSON：\n{feedback}" if feedback else "")
-                out = clock.ask(prompt, fixer.SYSTEM, state, tier=tier, tag="escalated_from=default" if tier == "strong" else "")
+                out = _demo_patch(info.path, issues) or clock.ask(prompt, fixer.SYSTEM, state, tier=tier, tag="escalated_from=default" if tier == "strong" else "")
                 raw_reply = out                      # kept in poc_meta.json so a bad patch can be diagnosed afterwards
                 patch = fixer.parse_patch(out)
                 fixer.check_copy_preserved(info.path, spec, issues, patch)

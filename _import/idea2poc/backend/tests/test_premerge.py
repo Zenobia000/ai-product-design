@@ -44,7 +44,8 @@ def test_the_command_line_only_loads_the_shipped_demo(monkeypatch, tmp_path, cap
 
 
 # ---------------------------------------------------------------- 成果包只收自己的截圖
-def test_the_deliverable_never_packs_files_from_elsewhere(tmp_path):
+@pytest.mark.parametrize("snapshot", [True, False])      # 讀試用關卡當時的快照；沒有快照（例如匯入的專案）就讀資料庫那一份
+def test_the_deliverable_never_packs_files_from_elsewhere(tmp_path, monkeypatch, snapshot):
     secret = tmp_path / "secret.txt"
     secret.write_text("TOP-SECRET")
     with TestClient(app) as c:
@@ -58,7 +59,12 @@ def test_the_deliverable_never_packs_files_from_elsewhere(tmp_path):
         ar = db.get_artifact(pid, "acceptance_report")
         row = ar["results"][0]
         ar["results"] = [{**row, "criterion_id": "../../../C:\\evil", "evidence_screenshot": e} for e in (*bad, f"{base}v1/AC-1/s.png")]
-        db.save_artifact(pid, "acceptance_report", ar, "research")
+        real = app.state.orch.state_at
+        if snapshot:                    # 資料庫那一份維持正常：成果包裡出現下面的檔名，就代表讀的是快照
+            monkeypatch.setattr(app.state.orch, "state_at", lambda *a: {**real(*a), "acceptance_report": ar})
+        else:
+            monkeypatch.setattr(app.state.orch, "state_at", lambda *a: None)
+            db.save_artifact(pid, "acceptance_report", ar, "research")
         z = zipfile.ZipFile(io.BytesIO(deliverable.build(pid)[0]))
         assert not any(b"TOP-SECRET" in z.read(n) for n in z.namelist())
         assert [n.split("/screenshots/")[1] for n in z.namelist() if "/screenshots/" in n] == ["Cevil_s.png"]

@@ -20,12 +20,15 @@ from shared.schemas import ARTIFACT_TYPES, SCHEMA_VERSION, Stage
 
 from .discovery_schemas import responses as documented
 from . import budget, bundle, concept, db, docs, failure, faults, files, images, graph, lifecycle, poc_ask, poc_fill, toolcheck, trial_notes, usage, validation
+from . import site_preview
 from . import phase as phase_mod
 from . import deliverable as deliverable_pkg
 from .origin import LocalCORS, LocalOriginGuard
-from .routers import iteration as iteration_router, projects as projects_router, regenerate as regenerate_router, testing as testing_router
+from .routers import iteration as iteration_router, live as live_router, projects as projects_router, regenerate as regenerate_router, testing as testing_router
 from .routers.common import fail
 from .orchestrator import Orchestrator
+from .iteration import changes
+from .testing import agent_steps, ai as testing_ai, documents, runs, store
 
 log = logging.getLogger(__name__)
 STAGES = [("clarify", "釐清需求"), ("research", "研究"), ("design", "設計"), ("develop", "開發"), ("verify", "驗收")]
@@ -41,14 +44,22 @@ async def lifespan(app: FastAPI):
         pass
     from backend.agents.common import llm
     llm.check_models()                     # 設了不使用的型號就不啟動，不要等到用到時才以「沒有額度」出現
+    testing_ai.scripted()                  # 示範模式沒有關掉真 AI 就不啟動
     db.init_db()
     usage.try_register_sink()
     app.state.orch = Orchestrator()
+    documents.after_restart()
+    site_preview.ensure()
+    steps = agent_steps.serve()
+    runs.after_restart()
     threading.Thread(target=toolcheck.screenshot, daemon=True).start()      # 缺截圖工具時，啟動紀錄就會有錯誤
     for p in db.list_project_rows():       # 只看狀態、不解讀內容：一筆壞資料不可以讓後端開不起來。後端重啟前正在執行的專案：標成失敗，使用者可按「重試」從中斷處續跑
         if p["status"] == "running":
             db.mark_interrupted(p["id"])
+    changes.after_restart()
     yield
+    if steps:
+        steps.should_exit = True
 
 
 app = FastAPI(title="Idea→POC Backend", version=SCHEMA_VERSION, lifespan=lifespan,
@@ -68,6 +79,7 @@ app.include_router(poc_fill.router)                           # POST /api/poc/fi
 for _r in (projects_router, testing_router, iteration_router, regenerate_router):  # 內測、改版（MVP 融合契約第 2 節）；目前多為假資料
     app.include_router(_r.router)
 app.include_router(projects_router.upload_router)
+app.include_router(live_router.router)
 
 
 # ---------------------------------------------------------------- 請求模型
@@ -215,7 +227,8 @@ def snapshot(pid: str) -> dict:
             "stale_artifacts": stale,
             "round": p["round"], "stages": stages, "waiting_for": waiting, "pending_checkpoint": cp,
             "error": p["error"], "failure": fail, "regenerating": _regenerating(p),
-            "phase": phase_mod.compute(MODE, p["status"], at_trial=(cp or {}).get("kind") == "trial"),
+            "phase": phase_mod.compute(MODE, p["status"], at_trial=(cp or {}).get("kind") == "trial",
+                                       revision_open=changes.current(pid) is not None, last_step=changes.last_step(pid)),
             "paused": projects_router.paused_state(p, fail), "created_at": p["created_at"], "updated_at": p["updated_at"]}
 
 
@@ -660,8 +673,15 @@ async def post_decision(pid: str, cid: str, body: PostDecision, request: Request
         raise HTTPException(422, "略過不能和其他選項一起選")
     if cp["kind"] in ("confirm_brief", "trial") and body.option_ids == ["revise"] and not body.text.strip():
         raise HTTPException(422, "revise requires text feedback")
-    if not db.claim_decision(pid, cid, mine):       # 原子 claim：並發重送只有一個贏
+    if changes.testing_now(pid):
+        raise fail("run_active")
+    revision = changes.direct(p, cp, body.option_ids, body.text)
+    if not db.claim_decision(pid, cid, mine):         # 原子 claim：並發重送只有一個贏
+        if revision:
+            store.drop_revision(revision)
         return snapshot(pid)
+    if revision:
+        changes.sent(revision)
     imgs = images.save(pid, parsed_imgs)
     extra = await _attach_docs(pid, pfiles, purls)
     if body.text.strip() or imgs or extra:
@@ -753,11 +773,14 @@ async def reopen(pid: str, cid: str, body: ReopenBody, request: Request, wait: b
         raise HTTPException(409, plan["blocked_reason"])
     if not body.acknowledge_cost:
         raise HTTPException(422, "acknowledge_cost 必須為 true（先用 reopen-preview 提示使用者並取得確認）")
+    if changes.testing_now(pid):
+        raise fail("run_active")
     orch = request.app.state.orch
     lg = db.get_checkpoint_lg_id(cid)
     if not lg or not orch.has_snapshot(pid, lg):
         raise HTTPException(409, "此把關點沒有可回溯的快照（可能是舊版資料）")
     casc = db.reopen_cascade(pid, cp["created_at"], cid)
+    changes.reopened(pid, cp["kind"])
     db.update_project(pid, status="running", waiting_for=None, error=None)
     from . import events
     events.emit(pid, "checkpoint_reopened", {"checkpoint_id": cid, "kind": cp["kind"], "reason": body.reason,

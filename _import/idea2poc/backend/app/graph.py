@@ -644,7 +644,7 @@ def _style_previews(s: dict) -> dict:
     def work() -> None:
         try:
             from backend.agents.dev.style_previews import build_style_previews      # 延後載入：沒開的時候不碰 poc-runtime／瀏覽器
-            box["raw"] = build_style_previews(spec, spec["style_options"], s["project_id"], base_url=bundle.preview_base(), time_limit=limit)
+            box["raw"] = build_style_previews(spec, spec["style_options"], s["project_id"], time_limit=limit)
         except Exception:  # noqa: BLE001
             box["raw"] = None
     th = threading.Thread(target=work, daemon=True)
@@ -780,7 +780,7 @@ def _after_triage(s: dict) -> None:
     s.setdefault("messages", []).append({"role": "assistant", "agent": "pm", "content": text})
     events.emit(s["project_id"], "feedback_triaged", {"kind": t["kind"], "targets": t["targets"], "summary": t["summary"]})
     _log_feedback(s, quote, t["kind"], t["targets"], t["summary"], items,
-                  [i.get("quote") for i in news] if t["kind"] == "fix" else [])
+                  [i.get("quote") for i in [*news, *(c for c in caps if c.get("capability") == "web_lookup")]] if t["kind"] == "fix" else [])
     if t["kind"] == "fix":
         _fix_acs(s, fixes)
 
@@ -963,11 +963,13 @@ def _post_dev(s: dict) -> None:
 
 
 def triage_feedback(gs: GraphState) -> dict:
-    """分類失敗／逾時／預算 → 不卡住，退回原本的行為（走選 MVP）；失敗的任務紀錄仍保留供查。"""
+    """分類失敗／逾時 → 不卡住，退回原本的行為（走選 MVP）；失敗的任務紀錄仍保留供查。"""
     inner = agent_node("pm_triage", "verify", [], task="triage", post=_after_triage)
     try:
         return inner(gs)
     except Exception as e:  # noqa: BLE001
+        if type(e).__name__ == "BudgetExceeded" or getattr(e, "error_kind", None) == "budget":      # 到上限只暫停，調高後從這裡接著判斷
+            raise
         s = copy.deepcopy(gs["s"])
         quote = (s.get("user_feedback") or "").strip()
         s["feedback_triage"] = {"kind": "new_feature", "targets": [], "quote": quote, "fallback": True,

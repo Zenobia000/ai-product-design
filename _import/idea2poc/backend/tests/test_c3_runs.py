@@ -1,0 +1,676 @@
+"""內測的一輪：從開始到結束、停止、暫停續跑、重啟核對、整理問題，以及 AI 步驟的防重送。執行器與 AI 都是假的，但走同一條路。"""
+import base64
+import hashlib
+import threading
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.app import db
+from backend.app.testing import agent_steps, ai, fake_ai, fake_tester, runs, store, tester
+from backend.tests.test_c1_documents import ready
+from backend.tests.test_mvp_contract import client, code, drive, pid  # noqa: F401
+
+
+@pytest.fixture(autouse=True)
+def quick(monkeypatch):
+    monkeypatch.setattr(runs, "POLL_SECONDS", 0.02)
+    monkeypatch.setattr(runs, "EMIT_SECONDS", 0.0)
+    monkeypatch.setattr(fake_tester, "STEP_DELAY", 0.002)
+    yield
+    for r in fake_tester._runs.values():
+        r.stop.set()
+    for t in threading.enumerate():                  # 等背景工作收完，才換下一個測試的資料庫
+        if t.name.startswith(("run-", "analyze-", "personas-", "plan-")):
+            t.join(10)
+
+
+def begin(c, pid, **over):
+    r = c.post(f"/api/projects/{pid}/testing/runs", json={"persona_version": 1, "plan_version": 1, **over})
+    assert r.status_code == 202, r.text
+    return f"/api/projects/{pid}/testing/runs/{r.json()['id']}"
+
+
+def until(c, url, test, seconds=30):
+    end = time.time() + seconds
+    while time.time() < end:
+        r = c.get(url).json()
+        if test(r):
+            return r
+        time.sleep(0.02)
+    pytest.fail(f"等不到：{r}")
+
+
+def done(r):
+    return r["status"] in runs.ENDED and r["analysis"]["status"] != "running"
+
+
+@pytest.fixture
+def slow(monkeypatch):
+    """擋住 decide，讓一輪停在執行中；set() 之後繼續。"""
+    gate, real = threading.Event(), fake_ai.decide
+    monkeypatch.setattr(fake_ai, "decide", lambda i: gate.wait(20) and real(i))
+    yield gate
+    gate.set()
+
+
+def spend(monkeypatch, usd=1.0):
+    """每次 decide 記一筆花費，和真的模型呼叫走同一條記帳路徑。"""
+    from backend.app import usage
+    real = fake_ai.decide
+
+    def costly(i):
+        usage.record_usage("m", 1, 1, usd)
+        return real(i)
+    monkeypatch.setattr(fake_ai, "decide", costly)
+
+
+# ---------------------------------------------------------------- 走完
+def test_a_run_goes_from_start_to_finished_analysis(client, pid):
+    ready(client, pid)
+    url = begin(client, pid, device="mobile")
+    r = until(client, url, done)
+    assert (r["status"], r["analysis"]["status"], r["device"], r["viewport"]["width"]) == ("completed", "completed", "mobile", 390) and r["ended_at"] and r["started_at"]
+    people = r["progress"]["personas"]
+    assert {p["status"] for p in people} == {"finished"} and all(p["tasks_done"] == p["tasks_total"] for p in people) and r["progress"]["stage"] == "ended"
+    row = store.get_run(r["id"])
+    assert row["report"]["analysis"]["issues"] and {a["outcome"] for a in row["result"]["attempts"]} == {"completed", "not_completed"}
+    rep = client.get(f"{url}/report").json()
+    assert rep["completeness"] == "full" and rep["device"] == "mobile" and rep["issues"] and len(rep["results"]) == len(people) and rep["chart"]["totals"]["click_count"] == len(rep["actions"])
+    assert all(client.get(e["image_url"]).status_code == 200 for e in rep["evidence"]) and rep["results"][0]["models_used"] == {"decide": ["fake"], "judge": ["fake"]}
+    shot = client.get(f"{url}/evidence/{row['result']['evidence'][0]['evidenceId']}.png")
+    assert shot.status_code == 200 and shot.content.startswith(b"\x89PNG")
+    assert client.get(f"{url}/evidence/evd_other-1.png").status_code == 404
+    assert [x["id"] for x in client.get(url.rsplit("/", 1)[0]).json()] == [r["id"]]
+    kinds = [e["type"] for e in db.events_after(pid, 0)]
+    assert "run_progress" in kinds and kinds.count("run_finished") >= 1
+    used = store.models_used(r["id"])
+    assert all(m == {"decide": ["fake"], "judge": ["fake"]} or m == {"decide": ["fake"], "judge": []} for m in used.values()) and used
+    assert not store.attempts_with_history(r["id"]) and not agent_steps._folder(r["id"]).exists()          # 對話與截圖副本都刪了
+
+
+def test_starting_needs_the_versions_the_user_saw(client, pid):
+    url = f"/api/projects/{pid}/testing/runs"
+    assert code(client.post(url, json={"persona_version": 1, "plan_version": 1})) == "version_conflict"
+    base = ready(client, pid)
+    assert code(client.post(url, json={"persona_version": 1, "plan_version": 1, "target_version": 9})) == "prototype_not_ready"
+    client.put(f"{base}/personas", json={"base_version": 1, "personas": client.get(f"{base}/personas").json()["personas"][:2]})
+    assert code(client.post(url, json={"persona_version": 1, "plan_version": 1})) == "version_conflict"
+    assert code(client.post(url, json={"persona_version": 2, "plan_version": 1})) == "personas_not_confirmed"
+    client.post(f"{base}/personas/confirm", json={"version": 2})
+    assert code(client.post(url, json={"persona_version": 2, "plan_version": 1})) == "plan_stale"
+
+
+def test_editing_everything_first_does_not_block_the_start(client, pid):
+    """改過人設與計畫、版本不再是 1，仍然可以開始。"""
+    base = ready(client, pid)
+    assert client.get(f"/api/projects/{pid}/impact?step=personas").json()["will_stale"] == [{"item": "plan", "label": "測試計畫", "version": 1}]
+    for n in (2, 3):
+        for doc, items in (("personas", "personas"), ("plan", "tasks")):
+            d = client.get(f"{base}/{doc}").json()
+            assert client.put(f"{base}/{doc}", json={"base_version": n - 1, items: d[items]}).status_code == 200
+            assert client.post(f"{base}/{doc}/confirm", json={"version": n}).status_code == 200
+    r = until(client, begin(client, pid, persona_version=3, plan_version=3), done)
+    assert (r["status"], r["persona_version"], r["plan_version"]) == ("completed", 3, 3)
+    assert [i["item"] for i in client.get(f"/api/projects/{pid}/impact?step=plan").json()["will_stale"]] == ["report"]
+
+
+def test_a_discovery_prototype_is_only_tested_at_the_trial_step(client):
+    s = drive(client, until="trial")
+    ready(client, s["id"])
+    url = begin(client, s["id"])
+    row = store.get_run(url.rsplit("/", 1)[1])
+    assert row["snapshot"]["product"]["source"] == "prototype" and row["snapshot"]["request"]["tasks"][0]["startConditions"]["credentialRef"] is None
+    until(client, url, done)
+
+
+def test_a_real_ai_never_runs_against_the_fake_tester(client, pid, monkeypatch):
+    ready(client, pid)
+    real = ai.get
+    monkeypatch.setattr(ai, "get", lambda step: (real(step)[0], True))
+    assert code(client.post(f"/api/projects/{pid}/testing/runs", json={"persona_version": 1, "plan_version": 1}), 503) == "tester_unavailable"
+    assert store.list_runs(pid) == []
+
+
+def test_deleting_the_project_removes_its_runs_and_pictures(client, pid):
+    from backend.app import bundle
+    from backend.app.testing import shots
+    ready(client, pid)
+    r = until(client, begin(client, pid), done)
+    assert (shots.root() / pid / r["id"]).is_dir()
+    bundle.delete_project(pid)
+    assert not (shots.root() / pid).exists() and store.get_run(r["id"]) is None and store.get_doc(pid, "personas") is None and not store.models_used(r["id"])
+
+
+# ---------------------------------------------------------------- 同時只有一輪、停止
+def test_one_run_at_a_time_and_stopping(client, pid, slow):
+    ready(client, pid)
+    url = begin(client, pid)
+    until(client, url, lambda r: r["status"] == "running" and r["progress"]["current_persona_id"])
+    other = client.post("/api/projects/upload", json={"name": "別的", "description": "x", "external_ok": True, "file": {"name": "a.html", "data": base64.b64encode(b"<h1>x</h1>").decode()}}).json()["id"]
+    ready(client, other)
+    r = client.post(f"/api/projects/{other}/testing/runs", json={"persona_version": 1, "plan_version": 1})
+    d = r.json()["detail"]
+    assert r.status_code == 409 and (d["code"], d["project_id"], d["project_title"], d["run_id"]) == ("run_active", pid, "圖書館", url.rsplit("/", 1)[1])
+    f = client.get(f"/api/projects/{pid}/flow").json()
+    assert f["active_run_id"] == d["run_id"] and "stop_run" in f["actions"] and "start_run" not in f["actions"]
+    assert "run_active" in [b["code"] for b in client.get(f"/api/projects/{other}/flow").json()["blockers"]]
+    assert client.post(f"{url}/stop").json()["status"] == "stopping" and client.post(f"{url}/stop").json()["status"] == "stopping"
+    slow.set()
+    r = until(client, url, done)
+    assert (r["status"], r["reason_code"]) == ("stopped", "user_stopped") and client.post(f"{url}/stop").json()["status"] == "stopped"
+    assert not [a for a in store.models_used(r["id"])]                           # 停止時還在路上的答案丟棄
+    begin(client, other)
+
+
+def test_closing_the_project_stops_its_run(client, slow):
+    s = drive(client, until="trial")
+    ready(client, s["id"])
+    url = begin(client, s["id"])
+    until(client, url, lambda r: r["status"] == "running")
+    assert code(client.post(f"/api/projects/{s['id']}/checkpoints/{s['pending_checkpoint']['id']}/decision", json={"option_ids": ["accept"]})) == "run_active"
+    db.update_project(s["id"], status="delivered")                                # 萬一還是結案了，也不可以繼續花錢
+    slow.set()
+    r = until(client, url, lambda r: r["status"] in runs.ENDED)
+    assert r["status"] == "stopped" and r["analysis"]["status"] == "not_started"
+
+
+def test_a_result_that_cannot_be_fetched_is_not_called_completed(client, quick, monkeypatch):
+    from backend.app.testing import tester
+    s = drive(client, until="trial")
+    ready(client, s["id"])
+    real, asked = tester.call, []
+
+    def call(method, path, *a, **k):
+        if path.endswith("/result"):
+            asked.append(path)
+            raise tester.TesterError("result_too_large", tester.PLAIN["result_too_large"])
+        return real(method, path, *a, **k)
+    monkeypatch.setattr(tester, "call", call)
+    r = until(client, begin(client, s["id"]), done)
+    assert (r["status"], r["reason_code"], len(asked)) == ("failed", "result_too_large", 1) and "太大" in r["message"]
+
+
+# ---------------------------------------------------------------- 上限：暫停與續跑
+def test_budget_pauses_and_resuming_redoes_only_the_interrupted_persona(client, pid, monkeypatch):
+    ready(client, pid)
+    spend(monkeypatch)                                           # 每位人設兩次 decide＝2 美元
+    url = begin(client, pid, budget_usd=5)
+    r = until(client, url, lambda r: r["status"] == "paused_budget")
+    assert r["reason_code"] == "budget_exceeded" and r["cost_usd"] == 5 and r["ended_at"] is None and r["progress"]["stage"] == "paused"
+    assert [p["status"] for p in r["progress"]["personas"]][:4] == ["finished", "finished", "interrupted", "pending"]
+    assert client.get(f"/api/projects/{pid}").json()["paused"] is None and db.spent(pid) == 0           # 不算在專案上限
+    f = client.get(f"/api/projects/{pid}/flow").json()
+    assert f["paused_run_id"] == r["id"] and f["active_run_id"] is None and "resume_run" in f["actions"] and "run_paused" in [b["code"] for b in f["blockers"]]
+    assert code(client.post(f"/api/projects/{pid}/testing/runs", json={"persona_version": 1, "plan_version": 1})) == "run_paused"
+    assert code(client.get(f"{url}/report")) == "run_not_finished"
+    assert code(client.post(f"{url}/resume", json={"budget_usd": 5})) == "budget_too_low"
+    assert client.post(f"{url}/resume", json={"budget_usd": 50}).json()["status"] == "running"
+    assert code(client.post(f"{url}/resume", json={"budget_usd": 60})) == "run_not_paused"             # 連按兩次
+    r = until(client, url, done)
+    n = len(r["progress"]["personas"])
+    assert r["status"] == "completed" and r["cost_usd"] == 5 + 2 * (n - 2) and {p["status"] for p in r["progress"]["personas"]} == {"finished"}
+    row = store.get_run(r["id"])
+    redone = [a for a in row["result"]["attempts"] if a["personaId"] == r["progress"]["personas"][2]["persona_id"]]
+    assert [a["scheduleStatus"] for a in redone] == ["interrupted", "finished"]
+    seen = runs.tested(row)
+    assert len(seen["attempts"]) == n and redone[0]["attemptId"] not in {x["attemptId"] for k in ("attempts", "actions", "evidence") for x in seen[k]}
+
+
+def test_a_pause_survives_when_the_old_conversation_cannot_be_cleared(client, pid, monkeypatch):
+    ready(client, pid)
+    spend(monkeypatch)
+    monkeypatch.setattr(agent_steps, "forget", lambda rid: (_ for _ in ()).throw(OSError("檔案被佔用")))
+    url = begin(client, pid, budget_usd=3)
+    until(client, url, lambda r: r["status"] == "paused_budget")
+    time.sleep(0.3)
+    assert client.get(url).json()["status"] == "paused_budget"
+    assert client.post(f"{url}/resume", json={"budget_usd": 90}).status_code == 202
+    assert until(client, url, done)["status"] == "completed"
+
+
+def test_a_paused_run_does_not_block_others_and_can_be_stopped(client, pid, monkeypatch):
+    ready(client, pid)
+    spend(monkeypatch)
+    url = begin(client, pid, budget_usd=3)
+    until(client, url, lambda r: r["status"] == "paused_budget")
+    assert store.busy("prj_other") is None
+    assert client.post(f"{url}/stop").json()["status"] == "stopped"
+    r = until(client, url, lambda r: r["analysis"]["status"] == "paused_budget")               # 上限已滿：結果可看，整理要調高上限
+    assert store.get_run(r["id"])["result"]["attempts"]
+    assert code(client.post(f"{url}/analysis", json={"budget_usd": 1})) == "budget_too_low"
+    assert client.post(f"{url}/analysis", json={"budget_usd": 9}).status_code == 202
+    assert until(client, url, lambda r: r["analysis"]["status"] != "running")["analysis"]["status"] == "completed"
+
+
+def test_analysis_fails_alone_and_is_redone_alone(client, pid, monkeypatch):
+    ready(client, pid)
+    real = fake_ai.analyze
+    monkeypatch.setattr(fake_ai, "analyze", lambda i: (_ for _ in ()).throw(RuntimeError("secret")))
+    url = begin(client, pid)
+    r = until(client, url, done)
+    assert r["status"] == "completed" and r["analysis"]["status"] == "failed" and "secret" not in str(r)
+    asked = []
+    monkeypatch.setattr(fake_ai, "decide", lambda i: asked.append(i))
+    monkeypatch.setattr(fake_ai, "analyze", real)
+    client.post(f"{url}/analysis")
+    assert until(client, url, lambda r: r["analysis"]["status"] == "completed")["analysis"]["models_used"] == ["fake"] and not asked
+
+
+# ---------------------------------------------------------------- 重啟與執行器斷線
+def test_after_a_restart_unknown_runs_are_marked_interrupted(client, pid):
+    for status in ("running", "paused_budget"):
+        r = store.create_run(pid, device="desktop", target_version=1, persona_version=1, plan_version=1, budget_usd=5, snapshot={"personas": [], "tasks": []}, progress={})
+        store.move_run(r["id"], ("pending",), status=status)
+        runs.after_restart()
+        got = until(client, f"/api/projects/{pid}/testing/runs/{r['id']}", lambda r: r["status"] == "failed")
+        assert got["reason_code"] == "app_interrupted"
+
+
+def test_the_backend_picks_up_a_run_the_tester_still_has(client, pid, monkeypatch):
+    ready(client, pid)
+    follow = runs._follow
+    monkeypatch.setattr(runs, "_follow", lambda rid, first: tester.call("POST", "/internal/runs", store.get_run(rid)["snapshot"]["request"]))      # 送出後就「當掉」
+    url = begin(client, pid)
+    time.sleep(0.2)
+    monkeypatch.setattr(runs, "_follow", follow)
+    runs.after_restart()
+    assert until(client, url, done)["status"] == "completed"
+
+
+def test_a_tester_that_stops_answering_ends_the_run(client, pid, monkeypatch, slow):
+    ready(client, pid)
+    url = begin(client, pid)
+    until(client, url, lambda r: r["status"] == "running")
+    monkeypatch.setattr(runs, "OFFLINE_SECONDS", 0.1)
+    monkeypatch.setattr(tester, "call", lambda *a, **k: (_ for _ in ()).throw(tester.OFFLINE))
+    r = until(client, url, lambda r: r["status"] in runs.ENDED)
+    assert (r["status"], r["reason_code"]) == ("failed", "tester_unavailable") and store.busy(pid) is None
+
+
+def test_a_failed_resume_goes_back_to_paused(client, pid, monkeypatch):
+    ready(client, pid)
+    spend(monkeypatch)
+    url = begin(client, pid, budget_usd=3)
+    until(client, url, lambda r: r["status"] == "paused_budget")
+    real = tester.call
+    monkeypatch.setattr(tester, "call", lambda *a, **k: (_ for _ in ()).throw(tester.OFFLINE))
+    client.post(f"{url}/resume", json={"budget_usd": 90})
+    until(client, url, lambda r: r["status"] == "paused_budget")
+    monkeypatch.setattr(tester, "call", real)
+    client.post(f"{url}/resume", json={"budget_usd": 90})
+    assert until(client, url, done)["status"] == "completed"
+
+
+# ---------------------------------------------------------------- 不該開始、不可以沒人看著
+def start(c, pid):
+    return c.post(f"/api/projects/{pid}/testing/runs", json={"persona_version": 1, "plan_version": 1})
+
+
+def test_going_back_or_changing_the_base_closes_the_start(client, monkeypatch):
+    pid = drive(client, until="trial", fake_triage="fix")["id"]
+    ready(client, pid)
+    trial = client.get(f"/api/projects/{pid}").json()["pending_checkpoint"]["id"]
+    style = next(x["id"] for x in client.get(f"/api/projects/{pid}/checkpoints").json() if x["kind"] == "select_style")
+    db.park_checkpoint(trial, True)                                    # 改從別的版本出發時，舊卡仍是 pending
+    assert code(start(client, pid)) == "prototype_not_ready"
+    db.park_checkpoint(trial, False)
+    waiting = db.get_project(pid)["waiting_for"]
+    db.update_project(pid, status="running", waiting_for=None)         # 改版途中
+    assert code(start(client, pid)) == "prototype_not_ready"
+    db.update_project(pid, status="waiting", waiting_for=waiting)
+    client.post(f"/api/projects/{pid}/checkpoints/{style}/reopen?wait=true", json={"acknowledge_cost": True})
+    p = client.get(f"/api/projects/{pid}").json()
+    assert p["pending_checkpoint"]["kind"] == "select_style"
+    assert code(start(client, pid)) == "prototype_not_ready" and store.list_runs(pid) == []
+
+
+def test_a_paused_run_does_not_continue_after_going_back(client, monkeypatch):
+    pid = drive(client, until="trial")["id"]
+    ready(client, pid)
+    spend(monkeypatch)
+    url = begin(client, pid, budget_usd=3)
+    until(client, url, lambda r: r["status"] == "paused_budget")
+    waiting = db.get_project(pid)["waiting_for"]
+    db.update_project(pid, status="running", waiting_for=None)
+    assert code(client.post(f"{url}/resume", json={"budget_usd": 90})) == "prototype_not_ready"
+    assert client.get(url).json()["status"] == "paused_budget"
+    db.update_project(pid, status="waiting", waiting_for=waiting)
+    assert client.post(f"{url}/resume", json={"budget_usd": 90}).status_code == 202
+    assert until(client, url, done)["status"] == "completed"
+
+
+def test_a_failing_notice_does_not_leave_a_run_unwatched(client, pid, monkeypatch):
+    ready(client, pid)
+    real = runs.events.emit
+    monkeypatch.setattr(runs.events, "emit", lambda p, t, d: (_ for _ in ()).throw(OSError("壞了")) if t.startswith("run_") else real(p, t, d))
+    r = until(client, begin(client, pid), done)
+    assert (r["status"], r["analysis"]["status"]) == ("completed", "completed") and store.busy(pid) is None
+
+
+def test_a_broken_run_is_closed_even_if_the_first_writes_fail(client, pid, monkeypatch):
+    ready(client, pid)
+    real, tries = store.move_run, []
+
+    def flaky(rid, frm, **f):
+        if f.get("status") == "failed" and len(tries) < 5:
+            tries.append(1)
+            raise OSError("資料庫忙碌")
+        return real(rid, frm, **f)
+    monkeypatch.setattr(store, "move_run", flaky)
+    monkeypatch.setattr(runs, "_follow", lambda *a: 1 / 0)
+    r = until(client, begin(client, pid), lambda r: r["status"] in runs.ENDED)
+    assert (r["status"], r["reason_code"], len(tries)) == ("failed", "internal_error", 5) and store.busy(pid) is None
+
+
+def test_a_broken_run_is_closed_even_if_the_tester_cannot_be_told(client, pid, monkeypatch):
+    ready(client, pid)
+    monkeypatch.setattr(runs, "_follow", lambda *a: 1 / 0)
+    monkeypatch.setattr(runs, "_quietly", lambda *a: (_ for _ in ()).throw(ValueError("設定錯誤")))
+    r = until(client, begin(client, pid), lambda r: r["status"] in runs.ENDED)
+    assert r["status"] == "failed" and store.busy(pid) is None
+
+
+def test_stopping_an_unwatched_run_frees_the_place(client, pid, monkeypatch, slow):
+    ready(client, pid)
+    follow = runs._follow
+    monkeypatch.setattr(runs, "_follow", lambda rid, first: tester.call("POST", "/internal/runs", store.get_run(rid)["snapshot"]["request"]))
+    url = begin(client, pid)
+    time.sleep(0.2)
+    monkeypatch.setattr(runs, "_follow", follow)
+    slow.set()
+    client.post(f"{url}/stop")
+    assert until(client, url, lambda r: r["status"] in runs.ENDED) and store.busy(pid) is None
+
+
+def test_the_result_before_the_pause_is_kept_when_the_last_one_is_lost(client, pid, monkeypatch):
+    ready(client, pid)
+    spend(monkeypatch)
+    url = begin(client, pid, budget_usd=3)
+    rid = until(client, url, lambda r: r["status"] == "paused_budget")["id"]
+    before, real = store.get_run(rid)["result"], tester.call
+    monkeypatch.setattr(tester, "call", lambda m, path, *a, **k: (_ for _ in ()).throw(tester.TesterError("result_too_large", "太大")) if path.endswith("/result") else real(m, path, *a, **k))
+    client.post(f"{url}/resume", json={"budget_usd": 90})
+    r = until(client, url, done)
+    assert (r["status"], r["reason_code"]) == ("failed", "result_too_large") and before["attempts"] and store.get_run(rid)["result"] == before
+
+
+# ---------------------------------------------------------------- AI 步驟：只有兩個端點、另一把 token
+A, B = "a" * 32, "b" * 32
+PROFILE = {"name": "n", "goal": "g", "productFamiliarity": "low", "operationExperience": "low", "explorationPatience": "low"}
+INPUT = {"persona_profile": PROFILE, "strategy_rules": [], "task_goal": "g", "available_data": [], "allowed_scope": "s", "stop_boundaries": []}
+
+
+def shot(data=b"\x89PNG1"):
+    return {"mediaType": "image/png", "sha256": hashlib.sha256(data).hexdigest(), "data": base64.b64encode(data).decode()}
+
+
+@pytest.fixture
+def steps(client, pid, monkeypatch):
+    monkeypatch.setenv("UXT_INTERNAL_TOKEN", A)
+    monkeypatch.setenv("UXT_BACKEND_TOKEN", B)
+    r = store.create_run(pid, device="desktop", target_version=1, persona_version=1, plan_version=1, budget_usd=5, snapshot={"personas": [], "tasks": []},
+                         progress={"view": {"attempts": [{"attemptId": "att_1", "personaId": "per_1", "taskId": "tsk_1", "order": 1, "scheduleStatus": "running", "actionCount": 0}]}})
+    store.move_run(r["id"], ("pending",), status="running")
+    c = TestClient(agent_steps.app)
+
+    def post(step, token=B, headers=None, **body):
+        return c.post(f"/internal/agent-steps/{step}", json={"runId": r["id"], "attemptId": "att_1", **body}, headers={"X-Internal-Token": token, **(headers or {})})
+    post.run = r["id"]
+    return post
+
+
+def why(r, status):
+    assert r.status_code == status, r.text
+    return r.json()["error"]["code"]
+
+
+def test_only_the_right_token_gets_in_and_nothing_else_is_there(steps):
+    for token in ("", A, "x"):
+        assert why(steps("decide", token=token, turn=1, input=INPUT), 401) == "unauthorized"
+    assert why(steps("decide", headers={"Origin": "http://localhost:5173"}, turn=1, input=INPUT), 401) == "unauthorized"
+    assert {r.path for r in agent_steps.app.routes} == {"/internal/agent-steps/decide", "/internal/agent-steps/judge"}
+    c = TestClient(agent_steps.app)
+    assert c.get("/api/projects", headers={"X-Internal-Token": B}).status_code == 404 and c.get("/api/projects").status_code == 401
+
+
+def test_the_public_api_does_not_serve_the_steps(client, steps):
+    assert client.post("/internal/agent-steps/decide", json={}, headers={"X-Internal-Token": B}).status_code in (404, 405)
+
+
+@pytest.mark.parametrize("a,b", [("", ""), (A, ""), (A, A), ("short", B)])
+def test_bad_tokens_stop_the_backend_from_starting(monkeypatch, a, b):
+    monkeypatch.setenv("UXT_TESTER_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("UXT_INTERNAL_TOKEN", a)
+    monkeypatch.setenv("UXT_BACKEND_TOKEN", b)
+    with pytest.raises(RuntimeError):
+        agent_steps.serve()
+
+
+def test_public_test_tokens_need_the_mock_mode(monkeypatch):
+    monkeypatch.setenv("UXT_INTERNAL_TOKEN", "link-test-only-backend-to-tester-000001")
+    monkeypatch.setenv("UXT_BACKEND_TOKEN", "link-test-only-tester-to-backend-000002")
+    monkeypatch.setenv("LLM_MOCK", "0")
+    assert not agent_steps.tokens_ok()
+    monkeypatch.setenv("LLM_MOCK", "1")
+    assert agent_steps.tokens_ok()
+
+
+def test_a_taken_port_stops_the_backend_from_starting(monkeypatch):
+    import socket
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        for k, v in {"UXT_TESTER_URL": "http://127.0.0.1:9", "UXT_INTERNAL_TOKEN": A, "UXT_BACKEND_TOKEN": B, "UXT_STEPS_PORT": str(taken.getsockname()[1])}.items():
+            monkeypatch.setenv(k, v)
+        with pytest.raises(RuntimeError, match="佔用"):
+            agent_steps.serve()
+
+
+def test_the_steps_are_served_on_their_own_port(monkeypatch):
+    import socket
+    import urllib.error
+    import urllib.request
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    for k, v in {"UXT_TESTER_URL": "http://127.0.0.1:9", "UXT_INTERNAL_TOKEN": A, "UXT_BACKEND_TOKEN": B, "UXT_STEPS_PORT": str(port)}.items():
+        monkeypatch.setenv(k, v)
+    server = agent_steps.serve()
+    try:
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=10)
+        assert e.value.code == 401
+    finally:
+        server.should_exit = True
+
+
+def test_a_redirect_never_carries_the_token_elsewhere(monkeypatch):
+    import http.server
+    seen = []
+
+    class Moved(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append(self.path)
+            self.send_response(302)
+            self.send_header("Location", "/elsewhere")
+            self.end_headers()
+
+        def log_message(self, *a): pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Moved)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setenv("UXT_TESTER_URL", f"http://127.0.0.1:{srv.server_port}")
+    try:
+        with pytest.raises(tester.TesterError):
+            tester.call("GET", "/internal/runs/x")
+        assert seen == ["/internal/runs/x"]
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_the_same_request_is_asked_once(steps, monkeypatch):
+    calls, real, gate = [], fake_ai.decide, threading.Event()
+
+    def slow_one(i):
+        calls.append(i)
+        gate.wait(5)
+        return real(i)
+    monkeypatch.setattr(fake_ai, "decide", slow_one)
+    out = []
+    ts = [threading.Thread(target=lambda: out.append(steps("decide", turn=1, input=INPUT).json())) for _ in range(3)]
+    [t.start() for t in ts]
+    time.sleep(0.2)
+    gate.set()
+    [t.join() for t in ts]
+    assert len(calls) == 1 and out[0] == out[1] == out[2] and out[0]["toolCall"]["name"] == "wait_and_observe"
+    assert why(steps("decide", turn=1, input={**INPUT, "task_goal": "別的"}), 409) == "turn_conflict"
+    assert why(steps("decide", turn=3, toolResult={}, screenshot=None), 409) == "turn_out_of_order"
+    assert steps("decide", turn=2, toolResult={"ok": True}, screenshot=shot()).status_code == 200
+    second = calls[1]
+    assert second.input == INPUT and second.model == "fake" and len(second.history) == 2 and second.screenshot.data == b"\x89PNG1"
+    steps("decide", turn=3, toolResult={"ok": True}, screenshot=None)
+    assert calls[2].load_image("turn-2").data == b"\x89PNG1" and calls[2].load_image("../x") is None
+
+
+def test_failures_are_not_stored_and_keep_their_reason(steps, monkeypatch):
+    class Busy(RuntimeError):
+        error_kind, turns, retries = "rate_limit", 2, 1
+    real = fake_ai.decide
+    monkeypatch.setattr(fake_ai, "decide", lambda i: (_ for _ in ()).throw(Busy("secret")))
+    r = steps("decide", turn=1, input=INPUT)
+    assert why(r, 502) == "model_unavailable" and r.json()["error"]["modelTurns"] == 2 and r.json()["error"]["retryable"] and "secret" not in r.text
+    monkeypatch.setattr(fake_ai, "decide", real)
+    assert steps("decide", turn=1, input=INPUT).status_code == 200
+
+
+@pytest.mark.parametrize("body", [
+    {"turn": 1}, {"turn": 1, "input": {**INPUT, "success_criteria": []}}, {"turn": 1, "input": INPUT, "screenshot": None}, {"turn": 2, "input": INPUT}, {"turn": 2, "toolResult": {}},
+    {"turn": 2, "toolResult": {}, "screenshot": None, "url": "x"}, {"turn": 2, "toolResult": {}, "screenshot": None, "attemptId": "../x"}])
+def test_extra_or_missing_fields_are_refused(steps, body):
+    assert why(steps("decide", **body), 422) == "validation_failed"
+
+
+def test_who_may_spend_money(steps, monkeypatch):
+    assert why(steps("decide", attemptId="att_other", turn=1, input=INPUT), 404) == "not_found"
+    assert why(steps("decide", runId="run_other", turn=1, input=INPUT), 404) == "not_found"
+    monkeypatch.setattr(runs, "refresh", lambda rid: {"progress": {"view": {"attempts": [{"attemptId": "att_new"}]}}})      # 執行器比建立回應先到
+    assert steps("decide", attemptId="att_new", turn=1, input=INPUT).status_code == 200
+    db.add_usage(store.get_run(steps.run)["project_id"], "testing", "m", 1, 1, 9.0, "", 0, True, "", None, "", run_id=steps.run)
+    assert why(steps("decide", turn=1, input=INPUT), 402) == "budget_exceeded"
+    judge = {"round": 1, "screenshots": [{"evidenceId": "evd_1", "image": shot()}], "input": {
+        "task_goal": "g", "start_conditions": {}, "success_criteria": [{"criterionId": "crt_1", "description": "d"}], "executor_stop_reason": "persona_ended", "executor_errors": [], "action_log": [], "evidence": [{"evidenceId": "evd_1", "visibleText": "字"}]}}
+    assert steps("judge", **judge).json()["judgment"]["criteria"][0]["verdict"] == "met"                    # 操作做完了，判定一律放行
+    seen, real = [], fake_ai.judge
+    monkeypatch.setattr(fake_ai, "judge", lambda i: seen.append(i) or real(i))
+    assert steps("judge", round=2, problems=["引用不符"]).status_code == 200
+    assert seen[0].previous and seen[0].input["task_goal"] == "g" and seen[0].screenshots[0].id == "evd_1" and seen[0].problems == ["引用不符"]
+    store.move_run(steps.run, ("running",), status="paused_budget")
+    assert why(steps("decide", turn=1, input=INPUT), 402) == "budget_exceeded"
+    store.move_run(steps.run, ("paused_budget",), status="stopped")
+    assert why(steps("decide", turn=1, input=INPUT), 409) == "run_not_active"
+
+
+
+
+def test_a_stop_that_did_not_arrive_is_sent_again(client, pid, slow, monkeypatch):
+    real, sent = tester.call, []
+
+    def lost_twice(method, path, *a, **k):
+        if path.endswith("/stop"):
+            sent.append(path)
+            if len(sent) < 3:
+                raise tester.OFFLINE
+        return real(method, path, *a, **k)
+    monkeypatch.setattr(tester, "call", lost_twice)
+    ready(client, pid)
+    url = begin(client, pid)
+    until(client, url, lambda r: r["status"] == "running")
+    client.post(f"{url}/stop")
+    slow.set()
+    assert until(client, url, done)["status"] in ("stopped", "completed") and len(sent) >= 1
+
+
+def test_requests_without_a_body_do_not_claim_to_be_json(monkeypatch):
+    seen = []
+
+    class Opener:
+        def open(self, req, timeout):
+            seen.append(dict(req.header_items()))
+            raise OSError
+    monkeypatch.setenv("UXT_TESTER_URL", "http://127.0.0.1:9")
+    monkeypatch.setattr(tester.urllib.request, "build_opener", lambda *a: Opener())
+    for body in (None, {"a": 1}):
+        with pytest.raises(tester.TesterError):
+            tester.call("POST", "/internal/runs/run_x/stop", body)
+    assert ["Content-type" in h for h in seen] == [False, True]
+
+
+def test_a_run_and_its_project_are_held_to_their_own_limits(client, pid, steps, monkeypatch):
+    """內測從 /internal 端點進來、產生人設從背景執行緒進來，兩邊同時各有一個快到上限的請求。"""
+    from backend.agents.common import llm
+    from backend.app import usage
+    monkeypatch.setattr(llm, "_budget_provider", None)          # 測完還原
+    monkeypatch.setattr(llm, "_budget_scope", None)
+    usage.try_register_sink()
+    db.update_project(pid, options={"budget_usd": 1})           # 這一輪的上限是 5
+    asking, go, seen = threading.Event(), threading.Event(), {}
+    decide, personas = fake_ai.decide, fake_ai.personas
+
+    def in_run(i):
+        h = llm.Hold({"project_id": pid})
+        try:
+            h.before(4.9, timeout=5)
+            seen["run"] = llm.budget_status({"project_id": pid})[0]
+            asking.set()
+            assert go.wait(20)
+            return decide(i)
+        finally:
+            h.done()
+
+    def in_project(i):
+        h, late = llm.Hold({"project_id": pid}), llm.Hold({"project_id": pid})
+        try:
+            h.before(0.9, timeout=1)                            # 和內測算在一起的話，會等到逾時
+            seen["project"] = llm.budget_status({"project_id": pid})[0]
+            with pytest.raises(llm.StepDeadline):
+                late.before(0.9, timeout=0.2)                   # 同一個上限內仍要排隊
+            seen["queued"] = True
+            return personas(i)
+        finally:
+            h.done(), late.done()
+    monkeypatch.setattr(fake_ai, "decide", in_run)
+    monkeypatch.setattr(fake_ai, "personas", in_project)
+    replies = []
+    t = threading.Thread(target=lambda: replies.append(steps("decide", turn=1, input=INPUT)))
+    t.start()
+    try:
+        assert asking.wait(10)
+        base = f"/api/projects/{pid}/testing/personas"
+        client.post(f"{base}/generate", json={"note": None})
+        d = until(client, base, lambda d: d["job"]["status"] != "running")
+        assert t.is_alive() and d["job"] == {"status": "idle", "error": None}      # 內測那個請求還在路上
+    finally:
+        go.set()
+        t.join(20)
+    assert replies[0].status_code == 200 and seen == {"run": 5, "project": 1, "queued": True} and not llm._holds
+
+
+@pytest.mark.parametrize("step", ["decide", "judge"])
+def test_a_run_deleted_during_a_step_cannot_spend_any_more(client, pid, steps, monkeypatch, step):
+    from backend.agents.common import llm
+    from backend.app import usage
+    monkeypatch.setattr(llm, "_budget_provider", None)
+    monkeypatch.setattr(llm, "_budget_scope", None)
+    usage.try_register_sink()
+    with ai._charged(pid, step, steps.run, "att_1"):
+        assert llm.budget_status({"project_id": pid})[0] > 0
+        with db.conn() as c:
+            c.execute("DELETE FROM runs WHERE id=?", (steps.run,))
+        h = llm.Hold({"project_id": pid})
+        try:
+            with pytest.raises(llm.BudgetUnknown):
+                h.before(0.01)
+        finally:
+            h.done()

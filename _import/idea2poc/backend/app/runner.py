@@ -43,6 +43,15 @@ def timeout_for(key: str) -> float:
     return float(DEFAULT_TIMEOUTS.get(key, 300)) * float(os.environ.get("IDEA2POC_TIMEOUT_SCALE") or 1)
 
 
+def within(seconds: float, fn, *args):
+    """在目前的執行緒跑 fn，並設好步驟時限給 remaining()。時限由模型呼叫自己遵守，這裡不強制中斷。"""
+    before = _deadline.set(time.monotonic() + seconds)
+    try:
+        return fn(*args)
+    finally:
+        _deadline.reset(before)
+
+
 def run_with_timeout(fn, state: dict, key: str, on_progress=None) -> dict:
     """fn 若有第二個參數（如 research.run 的 on_progress(str)），就傳進度回呼。"""
     t = timeout_for(key)
