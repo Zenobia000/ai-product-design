@@ -28,7 +28,7 @@ test("開始內測會先確認計畫、帶花費上限，再到執行頁", async
   expect(await screen.findByText(/本輪花費上限 US\$5\.00/)).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "開始內測" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/projects/demo-upload/testing/runs/run_demo-running"));
-  expect(body).toEqual({ persona_version: 1, plan_version: 1, device: "desktop", budget_usd: 5 });
+  expect(body).toEqual({ persona_version: 1, plan_version: 1, device: "mobile", budget_usd: 5 });
 });
 
 test("已有一輪在跑時，不再給開始，只給查看進度", async () => {
@@ -128,6 +128,7 @@ test("開始內測可選手機尺寸，預設網頁", async () => {
   let body: { device?: string } | undefined;
   server.use(
     http.get(`${API}/plan`, () => HttpResponse.json(testPlan("confirmed"))),
+    http.get(`${API}/runs`, () => HttpResponse.json([])),
     http.post(`${API}/runs`, async ({ request }) => { body = (await request.json()) as { device: string }; return HttpResponse.json({ id: "run_demo-running" }, { status: 202 }); }),
   );
   const user = userEvent.setup();
@@ -136,4 +137,28 @@ test("開始內測可選手機尺寸，預設網頁", async () => {
   await user.click(screen.getByRole("radio", { name: /手機尺寸/ }));
   await user.click(screen.getByRole("button", { name: "開始內測" }));
   await waitFor(() => expect(body?.device).toBe("mobile"));
+});
+
+test("上一輪是手機尺寸就沿用", async () => {
+  server.use(http.get(`${API}/plan`, () => HttpResponse.json(testPlan("confirmed"))));
+  renderApp(PATH);
+  await waitFor(() => expect(screen.getByRole("radio", { name: /手機尺寸/ })).toBeChecked());
+});
+
+test.each([
+  ["附了專案與輪次", { project_id: "demo-reported", run_id: "run_demo-running" }, true],
+  ["名稱由後端附上", { project_id: "demo-none", run_id: "run_demo-running", project_title: "範例專案庚" }, true],
+  ["沒有附", {}, false],
+  ["找不到那個專案", { project_id: "demo-none", run_id: "run_demo-running" }, false],
+])("run_active %s", async (_, extra, linked) => {
+  server.use(
+    http.get(`${API}/plan`, () => HttpResponse.json(testPlan("confirmed"))),
+    http.post(`${API}/runs`, () => HttpResponse.json({ detail: { code: "run_active", message: "已經有一輪內測在執行", ...extra } }, { status: 409 })),
+  );
+  const user = userEvent.setup();
+  renderApp(PATH);
+  await user.click(await screen.findByRole("button", { name: "開始內測" }));
+  expect(await screen.findByText("已有一輪內測在跑")).toBeInTheDocument();
+  if (linked) expect(await screen.findByRole("link", { name: "看「範例專案庚」正在跑的那一輪" })).toHaveAttribute("href", `/projects/${(extra as { project_id?: string }).project_id}/testing/runs/run_demo-running`);
+  else expect(screen.queryByRole("link", { name: /正在跑的那一輪/ })).not.toBeInTheDocument();
 });

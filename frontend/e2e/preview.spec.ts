@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 
 const PAGES = [
   ["P11", "/projects/demo-prototype/discovery/prototype", 640],
-  ["P18", "/projects/demo-reported/iteration/revisions/2", 420],
+  ["P18", "/projects/demo-prototype/iteration/revisions/2", 420],
 ] as const;
 
 for (const [name, path, height] of PAGES) {

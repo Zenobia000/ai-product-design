@@ -10,6 +10,7 @@ import { groundedLabel, LEVEL, strategyText } from "../logic/labels";
 import { blankPersona, PersonaDialog } from "./PersonaDialog";
 import { blankTask, TaskDialog } from "./TaskDialog";
 import { useTesting, type Kind, type Persona, type PersonaSet, type Task, type TestPlan } from "./queries";
+import { RunActiveLink } from "../RunActiveLink";
 import s from "./PersonasPage.module.css";
 
 const MAX_PERSONAS = 8;
@@ -71,11 +72,14 @@ export function PersonasPage() {
                   <details className={s.details}><summary>做事方式</summary><p>{strategyText(p.strategy)}</p></details>
                   <p className={s.meta}>{groundedLabel(p.grounded_in ?? [])}</p>
                   {!closed && (
+                  <>
                   <div className={s.actions}>
                     <Button small onClick={() => { t.savePersonas.reset(); setEditing({ kind: "persona", value: p, isNew: false }); }}>改<span className="sr-only">「{p.name}」</span></Button>
-                    <Button small variant="quiet" blockedReason={people.length <= 1 && "至少要有 1 位"}
+                    <Button small variant="quiet" blockedReason={people.length <= 1} aria-describedby={people.length <= 1 ? `only-${p.id}` : undefined}
                       onClick={() => { t.savePersonas.reset(); setRemoving({ kind: "persona", id: p.id, name: p.name }); }}>刪除<span className="sr-only">「{p.name}」</span></Button>
                   </div>
+                  {people.length <= 1 && <p className={s.meta} id={`only-${p.id}`}>至少要有 1 位</p>}
+                  </>
                   )}
                 </li>
               ))}
@@ -105,11 +109,14 @@ export function PersonasPage() {
                     <ul>{task.success_criteria.map((c) => <li key={c.id}>{c.description}</li>)}</ul>
                     <p className={s.meta}>最多操作 {task.max_actions} 次・連續 {task.no_progress_limit} 次沒有進展就停</p>
                     {!closed && (
+                    <>
                     <div className={s.actions}>
                       <Button small onClick={() => { t.savePlan.reset(); setEditing({ kind: "task", value: task, isNew: false }); }}>改<span className="sr-only">「{task.name}」</span></Button>
-                      <Button small variant="quiet" blockedReason={tasks.length <= 1 && "至少要有 1 個任務"}
+                      <Button small variant="quiet" blockedReason={tasks.length <= 1} aria-describedby={tasks.length <= 1 ? `only-${task.id}` : undefined}
                         onClick={() => { t.savePlan.reset(); setRemoving({ kind: "task", id: task.id, name: task.name }); }}>刪除<span className="sr-only">「{task.name}」</span></Button>
                     </div>
+                    {tasks.length <= 1 && <p className={s.meta} id={`only-${task.id}`}>至少要有 1 個任務</p>}
+                    </>
                     )}
                   </li>
                 ))}
@@ -212,8 +219,9 @@ function Decision({ t, onStarted }: { t: ReturnType<typeof useTesting>; onStarte
   const flow = t.flow.data;
   const project = useProject(pid).data;
   const [stayed, setStayed] = useState(false);
-  const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
+  const [picked, setDevice] = useState<"desktop" | "mobile">();
   if (!personas || !plan || !flow) return null;
+  const device = picked ?? t.lastDevice ?? "desktop";
 
   // 產生時花費到上限：暫停卡取代決定卡。
   if (personas.job?.status === "paused_budget" || plan.job?.status === "paused_budget") {
@@ -260,6 +268,7 @@ function Decision({ t, onStarted }: { t: ReturnType<typeof useTesting>; onStarte
         { value: "mobile", label: "手機尺寸（390×844）", description: "手機尺寸是把瀏覽器開成手機大小，不是用真手機" },
       ] }}
       primary={{ label: oldPlan ? "沿用這份計畫並開始內測" : "開始內測", onClick: () => t.startRun.mutate(device, { onSuccess: (run) => onStarted(run.id) }) }}>
+      <RunActiveLink error={t.startRun.error} />
       {oldPlan && <p>這份計畫是依舊版人設寫的。</p>}
       <p>{personas.personas?.length ?? 0} 位人設 × {plan.tasks?.length ?? 0} 個任務。本輪花費上限 {usd(flow.default_run_budget_usd)}，到上限會暫停。</p>
     </DecisionCard>

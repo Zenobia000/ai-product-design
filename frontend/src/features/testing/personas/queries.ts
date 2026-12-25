@@ -18,6 +18,8 @@ export function useTesting(pid: string) {
   const personas = useQuery({ queryKey: key("personas"), queryFn: () => api<PersonaSet>(`${base}/testing/personas`) });
   const plan = useQuery({ queryKey: key("plan"), queryFn: () => api<TestPlan>(`${base}/testing/plan`) });
   const flow = useQuery({ queryKey: key("flow"), queryFn: () => api<Flow>(`${base}/flow`) });
+  // 回來調整再測時，裝置預設沿用上一輪
+  const runs = useQuery({ queryKey: key("runs"), queryFn: () => api<Schemas["Run"][]>(`${base}/testing/runs`) });
   const keep = (kind: Kind) => (doc: PersonaSet | TestPlan) => client.setQueryData(key(kind), doc);
 
   const generate = useMutation({
@@ -64,5 +66,5 @@ export function useTesting(pid: string) {
     for (const m of [savePersonas, savePlan, confirmPersonas, startRun]) m.reset();
     void client.invalidateQueries({ queryKey: projectKey(pid) });
   };
-  return { personas, plan, flow, raiseBudget, generate, savePersonas, savePlan, confirmPersonas, startRun, reload };
+  return { lastDevice: runs.data?.at(-1)?.device, personas, plan, flow, raiseBudget, generate, savePersonas, savePlan, confirmPersonas, startRun, reload };
 }

@@ -19,7 +19,7 @@
 .resume { margin-left: auto; }
 .stage { width: 100%; max-width: var(--pv-start-stage-w); display: grid; gap: var(--pv-space-20); margin: auto 0; justify-items: center; }
 .heading { text-align: center; display: grid; gap: var(--pv-space-12); }
-.title { font: var(--pv-type-display); letter-spacing: var(--pv-ls-display); }
+.title { text-wrap: balance; font: var(--pv-type-display); letter-spacing: var(--pv-ls-display); }
 .composer { width: 100%; display: grid; gap: var(--pv-space-16); padding: var(--pv-space-24); background: var(--pv-bg-surface); border-radius: var(--pv-radius-hero); box-shadow: var(--pv-shadow-composer-hero); }
 .composer textarea { width: 100%; resize: vertical; border: 0; background: transparent; font: var(--pv-type-lead); }
 .composer textarea::placeholder { color: var(--pv-start-placeholder); }

@@ -77,6 +77,9 @@ export function ReportPage() {
 
 type BodyProps = { report: Report; plan: Schemas["TestPlan"] | undefined; runPath: string; round: number | undefined; roundSelect: ReactNode; onTestCurrent: (() => void) | undefined };
 
+const modelText = ({ decide, judge }: Report["results"][number]["models_used"]) =>
+  [decide.length && `操作模型：${decide.join("、")}`, judge.length && `判定模型：${judge.join("、")}`].filter(Boolean).join("；");
+
 function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: BodyProps) {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "clicks" ? "clicks" : "stuck";
@@ -107,6 +110,9 @@ function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: Body
     document.getElementById("stage-title")?.scrollIntoView?.({ behavior: "smooth" });
   };
   const phone = report.device === "mobile";
+  // 整輪用的模型都一樣就只在清單下寫一次
+  const models = new Set(report.results.map((r) => modelText(r.models_used)).filter(Boolean));
+  const sameModels = models.size === 1 ? [...models][0] : undefined;
   const analyzed = report.analysis.status === "completed";
   const counts = (["blocker", "major", "minor"] as const)
     .map((k) => [k, all.filter((i) => i.severity === k).length] as const)
@@ -232,15 +238,11 @@ function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: Body
             <li key={r.attempt_id}>
               {r.persona_name}・{r.task_name}：{RESULT[r.outcome ?? (r.status === "interrupted" ? "interrupted" : "not_run")]}
               {r.message && `（${r.message}）`}
-              {r.models_used.decide.length + r.models_used.judge.length > 0 && (
-                <span className={s.reason}>　{[
-                  r.models_used.decide.length && `操作模型：${r.models_used.decide.join("、")}`,
-                  r.models_used.judge.length && `判定模型：${r.models_used.judge.join("、")}`,
-                ].filter(Boolean).join("；")}</span>
-              )}
+              {!sameModels && modelText(r.models_used) && <span className={s.reason}>　{modelText(r.models_used)}</span>}
             </li>
           ))}
         </ul>
+        {sameModels && <p className={s.meta}>{sameModels}</p>}
         {!persona && <p className={s.meta}>選一位人設可以看操作步驟。</p>}
         {persona && (
           <ol>
