@@ -109,3 +109,10 @@ test("讀不到內測清單只擋「再測一輪」，結案仍可按", async ()
   await user.click(screen.getByRole("radio", { name: /結案/ }));
   expect(screen.getByRole("button", { name: "確認" })).toBeEnabled();
 });
+
+test("上傳專案沒有預覽與下載網址時寫明", async () => {
+  renderApp("/projects/demo-upload/iteration/revisions/2");
+  expect(await screen.findByText("這一版還不能預覽")).toBeInTheDocument();
+  expect(screen.getByText(/檔案也還不能下載/)).toBeInTheDocument();
+  expect(screen.queryByTitle("v2 預覽")).not.toBeInTheDocument();
+});

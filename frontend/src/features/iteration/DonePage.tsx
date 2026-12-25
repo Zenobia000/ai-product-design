@@ -11,6 +11,7 @@ import { FileBar, PrototypeFrame, VersionSelect } from "../../shared/ui/Prototyp
 import { gatePath, useDoc, useRefresh } from "./common";
 import { failureText } from "./ProposalsPage";
 import { DEVICE } from "../testing/logic/labels";
+import { RunActiveLink } from "../testing/RunActiveLink";
 import s from "./iteration.module.css";
 
 type Next = "retest" | "revise" | "back" | "finish";
@@ -103,6 +104,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
         { value: "finish", label: "結案", description: "產生結案 PRD。之後仍可重新打開" },
       ] }}
       primary={{ label: "確認", blockedReason: blocked, onClick: confirm }}>
+      <RunActiveLink error={send.error ?? select.error} />
       {next === "retest" && runs.isError && <p><Button small onClick={() => void runs.refetch()}>重新讀取上一輪</Button></p>}
       {next === "retest" && <p><Link to={`${base}/testing/personas`}>先調整人設或計畫</Link></p>}
       {next === "revise" && (
@@ -150,6 +152,12 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
       {file?.preview_url
         ? <FileBar key={file.preview_url} name={`改版 v${version}`} url={file.preview_url} downloadUrl={file.download_url ?? undefined} />
         : file?.download_url && <a href={file.download_url} download>下載 HTML</a>}
+      {all && !file?.preview_url && (
+        <Notice tone="info" title="這一版還不能預覽" level={2}>
+          <p>改了什麼看下面的清單{!closed && "，也可以直接再測一輪"}。{!file?.download_url && "檔案也還不能下載。"}</p>
+        </Notice>
+      )}
+      {file?.preview_url && !file.download_url && <p>這一版還不能下載。</p>}
       {file?.preview_url && <PrototypeFrame src={file.preview_url} title={`v${version} 預覽`} device={device === "mobile" ? "phone" : "web"} height={420} />}
       {!!revision.comparisons?.length && (
         <section>
