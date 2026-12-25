@@ -27,13 +27,17 @@ export function RevisingPage() {
   const revision = [...(query.data ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at)).at(-1);
   const proposal = proposals?.proposals?.find((p) => p.id === revision?.proposal_id);
   useReread(pid, revision?.status === "running");
+  const direct = revision?.source === "direct";
   const project = useProject(pid);
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState("");
 
   const redo = useMutation({
-    mutationFn: (extra: string) => post<Schemas["Revision"]>(`/projects/${pid}/iteration/proposals/${revision!.proposal_id}/select`,
-      { base_version: revision!.base_version, ...(extra && { note: extra }) }),
+    // 直接寫說明的改版沒有方案可重送：專案重試會用原本的說明接著做
+    mutationFn: (extra: string) => direct
+      ? post<Schemas["Revision"]>(`/projects/${pid}/retry`, {})
+      : post<Schemas["Revision"]>(`/projects/${pid}/iteration/proposals/${revision!.proposal_id}/select`,
+        { base_version: revision!.base_version, ...(extra && { note: extra }) }),
     onSuccess: () => { setNoting(false); setNote(""); },
     onSettled: () => void refresh(),
   });
@@ -69,13 +73,15 @@ export function RevisingPage() {
             <>
               {/* 方案重新產生後，先前改版用的方案不在目前這一組裡；清單讀不到就不猜 */}
               <p>
-                {proposal ? `照方案 ${proposal.label}「${proposal.title}」・` : proposalQuery.isPending ? "照方案（讀取中）・" : proposalQuery.isError ? "" : "照先前的方案・"}
+                {direct ? "照你寫的說明・" : proposal ? `照方案 ${proposal.label}「${proposal.title}」・` : proposalQuery.isPending ? "照方案（讀取中）・" : proposalQuery.isError ? "" : "照先前的方案・"}
                 從 v{revision.base_version} 改起
               </p>
               {revision.status === "running" && <ProgressCard title={revision.stage ? STAGE[revision.stage] : "正在修改"} startedAt={revision.created_at} connection={connection} />}
               {revision.status === "no_change" && (
                 <Notice tone="warn" title="這次沒有改到任何東西"
-                  actions={!closed && <><Button small onClick={() => setNoting(true)}>加註意見再改</Button><LinkButton to={back}>換另一案</LinkButton></>}>
+                  actions={!closed && (direct
+                    ? <LinkButton to={`/projects/${pid}/discovery/prototype`}>回原型頁再寫一次</LinkButton>
+                    : <><Button small onClick={() => setNoting(true)}>加註意見再改</Button><LinkButton to={back}>換另一案</LinkButton></>)}>
                   {revision.error && <p>{revision.error.message}</p>}
                   <p>{(revision.error?.code as string | undefined) === "not_applied"
                     ? `版本清單會多出一版，內容和 v${revision.base_version} 相同。`
@@ -84,15 +90,24 @@ export function RevisingPage() {
               )}
               {revision.status === "failed" && (
                 <Notice tone="bad" title="修改沒有完成" live="alert"
-                  actions={!closed && <><Button small busy={redo.isPending} onClick={() => redo.mutate(revision.note ?? "")}>再試一次</Button><LinkButton to={back}>回方案比較</LinkButton></>}>
+                  actions={!closed && <><Button small busy={redo.isPending} onClick={() => redo.mutate(revision.note ?? "")}>再試一次</Button>{!direct && <LinkButton to={back}>回方案比較</LinkButton>}</>}>
                   {revision.error && <p>{revision.error.message}</p>}
                   <p>v{revision.base_version} 沒有被改動。</p>
                 </Notice>
               )}
               {done && <p><LinkButton to={`/projects/${pid}/iteration/revisions/${revision.to_version}`} variant="primary">看 v{revision.to_version} 的結果</LinkButton></p>}
               {redo.error && !noting && <Notice tone="bad" title={failureText(redo.error)!} live="alert" />}
-              <h2>{revision.status === "no_change" ? "原本要改的項目（都沒有改）" : "這次要改的項目"}</h2>
-              <ul>{revision.changes?.map((c) => <li key={c.text}>{c.text}</li>)}</ul>
+              {direct ? (
+                <>
+                  <h2>{revision.status === "no_change" ? "你要求的修改（沒有改到）" : "你要求的修改"}</h2>
+                  <p>{revision.note}</p>
+                </>
+              ) : (
+                <>
+                  <h2>{revision.status === "no_change" ? "原本要改的項目（都沒有改）" : "這次要改的項目"}</h2>
+                  <ul>{revision.changes?.map((c) => <li key={c.text}>{c.text}</li>)}</ul>
+                </>
+              )}
             </>
           )}
           {noting && (
