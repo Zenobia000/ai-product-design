@@ -146,7 +146,7 @@ export async function createEngine(options: EngineOptions = {}) {
   const setupError = (error: unknown) => signal?.aborted ? new BrowserError("interrupted") : error instanceof BrowserError ? error : new BrowserError("browser_tool_failed", error);
   try {
     const { ANTHROPIC_API_KEY: _omitted, ...env } = process.env; // 瀏覽器程序不需要金鑰
-    // context 的 locale 管不到日期欄位等瀏覽器內建介面；Linux 依環境變數決定，不設就是英文的「月/日/年」。
+    // context 的 locale 管不到日期欄位等瀏覽器內建介面；Linux 依環境變數決定，不設就是英文的「月/日/年」，中文字型也會選錯。
     if (process.platform === "linux") Object.assign(env, { LANG: "zh_TW.UTF-8", LANGUAGE: "zh_TW" });
     browser = await chromium.launch({
       channel: "chromium", timeout: LAUNCH_TIMEOUT, env: env as Record<string, string>, proxy: { server: gate.server },
