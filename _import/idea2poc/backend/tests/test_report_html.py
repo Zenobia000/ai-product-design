@@ -171,6 +171,7 @@ def test_no_issues_but_unfinished_tasks_is_not_called_smooth():
     for x in r.results:
         x.outcome = "completed"
     assert "沒有發現明顯卡點" in render(r)
-    r.results[0].outcome = "not_completed"
-    out = render(r)
-    assert "沒有整理出問題，但有 1 次任務沒有完成。這不代表沒有卡點。" in out and "沒有發現明顯卡點" not in out
+    for outcome in ("not_completed", "blocked_precondition", "execution_error"):
+        r.results[0].outcome = outcome
+        out = render(r)
+        assert "沒有整理出問題，但有 1 次任務沒有完成。這不代表沒有卡點。" in out and "沒有發現明顯卡點" not in out

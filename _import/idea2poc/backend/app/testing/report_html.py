@@ -171,7 +171,7 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
     else:
         if report.analysis.message:
             add(f'<div class="warn"><b>有些 AI 觀察沒有列為問題</b><p>{_e(report.analysis.message)}</p></div>')
-        lost = sum(r.outcome == "not_completed" for r in report.results)
+        lost = sum(r.outcome not in (None, "completed") for r in report.results)      # 條件不足、執行出錯也算沒完成
         if not issues:
             add("<p>沒有可列出的問題。這不代表沒有卡點。</p>" if report.analysis.message else
                 f"<p>沒有整理出問題，但有 {lost} 次任務沒有完成。這不代表沒有卡點。</p>" if lost else

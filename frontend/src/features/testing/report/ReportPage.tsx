@@ -20,8 +20,8 @@ const RUN_STATUS: Record<Schemas["Run"]["status"], string> = {
 };
 const TONE = { blocker: "bad", major: "warn", minor: "plain" } as const;
 
-/** 沒有完成的任務次數；沒有問題時用來判斷能不能說「沒有發現明顯卡點」。 */
-const unfinished = (report: Report) => report.results.filter((r) => r.outcome === "not_completed").length;
+/** 沒有完成的任務次數（條件不足、執行出錯也算）；沒有問題時用來判斷能不能說「沒有發現明顯卡點」。 */
+const unfinished = (report: Report) => report.results.filter((r) => r.outcome && r.outcome !== "completed").length;
 
 export function ReportPage() {
   const { pid = "", rid = "" } = useParams();
