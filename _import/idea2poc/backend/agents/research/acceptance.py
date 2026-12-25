@@ -1159,10 +1159,11 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
     new_ids = set(state.get("new_criteria") or [])
 
     def may_send_back(c) -> bool:
-        """Before the user has seen a prototype: any chosen feature. After that only what a new choice of scope added (the graph
+        """Before the user has seen a prototype, or with no report yet in this run (scope or style chosen again from before the first
+        prototype: the whole design is new): any chosen feature. After that only what a new choice of scope added (the graph
         clears new_criteria at every trial decision); a small fix never touches a design the user has already looked at."""
         return bool(c.maps_to_feature) and round_no == 1 and sent_back.get(c.id) != c.description \
-            and (state.get("acceptance_first_run", True) is not False or c.id in new_ids)
+            and (state.get("acceptance_first_run", True) is not False or not state.get("acceptance_report") or c.id in new_ids)
 
     gaps = vocabulary_gaps(build, spec, brief)
     if gaps:

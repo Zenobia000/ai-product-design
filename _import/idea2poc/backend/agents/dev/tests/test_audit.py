@@ -204,6 +204,31 @@ class StateAudit(unittest.TestCase):
         self.assertEqual({(c["outcome"], c["detail"]) for c in pins}, {("works", "選取、勾選或展開狀態改變")}, pins)
         self.assertEqual([c for c in r["controls"] if c["outcome"] in ("no_effect", "error")], [])
 
+    def test_a_dead_button_in_a_map_row_is_still_reported(self):
+        """The row around it selects its pin when pressed: that must not pass for the button's own effect."""
+        from backend.agents.dev.tests.test_layout import spec
+        from pocrt.screenshot import run_steps
+        s = spec({"archetype": "map_list"})
+        for c in s["pages"][0]["components"]:
+            if c["type"] == "list":
+                c["row_actions"] = [{"kind": "export", "label": "收藏到雲端"}]          # unsupported: does nothing
+        with tempfile.TemporaryDirectory() as d:
+            store = VersionStore(Path(d)); srv = PreviewServer(Path(d), port=0).start()
+            try:
+                b = agent.build_poc(s, project_id="maprow", store=store, serve=False)
+                url = f"http://127.0.0.1:{srv.port}/preview/maprow/{b['version']}/"
+                r = audit_poc(url, spec=s)
+                on = {"action": "assert_count", "selector": "[data-selected=true]"}
+                p = run_steps(url, [{"action": "goto", "value": "#/"},
+                                    {"action": "click", "selector": "[data-testid=row] button >> nth=0"}, {**on, "value": "0"},
+                                    {"action": "click", "selector": "[data-testid=row] >> text=降血壓藥 >> nth=0"}, {**on, "value": "1"}], Path(d) / "shots", step_timeout_ms=6000)
+            finally:
+                srv.stop()
+        dead = [c["outcome"] for c in r["controls"] if c["label"] == "收藏到雲端"]
+        self.assertTrue(dead, r["controls"]); self.assertEqual(set(dead), {"no_effect"}, r["controls"])
+        self.assertEqual({c["outcome"] for c in r["controls"] if c.get("testid") == "map-pin"}, {"works"})
+        self.assertEqual([(x["action"], x["error"]) for x in p["steps"] if not x["ok"]], [])       # pressing the row itself still selects it
+
     def test_each_state_counts_and_dead_buttons_are_still_reported(self):
         set_ = "document.getElementById('{}').setAttribute('{}','{}')".format
         html = f"""<!doctype html><meta charset=utf-8><body><main><h1>切換類元件的巡檢測試頁面</h1>
