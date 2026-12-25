@@ -101,9 +101,11 @@ class Reminder(unittest.TestCase):
                  {"action": "assert_text", "selector": "[data-testid=reminder-question]", "value": "該處理了，已經完成了嗎？"}], comp)
 
     def test_time_is_up_opens_the_dialog_by_itself(self):
-        from datetime import datetime
-        hm = datetime.now().strftime("%H:%M")
-        rows = [dict(ROWS[0], time=hm)]
+        from datetime import datetime, timedelta
+        now = datetime.now()
+        hm = now.strftime("%H:%M")
+        # 建置加等待要幾十秒，頁面檢查時常常已經跨到下一分鐘：接下來幾分鐘各放一筆
+        rows = [dict(ROWS[0], id=i + 1, time=(now + timedelta(minutes=i)).strftime("%H:%M")) for i in range(5)]
         self.go("r7", rows, [{"action": "wait", "value": "21000"}, {"action": "assert_visible", "selector": "[role=alertdialog]"},
                              {"action": "assert_text", "selector": "[data-testid=reminder-question]", "value": "降血壓藥該吃了"}])
         # control: a time that is not now never opens it

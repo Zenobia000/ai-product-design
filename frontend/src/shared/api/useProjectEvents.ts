@@ -20,7 +20,11 @@ const runId = (data: unknown): string | undefined => {
   }
 };
 
-/** 整個專案只開一條 SSE（由 ProjectShell 呼叫）。斷線由 EventSource 帶 Last-Event-ID 續接。
+/** 連線被關掉後多久重開一次。 */
+export const RECONNECT_MS = 3000;
+
+/** 整個專案只開一條 SSE（由 ProjectShell 呼叫）。網路中斷由 EventSource 帶 Last-Event-ID 自己續接；
+ *  後端停機時代理回錯誤狀態碼，EventSource 會永久關閉，這裡隔幾秒重開。每次接上都重讀專案。
  *  畫面狀態以 GET 為準：收到事件就讓 queryKey 以 ["project", pid] 開頭的查詢重新讀取。
  *  run_progress 最多每 2 秒一筆，只重讀那一輪。 */
 export function useProjectEvents(pid: string | undefined): "live" | "reconnecting" {
@@ -29,26 +33,41 @@ export function useProjectEvents(pid: string | undefined): "live" | "reconnectin
   useEffect(() => {
     if (!pid || typeof EventSource === "undefined" || import.meta.env.VITE_API_MOCK === "1") return;
     let source: EventSource | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let closed = false;
     const refresh = () => void client.invalidateQueries({ queryKey: projectKey(pid) });
-    // 先拿目前的事件序號再連，避免從第一筆重播；拿不到就照常連。
-    void api<Flow>(`/projects/${pid}/flow`).then((flow) => flow.last_event_id, () => undefined).then((last) => {
+    const progress = (event: Event) => {
+      const id = runId((event as MessageEvent).data);
+      if (id) void client.invalidateQueries({ queryKey: [...projectKey(pid), "run", id] });
+      else refresh();
+    };
+    const open = (last: number | undefined) => {
       if (closed) return;
-      source = new EventSource(`/api/projects/${pid}/events${last === undefined ? "" : `?last_event_id=${last}`}`);
-      source.onopen = () => {
+      const current = new EventSource(`/api/projects/${pid}/events${last === undefined ? "" : `?last_event_id=${last}`}`);
+      source = current;
+      current.onopen = () => {
         setConnection("live");
         refresh();
       };
-      source.onerror = () => setConnection("reconnecting");
-      const progress = (event: Event) => {
-        const id = runId((event as MessageEvent).data);
-        if (id) void client.invalidateQueries({ queryKey: [...projectKey(pid), "run", id] });
-        else refresh();
+      current.onerror = () => {
+        setConnection("reconnecting");
+        if (current.readyState !== 2) return; // 2＝CLOSED：瀏覽器不會再試
+        current.close();
+        later();
       };
-      for (const type of PROJECT_EVENTS) source.addEventListener(type, type === "run_progress" ? progress : refresh);
-    });
+      for (const type of PROJECT_EVENTS) current.addEventListener(type, type === "run_progress" ? progress : refresh);
+    };
+    // 先拿目前的事件序號再連，避免從第一筆重播。
+    const lastEventId = () => api<Flow>(`/projects/${pid}/flow`).then((flow) => flow.last_event_id);
+    const later = () => {
+      if (closed) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => void lastEventId().then(open, later), RECONNECT_MS); // 後端還沒回來就再等
+    };
+    void lastEventId().then(open, () => open(undefined)); // 第一次拿不到就照常連
     return () => {
       closed = true;
+      clearTimeout(timer);
       source?.close();
     };
   }, [pid, client]);

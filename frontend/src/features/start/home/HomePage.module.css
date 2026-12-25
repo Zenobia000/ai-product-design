@@ -1,4 +1,4 @@
-.page { display: flex; min-height: 100vh; background: var(--pv-grad-daybreak); color: var(--pv-start-text); }
+.page { display: flex; min-height: calc(100vh / var(--pv-zoom, 1)); background: var(--pv-grad-daybreak); color: var(--pv-start-text); }
 .sidebar { flex: none; width: var(--pv-start-sidebar-w); display: flex; flex-direction: column; gap: var(--pv-space-8); padding: var(--pv-space-24) var(--pv-space-16); background: var(--pv-start-sidebar-bg); border-right: 1px solid var(--pv-start-divider); }
 .sideHead { display: flex; justify-content: space-between; align-items: center; }
 .brand { font: var(--pv-type-wordmark); }
@@ -7,7 +7,7 @@
 .recent a { display: grid; padding: var(--pv-space-8); border-radius: var(--pv-radius-12); color: inherit; text-decoration: none; }
 .recent small { color: var(--pv-start-text-secondary); font: var(--pv-type-caption); }
 /* 版面寬度以主區為準（側欄展開時較窄）。底部留白＝太陽露出＋地面高度＋24，裝飾不蓋到內容。 */
-.main { position: relative; isolation: isolate; container-type: inline-size; flex: 1; min-width: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: var(--pv-space-20) var(--pv-space-20) 0; }
+.main { position: relative; isolation: isolate; container-type: inline-size; flex: 1; min-width: 0; min-height: calc(100vh / var(--pv-zoom, 1)); display: flex; flex-direction: column; align-items: center; padding: var(--pv-space-20) var(--pv-space-20) 0; }
 .space { flex: none; height: 146px; }
 .scene { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; --sun: 140px; --rise: 66px; --ground: 56px; }
 .scene i { position: absolute; left: 50%; translate: -50% 0; border-radius: 50%; }

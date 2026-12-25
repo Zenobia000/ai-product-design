@@ -26,7 +26,8 @@ class TesterError(RuntimeError):
 
 
 PLAIN = {"site_unreachable": "打不開受測的頁面，請確認這一版的原型可以正常開啟", "browser_crashed": "測試用的瀏覽器中途關閉，請再試一次",
-         "result_too_large": "這個網站太大，無法自動修改，重試也不會成功。請自行改好後上傳新版本"}
+         "result_too_large": "這一輪的紀錄太大，取不回報告。請減少人設或任務後再測一次"}
+TOO_LARGE_SITE = "這個網站太大，無法自動修改，重試也不會成功。請自行改好後上傳新版本"
 OFFLINE = TesterError("tester_unavailable", "內測執行器沒有啟動，請先啟動它再試一次")
 
 

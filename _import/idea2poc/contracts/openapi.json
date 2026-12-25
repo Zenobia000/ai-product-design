@@ -1388,7 +1388,7 @@
       },
       "CheckpointContext": {
         "additionalProperties": false,
-        "description": "把關點的補充資料。依 kind 只會有其中幾個鍵：\n\n- confirm_brief：artifact、version、revision、draft\n- select_pain：artifact、pain_points、default_selected、note\n- debate_decide：artifact、disclaimer、source、personas、questions（辯論題目）、hypotheses、persona_names\n- expert_decide：artifact、questionnaire_url、interview_url、matrix、opportunities、gaps、questions（訪談題目）、delivery、competitor_meta\n- evidence：artifact、empty、counts、evidence_url、interview_page_url、max_bytes、allowed_types、empty_text\n- select_mvp：artifact、concept_url\n- select_style：artifact、version、style_previews（有開實際截圖時）\n- trial：preview_url、poc_version、acceptance_verdict、acceptance_round、escalated、no_progress、trial_notes\n\nquestions 在兩種把關點的格式不同，完整格式見 PersonaDebate、GapQuestionnaire。",
+        "description": "把關點的補充資料。依 kind 只會有其中幾個鍵：\n\n- confirm_brief：artifact、version、revision、draft\n- select_pain：artifact、pain_points、default_selected、note\n- debate_decide：artifact、disclaimer、source、personas、questions（辯論題目）、hypotheses、persona_names\n- expert_decide：artifact、questionnaire_url、interview_url、matrix、opportunities、gaps、questions（訪談題目）、delivery、competitor_meta\n- evidence：artifact、empty、counts、evidence_url、interview_page_url、max_bytes、allowed_types、empty_text\n- select_mvp：artifact、concept_url\n- select_style：artifact、version、style_previews（有開實際截圖時）\n- trial：preview_url、poc_version、acceptance_verdict、acceptance_round、escalated、no_progress、trial_notes\n\n可重新產生的四種（select_pain、debate_decide、select_mvp、select_style）另有 attempt（第幾次；沒有就不能重新產生）、\nregen_note、result、concept（只有 select_mvp：當下的概念書）、regen_failure。\n\nquestions 在兩種把關點的格式不同，完整格式見 PersonaDebate、GapQuestionnaire。",
         "properties": {
           "acceptance_round": {
             "anyOf": [
@@ -1447,6 +1447,17 @@
             ],
             "title": "Artifact"
           },
+          "attempt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt"
+          },
           "competitor_meta": {
             "default": [],
             "description": "同 GapQuestionnaire.competitor_meta",
@@ -1456,6 +1467,18 @@
             },
             "title": "Competitor Meta",
             "type": "array"
+          },
+          "concept": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept"
           },
           "concept_url": {
             "anyOf": [
@@ -1729,6 +1752,41 @@
             },
             "title": "Questions",
             "type": "array"
+          },
+          "regen_failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegenFailure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "regen_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regen Note"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
           },
           "revision": {
             "anyOf": [
@@ -4432,6 +4490,17 @@
             ],
             "title": "Phase",
             "type": "string"
+          },
+          "regenerating": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Regenerating"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "正在重新產生哪一步"
           },
           "round": {
             "description": "已完成的驗收輪數",
@@ -7576,6 +7645,17 @@
             "title": "Phase",
             "type": "string"
           },
+          "regenerating": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Regenerating"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "正在重新產生哪一步"
+          },
           "round": {
             "description": "已完成的驗收輪數",
             "title": "Round",
@@ -8041,6 +8121,110 @@
           "text"
         ],
         "title": "RawText",
+        "type": "object"
+      },
+      "RegenFailure": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "模型或流程的失敗分類；bug＝程式錯誤",
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "note"
+        ],
+        "title": "RegenFailure",
+        "type": "object"
+      },
+      "RegenerateBody": {
+        "properties": {
+          "note": {
+            "default": "",
+            "description": "最多 1000 字",
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "title": "RegenerateBody",
+        "type": "object"
+      },
+      "RegeneratePreview": {
+        "properties": {
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Reason"
+          },
+          "estimated_cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "這一步上一次成功的實際花費；沒有紀錄是 null",
+            "title": "Estimated Cost Usd"
+          },
+          "remaining_usd": {
+            "title": "Remaining Usd",
+            "type": "number"
+          },
+          "will_mark_stale": {
+            "description": "這次按下去才會新標成過期的交接物；停在把關點時後面沒有新產出",
+            "items": {
+              "type": "string"
+            },
+            "title": "Will Mark Stale",
+            "type": "array"
+          }
+        },
+        "required": [
+          "estimated_cost_usd",
+          "remaining_usd",
+          "will_mark_stale",
+          "blocked_reason"
+        ],
+        "title": "RegeneratePreview",
+        "type": "object"
+      },
+      "Regenerating": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "把關點種類",
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "note",
+          "started_at"
+        ],
+        "title": "Regenerating",
         "type": "object"
       },
       "ReopenPreview": {
@@ -11656,6 +11840,160 @@
           }
         },
         "summary": "Post Decision"
+      }
+    },
+    "/api/projects/{pid}/checkpoints/{cid}/regenerate": {
+      "post": {
+        "operationId": "regenerate_api_projects__pid__checkpoints__cid__regenerate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "wait",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Wait",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegenerateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "replay_mode"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "project_not_found、checkpoint_not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "project_closed、checkpoint_not_waiting、budget_exceeded"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "feedback_required、note_too_long"
+          }
+        },
+        "summary": "Regenerate"
+      }
+    },
+    "/api/projects/{pid}/checkpoints/{cid}/regenerate-preview": {
+      "get": {
+        "operationId": "regenerate_preview_api_projects__pid__checkpoints__cid__regenerate_preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegeneratePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "project_not_found、checkpoint_not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Regenerate Preview"
       }
     },
     "/api/projects/{pid}/checkpoints/{cid}/reopen": {

@@ -176,6 +176,22 @@ def test_closing_the_project_stops_its_run(client, slow):
     assert r["status"] == "stopped" and r["analysis"]["status"] == "not_started"
 
 
+def test_a_result_that_cannot_be_fetched_is_not_called_completed(client, quick, monkeypatch):
+    from backend.app.testing import tester
+    s = drive(client, until="trial")
+    ready(client, s["id"])
+    real, asked = tester.call, []
+
+    def call(method, path, *a, **k):
+        if path.endswith("/result"):
+            asked.append(path)
+            raise tester.TesterError("result_too_large", tester.PLAIN["result_too_large"])
+        return real(method, path, *a, **k)
+    monkeypatch.setattr(tester, "call", call)
+    r = until(client, begin(client, s["id"]), done)
+    assert (r["status"], r["reason_code"], len(asked)) == ("failed", "result_too_large", 1) and "太大" in r["message"]
+
+
 # ---------------------------------------------------------------- 上限：暫停與續跑
 def test_budget_pauses_and_resuming_redoes_only_the_interrupted_persona(client, pid, monkeypatch):
     ready(client, pid)

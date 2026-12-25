@@ -50,7 +50,7 @@ export function testRun(id: DemoRunId): Schemas["Run"] {
     viewport: id === "run_demo-mobile" ? { width: 390, height: 844, device_scale_factor: 1 } : { width: 1280, height: 800, device_scale_factor: 1 },
     id, project_id: "demo-upload", status, target_version: 1, persona_version: 1, plan_version: 1,
     reason_code: status === "failed" ? "interrupted" : null, message: status === "failed" ? "服務中斷過，工作沒有跑完" : null,
-    analysis: { status: id === "run_demo-analyzing" ? "running" : ended ? "completed" : "not_started", message: null },
+    analysis: { status: id === "run_demo-analyzing" ? "running" : ended ? "completed" : "not_started", message: null, ...{ models_used: [] as string[] } },
     progress: {
       stage: status === "running" ? "executing_task" : status === "paused_budget" ? "paused" : "ended",
       current_persona_id: status === "running" ? "per_demo-2" : null,
@@ -88,7 +88,7 @@ export function testReport(rid: DemoRunId): Schemas["Report"] {
       attempt_id: `att_${p.persona_id}`, persona_id: p.persona_id, persona_name: p.name, task_id: "tsk_demo-1", task_name: "預約座位",
       status: p.status, outcome: p.status === "finished" ? "completed" : null, reason_code: null,
       message: p.status === "finished" ? "所有成功條件都有畫面證據" : run.message, needs_review: false, action_count: p.action_count,
-      models_used: { decide: p.action_count ? ["claude-haiku-5-5"] : [], judge: p.status === "finished" ? ["claude-haiku-5-5"] : [] }, evidence_ids: ["evd_demo-1"],
+      models_used: { decide: p.action_count ? ["claude-haiku-5-5"] : [], judge: p.status === "finished" ? ["claude-haiku-5-5"] : [] }, evidence_ids: ["evd_demo-1"], ...{ blocked_connections: [] as never[] },
     })),
     issues: ready ? [{
       id: "iss_demo-1", severity: "major", title: "找不到預約入口", observed_fact: "人設在首頁來回捲動，沒有點到「空間服務」",

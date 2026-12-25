@@ -173,9 +173,9 @@ stateDiagram-v2
 
 - 停在 `trial` 時，專案是 `waiting`；內測不改專案狀態，所以**不會互鎖**。
 - 一輪正在跑時，`checkpoints/{cid}/decision` 與 `reopen` 回 `409 run_active`；因上限暫停的一輪不擋。`stop` 永遠可用，所以一定解得開。
-- `select` 與 `finish` 用既有的 `claim_checkpoint` 搶佔 `trial`；別處已先作答就回 `409 trial_not_waiting`。
+- `select` 與 `finish` 用 `claim_decision` 搶佔 `trial`；別處已先作答就回 `409 trial_not_waiting`。
 - **`finish` 對 `trial` 送 `accept` 時，`text` 必須是空字串**：帶文字會被 `_apply_trial` 當成 `revise`。
-- **專案花費已到上限時，`select` 與內測後的直接修改回 `409 budget_exceeded`，不開始。** 原因：回饋分流遇到上限時不會暫停，而是退回重選功能範圍，使用者會不知道為什麼。開始後才到上限的，照常記成 `paused_budget`。
+- **專案花費已到上限時，`select` 與內測後的直接修改回 `409 budget_exceeded`，不開始。** 開始後才到上限的（包括判斷回饋那一步），記成 `paused_budget`，調高後從停下的地方接續。
 - **上傳專案**：靜態網站可以自動修改，成功才存成新的一版（`versions` 的 `source=revision`），原本的版本不動。不能改時方案照常產生，`editable=false`，`reason_code` 為 `framework_source`、`bundled_output`，或 `not_checked`（執行器沒開、還沒判斷）。能不能改以選案時出發的那一版為準。
 - 上傳專案改檔時，backend 自己核對三件事：只改方案內的檔案、錯誤訊息把 `planItemId` 換成項目名稱、執行器回來的檔案照上傳的規則重新檢查。檢查沒過會請 AI 再改一次，仍不過就 `failed`，不產生新版本。後端重啟時改到一半的，記為失敗，要重新選案。改版進行中不能上傳新檔（`409 revision_running`）。
 - 前後對照圖由 `comparisons[].before_url`、`after_url` 給，沒有圖就是 `null`。0→1 的改版目前沒有對照圖。
@@ -284,7 +284,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | `/internal/files/inspect`、`/internal/files/apply` | `inspectRequest`、`applyRequest` | `inspectResponse`、`applyResponse` |
 | `/internal/agent-steps/decide`、`…/judge` | `decideRequest`、`judgeRequest` | `decideResponse`、`judgeResponse` |
 
-- 錯誤一律用 `error`。HTTP 狀態：`unauthorized` 401、`validation_failed` 422、`not_found` 404；`run_conflict`、`run_already_active`、`run_not_active`、`run_not_finished`、`turn_conflict`、`turn_out_of_order` 409；`budget_exceeded` 402；`site_unreachable`、`browser_crashed` 與各種 `model_*` 502；`source_unsupported`、`result_too_large` 422（後者是 `files/apply` 的回應超過 40,000,000 位元組，重試沒有用）；其餘 500。**呼叫端看 `code`，不看狀態碼。**
+- 錯誤一律用 `error`。HTTP 狀態：`unauthorized` 401、`validation_failed` 422、`not_found` 404；`run_conflict`、`run_already_active`、`run_not_active`、`run_not_finished`、`turn_conflict`、`turn_out_of_order` 409；`budget_exceeded` 402；`site_unreachable`、`browser_crashed` 與各種 `model_*` 502；`source_unsupported`、`result_too_large` 422（後者是 `files/apply` 或 `runs/{rid}/result` 的回應超過 40,000,000 位元組，重試沒有用；`files/apply` 會先拿掉對照圖再量一次，拿掉時回應帶 `imagesOmitted: "too_large"`）；其餘 500。**呼叫端看 `code`，不看狀態碼。**
 - `decide`、`judge` 的 `input` 欄位名稱是提示詞的正式輸入名稱（`persona_profile` 等），保持 snake_case。
 - `toolCall.input` 要另外用 `tools.v1.json` 同名工具的 `input_schema` 驗證；`internal.schema.json` 只檢查它是物件。
 - MVP 不支援測試帳號：不收 `logged_in` 的任務，`credentialRef` 一律為 `null`。
@@ -314,13 +314,16 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 |---|---|---|
 | `UXT_TESTER_URL` | backend | 執行器的位址。沒設時，假 AI 用程式裡的假執行器；真 AI 一律回 `503 tester_unavailable` |
 | `UXT_STEPS_BIND`、`UXT_STEPS_PORT` | backend | agent-steps 另開的埠，預設 `127.0.0.1:8001`；只有設了 `UXT_TESTER_URL` 才開，token 沒設好 backend 不啟動 |
-| `UXT_PREVIEW_URL` | backend | 受測原型的網址樣板，必須含 `{host}`，例如 `http://{host}.localhost:4173` |
+| `UXT_PREVIEW_URL` | backend | 執行器看到的預覽網址樣板，必須含 `{host}`，例如 `http://{host}.localhost:4173`；原型與上傳的網站共用 |
+| `UXT_SITE_URL` | backend | 只在上傳的網站另外架時才設，格式同上 |
+| `IDEA2POC_SITE_PREVIEW` | 預覽伺服器、backend | 設 `1` 才提供上傳的網站 |
+| `UXT_FAKE_AI=scripted` | backend | 內測與改版改用劇本假 AI；必須同時設 `LLM_MOCK=1`，否則 backend 不啟動 |
 | `UXT_BACKEND_URL` | tester | agent-steps 的位址，只收 `http://主機:埠`；一律自動列入封鎖 |
-| `UXT_BLOCKED_HOSTS` | tester | 不能受測的產品服務：公開 API、前端等 |
+| `UXT_BLOCKED_HOSTS` | tester | 不能受測的產品服務：公開 API、前端等。沒設時擋本機 8000。`localhost`、`*.localhost`、`127.x`、`0.0.0.0`、`::1` 視為同一台，所以預覽不可以放在本機的 8000、8001、4310 埠 |
 | `UXT_TARGET_HOSTS` | tester | `127.0.0.1`、`localhost`、`*.localhost` 以外可以受測的主機 |
 | `UXT_PREVIEW_UPSTREAM` | tester | `*.localhost` 實際要連的 `主機:埠` |
 
-對接用的現成環境：`_import/idea2poc/scripts/link/start.sh`（假 AI、示範原型、只聽本機）。
+現成環境：`_import/idea2poc/scripts/link/start.sh`（不呼叫模型、原型真的建置、只聽本機）；`scripts/link/run.py proto` 或 `upload` 會自己走完一圈。
 
 **目標在內部或外部（已定，待 D 線改 schema 後兩邊一起上）：** `target` 加必填的 `network`，值為 `preview`（我們自己的預覽）或 `external`。首版 backend 一律送 `preview`；tester 收到 `external` 回 `422 validation_failed`。漏送也要擋，不可以猜。
 
