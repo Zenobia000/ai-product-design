@@ -7,6 +7,7 @@ import tempfile
 import threading
 import time
 import types
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -29,6 +30,7 @@ from backend.tests.real_ideas_batch import _free_port     # noqa: E402
 
 LITE = "gemini/gemini-3.5-flash-lite"
 ON = "window.__I2P_FILL__ = true;"
+HOST = "aif-v1.localhost"                                   # 每一版有自己的主機名稱；/_fill 只收這個來源
 
 
 class Backend:
@@ -75,7 +77,7 @@ def world(monkeypatch, tmp_path):
     with Backend() as be:
         srv = PreviewServer(Path(tmp.name) / "v", port=0, fill_backend=be.url).start()
         try:
-            yield types.SimpleNamespace(be=be, srv=srv, seen=seen, answer=answer, tmp=Path(tmp.name), url=f"http://127.0.0.1:{srv.port}/preview/aif/v1/")
+            yield types.SimpleNamespace(be=be, srv=srv, seen=seen, answer=answer, tmp=Path(tmp.name), url=f"http://{HOST}:{srv.port}/preview/aif/v1/")
         finally:
             srv.stop()
             tmp.cleanup()
@@ -88,8 +90,10 @@ def _say(w, text, extra, url=None, tag="t"):
     return r
 
 
-def _post(url, body, referer=""):
-    req = urllib.request.Request(url, data=json.dumps(body, ensure_ascii=False).encode(), headers={"Content-Type": "application/json", **({"Referer": referer} if referer else {})}, method="POST")
+def _post(port, body, referer="", host=HOST):
+    """連 127.0.0.1，用 Host 標頭指定版本（不必靠系統解析 *.localhost）。"""
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/_fill", data=json.dumps(body, ensure_ascii=False).encode(), method="POST",
+                                 headers={"Host": f"{host}:{port}", "Content-Type": "application/json", **({"Referer": referer} if referer else {})})
     with urllib.request.urlopen(req, timeout=15) as r:
         return json.loads(r.read())
 
@@ -111,19 +115,26 @@ def test_ai_records_saved_in_the_page_and_usage_goes_to_the_project(world):
 
 def test_referer_carries_the_project_when_the_body_has_none(world):
     world.answer["fn"] = lambda fields: {"values": {"amount": 5}, "heard": "五元"}
-    out = _post(f"http://127.0.0.1:{world.srv.port}/_fill", {"text": "五元", "fields": FIELDS, "today": "2026-12-21", "lang": "zh-TW"},
-                referer=f"http://127.0.0.1:{world.srv.port}/preview/aif/v1/")
+    out = _post(world.srv.port, {"text": "五元", "fields": FIELDS, "today": "2026-12-21", "lang": "zh-TW"},
+                referer=f"http://{HOST}:{world.srv.port}/preview/aif/v1/")
     assert out["source"] == "ai" and out["values"] == {"amount": 5}
     assert [c["agent"] for c in db.usage_summary("aif")["calls"]] == ["poc_fill"]
+
+
+@pytest.mark.parametrize("host,status", [("127.0.0.1", 403), ("localhost", 403), ("other-v1.localhost", 404)])
+def test_only_the_versions_own_host_can_ask(world, host, status):
+    with pytest.raises(urllib.error.HTTPError) as e:
+        _post(world.srv.port, {"text": "五元", "fields": FIELDS}, referer=f"http://{HOST}:{world.srv.port}/preview/aif/v1/", host=host)
+    assert e.value.code == status and world.seen == [] and db.usage_summary("aif")["calls"] == []
 
 
 def test_backend_down_page_falls_back_to_rules_without_crashing(world):
     down = PreviewServer(world.tmp / "v", port=0, fill_backend="http://127.0.0.1:9").start()       # 沒有東西在聽
     try:
         r = _say(world, "11月薪水58000", [{"action": "assert_text", "selector": "[data-testid=chat-filled-amount]", "value": "金額＝58000"}],
-                 url=f"http://127.0.0.1:{down.port}/preview/aif/v1/", tag="down")
+                 url=f"http://{HOST}:{down.port}/preview/aif/v1/", tag="down")
         assert r["console_errors"] == []
-        out = _post(f"http://127.0.0.1:{down.port}/_fill", {"text": "x", "fields": FIELDS}, referer="")
+        out = _post(down.port, {"text": "x", "fields": FIELDS}, referer="")
         assert out["source"] == "off" and out["reason"]
     finally:
         down.stop()
@@ -133,9 +144,8 @@ def test_backend_down_page_falls_back_to_rules_without_crashing(world):
 def test_mock_mode_returns_off_and_page_uses_rules(world, monkeypatch):
     monkeypatch.setenv("LLM_MOCK", "1")
     body = {"text": "五元", "fields": FIELDS, "today": "2026-12-21", "lang": "zh-TW"}
-    out = _post(f"http://127.0.0.1:{world.srv.port}/_fill", body, referer=world.url)
+    out = _post(world.srv.port, body, referer=world.url)
     assert out["source"] == "off" and "LLM_MOCK" in out["reason"]
-    out = _post(f"http://127.0.0.1:{world.srv.port}/_fill", body)          # 沒帶來源＝不知道是哪個專案，直接拒絕
-    assert out["source"] == "off" and "不屬於任何專案" in out["reason"]
+    assert "LLM_MOCK" in _post(world.srv.port, body)["reason"]          # 沒帶來源也一樣：是哪個專案由主機名稱決定；不是版本主機的一律拒絕，見上面
     _say(world, "11月薪水58000", [{"action": "assert_text", "selector": "[data-testid=chat-filled-amount]", "value": "金額＝58000"}], tag="mock")
     assert world.seen == [] and poc_fill.used_today() == 0 and db.usage_summary("aif")["calls"] == []

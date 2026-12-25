@@ -493,7 +493,15 @@ def test_an_item_is_matched_by_its_number_and_never_guessed():
     assert changes._items("2. 搜尋結果加上排序按鈕", items) == [1]
     assert changes._items("2. 結果頁要能排序，加上搜尋結果排序按鈕", items) == [1]      # AI 改寫過
     assert changes._items("按鈕", items) == [] and changes._items("搜尋", items) == [] and changes._items("加上每週統計", items) == []
-    assert changes._items("刪除頁尾（對應：首頁）", items) == [2]
+    assert changes._items("刪除頁尾（對應：首頁）", items) == [2] and changes._items("刪除頁尾。", items) == [2]
+    assert changes._items("補充：登入頁加上驗證碼", ["登入頁加上說明"]) == []             # 像，但不是同一項
+
+
+def test_words_that_match_no_item_are_listed_as_they_are():
+    d = {"base_version": 1, "changes": [{"text": "登入頁加上說明"}, {"text": "刪除頁尾"}, {"text": "放大按鈕"}]}
+    told = {"deferred": ["補充：登入頁加上驗證碼", "2. 刪除頁尾\n3. 放大按鈕"]}
+    skipped, out = changes._left_out("prj_x", {"created_at": "", "data": d}, told, {"trial_notes": {}})
+    assert skipped == [1, 2] and [x["text"] for x in out] == ["補充：登入頁加上驗證碼", "刪除頁尾", "放大按鈕"]
 
 
 def test_each_version_keeps_the_design_it_was_built_from(client):

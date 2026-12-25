@@ -124,7 +124,7 @@ def test_the_same_question_is_answered_once(pid):
 
 
 # ---------------------------------------------------------------- 花費
-def test_run_spending_never_uses_up_the_project_budget(pid):
+def test_run_spending_never_uses_up_the_project_budget(pid, monkeypatch):
     r = new_run(pid)["id"]
     usage.set_context(pid, "testing", None, run_id=r, step="decide")
     usage.record_usage("m", 1, 1, 1.5)
@@ -133,9 +133,16 @@ def test_run_spending_never_uses_up_the_project_budget(pid):
     usage.record_usage("m", 1, 1, 0.5)
     with pytest.raises(budget.BudgetExceeded):
         budget.check_current(pid)
-    usage.set_context(pid, "testing", None, run_id=r, step="judge")                           # 只差判定，不擋
+    usage.set_context(pid, "testing", None, run_id=r, step="judge")                           # 只差判定：再多給上限的 20%
     budget.check_current(pid)
-    assert budget.provider(pid)[0] == float("inf")
+    assert budget.provider(pid) == (2.4, 2.0) and not budget.judging_spent(pid, r)
+    monkeypatch.setenv("UXT_JUDGE_EXTRA", "0")
+    with pytest.raises(budget.BudgetExceeded):
+        budget.check_current(pid)
+    for bad in ("x", "-1", "2", "nan"):
+        monkeypatch.setenv("UXT_JUDGE_EXTRA", bad)
+        assert budget.judge_extra() == 0.2
+    monkeypatch.delenv("UXT_JUDGE_EXTRA")
     usage.set_context(pid, "pm", None)
     budget.check_current(pid)
     usage.record_usage("m", 1, 1, 0.25)

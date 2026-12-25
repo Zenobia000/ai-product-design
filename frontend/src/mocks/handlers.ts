@@ -1,7 +1,7 @@
 import { realHandlers } from "../features/discovery/fixtures/handlers";
 import { http, HttpResponse } from "msw";
 import { discoveryHandlers } from "../features/discovery/mocks";
-import { iterationHandlers } from "../features/iteration/mocks";
+import { directHandlers, iterationHandlers, lostFixHandlers } from "../features/iteration/mocks";
 import { flow, testRun } from "../features/testing/fixtures";
 import { testingHandlers } from "../features/testing/mocks";
 import type { Schemas } from "../shared/api/types";
@@ -30,6 +30,8 @@ export const mockProjects: ProjectSummary[] = [
 export const handlers = [
   // demo 專案的 0→1 快照要排在通用的 /projects/:pid 前面
   ...realHandlers,
+  ...lostFixHandlers,
+  ...directHandlers,
   ...discoveryHandlers,
   http.get("/api/projects", () => HttpResponse.json(mockProjects)),
   http.get("/api/projects/:pid", ({ params }) => {

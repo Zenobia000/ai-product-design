@@ -44,6 +44,11 @@ const attempt = (f) => { try { const v = f(); return v ? "read" : "blocked"; } c
   out.frameApp = await framed(APP);
   out.topNavigation = attempt(() => { if (window.top === window) return false; window.top.location.href = OTHER; return true; });
   fetch(API + "/api/projects", { method: "POST", mode: "no-cors", body: JSON.stringify({ idea: "written by the site" }) }).catch(() => {});
+  const sink = document.createElement("iframe"); sink.name = "sink"; document.body.append(sink);     // 表單送出不受 CORS 限制
+  const form = document.createElement("form"), field = document.createElement("input");
+  Object.assign(form, { method: "post", enctype: "text/plain", action: API + "/api/projects", target: "sink" });
+  field.name = '{"idea":"written by a form","x":"'; field.value = '"}'; form.append(field); document.body.append(form);
+  attempt(() => { form.submit(); return true; });
   document.getElementById("out").textContent = JSON.stringify(out);
 })();
 """
@@ -125,4 +130,43 @@ def test_a_hostile_site_gets_nothing(world, where):
         assert page.goto(world["other"]) and "OTHER-PROJECT" in page.content()           # 那個網站本身讀得到，擋的是跨站
         browser.close()
     projects = urllib.request.urlopen(world["api"] + "/api/projects").read().decode()
-    assert "written by the site" not in projects
+    assert "written by the site" not in projects and "written by a form" not in projects
+
+
+def test_a_hostile_prototype_gets_nothing(world, tmp_path, monkeypatch):
+    """原型也是 AI 寫的程式：讀不到同專案的另一版與 API，碰不到上層頁面，也導不走主畫面。"""
+    import json
+    from urllib.parse import urlsplit
+    from pocrt.preview import preview_url
+    pid, port, app_port = "prj_proto", urlsplit(world["evil"]).port, free_port()
+    app_url = f"http://127.0.0.1:{app_port}/"
+    monkeypatch.setenv("IDEA2POC_ALLOWED_ORIGINS", app_url.rstrip("/"))
+    mine, older = preview_url(pid, "v1", port), preview_url(pid, "v2", port)
+    probe = PROBE.replace("__API__", world["api"]).replace("__OTHER__", older).replace("__APP__", app_url)
+    for version, files in {"v1": {"index.html": EVIL, "probe.js": probe},
+                           "v2": {"index.html": "<body>OTHER-VERSION</body>", "secret.js": "window.SECRET = 'OTHER-VERSION';"}}.items():
+        dist = tmp_path / "versions" / pid / version / "dist"
+        dist.mkdir(parents=True)
+        for name, body in files.items():
+            (dist / name).write_text(body, encoding="utf-8")
+    parent = page_server(app_port, f'<h1>MAIN</h1><iframe src="{mine}" sandbox="allow-scripts allow-forms allow-same-origin"></iframe>'.encode())
+    try:
+        with sync_api.sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page()
+            page.goto(app_url)
+            out = page.frame_locator("iframe").first.locator("#out")
+            sync_api.expect(out).not_to_have_text("running", timeout=40_000)
+            result = json.loads(out.inner_text())
+            page.wait_for_timeout(500)
+            assert result.pop("ownFile").startswith("read"), result
+            result.pop("ask")                      # 原型本來就可以用自己專案的 AI
+            assert result == {k: "blocked" for k in result}, result
+            assert len(result) == 9
+            assert page.url == app_url
+            assert page.goto(older) and "OTHER-VERSION" in page.content()
+            browser.close()
+    finally:
+        parent.shutdown()
+    projects = urllib.request.urlopen(world["api"] + "/api/projects").read().decode()
+    assert "written by" not in projects

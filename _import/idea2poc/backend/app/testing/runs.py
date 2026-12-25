@@ -9,7 +9,7 @@ import threading
 import time
 from typing import Optional
 
-from .. import db, events, lifecycle, runner
+from .. import budget, db, events, lifecycle, runner
 from ..routers.common import fail
 from . import agent_steps, ai, documents, report, shots, store, tester
 from .schemas import (VIEWPORTS, Analysis, PersonaProgress, PersonaSet, Report, Run, RunCreate, RunFinished, RunPaused, RunProgress, RunProgressEvent, TestPersona, TestPlan, TestTask)
@@ -18,6 +18,7 @@ log = logging.getLogger(__name__)
 POLL_SECONDS, EMIT_SECONDS, OFFLINE_SECONDS, ANALYZE_SECONDS = 1.0, 2.0, 60.0, 900
 ENDED = ("stopped", "completed", "failed")
 PAUSED = "這一輪的花費到達上限，已暫停。調高上限後會從停下的那位人設重新開始。"
+PAUSED_JUDGING = "這一輪的花費到達上限，另外留給判定結果的額度也用完了，已暫停。調高上限後會從停下的那位人設重新開始。"
 STOPPED = "你停止了測試"
 INTERRUPTED = {"code": "app_interrupted", "message": "內測執行器在測試途中關閉，這一輪無法接續。已完成的部分仍可查看"}
 LIMITS = {"modelTurnsPerAction": 2, "extraModelTurns": 10, "maxConsecutiveIdleTurns": 5, "idleReminderAfterTurns": 3, "maxInvalidModelOutputs": 3, "maxPreparationActions": 15,
@@ -52,8 +53,8 @@ def _view(r: dict) -> dict:
     return (r["progress"] or {}).get("view") or {}
 
 
-def attempt_ids(r: dict) -> set[str]:
-    return {a["attemptId"] for a in _view(r).get("attempts", [])}
+def attempt(r: dict, attempt_id: str) -> Optional[dict]:
+    return next((a for a in _view(r).get("attempts", []) if a["attemptId"] == attempt_id), None)
 
 
 def latest(attempts: list[dict]) -> list[dict]:
@@ -176,7 +177,7 @@ def resume(r: dict, budget_usd: float) -> Run:
         raise fail("budget_too_low", spent_usd=round(spent, 6))
     try:
         with _watching:
-            moved = store.move_run(r["id"], ("paused_budget",), status="running", budget_usd=budget_usd, reason_code=None, message=None)
+            moved = store.move_run(r["id"], ("paused_budget",), status="running", budget_usd=budget_usd, resumes=r["resumes"] + 1, reason_code=None, message=None)
             if moved:
                 _spawn(r["id"], "resume")
     except store.Conflict as e:
@@ -294,8 +295,8 @@ def _settle(rid: str, view: dict) -> None:
     keep = {"progress": {"view": view}, "started_at": view["startedAt"], **({"result": result} if result else {})}      # 拿不到時留著暫停前的結果
     shots.collect(store.get_run(rid)["project_id"], rid, result or {})
     if view["status"] == "paused":
-        if store.move_run(rid, ("pending", "running"), status="paused_budget", reason_code="budget_exceeded", message=PAUSED, **keep):
-            agent_steps.forget(rid)          # 停下的人設會從頭重跑，舊對話用不到
+        if store.move_run(rid, ("pending", "running"), status="paused_budget", reason_code="budget_exceeded", message=PAUSED_JUDGING if budget.judging_spent(store.get_run(rid)["project_id"], rid) else PAUSED, **keep):
+            _forget(rid)                     # 停下的人設會從頭重跑，舊對話用不到
             return _emit(rid)
         view = {**view, "status": "stopped"}      # 暫停的同時按了停止
         _quietly("POST", f"/internal/runs/{rid}/stop")
@@ -304,6 +305,14 @@ def _settle(rid: str, view: dict) -> None:
     if missing and view["status"] == "completed":      # 測完了卻沒有報告，不可以說成功
         view, (code, message) = {**view, "status": "failed"}, missing
     _end(rid, store.ACTIVE, status=view["status"], reason_code=code, message=message, ended_at=view.get("endedAt") or db.now(), **keep)
+
+
+def _forget(rid: str) -> None:
+    """清掉對話副本。清不掉只記錄，不可以讓已經暫停或結束的一輪變成失敗。"""
+    try:
+        agent_steps.forget(rid)
+    except Exception:  # noqa: BLE001
+        log.exception("這一輪的對話副本沒有清掉：%s", rid)
 
 
 def _give_up(rid: str) -> None:
@@ -332,10 +341,7 @@ def _end(rid: str, frm: tuple[str, ...], **fields) -> bool:
     done = store.move_run(rid, frm, **{"ended_at": db.now(), "analysis": state, **fields})
     if not done:
         return False
-    try:
-        agent_steps.forget(rid)
-    except Exception:  # noqa: BLE001      清不掉舊對話，不可以擋住整理問題
-        log.exception("這一輪的對話副本沒有清掉：%s", rid)
+    _forget(rid)
     if state["status"] == "running":
         _spawn_analysis(done)
     _emit(rid)

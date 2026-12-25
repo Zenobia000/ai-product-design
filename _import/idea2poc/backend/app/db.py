@@ -102,7 +102,7 @@ def init_db() -> None:
                                 ("checkpoints", "reopened_from", "TEXT"), ("artifacts", "stale", "INTEGER DEFAULT 0"),
                                 ("llm_usage", "fallback_from", "TEXT DEFAULT ''"),
                                 ("llm_usage", "cost_unknown", "INTEGER DEFAULT 0"), ("projects", "mode", "TEXT DEFAULT '0to1'"),
-                                ("llm_usage", "run_id", "TEXT"), ("llm_usage", "attempt_id", "TEXT"), ("llm_usage", "step", "TEXT DEFAULT ''")]:
+                                ("runs", "resumes", "INTEGER NOT NULL DEFAULT 0"), ("llm_usage", "run_id", "TEXT"), ("llm_usage", "attempt_id", "TEXT"), ("llm_usage", "step", "TEXT DEFAULT ''")]:
             if col not in {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
 
@@ -366,7 +366,7 @@ def claim_decision(pid: str, cid: str, decision: dict, supersede: bool = False) 
         return True
 
 
-INTERRUPTED = "後端重啟，執行被中斷；按「重試」會從中斷的步驟繼續"
+INTERRUPTED = "服務重新啟動過，這一步沒有做完；按「再試一次」會從中斷的地方繼續"
 
 
 def stopping_down(e: BaseException) -> bool:

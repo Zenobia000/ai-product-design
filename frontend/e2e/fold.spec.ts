@@ -30,3 +30,13 @@ test("P06 用 Tab 走過選項：焦點不會停在固定的按鈕列後面", as
     expect(focused, `第 ${i + 1} 個欄位`).toBeLessThanOrEqual((await footer.boundingBox())!.y + 1);
   }
 });
+
+test("P06 右欄放得下時兩個按鈕同一行，停用原因在上面", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/projects/real-debate_decide/discovery/debate");
+  const card = page.locator('[data-card="decision"]');
+  const primary = (await card.getByRole("button", { name: /用問卷驗證/ }).boundingBox())!;
+  const secondary = (await card.getByRole("button", { name: "直接產出產品計畫" }).boundingBox())!;
+  expect(primary.y).toBe(secondary.y);
+  expect((await card.getByText("至少勾 1 個假設").boundingBox())!.y).toBeLessThan(primary.y);
+});

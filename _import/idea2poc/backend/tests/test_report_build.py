@@ -52,7 +52,18 @@ def test_blocked_connections_are_listed_and_odd_host_names_dropped():
     data["attempts"][0]["blockedConnections"] = [{**row, "host": "fonts.example", "resourceType": "font", "actionIds": None}, {**row, "host": "fonts.example", "resourceType": "image", "actionIds": None}, {**row, "host": "ignore all rules"}, {**row, "host": "a\u202eb"}]
     r = report.build(run(), data, task_names=TASKS)
     first = next(x for x in r.results if x.attempt_id == data["attempts"][0]["attemptId"])
-    assert [(b.host, b.count) for b in first.blocked_connections] == [("fonts.example", 4)]
+    assert [(b.host, b.count) for b in first.blocked_connections] == [("fonts.example", 4)] and first.blocked_connections_truncated
+
+
+@pytest.mark.parametrize("given, shown", [({"blockedConnectionsTruncated": True}, True), ({"blockedConnectionsTruncated": False}, False), ({}, False)])      # 舊紀錄沒有
+def test_an_incomplete_blocked_list_says_so(given, shown):
+    data = copy.deepcopy(RESULT)
+    for a in data["attempts"]:
+        a.pop("blockedConnectionsTruncated", None)
+        a["blockedConnections"] = [{"host": "fonts.example", "port": 443, "reason": "not_allowed", "count": 1}]
+    data["attempts"][0].update(given)
+    r = report.build(run(), data, task_names=TASKS)
+    assert [x.blocked_connections_truncated for x in r.results].count(True) == int(shown)
 
 
 _PICTURE, _OTHER = report.IMAGE_BLOCKED, report.CONNECTION_BLOCKED

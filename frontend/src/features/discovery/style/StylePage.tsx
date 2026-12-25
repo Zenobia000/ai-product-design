@@ -34,11 +34,14 @@ function Proposals({ checkpoint }: { checkpoint: Checkpoint }) {
             <div className={s.swatches} aria-hidden>
               {["bg", "primary", "ink", "accent"].map((k) => (typeof tokens[k] === "string" ? <i key={k} style={{ background: tokens[k] as string }} /> : null))}
             </div>
-            <div className={s.shots}>
-              {preview?.screens?.length && !preview.error
-                ? preview.screens.slice(0, 3).map((shot) => <img key={shot.name} src={shot.image_url} alt={`提案 ${letter(i)}：${shot.name}`} />)
-                : <p className={s.noshot}>預覽圖沒有產生</p>}
-            </div>
+            {/* 沒開預覽時後端整份不給；有給但沒截到才算沒產生 */}
+            {preview && (
+              <div className={s.shots}>
+                {preview.screens?.length && !preview.error
+                  ? preview.screens.slice(0, 3).map((shot) => <img key={shot.name} src={shot.image_url} alt={`提案 ${letter(i)}：${shot.name}`} />)
+                  : <p className={s.noshot}>預覽圖沒有產生</p>}
+              </div>
+            )}
             <dl>
               {preview?.metrics?.body_px !== undefined && <div><dt>內文字級</dt><dd>{preview.metrics.body_px} px</dd></div>}
               {preview?.metrics?.contrast !== undefined && <div><dt>文字對比</dt><dd>{preview.metrics.contrast}:1</dd></div>}

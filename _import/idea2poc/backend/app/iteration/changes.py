@@ -222,7 +222,7 @@ def _edit(p: dict, rid: str) -> None:
     except site_edit.EditFailed as e:
         store.move_revision(rid, ("running",), "failed", closed=True, error={"code": "edit_failed", "message": str(e)})
     except Exception as e:  # noqa: BLE001      沒接住就會永遠停在修改中
-        log.exception("修改上傳的網站失敗：%s", rid)
+        documents.log_failure("修改上傳的網站失敗", rid)
         status, error = documents.explain(e)
         store.move_revision(rid, ("running",), status, closed=status == "failed", error=error)
     now, r = db.get_project(pid), store.get_revision(rid)
@@ -288,7 +288,18 @@ def _where(p: dict, r: dict) -> tuple[str, dict]:
         return "no_change", {"checkpoint_id": None, "error": {"code": "not_applied", "message": f"AI 這次沒有成功改到原型，內容和出發的版本相同。{why}"}}
     skipped, not_done = _left_out(pid, r, told, context)
     verdict = context.get("acceptance_verdict")
-    return "completed", {"checkpoint_id": None, "error": None, "to_version": context.get("poc_version"), "skipped": skipped, "not_done": not_done, "acceptance_verdict": verdict if verdict in ("pass", "fail") else None}
+    return "completed", {"checkpoint_id": None, "error": None, "to_version": context.get("poc_version"), "skipped": skipped, "not_done": not_done,
+                         "lost_fixes": _lost(pid, base, context), "acceptance_verdict": verdict if verdict in ("pass", "fail") else None}
+
+
+def _lost(pid: str, base: int, context: dict) -> list[dict]:
+    """這次改版才弄丟的修正；出發的那一版就已經沒有的不重複說。"""
+    now = (context.get("trial_notes") or {}).get("lost_fixes") or []
+    if not now:
+        return []
+    desc = {c["id"]: c.get("description") or "" for c in (db.current_artifact(pid, "idea_brief") or {}).get("acceptance_criteria") or []}
+    before = trial_notes.lost_fixes(pid, db.get_artifact(pid, "poc_build", base), desc=desc)
+    return [x for x in now if x not in before]
 
 
 def _source(pid: str, version: Optional[int]) -> Optional[dict[str, bytes]]:
@@ -323,7 +334,7 @@ def _left_out(pid: str, r: dict, told: dict, context: dict) -> tuple[list[int], 
         left += [(x["name"].split("：", 1)[-1].rstrip("…"), x["detail"]) for v in context["trial_notes"].values() if isinstance(v, list) for x in v
                  if isinstance(x, dict) and str(x.get("id")).startswith(("unmet-cap-", "unmet-place-"))]
     skipped, out = [], []
-    for quote, why in left:
+    for quote, why in ((line.strip(), why) for q, why in left for line in q.splitlines() if line.strip()):      # 一段原話可能包含好幾項
         hit = _items(quote, [c["text"] for c in d["changes"]])
         skipped += [n for n in hit if n not in skipped]
         out += [(d["changes"][n]["text"], why) for n in hit] or [(quote, why)]
@@ -331,24 +342,16 @@ def _left_out(pid: str, r: dict, told: dict, context: dict) -> tuple[list[int], 
 
 
 def _items(quote: str, texts: list[str]) -> list[int]:
-    """原話說的是哪幾項。送出時逐項編了號，有編號就用編號；沒有時要能確定是哪一項才算，寧可只列原話也不要標錯項。"""
-    q, plain = _plain(quote), [_plain(t) for t in texts]
-    if not q:
-        return []
+    """這一行原話說的是哪一項。送出時逐項編了號，有編號就用編號；沒有編號時文字要完全相同才算，寧可只列原話也不要標錯項。"""
+    q, plain = _plain(_WHERE.sub("", quote)), [_plain(t) for t in texts]
     m = _NUMBER.match(quote)
     n = int(m[1]) - 1 if m else -1
-    if 0 <= n < len(texts) and (q in plain[n] or plain[n] in q or trial_notes.similar(q, plain[n])):
+    if q and 0 <= n < len(texts) and (q in plain[n] or plain[n] in q or trial_notes.similar(q, plain[n])):
         return [n]
-    whole = [i for i, t in enumerate(plain) if t and t in q]
-    if whole:
-        return whole
-    for match in (lambda t: len(q) >= 4 and q in t, lambda t: trial_notes.similar(q, t)):
-        found = [i for i, t in enumerate(plain) if match(t)]
-        if found:
-            return found if len(found) == 1 else []
-    return []
+    return [i for i, t in enumerate(plain) if q and t == q]
 
 
+_WHERE = re.compile(r"（對應：[^（）]*）\s*$")          # 分流加在原話後面的位置
 _NUMBER = re.compile(r"\s*(\d+)\s*[.、)）]\s*")
 
 
@@ -405,7 +408,7 @@ def public(pid: str, r: dict) -> Revision:
     if r["status"] == "running":
         stage = d.get("stage") or "checking" if d.get("stage") or (db.get_project(pid) or {}).get("stage") == "verify" else "editing"
     return Revision(id=r["id"], status=r["status"], stage=stage, source=d["source"], proposal_id=r["proposal_id"] or None, created_at=r["created_at"],
-                    **{k: d[k] for k in ("note", "base_version", "to_version", "changes", "not_done", "unverified", "checkpoint_id", "acceptance_verdict", "comparisons", "error") if d.get(k) is not None})
+                    **{k: d[k] for k in ("note", "base_version", "to_version", "changes", "not_done", "lost_fixes", "unverified", "checkpoint_id", "acceptance_verdict", "comparisons", "error") if d.get(k) is not None})
 
 
 def last_step(pid: str) -> Optional[str]:

@@ -158,7 +158,7 @@ def judge(inputs: dict, screenshots: list[tuple[str, bytes]], *, follow_up: Opti
     """screenshots: [(evidence id, PNG)]. Round 1 looks at the format only; the tester checks the citations and may ask for round 2 with follow_up =
     (content of round 1, its problems). There the citations count too.
     When no reply can be used, every criterion is uncertain (PM 2026-12-25: not decided, never a stronger model). Other failures (refusal, no connection) are raised.
-    Never stopped by the budget: the steps to judge are already paid for."""
+    The limit here is the run's own plus a small extra for judging (backend.app.budget): the steps to judge are already paid for."""
     _, user = render(JUDGE, _checked(JUDGE, inputs))
     content = [{"type": "text", "text": user}]
     for evidence_id, png in screenshots:
@@ -174,7 +174,7 @@ def judge(inputs: dict, screenshots: list[tuple[str, bytes]], *, follow_up: Opti
     step = _step(JUDGE)
     try:
         asked = ask(JUDGE, content, contracts.output_schema("successJudgment"), check, agent=AGENT, state=state, effort=step["effort"], max_tokens=step["maxTokens"], timeout=120,
-                    check_budget=False, follow_up=follow_up, mock=_mock_judge(criteria))
+                    follow_up=follow_up, mock=_mock_judge(criteria))
     except OutputInvalid as e:
         undecided = {"blockedReason": None, "blockedRationale": None, "blockedEvidenceIds": [], "criteria": [
             {"criterionId": c, "verdict": "uncertain", "rationale": "AI 的判定兩次都不能使用，無法判定。", "quote": None, "evidenceIds": []} for c in criteria or ["none"]]}
