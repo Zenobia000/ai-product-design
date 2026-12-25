@@ -1,0 +1,298 @@
+"""Issue analysis of one finished run. Port of 1→100 src/server/analysis/{request,review}.ts and the friction rules of src/shared/derive.ts.
+
+Everything here is in the contract's camelCase form (runResult in, Issue / Observation out): the record is stored and cited that way.
+The model proposes; the program checks every id, computes the severity, and moves what the record does not support to the observations."""
+from __future__ import annotations
+
+import json
+import re
+from typing import Any, Callable, Iterable, Optional
+
+from . import contracts
+from .asking import Checked, ask, fill, image, prompt
+
+AGENT, PROMPT = "testing", "issue-analysis"
+PER_ATTEMPT, TOTAL, MAX_BYTES = 4, 20, 20_000_000       # screenshots: one request may be 32 MB, base64 included
+MAJOR_EXTRA_ACTIONS, MAJOR_NO_PROGRESS_STREAK = 3, 2     # candidate values from 1→100, not calibrated yet
+
+_INPUTS = {"project_brief": "text", "personas_and_strategies": "personasForAnalysis", "task_specification": "tasks",
+           "attempt_results": "attemptResults", "action_logs": "analysisActions", "evidence": "evidenceTexts"}
+
+
+def _pick(d: dict, *keys: str) -> dict:
+    return {k: d[k] for k in keys}
+
+
+def _in_task(xs: Iterable[dict]) -> list[dict]:
+    return [x for x in xs if x["phase"] == "task"]
+
+
+def can_support_issue(attempt: dict) -> bool:
+    """Blocked, failed, interrupted and unrun attempts say nothing about the interface."""
+    return attempt["scheduleStatus"] == "finished" and attempt["outcome"] in ("completed", "not_completed")
+
+
+# ------------------------------------------------------------------ request
+def _input_text(a: dict) -> Optional[str]:
+    v = a["params"].get("optionLabel" if a["kind"] == "select_option" else "text") if a["kind"] in ("select_option", "type_text", "respond_dialog") else None
+    return v if isinstance(v, str) else None
+
+
+def _screen_in(e: dict) -> dict:
+    """pageFacts: measured by the tester. Not there (a dialog, an older record): left out, never filled with false or 0."""
+    facts = e.get("pageFacts")
+    return {**_pick(e, "evidenceId", "visibleText"), **({"page": {**facts, "canScrollDown": e["canScroll"]["down"]}} if facts else {})}
+
+
+def inputs(*, project_brief: str, personas: list[dict], tasks: list[dict], result: dict) -> dict:
+    out = {
+        "project_brief": project_brief,
+        "personas_and_strategies": [_pick(p, "personaId", "name", "goal", "productFamiliarity", "operationExperience", "explorationPatience", "strategy") for p in personas],
+        "task_specification": tasks,
+        "attempt_results": [_pick(a, "attemptId", "personaId", "taskId", "scheduleStatus", "scheduleReason", "stopReason", "outcome", "outcomeReason", "reviewReasons",
+                                  "startedAt", "endedAt") for a in result["attempts"]],
+        "action_logs": [{"actionId": a["actionId"], "kind": a["kind"], "targetLabel": (a["target"] or {}).get("label"), "inputText": _input_text(a), "status": a["status"],
+                         "errorCode": (a["error"] or {}).get("code"), "progressResult": a["progressResult"], "afterEvidenceId": a["afterEvidenceId"],
+                         "attemptId": a["attemptId"], "modelReason": a["modelReason"]} for a in _in_task(result["actions"])],
+        "evidence": [_screen_in(e) for e in _in_task(result["evidence"])],
+    }
+    for name, schema in _INPUTS.items():
+        wrong = contracts.errors(f"model-inputs.schema.json#/$defs/{schema}", out[name], 1)
+        if wrong:
+            raise ValueError(f"分析輸入 {name} 不符合契約：{wrong[0]}")
+    return out
+
+
+def returned_action_ids(actions: list[dict], evidence: dict[str, dict]) -> set[str]:
+    """Progress, but back to a state this attempt had already seen (scrolling aside): a wrong turn. actions: one attempt, in order."""
+    seen: set[str] = set()
+    out: set[str] = set()
+    for a in actions:
+        before = evidence.get(a["beforeEvidenceId"], {}).get("progressSha256")
+        after = evidence.get(a["afterEvidenceId"], {}).get("progressSha256") if a["settled"] else None
+        if before:
+            seen.add(before)
+        if after:
+            if a["kind"] != "scroll" and a["progressResult"] == "progress" and after in seen:
+                out.add(a["actionId"])
+            seen.add(after)
+    return out
+
+
+def _own(actions: list[dict], attempt_id: str) -> list[dict]:
+    return sorted((a for a in _in_task(actions) if a["attemptId"] == attempt_id), key=lambda a: a["sequence"])
+
+
+def relevant_screens(result: dict) -> list[dict]:
+    """Screens worth showing: around actions without progress or going back, and the last one of an unfinished task.
+    Unfinished tasks first; the same picture only once."""
+    by_id = {e["evidenceId"]: e for e in _in_task(result["evidence"])}
+    seen: set[str] = set()
+    out: list[dict] = []
+    for attempt in sorted(filter(can_support_issue, result["attempts"]), key=lambda a: (a["outcome"] == "completed", a["order"])):
+        own = _own(result["actions"], attempt["attemptId"])
+        back = returned_action_ids(own, by_id)
+        ids = [i for a in own if a["progressResult"] == "no_progress" or a["actionId"] in back for i in (a["beforeEvidenceId"], a["afterEvidenceId"])]
+        if attempt["outcome"] == "not_completed" and own:
+            ids.append(own[-1]["afterEvidenceId"])
+        mine = []
+        for i in ids:
+            screen = by_id.get(i)
+            if screen and screen["sha256"] not in seen:
+                seen.add(screen["sha256"])
+                mine.append(screen)
+        out += mine[-PER_ATTEMPT:]
+    return out[:TOTAL]
+
+
+# ------------------------------------------------------------------ review
+# Conclusions a simulated test cannot give (1→100 docs/ai/issue-classification.md §5). Text in 「」 is quoted from the screen and not checked.
+_FORBIDDEN = [re.compile(p) for p in (
+    r"\d\s*[%％]\s*的?\s*(真實|實際)?(使用者|用戶|真人|訪客|人)", r"(成|分之[一二三四五六七八九十]+)的?(使用者|用戶|真人|訪客)",
+    r"注意力|視線", r"(使用者|用戶|真人|人們)(都|也)?(沒有|沒|不會|未)注意到", r"真人(平均|大約|約|通常|會|也會|需要|感到|覺得)",
+    r"(提高|提升|降低|影響|預測|增加|減少)[^，。；]{0,6}(轉換率|滿意度)")]
+_OVERCLAIM = "文字推論了真人的比例、注意力、感受、時間或轉換率，請只寫本輪模擬測試的紀錄"
+_WRONG_REF = "AI 引用的任務、操作或畫面有一部分與紀錄不符，已移除不符的引用，無法確認這段描述。"
+
+
+def overclaims(*texts: Optional[str]) -> bool:
+    return any(p.search(re.sub(r"「[^」]*」", "「」", t)) for t in texts if t for p in _FORBIDDEN)
+
+
+# "Still loading" as a cause; "not loading" is taken out first. Same rule as 1→100 src/server/analysis/review.ts.
+_LOADING = re.compile(r"(停在|停留在|卡在|仍在|還在|一直|正在|持續)[^，。；]{0,6}載入|載入(中|畫面|狀態|圖示|動畫)|(沒有|未|無法|尚未|沒)(成功|完成|完整|正常)?載入|loading", re.I)
+_NOT_LOADING = re.compile(r"(不是|並非|不屬於|並未|沒有)(因為|停在|卡在|還在|仍在)[^，。；]*|(不是|並非|不屬於)[^，。；]*")
+_LOADED = "引用的畫面量到的 page.loaded 都是 true，畫面上也沒有載入的字，不能寫成載入中；"
+
+
+def claims_loading(*texts: Optional[str]) -> bool:
+    return any(_LOADING.search(_NOT_LOADING.sub("", t)) for t in texts if t)
+
+
+def _loading_disproved(screens: list[dict]) -> bool:
+    """At least one cited screen was measured as loaded, none as not loaded, and none says it is loading."""
+    loaded = [(e.get("pageFacts") or {}).get("loaded") for e in screens]
+    return True in loaded and False not in loaded and not any(re.search(r"載入|讀取|loading", e["visibleText"], re.I) for e in screens)
+
+
+def _unique(ids: Iterable[str]) -> list[str]:
+    return list(dict.fromkeys(ids))
+
+
+def _q(x: str) -> str:
+    return json.dumps(x, ensure_ascii=False)
+
+
+def review(draft: dict, result: dict) -> dict:
+    """→ {issues, observations, problems (for the model), dropped}. draft must already match the output schema."""
+    attempts = {a["attemptId"]: a for a in result["attempts"]}
+    actions = {a["actionId"]: a for a in _in_task(result["actions"])}
+    screens = {e["evidenceId"]: e for e in _in_task(result["evidence"])}
+    all_evidence = {e["evidenceId"]: e for e in result["evidence"]}
+    issues: list[dict] = []
+    observations: list[dict] = []
+    problems: list[str] = []
+    dropped = 0
+
+    def observe(value: dict) -> bool:
+        o = {"observationId": f"obs_{len(observations) + 1:02d}", **value}
+        if contracts.errors("analysis.schema.json#/$defs/observation", o, 1):
+            return False
+        observations.append(o)
+        return True
+
+    def severity_of(claimed: str, affected: list[dict], related: list[dict]) -> Optional[str]:
+        """blocker needs the model's claim and an unfinished attempt that needs no human check; the rest is counted on finished ones."""
+        if claimed == "blocker" and any(a["outcome"] == "not_completed" and not a["reviewReasons"] for a in affected):
+            return "blocker"
+        levels = set()
+        for a in affected:
+            if a["outcome"] == "completed":
+                back = returned_action_ids(_own(result["actions"], a["attemptId"]), all_evidence)
+                mine = [x for x in related if x["attemptId"] == a["attemptId"]]
+                extra = sum(x["progressResult"] == "no_progress" or x["actionId"] in back for x in mine)
+                streak = max((x["noProgressStreak"] for x in mine), default=0)
+                levels.add("major" if extra >= MAJOR_EXTRA_ACTIONS or streak >= MAJOR_NO_PROGRESS_STREAK else "minor" if extra else None)
+        return "major" if "major" in levels else "minor" if "minor" in levels else None
+
+    for index, item in enumerate(draft["issues"]):
+        reasons: list[str] = []             # any of them: not an issue. Shown to the user in whyUnverified.
+
+        def tell(text: str) -> None:
+            problems.append(f"issues[{index}]：{text}")
+
+        def reject(reason: str, text: str) -> None:
+            reasons.append(reason)
+            tell(text)
+
+        eligible = []
+        for i in _unique(item["affectedAttemptIds"]):
+            if i not in attempts:
+                reject(_WRONG_REF, f"affectedAttemptIds 的 {_q(i)} 不存在")
+            elif not can_support_issue(attempts[i]):
+                reject("部分相關任務沒有有效結果，不能用來支持問題。", f"{i} 是條件不足、執行錯誤、中斷或未執行的任務，不能支持問題")
+            else:
+                eligible.append(attempts[i])
+        eligible_ids = {a["attemptId"] for a in eligible}
+
+        def owned(where: str, i: str, known: dict[str, dict]) -> bool:
+            if i in known and known[i]["attemptId"] in eligible_ids:
+                return True
+            reject(_WRONG_REF, f"{where} 的 {_q(i)} {'不屬於受影響的任務' if i in known else '不存在'}")
+            return False
+        related = [actions[i] for i in _unique(item["relatedActionIds"]) if owned("relatedActionIds", i, actions)]
+        cited = [screens[i] for i in _unique(item["evidenceIds"]) if owned("evidenceIds", i, screens)]
+        steps = [s for s in item["reproductionSteps"] if owned("reproductionSteps", s["actionId"], actions)]
+
+        # An attempt without a related action does not show that it was affected.
+        scope = {x["attemptId"] for x in related}
+        affected = [a for a in eligible if a["attemptId"] in scope]
+        for a in eligible:
+            if a["attemptId"] not in scope:
+                tell(f"relatedActionIds 沒有 {a['attemptId']} 的操作，請補上或移除這個任務")
+        shown = [e for e in cited if e["attemptId"] in scope]
+        told = [s for s in steps if actions[s["actionId"]]["attemptId"] in scope]
+        at_the_time = {i for a in related for i in (a["beforeEvidenceId"], a["afterEvidenceId"])}
+        if not any(e["evidenceId"] in at_the_time for e in shown):
+            reject("引用的畫面不是相關操作當時的畫面，無法互相印證。", "evidenceIds 沒有任何一個是 relatedActionIds 操作當時的畫面")
+
+        severity = severity_of(item["severity"], affected, related)
+        if not severity:
+            reject("相關任務的結果需要人工複核，還不能確定是介面造成。" if any(a["reviewReasons"] for a in eligible) else "紀錄中的操作不足以判定影響程度。",
+                   "引用的任務與操作不足以支持任何等級，請改列為待驗證觀察")
+        elif item["severity"] == "blocker" != severity:
+            tell(f"引用的任務不能支持 blocker，依操作計算為 {severity}")
+        too_far = overclaims(*(item[k] for k in ("title", "observedFact", "impact", "possibleCause", "recommendation")), *(s["text"] for s in item["reproductionSteps"]))
+        if too_far:
+            reject("", _OVERCLAIM)
+        if _loading_disproved(shown) and claims_loading(*(item[k] for k in ("title", "observedFact", "impact", "possibleCause"))):
+            reject("描述把原因寫成頁面還在載入，但程式量到這些畫面都已載入完成，原因不可信。", _LOADED + "請依 page 的其他數值與截圖重寫，或改列為待驗證觀察")
+
+        if not reasons:
+            cause = item["possibleCause"]
+            issue = {"issueId": f"iss_{len(issues) + 1:02d}", "severity": severity, **_pick(item, "title", "observedFact", "impact"), "possibleCause": cause if cause and cause.strip() else None,
+                     "affectedAttemptIds": [a["attemptId"] for a in affected], "relatedActionIds": [a["actionId"] for a in related],
+                     "reproductionSteps": [_pick(s, "text", "actionId") for s in told], "evidenceIds": [e["evidenceId"] for e in shown], "recommendation": item["recommendation"]}
+            if not contracts.errors("analysis.schema.json#/$defs/issue", issue, 1):
+                issues.append(issue)
+                continue
+            reject("內容格式不完整，無法列為問題。", "文字空白、過長，或缺少受影響任務的重現步驟")
+        # Still something real to compare with: keep it as an observation. Otherwise it is not listed at all.
+        if too_far or not (related or cited) or not observe({
+                "title": item["title"], "description": item["observedFact"], "whyUnverified": "".join(_unique(reasons)),
+                "howToVerify": "對照相關任務的操作紀錄與畫面，或用相同任務再測一次，確認是否再次發生。",
+                "relatedAttemptIds": [a["attemptId"] for a in eligible], "evidenceIds": [e["evidenceId"] for e in cited]}):
+            dropped += 1
+
+    for index, item in enumerate(draft["observations"]):
+        def tell(text: str) -> None:
+            problems.append(f"observations[{index}]：{text}")
+        claimed, wanted = _unique(item["relatedAttemptIds"]), _unique(item["evidenceIds"])
+        for i in claimed:
+            if i not in attempts:
+                tell(f"relatedAttemptIds 的 {_q(i)} 不存在")
+        attempt_ids = [i for i in claimed if i in attempts and can_support_issue(attempts[i])]
+        evidence_ids = []
+        for i in wanted:
+            screen = screens.get(i)
+            if not screen or (claimed and screen["attemptId"] not in claimed):
+                tell(f"evidenceIds 的 {_q(i)} {'不屬於相關的任務' if screen else '不存在'}")
+            elif screen["attemptId"] in attempts and can_support_issue(attempts[screen["attemptId"]]):
+                evidence_ids.append(i)
+        too_far = overclaims(item["title"], item["description"])
+        if too_far:
+            tell(_OVERCLAIM)
+        if _loading_disproved([screens[i] for i in evidence_ids]) and claims_loading(item["title"], item["description"]):
+            tell(_LOADED + "請重寫")
+        unsupported = bool(claimed or wanted) and not (attempt_ids or evidence_ids)
+        if too_far or unsupported:
+            dropped += 1
+        elif not observe({**_pick(item, "title", "description", "whyUnverified", "howToVerify"), "relatedAttemptIds": attempt_ids, "evidenceIds": evidence_ids}):
+            tell("文字空白或過長")
+            dropped += 1
+    return {"issues": issues, "observations": observations, "problems": problems, "dropped": dropped}
+
+
+def accept(draft: Any, result: dict) -> Checked:
+    wrong = contracts.errors("model-outputs.schema.json#/$defs/analysis", draft)
+    if wrong:
+        return Checked(problems=wrong)
+    r = review(draft, result)
+    return Checked({k: r[k] for k in ("issues", "observations", "dropped")}, r["problems"])
+
+
+def analyze_run(*, project_brief: str, personas: list[dict], tasks: list[dict], result: dict, read_png: Callable[[str], Optional[bytes]],
+                state: Optional[dict] = None) -> dict:
+    """personas / tasks: as sent to the tester. result: its runResult. read_png(evidence id): None when the file is gone (the text is still used).
+    state should carry the run id, so the cost counts towards the run's cap. → {issues, observations, dropped, prompt_version, models, cost_usd}."""
+    version, _, template = prompt(PROMPT)
+    content: list[dict] = [{"type": "text", "text": fill(template, inputs(project_brief=project_brief, personas=personas, tasks=tasks, result=result))}]
+    size = 0
+    for e in relevant_screens(result):
+        png = read_png(e["evidenceId"])
+        if not png or size + len(png) > MAX_BYTES:
+            continue
+        size += len(png)
+        content += [{"type": "text", "text": f"畫面證據 {e['evidenceId']} 的截圖（受測網站資料）："}, image(png)]
+    asked = ask(PROMPT, content, contracts.output_schema("analysis"), lambda d: accept(d, result), agent=AGENT, state=state, mock={"issues": [], "observations": []})
+    return {**asked.value, "prompt_version": f"{PROMPT}-{version}", "models": asked.models, "cost_usd": asked.cost_usd}

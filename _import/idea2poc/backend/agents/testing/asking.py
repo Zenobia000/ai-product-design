@@ -1,0 +1,151 @@
+"""Prompts and the asking rule shared by the 1→100 steps that are one independent request (personas, plan, issue analysis).
+
+Rule (merge contract §2.3, draft until measured): Haiku → Haiku once more, told what was wrong → Sonnet from the original request.
+Overloaded Haiku → Sonnet at once. A refusal, the budget, a bad key: no second model.
+Never escalated because of what a test found: that is the result, not a failure."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+from ..common import llm, llm_tools
+from ..common.llm_tools import OutputInvalid
+
+PROMPTS = Path(__file__).with_name("prompts")
+MAX_PROBLEMS = 50
+
+
+@lru_cache(maxsize=None)
+def prompt(prompt_id: str) -> tuple[str, str, str]:
+    """(version, system, template). A file that is not the one in the manifest is an error: the version is stored with every result."""
+    entry = next((p for p in json.loads((PROMPTS / "manifest.json").read_text("utf-8"))["prompts"] if p["id"] == prompt_id), None)
+    if entry is None:
+        raise RuntimeError(f"沒有提示 {prompt_id}")
+    text = (PROMPTS / entry["file"]).read_text("utf-8").replace("\r\n", "\n")
+    if hashlib.sha256(text.encode()).hexdigest() != entry["sha256"]:
+        raise RuntimeError(f"提示 {prompt_id} 與 manifest 的雜湊不同：改內容要升版本")
+    parts = {p.split("\n", 1)[0].strip(): p.split("\n", 1)[1].strip() for p in re.split(r"^## ", text, flags=re.M)[1:]}
+    names = re.findall(r"\{\{(\w+)\}\}", parts["系統提示"] + parts["使用者訊息範本"])
+    if sorted(names) != sorted(entry["inputs"]):
+        raise RuntimeError(f"提示 {prompt_id} 的輸入與 manifest 不同")
+    return entry["version"], parts["系統提示"], parts["使用者訊息範本"]
+
+
+def _masked(value: Any) -> Any:
+    """Key-like text on a page or typed by the user does not leave. Ids stay as they are, or the model could not cite them."""
+    if isinstance(value, str):
+        return llm._KEYLIKE.sub("〔已遮蔽〕", value)
+    if isinstance(value, list):
+        return [_masked(v) for v in value]
+    if isinstance(value, dict):
+        return {k: v if re.search(r"Ids?$", k) else _masked(v) for k, v in value.items()}
+    return value
+
+
+def fill(template: str, inputs: dict[str, Any]) -> str:
+    """Every field once and at the same time: a page that says {{evidence}} is not expanded. A missing or extra input is a bug."""
+    if set(inputs) != set(re.findall(r"\{\{(\w+)\}\}", template)):
+        raise ValueError("提示的輸入多了或少了")
+    return re.sub(r"\{\{(\w+)\}\}", lambda m: json.dumps(_masked(inputs[m[1]]), ensure_ascii=False, separators=(",", ":")), template)
+
+
+def render(prompt_id: str, inputs: dict[str, Any]) -> tuple[str, str]:
+    """(system, user text). For prompts that also have fields in the system part (action-decision)."""
+    _, system, template = prompt(prompt_id)
+    both = fill(system + "\0" + template, inputs).split("\0")         # a NUL in a value is escaped by JSON, so there is only this one
+    return both[0], both[1]
+
+
+def image(png: bytes) -> dict:
+    """Too large is an error, not a silently smaller picture."""
+    return {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(png).decode()},
+            "transformations": {"oversized_image": "error"}}
+
+
+@dataclass
+class Checked:
+    """What the program makes of one reply. value None = nothing usable; problems = what the model is told."""
+    value: Any = None
+    problems: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Asked:
+    value: Any
+    problems: list[str]             # left over: the caller has already dealt with them in `value`
+    models: list[str]               # every model asked, in order of first use
+    cost_usd: float
+    content: list[dict] = field(default_factory=list)       # the reply `value` came from, as the API needs it back
+    retries: int = 0
+
+
+def correction(problems: list[str]) -> dict:
+    return {"role": "user", "content": "程式核對後，下列內容不符合要求：\n" + json.dumps(problems[:MAX_PROBLEMS], ensure_ascii=False)
+            + "\n請修正後重新輸出完整結果。沒有根據的內容請移除，不要編造。"}
+
+
+def ask(prompt_id: str, content: list[dict], schema: dict, check: Callable[[Any], Checked], *, agent: str, state: Optional[dict] = None,
+        effort: str = "high", max_tokens: int = 16000, timeout: float = 180, check_budget: bool = True,
+        follow_up: Optional[tuple[list[dict], list[str]]] = None, mock: Any = None) -> Asked:
+    """follow_up: (an earlier reply, what was wrong with it): start at the correction instead of the first question.
+    An LLMError raised here says how many request retries there were in `.retries`. check() must not raise on odd content. The best reply so far is kept: when a later request fails, a usable one is not thrown away."""
+    system = prompt(prompt_id)[1]
+    original = [{"role": "user", "content": content}]
+    best: Optional[Checked] = None
+    models: list[str] = []
+    kept: list[dict] = []
+    cost, retries, messages = 0.0, 0, original
+    tiers = ["default", "default"] + (["strong"] if llm._strong_differs("default") else [])
+    failure: Optional[llm.LLMError] = None
+    step = 0
+    if follow_up:
+        step, messages = 1, original + [{"role": "assistant", "content": follow_up[0]}, correction(follow_up[1])]
+    while step < len(tiers):
+        tier = tiers[step]
+        step += 1
+        if tier == "strong":
+            if not (llm.can_use("strong") and llm.time_for("strong", state)):
+                break
+            messages = original
+        model = llm.model_for(tier)
+        if model not in models:
+            models.append(model)
+        try:
+            reply = llm_tools.converse(messages, system=system, json_schema=schema, tier=tier, effort=effort, max_tokens=max_tokens, timeout=timeout,
+                                       agent=agent, state=state, tag=prompt_id + (":escalated" if tier == "strong" else ""), cache=False, check_budget=check_budget,
+                                       mock_reply=None if mock is None else {"stop_reason": "end_turn", "content": [{"type": "text", "text": json.dumps(mock, ensure_ascii=False)}]})
+        except llm.LLMError as e:
+            cost += getattr(e, "call_cost_usd", 0.0)
+            retries += getattr(e, "call_retries", 0)
+            e.retries = retries
+            failure = e
+            if isinstance(e, OutputInvalid):
+                messages = original                     # cut off or off-schema: there is no reply to correct
+                continue
+            if isinstance(e, (llm.ModelUnavailable, llm.RateLimited, llm_tools.CallTimeout)) and tier != "strong" and "strong" in tiers:
+                step = tiers.index("strong")
+                continue
+            if best is not None:
+                break
+            raise
+        cost, retries = cost + reply.cost_usd, retries + reply.retries
+        try:
+            result = check(json.loads(reply.text))
+        except json.JSONDecodeError:
+            result = Checked(problems=["回覆不是一份完整的 JSON"])
+        if result.value is not None:
+            best, kept = result, reply.content
+            if not result.problems:
+                break
+        failure = OutputInvalid("；".join(result.problems)[:500] or "回覆不能使用")
+        failure.retries = retries
+        messages = original + [{"role": "assistant", "content": reply.content}, correction(result.problems)]
+    if best is None:
+        raise failure or OutputInvalid("沒有可以使用的回覆")
+    return Asked(best.value, best.problems, models, cost, kept, retries)
