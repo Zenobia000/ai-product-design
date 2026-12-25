@@ -4,7 +4,7 @@ const TEXT: Record<string, string> = {
   rate_limit: "模型忙線中，稍後再試", unavailable: "模型暫時連不上", model_unavailable: "模型暫時連不上", timeout: "等太久沒有回應",
   validation: "AI 回傳的內容格式不對", model_output_invalid: "AI 回傳的內容格式不對", model_refused: "模型拒絕了這個請求", refused: "AI 拒絕處理這段內容，所以停在這裡，沒有採用任何結果。",
   no_sources: "找不到可以引用的使用者意見，換個說明再試", llm: "AI 這次的回覆沒辦法採用，請再試一次", connection: "連不上 AI 服務，請確認網路，或稍後再試",
-  quota: "模型額度用完了", model_quota_exceeded: "模型額度用完了", billing: "模型帳號的付款設定有問題", interrupted: "服務中斷過，工作沒有跑完",
+  quota: "模型額度用完了", model_quota_exceeded: "模型額度用完了", billing: "AI 帳戶的付款設定有問題，要先到 Anthropic Console 處理，再試才有用", interrupted: "服務中斷過，工作沒有跑完",
   budget: "這個專案的花費到上限了", budget_unknown: "讀不到或寫不進花費紀錄，為了不超支先停下；請檢查磁碟空間與資料庫",
   spend_limit: "AI 帳戶的花費上限到了，要先到 Anthropic Console 調整，重試才有用",
   price_unknown: "查不到 AI 型號的單價，算不出花費，所以沒有送出；請先檢查型號設定",
