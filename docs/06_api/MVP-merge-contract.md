@@ -124,6 +124,7 @@ stateDiagram-v2
 - **點擊圖**：`chart` 的欄位同 `chart.schema.json`，每一步在 `actions`，點擊座標在 `actions[].click`，用 `click_action_ids` 對應。`chart` 回全部人設，篩選由前端做。問題在畫面上的位置是 `issues[].markers`；對不到位置時為空陣列。
 - **裝置**：每一輪選一種。`desktop` 是 1280×800（預設），`mobile` 是 390×844，`deviceScaleFactor` 都是 1。**手機是「手機寬度的桌面瀏覽器」，不是真手機**，沒有觸控、手機系統鍵盤與手機瀏覽器的差異；畫面與報告要這樣寫。`Run`、`Report`、`chart.groups[]` 與 `actions[].click` 都帶實際 `viewport`，前端不寫死比例。兩種裝置的畫面不會混在同一組，因為 `stateKeySha256` 已含 viewport。
 - **畫面分組的名稱**：0→1 原型每一頁的標題都相同，所以要同時顯示 `page_title` 與 `page_key`。`page_key` 保留網址中的 `#`。
+- **產生人設或計畫**：沒有可測的版本時回 `409 prototype_not_ready`。內測執行器沒開時，工作以 `tester_unavailable` 失敗；使用假 AI 時不看畫面，所以不需要執行器。因專案上限停下的工作，`POST /budget` 調高後自動接著做；後端重啟會把沒做完的標成失敗，再按一次即可。
 - **操作參數**：`actions[].input` 說明輸入的文字、按鍵、捲動方向與距離、選項、導覽目的地、對話框回應。`sensitive=true` 時不提供文字。
 - **需要登入的版本**：MVP 不能測。產生計畫時發現起始頁要登入，計畫的 `job.error.code` 是 `login_not_supported`；確認計畫或開始一輪時回 409 同一個代碼。上傳當下還沒打開網站，所以無法在上傳時判斷。測到一半才遇到登入頁的任務，結果是 `blocked_precondition`＋`login_required`。
 - **模型**：先用 Haiku 5.5，必要時升到 Sonnet 5.6，不用 Opus（使用者 2026-12-25）。由 backend 選擇，tester 不參與。每次嘗試實際用過的模型在 `results[].models_used`，操作（`decide`）與判定（`judge`）分開記；整理問題用的模型在報告的 `analysis.models_used`。

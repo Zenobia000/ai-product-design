@@ -483,6 +483,15 @@
             ],
             "title": "Message"
           },
+          "models_used": {
+            "default": [],
+            "description": "整理問題用的模型；還沒整理時是空陣列",
+            "items": {
+              "type": "string"
+            },
+            "title": "Models Used",
+            "type": "array"
+          },
           "status": {
             "enum": [
               "not_started",
@@ -8433,10 +8442,29 @@
                 "type": "null"
               }
             ],
+            "description": "使用者寫的說明；source=direct 時一定有",
             "title": "Note"
           },
           "proposal_id": {
-            "title": "Proposal Id",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "source=direct 時是 null",
+            "title": "Proposal Id"
+          },
+          "source": {
+            "default": "proposal",
+            "description": "direct＝在原型頁直接寫修改說明，沒有經過方案",
+            "enum": [
+              "proposal",
+              "direct"
+            ],
+            "title": "Source",
             "type": "string"
           },
           "stage": {
@@ -8491,7 +8519,6 @@
         "required": [
           "id",
           "status",
-          "proposal_id",
           "base_version",
           "created_at"
         ],
@@ -11926,7 +11953,7 @@
     },
     "/api/projects/{pid}/full": {
       "get": {
-        "description": "一次拿快照＋對話＋把關點＋各交接物最新版（前端組合 Project 用）。",
+        "description": "一次拿快照＋對話＋把關點＋各交接物目前這一版（前端組合 Project 用）。",
         "operationId": "full_api_projects__pid__full_get",
         "parameters": [
           {
@@ -13821,7 +13848,7 @@
                 }
               }
             },
-            "description": "project_closed"
+            "description": "project_closed、prototype_not_ready"
           },
           "422": {
             "content": {
@@ -14143,7 +14170,7 @@
                 }
               }
             },
-            "description": "project_closed、personas_not_confirmed、personas_stale"
+            "description": "project_closed、prototype_not_ready、personas_not_confirmed、personas_stale"
           },
           "422": {
             "content": {

@@ -26,6 +26,7 @@ from .origin import LocalCORS, LocalOriginGuard
 from .routers import iteration as iteration_router, projects as projects_router, testing as testing_router
 from .routers.common import fail
 from .orchestrator import Orchestrator
+from .testing import documents
 
 log = logging.getLogger(__name__)
 STAGES = [("clarify", "釐清需求"), ("research", "研究"), ("design", "設計"), ("develop", "開發"), ("verify", "驗收")]
@@ -42,6 +43,7 @@ async def lifespan(app: FastAPI):
     db.init_db()
     usage.try_register_sink()
     app.state.orch = Orchestrator()
+    documents.after_restart()
     threading.Thread(target=toolcheck.screenshot, daemon=True).start()      # 缺截圖工具時，啟動紀錄就會有錯誤
     for p in db.list_project_rows():       # 只看狀態、不解讀內容：一筆壞資料不可以讓後端開不起來。後端重啟前正在執行的專案：標成失敗，使用者可按「重試」從中斷處續跑
         if p["status"] == "running":
@@ -206,7 +208,8 @@ def snapshot(pid: str) -> dict:
             "stale_artifacts": stale,
             "round": p["round"], "stages": stages, "waiting_for": waiting, "pending_checkpoint": cp,
             "error": p["error"], "failure": fail,
-            "phase": phase_mod.compute(MODE, p["status"], at_trial=(cp or {}).get("kind") == "trial"),
+            "phase": phase_mod.compute(MODE, p["status"], at_trial=(cp or {}).get("kind") == "trial",
+                                       last_step="testing" if documents.started(pid) else None),
             "paused": projects_router.paused_state(p, fail), "created_at": p["created_at"], "updated_at": p["updated_at"]}
 
 

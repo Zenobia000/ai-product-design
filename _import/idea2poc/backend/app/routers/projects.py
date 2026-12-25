@@ -1,7 +1,7 @@
 """專案層：上傳專案、流程總覽、花費上限（契約 §2.1、§2.5）。
 
 已是真的：上傳（檢查、解壓、保存、版本）、phase、paused、POST /budget。
-還是假的：/flow 與 /impact 的內測部分。上傳的網站還不能預覽，也還沒判斷 AI 能不能改。
+/flow 的人設與計畫也是真的。還是假的：/flow 的每一輪與改版、/impact 的內測部分。上傳的網站還不能預覽，也還沒判斷 AI 能不能改。
 """
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from .. import phase as phase_mod
 from ..discovery_schemas import ProjectSnapshot, documents
 from ..iteration.schemas import (BackTarget, BudgetBody, BudgetState, Flow, Impact, ImpactItem, UploadedVersion,
                                  UploadFileIn, UploadLimits, UploadProject, UploadVersion, Version)
+from ..testing import documents as testing_docs
 from .common import CODES, READ, errors, fail, need, need_write, require_live
 
 
@@ -125,9 +126,10 @@ def raise_budget(pid: str, body: BudgetBody, request: Request):
         raise fail("budget_too_low", spent_usd=budget.spent(pid))
     paused = paused_state(p, failure.for_project(p)) is not None
     db.update_project(pid, options={**(p["options"] or {}), "budget_usd": body.limit_usd})
+    resumed = testing_docs.resume_paused(db.get_project(pid))      # 因上限停下的人設或計畫
     if paused and p["mode"] != "1to100":           # 上傳專案沒有 LangGraph 流程；重新開始產生工作由 C 線接
         request.app.state.orch.retry(pid)          # LangGraph 從停下的節點接續，前面的結果不重做
-    return BudgetState(**budget.status(pid), resumed=paused)
+    return BudgetState(**budget.status(pid), resumed=paused or resumed)
 
 
 _ITEMS = [("personas", "人設"), ("plan", "測試計畫"), ("report", "內測報告"), ("proposals", "改版方案"), ("closing_prd", "結案 PRD")]
@@ -173,14 +175,18 @@ def get_flow(pid: str, stub: Optional[Literal["testing", "ready", "running", "pa
     snap = main.snapshot(need(pid)["id"])
     if stub:
         phase, active, paused, blockers, actions = _FLOW[stub]
-    elif snap["phase"] == "testing":
-        phase, active, paused, blockers, actions = _FLOW["testing"]
     elif snap["phase"] == "closed":
         phase, active, paused, blockers, actions = _FLOW["closed"]
     else:                                   # 0→1：停在 trial 才能準備內測
-        trial = (snap["pending_checkpoint"] or {}).get("kind") == "trial"
-        phase, active, paused, blockers = snap["phase"], None, None, _FLOW["testing"][3] if trial else ["prototype_not_ready"]
-        actions = (["generate_personas"] if trial else []) + (["decide_checkpoint"] if snap["pending_checkpoint"] else [])
+        phase, active, paused = snap["phase"], None, None
+        testable = snap["mode"] == "1to100" or (snap["pending_checkpoint"] or {}).get("kind") == "trial"
+        blockers = testing_docs.blockers(pid) if testable else ["prototype_not_ready"]
+        actions = ["generate_personas"] if testable else []
+        if testable and not any(b.startswith("personas_") for b in blockers):
+            actions.append("generate_plan")
+        if not blockers:
+            actions.append("start_run")
+        actions += (["decide_checkpoint"] if snap["pending_checkpoint"] else []) + (["back"] if phase == "testing" else [])
     back = [BackTarget(step="personas", label="人設"), BackTarget(step="plan", label="測試計畫")] if "back" in actions else []
     if "select_proposal" in actions:
         back.append(BackTarget(step="proposals", label="改版方案"))

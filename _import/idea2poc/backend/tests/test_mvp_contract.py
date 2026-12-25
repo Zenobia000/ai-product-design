@@ -181,21 +181,26 @@ def test_documents_in_every_state(client, pid, doc, state):
 @pytest.mark.parametrize("doc,items", [("personas", "personas"), ("plan", "tasks")])
 def test_edit_and_confirm(client, pid, doc, items):
     url = f"/api/projects/{pid}/testing/{doc}"
-    d = client.get(url).json()
+    if doc == "plan":
+        base = f"/api/projects/{pid}/testing/personas"
+        client.put(base, json={"base_version": 0, "personas": client.get(f"{base}?_stub=confirmed").json()["personas"]})
+        client.post(f"{base}/confirm", json={"version": 1})
+    d = client.get(f"{url}?_stub=confirmed").json()
+    assert client.put(url, json={"base_version": 0, items: d[items]}).json()["version"] == 1
     r = client.put(url, json={"base_version": 1, items: d[items]})
     assert r.status_code == 200 and r.json()["status"] == "draft" and r.json()["version"] == 2
     assert code(client.put(url, json={"base_version": 7, items: d[items]})) == "version_conflict"
     assert client.put(url, json={"base_version": 1, items: d[items] * 9}).status_code == 422
     assert client.put(url, json={"base_version": 1, items: [d[items][0], d[items][0]]}).status_code == 422
-    assert client.post(f"{url}/confirm", json={"version": 1}).json()["status"] == "confirmed"
-    assert code(client.post(f"{url}/confirm", json={"version": 2})) == "version_conflict"
+    assert client.post(f"{url}/confirm", json={"version": 2}).json()["status"] == "confirmed"
+    assert code(client.post(f"{url}/confirm", json={"version": 1})) == "version_conflict"
     r = client.post(f"{url}/generate", json={"note": "多一點長輩"})
     assert r.status_code == 202 and r.json()["job"]["status"] == "running"
 
 
 def test_plan_rejects_full_url_and_mismatched_expected(client, pid):
     url = f"/api/projects/{pid}/testing/plan"
-    task = client.get(url).json()["tasks"][0]
+    task = client.get(f"{url}?_stub=draft").json()["tasks"][0]
     for bad in ({"start_path": "http://evil.test/"}, {"start_path": "//evil.test"},
                 {"success_criteria": [{"id": "crt_a", "description": "x", "check": "semantic", "expected": "y"}]}):
         assert client.put(url, json={"base_version": 1, "tasks": [{**task, **bad}]}).status_code == 422
