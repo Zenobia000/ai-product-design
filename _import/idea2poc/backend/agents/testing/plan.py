@@ -64,7 +64,7 @@ def _task(t: dict, n: int, refs: set[str], problems: list[str]) -> dict:
             "acceptance_refs": list(dict.fromkeys(t["acceptanceRefs"])), "max_actions": MAX_ACTIONS, "no_progress_limit": NO_PROGRESS_LIMIT, "stop_boundaries": boundaries}
 
 
-def accept(draft: Any, *, count: int, refs: set[str]) -> Checked:
+def accept(draft: Any, *, count: int, refs: set[str], start_text: str = "") -> Checked:
     from jsonschema import Draft202012Validator
     wrong = [f"{'/'.join(map(str, e.absolute_path))}：{e.message[:200]}" for e in Draft202012Validator(_schema()).iter_errors(draft)]
     if wrong:
@@ -81,7 +81,26 @@ def accept(draft: Any, *, count: int, refs: set[str]) -> Checked:
                 problems.append(f"{key} 的 taskNumber {x['taskNumber']} 不存在")
             else:
                 items.append({"kind": kind, "task_id": tasks[x["taskNumber"] - 1]["id"], "message": text(x)[:4000]})
-    return Checked(problems=problems) if problems else Checked({"tasks": tasks, "review_items": items})
+    if problems:
+        return Checked(problems=problems)
+    # Usable, but asked again; what is still there afterwards is shown to the user.
+    weak = weak_criteria(tasks, start_text)
+    return Checked({"tasks": tasks, "review_items": items + [x for x, _ in weak]}, [x for _, x in weak])
+
+
+def weak_criteria(tasks: list[dict], start_text: str) -> list[tuple[dict, str]]:
+    """[(review item, what the model is told)]: a fixed text that may be on the page without this task having done anything."""
+    def plain(text: str) -> str:
+        return re.sub(r"\s+", "", text)
+    out = []
+    for n, t in enumerate(tasks, 1):
+        for c in t["success_criteria"]:
+            text = plain(c["expected"] or "")
+            why = "在起始頁就看得到" if text and text in plain(start_text) else "只是任務提供的資料，網站上可能本來就有" if text and any(text in plain(d) for d in t["available_data"]) else None
+            if why:
+                out.append(({"kind": "missing_condition", "task_id": t["id"], "message": f"成功條件的文字「{c['expected']}」{why}，舊資料也可能符合（需要你提供：能認出這次結果的條件，例如日期或狀態）"[:4000]},
+                            f"第 {n} 個任務：expected「{c['expected'][:100]}」{why}，不能證明這次有完成；改用 semantic，寫出能認出這次結果的組合"))
+    return out
 
 
 DATE = re.compile(r"(?:(\d{4})\s*[-/.年]\s*)?(\d{1,2})\s*[-/月]\s*(\d{1,2})(?!\d)")
@@ -116,7 +135,7 @@ def generate_plan(*, project_brief: str, personas: list[dict], start_page: dict,
     text = fill(template, {"project_brief": project_brief, "task_count": count, "acceptance_criteria": criteria,
                            "confirmed_personas": [strategy.persona_in(p) for p in personas], "user_note": note, "start_page_observation": start_page})
     asked: Asked = ask(PROMPT, [image(screenshot), {"type": "text", "text": text}], _schema(),
-                       lambda d: accept(d, count=count, refs={c["id"] for c in criteria}), agent=AGENT, state=state, mock=_mock(count))
+                       lambda d: accept(d, count=count, refs={c["id"] for c in criteria}, start_text=start_page["visibleText"]), agent=AGENT, state=state, mock=_mock(count))
     tasks = asked.value["tasks"]
     known = "\n".join([project_brief, note or "", start_page["visibleText"], *(c["description"] for c in criteria)])
     return {"tasks": tasks, "review_items": asked.value["review_items"] + unseen_dates(tasks, known) + strategy.review_items(tasks, personas, strategy.visible_labels(start_page)),

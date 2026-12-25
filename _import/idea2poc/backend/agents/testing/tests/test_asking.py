@@ -138,6 +138,16 @@ def test_a_plan_that_breaks_a_rule_is_corrected_by_haiku(claude, bad):  # noqa: 
     assert claude.sent[1]["messages"][0] == claude.sent[0]["messages"][0] and claude.sent[1]["messages"][1]["role"] == "assistant"
 
 
+def test_a_criterion_an_old_record_would_meet_is_asked_again_then_shown(claude):  # noqa: F811
+    weak = tasks_draft(task(availableData=["寵物名字：咪咪"], successCriteria=[{"description": "紀錄中有咪咪", "check": "visible_text", "expected": "咪咪"}]))
+    out = make_plan(claude, weak, tasks_draft())
+    assert models(claude) == [HAIKU, HAIKU] and "不能證明這次有完成" in claude.sent[1]["messages"][2]["content"] and "舊資料" not in str(out["review_items"])
+    out = make_plan(claude, weak, weak, weak)
+    assert len(out["tasks"]) == 1 and [ReviewItem(**i).kind for i in out["review_items"] if "舊資料" in i["message"]] == ["missing_condition"]
+    seen = OBSERVE["visibleText"].split()[0]
+    assert "起始頁" in plan.weak_criteria([{"id": "tsk_1", "available_data": [], "success_criteria": [{"expected": seen}]}], OBSERVE["visibleText"])[0][1]
+
+
 def test_the_program_adds_its_own_review_items(claude):  # noqa: F811
     out = make_plan(claude, tasks_draft(task(goal="點右上角的按鈕找到開放時間")))
     assert "leak_risk" in {i["kind"] for i in out["review_items"]}

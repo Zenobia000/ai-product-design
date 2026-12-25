@@ -5,6 +5,7 @@ The model proposes; the program checks every id, computes the severity, and move
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Any, Callable, Iterable, Optional
 
@@ -12,6 +13,7 @@ from . import contracts
 from .asking import Checked, OutputInvalid, ask, fill, image, prompt
 
 AGENT, PROMPT = "testing", "issue-analysis"
+log = logging.getLogger(__name__)
 PER_ATTEMPT, TOTAL, MAX_BYTES = 4, 20, 20_000_000       # screenshots: one request may be 32 MB, base64 included
 LONGEST = 32_000                 # tokens, thinking included. One persona took up to 4,900 (3 live runs, 2026-12-25); a listed item is about 500 to 700
 MAJOR_EXTRA_ACTIONS, MAJOR_NO_PROGRESS_STREAK = 3, 2     # candidate values from 1→100, not calibrated yet
@@ -157,6 +159,14 @@ def _loading_disproved(screens: list[dict]) -> bool:
     return True in loaded and False not in loaded and not any(re.search(r"載入|讀取|loading", e["visibleText"], re.I) for e in screens)
 
 
+# The title is about our records or the task settings, not about the site. Only the title: descriptions often mention them in passing. Same rule as review.ts.
+_ABOUT_THE_TEST = re.compile(r"(可見|畫面)文字(中|不含|不包含|未包含|沒有包含|未列出|沒有列出)|(無法|不能)從(可見|畫面)文字|文字證據|(沒有|未)留下證據|操作(模型)?自述|成功(判定|條件)|(targetLabel|modelReason|progressResult|visibleText|loaded|no_progress|not_found)|策略", re.I)
+
+
+def about_the_test(title: str) -> bool:
+    return bool(_ABOUT_THE_TEST.search(re.sub(r"「[^」]*」", "「」", title)))
+
+
 def _plain(text: str) -> str:
     return re.sub(r"\s+", "", text)
 
@@ -205,7 +215,7 @@ def _q(x: str) -> str:
 
 
 def review(draft: dict, result: dict) -> dict:
-    """→ {issues, observations, problems (for the model), dropped}. draft must already match the output schema."""
+    """→ {issues, observations, problems (for the model), dropped, notes (observations about the test itself: for debugging, not for the user)}. draft must already match the output schema."""
     attempts = {a["attemptId"]: a for a in result["attempts"]}
     actions = {a["actionId"]: a for a in _in_task(result["actions"])}
     screens = {e["evidenceId"]: e for e in _in_task(result["evidence"])}
@@ -213,6 +223,7 @@ def review(draft: dict, result: dict) -> dict:
     issues: list[dict] = []
     observations: list[dict] = []
     problems: list[str] = []
+    notes: list[str] = []
     dropped = 0
 
     def observe(value: dict) -> bool:
@@ -317,6 +328,10 @@ def review(draft: dict, result: dict) -> dict:
             dropped += 1
 
     for index, item in enumerate(draft["observations"]):
+        if about_the_test(item["title"]):
+            notes.append(f"{item['title']}：{item['description']}")
+            continue
+
         def tell(text: str) -> None:
             problems.append(f"observations[{index}]：{text}")
         claimed, wanted = _unique(item["relatedAttemptIds"]), _unique(item["evidenceIds"])
@@ -345,7 +360,7 @@ def review(draft: dict, result: dict) -> dict:
     said = [(i["title"] + i["observedFact"], i["evidenceIds"]) for i in issues] + [(o["title"] + o["description"], o["evidenceIds"]) for o in observations]
     for fact in below_first_screen(result, said):
         observe(fact)
-    return {"issues": issues, "observations": observations, "problems": problems, "dropped": dropped}
+    return {"issues": issues, "observations": observations, "problems": problems, "dropped": dropped, "notes": notes}
 
 
 def accept(draft: Any, result: dict) -> Checked:
@@ -353,14 +368,14 @@ def accept(draft: Any, result: dict) -> Checked:
     if wrong:
         return Checked(problems=wrong)
     r = review(draft, result)
-    return Checked({k: r[k] for k in ("issues", "observations", "dropped")}, r["problems"])
+    return Checked({k: r[k] for k in ("issues", "observations", "dropped", "notes")}, r["problems"])
 
 
 def analyze_run(*, project_brief: str, personas: list[dict], tasks: list[dict], result: dict, read_png: Callable[[str], Optional[bytes]],
                 state: Optional[dict] = None) -> dict:
     """personas / tasks: as sent to the tester. result: its runResult. read_png(evidence id): None when the file is gone (the text is still used).
     Asked of Sonnet only (routes.py): when it is not available this raises, and the user can run the analysis again. models = what really answered.
-    state should carry the run id, so the cost counts towards the run's cap. → {issues, observations, dropped, prompt_version, models, cost_usd}."""
+    state should carry the run id, so the cost counts towards the run's cap. → {issues, observations, dropped, notes, prompt_version, models, cost_usd}."""
     version, _, template = prompt(PROMPT)
     content: list[dict] = [{"type": "text", "text": fill(template, inputs(project_brief=project_brief, personas=personas, tasks=tasks, result=result))}]
     size = 0
@@ -376,4 +391,6 @@ def analyze_run(*, project_brief: str, personas: list[dict], tasks: list[dict], 
         if e.stop_reason == "max_tokens":
             e.args = ("報告內容太長，沒有整理完，所以沒有存下任何部分。測試結果都還在，可以重新整理。",)
         raise
+    if asked.value.get("notes"):
+        log.info("run %s: observations about the test itself, not shown: %s", result["run"]["runId"] if "run" in result else "?", asked.value["notes"])
     return {**asked.value, "prompt_version": f"{PROMPT}-{version}", "models": asked.models, "cost_usd": asked.cost_usd}

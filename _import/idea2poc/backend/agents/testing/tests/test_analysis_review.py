@@ -25,8 +25,8 @@ def review(record, issues, observations=()):
 
 
 def test_a_correct_answer_passes_unchanged():
-    assert review(FULL, [BLOCKER, MINOR], [OBSERVATION]) == {**{k: FULL["analysis"][k] for k in ("issues", "observations")}, "problems": [], "dropped": 0}
-    assert review(FULL, []) == {"issues": [], "observations": [], "problems": [], "dropped": 0}
+    assert review(FULL, [BLOCKER, MINOR], [OBSERVATION]) == {**{k: FULL["analysis"][k] for k in ("issues", "observations")}, "problems": [], "dropped": 0, "notes": []}
+    assert review(FULL, []) == {"issues": [], "observations": [], "problems": [], "dropped": 0, "notes": []}
 
 
 @pytest.mark.parametrize("change", [
@@ -289,3 +289,11 @@ def test_a_control_below_the_first_screen_is_listed_without_the_model():
 @pytest.mark.parametrize("facts, first", [(None, "x"), ({**FACTS, "loaded": False}, "x"), ({**FACTS, "controlsBelow": 0}, "x"), (FACTS, "預約這位保母")])
 def test_otherwise_nothing_is_added(facts, first):
     assert review(scrolled(facts, first)[0], [])["observations"] == []
+
+
+@pytest.mark.parametrize("title, shown", [
+    ("寵物種類下拉選單的選項列表未出現在可見文字中", False), ("成功判定的文字條件無法單獨區分新舊紀錄", False), ("保母個人頁首屏只可見標題，操作模型自述與畫面數量不一致", False),
+    ("搜尋框提示文字與輸入「貓」後的過濾結果可能不一致", True), ("預約按鈕旁的「操作紀錄」連結不明顯", True), ("右上角的圖示按鈕沒有可見文字", True), ("送出預約後沒有留下紀錄", True), ("可見文字不含輸入框內的值", False)])
+def test_observations_about_the_test_itself_are_only_notes(title, shown):
+    r = review(FULL, [], [{**OBSERVATION, "title": title}])
+    assert (len(r["observations"]), len(r["notes"]), r["dropped"], r["problems"]) == (int(shown), int(not shown), 0, [])

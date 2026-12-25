@@ -1,4 +1,4 @@
-# test-plan 3.0.0
+# test-plan 3.1.0
 
 ## 系統提示
 
@@ -26,6 +26,7 @@
 - `availableData`：要交給 Persona 使用的資料，例如書名、要填的姓名。任務要填的每一項資料都要給。不寫帳號密碼，也不寫真人的個人資料。
 - `availableData` 的日期、地點、品項等條件要做得到：優先用專案簡介、驗收條件或起始頁看得到的值。看不出網站有沒有符合的資料時（例如那一天有沒有名額），照樣寫一個合理的值，並列入 `missingConditions`，請使用者確認這個值做得到。
 - `successCriteria` 的 `check`：畫面會出現固定文字時用 `visible_text`，並在 `expected` 填那段文字；需要看懂畫面才能判斷時用 `semantic`，`expected` 填 null。沒有在起始頁看到的文字不要猜，改用 `semantic`。不要猜測網址。
+- 成功條件要能認出「這次任務做出來的結果」。清單或紀錄裡可能本來就有相似的舊資料，所以不要只比對一個名稱；寫出能區分的組合，例如名稱加上這次的日期與狀態，並用 `semantic`。任務開始前就看得到的文字，不能當成功條件。
 - `acceptanceRefs`：這個任務會驗證到的驗收條件編號，只能填「驗收條件」列出的編號；沒有就回傳空清單。
 - `stopBoundaries`：每條用 `description` 說明邊界，並在 `blockedLabels` 列出不可按下的按鈕文字。尚未看到那個按鈕時，列出最可能的說法並記入 `missingConditions`，請使用者確認。沒有需要停止的地方就回傳空清單。
 
@@ -71,7 +72,7 @@
       "goal": "你想借《海邊的一天》，請安排好在離你最近的分館取書，做到送出前為止。你住在東區。",
       "availableData": ["書名：海邊的一天", "居住地：東區"],
       "successCriteria": [
-        { "description": "確認畫面顯示書名《海邊的一天》", "check": "semantic", "expected": null },
+        { "description": "確認畫面顯示這次要借的《海邊的一天》，狀態是還沒送出", "check": "semantic", "expected": null },
         { "description": "確認畫面顯示取書地點為東區分館", "check": "semantic", "expected": null }
       ],
       "acceptanceRefs": ["AC-2"],
