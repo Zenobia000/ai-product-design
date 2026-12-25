@@ -257,8 +257,9 @@ def test_a_date_not_seen_on_the_site_is_flagged_for_the_user():
     assert unseen_dates([task], "可托育日期 12/20 12/24") == [] and unseen_dates([task], "12月24日") == []
 
 
-def test_the_host_of_the_version_under_test_is_not_sent():
+def test_the_host_of_the_version_under_test_has_a_neutral_name_in_the_analysis():
     given = {"url": "http://prj_0a1b2c3d4e-v12.localhost:4173/books?q=1", "visibleText": "連到 PRJ_0a1b2c3d4e-v12.localhost 與 https://shop.example/prj_x", "n": 3}
-    sent = json.loads(asking.fill("{{page}}", {"page": given}))
+    sent = asking.neutral_hosts(given)
     assert sent == {"url": "http://site.test/books?q=1", "visibleText": "連到 site.test 與 https://shop.example/prj_x", "n": 3}
     assert given["url"].startswith("http://prj_")                     # the caller's own record, with the address that is really opened, stays
+    assert json.loads(asking.fill("{{page}}", {"page": given})) == given         # the other steps quote the page as it is

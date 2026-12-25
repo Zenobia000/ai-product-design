@@ -55,8 +55,13 @@ def test_blocked_connections_are_listed_and_odd_host_names_dropped():
     assert [(b.host, b.count) for b in first.blocked_connections] == [("fonts.example", 4)]
 
 
-@pytest.mark.parametrize("kind, during, noted", [("image", True, True), ("script", True, False), ("image", False, False), ("image", None, False), (None, True, False)])
-def test_only_a_picture_blocked_during_the_issue_adds_a_line(kind, during, noted):
+_PICTURE, _OTHER = report.IMAGE_BLOCKED, report.CONNECTION_BLOCKED
+
+
+@pytest.mark.parametrize("kind, during, noted", [
+    ("image", True, _PICTURE), *((k, True, _OTHER) for k in ("fetch", "xhr", "document", "script", "websocket")), ("font", True, None), ("stylesheet", True, None),
+    ("image", False, None), ("script", False, None), ("image", None, None), (None, True, None)])
+def test_a_request_blocked_during_the_issue_only_adds_a_line(kind, during, noted):
     data = copy.deepcopy(RESULT)
     before = report.build(run(), data, analysis(), task_names=TASKS).issues
     issue = analysis()["issues"][0]
@@ -66,7 +71,7 @@ def test_only_a_picture_blocked_during_the_issue_adds_a_line(kind, during, noted
             a["blockedConnections"] = [{**row, "resourceType": kind} if kind else {k: v for k, v in row.items() if k != "actionIds"}]
     after = report.build(run(), data, analysis(), task_names=TASKS).issues
     assert [(i.title, i.severity) for i in after] == [(i.title, i.severity) for i in before]
-    assert after[0].environment_note == (report.IMAGE_BLOCKED if noted else None)
+    assert after[0].environment_note == noted
 
 
 def test_sensitive_text_is_never_published():

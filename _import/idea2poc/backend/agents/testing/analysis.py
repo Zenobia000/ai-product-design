@@ -10,7 +10,7 @@ import re
 from typing import Any, Callable, Iterable, Optional
 
 from . import contracts
-from .asking import Checked, ask, fill, image, prompt
+from .asking import Checked, ask, fill, image, prompt, neutral_hosts
 
 AGENT, PROMPT = "testing", "issue-analysis"
 log = logging.getLogger(__name__)
@@ -447,7 +447,7 @@ def analyze_run(*, project_brief: str, personas: list[dict], tasks: list[dict], 
     Asked of Sonnet only (routes.py): when it is not available this raises, and the user can run the analysis again. models = what really answered.
     state should carry the run id, so the cost counts towards the run's cap. → {issues, observations, dropped, notes, message, prompt_version, models, cost_usd}."""
     version, _, template = prompt(PROMPT)
-    content: list[dict] = [{"type": "text", "text": fill(template, inputs(project_brief=project_brief, personas=personas, tasks=tasks, result=result))}]
+    content: list[dict] = [{"type": "text", "text": fill(template, neutral_hosts(inputs(project_brief=project_brief, personas=personas, tasks=tasks, result=result)))}]
     size = 0
     for e in relevant_screens(result):
         png = read_png(e["evidenceId"])
