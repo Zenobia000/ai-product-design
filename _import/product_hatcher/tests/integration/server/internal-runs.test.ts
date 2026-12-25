@@ -88,6 +88,7 @@ test("停止：立刻中斷等待中的 decide，不再送請求", async () => {
   await expect.poll(() => backend.closed.length).toBe(1);
   expect(backend.seen).toHaveLength(2);
   expect(opened[0]!.closed).toBe(true);
+  expect(logs).not.toContain("run problem"); // 正常停止不記成錯誤
   expect((await call("POST", "/runs/run_one/stop")).json<RunView>()).toMatchObject({ status: "stopped" }); // 重送停止，結果相同
   refused(await call("POST", "/runs/run_one/resume"), 409, "run_not_active");
 });

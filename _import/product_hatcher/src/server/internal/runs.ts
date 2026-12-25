@@ -246,7 +246,7 @@ export function createInternalRuns({ storage, backend, openBrowser, redact, isBl
           },
         });
         ended.attempt = attempt;
-        if (error) onError(error, runId);
+        if (error && !(stop.signal.aborted && error instanceof Error && error.name === "AbortError")) onError(error, runId); // 停止造成的中斷不是問題
         if (stop.signal.aborted || halted === "ended") return { kind: "stopped" };
         if (endsRun) return failure(endsRun);
         if (halted === "budget") return { kind: "paused", pause: { reason: "budget_exceeded", personaId: next as Pause["personaId"], pausedAt: now() } };
