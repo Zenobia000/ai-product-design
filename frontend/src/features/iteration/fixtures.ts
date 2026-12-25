@@ -33,6 +33,10 @@ export const versions: Schemas["Version"][] = [
   { version: 2, source: "revision", revision_id: "rev_demo-1", preview_url: page, download_url: page, stale: false, created_at: AT },
 ];
 
+/** 上傳專案：預覽與下載還沒開放，後端回 null（契約 §3.4）。 */
+export const UPLOAD_PROJECTS = ["demo-upload", "demo-reported", "demo-closed", "demo-long"];
+export const uploadVersions = (list: Schemas["Version"][]) => list.map((v) => ({ ...v, preview_url: null, download_url: null }));
+
 export const closingPrd: Schemas["ClosingPrd"] = {
   status: "ready", version: 1, title: "範例專案結案 PRD", target_version: 2, run_id: "run_demo-completed", based_on: [], stale: false, stale_reasons: [],
   job: { status: "idle" }, outcome: null, sections: [{ title: "目標", body: "讓使用者在首頁就能開始預約。" }],

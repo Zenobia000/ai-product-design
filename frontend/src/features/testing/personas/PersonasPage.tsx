@@ -10,6 +10,7 @@ import { groundedLabel, LEVEL, strategyText } from "../logic/labels";
 import { blankPersona, PersonaDialog } from "./PersonaDialog";
 import { blankTask, TaskDialog } from "./TaskDialog";
 import { useTesting, type Kind, type Persona, type PersonaSet, type Task, type TestPlan } from "./queries";
+import { RunActiveLink } from "../RunActiveLink";
 import s from "./PersonasPage.module.css";
 
 const MAX_PERSONAS = 8;
@@ -45,6 +46,8 @@ export function PersonasPage() {
   const people = personas?.personas ?? [];
   const tasks = plan?.tasks ?? [];
 
+  // 0→1 的原型還沒做好（不在等試用）時後端不讓產生，一開始就停用。
+  const notReady = t.flow.data?.blockers.find((b) => b.code === "prototype_not_ready")?.message;
   const reloadFromDialog = () => { t.reload(); setEditing(undefined); setRemoving(undefined); };
   const regenerate = (kind: Kind) => { t.generate.reset(); setRegenerating(kind); };
   const save = (kind: "persona" | "task", done: () => void) => ({
@@ -55,11 +58,15 @@ export function PersonasPage() {
   return (
     <ProjectShell
       title="受測人設與測試計畫"
-      aside={closed ? <ClosedNotice /> : <Decision t={t} onStarted={(rid) => void navigate(`/projects/${pid}/testing/runs/${rid}`)} />}
+      aside={closed ? <ClosedNotice />
+        : notReady ? null
+        : <Decision t={t} onStarted={(rid) => void navigate(`/projects/${pid}/testing/runs/${rid}`)} />}
     >
       {({ connection }) => (
         <>
-          <Document kind="personas" doc={personas} query={t.personas} t={t} connection={connection} empty="還沒有受測人設" closed={closed} onRegenerate={() => regenerate("personas")}>
+          {/* 放在內容區：手機寬度時右欄排在最下面，看不到原因 */}
+          {!closed && notReady && <Notice tone="warn" title={notReady} actions={<LinkButton to={`/projects/${pid}/discovery/prototype`} variant="primary">回原型頁</LinkButton>} />}
+          <Document kind="personas" doc={personas} query={t.personas} t={t} connection={connection} empty="還沒有受測人設" closed={closed} notReady={Boolean(notReady)} onRegenerate={() => regenerate("personas")}>
             <ul className={s.cards}>
               {people.map((p) => (
                 <li key={p.id} className={s.card}>
@@ -71,11 +78,14 @@ export function PersonasPage() {
                   <details className={s.details}><summary>做事方式</summary><p>{strategyText(p.strategy)}</p></details>
                   <p className={s.meta}>{groundedLabel(p.grounded_in ?? [])}</p>
                   {!closed && (
+                  <>
                   <div className={s.actions}>
                     <Button small onClick={() => { t.savePersonas.reset(); setEditing({ kind: "persona", value: p, isNew: false }); }}>改<span className="sr-only">「{p.name}」</span></Button>
-                    <Button small variant="quiet" blockedReason={people.length <= 1 && "至少要有 1 位"}
+                    <Button small variant="quiet" blockedReason={people.length <= 1} aria-describedby={people.length <= 1 ? `only-${p.id}` : undefined}
                       onClick={() => { t.savePersonas.reset(); setRemoving({ kind: "persona", id: p.id, name: p.name }); }}>刪除<span className="sr-only">「{p.name}」</span></Button>
                   </div>
+                  {people.length <= 1 && <p className={s.meta} id={`only-${p.id}`}>至少要有 1 位</p>}
+                  </>
                   )}
                 </li>
               ))}
@@ -92,7 +102,7 @@ export function PersonasPage() {
           </Document>
 
           {personas && personas.status !== "none" && (
-            <Document kind="plan" doc={plan} query={t.plan} t={t} connection={connection} empty="還沒有測試計畫" closed={closed} onRegenerate={() => regenerate("plan")}>
+            <Document kind="plan" doc={plan} query={t.plan} t={t} connection={connection} empty="還沒有測試計畫" closed={closed} notReady={Boolean(notReady)} onRegenerate={() => regenerate("plan")}>
               {!!plan?.review_items?.length && (
                 <Notice tone="warn" title="開始前請看一下"><ul>{plan.review_items.map((r) => <li key={r.task_id + r.message}>{r.message}</li>)}</ul></Notice>
               )}
@@ -105,11 +115,14 @@ export function PersonasPage() {
                     <ul>{task.success_criteria.map((c) => <li key={c.id}>{c.description}</li>)}</ul>
                     <p className={s.meta}>最多操作 {task.max_actions} 次・連續 {task.no_progress_limit} 次沒有進展就停</p>
                     {!closed && (
+                    <>
                     <div className={s.actions}>
                       <Button small onClick={() => { t.savePlan.reset(); setEditing({ kind: "task", value: task, isNew: false }); }}>改<span className="sr-only">「{task.name}」</span></Button>
-                      <Button small variant="quiet" blockedReason={tasks.length <= 1 && "至少要有 1 個任務"}
+                      <Button small variant="quiet" blockedReason={tasks.length <= 1} aria-describedby={tasks.length <= 1 ? `only-${task.id}` : undefined}
                         onClick={() => { t.savePlan.reset(); setRemoving({ kind: "task", id: task.id, name: task.name }); }}>刪除<span className="sr-only">「{task.name}」</span></Button>
                     </div>
+                    {tasks.length <= 1 && <p className={s.meta} id={`only-${task.id}`}>至少要有 1 個任務</p>}
+                    </>
                     )}
                   </li>
                 ))}
@@ -164,12 +177,14 @@ type DocumentProps = {
   connection: "live" | "reconnecting";
   empty: string;
   closed: boolean;
+  /** 不能產生；原因寫在標題下方。 */
+  notReady: boolean;
   onRegenerate(): void;
   children: React.ReactNode;
 };
 
 /** 人設與計畫共用的狀態：讀取、讀取失敗、產生中、產生失敗、還沒有、過期。 */
-function Document({ kind, doc, query, t, connection, empty, closed, onRegenerate, children }: DocumentProps) {
+function Document({ kind, doc, query, t, connection, empty, closed, notReady, onRegenerate, children }: DocumentProps) {
   const title = kind === "personas" ? "受測人設" : "測試計畫";
   const generate = () => t.generate.mutate({ kind });
   const running = doc?.job?.status === "running";
@@ -178,7 +193,7 @@ function Document({ kind, doc, query, t, connection, empty, closed, onRegenerate
     <section aria-labelledby={`${kind}-title`} className={s.section}>
       <div className={s.head}>
         <h2 id={`${kind}-title`}>{title}</h2>
-        {!closed && doc && doc.status !== "none" && !running && !paused && <Button small onClick={onRegenerate}>重新產生<span className="sr-only">{NAME[kind]}</span></Button>}
+        {!closed && doc && doc.status !== "none" && !running && !paused && <Button small blockedReason={notReady} onClick={onRegenerate}>重新產生<span className="sr-only">{NAME[kind]}</span></Button>}
       </div>
       {query.isPending && <Skeleton />}
       {query.isError && <Notice tone="warn" title={`讀不到${title}`} live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
@@ -186,7 +201,7 @@ function Document({ kind, doc, query, t, connection, empty, closed, onRegenerate
       {running && <p className={s.meta}>可以先離開這一頁。</p>}
       {doc?.job?.status === "failed" && (
         <Notice tone="bad" title={doc.job.error?.message ?? reasonText(doc.job.error?.code)} live="alert"
-          actions={!closed && <Button small busy={t.generate.isPending} onClick={generate}>再試一次</Button>} />
+          actions={!closed && <Button small busy={t.generate.isPending} blockedReason={notReady} onClick={generate}>再試一次</Button>} />
       )}
       {t.generate.error && t.generate.variables?.kind === kind && <Notice tone="bad" title={failureText(t.generate.error, NAME[kind])!} live="alert" />}
       {doc?.stale && (
@@ -197,7 +212,7 @@ function Document({ kind, doc, query, t, connection, empty, closed, onRegenerate
         </Notice>
       )}
       {doc && doc.status === "none" && !running && !paused && doc.job?.status !== "failed" && (
-        <EmptyState title={empty} action={!closed && <Button variant="primary" busy={t.generate.isPending} onClick={generate}>產生{NAME[kind]}</Button>} />
+        <EmptyState title={empty} action={!closed && <Button variant="primary" busy={t.generate.isPending} blockedReason={notReady} onClick={generate}>產生{NAME[kind]}</Button>} />
       )}
       {doc && doc.status !== "none" && children}
     </section>
@@ -212,8 +227,9 @@ function Decision({ t, onStarted }: { t: ReturnType<typeof useTesting>; onStarte
   const flow = t.flow.data;
   const project = useProject(pid).data;
   const [stayed, setStayed] = useState(false);
-  const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
+  const [picked, setDevice] = useState<"desktop" | "mobile">();
   if (!personas || !plan || !flow) return null;
+  const device = picked ?? t.lastDevice ?? "desktop";
 
   // 產生時花費到上限：暫停卡取代決定卡。
   if (personas.job?.status === "paused_budget" || plan.job?.status === "paused_budget") {
@@ -254,7 +270,7 @@ function Decision({ t, onStarted }: { t: ReturnType<typeof useTesting>; onStarte
   const oldPlan = plan.stale;
   return (
     <DecisionCard kind="decide" title="用這份計畫開始內測？" busy={t.startRun.isPending}
-      error={failureText(t.startRun.error, "計畫")} secondary={reload(t.startRun.error)}
+      error={failureText(t.startRun.error, "計畫")} errorAction={<RunActiveLink error={t.startRun.error} />} secondary={reload(t.startRun.error)}
       choice={{ legend: "用哪種畫面測", value: [device], onChange: (v) => setDevice(v[0] as "desktop" | "mobile"), options: [
         { value: "desktop", label: "網頁（1280×800）" },
         { value: "mobile", label: "手機尺寸（390×844）", description: "手機尺寸是把瀏覽器開成手機大小，不是用真手機" },
