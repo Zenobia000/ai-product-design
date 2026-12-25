@@ -1,12 +1,16 @@
 /** /testing/* 的 MSW 假資料（線 B）。 */
 import { http, HttpResponse, type RequestHandler } from "msw";
-import { flow, personaSet, testPlan, testReport, testRun, type DemoRunId } from "./fixtures";
+import { flow, reportedFlow, personaSet, testPlan, testReport, testRun, type DemoRunId } from "./fixtures";
 
 const DOCS = "/api/projects/:pid/testing";
 const running = { status: "running" as const };
 
 export const testingHandlers: RequestHandler[] = [
-  http.get("/api/projects/:pid/flow", () => HttpResponse.json(flow)),
+  http.get("/api/projects/:pid/flow", ({ params }) => {
+    if (params.pid === "demo-iteration") return undefined; // 0→1 示範專案用共用的預設值
+    if (params.pid === "demo-closed") return HttpResponse.json({ ...reportedFlow, phase: "closed", actions: ["reopen"], back_targets: [] });
+    return HttpResponse.json(params.pid === "demo-reported" ? reportedFlow : flow);
+  }),
   http.get(`${DOCS}/personas`, () => HttpResponse.json(personaSet("confirmed"))),
   http.post(`${DOCS}/personas/generate`, () => HttpResponse.json({ ...personaSet("none"), job: running }, { status: 202 })),
   http.put(`${DOCS}/personas`, async ({ request }) => {

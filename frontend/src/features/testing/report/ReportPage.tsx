@@ -1,6 +1,6 @@
 /** P15 內測報告（mvp-screens.md §1.4）。 */
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ProjectShell } from "../../../app/ProjectShell";
 import { ApiFailure, api } from "../../../shared/api/client";
@@ -45,20 +45,19 @@ export function ReportPage() {
   return (
     <ProjectShell title="內測報告" aside={decision}>
       <div><Tag tone="ai">AI 觀察・待真人確認</Tag></div>
-      {runs && runs.length > 1 && (
-        <Select label="看哪一輪" value={rid} onChange={(e) => void navigate(`${base}/runs/${e.target.value}/report`)}>
-          {runs.map((r, i) => <option key={r.id} value={r.id}>第 {i + 1} 輪・{RUN_STATUS[r.status]}</option>)}
-        </Select>
-      )}
       {query.isPending && <Skeleton />}
       {notFinished && <EmptyState title="這一輪還沒結束" action={<LinkButton to={`${base}/runs/${rid}`} variant="primary">查看進度</LinkButton>} />}
       {query.isError && !notFinished && <Notice tone="warn" title="讀不到報告" live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
-      {report && <Body report={report} plan={plan} runPath={`${base}/runs/${rid}`} />}
+      {report && <Body report={report} plan={plan} runPath={`${base}/runs/${rid}`} roundSelect={runs && runs.length > 1 && (
+        <Select label="看哪一輪" value={rid} onChange={(e) => void navigate(`${base}/runs/${e.target.value}/report`)}>
+          {runs.map((r, i) => <option key={r.id} value={r.id}>第 {i + 1} 輪・{RUN_STATUS[r.status]}</option>)}
+        </Select>
+      )} />}
     </ProjectShell>
   );
 }
 
-function Body({ report, plan, runPath }: { report: Report; plan: Schemas["TestPlan"] | undefined; runPath: string }) {
+function Body({ report, plan, runPath, roundSelect }: { report: Report; plan: Schemas["TestPlan"] | undefined; runPath: string; roundSelect: ReactNode }) {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "clicks" ? "clicks" : "stuck";
   const [persona, setPersona] = useState<string>();
@@ -68,6 +67,7 @@ function Body({ report, plan, runPath }: { report: Report; plan: Schemas["TestPl
   const people = new Map(report.results.map((r) => [r.persona_id, r.persona_name]));
   const personaName = (id: string) => people.get(id) ?? "未知人設";
   const { finished, total } = finishedPersonas(report.results);
+  const completed = [...people.keys()].filter((id) => report.results.every((r) => r.persona_id !== id || r.outcome === "completed")).length;
   const all = numberIssues(report.issues);
   const issues = persona ? all.filter((i) => i.affected_persona_ids.includes(persona)) : all;
   const groups = report.chart.groups;
@@ -80,7 +80,9 @@ function Body({ report, plan, runPath }: { report: Report; plan: Schemas["TestPl
   const select = (issueId: string) => {
     setSelected(issueId);
     const marker = all.find((i) => i.id === issueId)?.markers[0];
-    if (marker) setPage(marker.screen_group_id);
+    if (!marker) return;
+    setPage(marker.screen_group_id);
+    document.getElementById("stage-title")?.scrollIntoView?.({ behavior: "smooth" });
   };
   const steps = persona
     ? report.actions.filter((a) => a.persona_id === persona).sort((a, b) => a.started_at.localeCompare(b.started_at) || a.sequence - b.sequence)
@@ -90,34 +92,22 @@ function Body({ report, plan, runPath }: { report: Report; plan: Schemas["TestPl
     <>
       {report.stale && <Notice tone="warn" title="這一輪用的是舊版內容">{report.stale_reasons.map((r) => <p key={r.code}>{r.message}</p>)}</Notice>}
       {report.completeness === "partial" && <Notice tone="warn" title={`這是部分結果：${finished}／${total} 位跑完`} />}
+      <p className={s.summary}>
+        {report.analysis.status === "completed" && `${all.length} 個問題${all.length ? `（${(["blocker", "major", "minor"] as const).map((k) => `${SEVERITY[k]} ${all.filter((i) => i.severity === k).length}`).join("、")}）` : ""}・`}
+        {completed}／{total} 位人設完成全部任務，{total - completed} 位沒有完成
+      </p>
+      <div className={s.filters}>
+        {roundSelect}
+        <Select label="只看哪位人設" value={persona ?? ""} onChange={(e) => setPersona(e.target.value || undefined)}>
+          <option value="">全部人設</option>
+          {[...people].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </Select>
+      </div>
       {report.analysis.status !== "completed" && (
         <Notice tone="info" title={report.analysis.status === "running" ? "正在整理問題與建議" : (report.analysis.message ?? "問題還沒有整理")}
           actions={report.analysis.status !== "running" && <LinkButton to={runPath}>回這一輪處理</LinkButton>} />
       )}
 
-      <Select label="只看哪位人設" value={persona ?? ""} onChange={(e) => setPersona(e.target.value || undefined)}>
-        <option value="">全部人設</option>
-        {[...people].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </Select>
-
-      {group && (
-        <section aria-labelledby="stage-title" className={s.section}>
-          <h2 id="stage-title">畫面</h2>
-          <nav className={s.tabs} aria-label="圖表">
-            {([["stuck", "卡點圖"], ["clicks", "點擊圖"]] as const).map(([key, label]) => (
-              <Link key={key} to={`?view=${key}`} aria-current={view === key ? "page" : undefined}
-                onClick={(e) => { e.preventDefault(); setParams({ view: key }, { replace: true }); }}>{label}</Link>
-            ))}
-          </nav>
-          <div className={s.tabs} role="group" aria-label="換頁">
-            {groups.map((g) => (
-              <button key={g.screen_group_id} type="button" aria-pressed={g === group} onClick={() => setPage(g.screen_group_id)}>{names.get(g.screen_group_id)}</button>
-            ))}
-          </div>
-          <Stage group={group} name={names.get(group.screen_group_id)!} image={image} view={view} spots={spots}
-            actions={report.actions} persona={persona} personaName={personaName} selected={selected} onSelect={select} />
-        </section>
-      )}
 
       {report.analysis.status === "completed" && (
         <section aria-labelledby="issues-title" className={s.section}>
@@ -150,6 +140,25 @@ function Body({ report, plan, runPath }: { report: Report; plan: Schemas["TestPl
               <ul>{report.observations.map((o) => <li key={o.id}><b>{o.title}</b>：{o.description}（{o.why_unverified}；驗證方式：{o.how_to_verify}）</li>)}</ul>
             </>
           )}
+        </section>
+      )}
+
+      {group && (
+        <section aria-labelledby="stage-title" className={s.section}>
+          <h2 id="stage-title">畫面</h2>
+          <nav className={s.tabs} aria-label="圖表">
+            {([["stuck", "卡點圖"], ["clicks", "點擊圖"]] as const).map(([key, label]) => (
+              <Link key={key} to={`?view=${key}`} aria-current={view === key ? "page" : undefined}
+                onClick={(e) => { e.preventDefault(); setParams({ view: key }, { replace: true }); }}>{label}</Link>
+            ))}
+          </nav>
+          <div className={s.tabs} role="group" aria-label="換頁">
+            {groups.map((g) => (
+              <button key={g.screen_group_id} type="button" aria-pressed={g === group} onClick={() => setPage(g.screen_group_id)}>{names.get(g.screen_group_id)}</button>
+            ))}
+          </div>
+          <Stage group={group} name={names.get(group.screen_group_id)!} image={image} view={view} spots={spots}
+            actions={report.actions} persona={persona} personaName={personaName} selected={selected} onSelect={select} />
         </section>
       )}
 

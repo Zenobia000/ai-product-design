@@ -27,6 +27,12 @@ export const testPlan = (state: DocState): Schemas["TestPlan"] => ({
 
 export const flow: Schemas["Flow"] = { phase: "testing", last_event_id: 0, default_run_budget_usd: 5, actions: [], active_run_id: null, paused_run_id: null, back_targets: [], blockers: [] };
 
+/** 示範專案 demo-reported：已跑完兩輪內測，可以產生方案。 */
+export const reportedFlow: Schemas["Flow"] = {
+  ...flow, phase: "iteration", current_version: 2, actions: ["propose", "retest", "revise", "back", "finish"],
+  back_targets: [{ step: "personas", label: "改受測人設", needs_cost_ack: false }, { step: "plan", label: "改測試計畫", needs_cost_ack: false }],
+};
+
 const RUN_STATUS = {
   "run_demo-running": "running", "run_demo-paused": "paused_budget", "run_demo-completed": "completed",
   "run_demo-stopped": "stopped", "run_demo-failed": "failed", "run_demo-analyzing": "completed",
@@ -80,7 +86,7 @@ export function testReport(rid: DemoRunId): Schemas["Report"] {
     })),
     issues: ready ? [{
       id: "iss_demo-1", severity: "major", title: "找不到預約入口", observed_fact: "人設在首頁來回捲動，沒有點到「空間服務」",
-      impact: "沒有完成座位預約", possible_cause: "「空間服務」沒有提到座位", recommendation: "首頁直接放「預約座位」按鈕",
+      impact: "繞了好幾步才找到預約入口", possible_cause: "「空間服務」沒有提到座位", recommendation: "首頁直接放「預約座位」按鈕",
       affected_persona_ids: ["per_demo-2"], evidence_ids: ["evd_demo-1"], related_action_ids: ["act_demo-1"],
       markers: [{ screen_group_id: GROUP, point: { x: 640, y: 240 }, persona_ids: ["per_demo-2"] }],
     }] : [],

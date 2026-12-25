@@ -16,6 +16,7 @@ test("標示 AI 觀察；問題寫嚴重度與幾位人設，不寫信心", asyn
   expect(screen.getByText("重大阻礙")).toBeInTheDocument();
   expect(screen.getByText(/首頁・1／2 位人設/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "問題 1：找不到預約入口，1 位人設卡住" })).toHaveStyle({ left: "50%", top: "30%" });
+  expect(screen.getByText(/1 個問題（阻斷 0、重大阻礙 1、輕微困擾 0）・2／2 位人設完成全部任務/)).toBeInTheDocument();
   expect(screen.queryByText(/信心/)).not.toBeInTheDocument();
 });
 

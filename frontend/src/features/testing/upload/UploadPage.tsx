@@ -16,7 +16,7 @@ const STAGES: StageItem[] = [
 
 const DEFAULT_EXTENSIONS = [".html", ".zip"];
 
-const toBase64 = (file: File) =>
+export const toBase64 = (file: File) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
