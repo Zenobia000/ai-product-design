@@ -30,6 +30,7 @@ const questions = [
 ];
 
 const gate = (id: string, kind: string, question: string, options: object[]) => ({ id, stage: "research", kind, seq: 2, question, options, multi_select: true, allow_text: false, status: "pending", created_at: AT });
+const shot = (color: string, name: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="180" height="320"><rect width="180" height="320" fill="#fff"/><rect width="180" height="48" fill="${color}"/><text x="12" y="30" fill="#fff" font-size="16">${name}</text><rect x="12" y="68" width="156" height="60" rx="8" fill="#eee"/><rect x="12" y="260" width="156" height="36" rx="18" fill="${color}"/></svg>`)}`;
 const gates: Record<string, ReturnType<typeof gate>> = {
   "demo-debate": gate("cp-debate", "debate_decide", "要先服務誰？有哪些假設要排進驗證？", [
     { id: "focus-p1", label: "先服務「小安」", description: "剛出社會", preview: { group: "focus" } },
@@ -40,7 +41,8 @@ const gates: Record<string, ReturnType<typeof gate>> = {
   "demo-evidence": gate("cp-evidence", "evidence", "有真人資料嗎？", [{ id: "adopt", label: "採納" }, { id: "skip", label: "略過" }]),
 };
 gates["demo-concept"] = gate("cp-mvp", "select_mvp", "請勾選第一版功能", [{ id: "m1", label: "拍照記帳", description: "拍收據自動填金額", recommended: true }, { id: "m2", label: "每週摘要" }]);
-gates["demo-style"] = gate("cp-style", "select_style", "請選定介面風格", [{ id: "a", label: "清爽", preview: { bg: "#ffffff", primary: "#2f6f5e", ink: "#111111" } }, { id: "b", label: "溫暖", preview: { bg: "#fff8f0", primary: "#a0581f", ink: "#221100" } }]);
+gates["demo-style"] = gate("cp-style", "select_style", "請選定介面風格", [{ id: "a", label: "清爽", preview: { bg: "#ffffff", primary: "#2f6f5e", ink: "#111111" } }, { id: "b", label: "溫暖", preview: { bg: "#fff8f0", primary: "#a0581f", ink: "#221100" } }, { id: "c", label: "沉穩", preview: { bg: "#f4f6fa", primary: "#2a3f6f", ink: "#10141f" } }]);
+gates["demo-style"] = { ...gates["demo-style"]!, context: { style_previews: Object.fromEntries([["a", "#2f6f5e"], ["b", "#a0581f"], ["c", "#2a3f6f"]].map(([id, color]) => [id, { screens: ["首頁", "新增", "摘要"].map((name) => ({ name, image_url: shot(color!, name) })), metrics: { body_px: 16, contrast: 7.1 } }])) } } as ReturnType<typeof gate>;
 gates["demo-prototype"] = gate("cp-trial", "trial", "請試用原型", [{ id: "accept", label: "交付" }, { id: "revise", label: "修改" }]);
 for (const [id, cp] of Object.entries(gates)) {
   snapshots[id] = { ...base, id, title: "範例專案戊", idea: "做一個記帳工具", status: "waiting", stage: id === "demo-style" ? "design" : id === "demo-prototype" ? "develop" : "research", status_label: "等你決定", stages: stages(id === "demo-style" ? 2 : id === "demo-prototype" ? 3 : 1), waiting_for: { type: "checkpoint", checkpoint_id: cp.id }, pending_checkpoint: cp, pending_action: { type: "decide", kind: cp.kind, label: "等你決定", short: "前往", question: cp.question, checkpoint_id: cp.id } };

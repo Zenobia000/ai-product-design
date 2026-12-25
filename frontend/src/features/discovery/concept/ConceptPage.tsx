@@ -48,10 +48,12 @@ function Book({ concept }: { concept: Concept }) {
   );
 }
 
-function Scope({ pid, checkpoint, concept, onDone }: { pid: string; checkpoint: Checkpoint; concept: Concept; onDone(): void }) {
+/** 勾選與備註由頁面持有：入口卡與報告彈窗共用同一份。 */
+type Draft = { chosen: string[]; setChosen(v: string[]): void; note: string; setNote(v: string): void };
+
+function Scope({ pid, checkpoint, concept, draft, onDone }: { pid: string; checkpoint: Checkpoint; concept: Concept; draft: Draft; onDone(): void }) {
   const decide = useDecide(pid);
-  const [chosen, setChosen] = useState<string[]>([]);
-  const [note, setNote] = useState("");
+  const { chosen, setChosen, note, setNote } = draft;
   const [confirming, setConfirming] = useState(false);
   const labels = checkpoint.options.filter((o) => chosen.includes(o.id)).map((o) => o.label);
   return (
@@ -87,12 +89,15 @@ export function ConceptPage() {
     queryFn: () => api<Concept>(`/projects/${pid}/concept`).catch((e: unknown) => (e instanceof ApiFailure && e.status === 404 ? null : Promise.reject(e))),
   });
   const c = concept.data;
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [note, setNote] = useState("");
+  const draft = { chosen, setChosen, note, setNote };
 
   return (
     <DiscoveryShell title="產品概念書" checkpointKind="select_mvp" artifacts={["idea_brief", "research_report", "persona_debate"]}
       card={(p) => {
         const gate = pendingOf(p, "select_mvp");
-        return gate && c && !view.open ? <Scope key={gate.id} pid={p.id} checkpoint={gate} concept={c} onDone={view.close} /> : null;
+        return gate && c && !view.open ? <Scope key={gate.id} pid={p.id} checkpoint={gate} concept={c} draft={draft} onDone={view.close} /> : null;
       }}
     >
       {(p) => {
@@ -106,7 +111,7 @@ export function ConceptPage() {
             {!hasHumanEvidence(c) && <p><Tag tone="warn">尚未用真人驗證</Tag></p>}
             {view.open && (
               <ReportDialog title="產品概念書" sub={summary(c)} onClose={view.close}
-                aside={gate ? <Scope key={gate.id} pid={p.id} checkpoint={gate} concept={c} onDone={view.close} /> : <p>這一步已經決定過了。</p>}>
+                aside={gate ? <Scope key={gate.id} pid={p.id} checkpoint={gate} concept={c} draft={draft} onDone={view.close} /> : <p>這一步已經決定過了。</p>}>
                 <Book concept={c} />
               </ReportDialog>
             )}
