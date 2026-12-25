@@ -233,8 +233,12 @@ def test_a_report_that_was_cut_off_gets_more_room_once_and_is_never_kept_in_part
     out = analysis.analyze_run(**given(FULL), read_png=lambda _: None)
     assert len(out["issues"]) == 1 and [b["max_tokens"] for b in claude.sent] == [16000, 32000] and claude.sent[0]["messages"] == claude.sent[1]["messages"]
     claude.script += [half, half]
-    with pytest.raises(asking.OutputInvalid, match="可以重新整理") as e:
+    with pytest.raises(asking.OutputInvalid) as e:
         analysis.analyze_run(**given(FULL), read_png=lambda _: None)
+    from backend.app.testing import agent_steps, documents
+    status, error = documents.explain(e.value)                              # what the user reads: not the same as for a reply in a wrong format
+    assert status == "failed" and "太長" in error["message"] and error["message"] != documents.explain(asking.OutputInvalid("x"))[1]["message"]
+    assert agent_steps._error(e.value).code == "model_output_invalid"
     assert e.value.stop_reason == "max_tokens" and e.value.cost_usd > 0 and len(claude.sent) == 4
 
 

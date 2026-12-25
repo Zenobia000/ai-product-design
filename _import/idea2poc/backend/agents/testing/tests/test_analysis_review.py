@@ -280,7 +280,7 @@ AGAIN, THIRD, TYPED = {"noProgressStreak": 2}, {"noProgressStreak": 3}, {"kind":
 BUTTON = {"target": {**DATE, "role": "button", "label": "送出"}}
 
 
-@pytest.mark.parametrize("steps, ids", [(({}, AGAIN, THIRD, TYPED), (0, 1, 2)), (({}, {"kind": "press_key"}, {"kind": "scroll", "target": None}, TYPED), (0, 1, 2))])
+@pytest.mark.parametrize("steps, ids", [(({}, AGAIN, THIRD, TYPED), (0, 1, 2)), (({}, {"kind": "press_key"}, {"kind": "scroll", "target": None}, {"kind": "hover", "target": None}, TYPED), (0, 1, 2, 3))])
 def test_clicking_a_field_again_before_typing_is_the_tester(steps, ids):
     r = review(attempt(*steps), [cite(*ids)])
     assert (r["issues"], r["observations"], r["dropped"]) == ([], [], 1)
@@ -304,9 +304,13 @@ def test_the_user_is_told_what_was_taken_out():
     assert r["issues"] == [] and r["message"] == "有 1 項因為對不上操作紀錄，沒有列出；有 1 個問題的部分引用對不上操作紀錄，改列為待驗證觀察；有 1 項不能由這次測試證明，或是測試工具造成的，沒有列出。"
 
 
-@pytest.mark.parametrize("text, missing", [("首頁的圖片沒有顯示", True), ("地圖無法載入", True), ("頁面上有破圖", True), ("看不到照片", True), ("預約按鈕沒有反應", False), ("圖片下方有預約按鈕", False)])
+@pytest.mark.parametrize("text, missing", [("首頁的圖片沒有顯示", True), ("地圖無法載入", True), ("頁面上有破圖", True), ("看不到照片", True), ("預約按鈕沒有反應", False), ("圖片下方有預約按鈕", False),
+                                           ("送出按鈕沒有反應，頁面上有圖片", False), ("首頁有圖片，按鈕沒有出現", False)])
 def test_a_picture_we_blocked_is_not_the_sites_fault(text, missing):
     record = copy.deepcopy(FULL)
+    for a in record["actions"]:
+        if a["actionId"] in BLOCKER["relatedActionIds"]:
+            a["progressResult"] = "progress"
     item = {**BLOCKER, "title": text, "observedFact": text}
     assert len(review(record, [item])["issues"]) == 1                      # nothing was blocked: the site's own
     for a in record["attempts"]:
@@ -314,8 +318,23 @@ def test_a_picture_we_blocked_is_not_the_sites_fault(text, missing):
             a["blockedConnections"] = [{"host": "cdn.example", "port": 443, "reason": "not_allowed", "count": 2}]
     r = review(record, [item])
     assert len(r["issues"]) == (not missing) and (not missing or "測試環境" in r["observations"][0]["whyUnverified"])
+    assert r["message"] == ("有 1 個問題可能是測試環境擋下外部連線造成的，改列為待驗證觀察。" if missing else "")
     seen = review(record, [], [{**OBSERVATION, "title": text, "description": text, "relatedAttemptIds": BLOCKER["affectedAttemptIds"], "evidenceIds": []}])["observations"][0]
     assert ("測試環境" in seen["whyUnverified"]) == missing and OBSERVATION["whyUnverified"] in seen["whyUnverified"]
+
+
+@pytest.mark.parametrize("title, fact, stuck", [
+    ("送出按鈕沒有反應", "送出按鈕沒有反應；頁面圖片也沒有顯示。", True), ("送出按鈕沒有反應", "送出按鈕沒有反應；頁面圖片也沒有顯示。", False),      # a picture in passing
+    ("圖片沒有顯示", "點圖片後沒有反應。", True)])                                                                                            # something tried did nothing
+def test_a_real_problem_is_not_hidden_by_a_blocked_picture(title, fact, stuck):
+    record = copy.deepcopy(FULL)
+    for a in record["attempts"]:
+        a["blockedConnections"] = [{"host": "cdn.example", "port": 443, "reason": "not_allowed", "count": 1}]
+    for a in record["actions"]:
+        if a["actionId"] in BLOCKER["relatedActionIds"]:
+            a["progressResult"] = "no_progress" if stuck else "progress"
+    r = review(record, [{**BLOCKER, "title": title, "observedFact": fact}])
+    assert [i["severity"] for i in r["issues"]] == ["blocker"] and r["message"] == ""
 
 
 # ------------------------------------------------------------------ not on the first screen

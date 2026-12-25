@@ -140,7 +140,7 @@ export function toolEffects(all: ActionEvent[]): { certain: Set<string>; onlyCli
       if (!same) { leave(false); field = here; }
       if (stuck) clicks.push(a.actionId);
     } else if (a.kind === "type_text" && same) leave(true);
-    else if (current && (a.kind === "press_key" || a.kind === "scroll") && a.url === current.url) { if (stuck) between.push(a.actionId); }
+    else if (current && ["press_key", "scroll", "hover"].includes(a.kind) && a.url === current.url) { if (stuck) between.push(a.actionId); }
     else leave(false);
   }
   leave(false);

@@ -11,6 +11,7 @@ import logging
 import os
 import shutil
 import threading
+import traceback
 from pathlib import Path
 from typing import Any, Literal, Optional
 
@@ -28,7 +29,8 @@ STATUS = {"unauthorized": 401, "validation_failed": 422, "not_found": 404, "run_
           "budget_exceeded": 402, "internal_error": 500}      # 其餘 model_* 是 502
 # common/llm.py 的 error_kind → 內部錯誤碼
 KINDS = {"budget": "budget_exceeded", "rate_limit": "model_unavailable", "unavailable": "model_unavailable", "timeout": "model_timeout", "refused": "model_refused",
-         "auth": "model_auth_failed", "context": "model_context_exceeded", "billing": "model_quota_exceeded", "quota": "model_quota_exceeded", "llm": "model_output_invalid"}
+         "auth": "model_auth_failed", "context": "model_context_exceeded", "billing": "model_quota_exceeded", "quota": "model_quota_exceeded", "spend_limit": "model_quota_exceeded",
+         "truncated": "model_output_invalid", "llm": "model_output_invalid"}
 
 
 class StepError(RuntimeError):
@@ -181,7 +183,8 @@ def _error(e: Exception) -> StepError:
         return StepError(e.code)
     code = "budget_exceeded" if isinstance(e, budget.BudgetExceeded) else KINDS.get(getattr(e, "error_kind", None) or "", "internal_error")
     if code == "internal_error":
-        log.error("AI 步驟出錯", exc_info=e)
+        from backend.agents.common import llm
+        log.error("AI 步驟出錯\n%s", llm.mask("".join(traceback.format_exception(e)))[-llm.RAW_MAX:])
     used = {k: v for k, v in (("modelTurns", getattr(e, "turns", None)), ("retryCount", getattr(e, "retries", None))) if isinstance(v, int)}
     return StepError(code, retryable=code in ("model_unavailable", "model_timeout"), **used)
 

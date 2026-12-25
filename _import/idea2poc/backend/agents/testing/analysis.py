@@ -10,7 +10,7 @@ import re
 from typing import Any, Callable, Iterable, Optional
 
 from . import contracts
-from .asking import Checked, OutputInvalid, ask, fill, image, prompt
+from .asking import Checked, ask, fill, image, prompt
 
 AGENT, PROMPT = "testing", "issue-analysis"
 log = logging.getLogger(__name__)
@@ -103,7 +103,7 @@ NOT_TYPED = "沒有輸入："          # how the tester's message starts when it
 
 def tool_effects(actions: list[dict]) -> tuple[set[str], set[str]]:
     """No progress because of the tester, not the site → (certain, only clicked). Same rule as 1→100 src/shared/derive.ts toolEffects.
-    certain: clicks on a text or date field that was then typed in (they only take the focus), however many, with the keys and scrolling in between;
+    certain: clicks on a text or date field that was then typed in (they only take the focus), however many, with the keys, scrolling and hovering in between;
              and a date written in a way the tester did not send.
     only clicked: clicks on such a field that was never typed in. It may be our limit or the site's: an observation, never an issue.
     actions: one attempt, in order."""
@@ -133,7 +133,7 @@ def tool_effects(actions: list[dict]) -> tuple[set[str], set[str]]:
                 clicks.append(a["actionId"])
         elif field and a["kind"] == "type_text" and here == field:
             leave(True)
-        elif field and a["kind"] in ("press_key", "scroll") and a["url"] == field[1]:
+        elif field and a["kind"] in ("press_key", "scroll", "hover") and a["url"] == field[1]:
             if stuck:
                 between.append(a["actionId"])
         else:
@@ -181,13 +181,13 @@ _FORBIDDEN = [re.compile(p) for p in (
     r"注意力|視線", r"(使用者|用戶|真人|人們)(都|也)?(沒有|沒|不會|未)注意到", r"真人(平均|大約|約|通常|會|也會|需要|感到|覺得)",
     r"(提高|提升|降低|影響|預測|增加|減少)[^，。；]{0,6}(轉換率|滿意度)")]
 _THING = r"(?:圖片|照片|相片|影像|插圖|圖示|圖檔|縮圖|字型|字體|樣式|排版|地圖|影片|外部資源|外部內容)"
-_MISSING = re.compile(rf"{_THING}[^。；\n]{{0,12}}(?:沒有|沒|未|無法|不能|不)(?:正常|正確|成功|完整|被)*(?:顯示|載入|出現|呈現|套用|播放)|破圖|缺圖|圖片(?:空白|破損)|空白圖片"
-                      rf"|{_THING}[^。；\n]{{0,6}}載入失敗|(?:沒有|未|無法|看不到|缺少)(?:正常)?(?:顯示|載入|出現|看到)?[^。；\n]{{0,6}}{_THING}")
+_MISSING = re.compile(rf"{_THING}[^，,、。；\n]{{0,12}}(?:沒有|沒|未|無法|不能|不)(?:正常|正確|成功|完整|被)*(?:顯示|載入|出現|呈現|套用|播放)|破圖|缺圖|圖片(?:空白|破損)|空白圖片"
+                      rf"|{_THING}[^，,、。；\n]{{0,6}}載入失敗|(?:沒有|未|無法|看不到|缺少)(?:正常)?(?:顯示|載入|出現|看到)?[^，,、。；\n]{{0,6}}{_THING}")
 _WE_BLOCKED = "這次測試為了安全擋下了部分外部連線，圖片、字型或樣式沒有出現可能是測試環境造成的，不一定是網站問題。"
 
 
 def claims_missing(*texts: Optional[str]) -> bool:
-    """Says a picture, font, style, map or video did not show."""
+    """Says, within one clause, that a picture, font, style, map or video did not show."""
     return any(_MISSING.search(t) for t in texts if t)
 
 
@@ -281,7 +281,8 @@ def review(draft: dict, result: dict) -> dict:
     observations: list[dict] = []
     problems: list[str] = []
     notes: list[str] = []
-    dropped = unlinked = moved = 0          # unlinked: dropped because of its references; moved: an issue listed as an observation for that reason
+    # unlinked: dropped because of its references; moved: an issue listed as an observation for that reason; excused: because we blocked a connection
+    dropped = unlinked = moved = excused = 0
     blocked = {a["attemptId"] for a in result["attempts"] if a.get("blockedConnections")}
 
     def observe(value: dict) -> bool:
@@ -377,7 +378,9 @@ def review(draft: dict, result: dict) -> dict:
         if _loading_disproved(shown) and claims_loading(*(item[k] for k in ("title", "observedFact", "impact", "possibleCause"))):
             reject("描述把原因寫成頁面還在載入，但程式量到這些畫面都已載入完成，原因不可信。", _LOADED + "請依 page 的其他數值與截圖重寫，或改列為待驗證觀察")
 
-        if blocked & {a["attemptId"] for a in affected} and claims_missing(item["title"], item["observedFact"]):
+        # Only the title: a description may mention a picture in passing. Something that was tried and did nothing is the site's, picture or not.
+        masked = bool(blocked & {a["attemptId"] for a in affected}) and claims_missing(item["title"]) and not any(a["progressResult"] == "no_progress" for a in related)
+        if masked:
             reject(_WE_BLOCKED, "這些任務有被測試環境擋下的連線，圖片、字型或樣式沒有出現不能算網站問題，請移除或改列為待驗證觀察")
 
         if not reasons:
@@ -399,6 +402,7 @@ def review(draft: dict, result: dict) -> dict:
             unlinked += wrong_ref
         else:
             moved += wrong_ref
+            excused += masked and not wrong_ref
 
     for index, item in enumerate(draft["observations"]):
         if about_the_test(item["title"]):
@@ -438,11 +442,12 @@ def review(draft: dict, result: dict) -> dict:
     said = [(i["title"] + i["observedFact"], i["evidenceIds"]) for i in issues] + [(o["title"] + o["description"], o["evidenceIds"]) for o in observations]
     for fact in below_first_screen(result, said):
         observe(fact)
-    return {"issues": issues, "observations": observations, "problems": problems, "dropped": dropped, "notes": notes, "message": _not_listed(unlinked, moved, dropped - unlinked)}
+    return {"issues": issues, "observations": observations, "problems": problems, "dropped": dropped, "notes": notes, "message": _not_listed(unlinked, moved, dropped - unlinked, excused)}
 
 
-def _not_listed(unlinked: int, moved: int, other: int) -> str:
+def _not_listed(unlinked: int, moved: int, other: int, excused: int = 0) -> str:
     said = [text for n, text in ((unlinked, f"有 {unlinked} 項因為對不上操作紀錄，沒有列出"), (moved, f"有 {moved} 個問題的部分引用對不上操作紀錄，改列為待驗證觀察"),
+                                 (excused, f"有 {excused} 個問題可能是測試環境擋下外部連線造成的，改列為待驗證觀察"),
                                  (other, f"有 {other} 項不能由這次測試證明，或是測試工具造成的，沒有列出")) if n]
     return "；".join(said) + "。" if said else ""
 
@@ -477,12 +482,7 @@ def analyze_run(*, project_brief: str, personas: list[dict], tasks: list[dict], 
         if checked.value is not None:
             claimed = max(claimed, len(draft["issues"]))
         return checked
-    try:
-        asked = ask(PROMPT, content, contracts.output_schema("analysis"), check, agent=AGENT, state=state, mock={"issues": [], "observations": []}, longest=LONGEST)
-    except OutputInvalid as e:
-        if e.stop_reason == "max_tokens":
-            e.args = ("報告內容太長，沒有整理完，所以沒有存下任何部分。測試結果都還在，可以重新整理。",)
-        raise
+    asked = ask(PROMPT, content, contracts.output_schema("analysis"), check, agent=AGENT, state=state, mock={"issues": [], "observations": []}, longest=LONGEST)
     if asked.value.get("notes"):
         log.info("run %s: observations about the test itself, not shown: %s", result["run"]["runId"] if "run" in result else "?", asked.value["notes"])
     listed = len(asked.value["issues"])

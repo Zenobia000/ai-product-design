@@ -166,6 +166,11 @@ class CreditExhausted(QuotaExceeded):
     error_kind = "billing"
 
 
+class SpendLimit(QuotaExceeded):
+    """The spending limit set in the Anthropic Console is reached. Not a daily quota: tomorrow it may still be."""
+    error_kind = "spend_limit"
+
+
 CREDIT_MSG = "Claude 帳戶的預付額度（credit）用完了，所有模型都不能用；重試也沒用，要先到 Anthropic Console 的 Plans & Billing 加值"
 
 
@@ -195,6 +200,12 @@ class BudgetUnknown(LLMError):
 
 class BadModelSetting(LLMError):
     """A model this project does not use is set in the environment. Never hidden as "no quota" or "not configured"."""
+    error_kind = "model_setting"
+
+
+class PriceUnknown(LLMError):
+    """The model has no known price, so its cost cannot be counted. Nothing is sent."""
+    error_kind = "price_unknown"
 
 
 REFUSED_MSG = "模型拒絕回答這個請求（拒答），已停止，沒有重送。可以按重試；如果仍被拒絕，請改寫輸入內容"
@@ -465,9 +476,13 @@ _RETRY_DELAY = re.compile(r"(?:retryDelay\"?\s*[:=]\s*\"?|retry in |try again in
 _DAILY = re.compile(r"PerDay|per[ _-]day|daily", re.I)
 _CREDIT = re.compile(r"credit balance|purchase credits|plans\s*(?:&|and)\s*billing", re.I)
 
+_SPEND = re.compile(r"you have reached your specified|spend_limit_reached", re.I)      # a 400 with only this text, or a 429 with error_code
+
 
 def _classify(e: Exception) -> str:
     msg = str(e)
+    if _SPEND.search(msg):
+        return "spend"
     if isinstance(e, getattr(litellm, "RateLimitError", ())) or "429" in msg or "RESOURCE_EXHAUSTED" in msg:
         return "quota" if _DAILY.search(msg) else "rate"   # Claude 429s are per minute (requests / tokens) → "rate"
     if _CREDIT.search(msg):
@@ -540,15 +555,20 @@ def scrub_images(text: str) -> str:
     return _DATA_URL.sub("〔圖片〕", str(text or ""))
 
 
-def redact(text: str) -> str:
-    """The model's reply as it may be stored: key-like strings, header lines and the values of this process's *_KEY / *_TOKEN
-    environment variables masked, capped at RAW_MAX characters. Never logs or returns the values it masks."""
-    t = str(text or "")[:RAW_MAX]
+def mask(text: str) -> str:
+    """Key-like strings, header lines, pasted images and the values of this process's *_KEY / *_TOKEN environment variables masked. Never
+    logs or returns the values it masks. Mask first, shorten afterwards: half a key no longer looks like one."""
+    t = str(text or "")
     for name, value in os.environ.items():
         if value and len(value) >= 12 and re.search(r"(?:KEY|TOKEN|SECRET)$", name, re.I) and value in t:
             t = t.replace(value, "〔已遮蔽〕")
     t = _HEADERLIKE.sub("〔已遮蔽的標頭〕", t)
     return scrub_images(_KEYLIKE.sub("〔已遮蔽〕", t))
+
+
+def redact(text: str) -> str:
+    """The model's reply as it may be stored: masked, then capped at RAW_MAX characters."""
+    return mask(text)[:RAW_MAX]
 
 
 def hides(e: Optional[BaseException]) -> bool:
@@ -616,7 +636,7 @@ def _need_price(model: str) -> None:
     except Exception:  # noqa: BLE001 — not listed
         listed = {}
     if listed.get("input_cost_per_token") is None or listed.get("output_cost_per_token") is None:
-        raise LLMError(f"查不到 {model} 的單價，花費上限無法計算，所以沒有送出。請改用有單價的型號，或在 llm.py 登記單價")
+        raise PriceUnknown(f"查不到 {model} 的單價，花費上限無法計算，所以沒有送出。請改用有單價的型號，或在 llm.py 登記單價")
 
 
 def _cost(resp: Any, model: str) -> float:
@@ -903,6 +923,8 @@ def complete(
                     if _answer_lost(e):
                         rec["cost_unknown"] += 1
                         rec["cost_usd"] += _worst_cost(cur, messages, int(kwargs["max_tokens"]))
+                    if kind == "spend":                 # same account for every model: no backup, no retry
+                        raise SpendLimit(f"已達 Anthropic 帳戶設定的花費上限，重試也沒用，要先到 Anthropic Console 調整｜{_short(cur)}：{str(e)[:300]}") from e
                     if kind == "billing":               # same account for every model: no backup, no retry
                         if not once:
                             _notify(project_id, agent, CREDIT_MSG)

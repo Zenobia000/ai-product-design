@@ -257,7 +257,7 @@ describe("測試工具造成的情況不是網站問題", () => {
   const again = { noProgressStreak: 2 }, third = { noProgressStreak: 3 }, typed = { kind: "type_text", progressResult: "progress", noProgressStreak: 0 };
   test.each([
     ["連點三次再輸入", attempt({}, again, third, typed), [0, 1, 2]],
-    ["點了、按鍵、捲動再輸入", attempt({}, { kind: "press_key" }, { kind: "scroll", target: null }, typed), [0, 1, 2]],
+    ["點了、按鍵、捲動、停留再輸入", attempt({}, { kind: "press_key" }, { kind: "scroll", target: null }, { kind: "hover", target: null }, typed), [0, 1, 2, 3]],
   ])("%s：不列問題", (_name, data, ids) => {
     expect(review(data, [cite(...ids)])).toMatchObject({ issues: [], observations: [], dropped: 1 });
   });

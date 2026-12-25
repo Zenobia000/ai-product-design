@@ -259,3 +259,42 @@ def test_a_key_in_an_error_reaches_neither_the_traceback_nor_the_log(claude, mon
     except ValueError:
         documents.log_failure("產生 plan 失敗", "p1")
     assert "產生 plan 失敗" in caplog.text and key not in caplog.text
+
+
+# ---------------------------------------------------------------- each failure has its own words
+def test_settings_and_the_anthropic_limit_are_not_a_bad_reply(claude, monkeypatch):  # noqa: F811
+    from backend.app import failure
+    from backend.app.testing import documents
+    said = "You have reached your specified API usage limits. You will regain access later."
+    found = []
+
+    def kind(call):
+        with pytest.raises(llm.LLMError) as e:
+            call()
+        found.append(e.value.error_kind)
+    claude.script.append(err(400, "invalid_request_error", said))
+    kind(ask)
+    asked = answers(monkeypatch, *[llm.litellm.BadRequestError(message=said, model=H, llm_provider="anthropic")] * 3)
+    kind(lambda: llm.complete(HI))
+    assert len(asked) == 1                                          # not asked again, no backup model
+    kind(lambda: llm._need_price("anthropic/claude-unheard-of"))
+    monkeypatch.setenv("LLM_MODEL_STRONG", "anthropic/claude-opus-5-6")
+    kind(lambda: llm.model_for("strong"))
+    assert found == ["spend_limit", "spend_limit", "price_unknown", "model_setting"]
+    words = [documents.MODEL_ERRORS[k] for k in (*dict.fromkeys(found), "llm", "quota", "truncated")]
+    assert len(set(words)) == len(words) and all("再試也沒有用" in w for w in words[:3])
+    assert all(k in failure.PLAIN and k in failure.NOT_RETRYABLE for k in found)
+
+
+def test_a_key_at_the_cut_is_masked_before_shortening(monkeypatch, caplog):
+    from backend.app.testing import agent_steps, documents
+    key = "sk-ant-" + "FAKE0" * 6
+    monkeypatch.setattr(llm, "RAW_MAX", 400)
+    for tail in range(360, 440, 7):                                 # the cut falls before, inside and after the key
+        try:
+            raise ValueError(key + "y" * tail)
+        except ValueError as e:
+            documents.log_failure("失敗", "p1")
+            agent_steps._error(e)
+    assert "AI 步驟出錯" in caplog.text and "FAKE0" not in caplog.text
+    assert "FAKE0" not in llm.redact("z" * 380 + key)
