@@ -12,7 +12,7 @@
   `python -c "from backend.agents.common import llm; print(llm.provider(), [llm.model_for(t) for t in ('cheap','default','strong')])"`
   並記下 `PM_TIER`、`IDEA2POC_ANALYSIS_TIER`、`IDEA2POC_DESIGN_TIER`。預期只有 Haiku 5.5 與 Sonnet 5.6；不同就停下來問。
 - [ ] 建專案就會呼叫模型。建好後立刻看 `GET /api/projects/{專案編號}/usage` 的 `budget.limit_usd` 是 1.7，不是就停。
-- [ ] 同一台機器沒有其他人在用 5173。
+- [ ] 埠：使用者的展示環境（容器 `insightdock-demo`，5173、8000、4173）不停、不佔用。本次用前端 5183、後端 18100、預覽 4183；後端設 `IDEA2POC_ALLOWED_ORIGINS=http://127.0.0.1:5183`、`POC_PREVIEW_PORT=4183`。
 
 ## 題目（虛構，不含任何真人資料）
 
