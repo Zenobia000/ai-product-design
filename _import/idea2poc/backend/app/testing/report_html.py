@@ -184,7 +184,7 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
         add(f"<p><b>建議：</b>{_e(i.recommendation)}</p><p>證據：{shots(i.evidence_ids)}</p></div>")
     if report.observations:
         add("<h2>待驗證觀察</h2><ul>" + "".join(
-            f"<li><b>{_e(o.title)}</b>：{_e(o.description)}（{_e(o.why_unverified)}；驗證方式：{_e(o.how_to_verify)}）</li>"
+            f"<li><b>{_e(o.title)}</b>：{_e(o.description)}（{_e(o.why_unverified.rstrip('。'))}；驗證方式：{_e(o.how_to_verify.rstrip('。'))}）</li>"
             for o in report.observations) + "</ul>")
 
     add("<h2>每位人設的任務結果</h2><table><thead><tr><th>人設</th><th>任務</th><th>結果</th><th>說明</th></tr></thead>")

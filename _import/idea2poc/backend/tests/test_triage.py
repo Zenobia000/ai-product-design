@@ -211,7 +211,7 @@ def test_new_capability_unsupported_is_honest_and_returns_to_trial():
         assert s["status"] == "waiting" and s["pending_checkpoint"]["kind"] == "trial"
         assert _labels(pid)[n:] == ["triage"]                                  # 不交給 UIUX／Dev，也不重選 MVP
         msgs = [m["content"] for m in c.get(f"/api/projects/{pid}/messages").json()]
-        assert any("POC 執行時不能連網，只能用模擬資料，並清楚標示是模擬的" in m for m in msgs)
+        assert any("原型執行時不能連網，只能用模擬資料，並清楚標示是模擬的" in m for m in msgs)
         tn = s["pending_checkpoint"]["context"]["trial_notes"]
         assert any(i["name"].startswith("這個 POC 做不到：") and "原因：" in i["detail"] for i in tn["not_implemented"]), tn["not_implemented"]
 

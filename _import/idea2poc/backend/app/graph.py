@@ -19,7 +19,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from shared.schemas import CheckpointDecision
 
-from . import brief_draft, budget, bundle, concept, contracts, db, events, failure, faults, files, lookup, runner, trial_notes, usage, validation
+from . import brief_draft, budget, bundle, concept, contracts, db, events, failure, faults, files, lookup, plain_talk, runner, trial_notes, usage, validation
 from .registry import AGENT_NAME, get_agent
 
 log = logging.getLogger(__name__)
@@ -42,12 +42,13 @@ def _set_stage(s: dict, stage: str) -> None:
 def _persist_new_messages(s: dict, before: int, agent: str) -> None:
     for m in s.get("messages", [])[before:]:
         if m.get("role") == "assistant":
-            rec = db.add_message(s["project_id"], "assistant", m.get("content", ""), m.get("agent", agent), m.get("meta"))
+            rec = db.add_message(s["project_id"], "assistant", plain_talk.clean(m.get("content", ""), s), m.get("agent", agent), m.get("meta"))
             events.emit(s["project_id"], "message", rec)
 
 
 def _say(s: dict, text: str, agent: str = "pm") -> None:
     """在把關點套用決定時就要說的話：寫進 state 也立刻存檔＋推播（agent_node 只會存「Agent 執行期間」新增的訊息）。"""
+    text = plain_talk.clean(text, s)
     s.setdefault("messages", []).append({"role": "assistant", "agent": agent, "content": text})
     rec = db.add_message(s["project_id"], "assistant", text, agent, None)
     events.emit(s["project_id"], "message", rec)
@@ -743,7 +744,7 @@ def deliver(gs: GraphState) -> dict:
 
 
 # ---------------------------------------------------------------- 試用回饋分流
-_WHO = {"uiux": "UIUX", "dev": "開發"}
+_WHO = {"uiux": "設計", "dev": "開發"}
 
 
 def _after_triage(s: dict) -> None:
@@ -770,7 +771,7 @@ def _after_triage(s: dict) -> None:
         s["feedback_for"] = {"issues": issues, "user_note": quote, "keep_passing": _keep_passing(s)}
         s["user_feedback"] = ""                          # 已經交給修正；避免之後的 pm_mvp 重複讀到
         who = "、".join(_WHO[o] for o in t["targets"])
-        text = (f"我判斷這是「修正現有功能」：{t['summary']}。直接交給 {who} 修正，不用重新選 MVP 範圍。"
+        text = (f"我判斷這是「修正現有功能」：{t['summary']}。直接交給{who}修正，不用重新選功能範圍。"
                 "如果你要的其實是新功能，請按「撤回這個決定」重新選擇。")
         if caps:
             text += "另外你提到的「" + "」「".join(str(c.get("quote")) for c in caps) + "」需要 AI 上網查資料，這一輪不處理，修正完成後可以再提出。"
@@ -979,7 +980,7 @@ def triage_feedback(gs: GraphState) -> dict:
         text = "我沒辦法自動判斷你的回饋是修正還是新功能，先依原流程回到 MVP 範圍確認，你可以在那裡一併調整。"
         s.setdefault("messages", []).append({"role": "assistant", "agent": "pm", "content": text})
         _log_feedback(s, quote, "new_feature", [], s["feedback_triage"]["summary"], [], [])
-        rec = db.add_message(s["project_id"], "assistant", text, "pm", None)
+        rec = db.add_message(s["project_id"], "assistant", plain_talk.clean(text, s), "pm", None)
         events.emit(s["project_id"], "message", rec)
         events.emit(s["project_id"], "feedback_triaged", {"kind": "new_feature", "targets": [], "fallback": True,
                                                           "error": str(e)[:200]})
