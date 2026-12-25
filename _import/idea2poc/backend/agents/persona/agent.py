@@ -40,7 +40,7 @@ def accept(draft: Any, *, count: int, base: list[dict]) -> Checked:
 
 
 def generate_personas(*, project_brief: str, base: Optional[list[dict]] = None, count: int = DEFAULT_COUNT, start_page: Optional[dict] = None,
-                      screenshot: Optional[bytes] = None, note: Optional[str] = None, state: Optional[dict] = None) -> dict:
+                      screenshot: Optional[bytes] = None, note: Optional[str] = None, previous: Optional[list[dict]] = None, state: Optional[dict] = None) -> dict:
     """base: the debate personas (shared.schemas Persona as dicts); they decide the number, the first 8 are used. Without them, `count` new ones.
     → {personas, assumptions, warnings, prompt_version, models, cost_usd}. warnings: still too alike, for the user to adjust."""
     base = list(base or [])[:MAX_COUNT]
@@ -52,7 +52,7 @@ def generate_personas(*, project_brief: str, base: Optional[list[dict]] = None, 
     version, _, template = prompt(PROMPT)
     # No age: the prompt forbids using it, so it is not sent.
     people = [{"name": p["name"], "role": p.get("role") or "", "background": p.get("background") or ""} for p in base]
-    text = fill(template, {"project_brief": project_brief, "persona_count": count, "base_personas": people, "user_note": note, "start_page_observation": start_page})
+    text = fill(template, {"project_brief": project_brief, "persona_count": count, "base_personas": people, "user_note": note, "previous_personas": [strategy.persona_in(p) for p in previous or []], "start_page_observation": start_page})
     asked = ask(PROMPT, ([image(screenshot)] if screenshot else []) + [{"type": "text", "text": text}], contracts.output_schema("personaDraft"),
                 lambda d: accept(d, count=count, base=base), agent=AGENT, state=state, mock=_mock(count, base))
     return {**asked.value, "warnings": asked.problems, "prompt_version": f"{PROMPT}-{version}", "models": asked.models, "cost_usd": asked.cost_usd}

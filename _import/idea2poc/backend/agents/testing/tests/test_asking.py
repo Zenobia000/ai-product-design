@@ -83,7 +83,7 @@ def test_personas_request_and_result(claude):  # noqa: F811
     assert body["output_config"]["format"]["schema"] == contracts.output_schema("personaDraft")
     assert [c["type"] for c in body["messages"][0]["content"]] == ["image", "text"] and "tools" not in body and "cache_control" not in body
     assert [Persona(**p).name for p in out["personas"]] == [p["name"] for p in DRAFT["personas"]]
-    assert len({p["id"] for p in out["personas"]}) == 6 and out["warnings"] == [] and out["prompt_version"] == "persona-strategy-3.0.0" and out["models"] == ["anthropic/" + HAIKU]
+    assert len({p["id"] for p in out["personas"]}) == 6 and out["warnings"] == [] and out["prompt_version"] == "persona-strategy-3.1.0" and out["models"] == ["anthropic/" + HAIKU]
 
 
 def test_debate_people_keep_who_they_are_and_age_is_not_sent(claude):  # noqa: F811

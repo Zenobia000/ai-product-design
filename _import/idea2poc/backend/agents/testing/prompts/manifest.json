@@ -2,23 +2,24 @@
   "prompts": [
     {
       "id": "persona-strategy",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "file": "persona-strategy.v3.md",
-      "sha256": "89cc074cec1f6543f569eabaee83dcc07519f4308075f4c6be28c2d285c684b2",
+      "sha256": "4f9458200f509af0cae00a8ea97d65834813350d0c40cb9065849d87e2a8ce00",
       "from": "1→100 persona-generation 2.0.0",
       "inputs": [
         "project_brief",
         "persona_count",
         "base_personas",
         "user_note",
-        "start_page_observation"
+        "start_page_observation",
+        "previous_personas"
       ]
     },
     {
       "id": "test-plan",
-      "version": "3.1.0",
+      "version": "3.2.0",
       "file": "test-plan.v3.md",
-      "sha256": "dac0aef1d46189b9679a29011ca0c17268634541188e5a2abd2a87485d745c18",
+      "sha256": "b683566d2a9290abf47e618c9389bd16ac2a8f860d168e800fe60ce636917fc9",
       "from": "1→100 task-specification 2.0.0",
       "inputs": [
         "project_brief",
@@ -26,22 +27,24 @@
         "acceptance_criteria",
         "confirmed_personas",
         "user_note",
-        "start_page_observation"
+        "start_page_observation",
+        "previous_tasks"
       ]
     },
     {
       "id": "issue-analysis",
-      "version": "2.3.0",
-      "file": "issue-analysis.v2.3.md",
-      "sha256": "b22eb80bf88afe7921fd83008ddf7643033f48ca088b938cacfb6e39f86e402c",
-      "from": "1→100 issue-analysis 2.3.0，內容相同",
+      "version": "2.4.0",
+      "file": "issue-analysis.v2.4.md",
+      "sha256": "afb6191ce12a9920407552dd6ab7b2303271bd5df0b4266ce0075009df731a3c",
+      "from": "1→100 issue-analysis 2.3.0，加上已知限制與被擋下的連線",
       "inputs": [
         "project_brief",
         "personas_and_strategies",
         "task_specification",
         "attempt_results",
         "action_logs",
-        "evidence"
+        "evidence",
+        "blocked_connections"
       ]
     },
     {

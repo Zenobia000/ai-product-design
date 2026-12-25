@@ -121,8 +121,8 @@ def unseen_dates(tasks: list[dict], known: str) -> list[dict]:
     return items
 
 
-def generate_plan(*, project_brief: str, personas: list[dict], start_page: dict, screenshot: bytes, acceptance_criteria: Optional[list[dict]] = None,
-                  count: int = DEFAULT_TASKS, note: Optional[str] = None, state: Optional[dict] = None) -> dict:
+def generate_plan(*, project_brief: str, personas: list[dict], start_page: dict, screenshot: Optional[bytes] = None, acceptance_criteria: Optional[list[dict]] = None,
+                  count: int = DEFAULT_TASKS, note: Optional[str] = None, previous: Optional[list[dict]] = None, state: Optional[dict] = None) -> dict:
     """personas: confirmed, public form. start_page / screenshot: tester's /internal/observe. acceptance_criteria: [{id, description}].
     → {tasks, review_items, prompt_version, models, cost_usd}; LLMError when nothing usable came back."""
     if not 1 <= count <= MAX_TASKS:
@@ -133,8 +133,8 @@ def generate_plan(*, project_brief: str, personas: list[dict], start_page: dict,
     criteria = [{"id": c["id"], "description": c["description"]} for c in acceptance_criteria or []]
     version, _, template = prompt(PROMPT)
     text = fill(template, {"project_brief": project_brief, "task_count": count, "acceptance_criteria": criteria,
-                           "confirmed_personas": [strategy.persona_in(p) for p in personas], "user_note": note, "start_page_observation": start_page})
-    asked: Asked = ask(PROMPT, [image(screenshot), {"type": "text", "text": text}], _schema(),
+                           "confirmed_personas": [strategy.persona_in(p) for p in personas], "user_note": note, "previous_tasks": [strategy.task_in(t, with_ids=False) for t in previous or []], "start_page_observation": start_page})
+    asked: Asked = ask(PROMPT, ([image(screenshot)] if screenshot else []) + [{"type": "text", "text": text}], _schema(),
                        lambda d: accept(d, count=count, refs={c["id"] for c in criteria}, start_text=start_page["visibleText"]), agent=AGENT, state=state, mock=_mock(count))
     tasks = asked.value["tasks"]
     known = "\n".join([project_brief, note or "", start_page["visibleText"], *(c["description"] for c in criteria)])

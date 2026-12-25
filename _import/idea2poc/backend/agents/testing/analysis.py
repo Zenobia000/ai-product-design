@@ -47,6 +47,15 @@ def _screen_in(e: dict) -> dict:
     return {**_pick(e, "evidenceId", "visibleText"), **({"page": {**facts, "canScrollDown": e["canScroll"]["down"]}} if facts else {})}
 
 
+_WHY_BLOCKED = {"not_allowed": "不在這次測試允許連線的範圍", "internal_address": "內部位址", "port_not_allowed": "不允許的連接埠"}
+
+
+def blocked_connections(attempts: list[dict]) -> list[dict]:
+    """What our own network rules stopped (an attempt recorded before that field existed has none)."""
+    return [{"attemptId": a["attemptId"], "host": b["host"], "reason": _WHY_BLOCKED.get(b["reason"], b["reason"]), "count": b["count"]}
+            for a in attempts for b in (a.get("blockedConnections") or [])[:20]]
+
+
 def inputs(*, project_brief: str, personas: list[dict], tasks: list[dict], result: dict) -> dict:
     out = {
         "project_brief": project_brief,
@@ -60,9 +69,12 @@ def inputs(*, project_brief: str, personas: list[dict], tasks: list[dict], resul
         "evidence": [_screen_in(e) for e in _in_task(result["evidence"])],
     }
     for name, schema in _INPUTS.items():
+        if name == "task_specification" and not any("allowedScope" in t for t in tasks):
+            continue                            # strategy.task_in(): checked by TestTask, has no addresses
         wrong = contracts.errors(f"model-inputs.schema.json#/$defs/{schema}", out[name], 1)
         if wrong:
             raise ValueError(f"分析輸入 {name} 不符合契約：{wrong[0]}")
+    out["blocked_connections"] = blocked_connections(result["attempts"])
     return out
 
 

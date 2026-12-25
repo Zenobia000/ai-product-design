@@ -65,8 +65,8 @@ def render(prompt_id: str, inputs: dict[str, Any]) -> tuple[str, str]:
 
 
 def image(png: bytes) -> dict:
-    """Too large is an error, not a silently smaller picture."""
-    return {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(png).decode()},
+    """PNG, or JPEG by its first bytes. Too large is an error, not a silently smaller picture."""
+    return {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg" if png[:3] == b"\xff\xd8\xff" else "image/png", "data": base64.b64encode(png).decode()},
             "transformations": {"oversized_image": "error"}}
 
 

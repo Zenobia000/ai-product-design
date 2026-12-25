@@ -64,3 +64,15 @@ def persona_in(p: dict[str, Any], with_id: bool = False) -> dict:
     out = {"name": p["name"], "goal": p["goal"], "productFamiliarity": p["product_familiarity"], "operationExperience": p["operation_experience"],
            "explorationPatience": p["exploration_patience"], "strategy": {k: p["strategy"][v] for k, v in _SNAKE.items()}}
     return {"personaId": p["id"], **out} if with_id else out
+
+
+def task_in(t: dict[str, Any], with_ids: bool = True) -> dict:
+    """The public task → what a model may see. No address: the public form only has a path, and nothing is made up for it."""
+    out = {"taskId": t["id"], "name": t["name"], "goal": t["goal"], "availableData": t["available_data"], "startPath": t["start_path"],
+           "successCriteria": [{"criterionId": c["id"], "description": c["description"], "check": c["check"], "expected": c["expected"]} for c in t["success_criteria"]],
+           "maxActions": t["max_actions"], "noProgressLimit": t["no_progress_limit"],
+           "stopBoundaries": [{"boundaryId": b["id"], "description": b["description"], "blockedLabels": b["blocked_labels"]} for b in t["stop_boundaries"]]}
+    if with_ids:
+        return out
+    return {**{k: out[k] for k in ("name", "goal", "availableData")}, "successCriteria": [{k: c[k] for k in ("description", "check", "expected")} for c in out["successCriteria"]],
+            "stopBoundaries": [{k: b[k] for k in ("description", "blockedLabels")} for b in out["stopBoundaries"]]}
