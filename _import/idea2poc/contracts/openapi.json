@@ -1,6 +1,125 @@
 {
   "components": {
     "schemas": {
+      "AcceptanceCriterion": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "maps_to_feature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maps To Feature"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "feedback",
+                  "differentiator"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "type": {
+            "enum": [
+              "functional",
+              "visual"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "description",
+          "type"
+        ],
+        "title": "AcceptanceCriterion",
+        "type": "object"
+      },
+      "AcceptanceReport": {
+        "additionalProperties": false,
+        "properties": {
+          "cause_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Cause Counts",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "default": "",
+            "title": "Created By",
+            "type": "string"
+          },
+          "poc_version": {
+            "title": "Poc Version",
+            "type": "integer"
+          },
+          "project_id": {
+            "default": "",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "results": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CriterionResult"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "round": {
+            "default": 1,
+            "title": "Round",
+            "type": "integer"
+          },
+          "verdict": {
+            "enum": [
+              "pass",
+              "fail",
+              "unknown"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "poc_version",
+          "verdict"
+        ],
+        "title": "AcceptanceReport",
+        "type": "object"
+      },
       "Action": {
         "additionalProperties": false,
         "description": "一步操作；action-event.schema.json 的公開子集，內部欄位（雜湊、模型回合等）不帶出。",
@@ -402,6 +521,40 @@
         "title": "AnalysisBody",
         "type": "object"
       },
+      "ArtifactRow": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "type",
+          "version",
+          "created_by",
+          "created_at",
+          "stale"
+        ],
+        "title": "ArtifactRow",
+        "type": "object"
+      },
       "AskRequest": {
         "properties": {
           "lang": {
@@ -688,6 +841,47 @@
         "title": "AskResponse",
         "type": "object"
       },
+      "Assumption": {
+        "additionalProperties": false,
+        "description": "需求草稿裡 IdeaBrief 原本沒有的幾列：現有替代方案／需求假設／商業假設／研究方法／判定條件。",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "alternative",
+              "demand",
+              "business",
+              "research_method",
+              "decision_rule"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "source": {
+            "default": "ai_guess",
+            "enum": [
+              "user",
+              "ai_guess"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "text"
+        ],
+        "title": "Assumption",
+        "type": "object"
+      },
       "AttemptResult": {
         "additionalProperties": false,
         "properties": {
@@ -834,6 +1028,36 @@
         "title": "BackTarget",
         "type": "object"
       },
+      "BriefDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "missing": {
+            "title": "Missing",
+            "type": "integer"
+          },
+          "quality_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Quality Warnings",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/DraftRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "missing",
+          "quality_warnings"
+        ],
+        "title": "BriefDraft",
+        "type": "object"
+      },
       "BudgetBody": {
         "additionalProperties": false,
         "properties": {
@@ -883,6 +1107,35 @@
           "resumed"
         ],
         "title": "BudgetState",
+        "type": "object"
+      },
+      "BudgetStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "exceeded": {
+            "title": "Exceeded",
+            "type": "boolean"
+          },
+          "limit_usd": {
+            "title": "Limit Usd",
+            "type": "number"
+          },
+          "remaining_usd": {
+            "title": "Remaining Usd",
+            "type": "number"
+          },
+          "spent_usd": {
+            "title": "Spent Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "limit_usd",
+          "spent_usd",
+          "remaining_usd",
+          "exceeded"
+        ],
+        "title": "BudgetStatus",
         "type": "object"
       },
       "ChartFilter": {
@@ -939,6 +1192,736 @@
           "task_count"
         ],
         "title": "ChartTotals",
+        "type": "object"
+      },
+      "ChatMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "description": "使用者的訊息是空字串",
+            "title": "Agent",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "meta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MessageMeta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "role",
+          "agent",
+          "content",
+          "meta",
+          "created_at"
+        ],
+        "title": "ChatMessage",
+        "type": "object"
+      },
+      "ChatOption": {
+        "additionalProperties": false,
+        "properties": {
+          "desc": {
+            "default": "",
+            "title": "Desc",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "ChatOption",
+        "type": "object"
+      },
+      "ChatQuestion": {
+        "additionalProperties": false,
+        "description": "#0 一問一答的單一問題（每輪 ≤3 題，要給選項）。",
+        "properties": {
+          "allow_free_text": {
+            "default": true,
+            "title": "Allow Free Text",
+            "type": "boolean"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "multi": {
+            "default": false,
+            "title": "Multi",
+            "type": "boolean"
+          },
+          "options": {
+            "default": [],
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/ChatOption"
+                }
+              ]
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "ChatQuestion",
+        "type": "object"
+      },
+      "CheckpointContext": {
+        "additionalProperties": false,
+        "description": "把關點的補充資料。依 kind 只會有其中幾個鍵：\n\n- confirm_brief：artifact、version、revision、draft\n- select_pain：artifact、pain_points、default_selected、note\n- debate_decide：artifact、disclaimer、source、personas、questions（辯論題目）、hypotheses、persona_names\n- expert_decide：artifact、questionnaire_url、interview_url、matrix、opportunities、gaps、questions（訪談題目）、delivery、competitor_meta\n- evidence：artifact、empty、counts、evidence_url、interview_page_url、max_bytes、allowed_types、empty_text\n- select_mvp：artifact、concept_url\n- select_style：artifact、version、style_previews（有開實際截圖時）\n- trial：preview_url、poc_version、acceptance_verdict、acceptance_round、escalated、no_progress、trial_notes\n\nquestions 在兩種把關點的格式不同，完整格式見 PersonaDebate、GapQuestionnaire。",
+        "properties": {
+          "acceptance_round": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance Round"
+          },
+          "acceptance_verdict": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance Verdict"
+          },
+          "allowed_types": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Types",
+            "type": "array"
+          },
+          "artifact": {
+            "anyOf": [
+              {
+                "enum": [
+                  "idea_brief",
+                  "research_report",
+                  "design_spec",
+                  "poc_build",
+                  "acceptance_report",
+                  "persona_debate",
+                  "gap_questionnaire",
+                  "evidence_report",
+                  "lookup_data"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artifact"
+          },
+          "competitor_meta": {
+            "default": [],
+            "description": "同 GapQuestionnaire.competitor_meta",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Competitor Meta",
+            "type": "array"
+          },
+          "concept_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Url"
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default_selected": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Default Selected",
+            "type": "array"
+          },
+          "delivery": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "同 GapQuestionnaire.delivery",
+            "title": "Delivery"
+          },
+          "disclaimer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disclaimer"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BriefDraft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "empty": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Empty"
+          },
+          "empty_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Empty Text"
+          },
+          "escalated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escalated"
+          },
+          "evidence_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Url"
+          },
+          "gaps": {
+            "default": [],
+            "description": "同 GapQuestionnaire.gaps",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Gaps",
+            "type": "array"
+          },
+          "hypotheses": {
+            "default": [],
+            "description": "同 PersonaDebate.hypotheses",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Hypotheses",
+            "type": "array"
+          },
+          "interview_page_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview Page Url"
+          },
+          "interview_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview Url"
+          },
+          "matrix": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "同 GapQuestionnaire.matrix",
+            "title": "Matrix"
+          },
+          "max_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Bytes"
+          },
+          "no_progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "opportunities": {
+            "default": [],
+            "description": "同 GapQuestionnaire.opportunities",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Opportunities",
+            "type": "array"
+          },
+          "pain_points": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PainCard"
+            },
+            "title": "Pain Points",
+            "type": "array"
+          },
+          "persona_names": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Persona Names",
+            "type": "object"
+          },
+          "personas": {
+            "default": [],
+            "description": "同 PersonaDebate.personas",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Personas",
+            "type": "array"
+          },
+          "poc_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poc Version"
+          },
+          "preview_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Url"
+          },
+          "questionnaire_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Questionnaire Url"
+          },
+          "questions": {
+            "default": [],
+            "description": "同 PersonaDebate.questions 或 GapQuestionnaire.questions",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "revision": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "user",
+                  "research",
+                  "ai_guess",
+                  "ai_simulated",
+                  "human_verified"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "style_previews": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StylePreview"
+            },
+            "default": {},
+            "description": "鍵是選項編號",
+            "title": "Style Previews",
+            "type": "object"
+          },
+          "trial_notes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrialNotes"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "title": "CheckpointContext",
+        "type": "object"
+      },
+      "CheckpointKind": {
+        "enum": [
+          "confirm_brief",
+          "select_pain",
+          "debate_decide",
+          "expert_decide",
+          "evidence",
+          "select_mvp",
+          "select_style",
+          "trial"
+        ],
+        "title": "CheckpointKind",
+        "type": "string"
+      },
+      "CheckpointOption": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview"
+          },
+          "recommend_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommend Reason"
+          },
+          "recommended": {
+            "default": false,
+            "title": "Recommended",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "CheckpointOption",
+        "type": "object"
+      },
+      "CheckpointRow": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_text": {
+            "title": "Allow Text",
+            "type": "boolean"
+          },
+          "context": {
+            "$ref": "#/components/schemas/CheckpointContext"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CheckpointKind"
+          },
+          "lg_checkpoint_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "內部用，前端不要使用",
+            "title": "Lg Checkpoint Id"
+          },
+          "multi_select": {
+            "title": "Multi Select",
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/CheckpointOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "reopened_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "由哪個把關點撤回後重開",
+            "title": "Reopened From"
+          },
+          "seq": {
+            "description": "同一種把關點第幾次",
+            "title": "Seq",
+            "type": "integer"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/Stage"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "decided"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "superseded": {
+            "description": "true＝決定已被撤回改寫",
+            "title": "Superseded",
+            "type": "boolean"
+          },
+          "user_decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "stage",
+          "kind",
+          "seq",
+          "question",
+          "options",
+          "multi_select",
+          "allow_text",
+          "status",
+          "context",
+          "user_decision",
+          "created_at",
+          "decided_at",
+          "superseded",
+          "reopened_from",
+          "lg_checkpoint_id"
+        ],
+        "title": "CheckpointRow",
         "type": "object"
       },
       "ClickChart": {
@@ -1181,6 +2164,451 @@
         "title": "Comparison",
         "type": "object"
       },
+      "Competitor": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_inferred": {
+            "default": false,
+            "title": "Ai Inferred",
+            "type": "boolean"
+          },
+          "features": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Features",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pricing": {
+            "default": "",
+            "title": "Pricing",
+            "type": "string"
+          },
+          "sources": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "strengths": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Strengths",
+            "type": "array"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "user_complaints": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "User Complaints",
+            "type": "array"
+          },
+          "weaknesses": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Weaknesses",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "Competitor",
+        "type": "object"
+      },
+      "Concept": {
+        "additionalProperties": false,
+        "properties": {
+          "built_from": {
+            "$ref": "#/components/schemas/ConceptBasis"
+          },
+          "five_w1h": {
+            "items": {
+              "$ref": "#/components/schemas/ConceptFact"
+            },
+            "title": "Five W1H",
+            "type": "array"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "quality_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Quality Warnings",
+            "type": "array"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/ConceptSection"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/ConceptStats"
+          },
+          "unverified": {
+            "items": {
+              "$ref": "#/components/schemas/ConceptUnverified"
+            },
+            "title": "Unverified",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "project_id",
+          "built_from",
+          "quality_warnings",
+          "five_w1h",
+          "sections",
+          "unverified",
+          "stats"
+        ],
+        "title": "Concept",
+        "type": "object"
+      },
+      "ConceptBasis": {
+        "additionalProperties": false,
+        "properties": {
+          "brief_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brief Version"
+          },
+          "evidence_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Version"
+          },
+          "mvp_selected": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mvp Selected"
+          },
+          "persona_debate_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Persona Debate Version"
+          },
+          "research_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Research Version"
+          }
+        },
+        "required": [
+          "brief_version",
+          "research_version",
+          "mvp_selected",
+          "persona_debate_version",
+          "evidence_version"
+        ],
+        "title": "ConceptBasis",
+        "type": "object"
+      },
+      "ConceptFact": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "enum": [
+              "who",
+              "when",
+              "where",
+              "what",
+              "why",
+              "how"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "user",
+                  "research",
+                  "ai_guess",
+                  "ai_simulated",
+                  "human_verified"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null＝需求書沒有這一格",
+            "title": "Text"
+          }
+        },
+        "required": [
+          "key",
+          "text",
+          "source"
+        ],
+        "title": "ConceptFact",
+        "type": "object"
+      },
+      "ConceptItem": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Count"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "statement",
+                  "highlight",
+                  "do",
+                  "dont",
+                  "ac"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "user",
+                  "research",
+                  "ai_guess",
+                  "ai_simulated",
+                  "human_verified"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "text",
+          "source"
+        ],
+        "title": "ConceptItem",
+        "type": "object"
+      },
+      "ConceptSection": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConceptItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "partial",
+              "unverified",
+              "not_generated"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "items"
+        ],
+        "title": "ConceptSection",
+        "type": "object"
+      },
+      "ConceptStats": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_guess": {
+            "title": "Ai Guess",
+            "type": "integer"
+          },
+          "ai_simulated": {
+            "title": "Ai Simulated",
+            "type": "integer"
+          },
+          "human_verified": {
+            "title": "Human Verified",
+            "type": "integer"
+          },
+          "items": {
+            "title": "Items",
+            "type": "integer"
+          },
+          "research": {
+            "title": "Research",
+            "type": "integer"
+          },
+          "unknown_source": {
+            "title": "Unknown Source",
+            "type": "integer"
+          },
+          "user": {
+            "title": "User",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "user",
+          "research",
+          "ai_guess",
+          "ai_simulated",
+          "human_verified",
+          "unknown_source"
+        ],
+        "title": "ConceptStats",
+        "type": "object"
+      },
+      "ConceptUnverified": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "enum": [
+              "ai_guess",
+              "no_human_evidence",
+              "open_question",
+              "simulated"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "reason"
+        ],
+        "title": "ConceptUnverified",
+        "type": "object"
+      },
       "ConfirmBody": {
         "additionalProperties": false,
         "properties": {
@@ -1269,6 +2697,539 @@
         "title": "CreateProject",
         "type": "object"
       },
+      "CriterionResult": {
+        "additionalProperties": false,
+        "properties": {
+          "cause": {
+            "anyOf": [
+              {
+                "enum": [
+                  "poc",
+                  "tool",
+                  "ai_unavailable",
+                  "template_limit"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause"
+          },
+          "criterion_id": {
+            "title": "Criterion Id",
+            "type": "string"
+          },
+          "evidence_screenshot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Screenshot"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "enum": [
+                  "uiux",
+                  "dev"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "status": {
+            "enum": [
+              "pass",
+              "fail",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "criterion_id",
+          "status"
+        ],
+        "title": "CriterionResult",
+        "type": "object"
+      },
+      "DebateQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "common_ground": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Common Ground",
+            "type": "array"
+          },
+          "con_label": {
+            "default": "反對",
+            "title": "Con Label",
+            "type": "string"
+          },
+          "con_turns": {
+            "default": 0,
+            "title": "Con Turns",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "one_sided": {
+            "default": false,
+            "title": "One Sided",
+            "type": "boolean"
+          },
+          "one_sided_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "One Sided Note"
+          },
+          "pro_label": {
+            "default": "支持",
+            "title": "Pro Label",
+            "type": "string"
+          },
+          "pro_turns": {
+            "default": 0,
+            "title": "Pro Turns",
+            "type": "integer"
+          },
+          "stance_after": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Stance After",
+            "type": "object"
+          },
+          "stance_before": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Stance Before",
+            "type": "object"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "turns": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DebateTurn"
+            },
+            "title": "Turns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "DebateQuestion",
+        "type": "object"
+      },
+      "DebateTurn": {
+        "additionalProperties": false,
+        "properties": {
+          "persona_id": {
+            "title": "Persona Id",
+            "type": "string"
+          },
+          "round": {
+            "default": 1,
+            "title": "Round",
+            "type": "integer"
+          },
+          "stance": {
+            "default": "neutral",
+            "enum": [
+              "pro",
+              "con",
+              "neutral"
+            ],
+            "title": "Stance",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "persona_id",
+          "text"
+        ],
+        "title": "DebateTurn",
+        "type": "object"
+      },
+      "DesignSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "app_name": {
+            "default": "",
+            "title": "App Name",
+            "type": "string"
+          },
+          "changed_pages": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed Pages"
+          },
+          "chosen_style": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StyleOption"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "default": "",
+            "title": "Created By",
+            "type": "string"
+          },
+          "data_model": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Data Model",
+            "type": "object"
+          },
+          "key_screens": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Key Screens",
+            "type": "array"
+          },
+          "known_limitations": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Known Limitations",
+            "type": "array"
+          },
+          "layout": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Layout",
+            "type": "object"
+          },
+          "lookup_plan": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Lookup Plan",
+            "type": "array"
+          },
+          "main_task": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main Task"
+          },
+          "nav": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Nav",
+            "type": "array"
+          },
+          "pages": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Page"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "project_id": {
+            "default": "",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "style_options": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StyleOption"
+            },
+            "title": "Style Options",
+            "type": "array"
+          },
+          "user_flow": {
+            "default": "",
+            "title": "User Flow",
+            "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DesignWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "title": "DesignSpec",
+        "type": "object"
+      },
+      "DesignWarning": {
+        "additionalProperties": false,
+        "description": "#2 設計時自動修補／沒修好的一件事。plain 給使用者（試用卡「設計時自動修補了 N 處」），detail 給開發者與 #1 驗收。",
+        "properties": {
+          "detail": {
+            "default": "",
+            "title": "Detail",
+            "type": "string"
+          },
+          "kind": {
+            "default": "",
+            "enum": [
+              "",
+              "fixed",
+              "unresolved",
+              "invariant",
+              "internal"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "plain": {
+            "default": "",
+            "title": "Plain",
+            "type": "string"
+          }
+        },
+        "title": "DesignWarning",
+        "type": "object"
+      },
+      "Differentiator": {
+        "additionalProperties": false,
+        "description": "差異化重點：我們能做、競品做不到（或做不好）的一件事。研究步驟的競品分析卡讀這些欄位。",
+        "properties": {
+          "ai_automation": {
+            "default": "",
+            "title": "Ai Automation",
+            "type": "string"
+          },
+          "demo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DifferentiatorDemo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ResearchEvidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "feature": {
+            "title": "Feature",
+            "type": "string"
+          },
+          "id": {
+            "default": "",
+            "title": "Id",
+            "type": "string"
+          },
+          "unsupported": {
+            "default": false,
+            "title": "Unsupported",
+            "type": "boolean"
+          },
+          "what_competitors_lack": {
+            "default": "",
+            "title": "What Competitors Lack",
+            "type": "string"
+          },
+          "which_competitors": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Which Competitors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "feature"
+        ],
+        "title": "Differentiator",
+        "type": "object"
+      },
+      "DifferentiatorDemo": {
+        "additionalProperties": false,
+        "description": "差異化功能的示範操作（研究 Agent 寫、程式檢查；驗收條件用它寫出「輸入什麼、預期出現什麼」，不編造）。",
+        "properties": {
+          "button": {
+            "default": "",
+            "title": "Button",
+            "type": "string"
+          },
+          "expect": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Expect",
+            "type": "array"
+          },
+          "how": {
+            "enum": [
+              "say",
+              "type",
+              "click"
+            ],
+            "title": "How",
+            "type": "string"
+          },
+          "input": {
+            "default": "",
+            "title": "Input",
+            "type": "string"
+          },
+          "where": {
+            "default": "",
+            "title": "Where",
+            "type": "string"
+          }
+        },
+        "required": [
+          "how"
+        ],
+        "title": "DifferentiatorDemo",
+        "type": "object"
+      },
+      "DraftRow": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_items": {
+            "default": [],
+            "description": "這一列裡 AI 自己補的項目",
+            "items": {
+              "type": "string"
+            },
+            "title": "Ai Items",
+            "type": "array"
+          },
+          "editable": {
+            "title": "Editable",
+            "type": "boolean"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "user",
+                  "ai_guess"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null＝還沒說",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "field",
+          "label",
+          "value",
+          "source",
+          "editable"
+        ],
+        "title": "DraftRow",
+        "type": "object"
+      },
       "ErrorBody": {
         "properties": {
           "detail": {
@@ -1336,6 +3297,228 @@
         "title": "Evidence",
         "type": "object"
       },
+      "EvidenceCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "respondents": {
+            "title": "Respondents",
+            "type": "integer"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "files",
+          "respondents",
+          "verified",
+          "pending"
+        ],
+        "title": "EvidenceCounts",
+        "type": "object"
+      },
+      "EvidenceFile": {
+        "additionalProperties": false,
+        "properties": {
+          "consent": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Consent",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "default": "transcript",
+            "enum": [
+              "transcript",
+              "survey_csv",
+              "note"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lines": {
+            "default": 0,
+            "title": "Lines",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "respondent_label": {
+            "default": "",
+            "title": "Respondent Label",
+            "type": "string"
+          },
+          "sha256": {
+            "default": "",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "default": 0,
+            "title": "Size",
+            "type": "integer"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "upload",
+                  "interview_form"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "uploaded_at": {
+            "default": "",
+            "title": "Uploaded At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "EvidenceFile",
+        "type": "object"
+      },
+      "EvidenceReport": {
+        "additionalProperties": false,
+        "properties": {
+          "counts": {
+            "additionalProperties": true,
+            "default": {
+              "files": 0,
+              "pending": 0,
+              "respondents": 0,
+              "verified": 0
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "default": "",
+            "title": "Created By",
+            "type": "string"
+          },
+          "dropped": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Dropped",
+            "type": "array"
+          },
+          "empty": {
+            "default": true,
+            "title": "Empty",
+            "type": "boolean"
+          },
+          "extract_error": {
+            "default": "",
+            "title": "Extract Error",
+            "type": "string"
+          },
+          "extract_status": {
+            "default": "idle",
+            "enum": [
+              "idle",
+              "running",
+              "error"
+            ],
+            "title": "Extract Status",
+            "type": "string"
+          },
+          "files": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/EvidenceFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "findings": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "one_sided": {
+            "default": false,
+            "title": "One Sided",
+            "type": "boolean"
+          },
+          "one_sided_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "One Sided Note"
+          },
+          "project_id": {
+            "default": "",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "recall_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recall Note"
+          },
+          "testimonies": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Testimony"
+            },
+            "title": "Testimonies",
+            "type": "array"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "title": "EvidenceReport",
+        "type": "object"
+      },
       "EvidenceReview": {
         "properties": {
           "review_status": {
@@ -1392,6 +3575,258 @@
         "title": "EvidenceUpload",
         "type": "object"
       },
+      "ExpertQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "drafted_by": {
+            "const": "ai",
+            "default": "ai",
+            "title": "Drafted By",
+            "type": "string"
+          },
+          "gap_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap Id"
+          },
+          "helps_with": {
+            "default": "",
+            "title": "Helps With",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "ExpertQuestion",
+        "type": "object"
+      },
+      "ExtractStarted": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "const": "running",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "ExtractStarted",
+        "type": "object"
+      },
+      "Failure": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "failed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed At"
+          },
+          "kind": {
+            "description": "rate_limit、unavailable、timeout、validation、quota、billing、budget、exception、interrupted",
+            "title": "Kind",
+            "type": "string"
+          },
+          "message": {
+            "description": "給使用者看的說明",
+            "title": "Message",
+            "type": "string"
+          },
+          "retryable": {
+            "title": "Retryable",
+            "type": "boolean"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "stage_label": {
+            "title": "Stage Label",
+            "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "task": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task"
+          },
+          "traceback": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "除錯用，不要直接顯示",
+            "title": "Traceback"
+          }
+        },
+        "required": [
+          "step",
+          "stage",
+          "stage_label",
+          "agent",
+          "task",
+          "kind",
+          "message",
+          "detail",
+          "traceback",
+          "retryable",
+          "failed_at"
+        ],
+        "title": "Failure",
+        "type": "object"
+      },
+      "FeatureStatus": {
+        "additionalProperties": false,
+        "description": "第 9 步「概念書的 MVP 功能，原型都做了嗎」的一列（程式從現有資料組，不用模型）。",
+        "properties": {
+          "checked": {
+            "default": false,
+            "title": "Checked",
+            "type": "boolean"
+          },
+          "feature": {
+            "title": "Feature",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "pages": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "routes": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Routes",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "works",
+              "screen_only",
+              "demo_data",
+              "no_screen"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feature",
+          "status"
+        ],
+        "title": "FeatureStatus",
+        "type": "object"
+      },
+      "FeedbackStep": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "enum": [
+              "pm",
+              "uiux",
+              "dev"
+            ],
+            "title": "Agent",
+            "type": "string"
+          },
+          "changed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed"
+          },
+          "what": {
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent",
+          "what"
+        ],
+        "title": "FeedbackStep",
+        "type": "object"
+      },
       "FileIn": {
         "properties": {
           "data": {
@@ -1425,6 +3860,62 @@
           "name"
         ],
         "title": "FileIn",
+        "type": "object"
+      },
+      "FileRef": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "chars": {
+            "title": "Chars",
+            "type": "integer"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "omitted": {
+            "default": false,
+            "title": "Omitted",
+            "type": "boolean"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "name",
+          "bytes",
+          "chars"
+        ],
+        "title": "FileRef",
         "type": "object"
       },
       "FillField": {
@@ -1610,6 +4101,58 @@
         "title": "FillResponse",
         "type": "object"
       },
+      "Finding": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "respondent_count": {
+            "default": 0,
+            "title": "Respondent Count",
+            "type": "integer"
+          },
+          "stance": {
+            "default": "mixed",
+            "enum": [
+              "support",
+              "refute",
+              "mixed"
+            ],
+            "title": "Stance",
+            "type": "string"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          },
+          "status": {
+            "default": "unverified",
+            "enum": [
+              "verified",
+              "pending_review",
+              "unverified"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "testimony_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Testimony Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "statement"
+        ],
+        "title": "Finding",
+        "type": "object"
+      },
       "Flow": {
         "additionalProperties": false,
         "properties": {
@@ -1717,6 +4260,430 @@
         "title": "Flow",
         "type": "object"
       },
+      "FullProject": {
+        "additionalProperties": false,
+        "properties": {
+          "artifacts": {
+            "$ref": "#/components/schemas/LatestArtifacts"
+          },
+          "checkpoints": {
+            "items": {
+              "$ref": "#/components/schemas/CheckpointRow"
+            },
+            "title": "Checkpoints",
+            "type": "array"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Failure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "idea": {
+            "title": "Idea",
+            "type": "string"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "0to1",
+              "1to100"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "paused": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Paused"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "花費到上限而暫停。這時 status 仍是 failed，請先看這個欄位"
+          },
+          "pending_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pending_checkpoint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckpointRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "phase": {
+            "enum": [
+              "discovery",
+              "testing",
+              "iteration",
+              "closed"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "round": {
+            "description": "已完成的驗收輪數",
+            "title": "Round",
+            "type": "integer"
+          },
+          "short_title": {
+            "description": "需求書的標題；還沒有就是 title",
+            "title": "Short Title",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "上傳專案是 null"
+          },
+          "stages": {
+            "description": "上傳專案是空陣列",
+            "items": {
+              "$ref": "#/components/schemas/StageState"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "stale_artifacts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Stale Artifacts",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "created",
+              "running",
+              "waiting",
+              "delivered",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "status_label": {
+            "title": "Status Label",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "waiting_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WaitingFor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "short_title",
+          "idea",
+          "mode",
+          "status",
+          "status_label",
+          "phase",
+          "stage",
+          "stages",
+          "round",
+          "waiting_for",
+          "pending_action",
+          "pending_checkpoint",
+          "stale_artifacts",
+          "error",
+          "failure",
+          "paused",
+          "created_at",
+          "updated_at",
+          "messages",
+          "checkpoints",
+          "artifacts"
+        ],
+        "title": "FullProject",
+        "type": "object"
+      },
+      "Gap": {
+        "additionalProperties": false,
+        "properties": {
+          "hypothesis_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "info_gap",
+              "ai_only",
+              "evidence_sufficient"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "kind"
+        ],
+        "title": "Gap",
+        "type": "object"
+      },
+      "GapMatrix": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "default": "research_report",
+            "title": "Basis",
+            "type": "string"
+          },
+          "cell_basis": {
+            "default": [],
+            "items": {},
+            "title": "Cell Basis",
+            "type": "array"
+          },
+          "cells": {
+            "default": [],
+            "items": {
+              "items": {
+                "enum": [
+                  "has",
+                  "partial",
+                  "none",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "competitors": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Competitors",
+            "type": "array"
+          },
+          "features": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Features",
+            "type": "array"
+          }
+        },
+        "title": "GapMatrix",
+        "type": "object"
+      },
+      "GapOpportunity": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_count": {
+            "default": 0,
+            "title": "Evidence Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "pain_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pain Index"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "to_verify": {
+            "default": "",
+            "title": "To Verify",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "GapOpportunity",
+        "type": "object"
+      },
+      "GapQuestionnaire": {
+        "additionalProperties": false,
+        "properties": {
+          "competitor_meta": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Competitor Meta",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "default": "",
+            "title": "Created By",
+            "type": "string"
+          },
+          "delivery": {
+            "additionalProperties": true,
+            "default": {
+              "mode": "copy",
+              "note": "本機 Demo 無法寄出連結；請複製或下載題目自行寄出，回收後在第 6 步貼回或上傳"
+            },
+            "title": "Delivery",
+            "type": "object"
+          },
+          "gaps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Gap"
+            },
+            "title": "Gaps",
+            "type": "array"
+          },
+          "invites": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Invites",
+            "type": "array"
+          },
+          "matrix": {
+            "$ref": "#/components/schemas/GapMatrix",
+            "default": {
+              "basis": "research_report",
+              "cell_basis": [],
+              "cells": [],
+              "competitors": [],
+              "features": []
+            }
+          },
+          "opportunities": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/GapOpportunity"
+            },
+            "title": "Opportunities",
+            "type": "array"
+          },
+          "project_id": {
+            "default": "",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "questions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ExpertQuestion"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "title": "GapQuestionnaire",
+        "type": "object"
+      },
       "GenerateBody": {
         "additionalProperties": false,
         "properties": {
@@ -1779,6 +4746,238 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "Hypothesis": {
+        "additionalProperties": false,
+        "properties": {
+          "from_persona_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Persona Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "needs": {
+            "default": "interview",
+            "enum": [
+              "interview",
+              "questionnaire",
+              "evidence"
+            ],
+            "title": "Needs",
+            "type": "string"
+          },
+          "question_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Id"
+          },
+          "status": {
+            "const": "unverified",
+            "default": "unverified",
+            "title": "Status",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "Hypothesis",
+        "type": "object"
+      },
+      "IdeaBrief": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance_criteria": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceCriterion"
+            },
+            "title": "Acceptance Criteria",
+            "type": "array"
+          },
+          "ai_items": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "default": {},
+            "title": "Ai Items",
+            "type": "object"
+          },
+          "assumptions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Assumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "constraints": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Constraints",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "default": "",
+            "title": "Created By",
+            "type": "string"
+          },
+          "field_sources": {
+            "additionalProperties": {
+              "enum": [
+                "user",
+                "ai_guess"
+              ],
+              "type": "string"
+            },
+            "default": {},
+            "title": "Field Sources",
+            "type": "object"
+          },
+          "must_have": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Must Have",
+            "type": "array"
+          },
+          "nice_to_have": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Nice To Have",
+            "type": "array"
+          },
+          "one_liner": {
+            "title": "One Liner",
+            "type": "string"
+          },
+          "open_questions": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Open Questions",
+            "type": "array"
+          },
+          "pain_points": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Pain Points",
+            "type": "array"
+          },
+          "project_id": {
+            "default": "",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "quality_warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Quality Warnings",
+            "type": "array"
+          },
+          "target_users": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Target Users",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title",
+          "one_liner"
+        ],
+        "title": "IdeaBrief",
+        "type": "object"
+      },
+      "ImageRef": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "mime": {
+            "title": "Mime",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "omitted": {
+            "default": false,
+            "title": "Omitted",
+            "type": "boolean"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "匯入的專案沒帶附件時沒有這個鍵",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "name",
+          "mime",
+          "bytes"
+        ],
+        "title": "ImageRef",
         "type": "object"
       },
       "Impact": {
@@ -1907,6 +5106,142 @@
           "question_id"
         ],
         "title": "InterviewAnswer",
+        "type": "object"
+      },
+      "InterviewDone": {
+        "additionalProperties": false,
+        "properties": {
+          "answered": {
+            "title": "Answered",
+            "type": "integer"
+          },
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "file_id": {
+            "title": "File Id",
+            "type": "string"
+          },
+          "respondent_label": {
+            "title": "Respondent Label",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_id",
+          "respondent_label",
+          "at",
+          "answered",
+          "total"
+        ],
+        "title": "InterviewDone",
+        "type": "object"
+      },
+      "InterviewHypothesis": {
+        "additionalProperties": false,
+        "properties": {
+          "needs": {
+            "enum": [
+              "interview",
+              "questionnaire"
+            ],
+            "title": "Needs",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "needs"
+        ],
+        "title": "InterviewHypothesis",
+        "type": "object"
+      },
+      "InterviewPage": {
+        "additionalProperties": false,
+        "properties": {
+          "consent_suggestions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Consent Suggestions",
+            "type": "array"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/EvidenceCounts"
+          },
+          "evidence_url": {
+            "title": "Evidence Url",
+            "type": "string"
+          },
+          "hypotheses": {
+            "items": {
+              "$ref": "#/components/schemas/InterviewHypothesis"
+            },
+            "title": "Hypotheses",
+            "type": "array"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/InterviewQuestion"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/InterviewDone"
+            },
+            "title": "Sessions",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "hypotheses",
+          "questions",
+          "consent_suggestions",
+          "sessions",
+          "evidence_url",
+          "counts"
+        ],
+        "title": "InterviewPage",
+        "type": "object"
+      },
+      "InterviewQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "helps_with": {
+            "title": "Helps With",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "helps_with"
+        ],
+        "title": "InterviewQuestion",
         "type": "object"
       },
       "InterviewSession": {
@@ -2149,6 +5484,506 @@
         "title": "Job",
         "type": "object"
       },
+      "LastFeedback": {
+        "additionalProperties": false,
+        "properties": {
+          "deferred": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Deferred",
+            "type": "array"
+          },
+          "kind": {
+            "default": "unknown",
+            "enum": [
+              "fix",
+              "new_feature",
+              "new_capability",
+              "unknown"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "repeated": {
+            "default": false,
+            "title": "Repeated",
+            "type": "boolean"
+          },
+          "steps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FeedbackStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "summary": {
+            "default": "",
+            "title": "Summary",
+            "type": "string"
+          },
+          "targets": {
+            "default": [],
+            "items": {
+              "enum": [
+                "uiux",
+                "dev"
+              ],
+              "type": "string"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "n",
+          "quote"
+        ],
+        "title": "LastFeedback",
+        "type": "object"
+      },
+      "LatestArtifacts": {
+        "additionalProperties": false,
+        "description": "還沒產生的交接物沒有鍵。",
+        "properties": {
+          "acceptance_report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AcceptanceReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "design_spec": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DesignSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence_report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gap_questionnaire": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GapQuestionnaire"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "idea_brief": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdeaBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lookup_data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookupData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "persona_debate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonaDebate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "poc_build": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/POCBuild"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "research_report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "LatestArtifacts",
+        "type": "object"
+      },
+      "LookupData": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "default": "",
+            "title": "Created By",
+            "type": "string"
+          },
+          "disclaimer": {
+            "default": "資料是建置時從網路查得，可能已過時，請以官方來源為準",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "items": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LookupItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "not_found": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Found",
+            "type": "array"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "project_id": {
+            "default": "",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "searched_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Searched At"
+          },
+          "searches": {
+            "default": 0,
+            "title": "Searches",
+            "type": "integer"
+          },
+          "status": {
+            "default": "failed",
+            "enum": [
+              "ok",
+              "partial",
+              "off",
+              "offline",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "title": "LookupData",
+        "type": "object"
+      },
+      "LookupItem": {
+        "additionalProperties": false,
+        "properties": {
+          "aliases": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Aliases",
+            "type": "array"
+          },
+          "plan_id": {
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "topics": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LookupTopic"
+            },
+            "default": {},
+            "title": "Topics",
+            "type": "object"
+          }
+        },
+        "required": [
+          "plan_id",
+          "subject"
+        ],
+        "title": "LookupItem",
+        "type": "object"
+      },
+      "LookupSource": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "default": "",
+            "title": "Kind",
+            "type": "string"
+          },
+          "retrieved_at": {
+            "default": "",
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "site": {
+            "default": "",
+            "title": "Site",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "LookupSource",
+        "type": "object"
+      },
+      "LookupTopic": {
+        "additionalProperties": false,
+        "properties": {
+          "found": {
+            "default": false,
+            "title": "Found",
+            "type": "boolean"
+          },
+          "sources": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LookupSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "text": {
+            "default": "",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "title": "LookupTopic",
+        "type": "object"
+      },
+      "MessageMeta": {
+        "additionalProperties": false,
+        "description": "每個鍵都只在用得到時才有。",
+        "properties": {
+          "answers_multi": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "default": {},
+            "description": "複選題的答案，鍵是題目編號",
+            "title": "Answers Multi",
+            "type": "object"
+          },
+          "checkpoint_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "這則訊息是在哪個把關點寫的",
+            "title": "Checkpoint Id"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BriefDraft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "files": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FileRef"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "images": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ImageRef"
+            },
+            "title": "Images",
+            "type": "array"
+          },
+          "questions": {
+            "default": [],
+            "description": "PM 的提問",
+            "items": {
+              "$ref": "#/components/schemas/ChatQuestion"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "reopen": {
+            "default": false,
+            "description": "true＝撤回決定時寫的原因",
+            "title": "Reopen",
+            "type": "boolean"
+          },
+          "skipped": {
+            "default": [],
+            "description": "略過的題目編號",
+            "items": {
+              "type": "string"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "urls": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/UrlRef"
+            },
+            "title": "Urls",
+            "type": "array"
+          }
+        },
+        "title": "MessageMeta",
+        "type": "object"
+      },
+      "MvpSuggestion": {
+        "additionalProperties": false,
+        "properties": {
+          "differentiator_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Differentiator Ref"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "pain_refs": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Pain Refs",
+            "type": "array"
+          },
+          "priority": {
+            "default": "should",
+            "enum": [
+              "must",
+              "should",
+              "could"
+            ],
+            "title": "Priority",
+            "type": "string"
+          },
+          "rationale": {
+            "default": "",
+            "title": "Rationale",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "research",
+                  "brief_features",
+                  "differentiator"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "MvpSuggestion",
+        "type": "object"
+      },
       "NextBackCheckpoint": {
         "additionalProperties": false,
         "description": "退回 0→1 的把關點：會重跑下游並產生費用。",
@@ -2359,6 +6194,63 @@
         "title": "NextRevise",
         "type": "object"
       },
+      "NoProgress": {
+        "additionalProperties": false,
+        "properties": {
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/NoProgressItem"
+            },
+            "title": "Criteria",
+            "type": "array"
+          },
+          "rounds": {
+            "title": "Rounds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rounds",
+          "criteria"
+        ],
+        "title": "NoProgress",
+        "type": "object"
+      },
+      "NoProgressItem": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "enum": [
+                  "uiux",
+                  "dev"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          }
+        },
+        "required": [
+          "id",
+          "description",
+          "owner"
+        ],
+        "title": "NoProgressItem",
+        "type": "object"
+      },
       "Observation": {
         "additionalProperties": false,
         "properties": {
@@ -2399,6 +6291,506 @@
           "how_to_verify"
         ],
         "title": "Observation",
+        "type": "object"
+      },
+      "POCBuild": {
+        "additionalProperties": false,
+        "properties": {
+          "build_log": {
+            "default": "",
+            "title": "Build Log",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "default": "",
+            "title": "Created By",
+            "type": "string"
+          },
+          "features_implemented": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Features Implemented",
+            "type": "array"
+          },
+          "known_limitations": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Known Limitations",
+            "type": "array"
+          },
+          "preview_url": {
+            "title": "Preview Url",
+            "type": "string"
+          },
+          "project_id": {
+            "default": "",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "source_path": {
+            "default": "",
+            "title": "Source Path",
+            "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "preview_url"
+        ],
+        "title": "POCBuild",
+        "type": "object"
+      },
+      "Page": {
+        "additionalProperties": false,
+        "properties": {
+          "components": {
+            "default": [],
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                }
+              ]
+            },
+            "title": "Components",
+            "type": "array"
+          },
+          "copy": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Copy",
+            "type": "object"
+          },
+          "maps_to_feature": {
+            "default": "",
+            "title": "Maps To Feature",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "purpose": {
+            "default": "",
+            "title": "Purpose",
+            "type": "string"
+          },
+          "route": {
+            "default": "",
+            "title": "Route",
+            "type": "string"
+          },
+          "states": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "States",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "Page",
+        "type": "object"
+      },
+      "PainCard": {
+        "additionalProperties": false,
+        "properties": {
+          "by_source": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "鍵：爬蟲、搜尋、AI推測",
+            "title": "By Source",
+            "type": "object"
+          },
+          "evidence_count": {
+            "title": "Evidence Count",
+            "type": "integer"
+          },
+          "frequency_estimate": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frequency Estimate"
+          },
+          "frequency_label": {
+            "title": "Frequency Label",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/PainQuote"
+            },
+            "title": "Quotes",
+            "type": "array"
+          },
+          "rationale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rationale"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "unsupported": {
+            "description": "true＝沒有找到佐證",
+            "title": "Unsupported",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "summary",
+          "evidence_count",
+          "by_source",
+          "quotes",
+          "frequency_estimate",
+          "frequency_label",
+          "unsupported",
+          "rationale"
+        ],
+        "title": "PainCard",
+        "type": "object"
+      },
+      "PainPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ResearchEvidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "frequency": {
+            "default": 1,
+            "title": "Frequency",
+            "type": "integer"
+          },
+          "rationale": {
+            "default": "",
+            "title": "Rationale",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "unsupported": {
+            "default": false,
+            "title": "Unsupported",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "title": "PainPoint",
+        "type": "object"
+      },
+      "PainQuote": {
+        "additionalProperties": false,
+        "properties": {
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "source_type": {
+            "title": "Source Type",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "quote",
+          "url",
+          "source_type"
+        ],
+        "title": "PainQuote",
+        "type": "object"
+      },
+      "Paused": {
+        "additionalProperties": false,
+        "properties": {
+          "limit_usd": {
+            "title": "Limit Usd",
+            "type": "number"
+          },
+          "reason": {
+            "const": "budget_exceeded",
+            "title": "Reason",
+            "type": "string"
+          },
+          "spent_usd": {
+            "title": "Spent Usd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "reason",
+          "limit_usd",
+          "spent_usd"
+        ],
+        "title": "Paused",
+        "type": "object"
+      },
+      "PendingAction": {
+        "additionalProperties": false,
+        "properties": {
+          "checkpoint_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkpoint Id"
+          },
+          "index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index"
+          },
+          "kind": {
+            "description": "把關點的 kind；等回答時是 clarify",
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "short": {
+            "title": "Short",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "type": {
+            "enum": [
+              "answer",
+              "decide"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "kind",
+          "label",
+          "short",
+          "question",
+          "checkpoint_id",
+          "index",
+          "total"
+        ],
+        "title": "PendingAction",
+        "type": "object"
+      },
+      "Persona": {
+        "additionalProperties": false,
+        "properties": {
+          "age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age"
+          },
+          "background": {
+            "default": "",
+            "title": "Background",
+            "type": "string"
+          },
+          "grounded_in": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/GroundedQuote"
+            },
+            "title": "Grounded In",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_synthetic": {
+            "default": true,
+            "title": "Is Synthetic",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "default": "",
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "Persona",
+        "type": "object"
+      },
+      "PersonaDebate": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "default": "",
+            "title": "Created By",
+            "type": "string"
+          },
+          "disclaimer": {
+            "default": "以下是 AI 模擬的辯論，不是真人說的，結論要靠真人確認。",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "dropped": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Dropped",
+            "type": "array"
+          },
+          "hypotheses": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Hypothesis"
+            },
+            "title": "Hypotheses",
+            "type": "array"
+          },
+          "personas": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Persona"
+            },
+            "title": "Personas",
+            "type": "array"
+          },
+          "project_id": {
+            "default": "",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "questions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DebateQuestion"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "skipped_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped Reason"
+          },
+          "source": {
+            "const": "ai_simulated",
+            "default": "ai_simulated",
+            "title": "Source",
+            "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "title": "PersonaDebate",
         "type": "object"
       },
       "PersonaProgress": {
@@ -2578,6 +6970,148 @@
           "tasks"
         ],
         "title": "PlanPut",
+        "type": "object"
+      },
+      "PocControl": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "works、no_effect、error、dead_link、nav_only_action、skipped",
+            "title": "Outcome"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route"
+          },
+          "testid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Testid"
+          },
+          "to_route": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Route"
+          }
+        },
+        "required": [
+          "route",
+          "label",
+          "to_route",
+          "outcome",
+          "kind",
+          "testid",
+          "detail"
+        ],
+        "title": "PocControl",
+        "type": "object"
+      },
+      "PocControls": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "description": "false＝這一版沒有巡檢資料",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "controls": {
+            "items": {
+              "$ref": "#/components/schemas/PocControl"
+            },
+            "title": "Controls",
+            "type": "array"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "available",
+          "version",
+          "controls",
+          "summary"
+        ],
+        "title": "PocControls",
         "type": "object"
       },
       "Point": {
@@ -2835,6 +7369,186 @@
           "body"
         ],
         "title": "PrdSection",
+        "type": "object"
+      },
+      "ProjectSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Failure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "idea": {
+            "title": "Idea",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "0to1",
+              "1to100"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "paused": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Paused"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "花費到上限而暫停。這時 status 仍是 failed，請先看這個欄位"
+          },
+          "pending_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pending_checkpoint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckpointRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "phase": {
+            "enum": [
+              "discovery",
+              "testing",
+              "iteration",
+              "closed"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "round": {
+            "description": "已完成的驗收輪數",
+            "title": "Round",
+            "type": "integer"
+          },
+          "short_title": {
+            "description": "需求書的標題；還沒有就是 title",
+            "title": "Short Title",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "上傳專案是 null"
+          },
+          "stages": {
+            "description": "上傳專案是空陣列",
+            "items": {
+              "$ref": "#/components/schemas/StageState"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "stale_artifacts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Stale Artifacts",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "created",
+              "running",
+              "waiting",
+              "delivered",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "status_label": {
+            "title": "Status Label",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "waiting_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WaitingFor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "short_title",
+          "idea",
+          "mode",
+          "status",
+          "status_label",
+          "phase",
+          "stage",
+          "stages",
+          "round",
+          "waiting_for",
+          "pending_action",
+          "pending_checkpoint",
+          "stale_artifacts",
+          "error",
+          "failure",
+          "paused",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ProjectSnapshot",
         "type": "object"
       },
       "Proposal": {
@@ -3137,6 +7851,159 @@
         "title": "ProposedChange",
         "type": "object"
       },
+      "RawLine": {
+        "additionalProperties": false,
+        "properties": {
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "n",
+          "text"
+        ],
+        "title": "RawLine",
+        "type": "object"
+      },
+      "RawLines": {
+        "additionalProperties": false,
+        "description": "有帶 line：那一行與前後 2 行。",
+        "properties": {
+          "file_id": {
+            "title": "File Id",
+            "type": "string"
+          },
+          "from": {
+            "title": "From",
+            "type": "integer"
+          },
+          "line": {
+            "title": "Line",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RawLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "file_id",
+          "line",
+          "from",
+          "lines"
+        ],
+        "title": "RawLines",
+        "type": "object"
+      },
+      "RawText": {
+        "additionalProperties": false,
+        "description": "沒帶 line：整份原文。",
+        "properties": {
+          "file_id": {
+            "title": "File Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "text"
+        ],
+        "title": "RawText",
+        "type": "object"
+      },
+      "ReopenPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "有值＝現在不能撤回",
+            "title": "Blocked Reason"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/BudgetStatus"
+          },
+          "checkpoint_id": {
+            "title": "Checkpoint Id",
+            "type": "string"
+          },
+          "estimated_cost_usd": {
+            "title": "Estimated Cost Usd",
+            "type": "number"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CheckpointKind"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "rerun_stages": {
+            "items": {
+              "$ref": "#/components/schemas/RerunStage"
+            },
+            "title": "Rerun Stages",
+            "type": "array"
+          },
+          "scenarios": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TrialScenario"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有試用把關點才有",
+            "title": "Scenarios"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/Stage"
+          },
+          "will_mark_stale": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Will Mark Stale",
+            "type": "array"
+          }
+        },
+        "required": [
+          "checkpoint_id",
+          "kind",
+          "stage",
+          "rerun_stages",
+          "estimated_cost_usd",
+          "will_mark_stale",
+          "budget",
+          "blocked_reason",
+          "scenarios",
+          "note"
+        ],
+        "title": "ReopenPreview",
+        "type": "object"
+      },
       "Report": {
         "additionalProperties": false,
         "properties": {
@@ -3247,6 +8114,153 @@
           "evidence"
         ],
         "title": "Report",
+        "type": "object"
+      },
+      "RerunStage": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "past_cost_usd": {
+            "title": "Past Cost Usd",
+            "type": "number"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/Stage"
+          },
+          "tasks": {
+            "description": "要重跑幾個任務",
+            "title": "Tasks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stage",
+          "label",
+          "tasks",
+          "past_cost_usd"
+        ],
+        "title": "RerunStage",
+        "type": "object"
+      },
+      "ResearchEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "source_type": {
+            "enum": [
+              "爬蟲",
+              "搜尋",
+              "AI推測"
+            ],
+            "title": "Source Type",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "quote",
+          "source_type"
+        ],
+        "title": "Evidence",
+        "type": "object"
+      },
+      "ResearchReport": {
+        "additionalProperties": false,
+        "properties": {
+          "competitors": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Competitor"
+            },
+            "title": "Competitors",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "default": "",
+            "title": "Created By",
+            "type": "string"
+          },
+          "differentiators": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Differentiator"
+            },
+            "title": "Differentiators",
+            "type": "array"
+          },
+          "keywords": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Keywords",
+            "type": "array"
+          },
+          "mvp_suggestions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MvpSuggestion"
+            },
+            "title": "Mvp Suggestions",
+            "type": "array"
+          },
+          "opportunities": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Opportunities",
+            "type": "array"
+          },
+          "pain_points": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PainPoint"
+            },
+            "title": "Pain Points",
+            "type": "array"
+          },
+          "project_id": {
+            "default": "",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "title": "ResearchReport",
         "type": "object"
       },
       "ReviewItem": {
@@ -3910,6 +8924,23 @@
         "title": "Scroll",
         "type": "object"
       },
+      "SmokeSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          },
+          "works": {
+            "default": 0,
+            "title": "Works",
+            "type": "integer"
+          }
+        },
+        "title": "SmokeSummary",
+        "type": "object"
+      },
       "SseEvents": {
         "description": "SSE 事件名稱 → data 的格式（只列 MVP 新增的事件）",
         "properties": {
@@ -3937,6 +8968,48 @@
           "iteration_updated"
         ],
         "title": "SseEvents",
+        "type": "object"
+      },
+      "Stage": {
+        "description": "五個階段（時間軸順序）。",
+        "enum": [
+          "clarify",
+          "research",
+          "design",
+          "develop",
+          "verify"
+        ],
+        "title": "Stage",
+        "type": "string"
+      },
+      "StageState": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/Stage"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "running",
+              "waiting",
+              "done",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "status"
+        ],
+        "title": "StageState",
         "type": "object"
       },
       "StaleReason": {
@@ -4060,6 +9133,123 @@
         "title": "Strategy",
         "type": "object"
       },
+      "StyleOption": {
+        "additionalProperties": false,
+        "properties": {
+          "audience": {
+            "default": "",
+            "title": "Audience",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Metrics",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rationale": {
+            "default": "",
+            "title": "Rationale",
+            "type": "string"
+          },
+          "recommended": {
+            "default": false,
+            "title": "Recommended",
+            "type": "boolean"
+          },
+          "tokens": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Tokens",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "StyleOption",
+        "type": "object"
+      },
+      "StylePreview": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "title": "Metrics",
+            "type": "object"
+          },
+          "preview_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Url"
+          },
+          "screens": {
+            "items": {
+              "$ref": "#/components/schemas/StyleShot"
+            },
+            "title": "Screens",
+            "type": "array"
+          }
+        },
+        "required": [
+          "preview_url",
+          "screens",
+          "metrics",
+          "error"
+        ],
+        "title": "StylePreview",
+        "type": "object"
+      },
+      "StyleShot": {
+        "additionalProperties": false,
+        "properties": {
+          "image_url": {
+            "title": "Image Url",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "route": {
+            "title": "Route",
+            "type": "string"
+          }
+        },
+        "required": [
+          "route",
+          "name",
+          "image_url"
+        ],
+        "title": "StyleShot",
+        "type": "object"
+      },
       "SuccessCriterion": {
         "additionalProperties": false,
         "properties": {
@@ -4103,6 +9293,98 @@
           "check"
         ],
         "title": "SuccessCriterion",
+        "type": "object"
+      },
+      "TaskRow": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "title": "Agent",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "error_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Kind"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "round": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "task": {
+            "title": "Task",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "agent",
+          "task",
+          "stage",
+          "round",
+          "status",
+          "error",
+          "error_kind",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "TaskRow",
         "type": "object"
       },
       "TestPersona": {
@@ -4404,6 +9686,84 @@
         "title": "TestTask",
         "type": "object"
       },
+      "Testimony": {
+        "additionalProperties": false,
+        "properties": {
+          "extracted_by": {
+            "default": "ai",
+            "enum": [
+              "ai",
+              "user"
+            ],
+            "title": "Extracted By",
+            "type": "string"
+          },
+          "file_id": {
+            "title": "File Id",
+            "type": "string"
+          },
+          "hypothesis_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Hypothesis Ids",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "locator": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Locator",
+            "type": "object"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "respondent_label": {
+            "default": "",
+            "title": "Respondent Label",
+            "type": "string"
+          },
+          "review_status": {
+            "default": "pending",
+            "enum": [
+              "pending",
+              "verified",
+              "rejected"
+            ],
+            "title": "Review Status",
+            "type": "string"
+          },
+          "stance": {
+            "anyOf": [
+              {
+                "enum": [
+                  "support",
+                  "refute",
+                  "reserved"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stance"
+          }
+        },
+        "required": [
+          "id",
+          "quote",
+          "file_id"
+        ],
+        "title": "Testimony",
+        "type": "object"
+      },
       "TestingUpdated": {
         "additionalProperties": false,
         "properties": {
@@ -4444,6 +9804,312 @@
           "job"
         ],
         "title": "TestingUpdated",
+        "type": "object"
+      },
+      "TrialFix": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "default": "fixed",
+            "enum": [
+              "fixed",
+              "unresolved",
+              "invariant"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "TrialFix",
+        "type": "object"
+      },
+      "TrialItem": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "default": "",
+            "title": "Detail",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "source": {
+            "default": "feature",
+            "enum": [
+              "feature",
+              "vocabulary_gap",
+              "custom_gap",
+              "no_effect",
+              "error",
+              "dead_link",
+              "fake_page",
+              "unmet_request",
+              "constraint",
+              "component",
+              "mvp_flag",
+              "mechanism",
+              "lookup",
+              "lookup_empty"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TrialItem",
+        "type": "object"
+      },
+      "TrialNotes": {
+        "additionalProperties": false,
+        "properties": {
+          "auto_fixed": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TrialFix"
+            },
+            "title": "Auto Fixed",
+            "type": "array"
+          },
+          "by_feature": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FeatureStatus"
+            },
+            "title": "By Feature",
+            "type": "array"
+          },
+          "feedback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastFeedback"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "looked_up": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TrialItem"
+            },
+            "title": "Looked Up",
+            "type": "array"
+          },
+          "lookup_disclaimer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lookup Disclaimer"
+          },
+          "lookup_not_found": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Lookup Not Found",
+            "type": "array"
+          },
+          "not_implemented": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TrialItem"
+            },
+            "title": "Not Implemented",
+            "type": "array"
+          },
+          "simulated": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TrialItem"
+            },
+            "title": "Simulated",
+            "type": "array"
+          },
+          "smoke": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SmokeSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unmet_criteria": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/UnmetCriterion"
+            },
+            "title": "Unmet Criteria",
+            "type": "array"
+          },
+          "usable": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TrialItem"
+            },
+            "title": "Usable",
+            "type": "array"
+          },
+          "version": {
+            "default": 4,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "title": "TrialNotes",
+        "type": "object"
+      },
+      "TrialScenario": {
+        "additionalProperties": false,
+        "properties": {
+          "choice": {
+            "enum": [
+              "fix",
+              "new_feature"
+            ],
+            "title": "Choice",
+            "type": "string"
+          },
+          "estimated_cost_usd": {
+            "title": "Estimated Cost Usd",
+            "type": "number"
+          },
+          "estimated_seconds": {
+            "title": "Estimated Seconds",
+            "type": "number"
+          },
+          "human_gates": {
+            "title": "Human Gates",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "never_run": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Never Run",
+            "type": "array"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "tasks": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tasks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "choice",
+          "label",
+          "tasks",
+          "human_gates",
+          "estimated_cost_usd",
+          "estimated_seconds",
+          "never_run",
+          "note"
+        ],
+        "title": "TrialScenario",
+        "type": "object"
+      },
+      "UnmetCriterion": {
+        "additionalProperties": false,
+        "description": "驗收結束時還沒通過的需求驗收條件（不含功能巡檢 SMOKE-*）；整體驗收不是 pass 時才有。",
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "evidence_screenshot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Screenshot"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "enum": [
+                  "uiux",
+                  "dev"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "fail",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "UnmetCriterion",
         "type": "object"
       },
       "UploadFileIn": {
@@ -4598,6 +10264,245 @@
         "title": "Upstream",
         "type": "object"
       },
+      "UrlRef": {
+        "additionalProperties": false,
+        "properties": {
+          "attach_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attach Url"
+          },
+          "chars": {
+            "title": "Chars",
+            "type": "integer"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "ok": {
+            "description": "false＝讀不到，原因在 reason",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "omitted": {
+            "default": false,
+            "title": "Omitted",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "ok",
+          "title",
+          "chars",
+          "truncated",
+          "reason"
+        ],
+        "title": "UrlRef",
+        "type": "object"
+      },
+      "Usage": {
+        "additionalProperties": false,
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/BudgetStatus"
+          },
+          "calls": {
+            "items": {
+              "$ref": "#/components/schemas/UsageCall"
+            },
+            "title": "Calls",
+            "type": "array"
+          },
+          "total": {
+            "$ref": "#/components/schemas/UsageTotal"
+          }
+        },
+        "required": [
+          "calls",
+          "total",
+          "budget"
+        ],
+        "title": "Usage",
+        "type": "object"
+      },
+      "UsageCall": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "title": "Agent",
+            "type": "string"
+          },
+          "completion_tokens": {
+            "title": "Completion Tokens",
+            "type": "integer"
+          },
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "fallback_from": {
+            "title": "Fallback From",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "ok": {
+            "description": "1＝成功，0＝失敗",
+            "title": "Ok",
+            "type": "integer"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "prompt_tokens": {
+            "title": "Prompt Tokens",
+            "type": "integer"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
+          "tier": {
+            "title": "Tier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "task_id",
+          "agent",
+          "model",
+          "tier",
+          "prompt_tokens",
+          "completion_tokens",
+          "cost_usd",
+          "latency_ms",
+          "ok",
+          "error",
+          "created_at",
+          "fallback_from"
+        ],
+        "title": "UsageCall",
+        "type": "object"
+      },
+      "UsageTotal": {
+        "additionalProperties": false,
+        "properties": {
+          "completion_tokens": {
+            "title": "Completion Tokens",
+            "type": "integer"
+          },
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "prompt_tokens": {
+            "title": "Prompt Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "prompt_tokens",
+          "completion_tokens",
+          "cost_usd"
+        ],
+        "title": "UsageTotal",
+        "type": "object"
+      },
+      "UserDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "option_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Option Ids",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "option_ids",
+          "text"
+        ],
+        "title": "UserDecision",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -4741,6 +10646,35 @@
         "title": "Viewport",
         "type": "object"
       },
+      "WaitingFor": {
+        "additionalProperties": false,
+        "properties": {
+          "checkpoint_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkpoint Id"
+          },
+          "type": {
+            "enum": [
+              "message",
+              "checkpoint"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "WaitingFor",
+        "type": "object"
+      },
       "backend__app__iteration__schemas__ReopenBody": {
         "additionalProperties": false,
         "properties": {
@@ -4876,7 +10810,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectSnapshot"
+                  },
+                  "title": "Response 200 List Projects Api Projects Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -4912,7 +10852,9 @@
           "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSnapshot"
+                }
               }
             },
             "description": "Successful Response"
@@ -4998,9 +10940,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Upload Project Api Projects Upload Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ProjectSnapshot"
                 }
               }
             },
@@ -5071,7 +11011,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSnapshot"
+                }
               }
             },
             "description": "Successful Response"
@@ -5108,7 +11050,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ArtifactRow"
+                  },
+                  "title": "Response 200 List Artifacts Api Projects  Pid  Artifacts Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -5170,7 +11118,38 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/IdeaBrief"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ResearchReport"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DesignSpec"
+                    },
+                    {
+                      "$ref": "#/components/schemas/POCBuild"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AcceptanceReport"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PersonaDebate"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GapQuestionnaire"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EvidenceReport"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LookupData"
+                    }
+                  ],
+                  "title": "Response 200 Get Artifact Api Projects  Pid  Artifacts  Type   Get"
+                }
               }
             },
             "description": "Successful Response"
@@ -5337,7 +11316,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CheckpointRow"
+                  },
+                  "title": "Response 200 Get Checkpoints Api Projects  Pid  Checkpoints Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -5403,7 +11388,9 @@
           "202": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSnapshot"
+                }
               }
             },
             "description": "Successful Response"
@@ -5469,7 +11456,9 @@
           "202": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSnapshot"
+                }
               }
             },
             "description": "Successful Response"
@@ -5516,7 +11505,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ReopenPreview"
+                }
               }
             },
             "description": "Successful Response"
@@ -5554,7 +11545,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/Concept"
+                }
               }
             },
             "description": "Successful Response"
@@ -5830,7 +11823,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/FullProject"
+                }
               }
             },
             "description": "Successful Response"
@@ -5952,7 +11947,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/InterviewPage"
+                }
               }
             },
             "description": "Successful Response"
@@ -6037,7 +12034,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceFile"
+                }
               }
             },
             "description": "Successful Response"
@@ -6716,7 +12715,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChatMessage"
+                  },
+                  "title": "Response 200 Get Messages Api Projects  Pid  Messages Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -6771,7 +12776,9 @@
           "202": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSnapshot"
+                }
               }
             },
             "description": "Successful Response"
@@ -6935,7 +12942,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PocControls"
+                }
               }
             },
             "description": "Successful Response"
@@ -7009,7 +13018,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceReport"
+                }
               }
             },
             "description": "Successful Response"
@@ -7046,7 +13057,9 @@
           "202": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractStarted"
+                }
               }
             },
             "description": "Successful Response"
@@ -7093,7 +13106,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceFile"
+                }
               }
             },
             "description": "Successful Response"
@@ -7139,7 +13154,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceReport"
+                }
               }
             },
             "description": "Successful Response"
@@ -7202,7 +13219,17 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RawText"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RawLines"
+                    }
+                  ],
+                  "title": "Response 200 Real Evidence Raw Api Projects  Pid  Real Evidence Files  Fid  Raw Get"
+                }
               }
             },
             "description": "Successful Response"
@@ -7258,7 +13285,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceReport"
+                }
               }
             },
             "description": "Successful Response"
@@ -7305,7 +13334,9 @@
           "202": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSnapshot"
+                }
               }
             },
             "description": "Successful Response"
@@ -7342,7 +13373,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TaskRow"
+                  },
+                  "title": "Response 200 Get Tasks Api Projects  Pid  Tasks Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -8713,7 +14750,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/Usage"
+                }
               }
             },
             "description": "Successful Response"

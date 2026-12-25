@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from .. import budget, db, failure
 from .. import phase as phase_mod
+from ..discovery_schemas import ProjectSnapshot, documents
 from ..iteration.schemas import (MAX_UPLOAD_BYTES, UPLOAD_EXTENSIONS, BackTarget, BudgetBody, BudgetState, Flow, Impact, ImpactItem, UploadedVersion,
                                  UploadFileIn, UploadLimits, UploadProject, UploadVersion, Version)
 from .common import CODES, READ, errors, fail, need, need_write, require_live
@@ -75,7 +76,7 @@ def list_versions(pid: str):
     return out
 
 
-@router.post("/projects/upload", status_code=201, responses=errors("replay_mode", *UPLOAD_ERRORS))
+@router.post("/projects/upload", status_code=201, response_model=None, responses={**documents(ProjectSnapshot, 201), **errors("replay_mode", *UPLOAD_ERRORS)})
 def upload_project(body: UploadProject) -> dict:
     require_live()
     if not body.external_ok:

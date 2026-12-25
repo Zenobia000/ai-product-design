@@ -17,6 +17,7 @@ from pydantic import BaseModel
 
 from shared.schemas import ARTIFACT_TYPES, SCHEMA_VERSION, Stage
 
+from .discovery_schemas import responses as documented
 from . import budget, bundle, concept, db, docs, failure, faults, files, images, poc_ask, poc_fill, trial_notes, usage, validation
 from . import phase as phase_mod
 from . import deliverable as deliverable_pkg
@@ -221,7 +222,7 @@ def health():
     return {"ok": True, "schema_version": SCHEMA_VERSION, "mode": mode()}
 
 
-@app.post("/api/projects", status_code=201)
+@app.post("/api/projects", status_code=201, responses=documented("post", "/api/projects"))
 async def create_project(body: CreateProject, request: Request, wait: bool = False):
     _require_live()
     opts = {"fake_rejections": 1, **body.options}
@@ -240,12 +241,12 @@ async def create_project(body: CreateProject, request: Request, wait: bool = Fal
     return snapshot(p["id"])
 
 
-@app.get("/api/projects")
+@app.get("/api/projects", responses=documented("get", "/api/projects"))
 def list_projects():
     return [snapshot(p["id"]) for p in db.list_projects()]
 
 
-@app.get("/api/projects/{pid}/poc/controls")
+@app.get("/api/projects/{pid}/poc/controls", responses=documented("get", "/api/projects/{pid}/poc/controls"))
 def poc_controls(pid: str, version: Optional[int] = None):
     """第 9 步「這一頁可以點哪裡」：POC 版本的功能巡檢控制項（驗收時存進 poc_meta.json 的 audit_controls）。沒有資料時 available:false（200）。"""
     _need(pid)
@@ -302,13 +303,13 @@ def interview_md(pid: str):
 
 
 # 第 6 步真人資料（注意：不用 /evidence，那條路徑已經是驗收截圖）。檔案內容用 JSON 的 text 傳（前端讀成文字）；音訊／影片／圖片不收。
-@app.get("/api/projects/{pid}/real-evidence")
+@app.get("/api/projects/{pid}/real-evidence", responses=documented("get", "/api/projects/{pid}/real-evidence"))
 def get_real_evidence(pid: str):
     _need(pid)
     return validation.load(pid)
 
 
-@app.post("/api/projects/{pid}/real-evidence/files")
+@app.post("/api/projects/{pid}/real-evidence/files", responses=documented("post", "/api/projects/{pid}/real-evidence/files"))
 def upload_real_evidence(pid: str, body: EvidenceUpload):
     _require_live()
     _need(pid)
@@ -319,7 +320,7 @@ def upload_real_evidence(pid: str, body: EvidenceUpload):
         raise HTTPException(int(code), msg)
 
 
-@app.get("/api/projects/{pid}/interview")
+@app.get("/api/projects/{pid}/interview", responses=documented("get", "/api/projects/{pid}/interview"))
 def get_interview(pid: str):
     """第 6 步「進行訪談」頁的資料：大綱題目（q1…）、要驗證的假設、已完成的訪談。還沒有缺口分析 → 404。"""
     _need(pid)
@@ -329,7 +330,7 @@ def get_interview(pid: str):
     return page
 
 
-@app.post("/api/projects/{pid}/interview/sessions")
+@app.post("/api/projects/{pid}/interview/sessions", responses=documented("post", "/api/projects/{pid}/interview/sessions"))
 def post_interview_session(pid: str, body: InterviewSession):
     """訪談頁送出一位受訪者：組成逐字稿存成真人資料檔（之後擷取、審核同上傳的檔）。先驗證再寫檔。"""
     _require_live()
@@ -341,7 +342,7 @@ def post_interview_session(pid: str, body: InterviewSession):
         raise HTTPException(int(code), msg)
 
 
-@app.delete("/api/projects/{pid}/real-evidence/files/{fid}")
+@app.delete("/api/projects/{pid}/real-evidence/files/{fid}", responses=documented("delete", "/api/projects/{pid}/real-evidence/files/{fid}"))
 def delete_real_evidence(pid: str, fid: str):
     _require_live()
     _need(pid)
@@ -350,7 +351,7 @@ def delete_real_evidence(pid: str, fid: str):
     return validation.load(pid)
 
 
-@app.get("/api/projects/{pid}/real-evidence/files/{fid}/raw")
+@app.get("/api/projects/{pid}/real-evidence/files/{fid}/raw", responses=documented("get", "/api/projects/{pid}/real-evidence/files/{fid}/raw"))
 def real_evidence_raw(pid: str, fid: str, line: Optional[int] = None):
     """原文（回查證言用）：line 給了就只回那一行前後 2 行，並標出行號。"""
     _need(pid)
@@ -364,7 +365,7 @@ def real_evidence_raw(pid: str, fid: str, line: Optional[int] = None):
     return {"file_id": fid, "line": line, "from": a, "lines": [{"n": n, "text": rows[n - 1]} for n in range(a, b + 1)]}
 
 
-@app.post("/api/projects/{pid}/real-evidence/extract", status_code=202)
+@app.post("/api/projects/{pid}/real-evidence/extract", status_code=202, responses=documented("post", "/api/projects/{pid}/real-evidence/extract"))
 def extract_real_evidence(pid: str):
     _require_live()
     _need(pid)
@@ -385,7 +386,7 @@ def extract_real_evidence(pid: str):
     return {"status": "running"}
 
 
-@app.post("/api/projects/{pid}/real-evidence/testimonies/{tid}/review")
+@app.post("/api/projects/{pid}/real-evidence/testimonies/{tid}/review", responses=documented("post", "/api/projects/{pid}/real-evidence/testimonies/{tid}/review"))
 def review_real_evidence(pid: str, tid: str, body: EvidenceReview):
     _require_live()
     _need(pid)
@@ -395,7 +396,7 @@ def review_real_evidence(pid: str, tid: str, body: EvidenceReview):
     return r
 
 
-@app.get("/api/projects/{pid}/concept")
+@app.get("/api/projects/{pid}/concept", responses=documented("get", "/api/projects/{pid}/concept"))
 def get_concept(pid: str):
     """第 7 步概念書：唯讀、即時由 idea_brief／research_report／select_mvp 決定組出來（0 次 LLM）。需求書還沒產生時 404。"""
     _need(pid)
@@ -489,19 +490,19 @@ async def import_project(request: Request, force: bool = False, new_id: bool = F
         raise HTTPException(422, str(e))
 
 
-@app.get("/api/projects/{pid}")
+@app.get("/api/projects/{pid}", responses=documented("get", "/api/projects/{pid}"))
 def get_project(pid: str, stub: Optional[Literal["paused"]] = Query(None, alias="_stub", include_in_schema=False)):
     p = _need(pid)
     return projects_router.upload_snapshot(p, stub) if p["mode"] == "1to100" else snapshot(pid)
 
 
-@app.get("/api/projects/{pid}/messages")
+@app.get("/api/projects/{pid}/messages", responses=documented("get", "/api/projects/{pid}/messages"))
 def get_messages(pid: str):
     _need(pid)
     return db.list_messages(pid)
 
 
-@app.post("/api/projects/{pid}/messages", status_code=202)
+@app.post("/api/projects/{pid}/messages", status_code=202, responses=documented("post", "/api/projects/{pid}/messages"))
 async def post_message(pid: str, body: PostMessage, request: Request, wait: bool = False):
     _require_live()
     p = _need(pid)
@@ -536,13 +537,13 @@ async def post_message(pid: str, body: PostMessage, request: Request, wait: bool
     return snapshot(pid)
 
 
-@app.get("/api/projects/{pid}/checkpoints")
+@app.get("/api/projects/{pid}/checkpoints", responses=documented("get", "/api/projects/{pid}/checkpoints"))
 def get_checkpoints(pid: str):
     _need(pid)
     return db.list_checkpoints(pid)
 
 
-@app.post("/api/projects/{pid}/checkpoints/{cid}/decision", status_code=202)
+@app.post("/api/projects/{pid}/checkpoints/{cid}/decision", status_code=202, responses=documented("post", "/api/projects/{pid}/checkpoints/{cid}/decision"))
 async def post_decision(pid: str, cid: str, body: PostDecision, request: Request, wait: bool = False):
     _require_live()
     p = _need(pid)
@@ -646,7 +647,7 @@ def _reopen_plan(pid: str, cid: str) -> tuple[dict, dict, dict]:
     return p, cp, plan
 
 
-@app.get("/api/projects/{pid}/checkpoints/{cid}/reopen-preview")
+@app.get("/api/projects/{pid}/checkpoints/{cid}/reopen-preview", responses=documented("get", "/api/projects/{pid}/checkpoints/{cid}/reopen-preview"))
 def reopen_preview(pid: str, cid: str):
     """撤回前的提示：會重跑哪些階段、預估花費、哪些交接物會標成過期、是否被預算擋住。"""
     return _reopen_plan(pid, cid)[2]
@@ -657,7 +658,7 @@ class ReopenBody(BaseModel):
     acknowledge_cost: bool = False      # 前端提示並經使用者確認後才送 true
 
 
-@app.post("/api/projects/{pid}/checkpoints/{cid}/reopen", status_code=202)
+@app.post("/api/projects/{pid}/checkpoints/{cid}/reopen", status_code=202, responses=documented("post", "/api/projects/{pid}/checkpoints/{cid}/reopen"))
 async def reopen(pid: str, cid: str, body: ReopenBody, request: Request, wait: bool = False):
     _require_live()
     p, cp, plan = _reopen_plan(pid, cid)
@@ -683,7 +684,7 @@ async def reopen(pid: str, cid: str, body: ReopenBody, request: Request, wait: b
     return snapshot(pid)
 
 
-@app.post("/api/projects/{pid}/retry", status_code=202)
+@app.post("/api/projects/{pid}/retry", status_code=202, responses=documented("post", "/api/projects/{pid}/retry"))
 async def retry(pid: str, request: Request, wait: bool = False):
     _require_live()
     p = _need(pid)
@@ -694,13 +695,13 @@ async def retry(pid: str, request: Request, wait: bool = False):
     return snapshot(pid)
 
 
-@app.get("/api/projects/{pid}/artifacts")
+@app.get("/api/projects/{pid}/artifacts", responses=documented("get", "/api/projects/{pid}/artifacts"))
 def list_artifacts(pid: str):
     _need(pid)
     return [{**r, "stale": bool(r["stale"])} for r in db.list_artifact_rows(pid)]
 
 
-@app.get("/api/projects/{pid}/artifacts/{type_}")
+@app.get("/api/projects/{pid}/artifacts/{type_}", responses=documented("get", "/api/projects/{pid}/artifacts/{type_}"))
 def get_artifact(pid: str, type_: str, version: Optional[int] = None):
     _need(pid)
     if type_ not in ARTIFACT_TYPES:
@@ -711,7 +712,7 @@ def get_artifact(pid: str, type_: str, version: Optional[int] = None):
     return a
 
 
-@app.get("/api/projects/{pid}/full")
+@app.get("/api/projects/{pid}/full", responses=documented("get", "/api/projects/{pid}/full"))
 def full(pid: str):
     """一次拿快照＋對話＋把關點＋各交接物最新版（前端組合 Project 用）。"""
     snap = snapshot(pid)
@@ -740,13 +741,13 @@ def evidence(pid: str, rel: str):
     return FileResponse(f)
 
 
-@app.get("/api/projects/{pid}/tasks")
+@app.get("/api/projects/{pid}/tasks", responses=documented("get", "/api/projects/{pid}/tasks"))
 def get_tasks(pid: str):
     _need(pid)
     return db.list_tasks(pid)
 
 
-@app.get("/api/projects/{pid}/usage")
+@app.get("/api/projects/{pid}/usage", responses=documented("get", "/api/projects/{pid}/usage"))
 def get_usage(pid: str):
     p = _need(pid)
     return {**db.usage_summary(pid), "budget": budget.status(pid, p["options"])}
