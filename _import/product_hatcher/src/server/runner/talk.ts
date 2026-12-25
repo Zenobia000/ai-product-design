@@ -20,7 +20,7 @@ const NOT_RUN: ToolResult = { ok: false, actionStatus: null, errorCode: null, me
 const LOGIN_HINT = "需要登入時可以使用已提供的測試帳號：在 type_text 用 credentialField 指定 username 或 password。";
 
 /** 回覆 → 一個決定。沒有工具呼叫或參數不符合契約時回傳 null，視為格式錯誤。 */
-export function readDecision(content: Content, credentialRef: string | null): Decision | null {
+export function readDecision(content: readonly (Content[number] | { type: "tool_use"; name: string; input: unknown })[], credentialRef: string | null): Decision | null {
   const call = content.find((block) => block.type === "tool_use");
   if (!call) return null;
   const { name } = call, input = call.input as Record<string, unknown> | null;

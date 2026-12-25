@@ -1,8 +1,8 @@
 // 內部 API：上傳的網站能不能讓 AI 直接改（backend → tester，契約 §3.1）。壓縮檔一律不可信；只在記憶體裡讀，不寫任何檔案。
 import { unzipSync } from "fflate";
-import type { FastifyError, FastifyReply, FastifyRequest } from "fastify";
 import type { Routes } from "../app.ts";
-import { ApiError, safeError } from "../errors.ts";
+import { ApiError } from "../errors.ts";
+import { sendInternalError } from "../internal/errors.ts";
 import { decodeText, isBundledOutput, isFrameworkSource, type SupportReason } from "../revision/inspect.ts";
 
 // 與上傳時的上限一致（契約 §2.1）。請求上限和 backend 讀回應的上限同為 40 MB。
@@ -33,16 +33,6 @@ function readArchive(archive: string): { paths: string[]; texts: Map<string, str
     if (text !== null) texts.set(name, text);
   }
   return { paths, texts };
-}
-
-/** /internal 的錯誤格式是 {error:{code,message,retryable}}，和 /api/v1 不同。 */
-function sendInternalError(error: FastifyError | ApiError, request: FastifyRequest, reply: FastifyReply): FastifyReply {
-  const refused = error instanceof ApiError && error.code === "request_not_allowed";
-  const invalid = !refused && ((error instanceof ApiError && error.code === "validation_failed") || Boolean((error as FastifyError).validation) || ((error as FastifyError).statusCode ?? 500) < 500);
-  const [status, code, message] = refused ? [403, "unauthorized", "不接受這個請求。"] : invalid ? [422, "validation_failed", "請求內容不符合格式。"] : [500, "internal_error", "內部錯誤。"];
-  if (status === 500) request.log.error({ code, err: safeError(error) }, "request failed");
-  else request.log.info({ code }, "request failed");
-  return reply.status(status).type("application/json; charset=utf-8").serializer(JSON.stringify).send({ error: { code, message, retryable: false } });
 }
 
 export const internalFileRoutes: Routes = async (app) => {

@@ -41,7 +41,7 @@ export type Observed = {
   settled: boolean;
 };
 /** 沒有拿到網頁（例如無法連線）時，observation 與 screenshot 都是 null。 */
-export type OpenResult = { access: AccessResult; observation: ModelObservation | null; screenshot: Buffer | null; settled: boolean };
+export type OpenResult = { access: AccessResult; title: string | null; observation: ModelObservation | null; screenshot: Buffer | null; settled: boolean };
 export type BrowserSession = {
   open(url: string): Promise<OpenResult>;
   /** 觀察目前分頁。每次 observationIndex 加一，elementId 重新編號。 */
@@ -391,7 +391,7 @@ export async function createEngine(options: EngineOptions = {}) {
       const nothing = (error: unknown): OpenResult => {
         debug("no page: %s", error);
         timedOut = isTimeout(error);
-        return { access: { ...classifyFailure(error), checkedAt: checkedAt(), finalUrl: null }, observation: null, screenshot: null, settled: true };
+        return { access: { ...classifyFailure(error), checkedAt: checkedAt(), finalUrl: null }, title: null, observation: null, screenshot: null, settled: true };
       };
 
       const start = current();
@@ -436,7 +436,7 @@ export async function createEngine(options: EngineOptions = {}) {
         requestedUrl: target.href, finalUrl, httpStatus: tab.main?.status ?? null, challengeHeader: tab.main?.challenge ?? false,
         observation: seen.observation, frameUrls: snap?.frameUrls ?? [], newPassword: snap?.newPassword ?? false,
       });
-      return { access: { ...verdict, checkedAt: checkedAt(), finalUrl: finalUrl.length <= 4096 ? finalUrl : null }, ...seen };
+      return { access: { ...verdict, checkedAt: checkedAt(), finalUrl: finalUrl.length <= 4096 ? finalUrl : null }, title: snap?.title.trim() || null, ...seen };
     },
     async observe(): Promise<Observed> {
       const { observation, screenshot, settled } = await look();

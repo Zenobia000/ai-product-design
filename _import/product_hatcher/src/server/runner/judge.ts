@@ -32,8 +32,8 @@ export type Judged = {
 };
 
 const isJudgment = validator<SuccessJudgment>("model-outputs.schema.json#/$defs/successJudgment");
-/** Claude 或磁碟已經無法使用，不再送出判定請求。 */
-const NO_REQUEST: readonly StopReason[] = ["model_auth_failed", "model_quota_exceeded", "model_unavailable", "model_timeout", "storage_failed"];
+/** Claude、磁碟或測試程式本身已經出問題，不再送出判定請求。 */
+const NO_REQUEST: readonly StopReason[] = ["model_auth_failed", "model_quota_exceeded", "model_unavailable", "model_timeout", "storage_failed", "internal_error"];
 const cut = (text: string) => text.slice(0, 4000);
 
 type Site = { target: Run["snapshot"]["target"]; project: { url: string } };

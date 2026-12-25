@@ -16,6 +16,8 @@ export type RunLog = {
   readonly recorder: Recorder;
   /** 存檔後送出 attempt.status_changed。 */
   saveAttempt(attempt: TaskAttempt): Promise<void>;
+  /** 續跑時加上新的任務。 */
+  addAttempts(attempts: readonly TaskAttempt[]): Promise<void>;
   progress(stage: Stage, current?: Current | null): Promise<void>;
   /** 其他事件（例如整輪狀態）；呼叫前必須先存好對應的檔案。 */
   emit<T extends RunEvent["type"]>(type: T, data: Extract<RunEvent, { type: T }>["data"]): Promise<void>;
@@ -61,6 +63,15 @@ export async function openRunLog(
         await storage.write(files.attempts(runId), next);
         attempts = next;
         await publish("attempt.status_changed", { attempt: saved });
+      });
+    },
+    addAttempts: (added) => {
+      const saved = structuredClone(added);
+      return enqueue(async () => {
+        const next = [...attempts, ...saved].sort((a, b) => a.order - b.order);
+        await storage.write(files.attempts(runId), next);
+        attempts = next;
+        for (const attempt of saved) await publish("attempt.status_changed", { attempt });
       });
     },
     progress: (stage, current = null) => enqueue(() => {

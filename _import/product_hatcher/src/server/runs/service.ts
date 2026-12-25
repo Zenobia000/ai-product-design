@@ -160,7 +160,7 @@ export function createRuns({ port, network, storage, secrets, model, prep, revis
       if (!closing.signal.aborted) await work();
     };
     return {
-      get attempts() { return log.attempts; }, recorder: log.recorder, emit: log.emit,
+      get attempts() { return log.attempts; }, recorder: log.recorder, emit: log.emit, addAttempts: log.addAttempts,
       saveAttempt: (attempt) => gate(() => log.saveAttempt(attempt)), progress: (...args) => gate(() => log.progress(...args)),
     };
   }

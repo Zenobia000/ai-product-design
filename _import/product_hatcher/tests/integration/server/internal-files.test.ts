@@ -4,11 +4,13 @@ import { buildApp } from "../../../src/server/app.ts";
 import { loadConfig } from "../../../src/server/config.ts";
 import { validator } from "../../../src/shared/contracts.ts";
 import { AUTH } from "../../fixtures/tokens.ts";
+import { tempDir } from "./helpers.ts";
 
 const config = loadConfig(), HEADERS = { ...AUTH, host: `127.0.0.1:${config.port}` };
 const isError = validator("internal.schema.json#/$defs/error");
 let app: Awaited<ReturnType<typeof buildApp>>;
-beforeEach(async () => { app = await buildApp({ config }); });
+// 各測試檔同時執行，共用同一個資料夾會搶鎖。
+beforeEach(async () => { app = await buildApp({ config: { ...config, dataDir: tempDir() } }); });
 afterEach(async () => { await app.close(); });
 
 const archive = (files: Record<string, string>) => Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])))).toString("base64");
