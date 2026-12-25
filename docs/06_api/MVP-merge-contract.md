@@ -50,7 +50,7 @@ tester 不再有自己的專案、人設、任務、分析、設定與金鑰功�
 - `external_ok` 不是 `true` 就回 `409 external_not_allowed`：不建專案、不存檔、不呼叫模型。
 - 上傳的錯誤碼：`upload_too_large`（413）、`upload_bad_format`、`upload_no_entry_html`、`upload_unsafe_path`、`upload_too_many_files`（422）。
 - 檢查全部在記憶體完成，任何一項不合格就整包拒收；合格才寫檔，寫完才改名成 `v<N>`，不會出現寫到一半的版本。沒有 `Content-Length`，或帶了 `Transfer-Encoding`，回 411，超過上限在讀內容之前就回 413。
-- 上限：上傳檔 20 MB、解開後單檔 25 MB、總量 100 MB、2000 個檔案、路徑 32 層與 240 字元。以實際解出的量計算，不信任檔頭。同時最多處理 2 份，其餘排隊；磁碟剩不到 1 GB 時回 507 `storage_full`。
+- 上限：上傳檔 20 MB、解開後單檔 25 MB、總量 100 MB、2000 個檔案、5000 個資料夾、路徑 32 層與 240 字元。以實際解出的量計算，不信任檔頭。同時最多處理 2 份，另外 4 份可以排隊，最多等 20 秒；超過回 `503 upload_busy`；磁碟剩不到 1 GB 時回 507 `storage_full`。
 - `external_ok` 只收布林值：`false` 回 409 `external_not_allowed`；`"yes"`、`1` 等回 422（FastAPI 的欄位錯誤格式）。
 - 首頁取最淺的 `index.html`；沒有時，只有一個 HTML 才採用它。整包只有一個外層資料夾時會去掉。
 - 上傳的網站還不能預覽（`preview_url=null`）：要先做好 §3.4 的隔離與 CORS。`editable=null` 表示還沒判斷 AI 能不能改。

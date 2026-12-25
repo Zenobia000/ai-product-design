@@ -96,8 +96,10 @@ def test_deep_paths_cannot_use_up_memory():
     assert code(make(HOME, ("d/" + ok, b"x"))) == "upload_unsafe_path"
     assert code(make(HOME, ("x" * 120 + "/" + "y" * 120, b"x"))) == "upload_unsafe_path"
     deep = make(HOME, *((f"node_modules/{i}/" + "/".join(["d"] * 500), b"") for i in range(6000)))
-    kept = make(HOME, *((f"{i}/" + "/".join(["dd"] * 30), b"") for i in range(uploads.MAX_FILES - 1)))      # 合格的最壞情況
-    for data, want in ((deep, "upload_unsafe_path"), (kept, None)):
+    wide = make(HOME, *((f"{i}/" + "/".join(["dd"] * 30), b"") for i in range(uploads.MAX_FILES - 1)))      # 稽核發現：約 6 萬個資料夾，存檔 77 秒
+    kept = make(HOME, *((f"{i % 160}/" + "/".join(["dd"] * 30) + f"/{i}.css", b"") for i in range(uploads.MAX_FILES - 1)))      # 接近上限、合格
+    empty = make(HOME, *((f"e{i}/", b"") for i in range(uploads.MAX_FOLDERS + 1)))
+    for data, want in ((deep, "upload_unsafe_path"), (wide, "upload_too_many_files"), (empty, "upload_too_many_files"), (kept, None)):
         tracemalloc.start()
         try:
             assert (code(data) if want else uploads.read("a.zip", data).entry) == (want or "index.html")
@@ -206,7 +208,7 @@ def test_consent_must_be_a_real_boolean(client, value):
 
 
 @pytest.mark.parametrize("err,status,want", [(errno.ENAMETOOLONG, 422, "upload_unsafe_path"), (errno.EEXIST, 422, "upload_unsafe_path"), (errno.ENOSPC, 507, "storage_full")])
-def test_names_the_disk_cannot_hold(client, tmp_path, monkeypatch, err, status, want):
+def test_names_the_disk_cannot_hold(client, tmp_path, monkeypatch, caplog, err, status, want):
     real = open
     def fake(path, mode="r", *a, **k):
         if mode == "xb":
@@ -215,6 +217,7 @@ def test_names_the_disk_cannot_hold(client, tmp_path, monkeypatch, err, status, 
     monkeypatch.setattr(uploads, "open", fake, raising=False)
     r = client.post("/api/projects/upload", json=body(make(HOME)))
     assert r.status_code == status and r.json()["detail"]["code"] == want
+    assert errno.errorcode[err] in caplog.text and "index.html" not in caplog.text      # 原始錯誤留在紀錄，但不記檔名
     assert client.get("/api/projects").json() == [] and not list((tmp_path / "up").rglob("*"))
 
 
@@ -241,6 +244,19 @@ def test_unpacking_is_limited(client, monkeypatch):
     [t.start() for t in ts]
     [t.join() for t in ts]
     assert peak[0] <= uploads.MAX_PARALLEL and len(client.get("/api/projects").json()) == 6
+
+
+def test_waiting_for_a_slot_gives_up(client, monkeypatch):
+    monkeypatch.setattr(uploads, "SLOT_WAIT", 0.05)
+    for lock, n in ((uploads._slots, uploads.MAX_PARALLEL), (uploads._line, uploads.MAX_PARALLEL + uploads.MAX_WAITING)):
+        [lock.acquire() for _ in range(n)]
+        try:
+            r = client.post("/api/projects/upload", json=body(make(HOME)))
+        finally:
+            [lock.release() for _ in range(n)]
+        assert r.status_code == 503 and r.json()["detail"]["code"] == "upload_busy"
+    assert client.get("/api/projects").json() == []
+    assert client.post("/api/projects/upload", json=body(make(HOME))).status_code == 201      # 名額有還回去
 
 
 def test_no_consent_leaves_nothing(client, tmp_path):

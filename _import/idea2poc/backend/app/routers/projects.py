@@ -36,7 +36,7 @@ class LimitedBody(APIRoute):
 
 router = APIRouter(prefix="/api", tags=["projects"])
 upload_router = APIRouter(prefix="/api", tags=["projects"], route_class=LimitedBody)
-UPLOAD_ERRORS = ("length_required", "external_not_allowed", "upload_too_large", "upload_bad_format", "upload_no_entry_html", "upload_unsafe_path", "upload_too_many_files", "storage_full")
+UPLOAD_ERRORS = ("length_required", "external_not_allowed", "upload_too_large", "upload_bad_format", "upload_no_entry_html", "upload_unsafe_path", "upload_too_many_files", "upload_busy", "storage_full")
 RUN_BUDGET_USD = 5.0
 
 
