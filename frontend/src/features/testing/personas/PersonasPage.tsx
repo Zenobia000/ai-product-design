@@ -10,6 +10,7 @@ import { groundedLabel, LEVEL, strategyText } from "../logic/labels";
 import { blankPersona, PersonaDialog } from "./PersonaDialog";
 import { blankTask, TaskDialog } from "./TaskDialog";
 import { useTesting, type Kind, type Persona, type PersonaSet, type Task, type TestPlan } from "./queries";
+import { RunActiveLink } from "../RunActiveLink";
 import s from "./PersonasPage.module.css";
 
 const MAX_PERSONAS = 8;
@@ -267,6 +268,7 @@ function Decision({ t, onStarted }: { t: ReturnType<typeof useTesting>; onStarte
         { value: "mobile", label: "手機尺寸（390×844）", description: "手機尺寸是把瀏覽器開成手機大小，不是用真手機" },
       ] }}
       primary={{ label: oldPlan ? "沿用這份計畫並開始內測" : "開始內測", onClick: () => t.startRun.mutate(device, { onSuccess: (run) => onStarted(run.id) }) }}>
+      <RunActiveLink error={t.startRun.error} />
       {oldPlan && <p>這份計畫是依舊版人設寫的。</p>}
       <p>{personas.personas?.length ?? 0} 位人設 × {plan.tasks?.length ?? 0} 個任務。本輪花費上限 {usd(flow.default_run_budget_usd)}，到上限會暫停。</p>
     </DecisionCard>

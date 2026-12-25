@@ -10,6 +10,7 @@ import { numberIssues } from "../testing/logic/report";
 import { uploadMessage } from "../testing/upload/errors";
 import { toBase64 } from "../testing/upload/UploadPage";
 import { ProjectPaused, useDoc, useRefresh } from "./common";
+import { RunActiveLink } from "../testing/RunActiveLink";
 import s from "./iteration.module.css";
 
 type Set_ = Schemas["ProposalSet"];
@@ -78,11 +79,11 @@ export function ProposalsPage() {
       : null)
     : !set.editable ? <DecisionCard kind="decide" title="這個版本不能由 AI 直接改" busy={busy} error={error}
         primary={{ label: "上傳新版", onClick: () => setUploading(true) }} secondary={{ label: "結案", onClick: () => setFinishing(true) }} />
-    : <DecisionCard kind="decide" title="要照哪個方案改？" busy={busy} error={error} note={noteField}
+    : <><DecisionCard kind="decide" title="要照哪個方案改？" busy={busy} error={error} note={noteField}
         choice={{ legend: "改版方案", value: chosen ? [chosen] : [], onChange: (v) => setChosen(v[0]),
           options: (set.proposals ?? []).map((p) => ({ value: p.id, label: `方案 ${p.label}`, description: p.title })) }}
         primary={{ label: "照這個方案改", blockedReason: chosen ? undefined : "先選一個方案", onClick: () => setAsking(true) }}
-        secondary={{ label: "重新產生方案", onClick: () => generate.mutate() }} />;
+        secondary={{ label: "重新產生方案", onClick: () => generate.mutate() }} /><RunActiveLink error={select.error} /></>;
 
   const issues = numberIssues(report?.issues ?? []);
   return (
@@ -190,6 +191,7 @@ function UploadDialog({ pid, onClose }: { pid: string; onClose(): void }) {
       <Choice legend="這份資料能不能送到雲端 AI" value={ok ? [ok] : []} onChange={(v) => setOk(v[0])}
         options={[{ value: "yes", label: "可以送到雲端 AI" }, { value: "no", label: "含機敏資料，或不確定" }]} />
       {upload.error && <Notice tone="bad" title={upload.error instanceof ApiFailure ? uploadMessage(upload.error) : failureText(upload.error)!} live="alert" level={3} />}
+      <RunActiveLink error={upload.error} />
     </Dialog>
   );
 }
