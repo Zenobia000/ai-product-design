@@ -63,9 +63,10 @@ async function createApp({ config, logStream, webRoot = WEB_ROOT }: AppOptions, 
   app.setErrorHandler(sendError);
 
   // 擋下其他網站借使用者的瀏覽器操作本工具（DNS rebinding、CSRF）。首頁與靜態檔也檢查 Host。
+  const hosts = config.allowedHosts.map((name) => (name.includes(":") ? name : `${name}:${config.port}`));
   app.addHook("onRequest", async (request) => {
     const { host, origin } = request.headers;
-    if (!host || !config.allowedHosts.includes(host.toLowerCase())) throw new ApiError("request_not_allowed");
+    if (!host || !hosts.includes(host.toLowerCase())) throw new ApiError("request_not_allowed");
     if (request.method === "GET" || request.method === "HEAD") return;
     if (origin !== `http://${host}` || request.headers["x-uxt-request"] !== "1") throw new ApiError("request_not_allowed");
   });

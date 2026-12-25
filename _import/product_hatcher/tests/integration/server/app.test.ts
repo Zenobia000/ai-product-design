@@ -62,14 +62,14 @@ test("開放給其他容器時：只接受列出的主機名稱，來源檢查�
   const dir = mkdtempSync(join(tmpdir(), "uxt-host-")), env = { UXT_DATA_DIR: join(dir, "data"), UXT_SECRETS_DIR: join(dir, "secrets"), UXT_HOST: "0.0.0.0" };
   for (const names of [undefined, "", " , ", "*", "http://tester", "tester/", "a b", "tester:x"]) expect(() => loadConfig({ ...env, UXT_ALLOWED_HOSTS: names }), names).toThrow("UXT_ALLOWED_HOSTS");
   for (const host of ["tester", "::", "0.0.0.0:4310"]) expect(() => loadConfig({ ...env, UXT_HOST: host, UXT_ALLOWED_HOSTS: "tester" }), host).toThrow("UXT_HOST");
-  const other = await buildApp({ config: loadConfig({ ...env, UXT_ALLOWED_HOSTS: "Tester, proxy.internal:8080" }), webRoot });
+  const other = await buildApp({ config: { ...loadConfig({ ...env, UXT_ALLOWED_HOSTS: "Tester, proxy.internal:8080" }), port: 4999 }, webRoot });
   try {
     const get = async (host: string) => (await other.inject({ url: "/api/v1/projects", headers: { host } })).statusCode;
-    for (const host of ["tester:4310", "TESTER:4310", "proxy.internal:8080", "127.0.0.1:4310", "localhost:4310"]) expect(await get(host), host).toBe(200);
-    for (const host of ["tester", "tester:80", "proxy.internal:4310", "proxy.internal", "0.0.0.0:4310", "evil.example:4310", "x.tester:4310"]) expect(await get(host), host).toBe(403);
-    const post = async (headers: Record<string, string>) => (await other.inject({ method: "POST", url: "/api/v1/projects", headers: { host: "tester:4310", "x-uxt-request": "1", ...headers }, payload: {} })).statusCode;
-    expect(await post({ origin: "http://tester:4310" })).toBe(400); // 通過來源檢查，才會走到內容檢查
-    for (const origin of ["http://127.0.0.1:4310", "http://proxy.internal:8080", "http://tester", "null"]) expect(await post({ origin }), origin).toBe(403);
+    for (const host of ["tester:4999", "TESTER:4999", "proxy.internal:8080", "127.0.0.1:4999", "localhost:4999"]) expect(await get(host), host).toBe(200);
+    for (const host of ["tester", "tester:80", "proxy.internal:4999", "proxy.internal", "0.0.0.0:4999", "evil.example:4999", "x.tester:4999"]) expect(await get(host), host).toBe(403);
+    const post = async (headers: Record<string, string>) => (await other.inject({ method: "POST", url: "/api/v1/projects", headers: { host: "tester:4999", "x-uxt-request": "1", ...headers }, payload: {} })).statusCode;
+    expect(await post({ origin: "http://tester:4999" })).toBe(400); // 通過來源檢查，才會走到內容檢查
+    for (const origin of ["http://127.0.0.1:4999", "http://proxy.internal:8080", "http://tester", "null"]) expect(await post({ origin }), origin).toBe(403);
     expect(await post({})).toBe(403);
   } finally { await other.close(); rmSync(dir, { recursive: true, force: true }); }
 });
