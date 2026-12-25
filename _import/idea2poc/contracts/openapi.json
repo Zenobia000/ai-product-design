@@ -903,6 +903,15 @@
             "title": "Attempt Id",
             "type": "string"
           },
+          "blocked_connections": {
+            "default": [],
+            "description": "這次嘗試中被我們擋掉的連線；沒有就是空陣列",
+            "items": {
+              "$ref": "#/components/schemas/BlockedConnection"
+            },
+            "title": "Blocked Connections",
+            "type": "array"
+          },
           "evidence_ids": {
             "default": [],
             "items": {
@@ -1040,6 +1049,44 @@
           "label"
         ],
         "title": "BackTarget",
+        "type": "object"
+      },
+      "BlockedConnection": {
+        "additionalProperties": false,
+        "description": "受測網站想連、但被我們擋掉的位置。畫面缺東西可能是因為這個，不一定是網站的問題。",
+        "properties": {
+          "count": {
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "port": {
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port",
+            "type": "integer"
+          },
+          "reason": {
+            "enum": [
+              "not_allowed",
+              "internal_address",
+              "port_not_allowed"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "port",
+          "reason",
+          "count"
+        ],
+        "title": "BlockedConnection",
         "type": "object"
       },
       "BriefDraft": {
@@ -10492,8 +10539,24 @@
             "title": "Agent",
             "type": "string"
           },
+          "attempt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt Id"
+          },
           "completion_tokens": {
             "title": "Completion Tokens",
+            "type": "integer"
+          },
+          "cost_unknown": {
+            "description": "這次呼叫有幾次請求沒收到回覆、費用不明；cost_usd 已用最壞金額暫計",
+            "title": "Cost Unknown",
             "type": "integer"
           },
           "cost_usd": {
@@ -10537,6 +10600,23 @@
             "title": "Prompt Tokens",
             "type": "integer"
           },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "內測那一輪；null＝算在專案上限",
+            "title": "Run Id"
+          },
+          "step": {
+            "description": "1→100 的步驟名稱；0→1 是空的",
+            "title": "Step",
+            "type": "string"
+          },
           "task_id": {
             "anyOf": [
               {
@@ -10567,7 +10647,11 @@
           "ok",
           "error",
           "created_at",
-          "fallback_from"
+          "fallback_from",
+          "cost_unknown",
+          "run_id",
+          "attempt_id",
+          "step"
         ],
         "title": "UsageCall",
         "type": "object"
