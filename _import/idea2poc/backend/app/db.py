@@ -152,9 +152,18 @@ def list_messages(pid: str) -> list[dict]:
 
 
 # ---- artifacts
-def save_artifact(pid: str, type_: str, data: dict, created_by: str) -> dict:
-    """自動遞增版本；回傳蓋章後的 data。"""
+class ProjectClosed(RuntimeError):
+    """寫入時專案已經結案。"""
+
+
+def save_artifact(pid: str, type_: str, data: dict, created_by: str, unless_closed: bool = False) -> dict:
+    """自動遞增版本；回傳蓋章後的 data。unless_closed：在同一個交易裡確認還沒結案，已結案就丟 ProjectClosed、不寫入。"""
     with conn() as c:
+        if unless_closed:
+            c.execute("BEGIN IMMEDIATE")
+            p = c.execute("SELECT status FROM projects WHERE id=?", (pid,)).fetchone()
+            if p and p["status"] == "delivered":
+                raise ProjectClosed(pid)
         v = (c.execute("SELECT MAX(version) m FROM artifacts WHERE project_id=? AND type=?",
                        (pid, type_)).fetchone()["m"] or 0) + 1
         data = {**data, "project_id": pid, "version": v, "created_by": created_by,

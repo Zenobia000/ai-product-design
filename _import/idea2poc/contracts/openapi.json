@@ -10964,7 +10964,7 @@
     },
     "/api/projects/import": {
       "post": {
-        "description": "匯入專案包：body 直接放 zip 位元組（Content-Type: application/zip）。壞包／不安全的包整包拒收（422）。",
+        "description": "匯入專案包：body 直接放 zip 位元組（Content-Type: application/zip）。壞包／不安全的包整包拒收（422）；同編號的專案正在執行 409。",
         "operationId": "import_project_api_projects_import_post",
         "parameters": [
           {
@@ -12741,7 +12741,7 @@
                 }
               }
             },
-            "description": "project_not_closed、reopen_unavailable"
+            "description": "project_not_closed、reopen_unavailable、reopen_failed"
           },
           "422": {
             "content": {

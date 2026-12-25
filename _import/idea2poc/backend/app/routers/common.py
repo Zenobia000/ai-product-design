@@ -24,6 +24,7 @@ CODES = {
     "project_closed": (409, "專案已結案，請先重新打開"),
     "project_not_closed": (409, "專案還沒結案，不需要重新打開"),
     "reopen_unavailable": (409, "這個專案沒有流程紀錄，不能重新打開；仍可查看與下載"),
+    "reopen_failed": (409, "重新打開沒有完成，專案仍是已結案，可以再試一次"),
     "version_conflict": (409, "內容已經有新版本，請重新載入再改"),
     "personas_not_confirmed": (409, "請先確認人設"),
     "personas_stale": (409, "人設依據的決定已經改變，請再確認一次"),
