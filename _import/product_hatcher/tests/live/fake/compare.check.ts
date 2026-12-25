@@ -130,7 +130,9 @@ test("F02：報告列出埋的問題就算找到，並附上截圖與跨次帳�
   expect(asked).toContain("per_06");
   for (const other of ["per_01", "示意目標", "查借閱紀錄"]) expect(asked).not.toContain(other); // 沒用到的範例人設與任務
   // 預期結果與網站代號不可以給模型看到。
-  const sent = JSON.stringify(fake.requests.map((x) => x.body));
+  // 截圖的 base64 是亂碼，三個字元隨機就會撞到「F02」，所以只看文字。
+  const sent = JSON.stringify(fake.requests.map((x) => x.body), (key, value) => (key === "data" ? "（圖片）" : value));
+  expect(sent).toContain("（圖片）");
   for (const secret of ["F02", "沒有反應，任務無法完成", "介面阻斷"]) expect(sent).not.toContain(secret);
 });
 
