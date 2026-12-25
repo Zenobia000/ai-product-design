@@ -173,9 +173,9 @@ stateDiagram-v2
 
 - 停在 `trial` 時，專案是 `waiting`；內測不改專案狀態，所以**不會互鎖**。
 - 一輪正在跑時，`checkpoints/{cid}/decision` 與 `reopen` 回 `409 run_active`；因上限暫停的一輪不擋。`stop` 永遠可用，所以一定解得開。
-- `select` 與 `finish` 用既有的 `claim_checkpoint` 搶佔 `trial`；別處已先作答就回 `409 trial_not_waiting`。
+- `select` 與 `finish` 用 `claim_decision` 搶佔 `trial`；別處已先作答就回 `409 trial_not_waiting`。
 - **`finish` 對 `trial` 送 `accept` 時，`text` 必須是空字串**：帶文字會被 `_apply_trial` 當成 `revise`。
-- **專案花費已到上限時，`select` 與內測後的直接修改回 `409 budget_exceeded`，不開始。** 原因：回饋分流遇到上限時不會暫停，而是退回重選功能範圍，使用者會不知道為什麼。開始後才到上限的，照常記成 `paused_budget`。
+- **專案花費已到上限時，`select` 與內測後的直接修改回 `409 budget_exceeded`，不開始。** 開始後才到上限的（包括判斷回饋那一步），記成 `paused_budget`，調高後從停下的地方接續。
 - **上傳專案**：靜態網站可以自動修改，成功才存成新的一版（`versions` 的 `source=revision`），原本的版本不動。不能改時方案照常產生，`editable=false`，`reason_code` 為 `framework_source`、`bundled_output`，或 `not_checked`（執行器沒開、還沒判斷）。能不能改以選案時出發的那一版為準。
 - 上傳專案改檔時，backend 自己核對三件事：只改方案內的檔案、錯誤訊息把 `planItemId` 換成項目名稱、執行器回來的檔案照上傳的規則重新檢查。檢查沒過會請 AI 再改一次，仍不過就 `failed`，不產生新版本。後端重啟時改到一半的，記為失敗，要重新選案。改版進行中不能上傳新檔（`409 revision_running`）。
 - 前後對照圖由 `comparisons[].before_url`、`after_url` 給，沒有圖就是 `null`。0→1 的改版目前沒有對照圖。
@@ -284,7 +284,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | `/internal/files/inspect`、`/internal/files/apply` | `inspectRequest`、`applyRequest` | `inspectResponse`、`applyResponse` |
 | `/internal/agent-steps/decide`、`…/judge` | `decideRequest`、`judgeRequest` | `decideResponse`、`judgeResponse` |
 
-- 錯誤一律用 `error`。HTTP 狀態：`unauthorized` 401、`validation_failed` 422、`not_found` 404；`run_conflict`、`run_already_active`、`run_not_active`、`run_not_finished`、`turn_conflict`、`turn_out_of_order` 409；`budget_exceeded` 402；`site_unreachable`、`browser_crashed` 與各種 `model_*` 502；`source_unsupported`、`result_too_large` 422（後者是 `files/apply` 的回應超過 40,000,000 位元組，重試沒有用）；其餘 500。**呼叫端看 `code`，不看狀態碼。**
+- 錯誤一律用 `error`。HTTP 狀態：`unauthorized` 401、`validation_failed` 422、`not_found` 404；`run_conflict`、`run_already_active`、`run_not_active`、`run_not_finished`、`turn_conflict`、`turn_out_of_order` 409；`budget_exceeded` 402；`site_unreachable`、`browser_crashed` 與各種 `model_*` 502；`source_unsupported`、`result_too_large` 422（後者是 `files/apply` 或 `runs/{rid}/result` 的回應超過 40,000,000 位元組，重試沒有用；`files/apply` 會先拿掉對照圖再量一次，拿掉時回應帶 `imagesOmitted: "too_large"`）；其餘 500。**呼叫端看 `code`，不看狀態碼。**
 - `decide`、`judge` 的 `input` 欄位名稱是提示詞的正式輸入名稱（`persona_profile` 等），保持 snake_case。
 - `toolCall.input` 要另外用 `tools.v1.json` 同名工具的 `input_schema` 驗證；`internal.schema.json` 只檢查它是物件。
 - MVP 不支援測試帳號：不收 `logged_in` 的任務，`credentialRef` 一律為 `null`。

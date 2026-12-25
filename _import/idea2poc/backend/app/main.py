@@ -314,7 +314,7 @@ def _broken(raw: dict) -> dict:
     msg = "這個專案的資料有問題，無法顯示"
     return {"id": text["id"], "title": title, "idea": "", "status": "failed", "stage": "clarify", "short_title": title, "mode": MODE, "status_label": msg,
             "pending_action": None, "stale_artifacts": [], "round": 0, "stages": [{"key": k, "label": label, "status": "pending"} for k, label in STAGES],
-            "waiting_for": None, "pending_checkpoint": None, "error": msg, "failure": None, "phase": "discovery", "paused": None,
+            "waiting_for": None, "pending_checkpoint": None, "error": msg, "failure": None, "regenerating": None, "phase": "discovery", "paused": None,
             "created_at": text["created_at"], "updated_at": text["updated_at"]}
 
 
@@ -797,7 +797,7 @@ async def reopen(pid: str, cid: str, body: ReopenBody, request: Request, wait: b
 def _resume_value(pid: str, cp: dict) -> dict:
     """重送已存下的決定。附件不在決定裡，從那則訊息的 meta 補回。"""
     meta = next((m["meta"] for m in reversed(db.list_messages(pid))
-                 if m["meta"].get("checkpoint_id") == cp["id"] and not m["meta"].get("regenerate")), {})
+                 if (m["meta"] or {}).get("checkpoint_id") == cp["id"] and not m["meta"].get("regenerate")), {})
     return {**cp["user_decision"], "images": [], **{k: v for k, v in meta.items() if k != "checkpoint_id"}}
 
 

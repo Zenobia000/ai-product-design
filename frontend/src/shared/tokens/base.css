@@ -8,4 +8,6 @@ h3 { font: var(--pv-type-body-strong); }
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--pv-text-brand); }
 :focus-visible { outline: none; box-shadow: var(--pv-focus-ring); }
+/* 換頁或開彈窗時由程式把焦點移到標題，給讀屏用；標題不能操作，不畫焦點框 */
+:is(h1, h2)[tabindex="-1"]:focus-visible { box-shadow: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

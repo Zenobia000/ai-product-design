@@ -355,7 +355,7 @@ def claim_decision(pid: str, cid: str, decision: dict, supersede: bool = False) 
     """原子地把 pending → decided、專案改成執行中；只有第一個呼叫者回 True（重複送出只算一次）。
     同一個交易，中途被關掉不會只做一半。supersede：重新產生時舊卡一起作廢。"""
     with conn() as c:
-        cur = c.execute("UPDATE checkpoints SET status='decided',decision=?,decided_at=?,superseded=? WHERE id=? AND status='pending'",
+        cur = c.execute("UPDATE checkpoints SET status='decided',decision=?,decided_at=?,superseded=? WHERE id=? AND status='pending' AND COALESCE(superseded,0)=0",
                         (_j(decision), now(), int(supersede), cid))
         if cur.rowcount != 1:
             return False

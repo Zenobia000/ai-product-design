@@ -56,16 +56,21 @@ def edit(p: dict, r: dict, stage) -> dict:
         if any((e["planItemId"], e["path"]) not in allowed for e in edits):      # 執行器看不到計畫，所以在這裡核對
             raise EditFailed("AI 想改方案以外的檔案，已停止，沒有產生新版本")
         stage("checking")
-        done = tester.call("POST", "/internal/files/apply", {"archive": archive, "entryHtml": site["entry"], "edits": edits}, timeout=600)
+        try:
+            done = tester.call("POST", "/internal/files/apply", {"archive": archive, "entryHtml": site["entry"], "edits": edits}, timeout=600)
+        except tester.TesterError as e:
+            if e.code == "result_too_large":
+                raise EditFailed(tester.TOO_LARGE_SITE) from None
+            raise
         if done["status"] == "ready":
-            return _save(pid, r["id"], site["entry"], done, stage)
+            return _save(pid, r["id"], site["entry"], done, stage, d.get("unverified") or [])
         problem = "\n".join(c["message"] for c in done["checks"] if c["status"] == "failed") or "修改後的檢查沒有通過"
     for i in items:
         problem = problem.replace(i["planItemId"], i["purpose"])
     raise EditFailed(f"修改後的檢查沒有通過，沒有產生新版本：{problem[:400]}")
 
 
-def _save(pid: str, rid: str, entry: str, done: dict, stage) -> dict:
+def _save(pid: str, rid: str, entry: str, done: dict, stage, known: list[str]) -> dict:
     stage("capturing")
     try:                                        # 執行器會開別人寫的網頁，回來的檔案照上傳的規則再檢查一次
         files = uploads.unpack(base64.b64decode(done["archive"], validate=True))
@@ -80,7 +85,8 @@ def _save(pid: str, rid: str, entry: str, done: dict, stage) -> dict:
         urls = {k: keep(pid, rid, f"{n}-{k}", c[k]) for k in ("before", "after")}
         out.append({"page": c["pagePath"], "before_url": urls["before"], "after_url": urls["after"]})
     site_support.check_later(pid, saved["version"])
-    return {"to_version": saved["version"], "comparisons": out}
+    return {"to_version": saved["version"], "comparisons": out,
+            **({"unverified": [*known, "前後對照圖太大，沒有保留，請自行比較兩個版本"]} if done.get("imagesOmitted") else {})}
 
 
 def keep(pid: str, rid: str, name: str, image: Optional[dict]) -> Optional[str]:

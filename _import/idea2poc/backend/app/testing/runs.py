@@ -250,19 +250,25 @@ def _follow(rid: str, first: Optional[str]) -> None:
         time.sleep(POLL_SECONDS)
 
 
-def _result(rid: str) -> Optional[dict]:
+def _result(rid: str) -> tuple[Optional[dict], Optional[tuple[str, str]]]:
+    """（結果, 拿不到的原因）。"""
+    why = None
     for wait in (0, 1, 3):
         time.sleep(wait)
         try:
-            return tester.call("GET", f"/internal/runs/{rid}/result")
+            return tester.call("GET", f"/internal/runs/{rid}/result"), None
         except tester.TesterError as e:
             log.warning("拿不到這一輪的結果 %s：%s", rid, e.code)
-    return None
+            why = (e.code, e.message)
+            if e.code == "result_too_large":      # 再試也一樣大
+                break
+    return None, why
 
 
 def _settle(rid: str, view: dict) -> None:
     """執行器說暫停或結束了：先拿結果，再改狀態，前端看到結束時報告一定拿得到。"""
-    keep = {"progress": {"view": view}, "result": _result(rid), "started_at": view["startedAt"]}
+    result, missing = _result(rid)
+    keep = {"progress": {"view": view}, "result": result, "started_at": view["startedAt"]}
     shots.collect(store.get_run(rid)["project_id"], rid, keep["result"] or {})
     if view["status"] == "paused":
         if store.move_run(rid, ("pending", "running"), status="paused_budget", reason_code="budget_exceeded", message=PAUSED, **keep):
@@ -272,6 +278,8 @@ def _settle(rid: str, view: dict) -> None:
         _quietly("POST", f"/internal/runs/{rid}/stop")
     error = view.get("error") or {}
     code, message = {"stopped": ("user_stopped", STOPPED), "failed": (error.get("code") or "internal_error", error.get("message") or "測試程式發生問題，請再試一次")}.get(view["status"], (None, None))
+    if missing and view["status"] == "completed":      # 測完了卻沒有報告，不可以說成功
+        view, (code, message) = {**view, "status": "failed"}, missing
     _end(rid, store.ACTIVE, status=view["status"], reason_code=code, message=message, ended_at=view.get("endedAt") or db.now(), **keep)
 
 
