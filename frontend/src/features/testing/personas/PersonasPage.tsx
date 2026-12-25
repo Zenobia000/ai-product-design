@@ -71,11 +71,14 @@ export function PersonasPage() {
                   <details className={s.details}><summary>做事方式</summary><p>{strategyText(p.strategy)}</p></details>
                   <p className={s.meta}>{groundedLabel(p.grounded_in ?? [])}</p>
                   {!closed && (
+                  <>
                   <div className={s.actions}>
                     <Button small onClick={() => { t.savePersonas.reset(); setEditing({ kind: "persona", value: p, isNew: false }); }}>改<span className="sr-only">「{p.name}」</span></Button>
-                    <Button small variant="quiet" blockedReason={people.length <= 1 && "至少要有 1 位"}
+                    <Button small variant="quiet" blockedReason={people.length <= 1} aria-describedby={people.length <= 1 ? `only-${p.id}` : undefined}
                       onClick={() => { t.savePersonas.reset(); setRemoving({ kind: "persona", id: p.id, name: p.name }); }}>刪除<span className="sr-only">「{p.name}」</span></Button>
                   </div>
+                  {people.length <= 1 && <p className={s.meta} id={`only-${p.id}`}>至少要有 1 位</p>}
+                  </>
                   )}
                 </li>
               ))}
@@ -105,11 +108,14 @@ export function PersonasPage() {
                     <ul>{task.success_criteria.map((c) => <li key={c.id}>{c.description}</li>)}</ul>
                     <p className={s.meta}>最多操作 {task.max_actions} 次・連續 {task.no_progress_limit} 次沒有進展就停</p>
                     {!closed && (
+                    <>
                     <div className={s.actions}>
                       <Button small onClick={() => { t.savePlan.reset(); setEditing({ kind: "task", value: task, isNew: false }); }}>改<span className="sr-only">「{task.name}」</span></Button>
-                      <Button small variant="quiet" blockedReason={tasks.length <= 1 && "至少要有 1 個任務"}
+                      <Button small variant="quiet" blockedReason={tasks.length <= 1} aria-describedby={tasks.length <= 1 ? `only-${task.id}` : undefined}
                         onClick={() => { t.savePlan.reset(); setRemoving({ kind: "task", id: task.id, name: task.name }); }}>刪除<span className="sr-only">「{task.name}」</span></Button>
                     </div>
+                    {tasks.length <= 1 && <p className={s.meta} id={`only-${task.id}`}>至少要有 1 個任務</p>}
+                    </>
                     )}
                   </li>
                 ))}
