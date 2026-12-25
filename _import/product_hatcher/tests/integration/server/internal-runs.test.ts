@@ -212,6 +212,13 @@ test("拒絕：沒有 token、帶 Origin、產品自己的服務、範圍外的�
     refused(await call("POST", "/observe", { target: aimed(origin).target, viewport: example.viewport }), 422, "validation_failed");
   }
   refused(await call("POST", "/runs", { ...request(), target: { network: "preview", startUrl: "http://127.0.0.1:4173/app/", allowedOrigins: ["http://127.0.0.1:4173"], pathPrefix: "/app/" } }), 422, "validation_failed");
+  // 只能有一個來源，而且就是 startUrl 的來源。
+  const own = "http://preview:4174", other = "http://demo-v2.localhost:4174";
+  for (const allowedOrigins of [[own, other], [own, own], [other], []]) {
+    const body = aimed(own), target = { ...body.target, allowedOrigins };
+    refused(await call("POST", "/runs", { ...body, target }), 422, "validation_failed");
+    refused(await call("POST", "/observe", { target, viewport: example.viewport }), 422, "validation_failed");
+  }
   expect(backend.seen).toEqual([]);
   for (const origin of ["http://preview:4174", "http://demo-v2.localhost:4174"]) {
     const runId = `run_${new URL(origin).hostname.replaceAll(/\W/g, "-")}`;

@@ -70,6 +70,8 @@ export type Gate = {
   during(actionId: string | null): void;
   /** 上次 allow() 之後擋下的連線，不重複。 */
   refused(): Refusal[];
+  /** 有位置因上限沒有列在 refused()。 */
+  refusedTruncated(): boolean;
   close(): void;
 };
 
@@ -91,30 +93,40 @@ const GRANTED = Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
 const REFUSED = Buffer.from([5, 5, 0, 1, 0, 0, 0, 0, 0, 0]); // 連線被拒絕
 /** 核准後多久內可以連線。瀏覽器忙碌或重試時會晚一點才真的連。 */
 const WEB_PORTS = new Set([80, 443]);
-/** Chromium 自己查詢表單自動填入用的主機，和受測網頁無關；一樣不能連，但不列入紀錄。 */
-const BROWSER_OWN = new Set(["content-autofill.googleapis.com"]);
-const TICKET_MS = 30_000, MAX_REFUSED = 20, MAX_ROWS = 100, MAX_ACTIONS = 50;
+/**
+ * Chromium 自己的連線，和受測網頁無關；一樣不能連，但不列入紀錄：表單自動填入，以及在輸入框打字時下載拼字字典。
+ * 主機與埠要完全相同。網頁自己連這些主機時，fetch、圖片、表單等會先經過 refuse()，照樣記錄；
+ * worker 與 service worker 的 WebSocket、WebRTC 走 TCP 或 TLS 的 TURN 不會經過，和瀏覽器自己的連線分不開，所以不會記錄（isolation.test.ts 有實測）。
+ */
+const BROWSER_OWN = new Set(["content-autofill.googleapis.com:443", "redirector.gvt1.com:443"]);
+const TICKET_MS = 30_000, MAX_REFUSED = 20, MAX_PER_HOST = 3, MAX_TYPES = 3, MAX_ACTIONS = 50;
 
 export async function startGate(options: GateOptions = {}): Promise<Gate> {
   const own = blockedPorts(options.blockedPorts, options.previewPort ?? null), clients = new Set<Socket>();
   /** 每個主機第一次解析到哪一類位址；換任務也不清除，否則網域可以趁換任務時改指到內部。 */
   const kinds = new Map<string, "public" | "internal">();
   let targets = new Set<string>(), refused = new Map<string, Refusal>(), tickets = new Map<string, { until: number; type: ResourceType | null }>(), acting: string | null = null;
-  /** 已經列出的主機、埠與原因。同一主機會依資源類型分成好幾筆，所以和筆數分開算上限，才不會少列主機。 */
-  let places = new Set<string>();
+  /** 已經列出的主機、埠與原因，以及各自分開列的類型。每個位置最多 5 筆：image、other 與最先出現的 3 種；一個位置用再多類型也擠不掉別的位置。 */
+  let places = new Map<string, { host: string; types: Set<ResourceType | null> }>(), truncated = false;
+  /** 同一主機最多 3 個位置，否則網頁對一個主機試很多埠，就能把別的主機擠掉。 */
+  const room = (host: string) => places.size < MAX_REFUSED && [...places.values()].filter((x) => x.host === host).length < MAX_PER_HOST;
   const ticket = (key: string) => { const found = tickets.get(key); return found && found.until > Date.now() ? found : null; };
 
   /** 只看字面判斷原因，不為了被擋下的網域去查 DNS，查詢本身也會把網域名稱送出去。 */
-  const note = (key: string, resourceType: ResourceType | null, resolvedInside = false) => {
+  const note = (key: string, seenType: ResourceType | null, resolvedInside = false) => {
     const at = key.lastIndexOf(":"), host = key.slice(0, at), port = Number(key.slice(at + 1));
     const inside = resolvedInside || (isIP(host) ? !isPublicAddress(host) : !host.includes(".") || host.endsWith(".localhost") || host.endsWith(".internal"));
-    const reason = inside ? "internal_address" : WEB_PORTS.has(port) ? "not_allowed" : "port_not_allowed", place = `${key} ${reason}`, id = `${place} ${resourceType}`, known = refused.get(id);
+    const reason = inside ? "internal_address" : WEB_PORTS.has(port) ? "not_allowed" : "port_not_allowed", place = `${key} ${reason}`, types = places.get(place)?.types ?? new Set();
+    const resourceType = seenType === "image" || types.has(seenType) || types.size < MAX_TYPES ? seenType : "other", id = `${place} ${resourceType}`, known = refused.get(id);
     if (known) {
       known.count++;
       if (acting && !known.actionIds?.includes(acting) && (known.actionIds?.length ?? 0) < MAX_ACTIONS) known.actionIds = known.actionIds ? [...known.actionIds, acting] : [acting];
     }
-    else if (refused.size < MAX_ROWS && (places.has(place) || places.size < MAX_REFUSED) && host && host.length <= 253 && !/[\s/?#@]/.test(host) && port > 0) {
-      places.add(place);
+    else if (!host || host.length > 253 || /[\s/?#@]/.test(host) || !(port > 0)) return;
+    else if (!places.has(place) && !room(host)) truncated = true;
+    else {
+      if (resourceType !== "image" && resourceType !== "other") types.add(resourceType);
+      places.set(place, { host, types });
       refused.set(id, { host, port, reason, count: 1, resourceType, actionIds: acting ? [acting] : null });
     }
   };
@@ -157,7 +169,7 @@ export async function startGate(options: GateOptions = {}): Promise<Gate> {
     let found = true;
     const to = command === 1 ? await route(host, port).catch(() => { found = false; return null; }) : null; // 網域不存在不是我們擋的
     if (!to || to === "inside") {
-      if (found && !BROWSER_OWN.has(plainHost(host))) note(`${plainHost(host)}:${port}`, ticket(`${plainHost(host)}:${port}`)?.type ?? null, to === "inside");
+      if (found && !BROWSER_OWN.has(`${plainHost(host)}:${port}`)) note(`${plainHost(host)}:${port}`, ticket(`${plainHost(host)}:${port}`)?.type ?? null, to === "inside");
       return void client.end(REFUSED);
     }
     if (client.destroyed) return;
@@ -181,7 +193,7 @@ export async function startGate(options: GateOptions = {}): Promise<Gate> {
   await once(server, "listening");
   return {
     server: `socks5://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    allow(origins) { targets = new Set(origins.map(hostPort)); refused = new Map(); places = new Set(); tickets = new Map(); acting = null; },
+    allow(origins) { targets = new Set(origins.map(hostPort)); refused = new Map(); places = new Map(); truncated = false; tickets = new Map(); acting = null; },
     isTarget: (url) => targets.has(hostPort(url)),
     admit(url, resourceType) {
       const key = hostPort(url), type = typeOf(resourceType), old = ticket(key);
@@ -190,6 +202,7 @@ export async function startGate(options: GateOptions = {}): Promise<Gate> {
     refuse: (url, resourceType) => note(hostPort(url), typeOf(resourceType)),
     during(actionId) { acting = actionId; },
     refused: () => [...refused.values()].map((x) => ({ ...x, actionIds: x.actionIds && [...x.actionIds] as [string, ...string[]] })),
+    refusedTruncated: () => truncated,
     close() { server.close(); for (const client of clients) client.destroy(); },
   };
 }

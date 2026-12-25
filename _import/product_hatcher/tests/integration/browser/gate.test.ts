@@ -156,11 +156,49 @@ test("資源類型與操作：同一主機依類型分開列，操作不重複�
   expect(list()).toEqual([["image", 5, ["act_1", "act_2"]], ["script", 1, ["act_1"]], ["other", 1, ["act_1"]]]);
   for (let i = 3; i < 100; i++) { g.during(`act_${i}`); g.refuse(url, "image"); }
   expect(g.refused()[0]!.actionIds).toHaveLength(50);
-  for (let i = 0; i < 30; i++) for (const type of ["image", "script", "font", "fetch", "media"]) g.refuse(`http://x${i}.example/`, type);
-  expect([g.refused().length, new Set(g.refused().map((x) => x.host)).size]).toEqual([98, 20]); // 19 個主機各 5 種，加上原本的 3 筆
   g.allow([]);
   g.refuse(url, "image");
   expect(list()).toEqual([["image", 1, null]]);
+});
+
+test("一個主機用再多類型也只佔 5 筆，擠不掉別的主機；次數不漏算，圖片一定分開列", async () => {
+  const g = await gate(["http://target.example"]), types = ["script", "font", "fetch", "xhr", "media", "stylesheet", "document", "websocket", "ping", "image"];
+  for (let i = 0; i < 30; i++) for (const type of [...types, ...types]) g.refuse(`http://x${i}.example/`, type);
+  const rows = g.refused();
+  expect([rows.length, new Set(rows.map((x) => x.host)).size]).toEqual([100, 20]);
+  for (let i = 0; i < 20; i++) expect(rows.filter((x) => x.host === `x${i}.example`).map((x) => [x.resourceType, x.count])).toEqual([["script", 2], ["font", 2], ["fetch", 2], ["other", 12], ["image", 2]]);
+});
+
+test("一個主機試很多埠：只佔 3 個位置，擠不掉別的主機；清單標明不完整", async () => {
+  const g = await gate(["http://target.example"]), list = () => g.refused().map((x) => `${x.host}:${x.port}`);
+  for (const port of [9001, 9002, 9003]) g.refuse(`http://evil.example:${port}/`, "fetch");
+  g.refuse("http://evil.example:9001/", "image");
+  expect([list().length, g.refusedTruncated()]).toEqual([4, false]);
+  for (let port = 9004; port <= 9100; port++) g.refuse(`http://evil.example:${port}/`, "fetch");
+  g.refuse("http://10.0.0.5:8000/", "fetch");
+  g.refuse("http://notevil.example/", "font");
+  expect(list()).toEqual(["evil.example:9001", "evil.example:9002", "evil.example:9003", "evil.example:9001", "10.0.0.5:8000", "notevil.example:80"]);
+  expect(g.refusedTruncated()).toBe(true);
+  g.allow([]);
+  expect([list(), g.refusedTruncated()]).toEqual([[], false]);
+});
+
+test("很多主機：最多 20 個，之後的只標明不完整；同一位置的類型太多不算不完整", async () => {
+  const g = await gate(["http://target.example"]);
+  for (let i = 0; i < 20; i++) for (const type of ["script", "font", "fetch", "xhr", "media"]) g.refuse(`http://x${i}.example/`, type);
+  g.refuse("http://x0.example/", "image");
+  expect([new Set(g.refused().map((x) => x.host)).size, g.refusedTruncated()]).toEqual([20, false]);
+  expect(await request(g, name("backend"), 8000)).toBe("refused"); // 沒列出來，但一樣連不到
+  expect([g.refused().some((x) => x.host === "backend"), g.refusedTruncated()]).toEqual([false, true]);
+});
+
+test("瀏覽器自己的連線一樣擋下但不記錄；主機或埠不同、或由網頁發出的照樣記錄", async () => {
+  const g = await gate(["http://target.example"]), hosts = () => g.refused().map((x) => `${x.host}:${x.port} ${x.resourceType}`);
+  for (const host of ["redirector.gvt1.com", "content-autofill.googleapis.com"]) expect(await request(g, name(host), 443)).toBe("refused");
+  expect(hosts()).toEqual([]);
+  for (const [host, port] of [["redirector.gvt1.com", 80], ["r1.gvt1.com", 443], ["redirector.gvt1.com.evil.example", 443]] as const) expect(await request(g, name(host), port)).toBe("refused");
+  g.refuse("https://redirector.gvt1.com/x", "image");
+  expect(hosts()).toEqual(["redirector.gvt1.com:80 null", "r1.gvt1.com:443 null", "redirector.gvt1.com.evil.example:443 null", "redirector.gvt1.com:443 image"]);
 });
 
 test("核准過、連線時才發現指向內部的圖片：仍記得是圖片；同一主機核准過不同類型就不猜", async () => {
