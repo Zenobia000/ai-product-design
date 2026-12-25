@@ -458,7 +458,7 @@ export interface paths {
         };
         /**
          * Get Impact
-         * @description 退回把關點的重跑階段與花費是真的（沿用 reopen-preview）；其餘版本號是假資料。
+         * @description 哪些已有的內容會標過期；退回把關點另附重跑階段與花費（沿用 reopen-preview）。
          */
         get: operations["get_impact_api_projects__pid__impact_get"];
         put?: never;
@@ -634,6 +634,26 @@ export interface paths {
         };
         /** List Revisions */
         get: operations["list_revisions_api_projects__pid__iteration_revisions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/iteration/revisions/{revision_id}/{name}.png": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Revision Image
+         * @description 改版前後的對照圖；網址由 Revision.comparisons 給。
+         */
+        get: operations["revision_image_api_projects__pid__iteration_revisions__revision_id___name__png_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1381,8 +1401,17 @@ export interface components {
         };
         /** Analysis */
         Analysis: {
-            /** Message */
+            /**
+             * Message
+             * @description 沒完成的原因；completed 時也可能有值，例如有幾個問題因為對不上紀錄被拿掉，畫面要顯示
+             */
             message?: string | null;
+            /**
+             * Models Used
+             * @description 整理問題用的模型；還沒整理時是空陣列
+             * @default []
+             */
+            models_used: string[];
             /**
              * Status
              * @enum {string}
@@ -1548,6 +1577,12 @@ export interface components {
             /** Attempt Id */
             attempt_id: string;
             /**
+             * Blocked Connections
+             * @description 這次嘗試中被我們擋掉的連線；沒有就是空陣列
+             * @default []
+             */
+            blocked_connections: components["schemas"]["BlockedConnection"][];
+            /**
              * Evidence Ids
              * @default []
              */
@@ -1595,6 +1630,23 @@ export interface components {
              * @enum {string}
              */
             step: "personas" | "plan" | "proposals" | "checkpoint";
+        };
+        /**
+         * BlockedConnection
+         * @description 受測網站想連、但被我們擋掉的位置。畫面缺東西可能是因為這個，不一定是網站的問題。
+         */
+        BlockedConnection: {
+            /** Count */
+            count: number;
+            /** Host */
+            host: string;
+            /** Port */
+            port: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "not_allowed" | "internal_address" | "port_not_allowed";
         };
         /** BriefDraft */
         BriefDraft: {
@@ -3976,6 +4028,13 @@ export interface components {
             /** Owner */
             owner: ("uiux" | "dev") | null;
         };
+        /** NotDone */
+        NotDone: {
+            /** Reason */
+            reason: string;
+            /** Text */
+            text: string;
+        };
         /** Observation */
         Observation: {
             /** Description */
@@ -4933,10 +4992,29 @@ export interface components {
             error?: components["schemas"]["ErrorDetail"] | null;
             /** Id */
             id: string;
-            /** Note */
+            /**
+             * Not Done
+             * @description 這次沒有做到的項目；changes 只列有做到的
+             * @default []
+             */
+            not_done: components["schemas"]["NotDone"][];
+            /**
+             * Note
+             * @description 使用者寫的說明；source=direct 時一定有
+             */
             note?: string | null;
-            /** Proposal Id */
-            proposal_id: string;
+            /**
+             * Proposal Id
+             * @description source=direct 時是 null
+             */
+            proposal_id?: string | null;
+            /**
+             * Source
+             * @description direct＝在原型頁直接寫修改說明，沒有經過方案
+             * @default proposal
+             * @enum {string}
+             */
+            source: "proposal" | "direct";
             /**
              * Stage
              * @description running 才有值
@@ -4964,6 +5042,12 @@ export interface components {
             cost_usd: number;
             /** Created At */
             created_at: string;
+            /**
+             * Demo
+             * @description true＝操作與判定是示範用的假 AI，不是真的測試結果；畫面要標明
+             * @default false
+             */
+            demo: boolean;
             /**
              * Device
              * @description desktop＝1280×800；mobile＝390×844，是手機寬度的桌面瀏覽器，不是真手機
@@ -5495,6 +5579,8 @@ export interface components {
         };
         /** Testimony */
         Testimony: {
+            /** External Ok */
+            external_ok?: boolean | null;
             /**
              * Extracted By
              * @default ai
@@ -5794,8 +5880,15 @@ export interface components {
         UsageCall: {
             /** Agent */
             agent: string;
+            /** Attempt Id */
+            attempt_id: string | null;
             /** Completion Tokens */
             completion_tokens: number;
+            /**
+             * Cost Unknown
+             * @description 這次呼叫有幾次請求沒收到回覆、費用不明；cost_usd 已用最壞金額暫計
+             */
+            cost_unknown: number;
             /** Cost Usd */
             cost_usd: number;
             /** Created At */
@@ -5819,6 +5912,16 @@ export interface components {
             project_id: string;
             /** Prompt Tokens */
             prompt_tokens: number;
+            /**
+             * Run Id
+             * @description 內測那一輪；null＝算在專案上限
+             */
+            run_id: string | null;
+            /**
+             * Step
+             * @description 1→100 的步驟名稱；0→1 是空的
+             */
+            step: string;
             /** Task Id */
             task_id: number | null;
             /** Tier */
@@ -7152,7 +7255,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused、run_not_finished、no_issues、base_version_unavailable、revision_running、trial_not_waiting */
+            /** @description project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused、upload_preview_missing、run_not_finished、no_issues、issues_not_ready、base_version_unavailable、revision_running、trial_not_waiting */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7168,6 +7271,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description tester_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -7257,7 +7369,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description project_closed、run_not_finished、no_issues、base_version_unavailable、revision_running */
+            /** @description project_closed、run_not_finished、no_issues、issues_not_ready、base_version_unavailable、revision_running */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7320,7 +7432,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description project_closed、revision_running、trial_not_waiting、base_version_unavailable、not_editable、run_active */
+            /** @description project_closed、revision_running、trial_not_waiting、base_version_unavailable、not_editable、run_active、budget_exceeded */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7423,6 +7535,48 @@ export interface operations {
                 };
             };
             /** @description project_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revision_image_api_projects__pid__iteration_revisions__revision_id___name__png_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                revision_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description project_not_found、not_found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8112,7 +8266,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description project_closed */
+            /** @description project_closed、prototype_not_ready */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8341,7 +8495,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description project_closed、personas_not_confirmed、personas_stale */
+            /** @description project_closed、prototype_not_ready、personas_not_confirmed、personas_stale */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8443,7 +8597,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused */
+            /** @description project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused、upload_preview_missing */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8459,6 +8613,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description tester_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -8702,7 +8865,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description project_closed、run_not_paused、budget_too_low、run_active */
+            /** @description project_closed、run_not_paused、budget_too_low、run_active、prototype_not_ready */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8814,7 +8977,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description project_closed、external_not_allowed、wrong_mode、run_active */
+            /** @description project_closed、external_not_allowed、wrong_mode、run_active、revision_running */
             409: {
                 headers: {
                     [name: string]: unknown;

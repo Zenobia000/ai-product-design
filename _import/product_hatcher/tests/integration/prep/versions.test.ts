@@ -122,9 +122,9 @@ test.runIf(DPAPI)("需要登入：沒選帳號可存草稿、不可確認；選�
   expect(await s.confirm(id, "task-spec")).toMatchObject({ code: "credential_missing" });
 }, 30_000);
 
-test("任務 3～5 個；處理過的提醒移除，程式提醒重新計算", async () => {
+test("任務 1～5 個；處理過的提醒移除，程式提醒重新計算", async () => {
   const { made, saveTasks } = await ready(), { tasks, reviewItems } = made.taskSpecification;
-  expect(await saveTasks(tasks.slice(1), 1)).toMatchObject({ status: 400 });
+  expect(await saveTasks([], 1)).toMatchObject({ status: 400 });
   expect(await saveTasks([...tasks, ...tasks], 1)).toMatchObject({ status: 400 });
   // 「開放時間」是起始頁觀察中的連結文字。
   const leaking = tasks.map((t: any, i: number) => (i ? t : { ...t, goal: "找到開放時間" }));

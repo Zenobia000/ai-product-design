@@ -216,7 +216,7 @@ export type ScheduleStatus = "pending" | "running" | "finished" | "interrupted" 
  * This interface was referenced by `CommonDefinitions`'s JSON-Schema
  * via the `definition` "runStatus".
  */
-export type RunStatus = "pending" | "running" | "stopping" | "stopped" | "completed" | "failed";
+export type RunStatus = "pending" | "running" | "paused" | "stopping" | "stopped" | "completed" | "failed";
 /**
  * This interface was referenced by `CommonDefinitions`'s JSON-Schema
  * via the `definition` "analysisStatus".
@@ -270,12 +270,13 @@ export type ExecutionErrorReason =
   | "model_output_invalid"
   | "model_context_exceeded"
   | "idle_turn_limit_reached"
-  | "storage_failed";
+  | "storage_failed"
+  | "internal_error";
 /**
  * This interface was referenced by `CommonDefinitions`'s JSON-Schema
  * via the `definition` "scheduleReason".
  */
-export type ScheduleReason = "user_stopped" | "run_failed" | "app_interrupted";
+export type ScheduleReason = "user_stopped" | "run_failed" | "app_interrupted" | "budget_paused";
 /**
  * 任務迴圈因規則或 Persona 回報而結束。
  *

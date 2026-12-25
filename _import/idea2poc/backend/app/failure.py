@@ -22,6 +22,7 @@ PLAIN = {
     "billing": "Claude 帳戶的預付額度用完了，要先到 Anthropic Console 加值，重試才有用",
     "quota": "今天的模型額度用完了，重試也沒用，要等隔天（或改看預錄的 Demo）",
     "budget": "這個專案的預算用完了",
+    "budget_unknown": "讀不到或寫不進花費記錄，為了不超支先停下；檢查磁碟空間與資料庫後再重試",
     "spend_limit": "已達 Anthropic 帳戶設定的花費上限，要先到 Anthropic Console 調整，重試才有用",
     "price_unknown": "查不到 AI 型號的單價，無法計算花費，所以沒有送出；要先檢查型號設定",
     "model_setting": "AI 型號設定錯誤，用了這個專案不使用的型號；要先檢查設定",

@@ -3,7 +3,9 @@ import type { Frame, Page } from "playwright";
 import type { ModelObservation } from "../../shared/generated/observation.schema.d.ts";
 import { collect, type FrameMask, type RawElement, type RawItem, type RawMeta, type RawPage } from "./collect.ts";
 
-export const VIEWPORT: ModelObservation["viewport"] = { width: 1280, height: 800, deviceScaleFactor: 1 };
+export type Viewport = ModelObservation["viewport"];
+/** 沒有指定時的視窗；一輪測試只用一種尺寸。 */
+export const VIEWPORT: Viewport = { width: 1280, height: 800, deviceScaleFactor: 1 };
 /** 與 secrets/redact.ts 的標記相同（單元測試比對）。 */
 export const MASK = "[已遮蔽]";
 const MAX = { elements: 300, label: 500, value: 2000, options: 200, text: 20_000 };

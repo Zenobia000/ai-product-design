@@ -5,6 +5,7 @@ import type { Evidence } from "../../shared/generated/evidence.schema.d.ts";
 import type { RunEvent } from "../../shared/generated/run-event.schema.d.ts";
 import type { Run } from "../../shared/generated/run.schema.d.ts";
 import type { TaskAttempt } from "../../shared/generated/task-attempt.schema.d.ts";
+import type { TestRun } from "../../shared/generated/test-run.schema.d.ts";
 import { files, type Storage } from "./index.ts";
 
 export type RecoveryResult = { recovered: string[]; failed: { runId: string; error: Error }[] };
@@ -20,17 +21,20 @@ export async function recoverRuns(storage: Storage): Promise<RecoveryResult> {
 }
 
 async function recoverRun(storage: Storage, runId: string): Promise<boolean> {
-  const run = await storage.read(files.run(runId));
+  const old = await storage.read(files.run(runId)), run = old ?? await storage.read(files.testRun(runId));
   if (!run) return false;
-  if (!["pending", "running", "stopping"].includes(run.status)) return run.analysisStatus === "running" && await failAnalysis(storage, run);
+  // 暫停中的一輪沒有開著瀏覽器，重新啟動後仍可續跑。
+  if (!["pending", "running", "stopping"].includes(run.status)) return old?.analysisStatus === "running" && await failAnalysis(storage, old);
 
   const now = new Date().toISOString();
   const evidence = new Map<string | null, Evidence>((await storage.readLog(files.evidence(runId))).map((e) => [e.evidenceId, e]));
   const actions = await storage.readLog(files.actions(runId));
-  let eventSeq = (await storage.readLog(files.events(runId))).at(-1)?.eventSeq ?? 0;
+  // backend 建立的一輪靠查詢得知結果，事件檔壞掉也要復原；舊的操作介面只看事件，照舊回報失敗。
+  const events = await storage.readLog(files.events(runId)).catch((error: unknown) => { if (old) throw error; return null; });
+  let eventSeq = events?.at(-1)?.eventSeq ?? 0;
   // 事件也要補上：重新連線的畫面只會收到之後的事件，否則會一直顯示執行中。
-  const emit = (type: RunEvent["type"], data: object) =>
-    storage.append(files.events(runId), { schemaVersion: run.schemaVersion, eventSeq: ++eventSeq, runId, occurredAt: now, type, data } as RunEvent);
+  const emit = async (type: RunEvent["type"], data: object) =>
+    events && storage.append(files.events(runId), { schemaVersion: run.schemaVersion, eventSeq: ++eventSeq, runId, occurredAt: now, type, data } as RunEvent);
   const siblings = (a: Pick<ActionEvent, "attemptId" | "phase">) => actions.filter((x) => x.attemptId === a.attemptId && x.phase === a.phase).sort((x, y) => x.sequence - y.sequence);
 
   for (const [index, action] of actions.entries()) {
@@ -73,7 +77,8 @@ async function recoverRun(storage: Storage, runId: string): Promise<boolean> {
   const end = { status: "failed", stopReason: "app_interrupted", error: { code: "app_interrupted", message: "本工具在測試途中關閉。" } } as const;
   await emit("run.status_changed", end);
   // 最後才改 run.json：復原途中再次中斷時，下次啟動會重做。
-  await storage.write(files.run(runId), { ...run, ...end, endedAt: now });
+  if (old) await storage.write(files.run(runId), { ...old, ...end, endedAt: now });
+  else await storage.write(files.testRun(runId), { ...run as TestRun, ...end, endedAt: now });
   return true;
 }
 

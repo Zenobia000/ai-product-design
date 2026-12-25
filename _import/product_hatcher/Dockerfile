@@ -1,7 +1,7 @@
 # 1→100 的瀏覽器執行器（tester）。
 #   測試：docker build --target test -t tester-test . && docker run --rm --shm-size=1g tester-test npm run test:code
 #   執行：docker build -t tester .（容器內要設定 UXT_HOST 與 UXT_ALLOWED_HOSTS，見 docs/architecture/api-and-events.md）
-FROM node:26.15.1-bookworm-slim AS base
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS base
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 # 不用 /app、/data 這種名稱：匯出前會檢查內容有沒有本機路徑，受測網站剛好有同名網址時會被誤擋。
 WORKDIR /opt/tester

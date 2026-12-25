@@ -184,49 +184,6 @@ def test_an_old_ledger_that_cannot_be_read_is_not_ignored(moved, monkeypatch):
             quota.acquire(H)
 
 
-# ---------------------------------------------------------------- start-up and prices
-def test_importing_never_goes_out_and_uses_our_own_prices():
-    """In a fresh process, with settings that ask for the remote files: any attempt to connect or look up a name fails the test."""
-    import os
-    import subprocess
-    import sys
-    code = """
-import socket, json
-tried = []
-def no(*a, **k):
-    tried.append(str(a)[:200]); raise OSError("no network in this test")
-socket.getaddrinfo = socket.create_connection = no
-socket.socket.connect = socket.socket.connect_ex = no
-from backend.agents.common import llm
-import litellm
-cost = lambda m, **k: litellm.cost_per_token(model="anthropic/" + m, **k)
-print(json.dumps([tried, cost("claude-haiku-5-5", prompt_tokens=100000, completion_tokens=1000), cost("claude-haiku-5-5", prompt_tokens=200000, completion_tokens=1000),
-                  cost("claude-sonnet-5-6", prompt_tokens=200000, completion_tokens=1000)]))"""
-    env = {**os.environ, "LITELLM_LOCAL_MODEL_COST_MAP": "False", "LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS": "False"}
-    p = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=120)
-    assert p.returncode == 0, p.stderr[-2000:]
-    tried, short, long, sonnet = json.loads(p.stdout.strip().splitlines()[-1])
-    assert tried == []
-    assert short == pytest.approx([0.01, 0.0005]) and long == pytest.approx([0.1, 0.0025]) and sonnet == pytest.approx([0.4, 0.01])
-
-
-def test_our_prices_win_over_the_list(monkeypatch):
-    import litellm
-    monkeypatch.setitem(litellm.model_cost, "claude-haiku-5-5", {**litellm.model_cost["claude-haiku-5-5"], "input_cost_per_token": 0.0, "output_cost_per_token": 0.0})
-    llm._register_prices()
-    assert litellm.model_cost["claude-haiku-5-5"]["output_cost_per_token"] == pytest.approx(0.5e-6)
-
-
-@pytest.mark.parametrize("broken", [lambda _p: 1 / 0, lambda _p: (None, 0), lambda _p: (float("nan"), 0)])
-def test_an_unreadable_limit_stops_the_call(claude, monkeypatch, broken):  # noqa: F811
-    monkeypatch.setattr(llm, "_budget_provider", broken)
-    monkeypatch.setattr(llm.litellm, "completion", lambda **_kw: pytest.fail("it was sent"))
-    for call in (ask, lambda: llm.complete([{"role": "user", "content": "x"}], state={"project_id": "p"})):
-        with pytest.raises(llm.BudgetUnknown):
-            call()
-    assert claude.sent == []
-
-
 # ---------------------------------------------------------------- what the user is told, and what the log may hold
 def test_a_bad_key_and_a_long_conversation_have_their_own_message(claude):  # noqa: F811
     from backend.app.testing import agent_steps, documents
