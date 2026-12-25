@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
 import Fastify, { LogController, type FastifyInstance, type FastifyPluginAsync } from "fastify";
 import { validator } from "../shared/contracts.ts";
-import { HOST, type Config } from "./config.ts";
+import type { Config } from "./config.ts";
 import { createModel, type Model } from "./model/index.ts";
 import { createSecrets, type Secrets } from "./secrets/index.ts";
 import { openStorage, recoverRuns, type Storage } from "./storage/index.ts";
@@ -63,10 +63,9 @@ async function createApp({ config, logStream, webRoot = WEB_ROOT }: AppOptions, 
   app.setErrorHandler(sendError);
 
   // 擋下其他網站借使用者的瀏覽器操作本工具（DNS rebinding、CSRF）。首頁與靜態檔也檢查 Host。
-  const hosts = [`${HOST}:${config.port}`, `localhost:${config.port}`];
   app.addHook("onRequest", async (request) => {
     const { host, origin } = request.headers;
-    if (!host || !hosts.includes(host)) throw new ApiError("request_not_allowed");
+    if (!host || !config.allowedHosts.includes(host.toLowerCase())) throw new ApiError("request_not_allowed");
     if (request.method === "GET" || request.method === "HEAD") return;
     if (origin !== `http://${host}` || request.headers["x-uxt-request"] !== "1") throw new ApiError("request_not_allowed");
   });
