@@ -1,0 +1,128 @@
+/** P06 人設辯論。移植自 next/PersonaStep.tsx。第一層入口卡，第二層報告彈窗，兩層共用同一份決定狀態。 */
+import { useState } from "react";
+import { useParams } from "react-router";
+import { ReportDialog } from "../../../shared/ui/Dialog";
+import { DecisionCard } from "../../../shared/ui/DecisionCard";
+import { Choice } from "../../../shared/ui/Field";
+import { EntryCard } from "../../../shared/ui/Prototype";
+import { Notice } from "../../../shared/ui/Notice";
+import { EmptyState, Skeleton } from "../../../shared/ui/States";
+import { Tag } from "../../../shared/ui/Tag";
+import { DiscoveryShell } from "../DiscoveryShell";
+import { decidedOf, decisionText, pendingOf, useDecide } from "../data";
+import { useArtifact, useReportView } from "../report";
+import type { Checkpoint, PersonaDebate } from "../types";
+import s from "./DebatePage.module.css";
+
+type Question = PersonaDebate["questions"][number];
+
+const DISCLAIMER = "模擬辯論只能提出假設，不能當成真人證據。";
+const summary = (d: PersonaDebate) =>
+  `${d.personas.length} 個人設・${d.questions.length} 題・${d.questions.reduce((n, q) => n + q.turns.length, 0)} 則發言・全部是 AI 模擬`;
+const group = (cp: Checkpoint, name: string) =>
+  cp.options.filter((o) => (o.preview as { group?: string } | null | undefined)?.group === name)
+    .map((o) => ({ value: o.id, label: o.label, ...(o.description && { description: o.description }) }));
+
+/** 每個人設在這題最後一次表態，分到正反兩方。 */
+function camps(d: PersonaDebate, q: Question) {
+  const last = d.personas.flatMap((persona) => {
+    const turn = q.turns.filter((t) => t.persona_id === persona.id).at(-1);
+    return turn ? [{ persona, turn }] : [];
+  });
+  return { pro: last.filter((x) => x.turn.stance === "pro"), con: last.filter((x) => x.turn.stance === "con") };
+}
+const zone = (v: number) => (v <= -34 ? "反對" : v >= 34 ? "支持" : "中立");
+
+function Report({ d }: { d: PersonaDebate }) {
+  return (
+    <div className={s.report}>
+      <Notice tone="info" title={DISCLAIMER} level={3} />
+      {d.questions.map((q, i) => {
+        const sides = camps(d, q);
+        const moves = d.personas.flatMap((p) => {
+          const from = q.stance_before[p.id];
+          const to = q.stance_after[p.id];
+          return from !== undefined && to !== undefined && zone(from) !== zone(to) ? [`${p.name}從${zone(from)}移到${zone(to)}`] : [];
+        });
+        return (
+          <section key={q.id} className={s.question} aria-label={`第 ${i + 1} 題`}>
+            <h3>第 {i + 1} 題：{q.text}</h3>
+            <div className={s.camps}>
+              {(["pro", "con"] as const).map((side) => (
+                <div key={side}>
+                  <h4>{side === "pro" ? `正方：${q.pro_label}` : `反方：${q.con_label}`}（{side === "pro" ? q.pro_turns : q.con_turns} 則）</h4>
+                  {sides[side].map(({ persona, turn }) => (
+                    <blockquote key={persona.id}>
+                      <b>{persona.name}</b>{persona.age !== null && <small>　{persona.age} 歲</small>}
+                      <p>「{turn.text}」</p>
+                      <small>{persona.grounded_in.length ? `依據公開貼文 ${persona.grounded_in.length} 則` : "沒有引用原文"}</small>
+                    </blockquote>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <p><Tag tone="ai">AI 估計</Tag> 立場變化：{moves.length ? moves.join("；") : "沒有人改變立場"}</p>
+            {q.common_ground.length > 0 && <p>兩邊都同意：{q.common_ground.join("；")}</p>}
+          </section>
+        );
+      })}
+      <section className={s.question} aria-label="還沒驗證的假設">
+        <h3>還沒驗證的假設</h3>
+        {d.hypotheses.length ? <ul>{d.hypotheses.map((h) => <li key={h.id}>{h.text}</li>)}</ul> : <p>這次沒有留下待驗證假設。</p>}
+      </section>
+    </div>
+  );
+}
+
+export function DebatePage() {
+  const { pid = "" } = useParams();
+  const view = useReportView();
+  const debate = useArtifact<PersonaDebate>(pid, "persona_debate");
+  const decide = useDecide(pid);
+  const [focus, setFocus] = useState<string[]>([]);
+  const [hypotheses, setHypotheses] = useState<string[]>([]);
+
+  const card = (gate: Checkpoint) => (
+    <DecisionCard kind="decide" title="先服務誰？哪些假設要驗證？"
+      primary={{
+        label: "用問卷驗證假設",
+        onClick: () => decide.mutate({ checkpointId: gate.id, optionIds: [...focus, ...hypotheses] }, { onSuccess: view.close }),
+        blockedReason: hypotheses.length ? undefined : "至少勾 1 個假設",
+      }}
+      secondary={{ label: "直接產出產品計畫", onClick: () => decide.mutate({ checkpointId: gate.id, optionIds: ["skip"] }, { onSuccess: view.close }) }}
+      busy={decide.isPending} error={decide.isError ? "沒有收到結果，請先重新讀取" : undefined}
+    >
+      <Choice legend="產品先服務哪一種人？（可複選）" multi options={group(gate, "focus")} value={focus} onChange={setFocus} />
+      <Choice legend="哪些假設要排進驗證？" multi options={group(gate, "hypothesis")} value={hypotheses} onChange={setHypotheses} />
+      <p>直接產出會略過問卷與真人資料，概念書會標明尚未用真人驗證。</p>
+    </DecisionCard>
+  );
+
+  return (
+    <DiscoveryShell title="人設辯論" checkpointKind="debate_decide" artifacts={["persona_debate"]}
+      card={(p) => {
+        const gate = pendingOf(p, "debate_decide");
+        return gate && !view.open ? card(gate) : null;
+      }}
+    >
+      {(p) => {
+        const gate = pendingOf(p, "debate_decide");
+        const d = debate.data;
+        if (debate.isPending) return <Skeleton label="正在讀取辯論結果" />;
+        if (debate.isError) return <Notice tone="warn" title="讀不到辯論結果" live="alert" />;
+        if (!d) return <EmptyState title="還沒有辯論結果">選好痛點後，人設會開始辯論。</EmptyState>;
+        return (
+          <>
+            <EntryCard title="人設辯論結果" summary={summary(d)} onOpen={view.show} />
+            <p><Tag tone="ai">AI 推測</Tag> {DISCLAIMER}</p>
+            {view.open && (
+              <ReportDialog title="人設辯論結果" sub={summary(d)} onClose={view.close} aside={gate ? card(gate) : decidedOf(p, "debate_decide") && <p>當時的決定：{decisionText(decidedOf(p, "debate_decide")!)}</p>}>
+                <Report d={d} />
+              </ReportDialog>
+            )}
+          </>
+        );
+      }}
+    </DiscoveryShell>
+  );
+}

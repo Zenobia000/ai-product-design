@@ -15,7 +15,9 @@ def _off(reason: str) -> tuple[int, dict, bytes]:
 
 
 class AskProxy:
-    def __init__(self, backend: str | None = None):
+    def __init__(self, backend: str | None = None, known=None):
+        """known(project_id) -> bool: the page must belong to a real project; without it any site could spend the quota."""
+        self.known = known
         self.backend = (backend or os.environ.get("IDEA2POC_API") or "http://127.0.0.1:8000").rstrip("/")
 
     def too_big(self) -> tuple[int, dict, bytes]:
@@ -34,6 +36,8 @@ class AskProxy:
             m = _PID.search(referer or "")
             if m:
                 req["project_id"] = m.group(1)
+        if self.known and not self.known(req.get("project_id")):
+            return _off("這個頁面不屬於任何專案，不能使用 AI")
         try:
             r = urllib.request.Request(f"{self.backend}/api/poc/ask", data=json.dumps(req, ensure_ascii=False).encode(), headers={"Content-Type": "application/json"}, method="POST")
             with urllib.request.urlopen(r, timeout=TIMEOUT_S) as resp:

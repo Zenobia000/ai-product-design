@@ -1,0 +1,150 @@
+/** P08 真人證據。移植自 next/EvidenceStep.tsx。第二層：結論與證言逐則核可。 */
+import { useState } from "react";
+import { useParams } from "react-router";
+import { useClosed } from "../../../shared/ui/Closed";
+import { Button } from "../../../shared/ui/Button";
+import { DecisionCard } from "../../../shared/ui/DecisionCard";
+import { ConfirmDialog, ReportDialog } from "../../../shared/ui/Dialog";
+import { Notice } from "../../../shared/ui/Notice";
+import { EntryCard } from "../../../shared/ui/Prototype";
+import { EmptyState, Skeleton } from "../../../shared/ui/States";
+import { Tag } from "../../../shared/ui/Tag";
+import { DiscoveryShell } from "../DiscoveryShell";
+import { decidedOf, decisionText, pendingOf, useDecide } from "../data";
+import { useReportView } from "../report";
+import type { Checkpoint, EvidenceFile, EvidenceReport } from "../types";
+import { InterviewDialog, UploadDialog } from "./EvidenceDialogs";
+import { useEvidence, useEvidenceActions } from "./evidence";
+import s from "./EvidencePage.module.css";
+
+const STANCE = { support: "支持", refute: "反駁", mixed: "兩面" } as const;
+const FINDING = { verified: "已驗證", pending_review: "待複核", unverified: "還沒驗證" } as const;
+
+const summary = (e: EvidenceReport) => `${e.counts.files} 份資料・${e.testimonies.length} 則證言・${e.counts.pending} 則待複核`;
+
+function Findings({ pid, report }: { pid: string; report: EvidenceReport }) {
+  const { review } = useEvidenceActions(pid);
+  const closed = useClosed(pid);
+  return (
+    <div className={s.findings}>
+      {report.one_sided_note && <Notice tone="warn" title={report.one_sided_note} level={3} />}
+      {report.findings.length === 0 && <p>還沒有整理出結論。</p>}
+      {report.findings.map((f) => (
+        <section key={f.id} className={s.finding} aria-label={f.statement}>
+          <h3>{f.statement}</h3>
+          <p>
+            {f.respondent_count > 0 ? <Tag tone="human">真人 {f.respondent_count} 位</Tag> : <Tag tone="plain">沒有證言</Tag>}{" "}
+            <Tag tone={f.status === "verified" ? "ok" : "warn"}>{FINDING[f.status]}</Tag> {STANCE[f.stance]}
+          </p>
+          {report.testimonies.filter((t) => f.testimony_ids.includes(t.id)).map((t) => {
+            const file = report.files.find((x) => x.id === t.file_id);
+            return (
+              <blockquote key={t.id}>
+                <p>「{t.quote}」</p>
+                <small>{t.respondent_label}・{file?.name ?? "檔案已刪除"} 第 {t.locator.line_start}–{t.locator.line_end} 行・同意範圍：{file?.consent.scope ?? "—"}</small>
+                <div className={s.review}>
+                  <Tag tone={t.review_status === "verified" ? "ok" : t.review_status === "rejected" ? "bad" : "warn"}>
+                    {t.review_status === "verified" ? "已核可" : t.review_status === "rejected" ? "已退回" : "待你複核"}
+                  </Tag>
+                  {!closed && t.review_status !== "verified" && <Button small busy={review.isPending} onClick={() => review.mutate({ id: t.id, status: "verified" })}>核可</Button>}
+                  {!closed && t.review_status !== "rejected" && <Button small busy={review.isPending} onClick={() => review.mutate({ id: t.id, status: "rejected" })}>退回</Button>}
+                </div>
+              </blockquote>
+            );
+          })}
+        </section>
+      ))}
+      {review.isError && <Notice tone="bad" title="沒有收到結果，請先重新讀取" live="alert" level={3} />}
+    </div>
+  );
+}
+
+function Files({ pid, files }: { pid: string; files: EvidenceFile[] }) {
+  const { remove } = useEvidenceActions(pid);
+  const closed = useClosed(pid);
+  const [target, setTarget] = useState<EvidenceFile | null>(null);
+  if (!files.length) return null;
+  return (
+    <section className={s.files} aria-label="已上傳檔案">
+      <h2>已上傳檔案</h2>
+      <ul>
+        {files.map((f) => <li key={f.id}><span>{f.name}</span>{!closed && <Button variant="quiet" small aria-label={`刪除 ${f.name}`} onClick={() => setTarget(f)}>刪除</Button>}</li>)}
+      </ul>
+      {target && (
+        <ConfirmDialog title={`刪除 ${target.name}？`} confirm="刪除" busy={remove.isPending} onClose={() => setTarget(null)}
+          onConfirm={() => remove.mutate(target.id, { onSuccess: () => setTarget(null) })}>
+          <p>這個檔案的證言也會一起刪掉。</p>
+        </ConfirmDialog>
+      )}
+    </section>
+  );
+}
+
+export function EvidencePage() {
+  const { pid = "" } = useParams();
+  const view = useReportView();
+  const evidence = useEvidence(pid);
+  const { extract } = useEvidenceActions(pid);
+  const decide = useDecide(pid);
+  const [dialog, setDialog] = useState<"upload" | "interview" | null>(null);
+  const report = evidence.data;
+  const closed = useClosed(pid);
+
+  const card = (gate: Checkpoint) => {
+    const verified = report?.counts.verified ?? 0;
+    const none = !report || report.testimonies.length === 0;
+    const choose = (option: string) => decide.mutate({ checkpointId: gate.id, optionIds: [option] }, { onSuccess: view.close });
+    return (
+      <DecisionCard kind="decide" title={none ? "沒有訪談資料，要先往下嗎？" : "要用這份研究結論往下做嗎？"}
+        primary={{ label: "採納結論", onClick: () => choose("adopt"), blockedReason: verified ? undefined : "還沒有已核可的證言，不能採納" }}
+        secondary={{ label: "略過", onClick: () => choose("skip") }}
+        busy={decide.isPending} error={decide.isError ? "沒有收到結果，請先重新讀取" : undefined}
+      >
+        <p>略過的話，概念書會標明尚未用真人驗證。</p>
+      </DecisionCard>
+    );
+  };
+
+  return (
+    <DiscoveryShell title="真人證據" checkpointKind="evidence" artifacts={["evidence_report"]}
+      card={(p) => {
+        const gate = pendingOf(p, "evidence");
+        return gate && !view.open ? card(gate) : null;
+      }}
+    >
+      {(p) => {
+        const gate = pendingOf(p, "evidence");
+        return (
+          <>
+            <p>這裡放你已經做過的訪談資料，不是請真人來測原型。</p>
+            {evidence.isPending && <Skeleton />}
+            {evidence.isError && <Notice tone="warn" title="讀不到真人資料" live="alert" actions={<Button small onClick={() => void evidence.refetch()}>再試一次</Button>} />}
+            {report?.extract_status === "running" && <Notice tone="info" title="AI 正在擷取證言" live="status" />}
+            {report?.extract_status === "error" && (
+              <Notice tone="bad" title="擷取失敗" live="alert" actions={!closed && <Button small busy={extract.isPending} onClick={() => extract.mutate()}>再試一次</Button>}>
+                <p>{report.extract_error}</p>
+              </Notice>
+            )}
+            {evidence.isSuccess && (!report || report.empty)
+              ? <EmptyState title="還沒有真人資料">你可以上傳逐字稿，或略過；概念書會標明尚未用真人驗證。</EmptyState>
+              : report && <EntryCard title="需求驗證結果" summary={summary(report)} onOpen={view.show} />}
+            {!closed && (
+              <div className={s.actions}>
+                <Button onClick={() => setDialog("upload")}>上傳逐字稿</Button>
+                <Button onClick={() => setDialog("interview")}>記錄一場訪談</Button>
+              </div>
+            )}
+            <Files pid={p.id} files={report?.files ?? []} />
+            {dialog === "upload" && <UploadDialog pid={p.id} onClose={() => setDialog(null)} />}
+            {dialog === "interview" && <InterviewDialog pid={p.id} onClose={() => setDialog(null)} />}
+            {view.open && report && (
+              <ReportDialog title="需求驗證結果" sub={summary(report)} onClose={view.close} aside={gate ? card(gate) : decidedOf(p, "evidence") && <p>當時的決定：{decisionText(decidedOf(p, "evidence")!)}</p>}>
+                <Findings pid={p.id} report={report} />
+              </ReportDialog>
+            )}
+          </>
+        );
+      }}
+    </DiscoveryShell>
+  );
+}

@@ -26,7 +26,7 @@ export function fillUrl() {
 /** 直接雙擊開的離線版（單檔 HTML）：沒有後端，AI 填欄位和語音合成都用不了，畫面要老實說。 */
 export const isOfflineFile = () => typeof window !== 'undefined' && window.location?.protocol === 'file:'
 /** 預覽網址是 /preview/<project_id>/vN/，用量要記在這個專案上。 */
-const projectId = () => { try { return /\/preview\/([A-Za-z0-9_.-]+)\//.exec(window.location.pathname)?.[1] } catch { return undefined } }
+const projectId = () => { try { return /\/preview\/([A-Za-z0-9_-][A-Za-z0-9_.-]*)\//.exec(window.location.pathname)?.[1] } catch { return undefined } }
 const pagePath = () => { try { return (window.location.hash || '').replace(/^#/, '').split('?')[0] || undefined } catch { return undefined } }
 
 /** 送給後端的欄位描述（只留 AI 需要的）。 */

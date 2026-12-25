@@ -1,0 +1,74 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { expect, test } from "vitest";
+import { renderApp } from "../../../test/renderApp";
+import { server } from "../../../test/server";
+import { testReport } from "../fixtures";
+
+const PATH = "/projects/demo-upload/testing/runs/run_demo-completed/report";
+const REPORT = "/api/projects/:pid/testing/runs/:rid/report";
+
+test("標示 AI 觀察；問題寫嚴重度與幾位人設，不寫信心", async () => {
+  renderApp(PATH);
+  expect(await screen.findByText("AI 觀察・待真人確認")).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "1. 找不到預約入口" })).toBeInTheDocument();
+  expect(screen.getAllByText("重大阻礙").length).toBeGreaterThan(0);
+  expect(screen.getByText(/首頁・1／2 位人設/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "問題 1：找不到預約入口，1 位人設卡住" })).toHaveStyle({ left: "50%", top: "30%" });
+  expect(screen.getByText("找到 1 個問題：1 個重大阻礙")).toBeInTheDocument();
+  expect(await screen.findByText("第 2 輪・網頁・2／2 位人設跑完")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "建議先看" })).toBeInTheDocument();
+  expect(screen.queryByText(/信心/)).not.toBeInTheDocument();
+});
+
+test("切到點擊圖；選人設後看得到操作步驟與 AI 自述", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp(PATH);
+  await user.click(await screen.findByRole("link", { name: "點擊圖" }));
+  expect(router.state.location.search).toBe("?view=clicks");
+  expect(screen.getByText(/不代表真人會看哪裡/)).toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText("只看哪位人設"), "per_demo-2");
+  expect(screen.getByRole("heading", { name: "範例人設二 的操作步驟" })).toBeInTheDocument();
+  expect(screen.getByText("AI 自述：首頁沒有看到預約，先往下找。")).toBeInTheDocument();
+  expect(screen.getByText(/往下捲 600 px/)).toBeInTheDocument();
+  expect(screen.getByText(/操作模型：claude-haiku-5-5/)).toBeInTheDocument();
+});
+
+test("改介面帶著這一輪的編號到方案頁", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp(PATH);
+  await user.click(await screen.findByRole("button", { name: "依這份報告改介面" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/projects/demo-upload/iteration/proposals"));
+  expect(router.state.location.search).toBe("?run_id=run_demo-completed");
+});
+
+test("部分結果有說明；沒有問題時不寫「沒有問題」", async () => {
+  const report = testReport("run_demo-stopped");
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, analysis: { status: "completed", message: null }, issues: [] })));
+  renderApp("/projects/demo-upload/testing/runs/run_demo-stopped/report");
+  expect(await screen.findByText("這是部分結果：1／2 位跑完")).toBeInTheDocument();
+  expect(screen.getByText("這一輪沒有發現明顯卡點")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "調整後再測" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "依這份報告改介面" })).not.toBeInTheDocument();
+});
+
+test("還沒結束的一輪導回進度", async () => {
+  server.use(http.get(REPORT, () => HttpResponse.json({ detail: { code: "run_not_finished", message: "還在跑" } }, { status: 409 })));
+  renderApp(PATH);
+  expect(await screen.findByRole("link", { name: "查看進度" })).toBeInTheDocument();
+});
+
+test("手機尺寸的一輪不另放建議先看，座標照手機的 viewport", async () => {
+  renderApp("/projects/demo-upload/testing/runs/run_demo-mobile/report");
+  expect(await screen.findByText(/手機尺寸（不是真手機）・2／2 位人設跑完/)).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "建議先看" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /問題 1：找不到預約入口/ })).toHaveStyle({ left: "50%", top: "25%" });
+});
+
+test("在點擊圖點建議先看的問題，會切回卡點圖", async () => {
+  const user = userEvent.setup();
+  const { router } = renderApp(`${PATH}?view=clicks`);
+  await user.click(await screen.findByRole("button", { name: /^1\. 找不到預約入口.*位人設/ }));
+  expect(router.state.location.search).toBe("?view=stuck");
+});

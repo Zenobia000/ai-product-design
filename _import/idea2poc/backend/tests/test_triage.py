@@ -199,6 +199,7 @@ def test_fix_then_acceptance_reject_loop_still_capped():
         finally:
             from backend.app.fakes import research as f_research
             registry.FAKES["verify"] = f_research.verify
+        assert s["pending_checkpoint"], (s["status"], s["stage"], s["round"], s["error"], s["failure"], _labels(pid)[-6:])      # 曾偶發失敗、原因不明，見 docs/sit/mvp-merge-baseline.md
         assert s["pending_checkpoint"]["kind"] == "trial" and s["pending_checkpoint"]["context"]["escalated"] and s["round"] == 3
 
 

@@ -1,39 +1,25 @@
-# frontend
+# InsightDock 前端
 
-InsightDock demo 前端：Vite＋React＋TypeScript。架構與規則見 [`docs/12_frontend_architecture.md`](../docs/12_frontend_architecture.md)，畫面規格在 [`docs/design/`](../docs/design/)。
+React 19＋Vite＋TypeScript。開發伺服器只綁本機（MVP 沒有登入）。
 
-目前完成：骨架（路由、tokens、API client、示範帳號選單）、PLAN-1（S1 專案清單、S2 建立專案、S5 測試計畫表單、S6 查閱）、TRIA-1（T1 證據判定總覽、T2 登錄真人證據、T3 判定）、REDS-1（R1 方案入口、R2 提交方案、R3 方案詳情與核可）。
+| 指令 | 做什麼 |
+|---|---|
+| `npm run dev` | 接真後端；`/api` 代轉到 `INSIGHTDOCK_API`（預設 `http://127.0.0.1:8000`） |
+| `VITE_API_MOCK=1 npm run dev` | 不需要後端，用 MSW 假資料 |
+| `npm test`／`npm run typecheck`／`npm run build` | 單元測試、型別、建置 |
+| `npm run e2e` | 畫面與可及性檢查（MSW 假資料） |
+| `npm run e2e:real` | 0→1 整條流程接真後端（假模型），`INSIGHTDOCK_API` 預設 `http://127.0.0.1:18000` |
+| `npm run gen:api` | 由 `contracts/openapi.json` 產生型別 |
 
-## 開發
+**接真後端時要用 `http://127.0.0.1:5173`**：後端會檢查來源，其他埠的寫入與讀取都會被擋（要改用別的埠，後端需設 `IDEA2POC_ALLOWED_ORIGINS`）。
+
+## 0→1 的真回應假資料
+
+`src/features/discovery/fixtures/real.json` 是假模型後端走一次流程錄下來的回應，專案 id `real-<把關點種類>` 停在那個把關點。後端回應格式改了就重錄：
 
 ```bash
-# 後端（另一個終端機，repo 根目錄）
-cd backend && .venv/Scripts/python -m uvicorn insightdock.main:app --port 8000
-
-# 前端
-cd frontend
-npm install
-npm run dev          # http://127.0.0.1:5173，/api 與 /demo 轉給 8000
+python e2e-real/capture.py <空資料夾>   # 後端在 127.0.0.1:18000
+python e2e-real/bundle.py <同一資料夾>  # 去掉容器路徑與工具錯誤訊息後寫入 real.json
 ```
 
-## 指令
-
-| 指令 | 用途 |
-| --- | --- |
-| `npm run build` | 型別檢查＋建置 |
-| `npm test` | Vitest＋Testing Library＋MSW |
-| `npm run e2e` | Playwright＋axe；自動起全新的後端（8010）與 dev server（5174），用本機 Chrome |
-| `npm run gen:api` | 後端在 8000 時，重新產生 `src/api/schema.gen.ts` |
-
-## 目錄
-
-```plaintext
-src/
-├── app/        # 路由組合、AppShell、帳號
-├── api/        # client（中介層）、errors、schema.gen.ts、manual.ts（產生器帶不出的手寫型別）
-├── features/   # 一個模組一個目錄：project、plan、tria、reds
-├── shared/     # 共用元件、文案、hooks
-├── styles/     # tokens.css（唯一色彩來源）、base.css
-└── test/       # Vitest 設定與 MSW 假後端
-e2e/            # Playwright 旅程：plan-1、one-to-hundred（專案丙全程）、zero-to-one-evidence
-```
+手寫樣本（`features/discovery/mocks.ts`）保留給真流程不容易產生的狀態：失敗、依舊版產生、結案。

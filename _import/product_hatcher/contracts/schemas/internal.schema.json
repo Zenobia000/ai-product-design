@@ -1,0 +1,882 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.local/v1/internal.schema.json",
+  "title": "Internal",
+  "description": "backend 與 tester 之間的內部 API；端點對照見 docs/06_api/MVP-merge-contract.md 第 3 節。不對外開放。",
+  "$defs": {
+    "path": {
+      "type": "string",
+      "maxLength": 1024,
+      "pattern": "^/([^/\\\\?#][^\\\\?#]*)?$",
+      "description": "以 / 開頭的網址路徑，不含查詢字串。"
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "startUrl",
+        "allowedOrigins",
+        "pathPrefix"
+      ],
+      "properties": {
+        "startUrl": {
+          "$ref": "common.schema.json#/$defs/httpUrl"
+        },
+        "allowedOrigins": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "common.schema.json#/$defs/origin"
+          }
+        },
+        "pathPrefix": {
+          "$ref": "#/$defs/path",
+          "description": "以 / 開頭的網址路徑，不含查詢字串與 #。0→1 原型用 # 切換頁面，紀錄中的網址必須保留完整的 #。"
+        }
+      },
+      "description": "受測版本在內部網路的位置。人設只能走到 allowedOrigins 裡、路徑以 pathPrefix 開頭的頁面；上傳的網站為 /。首版的 allowedOrigins 只放一個值：該版本自己的來源，與 startUrl 相同。"
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mediaType",
+        "sha256",
+        "data"
+      ],
+      "properties": {
+        "mediaType": {
+          "const": "image/png"
+        },
+        "sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "contentEncoding": "base64"
+        }
+      }
+    },
+    "archive": {
+      "type": "string",
+      "minLength": 1,
+      "contentEncoding": "base64",
+      "description": "zip 的 base64；路徑以網站根目錄為準。"
+    },
+    "runStatus": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/runStatus"
+        },
+        {
+          "const": "paused"
+        }
+      ],
+      "description": "paused 併入 common 的 runStatus 後，改成直接引用。"
+    },
+    "createRunRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runId",
+        "target",
+        "viewport",
+        "personas",
+        "tasks",
+        "limits"
+      ],
+      "properties": {
+        "runId": {
+          "$ref": "common.schema.json#/$defs/runId"
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "viewport": {
+          "$ref": "common.schema.json#/$defs/viewport"
+        },
+        "personas": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "persona-set.schema.json#/$defs/persona"
+          }
+        },
+        "tasks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "description": "MVP 不支援測試帳號，所以不收需要登入的任務。",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "task-specification.schema.json#/$defs/task"
+              },
+              {
+                "properties": {
+                  "startConditions": {
+                    "properties": {
+                      "login": {
+                        "enum": [
+                          "not_required",
+                          "logged_out"
+                        ]
+                      },
+                      "credentialRef": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "limits": {
+          "$ref": "common.schema.json#/$defs/limits"
+        }
+      },
+      "description": "完整快照。同一 runId、內容相同回同一輪；內容不同回 409 run_conflict。"
+    },
+    "runView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runId",
+        "status",
+        "stopReason",
+        "error",
+        "pause",
+        "progress",
+        "attempts",
+        "startedAt",
+        "endedAt"
+      ],
+      "properties": {
+        "runId": {
+          "$ref": "common.schema.json#/$defs/runId"
+        },
+        "status": {
+          "$ref": "#/$defs/runStatus"
+        },
+        "stopReason": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/scheduleReason"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "run.schema.json#/$defs/runError"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pause": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "reason",
+                "personaId",
+                "pausedAt"
+              ],
+              "properties": {
+                "reason": {
+                  "const": "budget_exceeded"
+                },
+                "personaId": {
+                  "$ref": "common.schema.json#/$defs/personaId"
+                },
+                "pausedAt": {
+                  "$ref": "common.schema.json#/$defs/timestamp"
+                }
+              },
+              "description": "personaId：續跑時要重跑的人設。"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "progress": {
+          "$ref": "run-event.schema.json#/$defs/progress"
+        },
+        "attempts": {
+          "type": "array",
+          "items": {
+            "$ref": "task-attempt.schema.json"
+          }
+        },
+        "startedAt": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "endedAt": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "paused"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "pause": {
+            "type": "object"
+          },
+          "endedAt": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "pause": {
+            "type": "null"
+          }
+        }
+      },
+      "description": "POST /runs、GET、stop、resume 都回這個格式。stop 與 resume 不帶內容。"
+    },
+    "runResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runId",
+        "attempts",
+        "actions",
+        "evidence",
+        "chart"
+      ],
+      "properties": {
+        "runId": {
+          "$ref": "common.schema.json#/$defs/runId"
+        },
+        "attempts": {
+          "type": "array",
+          "items": {
+            "$ref": "task-attempt.schema.json"
+          }
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "action-event.schema.json"
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "evidence.schema.json"
+          }
+        },
+        "chart": {
+          "$ref": "chart.schema.json"
+        }
+      },
+      "description": "報告要用的全部紀錄，不含截圖內容。暫停或結束後可取；還在跑時回 409 run_not_finished。"
+    },
+    "observeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target",
+        "viewport"
+      ],
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "viewport": {
+          "$ref": "common.schema.json#/$defs/viewport",
+          "description": "與要測的裝置相同；產生人設與計畫時用電腦尺寸。"
+        }
+      }
+    },
+    "observeResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pageTitle",
+        "observation",
+        "screenshot"
+      ],
+      "properties": {
+        "pageTitle": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/shortText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observation": {
+          "$ref": "observation.schema.json"
+        },
+        "screenshot": {
+          "$ref": "#/$defs/image"
+        }
+      }
+    },
+    "inspectRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "archive",
+        "entryHtml"
+      ],
+      "properties": {
+        "archive": {
+          "$ref": "#/$defs/archive"
+        },
+        "entryHtml": {
+          "$ref": "change.schema.json#/$defs/htmlPath"
+        }
+      }
+    },
+    "inspectResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "support"
+      ],
+      "properties": {
+        "support": {
+          "$ref": "change.schema.json#/$defs/source/properties/support"
+        }
+      }
+    },
+    "applyRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "archive",
+        "entryHtml",
+        "edits"
+      ],
+      "properties": {
+        "archive": {
+          "$ref": "#/$defs/archive"
+        },
+        "entryHtml": {
+          "$ref": "change.schema.json#/$defs/htmlPath"
+        },
+        "edits": {
+          "type": "array",
+          "minItems": 1,
+          "description": "依序套用；oldText 在套用當下必須恰好出現一次。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "planItemId",
+              "path",
+              "oldText",
+              "newText"
+            ],
+            "properties": {
+              "planItemId": {
+                "$ref": "common.schema.json#/$defs/planItemId"
+              },
+              "path": {
+                "$ref": "change.schema.json#/$defs/editablePath"
+              },
+              "oldText": {
+                "type": "string",
+                "minLength": 1
+              },
+              "newText": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "applyResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "archive",
+        "files",
+        "checks",
+        "comparisons",
+        "omittedPages"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "ready",
+            "failed"
+          ]
+        },
+        "archive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/archive"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "files": {
+          "$ref": "change.schema.json#/$defs/revision/properties/files"
+        },
+        "checks": {
+          "$ref": "change.schema.json#/$defs/revision/properties/checks"
+        },
+        "comparisons": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "pagePath",
+              "role",
+              "visualChange",
+              "before",
+              "after"
+            ],
+            "properties": {
+              "pagePath": {
+                "$ref": "change.schema.json#/$defs/htmlPath"
+              },
+              "role": {
+                "enum": [
+                  "entry",
+                  "affected"
+                ]
+              },
+              "visualChange": {
+                "enum": [
+                  "changed",
+                  "same",
+                  "not_comparable"
+                ]
+              },
+              "before": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/image"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "after": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/image"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "omittedPages": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "change.schema.json#/$defs/htmlPath"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ready"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "archive": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "archive": {
+            "type": "null"
+          }
+        }
+      },
+      "description": "檢查沒過是正常結果（failed），不是錯誤碼；原本的檔案不會被改。"
+    },
+    "decideRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runId",
+        "attemptId",
+        "turn"
+      ],
+      "properties": {
+        "runId": {
+          "$ref": "common.schema.json#/$defs/runId"
+        },
+        "attemptId": {
+          "$ref": "common.schema.json#/$defs/attemptId"
+        },
+        "turn": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "persona_profile",
+            "strategy_rules",
+            "task_goal",
+            "available_data",
+            "allowed_scope",
+            "stop_boundaries"
+          ],
+          "properties": {
+            "persona_profile": {
+              "$ref": "model-inputs.schema.json#/$defs/personaProfile"
+            },
+            "strategy_rules": {
+              "$ref": "model-inputs.schema.json#/$defs/textList"
+            },
+            "task_goal": {
+              "$ref": "model-inputs.schema.json#/$defs/text"
+            },
+            "available_data": {
+              "$ref": "model-inputs.schema.json#/$defs/textList"
+            },
+            "allowed_scope": {
+              "$ref": "model-inputs.schema.json#/$defs/text"
+            },
+            "stop_boundaries": {
+              "$ref": "model-inputs.schema.json#/$defs/textList"
+            }
+          },
+          "description": "action-decision 的輸入；名稱與 model-steps.v1.json 相同，不轉成 camelCase。多一個欄位就拒絕。"
+        },
+        "toolResult": {
+          "$ref": "observation.schema.json#/$defs/toolResult"
+        },
+        "screenshot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/image"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "turn": {
+            "const": 1
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "input"
+        ],
+        "properties": {
+          "toolResult": false,
+          "screenshot": false
+        }
+      },
+      "else": {
+        "required": [
+          "toolResult",
+          "screenshot"
+        ],
+        "properties": {
+          "input": false
+        }
+      },
+      "description": "turn=1 只帶 input、不附畫面；之後只帶 toolResult 與 screenshot。"
+    },
+    "decideResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "toolCall",
+        "modelTurns",
+        "retryCount"
+      ],
+      "properties": {
+        "toolCall": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "input"
+          ],
+          "properties": {
+            "name": {
+              "enum": [
+                "click",
+                "type_text",
+                "press_key",
+                "scroll",
+                "hover",
+                "select_option",
+                "navigate",
+                "respond_dialog",
+                "wait_and_observe",
+                "finish_task"
+              ]
+            },
+            "input": {
+              "type": "object",
+              "description": "backend 已驗過：tools.v1.json 的 input_schema、elementId 格式、action-event.schema.json 的 *Params、座標在該輪視窗內；finish_task 的 explanation 不是空白。"
+            }
+          }
+        },
+        "modelTurns": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "含被丟棄的壞回覆。"
+        },
+        "retryCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "judgeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runId",
+        "attemptId",
+        "round"
+      ],
+      "properties": {
+        "runId": {
+          "$ref": "common.schema.json#/$defs/runId"
+        },
+        "attemptId": {
+          "$ref": "common.schema.json#/$defs/attemptId"
+        },
+        "round": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "task_goal",
+            "start_conditions",
+            "success_criteria",
+            "executor_stop_reason",
+            "executor_errors",
+            "action_log",
+            "evidence"
+          ],
+          "properties": {
+            "task_goal": {
+              "$ref": "model-inputs.schema.json#/$defs/text"
+            },
+            "start_conditions": {
+              "$ref": "model-inputs.schema.json#/$defs/startConditions"
+            },
+            "success_criteria": {
+              "$ref": "model-inputs.schema.json#/$defs/successCriteria"
+            },
+            "executor_stop_reason": {
+              "$ref": "model-inputs.schema.json#/$defs/judgeStopReason"
+            },
+            "executor_errors": {
+              "$ref": "model-inputs.schema.json#/$defs/executorErrors"
+            },
+            "action_log": {
+              "$ref": "model-inputs.schema.json#/$defs/judgeActions"
+            },
+            "evidence": {
+              "$ref": "model-inputs.schema.json#/$defs/evidenceTexts"
+            }
+          },
+          "description": "outcome-judgment 的輸入；名稱與 model-steps.v1.json 相同，不轉成 camelCase。多一個欄位就拒絕。"
+        },
+        "screenshots": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "description": "起始與最後 3 張。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "evidenceId",
+              "image"
+            ],
+            "properties": {
+              "evidenceId": {
+                "$ref": "common.schema.json#/$defs/evidenceId"
+              },
+              "image": {
+                "$ref": "#/$defs/image"
+              }
+            }
+          }
+        },
+        "problems": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "$ref": "common.schema.json#/$defs/text"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "round": {
+            "const": 1
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "input",
+          "screenshots"
+        ],
+        "properties": {
+          "problems": false
+        }
+      },
+      "else": {
+        "required": [
+          "problems"
+        ],
+        "properties": {
+          "input": false,
+          "screenshots": false
+        }
+      }
+    },
+    "judgeResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "judgment",
+        "retryCount"
+      ],
+      "properties": {
+        "judgment": {
+          "$ref": "model-outputs.schema.json#/$defs/successJudgment"
+        },
+        "retryCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "message",
+            "retryable"
+          ],
+          "properties": {
+            "code": {
+              "enum": [
+                "unauthorized",
+                "validation_failed",
+                "not_found",
+                "run_conflict",
+                "run_already_active",
+                "run_not_active",
+                "run_not_finished",
+                "turn_conflict",
+                "turn_out_of_order",
+                "budget_exceeded",
+                "model_unavailable",
+                "model_timeout",
+                "model_auth_failed",
+                "model_quota_exceeded",
+                "model_refused",
+                "model_output_invalid",
+                "model_context_exceeded",
+                "site_unreachable",
+                "browser_crashed",
+                "source_unsupported",
+                "storage_failed",
+                "internal_error"
+              ]
+            },
+            "message": {
+              "$ref": "common.schema.json#/$defs/text"
+            },
+            "retryable": {
+              "type": "boolean"
+            },
+            "modelTurns": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "decide 失敗時已用掉的模型回合。"
+            },
+            "retryCount": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "decide 或 judge 失敗時已重試的次數。"
+            }
+          }
+        }
+      },
+      "description": "兩個方向共用。message 不含金鑰、提示詞、堆疊或絕對路徑。"
+    }
+  }
+}

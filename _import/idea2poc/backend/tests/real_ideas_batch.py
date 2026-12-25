@@ -331,7 +331,7 @@ def replay(folder: str) -> int:
     from backend.app import demo_record
     from backend.app.main import app
     try:
-        with TestClient(app) as c:
+        with TestClient(app, base_url="http://127.0.0.1") as c:
             s0 = c.get(f"/api/projects/{pid}").json()
             print(f"還原後狀態：{s0['status']}（階段 {s0['stage']}）")
             if s0["status"] == "failed":
@@ -385,7 +385,7 @@ def main(argv: list[str] | None = None) -> int:
     meta = {**git_meta(), "mode": "real" if a.real else "mock", "group": a.group, "ideas": [i["title"] for i in ideas]}
     rows: list[dict] = []
     say = lambda m: print(m, flush=True)  # noqa: E731
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         for i, idea in enumerate(ideas, 1):
             left = lite_left(a.real)
             if left is not None and left < MIN_LITE_LEFT:

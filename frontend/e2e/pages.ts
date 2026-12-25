@@ -1,0 +1,5 @@
+/** 可及性與版面檢查共用的頁面清單；real-* 是真後端錄下來的資料。 */
+export const PAGES = [
+  "/", "/projects", "/projects/demo-discovery", "/projects/demo-upload", "/projects/demo-discovery/discovery/intake", "/projects/demo-pains/discovery/pains", "/projects/real-confirm_brief/discovery/intake", "/projects/real-select_pain/discovery/pains", "/projects/real-debate_decide/discovery/debate?view=report", "/projects/real-expert_decide/discovery/gap", "/projects/real-select_mvp/discovery/concept?view=report", "/projects/real-select_style/discovery/style", "/projects/real-trial/discovery/prototype", "/projects/demo-concept/discovery/concept", "/projects/demo-concept/discovery/concept?view=report", "/projects/demo-style/discovery/style", "/projects/demo-prototype/discovery/prototype", "/projects/demo-debate/discovery/debate", "/projects/demo-debate/discovery/debate?view=report", "/projects/demo-gap/discovery/gap", "/projects/demo-evidence/discovery/evidence", "/projects/demo-evidence/discovery/evidence?view=report", "/upload",
+  "/projects/demo-upload/testing/personas", "/projects/demo-iteration/iteration/proposals", "/projects/demo-upload/decisions", "/nope",
+];

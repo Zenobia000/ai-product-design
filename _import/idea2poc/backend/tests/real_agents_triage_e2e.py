@@ -82,7 +82,7 @@ def test_inner_real_triage_module_is_used():
 
 
 def test_inner_fix_path_skips_mvp_and_style():
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         pid, cp = _to_trial(c)
         kinds0, n0 = [x["kind"] for x in db.list_checkpoints(pid)], len(db.list_tasks(pid))
         v0 = c.get(f"/api/projects/{pid}/artifacts/poc_build").json()["version"]
@@ -111,7 +111,7 @@ def test_inner_fix_path_skips_mvp_and_style():
 
 
 def test_inner_new_feature_path_returns_to_mvp_with_verbatim_option():
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         pid, cp = _to_trial(c)
         fb = "希望可以直接用信用卡付款買書"
         c.post(f"/api/projects/{pid}/checkpoints/{cp['id']}/decision", json={"option_ids": ["revise"], "text": fb})

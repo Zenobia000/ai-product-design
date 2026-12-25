@@ -1,12 +1,36 @@
-/* 外框：.pen「页面 1」Top Bar（白底、底線 border-default、高 65）＋ Body（左導覽＋主內容） */
-.header {
-  display: flex; justify-content: space-between; align-items: center; gap: var(--space-4);
-  min-height: 64px; padding: 0 var(--space-6); background: var(--bg-surface); border-bottom: 1px solid var(--border-default);
+.shell { display: grid; grid-template-columns: var(--pv-project-nav-w) minmax(0, 1fr) var(--pv-steward-w); grid-template-rows: var(--pv-topbar-h) minmax(0, 1fr); grid-template-areas: "top top top" "nav main aside"; height: 100vh; }
+.shell[data-nav="closed"] { grid-template-columns: 0 minmax(0, 1fr) var(--pv-steward-w); }
+.shell[data-nav="closed"] .nav { display: none; }
+.skip { position: absolute; left: var(--pv-space-8); top: -100px; z-index: 20; background: var(--pv-bg-surface); padding: var(--pv-space-8) var(--pv-space-12); border-radius: var(--pv-radius-8); }
+.skip:focus { top: var(--pv-space-8); }
+.top { grid-area: top; display: flex; align-items: center; gap: var(--pv-space-16); padding: 0 var(--pv-space-20); background: var(--pv-bg-surface); border-bottom: 1px solid var(--pv-border-default); }
+.toggle { border: 0; background: transparent; padding: var(--pv-space-6) var(--pv-space-10); border-radius: var(--pv-radius-8); cursor: pointer; }
+.brand { font: var(--pv-type-wordmark); color: var(--pv-text-primary); text-decoration: none; }
+.stages { flex: 1; min-width: 0; }
+.saved { color: var(--pv-text-tertiary); font: var(--pv-type-caption); }
+.nav { grid-area: nav; overflow: auto; padding: var(--pv-space-20) var(--pv-space-12); background: var(--pv-bg-surface); border-right: 1px solid var(--pv-border-default); }
+.project { font: var(--pv-type-project); padding: 0 var(--pv-space-10); }
+.status { padding: 0 var(--pv-space-10); color: var(--pv-text-tertiary); font: var(--pv-type-caption); }
+.nav ul { display: grid; gap: var(--pv-space-4); margin: var(--pv-space-16) 0; padding: 0; list-style: none; }
+.nav li > a, .off { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pv-space-8); padding: var(--pv-space-10); border-radius: var(--pv-radius-12); font: var(--pv-type-nav); color: var(--pv-text-nav); text-decoration: none; }
+.nav li > a[aria-current="page"] { background: var(--pv-bg-selected); color: var(--pv-text-brand); font-weight: 800; }
+.off { color: var(--pv-text-tertiary); }
+.off small { font: var(--pv-type-time); }
+.back { padding: 0 var(--pv-space-10); font: var(--pv-type-small); }
+.main { grid-area: main; overflow: auto; padding: var(--pv-space-28); display: flex; flex-direction: column; gap: var(--pv-space-16); }
+/* 主欄是直向 flex 而且自己捲動：子元素一律不可被壓縮，否則有 overflow 的區塊（預覽框、比較表）會被壓扁 */
+.main > * { flex-shrink: 0; }
+.aside { grid-area: aside; overflow: auto; padding: var(--pv-space-20); display: flex; flex-direction: column; gap: var(--pv-space-16); background: var(--pv-bg-surface); border-left: 1px solid var(--pv-border-default); }
+
+@media (max-width: 1279px) {
+  .shell, .shell[data-nav="closed"] { grid-template-columns: minmax(0, 1fr) var(--pv-steward-w); grid-template-areas: "top top" "main aside"; }
+  .shell[data-nav="open"] { grid-template-columns: var(--pv-project-nav-w) minmax(0, 1fr) var(--pv-steward-w); grid-template-areas: "top top top" "nav main aside"; }
 }
-.brand { font-size: 17px; font-weight: 800; color: var(--text-primary); text-decoration: none; letter-spacing: -0.01em; }
-.brandMark { display: inline-block; width: 10px; height: 10px; border-radius: var(--radius-pill); background: var(--brand-primary); margin-right: 8px; vertical-align: 1px; }
-.account { display: flex; align-items: center; gap: var(--space-2); }
-.accountSelect { width: auto; min-height: 36px; padding: 0 var(--space-3); border-radius: var(--radius-pill); }
-.demoBar { font-size: var(--fs-xs); background: var(--bg-muted); padding: 6px var(--space-6); color: var(--text-secondary); margin: 0; font-weight: 600; }
-.body { display: flex; align-items: flex-start; min-height: calc(100vh - 92px); }
-.main { flex: 1; min-width: 0; }
+@media (max-width: 767px) {
+  .shell, .shell[data-nav="open"], .shell[data-nav="closed"] { display: flex; flex-direction: column; height: auto; min-height: 100vh; }
+  .top { flex-wrap: wrap; padding: var(--pv-space-10); }
+  .stages { flex-basis: 100%; order: 3; }
+  .aside { border-left: 0; }
+  .main { padding: var(--pv-space-16); }
+}
+@media (max-width: 767px) { .aside[data-empty] { display: none; } }

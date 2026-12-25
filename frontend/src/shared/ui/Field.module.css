@@ -1,0 +1,12 @@
+.field { display: grid; gap: var(--pv-space-6); }
+.field label { font: var(--pv-type-label); }
+.field label small { margin-left: var(--pv-space-8); color: var(--pv-text-tertiary); font: var(--pv-type-caption); }
+.input { width: 100%; padding: var(--pv-space-10) var(--pv-space-14); border: 1px solid var(--pv-done); border-radius: var(--pv-radius-16); background: var(--pv-bg-surface); }
+.input[aria-invalid="true"] { border-color: var(--pv-error); }
+.error { color: var(--pv-error); font: var(--pv-type-caption); }
+.choice { display: grid; gap: var(--pv-space-8); margin: 0; padding: 0; border: 0; min-width: 0; }
+.choice legend { padding: 0; margin-bottom: var(--pv-space-8); font: var(--pv-type-label); }
+.option { display: flex; gap: var(--pv-space-10); align-items: flex-start; padding: var(--pv-space-10) var(--pv-space-12); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-12); background: var(--pv-bg-surface); cursor: pointer; }
+.option:has(input:checked) { border-color: var(--pv-text-primary); }
+.option input { margin-top: 3px; accent-color: var(--pv-action-primary); }
+.option small { display: block; color: var(--pv-text-secondary); font: var(--pv-type-caption); }

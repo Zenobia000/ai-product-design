@@ -84,7 +84,7 @@
             "steps": {
               "type": "object", "additionalProperties": false, "required": ["action-decision", "outcome-judgment", "issue-analysis"],
               "properties": { "action-decision": { "$ref": "#/$defs/modelStep" }, "outcome-judgment": { "$ref": "#/$defs/modelStep" }, "issue-analysis": { "$ref": "#/$defs/modelStep" } },
-              "description": "鍵為 promptId。整輪只用同一個 modelId，不自動改用其他模型。"
+              "description": "鍵為 promptId。modelId 是這一輪開始時的模型；模型由 backend 選擇，可能依規則升級，每次嘗試實際用過的模型記在公開報告的 models_used。"
             },
             "toolsVersion": { "const": "1.1.0" }
           }

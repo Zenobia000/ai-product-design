@@ -1021,13 +1021,13 @@ def degraded_features(build: dict, spec: Optional[dict]) -> dict[str, str]:
     return out
 
 
-_GAP = re.compile(r"\[詞彙表缺口\]\s*頁面「([^」]+)」")
+_GAP = re.compile(r"(?:\[詞彙表缺口\]\s*頁面(?=「)|^(?=「[^」]+」的.+這一版還沒做))「([^」]+)」")   # old projects | codegen.gap_text
 
 
 def vocabulary_gaps(build: dict, spec: Optional[dict], brief: IdeaBrief) -> dict[str, str]:
     """#2 used a custom component outside the vocabulary and #3 rendered it as a text placeholder: a known gap, not dev's fault → related ACs are unknown.
     Source: poc_meta.json vocabulary_gaps [{page, kind, name, description, acceptance_ids}] (preferred);
-    otherwise "[詞彙表缺口] 頁面「X」…" in known_limitations, mapped page → maps_to_feature → AC.
+    otherwise the gap sentence in known_limitations (codegen.gap_text, or the older "[詞彙表缺口] 頁面「X」…"), mapped page → maps_to_feature → AC.
     Returns {criterion_id: description}."""
     out: dict[str, str] = {}
     page_feat = {p.get("name"): p.get("maps_to_feature") for p in (spec or {}).get("pages", [])}

@@ -50,7 +50,7 @@ def test_inner_full_flow_real_agents_to_delivery(monkeypatch):
     for key in ("pm_clarify", "pm_mvp", "research", "uiux", "dev", "verify"):
         assert registry.get_agent(key)[1], f"{key} is still using fake data"
 
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         def ok(r):
             assert r.status_code < 300, r.text
             return r.json()

@@ -24,6 +24,7 @@ MAX_BYTES = 1_000_000
 TEXT_EXT = (".txt", ".md", ".csv")
 BINARY_EXT = (".mp3", ".wav", ".m4a", ".aac", ".mp4", ".mov", ".webm", ".mkv", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".pdf", ".docx")
 LOCK = threading.RLock()
+_RUNNING: set[str] = set()          # 這個行程正在擷取的專案；資料庫的 running 在後端重啟後會過期
 
 
 def validation_on(s: dict) -> bool:
@@ -203,7 +204,7 @@ def _recall_note(files: list[dict], testimonies: list[dict]) -> Optional[str]:
 
 
 def _save(pid: str, r: dict) -> dict:
-    return db.save_artifact(pid, "evidence_report", recompute(r), "research")
+    return db.save_artifact(pid, "evidence_report", recompute(r), "research", unless_closed=True)
 
 
 def add_file(pid: str, name: str, text: str, consent_scope: str, reviewer: Optional[str], respondent_label: str, source: str = "upload") -> dict:
@@ -361,6 +362,43 @@ def _next_no(r: dict) -> int:
     return max([int(m.group(1)) for x in r["testimonies"] if (m := re.fullmatch(r"T(\d+)", x["id"]))] + [0]) + 1
 
 
+def begin_extract(pid: str) -> bool:
+    """回應請求之前就標成 running，前端馬上讀才不會看到舊狀態。已經在跑回 False（連按兩次只跑一次）。"""
+    with LOCK:
+        r = load(pid)
+        if pid in _RUNNING:
+            return False
+        r["extract_status"], r["extract_error"] = "running", ""
+        _save(pid, r)
+        _RUNNING.add(pid)
+        return True
+
+
+def end_extract(pid: str) -> None:
+    with LOCK:
+        _RUNNING.discard(pid)
+
+
+def extracting(pid: str) -> bool:
+    return pid in _RUNNING
+
+
+def current(pid: str) -> dict:
+    """給畫面看的真人資料。停在 running 但沒有工作在跑（擷取途中結案或後端重啟）時，照實說沒有完成。"""
+    with LOCK:
+        r = load(pid)
+        if r["extract_status"] == "running" and pid not in _RUNNING:
+            r["extract_status"], r["extract_error"] = "error", "上次擷取沒有完成，結果沒有存；可以再擷取一次"
+        return r
+
+
+def fail_extract(pid: str, error: str) -> dict:
+    with LOCK:
+        r = load(pid)
+        r["extract_status"], r["extract_error"] = "error", error[:300]
+        return _save(pid, r)
+
+
 def extract(pid: str, extractor, files: Optional[list[str]] = None) -> dict:
     """對已上傳檔案逐檔擷取證言（extractor(pid, file, text, start_no, hypotheses)->{testimonies, findings, dropped}；每檔約 1 次模型呼叫）。
     不信任 extractor：每則證言的 quote 都再用 locate() 對原檔驗一次，找不到的丟棄記進 dropped、locator 由程式重填；一律 pending，等使用者逐則審核。"""
@@ -401,6 +439,8 @@ def extract(pid: str, extractor, files: Optional[list[str]] = None) -> dict:
                         r["findings"].append({"id": "F" + uuid.uuid4().hex[:6], "statement": str(fi["statement"]),
                                               "stance": fi.get("stance") if fi.get("stance") in ("support", "refute", "mixed") else "mixed", "testimony_ids": ids})
                 _save(pid, r)
+    except db.ProjectClosed:
+        raise
     except Exception as e:  # noqa: BLE001
         err = f"{type(e).__name__}: {e}"[:300]
     with LOCK:

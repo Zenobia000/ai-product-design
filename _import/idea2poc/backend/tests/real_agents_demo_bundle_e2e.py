@@ -50,7 +50,7 @@ def test_inner_record_export_import_replay_reopen():
     os.environ["IDEA2POC_DB"] = str(_TMP / "fresh.db")
     shutil.rmtree(_TMP / "versions" / pid)
     shutil.rmtree(_TMP / "acceptance" / pid)
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         assert c.get(f"/api/projects/{pid}").status_code == 404
         r = c.post("/api/projects/import", content=Path(out).read_bytes(), headers={"content-type": "application/zip"})
         assert r.status_code == 201 and r.json()["status"] == "imported" and r.json()["graph"], r.text
@@ -73,6 +73,7 @@ def test_inner_record_export_import_replay_reopen():
 
         # live：撤回一次，重新決定，再走到 delivered
         os.environ["IDEA2POC_MODE"] = "live"
+        assert c.post(f"/api/projects/{pid}/iteration/reopen").status_code == 202        # 結案後要先重新打開，才能撤回決定
         pv = c.get(f"/api/projects/{pid}/checkpoints/{mvp['id']}/reopen-preview").json()
         assert not pv["blocked_reason"] and pv["rerun_stages"]
         r = c.post(f"/api/projects/{pid}/checkpoints/{mvp['id']}/reopen?wait=true", json={"acknowledge_cost": True, "reason": "demo"})

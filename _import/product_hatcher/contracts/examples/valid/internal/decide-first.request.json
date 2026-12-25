@@ -1,0 +1,21 @@
+{
+  "runId": "run_full",
+  "attemptId": "att_full-01",
+  "turn": 1,
+  "input": {
+    "persona_profile": {
+      "name": "示意人設一",
+      "goal": "示意目標 1：完成圖書館相關事務。",
+      "productFamiliarity": "low",
+      "operationExperience": "low",
+      "explorationPatience": "low"
+    },
+    "strategy_rules": [
+      "先看目前畫面，再捲動。"
+    ],
+    "task_goal": "確認星期六幾點開門。",
+    "available_data": [],
+    "allowed_scope": "只在圖書館網站內操作。",
+    "stop_boundaries": []
+  }
+}

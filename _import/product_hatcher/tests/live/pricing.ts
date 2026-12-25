@@ -4,13 +4,20 @@ import type { ModelRequest } from "../../src/server/model/index.ts";
 
 export const PRICE_SOURCE = { url: "https://platform.claude.com/docs/en/about-claude/pricing", checkedOn: "2026-12-25" };
 
-/** 每百萬 token 的美元單價。 */
+/** 每百萬 token 的美元單價。long 是提示超過 LONG_PROMPT 時整次請求改用的單價。 */
+type Rates = { input: number; write5m: number; write1h: number; read: number; output: number };
 export const PRICES = {
+  "claude-haiku-5-5": { input: 0.1, write5m: 0.125, write1h: 0.2, read: 0.01, output: 0.5, long: { input: 0.5, write5m: 0.625, write1h: 1, read: 0.05, output: 2.5 } },
   "claude-opus-5-6": { input: 4, write5m: 5, write1h: 8, read: 0.2, output: 20 },
   "claude-sonnet-5-6": { input: 2, write5m: 2.5, write1h: 4, read: 0.1, output: 10 },
 } as const;
 export type ModelId = keyof typeof PRICES;
 export const MODEL_IDS = Object.keys(PRICES) as ModelId[];
+const LONG_PROMPT = 100_000;
+const ratesFor = (model: ModelId, inputTokens: number): Rates => {
+  const price: Rates & { long?: Rates } = PRICES[model];
+  return inputTokens > LONG_PROMPT && price.long ? price.long : price;
+};
 
 /** 工作區若限定在美國執行，所有單價乘 1.1。事前不知道設定，所以最壞情況一律乘。 */
 export const REGION_FACTOR = 1.1;
@@ -19,7 +26,7 @@ const HIDDEN_TOKENS = 2000;
 /** 每則訊息的分隔標記；實際只有幾個 token。 */
 const TOKENS_PER_MESSAGE = 100;
 
-/** 截圖的 token：⌈寬/28⌉ × ⌈高/28⌉。兩個候選型號在 1280×800 時都不縮圖。 */
+/** 截圖的 token：⌈寬/28⌉ × ⌈高/28⌉。各候選型號在 1280×800 時都不縮圖。 */
 export function imageTokens(base64: string): number {
   const head = Buffer.from(base64.slice(0, 32), "base64");
   if (head.length < 24 || head.toString("latin1", 1, 4) !== "PNG") throw new Error("只能計算 PNG 的費用");
@@ -46,12 +53,14 @@ export function bound(request: ModelRequest, historyTokens = 0): Bound {
 }
 
 /** 最壞情況：全部輸入都要重新寫入快取（比一般輸入貴）、輸出用滿、再加地區加價。 */
-export const worstUsd = (model: ModelId, { inputTokens, outputTokens }: Pick<Bound, "inputTokens" | "outputTokens">): number =>
-  ((inputTokens * PRICES[model].write5m + outputTokens * PRICES[model].output) * REGION_FACTOR) / 1e6;
+export const worstUsd = (model: ModelId, { inputTokens, outputTokens }: Pick<Bound, "inputTokens" | "outputTokens">): number => {
+  const p = ratesFor(model, inputTokens);
+  return ((inputTokens * p.write5m + outputTokens * p.output) * REGION_FACTOR) / 1e6;
+};
 
 /** 依回覆中的用量與官方單價計算。無法確認地區時以加價計。 */
 export function actualUsd(model: ModelId, usage: Anthropic.Usage): number {
-  const p = PRICES[model], written = usage.cache_creation_input_tokens ?? 0;
+  const p = ratesFor(model, inputTotal(usage)), written = usage.cache_creation_input_tokens ?? 0;
   const hour = Math.min(written, usage.cache_creation?.ephemeral_1h_input_tokens ?? 0);
   const base = usage.input_tokens * p.input + (written - hour) * p.write5m + hour * p.write1h + (usage.cache_read_input_tokens ?? 0) * p.read + usage.output_tokens * p.output;
   return (base * (usage.inference_geo === "global" ? 1 : REGION_FACTOR)) / 1e6;
