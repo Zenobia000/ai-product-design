@@ -328,7 +328,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 - 存下來的截圖與附件以 `Content-Security-Policy: sandbox` 與 `nosniff` 回應：匯入的專案包可能夾帶 HTML，直接打開時不可執行。
 - `/docs` 頁面的「Try it out」因此不能送出寫入請求，除非把後端自己的來源加進清單。
 
-**原型的預覽伺服器（已實作）。** 與 API 不同來源（埠不同）。每個回應都帶 `connect-src 'self' data: blob:; form-action 'self'; base-uri 'self'; object-src 'none'`。`Host` 只收本機、`*.localhost` 與設定的名稱；POST 只收自己的來源與 `null`（前端把原型放在 sandbox iframe 裡）。殘餘風險：別的網站也能用 sandbox iframe 送出 `null`，所以仍能消耗 `/_fill`、`/_ask` 的額度，由既有的每日上限擋住；它們不能改專案資料。
+**原型的預覽伺服器（已實作）。** 與 API 不同來源（埠不同）。每個回應都帶 `connect-src 'self' data: blob:; form-action 'self'; base-uri 'self'; object-src 'none'`。`Host` 只收本機、`*.localhost` 與設定的名稱；POST 只收自己的來源與 `null`；任何網站都能送出 `null`，所以 `/_fill`、`/_ask` 另外要求帶一個真實存在的專案編號，沒有就不轉給後端（前端把原型放在 sandbox iframe 裡）。殘餘風險：別的網站也能用 sandbox iframe 送出 `null`，所以仍能消耗 `/_fill`、`/_ask` 的額度，由既有的每日上限擋住；它們不能改專案資料。
 
 **上傳網站的預覽（還沒做，實作時必須符合）：**
 
@@ -337,6 +337,20 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 3. 網址只解碼一次，解碼後再確認仍在該版本的資料夾內；`entry` 放進網址前要編碼。
 4. 前端用 `sandbox="allow-scripts allow-forms allow-same-origin"` 的 iframe 顯示：來源與前端不同，所以 `allow-same-origin` 只讓網站用自己的儲存空間，碰不到前端。不給 `allow-top-navigation` 與 `allow-popups`。
 5. CSP 擋不住圖片與頁面導向送出的 GET。這些請求讀不到內容，寫入則由上表擋下，所以 **GET 端點不可改資料**。
+
+**開放預覽上傳網站的放行條件：全部完成之前，`/versions` 對上傳專案的 `preview_url` 一律回 `null`，前端不顯示預覽。**
+
+| # | 條件 | 誰做 |
+|---|---|---|
+| 1 | 前端移除 `vite.config.ts` 的 `/live` 代理。代理會讓原型和前端變成同一個來源，原型的程式就能讀寫所有專案 | 工程開發1、工程開發2 |
+| 2 | 固定網址改為後端的 `GET /live/<專案>/`，只回 302 轉到目前版本的 `preview_url`，**本身不送任何網站內容**；沒有可看的版本回 404 | C 線 |
+| 3 | 獨立預覽伺服器：另一個埠、每版一個主機名稱、只收 GET 與 HEAD、沒有 `/_fill`、`/_ask`、`/_tts`；`Host` 必須對應真實存在的版本，否則 404 | C 線 |
+| 4 | 所有回應（含 404 與轉址）都帶 CSP、`frame-ancestors`、`nosniff`，不送 `Access-Control-Allow-Origin` | C 線 |
+| 5 | 執行器只能連到受測版本 | D 線 |
+| 6 | `/internal/*` 驗 `X-Internal-Token`；沒有設定 token 時 backend 與 tester 都拒絕啟動 | C、D 線 |
+| 7 | 用真瀏覽器上傳一個惡意網站驗收：讀寫 API、呼叫 AI、跳出 iframe、讀別的版本，全部要失敗 | 稽核 |
+
+前端取得網址的方式：iframe 與「開新分頁」都用 `/versions` 的 `preview_url`（完整網址，不同來源）；要給別人看的固定網址用 `http://127.0.0.1:8000/live/<專案>/`。不要自己組網址。
 
 **內測時執行器放行的來源：** 只有 `target.allowedOrigins`（該版本自己的來源），再加 `pathPrefix`。API、前端、原型預覽與 tester 自己的位址**一律封鎖**，即使出現在 `allowedOrigins` 也一樣；沿用既有 `gate.ts` 在連線當下檢查的作法，封鎖對象要從本機的埠改成 compose 內的主機名稱與埠（待 D 線）。
 
