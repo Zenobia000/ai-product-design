@@ -181,3 +181,16 @@ describe("手機寬度的順序", () => {
     }
   });
 });
+
+describe("需求釐清被拒答", () => {
+  it("可以帶著原文字另開專案", async () => {
+    server.use(http.get("/api/projects/:pid", () => HttpResponse.json({
+      id: "demo-pains", title: "丁", idea: "做一個記帳工具", mode: "0to1", phase: "discovery", status: "failed", stage: "clarify", updated_at: "2026-12-25T00:00:00Z",
+      stages: [{ key: "clarify", label: "需求", status: "failed" }], error: "refused", failure: { kind: "refused", step: "pm_clarify", retryable: true, message: "x" },
+    })));
+    const { router } = renderApp("/projects/demo-pains/discovery/intake");
+    await userEvent.click(await screen.findByRole("link", { name: "修改想法後另開專案" }));
+    expect(router.state.location.pathname).toBe("/");
+    expect(router.state.location.state).toEqual({ idea: "做一個記帳工具" });
+  });
+});

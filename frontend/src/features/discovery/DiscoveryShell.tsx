@@ -122,10 +122,19 @@ function Failed({ p }: { p: Project }) {
   const closed = useClosed(p.id);
   const kind = p.failure?.kind ?? p.error_kind;
   const retryable = p.failure ? p.failure.retryable !== false : kind !== "quota" && kind !== "billing";
+  // 拒答：重試多半還是被拒。需求釐清沒有前一步可撤回，帶著原文字另開專案；研究則回需求確認改內容。
+  const refused = kind === "refused";
+  const step = p.failure?.step;
   return (
     <Notice tone="bad" title="這一步失敗了" live="alert"
-      actions={retryable && !closed && <Button small busy={retry.isPending} onClick={() => retry.mutate()}>再試一次</Button>}>
+      actions={!closed && (
+        <>
+          {retryable && <Button small busy={retry.isPending} onClick={() => retry.mutate()}>再試一次</Button>}
+          {refused && step === "pm_clarify" && <LinkButton to="/" state={{ idea: p.idea }}>修改想法後另開專案</LinkButton>}
+        </>
+      )}>
       <p>{knownReason(kind) ?? p.failure?.message ?? p.error ?? reasonText(kind)}</p>
+      {refused && <p>{step === "research" ? "可以重試一次；仍被拒絕時，到產品需求按「重做這一步」修改內容。" : "可以重試一次；仍被拒絕時，請修改內容。原專案會保留。"}</p>}
       {retry.isError && <p>{retry.error.message || "沒有重試成功"}</p>}
     </Notice>
   );
