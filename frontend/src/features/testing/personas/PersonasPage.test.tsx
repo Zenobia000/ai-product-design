@@ -159,6 +159,6 @@ test.each([
   renderApp(PATH);
   await user.click(await screen.findByRole("button", { name: "開始內測" }));
   expect(await screen.findByText("已有一輪內測在跑")).toBeInTheDocument();
-  if (linked) expect(await screen.findByRole("link", { name: "看「範例專案庚」正在跑的那一輪" })).toHaveAttribute("href", `/projects/${extra.project_id}/testing/runs/run_demo-running`);
+  if (linked) expect(await screen.findByRole("link", { name: "看「範例專案庚」正在跑的那一輪" })).toHaveAttribute("href", `/projects/${(extra as { project_id?: string }).project_id}/testing/runs/run_demo-running`);
   else expect(screen.queryByRole("link", { name: /正在跑的那一輪/ })).not.toBeInTheDocument();
 });
