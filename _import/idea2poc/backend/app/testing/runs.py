@@ -295,7 +295,7 @@ def _settle(rid: str, view: dict) -> None:
     shots.collect(store.get_run(rid)["project_id"], rid, result or {})
     if view["status"] == "paused":
         if store.move_run(rid, ("pending", "running"), status="paused_budget", reason_code="budget_exceeded", message=PAUSED, **keep):
-            agent_steps.forget(rid)          # 停下的人設會從頭重跑，舊對話用不到
+            _forget(rid)                     # 停下的人設會從頭重跑，舊對話用不到
             return _emit(rid)
         view = {**view, "status": "stopped"}      # 暫停的同時按了停止
         _quietly("POST", f"/internal/runs/{rid}/stop")
@@ -304,6 +304,14 @@ def _settle(rid: str, view: dict) -> None:
     if missing and view["status"] == "completed":      # 測完了卻沒有報告，不可以說成功
         view, (code, message) = {**view, "status": "failed"}, missing
     _end(rid, store.ACTIVE, status=view["status"], reason_code=code, message=message, ended_at=view.get("endedAt") or db.now(), **keep)
+
+
+def _forget(rid: str) -> None:
+    """清掉對話副本。清不掉只記錄，不可以讓已經暫停或結束的一輪變成失敗。"""
+    try:
+        agent_steps.forget(rid)
+    except Exception:  # noqa: BLE001
+        log.exception("這一輪的對話副本沒有清掉：%s", rid)
 
 
 def _give_up(rid: str) -> None:
@@ -332,10 +340,7 @@ def _end(rid: str, frm: tuple[str, ...], **fields) -> bool:
     done = store.move_run(rid, frm, **{"ended_at": db.now(), "analysis": state, **fields})
     if not done:
         return False
-    try:
-        agent_steps.forget(rid)
-    except Exception:  # noqa: BLE001      清不掉舊對話，不可以擋住整理問題
-        log.exception("這一輪的對話副本沒有清掉：%s", rid)
+    _forget(rid)
     if state["status"] == "running":
         _spawn_analysis(done)
     _emit(rid)

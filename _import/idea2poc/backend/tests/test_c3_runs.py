@@ -218,6 +218,18 @@ def test_budget_pauses_and_resuming_redoes_only_the_interrupted_persona(client, 
     assert len(seen["attempts"]) == n and redone[0]["attemptId"] not in {x["attemptId"] for k in ("attempts", "actions", "evidence") for x in seen[k]}
 
 
+def test_a_pause_survives_when_the_old_conversation_cannot_be_cleared(client, pid, monkeypatch):
+    ready(client, pid)
+    spend(monkeypatch)
+    monkeypatch.setattr(agent_steps, "forget", lambda rid: (_ for _ in ()).throw(OSError("檔案被佔用")))
+    url = begin(client, pid, budget_usd=3)
+    until(client, url, lambda r: r["status"] == "paused_budget")
+    time.sleep(0.3)
+    assert client.get(url).json()["status"] == "paused_budget"
+    assert client.post(f"{url}/resume", json={"budget_usd": 90}).status_code == 202
+    assert until(client, url, done)["status"] == "completed"
+
+
 def test_a_paused_run_does_not_block_others_and_can_be_stopped(client, pid, monkeypatch):
     ready(client, pid)
     spend(monkeypatch)
@@ -643,3 +655,22 @@ def test_a_run_and_its_project_are_held_to_their_own_limits(client, pid, steps, 
         go.set()
         t.join(20)
     assert replies[0].status_code == 200 and seen == {"run": 5, "project": 1, "queued": True} and not llm._holds
+
+
+@pytest.mark.parametrize("step", ["decide", "judge"])
+def test_a_run_deleted_during_a_step_cannot_spend_any_more(client, pid, steps, monkeypatch, step):
+    from backend.agents.common import llm
+    from backend.app import usage
+    monkeypatch.setattr(llm, "_budget_provider", None)
+    monkeypatch.setattr(llm, "_budget_scope", None)
+    usage.try_register_sink()
+    with ai._charged(pid, step, steps.run, "att_1"):
+        assert llm.budget_status({"project_id": pid})[0] > 0
+        with db.conn() as c:
+            c.execute("DELETE FROM runs WHERE id=?", (steps.run,))
+        h = llm.Hold({"project_id": pid})
+        try:
+            with pytest.raises(llm.BudgetUnknown):
+                h.before(0.01)
+        finally:
+            h.done()

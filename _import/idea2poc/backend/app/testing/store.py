@@ -260,7 +260,9 @@ def move_run(rid: str, frm: tuple[str, ...], **fields: Any) -> Optional[dict]:
 def run_budget(rid: str) -> float:
     with db.conn() as c:
         r = c.execute("SELECT budget_usd FROM runs WHERE id=?", (rid,)).fetchone()
-    return float(r["budget_usd"]) if r else 0.0          # 查不到這一輪就不准花錢
+    if not r:                           # 不可以回 0：模型層把 0 當成沒有上限
+        raise LookupError(f"查不到這一輪的花費上限：{rid}")
+    return float(r["budget_usd"])
 
 
 # ---------------------------------------------------------------- AI 操作決定與判定：同一次請求只問一次

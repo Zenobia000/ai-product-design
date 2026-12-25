@@ -323,7 +323,7 @@ def _left_out(pid: str, r: dict, told: dict, context: dict) -> tuple[list[int], 
         left += [(x["name"].split("：", 1)[-1].rstrip("…"), x["detail"]) for v in context["trial_notes"].values() if isinstance(v, list) for x in v
                  if isinstance(x, dict) and str(x.get("id")).startswith(("unmet-cap-", "unmet-place-"))]
     skipped, out = [], []
-    for quote, why in left:
+    for quote, why in ((line.strip(), why) for q, why in left for line in q.splitlines() if line.strip()):      # 一段原話可能包含好幾項
         hit = _items(quote, [c["text"] for c in d["changes"]])
         skipped += [n for n in hit if n not in skipped]
         out += [(d["changes"][n]["text"], why) for n in hit] or [(quote, why)]
@@ -331,24 +331,16 @@ def _left_out(pid: str, r: dict, told: dict, context: dict) -> tuple[list[int], 
 
 
 def _items(quote: str, texts: list[str]) -> list[int]:
-    """原話說的是哪幾項。送出時逐項編了號，有編號就用編號；沒有時要能確定是哪一項才算，寧可只列原話也不要標錯項。"""
-    q, plain = _plain(quote), [_plain(t) for t in texts]
-    if not q:
-        return []
+    """這一行原話說的是哪一項。送出時逐項編了號，有編號就用編號；沒有編號時文字要完全相同才算，寧可只列原話也不要標錯項。"""
+    q, plain = _plain(_WHERE.sub("", quote)), [_plain(t) for t in texts]
     m = _NUMBER.match(quote)
     n = int(m[1]) - 1 if m else -1
-    if 0 <= n < len(texts) and (q in plain[n] or plain[n] in q or trial_notes.similar(q, plain[n])):
+    if q and 0 <= n < len(texts) and (q in plain[n] or plain[n] in q or trial_notes.similar(q, plain[n])):
         return [n]
-    whole = [i for i, t in enumerate(plain) if t and t in q]
-    if whole:
-        return whole
-    for match in (lambda t: len(q) >= 4 and q in t, lambda t: trial_notes.similar(q, t)):
-        found = [i for i, t in enumerate(plain) if match(t)]
-        if found:
-            return found if len(found) == 1 else []
-    return []
+    return [i for i, t in enumerate(plain) if q and t == q]
 
 
+_WHERE = re.compile(r"（對應：[^（）]*）\s*$")          # 分流加在原話後面的位置
 _NUMBER = re.compile(r"\s*(\d+)\s*[.、)）]\s*")
 
 
