@@ -225,9 +225,22 @@ def expand_keywords(brief: IdeaBrief, ctx: _Ctx) -> dict:
     caps = {"keywords": 6, "pain_queries": 8, "ptt_boards": 4, "ptt_queries": 5, "app_terms": 4, "competitor_queries": 5}
     out = as_dict(out[0] if isinstance(out, list) and out else out)       # not an object → no keywords (searches use the brief alone)
     plan = {k: texts(out.get(k))[:n] for k, n in caps.items()}
+    plan = _on_topic(plan, texts(out.get("topic_words")), brief)
     if regen.note(ctx.state) and not (plan["pain_queries"] or plan["ptt_queries"]):
         raise LLMError("重新產生時沒有得到可用的搜尋關鍵字")
     return plan
+
+
+def _on_topic(plan: dict, words: list[str], brief: IdeaBrief) -> dict:
+    """A search without the product's subject brings back other people's other problems (2026-12-25: 「歸還逾期」 for a tool-sharing idea).
+    The subject words must be the brief's own; a query that has none of them gets the first one in front. PTT only takes short words: there it is left out."""
+    said = " ".join([brief.title, brief.one_liner, *brief.pain_points, *brief.must_have])
+    words = [w for w in dict.fromkeys(x.strip() for x in words) if len(w) >= 2 and w in said]
+    if not words:
+        return plan
+    about = lambda q: any(w in q for w in words)                                              # noqa: E731
+    out = {k: list(dict.fromkeys(q if about(q) else f"{words[0]} {q}" for q in plan[k])) for k in ("keywords", "pain_queries", "competitor_queries")}
+    return {**plan, **out, "ptt_queries": [q for q in plan["ptt_queries"] if about(q)] or words[:2]}
 
 
 # ------------------------------------------------------------------ 2. collect
@@ -361,7 +374,7 @@ def cluster(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> list[PainPoi
     user = f"需求摘要中使用者自述的痛點：{json.dumps(brief.pain_points, ensure_ascii=False)}\n\n蒐集到的抱怨：\n{listing}" + regen.block(ctx.state)
     out = complete_json([{"role": "system", "content": prompts.CLUSTER_SYSTEM.format(product=_product(brief)) + regen.rule(ctx.state)},
                          {"role": "user", "content": user}],
-                        tier="default", agent=AGENT, state=ctx.state, max_tokens=3000, effort="low", mock_response=mock.CLUSTER)
+                        tier="default", agent=AGENT, state=ctx.state, max_tokens=3000, mock_response=mock.CLUSTER)      # medium: it now also decides what is left out
     by_n = {c["n"]: c for c in complaints}
     used: set[int] = set()
     pains: list[PainPoint] = []
@@ -380,6 +393,14 @@ def cluster(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> list[PainPoi
               for m in sorted(per_url.values(), key=lambda m: m["source_type"] != "爬蟲")[:MAX_EVIDENCE_PER_PAIN]]
         pains.append(PainPoint(summary=str(cl.get("summary", "")).strip(), frequency=len(per_url), evidence=ev))
     pains.sort(key=lambda p: -p.frequency)
+    off = {n for n in as_list(out.get("off_topic")) if isinstance(n, int) and not isinstance(n, bool) and n in by_n} - used
+    rest = len(by_n) - len(used) - len(off)
+    if off:                                                # said, never dropped in silence
+        eg = "、".join(f"「{by_n[n]['complaint']}」" for n in sorted(off)[:3])
+        _warn(ctx, f"找到的 {len(by_n)} 則意見裡，有 {len(off)} 則和這個產品無關，沒有列入痛點，例如：{eg}")
+    if rest:
+        _warn(ctx, f"另有 {rest} 則意見沒有歸進任何痛點" if off else f"找到的 {len(by_n)} 則意見裡，有 {rest} 則沒有歸進任何痛點")
+    ctx.rs["stats"].update({"complaints_off_topic": len(off), "complaints_unplaced": rest})
     for ai in dicts(out.get("ai_inferred"))[:3]:          # the model's own guesses: no evidence, said plainly (never AI推測 evidence)
         summary = ai["summary"].strip() if isinstance(ai.get("summary"), str) else ""
         if not summary:

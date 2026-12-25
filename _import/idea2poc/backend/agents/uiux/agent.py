@@ -3087,7 +3087,7 @@ def _complete_lite(llm, messages: list[dict], model: type, retries: int, state: 
         except (ValueError, ValidationError) as e:       # 只有輸出的結構本身不對（欄位型別錯）才失敗
             last = e
     problems = [ln[2:] for ln in str(last).splitlines() if ln.startswith("- ")] or [str(last)[:300]]
-    err = llm.LLMError(f"介面設計（#2）連續 {attempt} 次沒通過自我檢查，請按重試。最後的問題："
+    err = llm.LLMError(f"介面設計連續 {attempt} 次沒通過自我檢查，請按重試。最後的問題："
                        + "；".join(x.split(" [type=")[0] for x in problems[:3]) + ("…" if len(problems) > 3 else ""))
     err.problems = problems
     raise err
@@ -3291,8 +3291,35 @@ def _finalize(state: dict) -> dict:
     spec["chosen_style"] = chosen
     spec.pop("changed_pages", None)              # 只換風格：不是修訂
     _publish(state, _strip_meta(spec), carry=spec.get("warnings"))
-    _say(state, f"已套用「{preset['name']}」風格，設計規格交給 #3 開發 Agent 製作 POC。" + extra)
+    _say(state, f"已套用「{preset['name']}」風格，接著製作可以試用的原型。" + extra)
     return state
+
+
+_CODE = re.compile(r"[{}\[\]`]|#\d|(?<![A-Za-z0-9_])[a-z][a-z0-9_]{2,}|[A-Za-z]+_[A-Za-z_]+|(?<![\w/])/(?=[a-z:]|\s|$)")
+_AC = re.compile(r"\bAC-\d+\b")
+
+
+def plain_changes(changes: list[str], state: dict, spec: dict) -> list[str]:
+    """改了什麼，說給使用者聽。模型寫的句子帶著規格內部的東西（JSON、欄位名、路徑、元件名）就不直接顯示：改用那條驗收條件的原文與頁名，原句留在內部說明。
+    使用者自己說過的英文字不算內部的東西。"""
+    brief = state.get("idea_brief") or {}
+    said = f"{state.get('idea') or ''} {json.dumps(brief, ensure_ascii=False)}".lower()
+    acs = {a.get("id"): str(a.get("description") or "") for a in brief.get("acceptance_criteria") or [] if isinstance(a, dict)}
+    pages = [str(p.get("name") or "") for p in spec.get("pages") or [] if isinstance(p, dict)]
+    own = {k.lower() for k in ("id", "title", "description", "type", "source", "null", "functional", "visual", "acceptance_criteria", "maps_to_feature")}
+    out = []
+    for c in (str(x).strip() for x in changes):
+        ids = list(dict.fromkeys(_AC.findall(c)))
+        text = re.sub(r"^\s*(?:AC-\d+[、,，/\s]*)+[:：]\s*", "", c)
+        inside = [m.group(0) for m in _CODE.finditer(text) if m.group(0).lower() in own or m.group(0).lower() not in said]
+        if not inside:
+            out.append(re.sub(r"[（(]\s*(?:AC-\d+[、,，\s]*)+[)）]", "", text))
+            continue
+        guard.internal(f"（修訂）{c}")
+        where = "、".join(f"「{n}」" for n in pages if n and n in c)
+        want = [f"「{acs[i]}」" for i in ids if acs.get(i)]
+        out.append((f"調整{where or '畫面'}" + (f"，讓這一條做得到：{'、'.join(want)}" if want else "")))
+    return list(dict.fromkeys(x for x in out if x))
 
 
 def _revise(state: dict) -> dict:
@@ -3311,20 +3338,21 @@ def _revise(state: dict) -> dict:
         new.pop("changed_pages", None)
         _publish(state, new, carry=spec.get("warnings"), pin=lambda s: revision.pin(before, s, set()))
         said = "、".join(dict.fromkeys(f"「{v}」" for v in sorted(typed)))
-        _say(state, f"驗收提到的 {said} 是測試時使用者自己輸入的值，設計規格本來就不用寫它，這次沒有修改規格；"
-                    "輸入後沒有出現在列表，要從程式這邊檢查。")
+        _say(state, f"驗收提到的 {said} 是測試時輸入的內容，設計本來就不用寫它，這次沒有改設計；"
+                    "輸入後沒有出現在列表，會從原型的程式檢查。")
         return state
     d = _call(prompts.revise_messages(state, before, issues), state, before=spec)
     new = _build_spec(d, keep={"style_options": spec.get("style_options"), "chosen_style": spec.get("chosen_style")}, state=state)
     area = guard.safe("revision.scope", revision.scope, before, issues, state, default=None)
     nav = guard.safe("revision.wants_nav", revision.wants_nav, issues, state, default=True)
     drop = guard.safe("revision.removable", revision.removable, before, state, default=set())
+    said = guard.safe("plain_changes", plain_changes, d.changes, state, new, default=[])          # _publish 之前：原句要進這一版的內部說明
     _publish(state, new, pin=lambda s: revision.pin(before, s, area, allow_nav=nav, remove=drop, typed=typed))
-    changes = "\n".join(f"- {c}" for c in d.changes) or "- 依驗收問題調整了頁面規格"
+    changes = "\n".join(f"- {c}" for c in said) or "- 依驗收問題調整了畫面"
     was, now = (spec.get("layout") or {}).get("archetype"), new.get("layout") or {}
     if was and now.get("archetype") and was != now["archetype"]:
         changes += f"\n- {now.get('why', '')}"
-    _say(state, "我依驗收結果修改了介面規格：\n" + changes)
+    _say(state, "我依驗收結果修改了設計：\n" + changes)
     return state
 
 

@@ -294,6 +294,6 @@ def revise_messages(state: dict, current: dict, issues: list[dict]) -> list[dict
           "驗收時使用者自己輸入的測試值（條件裡「輸入／填入「…」」的字）不用出現在規格裡，不要寫成固定文字或示範資料，最多放在輸入框的 placeholder。"
           "驗收說找不到「操作之後才出現的字」時，要修功能或資料流（讓操作真的產生它），不能把那個字、或條件要說／輸入的句子貼成 text／section_title／hero 固定文字"
           "（系統會拿掉）；模板做不到就加 custom 老實標成限制。"
-          "changes 逐條寫「條件 id：改了什麼」。style_notes／recommended_style 照舊填。"
+          "changes 逐條寫「條件 id：改了什麼」，會直接給使用者看：只寫畫面上看得到的改變，用頁名和畫面上的字；不要寫元件名、欄位代碼、路徑或 JSON。style_notes／recommended_style 照舊填。"
     )
     return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]

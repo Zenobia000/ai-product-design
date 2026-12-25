@@ -47,7 +47,7 @@ def test_default_is_lite_only_three_calls_and_clear_error(calls):
         agent._call(MSGS, dict(STATE))
     assert _tiers(calls) == ["default"] * 3, _tiers(calls)
     msg = str(ei.value)
-    assert msg.startswith("介面設計（#2）連續 3 次沒通過自我檢查，請按重試"), msg
+    assert msg.startswith("介面設計連續 3 次沒通過自我檢查，請按重試"), msg
     assert len(msg) < 400, msg                                   # 前端失敗橫幅放得下
     assert ei.value.problems and all(isinstance(p, str) for p in ei.value.problems)
 
