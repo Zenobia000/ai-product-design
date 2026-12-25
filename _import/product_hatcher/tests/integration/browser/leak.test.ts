@@ -1,16 +1,19 @@
 // 不經過 SOCKS 轉接的連線：WebRTC 的 UDP，以及 Chromium 自己查的 DNS。由真的接收端確認，不看轉接的紀錄。
-// DNS 只在容器裡測，而且要讓系統的 DNS 指向這裡：docker run --dns 127.0.0.1 …
+// UDP 在哪裡都能測。DNS 要讓系統的 DNS 指向這裡，只能在 Linux 容器裡測；其他環境會顯示「略過」與原因，不算通過。完整執行：
+//   docker build --target test -t tester-test .
+//   docker run --rm --shm-size=1g --dns 127.0.0.1 tester-test npx vitest run --project browser tests/integration/browser/leak.test.ts
 import { createSocket, type Socket } from "node:dgram";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { chromium } from "playwright";
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { startGate } from "../../../src/server/browser/gate.ts";
 import { serve } from "./support.ts";
 import { withTask } from "./task-support.ts";
 
 const ownDns = process.platform === "linux" && /^nameserver\s+127\.0\.0\.1$/m.test(readFileSync("/etc/resolv.conf", "utf8"));
+const NO_DNS = "系統的 DNS 沒有指向測試用的伺服器；請在 Linux 容器加 --dns 127.0.0.1 執行（指令見檔案開頭）";
 const address = Object.values(networkInterfaces()).flatMap((list) => list ?? []).find((a) => !a.internal && a.family === "IPv4")?.address ?? "127.0.0.1";
 let udp: Socket, dns: Socket | null = null, site: Awaited<ReturnType<typeof serve>>, packets = 0, queries: string[] = [], done = () => {};
 
@@ -62,25 +65,33 @@ beforeAll(async () => {
   });
 });
 afterAll(async () => { udp?.close(); dns?.close(); await site?.close(); });
-beforeEach(() => { packets = 0; queries = []; });
 const finished = () => new Promise<void>((go) => { done = go; });
-const leaked = () => queries.filter((name) => name.endsWith("leak.test"));
 
-test("對照：只設定轉接的瀏覽器，UDP 與 DNS 都會繞過去", { timeout: 120_000 }, async () => {
-  const gate = await startGate(), wait = finished();
-  gate.allow([site.origin]);
-  const browser = await chromium.launch({ channel: "chromium", proxy: { server: gate.server }, args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] });
-  try {
-    await (await browser.newPage()).goto(site.origin);
-    await wait;
-    expect(packets).toBeGreaterThan(0);
-    if (ownDns) expect(leaked()).toContain("secret-data.leak.test");
-  } finally { await browser.close(); gate.close(); }
-});
-
-test.each([true, false])("受測網頁送不出任何 UDP 封包與 DNS 查詢（公開網路的圖片：%s）", { timeout: 120_000 }, async (publicAssets) => {
+/** 同樣的網頁各開一次；UDP 與 DNS 分開判定，才看得出哪一種沒有檢查。 */
+const CASES = {
+  "只設定轉接（對照）": async () => {
+    const gate = await startGate(), wait = finished();
+    gate.allow([site.origin]);
+    const browser = await chromium.launch({ channel: "chromium", proxy: { server: gate.server }, args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] });
+    try { await (await browser.newPage()).goto(site.origin); await wait; } finally { await browser.close(); gate.close(); }
+  },
+  "可讀公開網路的圖片": () => visit(true),
+  "完全不連公開網路": () => visit(false),
+};
+async function visit(publicAssets: boolean): Promise<void> {
   const wait = finished();
   await withTask({ startUrl: site.origin }, async () => { await wait; }, { publicAssets });
-  expect(packets).toBe(0);
-  expect(queries.filter((name) => name !== "registry.npmjs.org")).toEqual([]); // 用 npx 執行測試時，npm 會自己檢查更新
+}
+
+describe.each(Object.entries(CASES))("%s", (name, open) => {
+  const leaks = name.includes("對照");
+  let seen: { packets: number; queries: string[] };
+  beforeAll(async () => { packets = 0; queries = []; await open(); seen = { packets, queries }; }, 120_000);
+
+  test(leaks ? "UDP 會繞過去" : "送不出任何 UDP 封包", () => { if (leaks) expect(seen.packets).toBeGreaterThan(0); else expect(seen.packets).toBe(0); });
+  test(leaks ? "DNS 會繞過去" : "送不出任何 DNS 查詢", ({ skip }) => {
+    skip(!ownDns, NO_DNS);
+    if (leaks) expect(seen.queries).toContain("secret-data.leak.test");
+    else expect(seen.queries.filter((x) => x !== "registry.npmjs.org")).toEqual([]); // 用 npx 執行測試時，npm 會自己檢查更新
+  });
 });
