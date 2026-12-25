@@ -1,17 +1,19 @@
 # 0→1 第一次用真 Claude 走完整條（含四步重新產生）
 
-**狀態：使用者已同意跑一次，上限 US$2（2026-12-25，PM 轉達）。修正複查與 UIUX 走查通過後才執行。** 專案上限設 US$1.7，留 0.3 給超出的部分。
+**狀態：使用者已同意跑一次，上限 US$2（2026-12-25，PM 轉達）。計費修正通過獨立審查、用新版本再預演一次上限、PM 通知後才執行。** 專案上限設 US$1.2：單次大呼叫可能超出不少，總額要在 2 以內。
 
 ## 開始前
 
 - [ ] 後端含 `mvp/regenerate-steps`（複查通過後的版本），前端含通過 UIUX 走查的版本。
 - [ ] 金鑰由使用者的 `.env` 載入容器，不打開、不印出、不複製；檢查環境時只印指定的那幾個變數。
-- [ ] 環境：不設 `RESEARCH_OFFLINE`、`IDEA2POC_AGENTS`、`LLM_COST_MODE`（設 `zero` 花費會記成 0，上限形同沒有）；設 `IDEA2POC_BUDGET_USD=1.7`。前端建專案不帶上限，沒設就是 5。
-- [ ] 預演：同一個環境先加 `LLM_MOCK=1 LLM_MOCK_COST_USD=0.001` 走到第一個關卡，確認上限是 1.7、花費不是 0；換真模型時把這兩個拿掉。
+- [ ] 環境：不設 `RESEARCH_OFFLINE`、`IDEA2POC_AGENTS`、`LLM_COST_MODE`（設 `zero` 花費會記成 0，上限形同沒有）；設 `IDEA2POC_BUDGET_USD=1.2`。前端建專案不帶上限，沒設就是 5。
+- [ ] 重試與備援：`LLM_MAX_RETRIES=1`；`LLM_FALLBACK_CHEAP`、`LLM_FALLBACK_DEFAULT`、`LLM_FALLBACK_VISION` 都設 `none`。
+- [ ] 只用一個專案，不另開（上限是每個專案各算）。不設專案的 `options.budget_usd`，它會蓋過環境變數。
+- [ ] 預演：同一個環境先加 `LLM_MOCK=1 LLM_MOCK_COST_USD=0.001` 走到第一個關卡，確認上限是 1.2、花費不是 0；換真模型時把這兩個拿掉。
 - [ ] 模型：在容器內印出名稱確認：
   `python -c "from backend.agents.common import llm; print(llm.provider(), [llm.model_for(t) for t in ('cheap','default','strong')])"`
-  並記下 `PM_TIER`、`IDEA2POC_ANALYSIS_TIER`、`IDEA2POC_DESIGN_TIER`。預期只有 Haiku 5.5 與 Sonnet 5.6；不同就停下來問。
-- [ ] 建專案就會呼叫模型。建好後立刻看 `GET /api/projects/{專案編號}/usage` 的 `budget.limit_usd` 是 1.7，不是就停。
+  並記下 `PM_TIER`、`IDEA2POC_ANALYSIS_TIER`、`IDEA2POC_DESIGN_TIER`。預期三個層級都是 Haiku 5.5（Sonnet 5.6 只在備援，本次備援關掉）；不同就停下來問。
+- [ ] 建專案就會呼叫模型。建好後立刻看 `GET /api/projects/{專案編號}/usage` 的 `budget.limit_usd` 是 1.2，不是就停。
 - [ ] 埠：使用者的展示環境（容器 `insightdock-demo`，5173、8000、4173）不停、不佔用。本次用前端 5183、後端 18100、預覽 4183；後端設 `IDEA2POC_ALLOWED_ORIGINS=http://127.0.0.1:5183`、`POC_PREVIEW_PORT=4183`。
 
 ## 題目（虛構，不含任何真人資料）
@@ -56,8 +58,8 @@
 
 | 情況 | 做法 |
 |---|---|
-| 累計花費到 US$1.5 | 停下來回報，不再按任何會呼叫模型的按鈕 |
-| 系統顯示花費到上限（US$1.7） | 停。**不調高上限** |
+| 累計花費到 US$1.0 | 停下來回報，不再按任何會呼叫模型的按鈕 |
+| 系統顯示花費到上限（US$1.2） | 停。**不調高上限** |
 | 額度用完、帳單或金鑰錯誤 | 立即停 |
 | 「系統出錯」（程式錯誤） | 停在該步，保留日誌，不重試 |
 | 一般失敗、逾時、拒答 | 同一步最多再試 1 次；再失敗就停 |

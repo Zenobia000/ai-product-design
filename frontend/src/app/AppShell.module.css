@@ -22,6 +22,11 @@
 .main > * { flex-shrink: 0; }
 .aside { grid-area: aside; position: relative; overflow: auto; padding: var(--pv-space-20); display: flex; flex-direction: column; gap: var(--pv-space-16); background: var(--pv-bg-surface); border-left: 1px solid var(--pv-border-default); }
 
+/* 決定卡的按鈕列固定在右欄底部：用鍵盤走到被它蓋住的欄位時要捲出來。高度含兩顆按鈕、停用原因與一行錯誤 */
+@media (min-width: 768px) {
+  .aside:has([data-card="decision"]) { scroll-padding-bottom: 200px; }
+}
+
 @media (max-width: 1279px) {
   .shell, .shell[data-nav="closed"] { grid-template-columns: minmax(0, 1fr) var(--pv-steward-w); grid-template-areas: "top top" "main aside"; }
   .shell[data-nav="open"] { grid-template-columns: var(--pv-project-nav-w) minmax(0, 1fr) var(--pv-steward-w); grid-template-areas: "top top top" "nav main aside"; }
