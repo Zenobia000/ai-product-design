@@ -34,3 +34,6 @@ export function blockedConnections(results: object[]): Blocked[] {
   }
   return [...all.values()]
 }
+
+/** 後端給的測試環境提醒，原文顯示。契約併入、型別重生後直接讀 issue.environment_note。 */
+export const environmentNote = (issue: object) => (issue as { environment_note?: string | null }).environment_note;

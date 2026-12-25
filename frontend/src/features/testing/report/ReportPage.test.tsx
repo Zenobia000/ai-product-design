@@ -113,3 +113,11 @@ test("全部被拿掉時不寫「沒有發現明顯卡點」，結案依據也�
   await user.click(screen.getByRole("button", { name: "結案" }));
   expect(screen.getByText("這一輪沒有可列出的問題，有些 AI 觀察被拿掉")).toBeInTheDocument();
 });
+
+test("問題有測試環境提醒時，原文顯示在該問題下", async () => {
+  const report = testReport("run_demo-completed");
+  const note = "測試時有圖片被擋下，這個問題可能是測試環境造成的，請自己打開網站確認。";
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, issues: report.issues.map((i) => ({ ...i, environment_note: note })) })));
+  renderApp(PATH);
+  expect((await screen.findAllByText(note)).length).toBe(report.issues.length);
+});

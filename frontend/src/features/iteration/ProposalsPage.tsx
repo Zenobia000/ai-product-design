@@ -6,7 +6,7 @@ import { ProjectShell } from "../../app/ProjectShell";
 import { ApiFailure, post } from "../../shared/api/client";
 import type { Schemas } from "../../shared/api/types";
 import { Button, Choice, ConfirmDecision, DecisionCard, Dialog, EmptyState, LinkButton, Notice, Select, Skeleton, StaleBanner, Tag, knownReason, ClosedNotice, useClosed } from "../../shared/ui";
-import { numberIssues } from "../testing/logic/report";
+import { environmentNote, numberIssues } from "../testing/logic/report";
 import { uploadMessage } from "../testing/upload/errors";
 import { toBase64 } from "../testing/upload/UploadPage";
 import { ProjectPaused, useDoc, useRefresh } from "./common";
@@ -138,7 +138,7 @@ export function ProposalsPage() {
                       <span className={s.meta}>
                         {(c.issue_ids ?? []).map((id) => {
                           const issue = issues.find((i) => i.id === id);
-                          return issue && <span key={id}>　<Link to={`/projects/${pid}/testing/runs/${set.run_id}/report`}>問題 {issue.number}：{issue.title}</Link></span>;
+                          return issue && <span key={id}>　<Link to={`/projects/${pid}/testing/runs/${set.run_id}/report`}>問題 {issue.number}：{issue.title}</Link>{environmentNote(issue) && <span className={s.meta}>（{environmentNote(issue)}）</span>}</span>;
                         })}
                       </span>
                     </li>
