@@ -91,3 +91,29 @@ test("SSE 斷線期間狀態變了，重連後以 GET 的結果為準", async ()
   expect(screen.queryByText("進度暫時無法更新，正在重新連線")).not.toBeInTheDocument();
   vi.unstubAllGlobals();
 });
+
+test("run_progress 只重讀這一輪；其他事件全部重讀", async () => {
+  const listeners = new Map<string, (event: unknown) => void>();
+  class FakeEventSource {
+    addEventListener(type: string, listener: (event: unknown) => void) { listeners.set(type, listener); }
+    close() {}
+  }
+  vi.stubGlobal("EventSource", FakeEventSource);
+  const reads = { run: 0, project: 0 };
+  server.use(
+    http.get(RUN, () => { reads.run++; return HttpResponse.json(testRun("run_demo-running")); }),
+    http.get("/api/projects/:pid", () => { reads.project++; return HttpResponse.json({ id: "demo-upload", title: "範例", mode: "1to100", stages: [], phase: "testing" }); }),
+  );
+  renderApp(path("run_demo-running"));
+  await screen.findByRole("button", { name: "停止內測" });
+  await waitFor(() => expect(listeners.has("run_progress")).toBe(true));
+  const before = { ...reads };
+
+  act(() => listeners.get("run_progress")!({ data: JSON.stringify({ run_id: "run_demo-running" }) }));
+  await waitFor(() => expect(reads.run).toBe(before.run + 1));
+  expect(reads.project).toBe(before.project);
+
+  act(() => listeners.get("run_finished")!({ data: "{}" }));
+  await waitFor(() => expect(reads.project).toBe(before.project + 1));
+  vi.unstubAllGlobals();
+});

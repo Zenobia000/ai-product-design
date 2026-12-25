@@ -27,7 +27,14 @@ function Source({ source, count }: { source: ConceptSource; count?: number | und
 }
 
 const hasHumanEvidence = (c: Concept) => c.sections.some((x) => x.items.some((i) => i.source === "human_verified"));
-const summary = (c: Concept) => `v${c.version}・${c.sections.filter((x) => x.status !== "not_generated").length}／${c.sections.length} 段有內容・${c.unverified.length} 處還沒驗證`;
+const filled = (c: Concept) => `v${c.version}・${c.sections.filter((x) => x.status !== "not_generated").length}／${c.sections.length} 段有內容`;
+const summary = (c: Concept) => `${filled(c)}・${c.unverified.length} 處還沒驗證`;
+/** 決定前要知道的三個數字；0 也要寫。 */
+const facts = (c: Concept) => [
+  `有研究依據 ${c.stats?.research ?? 0}／${c.stats?.items ?? 0} 項`,
+  `真人確認 ${c.stats?.human_verified ?? 0} 項`,
+  `還沒驗證 ${c.unverified.length} 處`,
+];
 
 function Book({ concept }: { concept: Concept }) {
   return (
@@ -107,7 +114,7 @@ export function ConceptPage() {
         if (!c) return <EmptyState title="還沒有概念書">研究完成後，研究大師（AI）會整理成概念書。</EmptyState>;
         return (
           <>
-            <EntryCard title="產品概念書" summary={summary(c)} onOpen={view.show} />
+            <EntryCard title="產品概念書" summary={filled(c)} facts={facts(c)} conclusion={c.sections.find((x) => x.id === "one_liner")?.items[0]?.text} onOpen={view.show} />
             {!hasHumanEvidence(c) && <p><Tag tone="warn">尚未用真人驗證</Tag></p>}
             {view.open && (
               <ReportDialog title="產品概念書" sub={summary(c)} onClose={view.close}

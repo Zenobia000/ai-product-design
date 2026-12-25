@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "./Button";
 import { ConfirmDialog } from "./Dialog";
+import { Tag } from "./Tag";
 import { usd } from "../time";
 import s from "./ProgressCard.module.css";
 
@@ -17,6 +18,7 @@ export type ProgressCardProps = {
 };
 
 const STATE = { done: "完成", running: "進行中", waiting: "等待中", stopped: "已停止", failed: "失敗" } as const;
+const TONE = { done: "ok", running: "warn", waiting: "plain", stopped: "stale", failed: "bad" } as const;
 
 function Elapsed({ since }: { since: string }) {
   const [now, setNow] = useState(Date.now);
@@ -44,7 +46,14 @@ export function ProgressCard({ title, startedAt, steps, current, spentUsd, conne
       {steps && (
         <>
           <div className={s.bar} aria-hidden="true">{steps.map((x) => <i key={x.id} data-state={x.state} />)}</div>
-          <ul>{steps.map((x) => <li key={x.id}>{x.label}　<span className={s.state}>{STATE[x.state]}</span>{x.detail && <small>　{x.detail}</small>}</li>)}</ul>
+          <ul className={s.steps}>
+            {steps.map((x) => (
+              <li key={x.id} data-state={x.state} aria-current={x.state === "running" ? "step" : undefined}>
+                <span>{x.label}{x.detail && <small>　{x.detail}</small>}</span>
+                <Tag tone={TONE[x.state]}>{STATE[x.state]}</Tag>
+              </li>
+            ))}
+          </ul>
         </>
       )}
       {current && <div><h3>{current.title}</h3>{current.detail && <p>{current.detail}</p>}</div>}
