@@ -1,7 +1,12 @@
 """建置只能讀這一版自己的原始碼：真的跑 vite，並略過開始前的文字檢查，確認建置本身就擋得住。案例來自獨立稽核。"""
 import base64
 import json
+import socket
+import subprocess
 import sys
+import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -39,6 +44,7 @@ CSS = {
 JS = {
     "css-from-json": {"App.jsx": "import t from/**/'./x.json?lang.css';\n" + APP, "x.json": "@config './e.js';"},
     "css-from-js": {"App.jsx": "import(/* a */'./x.js?lang.css');\n" + APP, "x.js": "@config/**/'./e.js';"},
+    "css-from-js-url": {"App.jsx": "import/**/'./y.js?lang.css';\n" + APP, "y.js": ".a{background:url(../../../other.png)}"},
     "raw": {"App.jsx": "import t from/**/'../../../other.txt?raw'; window.q=t;\n" + APP}, "inline": {"App.jsx": "import t from/**/'../../../other.png?inline'; window.q=t;\n" + APP},
     "fs": {"App.jsx": "import t from/**/'/@fs{OUT}?raw'; window.q=t;\n" + APP}, "node": {"App.jsx": "import t from 'node:fs'; window.q=t;\n" + APP},
     "worker": {"App.jsx": "import W from './w.js?worker&inline'; new W();\n" + APP, "w.js": "import t from '../../../other.txt?raw'; self.q=t"},
@@ -102,6 +108,38 @@ def test_nothing_from_outside_ends_up_in_the_page(tmp_path, monkeypatch, files):
 def test_ordinary_pages_build(tmp_path, files):
     r = build(tmp_path, files)
     assert r.ok, r.log
+
+
+def test_the_delivered_source_opens_in_development_mode(tmp_path):
+    """收到成果包的人照說明跑 npx vite。"""
+    info = versions.VersionStore(tmp_path / "v").create("p")
+    for rel, text in {"App.jsx": APP, "theme.css": ":root{--c-ink:#000}", "mock.json": "{}"}.items():
+        (info.path / "src/generated").mkdir(exist_ok=True)
+        (info.path / "src/generated" / rel).write_text(text, "utf-8")
+    (info.path / "node_modules").symlink_to(sandbox.ensure_deps(), target_is_directory=True)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    p = subprocess.Popen(["node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", str(port), "--strictPort"], cwd=info.path, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    try:
+        def get(path):
+            for _ in range(100):
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=20) as r:
+                        return r.status, r.read().decode()
+                except urllib.error.HTTPError as e:
+                    return e.code, e.read().decode()
+                except OSError:
+                    time.sleep(0.2)
+            pytest.fail("開發伺服器沒有啟動")
+        assert get("/")[0] == 200
+        for path in ("/src/main.jsx", "/src/generated/App.jsx", "/src/lib/ui.jsx", "/src/index.css"):
+            status, text = get(path)
+            assert status == 200, (path, text[:500])
+        assert "import.meta.hot" in get("/src/generated/App.jsx")[1]
+    finally:
+        p.kill()
+        p.wait()
 
 
 @pytest.mark.parametrize("name", ["demo", "coffee", "fake", "medphoto", "petsitting", "remind", "tools", "translate", "voice"])
