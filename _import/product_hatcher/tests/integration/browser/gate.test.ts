@@ -3,11 +3,12 @@ import { once } from "node:events";
 import { connect } from "node:net";
 import { networkInterfaces } from "node:os";
 import { afterAll, beforeAll, expect, onTestFinished, test, vi } from "vitest";
-import { resolveTo } from "../../fixtures/public-net.ts";
+import { resolveTo, route } from "../../fixtures/public-net.ts";
 import { isPublicAddress, startGate, type Gate, type GateOptions } from "../../../src/server/browser/gate.ts";
 import { serve } from "./support.ts";
 
 vi.mock("node:dns/promises", async (real) => (await import("../../fixtures/public-net.ts")).fakeDns(await real()));
+vi.mock("node:net", async (real) => (await import("../../fixtures/public-net.ts")).fakeNet(await real()));
 
 let site: Awaited<ReturnType<typeof serve>>;
 beforeAll(async () => { site = await serve((_, res) => res.end("hello")); });
@@ -114,4 +115,19 @@ test("受測網站的網域改指到另一類位址時拒絕（DNS 改指向）"
   expect(await request(open, name("rebind.test"), site.port)).toContain("hello");
   resolveTo("rebind.test", "8.8.8.8");
   expect(await request(open, name("rebind.test"), site.port)).toBe("refused");
+});
+
+test("換任務不會忘記網域原本是公開位址；當成圖片主機連過的也算", async () => {
+  resolveTo("later.test", "93.184.216.200"); // 假的公開位址，轉到測試伺服器
+  resolveTo("asset.test", "93.184.216.201");
+  route("93.184.216.200", 80, site.port);
+  route("93.184.216.201", 80, site.port);
+  const open = await gate(["http://later.test"]);
+  open.admit("http://asset.test/a.png");
+  for (const host of ["later.test", "asset.test"]) expect(await request(open, name(host), 80), host).toContain("hello");
+  resolveTo("later.test", "10.0.0.5");
+  resolveTo("asset.test", "10.0.0.5");
+  open.allow(["http://later.test", "http://asset.test"]);
+  for (const host of ["later.test", "asset.test"]) expect(await request(open, name(host), 80), host).toBe("refused");
+  expect(open.refused()).toEqual(["later.test", "asset.test"].map((host) => ({ host, port: 80, reason: "internal_address", count: 1 })));
 });

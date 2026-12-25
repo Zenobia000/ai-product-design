@@ -39,7 +39,7 @@ describe.concurrent("真正的程序", () => {
     await once(server, "close");
     const backend = node(["src/server/main.ts"], { UXT_PORT: String(port) });
     try {
-      await expect.poll(backend.output, { timeout: 10_000 }).toContain(`http://127.0.0.1:${port}`);
+      await expect.poll(backend.output, { timeout: 40_000 }).toContain(`http://127.0.0.1:${port}`);
       expect(await canConnect("127.0.0.1", port)).toBe(true);
       const others = Object.values(networkInterfaces()).flatMap((list) => list ?? []).filter((a) => !a.internal && !a.address.startsWith("fe80")).map((a) => a.address);
       const reachable = await Promise.all(["::1", ...others].map(async (address) => ((await canConnect(address, port)) ? address : null)));
@@ -48,7 +48,7 @@ describe.concurrent("真正的程序", () => {
       backend.child.kill();
       await backend.closed;
     }
-  }, 20_000);
+  }, 60_000); // 電腦忙碌時單獨啟動一次就要 4～9 秒，這裡又同時啟動好幾個
 
   test("埠被占用時說明原因並結束", async ({ expect }) => {
     const { server, port } = await listen();

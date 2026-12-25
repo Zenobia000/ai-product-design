@@ -27,7 +27,7 @@ export type PreviewPage = {
 };
 
 /** blockedPorts：4310～4312 以外要另外封鎖的本機埠；url 自己的埠若是 4311 或 4312 才放行，另一個仍封鎖。 */
-export async function openPreviewPage(url: string, { signal, blockedPorts = [], navigationTimeoutMs }: { signal: AbortSignal; blockedPorts?: readonly number[]; navigationTimeoutMs?: number }): Promise<PreviewPage> {
+export async function openPreviewPage(url: string, { signal, blockedPorts = [], publicAssets, navigationTimeoutMs }: { signal: AbortSignal; blockedPorts?: readonly number[]; publicAssets?: boolean; navigationTimeoutMs?: number }): Promise<PreviewPage> {
   signal.throwIfAborted();
   const own = new URL(url), port = Number(own.port);
   if (own.origin !== `http://127.0.0.1:${port}` || port === 4310 || blockedPorts.includes(port)) throw new PreviewPageError("load_failed");
@@ -41,7 +41,7 @@ export async function openPreviewPage(url: string, { signal, blockedPorts = [], 
 
   let engine: Awaited<ReturnType<typeof createEngine>>;
   try {
-    engine = await createEngine({ signal, blockedPorts, origins: [own.origin], dialogs: "dismiss", still: true, ...(navigationTimeoutMs && { navigationTimeoutMs }), ...([4311, 4312].includes(port) && { previewPort: port }), allow: { check({ url: address, resourceType, mainFrame, permitted }) {
+    engine = await createEngine({ signal, blockedPorts, ...(publicAssets !== undefined && { publicAssets }), origins: [own.origin], dialogs: "dismiss", still: true, ...(navigationTimeoutMs && { navigationTimeoutMs }), ...([4311, 4312].includes(port) && { previewPort: port }), allow: { check({ url: address, resourceType, mainFrame, permitted }) {
       const target = URL.parse(address), request = { url: address, resourceType };
       if (!target || target.origin === own.origin || !/^(https?|wss?):$/.test(target.protocol)) return true;
       if (mainFrame) { left = true; leave(new PreviewPageError("left_preview")); return block(request); }

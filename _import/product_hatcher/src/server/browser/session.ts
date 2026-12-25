@@ -161,7 +161,8 @@ export async function createEngine(options: EngineOptions = {}) {
       channel: "chromium", timeout: LAUNCH_TIMEOUT, env: browserEnv(), proxy: { server: gate.server },
       handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false, // 停止服務由 main.ts 決定
       ignoreDefaultArgs: ["--disable-popup-blocking"], // 和一般瀏覽器一樣，擋下不是使用者觸發的彈出視窗
-      args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
+      // SOCKS 轉接只管 TCP。WebRTC 的 UDP 與 Chromium 自己查的 DNS（STUN 主機名稱、dns-prefetch）會繞過它，所以在這裡關掉；網域改由 gate 解析。
+      args: ["--webrtc-ip-handling-policy=disable_non_proxied_udp", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
     });
   } catch (error) {
     gate.close();

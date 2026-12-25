@@ -9,6 +9,8 @@ export const connected: string[] = [];
 
 /** 讓網域解析到指定位址。 */
 export const resolveTo = (name: string, address: string | string[]) => void names.set(name, address);
+/** 讓連到這個位址與埠的連線轉到本機的測試伺服器。 */
+export const route = (address: string, port: number, to: number) => void routes.set(`${address}:${port}`, to);
 /** 讓 http://<name> 連到本機的測試伺服器；回傳它的來源。 */
 export function publish(name: string, port: number): string {
   const known = names.get(name) ?? `93.184.216.${names.size + 1}`, address = [known].flat()[0]!;
@@ -22,7 +24,8 @@ export const fakeDns = (real: typeof Dns) => ({
 });
 export const fakeNet = (real: typeof Net) => ({
   ...real,
-  connect: (to: { host: string; port: number; lookup?: Net.LookupFunction }) => {
+  connect: (to: { host: string; port: number; lookup?: Net.LookupFunction } | number, host?: string) => {
+    if (typeof to === "number") return real.connect(to, host); // 測試自己連到轉接
     let addresses = [to.host];
     if (!real.isIP(to.host)) to.lookup?.(to.host, { all: true }, (_, list) => { addresses = (list as { address: string }[]).map((x) => x.address); });
     const keys = addresses.map((x) => `${x}:${to.port}`), port = keys.map((x) => routes.get(x)).find(Boolean);
