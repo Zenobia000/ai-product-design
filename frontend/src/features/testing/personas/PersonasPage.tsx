@@ -10,6 +10,7 @@ import { groundedLabel, LEVEL, strategyText } from "../logic/labels";
 import { blankPersona, PersonaDialog } from "./PersonaDialog";
 import { blankTask, TaskDialog } from "./TaskDialog";
 import { useTesting, type Kind, type Persona, type PersonaSet, type Task, type TestPlan } from "./queries";
+import { PrototypeLink } from "../PrototypeLink";
 import { RunActiveLink } from "../RunActiveLink";
 import s from "./PersonasPage.module.css";
 
@@ -58,6 +59,7 @@ export function PersonasPage() {
   return (
     <ProjectShell
       title="受測人設與測試計畫"
+      actions={<PrototypeLink pid={pid} />}
       aside={closed ? <ClosedNotice />
         : notReady ? null
         : <Decision t={t} onStarted={(rid) => void navigate(`/projects/${pid}/testing/runs/${rid}`)} />}
