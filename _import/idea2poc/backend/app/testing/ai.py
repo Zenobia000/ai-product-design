@@ -186,11 +186,23 @@ STEPS: dict[str, tuple[type[M], type[M]]] = {
 }
 
 
+def scripted() -> bool:
+    """測試與示範用：照劇本操作示範原型的假 AI。必須同時關掉真 AI，設錯就報錯，不可以悄悄混用。"""
+    if os.environ.get("UXT_FAKE_AI", "").lower() != "scripted":
+        return False
+    if os.environ.get("IDEA2POC_AGENTS", "auto").lower() != "fake":
+        raise RuntimeError("UXT_FAKE_AI=scripted 只能和 IDEA2POC_AGENTS=fake 一起使用")
+    return True
+
+
 def get(step: str) -> tuple[Callable[[Any], Any], bool]:
     """回傳（函式, 是不是真的 AI）。模組在、但裡面壞掉時要報錯，不可以悄悄改用假的。"""
     from . import fake_ai
     if step not in STEPS:
         raise KeyError(step)
+    if scripted():
+        from . import scripted_ai
+        return getattr(scripted_ai, step), False
     if os.environ.get("IDEA2POC_AGENTS", "auto").lower() != "fake":
         try:
             fn = getattr(importlib.import_module(MODULE), step, None)

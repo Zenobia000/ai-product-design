@@ -209,7 +209,7 @@ def export_project(pid: str, out: Optional[str] = None, with_graph: bool = True,
                 "attachments": "included" if with_attachments else "excluded", "attachment_count": n_att,   # 問答截圖：預設不帶（可能有個資）
                 # 預錄方式：live＝真 LLM；mock＝LLM_MOCK 佔位檔（Demo 前必須全部是 live，demo_check 會檢查）
                 "recorded_with": "mock" if os.environ.get("LLM_MOCK", "").lower() in ("1", "true", "yes") else "live",
-                "llm_cost_usd": round(sum(r["cost_usd"] or 0 for r in _table(pid, "llm_usage")), 6),
+                "llm_cost_usd": round(sum(r["cost_usd"] or 0 for r in _table(pid, "llm_usage") if r["tier"] != "fake"), 6),      # 示範用的假費用不算
                 "files": {k: hashlib.sha256(v).hexdigest() for k, v in members.items()}}
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
