@@ -7,13 +7,18 @@ import { ApiFailure, post } from "../../shared/api/client";
 import type { Schemas } from "../../shared/api/types";
 import { Button, Choice, ConfirmDecision, DecisionCard, Dialog, EmptyState, LinkButton, Notice, Select, Skeleton, StaleBanner, Tag, reasonText, ClosedNotice, useClosed } from "../../shared/ui";
 import { numberIssues } from "../testing/logic/report";
+import { uploadMessage } from "../testing/upload/errors";
 import { toBase64 } from "../testing/upload/UploadPage";
 import { ProjectPaused, useDoc, useRefresh } from "./common";
 import s from "./iteration.module.css";
 
 type Set_ = Schemas["ProposalSet"];
-export const failureText = (error: unknown) =>
-  !error ? undefined : error instanceof ApiFailure ? (reasonText(error.code) ?? error.message) : "沒有收到結果，請先重新讀取";
+export const failureText = (error: unknown) => {
+  if (!error) return undefined;
+  if (!(error instanceof ApiFailure)) return "沒有收到結果，請先重新讀取";
+  if (error.code === "project_closed") return "專案已結案，重新打開後才能修改";
+  return reasonText(error.code) ?? error.message;
+};
 
 export function ProposalsPage() {
   const { pid = "" } = useParams();
@@ -184,7 +189,7 @@ function UploadDialog({ pid, onClose }: { pid: string; onClose(): void }) {
       </div>
       <Choice legend="這份資料能不能送到雲端 AI" value={ok ? [ok] : []} onChange={(v) => setOk(v[0])}
         options={[{ value: "yes", label: "可以送到雲端 AI" }, { value: "no", label: "含機敏資料，或不確定" }]} />
-      {upload.error && <Notice tone="bad" title={failureText(upload.error)!} live="alert" level={3} />}
+      {upload.error && <Notice tone="bad" title={upload.error instanceof ApiFailure ? uploadMessage(upload.error) : failureText(upload.error)!} live="alert" level={3} />}
     </Dialog>
   );
 }
