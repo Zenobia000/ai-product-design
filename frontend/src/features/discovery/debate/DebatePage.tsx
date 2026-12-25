@@ -10,6 +10,7 @@ import { EmptyState, Skeleton } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
 import { writeError, decidedOf, decisionText, pendingOf, useDecide } from "../data";
+import { RegenInReport, usePicks } from "../Regenerate";
 import { useArtifact, useReportView } from "../report";
 import type { Checkpoint, PersonaDebate } from "../types";
 import s from "./DebatePage.module.css";
@@ -102,11 +103,14 @@ export function DebatePage() {
   const view = useReportView();
   const debate = useArtifact<PersonaDebate>(pid, "persona_debate");
   const decide = useDecide(pid);
-  const [focus, setFocus] = useState<string[]>([]);
-  const [hypotheses, setHypotheses] = useState<string[]>([]);
+  const focusFor = usePicks();
+  const hypothesesFor = usePicks();
   const [note, setNote] = useState("");
 
-  const card = (gate: Checkpoint) => (
+  const card = (gate: Checkpoint) => {
+    const [focus, setFocus] = focusFor(gate.id);
+    const [hypotheses, setHypotheses] = hypothesesFor(gate.id);
+    return (
     <DecisionCard kind="decide" title="先服務誰？哪些假設要驗證？"
       primary={{
         label: "用問卷驗證假設",
@@ -121,7 +125,8 @@ export function DebatePage() {
       <TextArea label="給下一步的補充（選填）" hint="選「用問卷驗證假設」時才會用到，這一頁的結果不會變" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
       <p>直接產出會略過問卷與真人資料，概念書會標明尚未用真人驗證。</p>
     </DecisionCard>
-  );
+    );
+  };
 
   return (
     <DiscoveryShell title="人設辯論" checkpointKind="debate_decide" artifacts={["persona_debate"]}
@@ -143,6 +148,7 @@ export function DebatePage() {
             {view.open && (
               <ReportDialog title="人設辯論結果" sub={summary(d)} onClose={view.close} aside={gate ? card(gate) : decidedOf(p, "debate_decide") && <p>當時的決定：{decisionText(decidedOf(p, "debate_decide")!)}</p>}>
                 <Report d={d} />
+                <RegenInReport close={view.close} />
               </ReportDialog>
             )}
           </>

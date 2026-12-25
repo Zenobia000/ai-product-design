@@ -1,4 +1,5 @@
 /** P09 產品概念書與功能範圍。移植自 next/ConceptView.tsx。採用前再次確認（mvp-screens.md §3.4）。 */
+import { RegenInReport, usePicks } from "../Regenerate";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -56,11 +57,12 @@ function Book({ concept }: { concept: Concept }) {
 }
 
 /** 勾選與備註由頁面持有：入口卡與報告彈窗共用同一份。 */
-type Draft = { chosen: string[]; setChosen(v: string[]): void; note: string; setNote(v: string): void };
+type Draft = { chosenFor: ReturnType<typeof usePicks>; note: string; setNote(v: string): void };
 
 function Scope({ pid, checkpoint, concept, draft, onDone }: { pid: string; checkpoint: Checkpoint; concept: Concept; draft: Draft; onDone(): void }) {
   const decide = useDecide(pid);
-  const { chosen, setChosen, note, setNote } = draft;
+  const { note, setNote } = draft;
+  const [chosen, setChosen] = draft.chosenFor(checkpoint.id);
   const [confirming, setConfirming] = useState(false);
   const labels = checkpoint.options.filter((o) => chosen.includes(o.id)).map((o) => o.label);
   return (
@@ -96,9 +98,9 @@ export function ConceptPage() {
     queryFn: () => api<Concept>(`/projects/${pid}/concept`).catch((e: unknown) => (e instanceof ApiFailure && e.status === 404 ? null : Promise.reject(e))),
   });
   const c = concept.data;
-  const [chosen, setChosen] = useState<string[]>([]);
+  const chosenFor = usePicks();
   const [note, setNote] = useState("");
-  const draft = { chosen, setChosen, note, setNote };
+  const draft = { chosenFor, note, setNote };
 
   return (
     <DiscoveryShell title="產品概念書" checkpointKind="select_mvp" artifacts={["idea_brief", "research_report", "persona_debate"]}
@@ -120,6 +122,7 @@ export function ConceptPage() {
               <ReportDialog title="產品概念書" sub={summary(c)} onClose={view.close}
                 aside={gate ? <Scope key={gate.id} pid={p.id} checkpoint={gate} concept={c} draft={draft} onDone={view.close} /> : decidedOf(p, "select_mvp") && <p>當時的決定：{decisionText(decidedOf(p, "select_mvp")!)}</p>}>
                 <Book concept={c} />
+                <RegenInReport close={view.close} />
               </ReportDialog>
             )}
           </>

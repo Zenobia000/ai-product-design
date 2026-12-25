@@ -57,6 +57,7 @@ export async function compose(id: string, progress: Project['progress'] = null):
     p.error_kind = [...tasks].reverse().find((t) => t.status === 'failed')?.error_kind ?? null
   }
   p.checkpoints = cps
+  p.regenerating = (snap as Snapshot & { regenerating?: Project["regenerating"] }).regenerating ?? null
   p.stale_artifacts = (snap as Snapshot & { stale_artifacts?: string[] }).stale_artifacts ?? []
   p.artifact_refs = refs.map((r): ArtifactRefT => ({ type: r.type, version: r.version, created_at: r.created_at, stale: !!r.stale }))
   if (usage) {

@@ -1,5 +1,6 @@
 /** P05 痛點收集。移植自 next/PainStep.tsx、PainCard.tsx、pain.ts。選項預設不勾（mvp-screens.md §3.3）。 */
 import { useState } from "react";
+import { Button } from "../../../shared/ui/Button";
 import { DecisionCard } from "../../../shared/ui/DecisionCard";
 import { Choice, TextArea } from "../../../shared/ui/Field";
 import { Notice } from "../../../shared/ui/Notice";
@@ -7,6 +8,7 @@ import { EmptyState, Skeleton } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
 import { writeError, pendingOf, useDecide } from "../data";
+import { useRegen } from "../Regenerate";
 import type { Checkpoint, PainCluster, Project } from "../types";
 import s from "./PainsPage.module.css";
 
@@ -99,6 +101,16 @@ function Select({ pid, checkpoint, clusters }: { pid: string; checkpoint: Checkp
   );
 }
 
+/** 能重新產生時，空狀態直接給同一顆按鈕。 */
+function NothingFound() {
+  const regen = useRegen();
+  return (
+    <EmptyState title="找不到相關的公開貼文" {...(regen && { action: <Button onClick={regen.open}>{regen.label}</Button> })}>
+      {regen ? "換個說法或補關鍵字，再找一次。" : "可以到產品需求按「重做這一步」，換個說法再找一次。"}
+    </EmptyState>
+  );
+}
+
 export function PainsPage() {
   return (
     <DiscoveryShell title="痛點收集" checkpointKind="select_pain" artifacts={["research_report"]}
@@ -117,7 +129,7 @@ export function PainsPage() {
             {clusters.length ? <Clusters clusters={clusters} />
               : searching ? <Skeleton label="正在收集公開貼文" />
               : p.stages.find((x) => x.id === "research")?.status === "pending" ? <EmptyState title="先完成需求">需求確認後，研究大師（AI）才會開始收集公開貼文。</EmptyState>
-              : <EmptyState title="找不到相關的公開貼文">可以到產品需求按「重做這一步」，換個說法再找一次。</EmptyState>}
+              : <NothingFound />}
           </>
         );
       }}
