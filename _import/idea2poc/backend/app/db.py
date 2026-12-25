@@ -192,6 +192,19 @@ def get_artifact(pid: str, type_: str, version: Optional[int] = None) -> Optiona
     return json.loads(r["data"]) if r else None
 
 
+def current_artifact(pid: str, type_: str) -> Optional[dict]:
+    """流程目前用的那一版，不一定是最新的：撤回到 v1 之後，v2、v3 還在，但目前是 v1。
+    原型以最近一次試用關卡的版本為準；關卡之後又做出新的（例如修改中），就用新的。都過期時回最新一版。"""
+    with conn() as c:
+        fresh = c.execute("SELECT version,created_at FROM artifacts WHERE project_id=? AND type=? AND COALESCE(stale,0)=0 ORDER BY version DESC LIMIT 1", (pid, type_)).fetchone()
+        trial = c.execute("SELECT context,created_at FROM checkpoints WHERE project_id=? AND kind='trial' AND COALESCE(superseded,0)=0 ORDER BY created_at DESC LIMIT 1",
+                          (pid,)).fetchone() if type_ == "poc_build" else None
+    v = fresh["version"] if fresh else None
+    if trial and (not fresh or fresh["created_at"] <= trial["created_at"]):
+        v = (json.loads(trial["context"] or "{}") or {}).get("poc_version") or v
+    return (get_artifact(pid, type_, v) if v else None) or get_artifact(pid, type_)
+
+
 # ---- tasks
 def start_task(pid: str, agent: str, task: str, stage: str, round_: int) -> int:
     with conn() as c:

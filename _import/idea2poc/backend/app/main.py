@@ -287,7 +287,7 @@ def _broken(raw: dict) -> dict:
 def poc_controls(pid: str, version: Optional[int] = None):
     """第 9 步「這一頁可以點哪裡」：POC 版本的功能巡檢控制項（驗收時存進 poc_meta.json 的 audit_controls）。沒有資料時 available:false（200）。"""
     _need(pid)
-    poc = db.get_artifact(pid, "poc_build", version)
+    poc = db.get_artifact(pid, "poc_build", version) if version else db.current_artifact(pid, "poc_build")
     if not poc:
         return {"available": False, "version": version, "controls": [], "summary": None}
     ctl, summ = trial_notes.meta_audit(pid, poc)
@@ -461,7 +461,7 @@ def get_concept(pid: str):
 def _poc_export(pid: str, version: Optional[int], fn_name: str, media: str, filename: str) -> Response:
     """POC 下載（HTML／Figma 用 SVG）：檔案由 Dev B 的 pocrt.export 產生（有快取，第一次可能要 10～40 秒）。"""
     _need(pid)
-    pb = db.get_artifact(pid, "poc_build")
+    pb = db.current_artifact(pid, "poc_build")
     if not pb:
         raise HTTPException(404, "這個專案還沒有產生 POC，所以沒有東西可以下載")
     ver = version or pb["version"]

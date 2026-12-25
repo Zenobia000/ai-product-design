@@ -174,15 +174,15 @@ def build(pid: str) -> tuple[bytes, str]:
     p = db.get_project(pid)
     if not p:
         raise DeliverableError("project not found")
-    poc = db.get_artifact(pid, "poc_build")
+    poc = db.current_artifact(pid, "poc_build")          # 撤回到舊版後，要下載的是舊版那一份
     if not poc:
         raise DeliverableError("這個專案還沒有 POC 可以下載")
     vname = _poc_dir_name(poc)
     vdir = bundle.versions_dir() / pid / vname
     if not vdir.is_dir():
         raise DeliverableError(f"找不到 POC 檔案（{vname}）；可能已被清除")
-    brief, report = db.get_artifact(pid, "idea_brief"), db.get_artifact(pid, "research_report")
-    design, acc = db.get_artifact(pid, "design_spec"), db.get_artifact(pid, "acceptance_report")
+    brief, report = db.current_artifact(pid, "idea_brief"), db.current_artifact(pid, "research_report")
+    design, acc = db.current_artifact(pid, "design_spec"), db.current_artifact(pid, "acceptance_report")
 
     members: dict[str, bytes] = {}
     for f in bundle._walk(vdir):                      # 不含 node_modules／.git、不跟隨 symlink

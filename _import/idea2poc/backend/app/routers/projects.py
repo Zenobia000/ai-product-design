@@ -187,5 +187,5 @@ def get_flow(pid: str, stub: Optional[Literal["testing", "ready", "running", "pa
     if "back" in actions and snap["mode"] == "0to1":
         back += [BackTarget(step="checkpoint", label=c["question"], checkpoint_id=c["id"], needs_cost_ack=True)
                  for c in db.list_checkpoints(pid) if c["status"] == "decided" and not c["superseded"]]
-    return Flow(phase=phase, last_event_id=db.last_event_id(pid), current_version=uploads.latest(pid) or None if snap["mode"] == "1to100" else (db.get_artifact(pid, "poc_build") or {}).get("version"),
+    return Flow(phase=phase, last_event_id=db.last_event_id(pid), current_version=uploads.latest(pid) or None if snap["mode"] == "1to100" else (db.current_artifact(pid, "poc_build") or {}).get("version"),
                 default_run_budget_usd=RUN_BUDGET_USD, active_run_id=active, paused_run_id=paused, blockers=[{"code": c, "message": CODES[c][1]} for c in blockers], actions=actions, back_targets=back, history=lifecycle.history(pid))
