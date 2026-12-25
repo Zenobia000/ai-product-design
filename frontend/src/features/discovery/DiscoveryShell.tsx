@@ -1,9 +1,10 @@
 /** 0→1 頁面的外框：右欄是對話、一張決定卡、輸入框；標題列有「重做這一步」；花費到上限時換成暫停卡。 */
 import { useState, type ReactNode } from "react";
-import { useParams } from "react-router";
+import { useLocation, useParams } from "react-router";
+import { pendingPath } from "../../app/nav";
 import { ProjectShell } from "../../app/ProjectShell";
 import { Attachments, NO_ATTACHMENTS, hasAttachments } from "../../shared/ui/Attachments";
-import { Button } from "../../shared/ui/Button";
+import { Button, LinkButton } from "../../shared/ui/Button";
 import { TextArea } from "../../shared/ui/Field";
 import { BudgetPausedCard, ReopenDialog } from "../../shared/ui/Loop";
 import { MicButton, appendText } from "../../shared/ui/MicButton";
@@ -40,6 +41,7 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
   const raise = useRaiseBudget(pid);
   const decided = p && decidedOf(p, checkpointKind);
   const working = p?.stages.find((x) => x.status === "running");
+  const { pathname } = useLocation();
 
   const shown = preview.data && {
     rerun: preview.data.rerun_stages.map((x) => ({ label: x.label, pastCostUsd: x.past_cost_usd })),
@@ -61,6 +63,7 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
           {project.paused && !stayed
             ? <BudgetPausedCard scope="project" spentUsd={project.paused.spent_usd} limitUsd={project.paused.limit_usd} onStay={() => setStayed(true)} onRaise={(n) => raise.mutateAsync(n).then(() => {})} />
             : card?.(p)}
+          {!project.paused && <NextStep path={pendingPath(project)} label={project.pending_action?.short} here={pathname} />}
           {project.paused && stayed && <Notice tone="warn" title="已暫停" actions={<Button small onClick={() => setStayed(false)}>調高上限並繼續</Button>} />}
           <Composer pid={pid} />
           {working && <p className={s.agent} role="status">{p.progress?.message ?? `${working.label}處理中`}</p>}
@@ -103,6 +106,12 @@ function Failed({ p }: { p: Project }) {
       {retry.isError && <p>{retry.error.message || "沒有重試成功"}</p>}
     </Notice>
   );
+}
+
+/** 等你決定的事在別頁時，指過去。 */
+function NextStep({ path, label, here }: { path: string | undefined; label: string | undefined; here: string }) {
+  if (!path || path === here) return null;
+  return <Notice tone="ok" title="下一步在另一頁" live="status" actions={<LinkButton to={path} variant="primary">前往：{label ?? "下一步"}</LinkButton>} />;
 }
 
 function Conversation({ p }: { p: Project }) {

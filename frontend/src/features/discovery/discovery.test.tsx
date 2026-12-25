@@ -129,3 +129,10 @@ describe("進行中", () => {
     expect(screen.queryByText("原型還沒做好")).not.toBeInTheDocument();
   });
 });
+
+describe("下一步指引", () => {
+  it("待決定的事在別頁時給連結，在本頁時不給", async () => {
+    renderApp("/projects/demo-pains/discovery/intake");
+    expect(await screen.findByRole("link", { name: "前往：選痛點" })).toHaveAttribute("href", "/projects/demo-pains/discovery/pains");
+  });
+});
