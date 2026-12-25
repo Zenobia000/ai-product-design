@@ -1326,7 +1326,8 @@ export function ExportDownload({ collection, fields = [], format = 'md', filenam
       const a = document.createElement('a')
       a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 4000)
-      setMsg(successText || `已匯出 ${name}（${rows.length} 筆）。若瀏覽器沒有開始下載，請複製下方內容`)
+      // the page cannot see whether the browser let the file through, so it never promises one
+      setMsg(`${successText ? `${String(successText).replace(/[。.]$/, '')}。` : ''}已送出下載：${name}（${rows.length} 筆）。沒看到檔案的話，可以複製下面的內容`)
     } catch (_) { setMsg(`無法下載檔案，請複製下方內容（${name}）`) }
   }
   const copy = async () => setMsg((await copyText(out.text)) ? '已複製到剪貼簿' : '無法自動複製，請手動選取下方內容')

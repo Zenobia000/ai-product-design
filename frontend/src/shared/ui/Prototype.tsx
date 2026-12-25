@@ -7,14 +7,15 @@ export type Device = "phone" | "tablet" | "web";
 const WIDTH: Record<Device, string> = { phone: "375px", tablet: "768px", web: "100%" };
 
 /** 原型裡的程式要當自己的來源才載得到自己的檔案；但只有來源和主畫面不同時才給，同源加上 allow-scripts 等於沒有沙箱。 */
-const sandboxFor = (src: string) => {
+const sandboxFor = (src: string, downloads: boolean) => {
   const url = new URL(src, location.href);
   const separate = (url.protocol === "http:" || url.protocol === "https:") && url.origin !== location.origin;
-  return `allow-scripts allow-forms${separate ? " allow-same-origin" : ""}`;
+  return `allow-scripts allow-forms${separate ? " allow-same-origin" : ""}${separate && downloads ? " allow-downloads" : ""}`;
 };
 
-export function PrototypeFrame({ src, title, device = "phone", height = 640 }: { src: string; title: string; device?: Device; height?: number }) {
-  return <div className={s.frame} style={{ maxWidth: WIDTH[device] }}><iframe src={src} title={title} height={height} sandbox={sandboxFor(src)} /></div>;
+/** downloads：只給我們產生的原型（有「匯出」元件）；使用者上傳的網站不給。 */
+export function PrototypeFrame({ src, title, device = "phone", height = 640, downloads = false }: { src: string; title: string; device?: Device; height?: number; downloads?: boolean }) {
+  return <div className={s.frame} style={{ maxWidth: WIDTH[device] }}><iframe src={src} title={title} height={height} sandbox={sandboxFor(src, downloads)} /></div>;
 }
 
 export function FileBar({ name, url, downloadUrl }: { name: string; url: string; downloadUrl?: string | undefined }) {

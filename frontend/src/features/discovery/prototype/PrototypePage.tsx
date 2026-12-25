@@ -70,7 +70,7 @@ function Viewer({ p }: { p: Project }) {
       )}
       {/* 放在預覽上方：第一屏就要看得到，使用者才不會不知情就送測 */}
       {unmet.length > 0 && <Unmet items={unmet} />}
-      <PrototypeFrame key={reload} src={build.preview_url} title={`原型 v${build.version} 預覽`} />
+      <PrototypeFrame key={reload} src={build.preview_url} title={`原型 v${build.version} 預覽`} downloads />
       <div className={s.lists}>
         {/* 不顯示 poc_build.known_limitations：那是給程式比對的內部字串。給使用者的說明在 trial_notes。 */}
         {isCurrent && <section aria-label="功能對照">

@@ -92,7 +92,7 @@ def test_inner_full_flow_real_agents_to_delivery(monkeypatch):
             return a.get("data", a)
 
         build, rep = art("poc_build"), art("acceptance_report")
-        assert build["preview_url"].startswith(f"http://127.0.0.1:{os.environ['POC_PREVIEW_PORT']}/")
+        assert build["preview_url"].startswith(f"http://{pid}-v{build['version']}.localhost:{os.environ['POC_PREVIEW_PORT']}/")
         assert rep["poc_version"] == build["version"] and rep["round"] >= 1
         assert not ok(c.get(f"/api/projects/{pid}"))["stale_artifacts"]
         usage = ok(c.get(f"/api/projects/{pid}/usage"))
