@@ -616,8 +616,10 @@ def _differentiator_acs(s: dict) -> None:
 def _apply_mvp(s: dict, cp: dict, d: dict) -> None:
     ids = set(d["option_ids"])
     s["selected_mvp"] = [c for c in s.get("mvp_candidates", []) if c["id"] in ids]
+    had = {a["id"] for a in (s.get("idea_brief") or {}).get("acceptance_criteria") or []}
     _feedback_acs(s)
     _differentiator_acs(s)
+    s["new_criteria"] = [a["id"] for a in (s.get("idea_brief") or {}).get("acceptance_criteria") or [] if a["id"] not in had]      # 驗收讀：使用者看過原型之後，只有這些可以退回設計一次
     text = (d.get("text") or "").strip()
     if text:                                           # 勾選時寫的補充：當成一條使用者補充的範圍，UIUX／Dev 讀 selected_mvp 就看得到
         s["selected_mvp"].append({"id": "user-note", "title": "使用者補充：" + text[:24], "description": text, "user_note": True})
@@ -726,7 +728,7 @@ def _apply_trial(s: dict, cp: dict, d: dict) -> None:
                              "user_note": d["text"], "keep_passing": _keep_passing(s)}
     if choice != "accept":
         s["round"] = 0
-        for k in ("no_progress", "_swapped", "_fix_applied", "_verify_next"):
+        for k in ("new_criteria", "no_progress", "_swapped", "_fix_applied", "_verify_next"):
             s.pop(k, None)
         s["fail_hist"] = []
     log = s.get("feedback_log") or []
