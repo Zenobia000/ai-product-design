@@ -14,6 +14,18 @@ function reached(project: ProjectSummary): number {
   return current ? ORDER.indexOf(current.key) : 0;
 }
 
+const PENDING_PAGE: Record<string, string> = {
+  confirm_brief: "discovery/intake", select_pain: "discovery/pains", debate_decide: "discovery/debate", expert_decide: "discovery/gap",
+  evidence: "discovery/evidence", select_mvp: "discovery/concept", select_style: "discovery/style", trial: "discovery/prototype",
+};
+
+/** 等使用者處理的那一頁；沒有等待事項回 undefined。 */
+export function pendingPath(project: ProjectSummary): string | undefined {
+  const action = project.pending_action;
+  if (!action) return undefined;
+  return `/projects/${project.id}/${PENDING_PAGE[action.kind] ?? (action.type === "answer" ? "discovery/intake" : "discovery/prototype")}`;
+}
+
 export function buildNav(project: ProjectSummary): NavItem[] {
   const base = `/projects/${project.id}`;
   const upload = project.mode === "1to100";

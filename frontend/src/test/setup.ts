@@ -10,3 +10,11 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => { cleanup(); server.resetHandlers(); });
 afterAll(() => server.close());
+
+// jsdom 的 AbortSignal 不被 Node 的 Request 接受，react-router 的 navigate() 會因此丟 TypeError。測試裡拿掉 signal。
+const NativeRequest = globalThis.Request;
+globalThis.Request = class extends NativeRequest {
+  constructor(input: RequestInfo | URL, init?: RequestInit) {
+    super(input, init?.signal ? { ...init, signal: null } : init);
+  }
+};

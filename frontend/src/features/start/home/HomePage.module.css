@@ -1,0 +1,22 @@
+.page { display: flex; min-height: 100vh; background: var(--pv-grad-daybreak); color: var(--pv-start-text); }
+.sidebar { flex: none; width: var(--pv-start-sidebar-w); display: flex; flex-direction: column; gap: var(--pv-space-8); padding: var(--pv-space-24) var(--pv-space-16); background: var(--pv-start-sidebar-bg); border-right: 1px solid var(--pv-start-divider); }
+.sideHead { display: flex; justify-content: space-between; align-items: center; }
+.brand { font: var(--pv-type-wordmark); }
+.label { margin-top: var(--pv-space-16); color: var(--pv-start-text-secondary); font: var(--pv-type-small-strong); }
+.recent { display: grid; gap: var(--pv-space-4); margin: 0; padding: 0; list-style: none; }
+.recent a { display: grid; padding: var(--pv-space-8); border-radius: var(--pv-radius-12); color: inherit; text-decoration: none; }
+.recent small { color: var(--pv-start-text-secondary); font: var(--pv-type-caption); }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: var(--pv-space-20); }
+.top { display: flex; align-items: center; gap: var(--pv-space-12); width: 100%; }
+.resume { margin-left: auto; }
+.stage { width: 100%; max-width: var(--pv-start-stage-w); display: grid; gap: var(--pv-space-20); margin: auto 0; justify-items: center; }
+.heading { text-align: center; display: grid; gap: var(--pv-space-12); }
+.title { font: var(--pv-type-display); letter-spacing: var(--pv-ls-display); }
+.composer { width: 100%; display: grid; gap: var(--pv-space-16); padding: var(--pv-space-24); background: var(--pv-bg-surface); border-radius: var(--pv-radius-hero); box-shadow: var(--pv-shadow-composer-hero); }
+.composer textarea { width: 100%; resize: vertical; border: 0; background: transparent; font: var(--pv-type-lead); }
+.composer textarea::placeholder { color: var(--pv-start-placeholder); }
+.send { display: flex; justify-content: flex-end; align-items: center; gap: var(--pv-space-12); }
+.hint { color: var(--pv-start-text-secondary); font: var(--pv-type-caption); }
+.error { color: var(--pv-error); }
+.entries { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--pv-space-12); }
+@media (max-width: 767px) { .page { flex-direction: column; } .sidebar { width: 100%; } .title { font-size: 30px; } }
