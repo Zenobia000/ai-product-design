@@ -14,11 +14,21 @@ describe("在原型頁直接寫說明的改版", () => {
     expect(await screen.findByRole("heading", { name: "你要求的修改" })).toBeInTheDocument();
     expect(screen.getByText(NOTE)).toBeInTheDocument();
     expect(screen.queryByText(/0 項/)).not.toBeInTheDocument();
-    expect(await screen.findByText("還沒跑過內測：先到受測人設頁確認，再開始")).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: /再改一次/ })).not.toBeInTheDocument();
+    expect(await screen.findByText("還沒跑過內測，先到受測人設頁確認")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /開始內測/ })).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /再測一輪/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("radio", { name: /結案/ }));
     await userEvent.click(screen.getByRole("button", { name: "確認" }));
     expect(within(await screen.findByRole("dialog")).getByText(`要求改：${NOTE}`)).toBeInTheDocument();
+  });
+
+  it("P18：沒跑過內測按「再改一次」回原型頁，沒有改法選單", async () => {
+    const { router } = done("demo-direct");
+    await userEvent.click(await screen.findByRole("radio", { name: /再改一次/ }));
+    expect(screen.getByText("回原型頁寫下要改什麼")).toBeInTheDocument();
+    expect(screen.queryByLabelText("怎麼改")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "確認" }));
+    expect(router.state.location.pathname).toBe("/projects/demo-direct/discovery/prototype");
   });
 
   it("P18：有沒做到的項目時不說全部沒做到，出口是回原型頁", async () => {

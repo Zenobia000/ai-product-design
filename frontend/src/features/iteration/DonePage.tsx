@@ -86,6 +86,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
 
   const confirm = () => {
     if (next === "retest" && untested) return void navigate(`${base}/testing/personas`);
+    if (next === "revise" && untested && direct) return void navigate(prototype);
     if (next === "retest") return go({ action: "retest", budget_usd: flow!.default_run_budget_usd, target_version: version, device }, (r) => `${base}/testing/runs/${r.run!.id}`);
     if (next === "finish") return setFinishing(true);
     if (next === "back") return setRedoing(chosen);
@@ -96,6 +97,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
     : next === "retest" && !runs.data ? (runs.isError ? "讀不到上一輪的裝置" : "讀取中")
     : next === "retest" && oldInputs && !untested ? "人設或計畫是舊版的，先到受測人設頁更新"
     : next === "back" && !chosen ? "先選要回到哪一步"
+    : next === "revise" && untested && direct ? undefined
     : next === "revise" && how === "other" && !other ? "沒有另一個方案"
     : next === "revise" && how !== "other" && !proposals?.run_id ? "讀不到依據的內測報告"
     : next === "revise" && how === "note" && !note.trim() ? "先寫下意見"
@@ -105,15 +107,15 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
     <DecisionCard kind="decide" title="接下來要做什麼？" busy={send.isPending || select.isPending} error={failureText(send.error ?? select.error)} errorAction={<RunActiveLink error={send.error ?? select.error} />}
       soon={[{ label: "交給真人測試" }]}
       choice={{ legend: "下一步", value: [next], onChange: (x) => setNext(x[0] as Next), options: [
-        { value: "retest", label: "再測一輪", description: untested ? "還沒跑過內測：先到受測人設頁確認，再開始" : runs.data ? `用同一批人設、任務與裝置（${DEVICE[device]}）測 v${version}` : `用同一批人設與任務測 v${version}` },
-        ...(untested && direct ? [] : [{ value: "revise", label: "再改一次" }]),
+        { value: "retest", label: untested ? "開始內測" : "再測一輪", description: untested ? "還沒跑過內測，先到受測人設頁確認" : runs.data ? `用同一批人設、任務與裝置（${DEVICE[device]}）測 v${version}` : `用同一批人設與任務測 v${version}` },
+        { value: "revise", label: "再改一次", ...(untested && direct && { description: "回原型頁寫下要改什麼" }) },
         { value: "back", label: "回到前面的步驟" },
         { value: "finish", label: "結案", description: "產生結案 PRD。之後仍可重新打開" },
       ] }}
       primary={{ label: "確認", blockedReason: blocked, onClick: confirm }}>
       {next === "retest" && runs.isError && <p><Button small onClick={() => void runs.refetch()}>重新讀取上一輪</Button></p>}
       {next === "retest" && <p><Link to={`${base}/testing/personas`}>先調整人設或計畫</Link></p>}
-      {next === "revise" && (
+      {next === "revise" && !(untested && direct) && (
         <>
           <Select label="怎麼改" value={how} onChange={(e) => setHow(e.target.value as Revise)}>
             <option value="note">加註意見再改</option>
