@@ -135,3 +135,49 @@ def test_waiting_for_a_slot_may_outlast_one_request_timeout(claude, monkeypatch)
     slots.acquire()
     threading.Timer(1.0, slots.release).start()
     assert ask(timeout=0.5, state={"project_id": "p1", "_step_deadline": time.time() + 20}).stop_reason == "tool_use"      # waited 1 s > 0.5 s
+
+
+# ---------------------------------------------------------------- where the quota ledger lives
+@pytest.fixture
+def moved(monkeypatch, tmp_path):
+    """The real rules (not the test path), with backend/data and the database folder both under tmp_path."""
+    from backend.agents.common import quota
+    monkeypatch.setattr(quota, "_in_test", lambda: False)
+    monkeypatch.delenv("LLM_QUOTA_DB", raising=False)
+    monkeypatch.setenv("LLM_RPM", "0")
+    monkeypatch.setenv("LLM_RPD", "5")
+    monkeypatch.setattr(quota, "_DEFAULT_DB", tmp_path / "old" / "llm_quota.db")
+    monkeypatch.delenv("IDEA2POC_DB", raising=False)
+    return quota, tmp_path
+
+
+def test_the_ledger_follows_the_database_and_can_be_set(moved, monkeypatch):
+    quota, tmp = moved
+    assert quota.db_path() == tmp / "old" / "llm_quota.db"
+    monkeypatch.setenv("IDEA2POC_DB", str(tmp / "vol" / "app.db"))
+    assert quota.db_path() == tmp / "vol" / "llm_quota.db"
+    quota.acquire(H)
+    assert not (tmp / "old").exists()                        # nothing is written next to the source any more
+    monkeypatch.setenv("LLM_QUOTA_DB", str(tmp / "x.db"))
+    assert quota.db_path() == tmp / "x.db"
+
+
+def test_an_old_ledger_is_carried_over_once(moved, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    quota, tmp = moved
+    quota.record(H, 3)
+    monkeypatch.setenv("IDEA2POC_DB", str(tmp / "vol" / "app.db"))
+    with ThreadPoolExecutor(4) as pool:
+        assert list(pool.map(lambda _: quota.remaining(H), range(4))) == [2] * 4     # not back to 5, not copied four times
+    quota.acquire(H)
+    assert quota.remaining(H) == 1
+
+
+def test_an_old_ledger_that_cannot_be_read_is_not_ignored(moved, monkeypatch):
+    quota, tmp = moved
+    (tmp / "old").mkdir()
+    (tmp / "old" / "llm_quota.db").write_bytes(b"not a database at all" * 50)
+    monkeypatch.setenv("IDEA2POC_DB", str(tmp / "vol" / "app.db"))
+    for _ in range(2):                                       # also not on the second try
+        with pytest.raises(RuntimeError, match="LLM_QUOTA_DB"):
+            quota.acquire(H)
