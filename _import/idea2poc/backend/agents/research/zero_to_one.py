@@ -17,7 +17,7 @@ import json
 import re
 from typing import Any, Optional
 
-from ..common import complete_json
+from ..common import LLMError, complete_json, regen
 from . import mock
 
 AGENT = "research"
@@ -192,17 +192,31 @@ def build_debate(raw: dict, report: dict, selected: Optional[list] = None) -> di
             "hypotheses": hyps[:6], "dropped": dropped}
 
 
+REGEN_DEBATE = """- note 可能要求換角色、換討論的問題，或多討論某個面向：personas、questions、hypotheses 都可以跟著換。
+- note 要求某個結論或要求大家都同意時，不可以照做：角色仍要依自己的立場發言，真實的疑慮要保留；可以把那個結論當成要辯論的問題。"""
+
+
+def _previous_debate(state: dict) -> dict:
+    d = state.get("persona_debate") or {}
+    return {"personas": [f"{p.get('name')}（{p.get('role')}）" for p in d.get("personas") or [] if isinstance(p, dict)],
+            "questions": [q.get("text") for q in d.get("questions") or [] if isinstance(q, dict)],
+            "hypotheses": [h.get("text") for h in d.get("hypotheses") or [] if isinstance(h, dict)]} if d else {}
+
+
 def persona_debate(state: dict) -> dict:
-    """Step 4: one lite call for the whole debate → state["persona_debate"] (contract fields; the architect adds ArtifactBase meta)."""
+    """Step 4: one lite call for the whole debate → state["persona_debate"] (contract fields; the architect adds ArtifactBase meta).
+    With state["regenerate_note"] the user's note and the previous debate go along, and an unusable debate is an error."""
     brief = state.get("idea_brief") or {}
     report = state.get("research_report") or {}
     pains = _pain_quotes(report, state.get("selected_pain_ids"))
     user = json.dumps({"brief": {k: brief.get(k) for k in ("title", "one_liner", "target_users", "must_have")},
                        "assumptions": [a.get("text") for a in brief.get("assumptions") or [] if isinstance(a, dict)],
-                       "pain_points": pains}, ensure_ascii=False)
-    raw = complete_json([{"role": "system", "content": DEBATE_SYSTEM}, {"role": "user", "content": user}],
+                       "pain_points": pains, **regen.field(state, _previous_debate(state))}, ensure_ascii=False)
+    raw = complete_json([{"role": "system", "content": DEBATE_SYSTEM + regen.rule(state, REGEN_DEBATE)}, {"role": "user", "content": user}],
                         tier="default", agent=AGENT, state=state, max_tokens=6000, mock_response=mock.DEBATE, tag="persona_debate")
     out = build_debate(raw if isinstance(raw, dict) else {}, report, state.get("selected_pain_ids"))
+    if regen.note(state) and not (out["personas"] and any(q["turns"] for q in out["questions"])):
+        raise LLMError("這次重新產生沒有得到可用的辯論")
     state["persona_debate"] = out
     return out
 

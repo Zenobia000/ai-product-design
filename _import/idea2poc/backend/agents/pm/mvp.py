@@ -2,6 +2,7 @@
 
 Interface: run(state) -> state
   reads:  state["research_report"], state["idea_brief"], state["user_feedback"] (user feedback after trying the POC; optional)
+          state["regenerate_note"] (P09 「重新產生」: read only; a model failure is raised, never replaced by the old list)
   writes: state["mvp_candidates"] = [{id, title, description, recommended, recommend_reason, source, differentiator_ref}]
           state["messages"] gets one line from #0
 
@@ -17,7 +18,7 @@ import os
 import re
 from typing import Any, Optional
 
-from ..common import complete_json
+from ..common import LLMError, complete_json, regen
 from .scope import classify_candidate
 
 AGENT = "pm"
@@ -36,6 +37,14 @@ REVISE_SYSTEM = """你是「#0 PM Agent」。使用者試用 POC 或看完研究
 recommended：是否建議這次 POC 納入；recommend_reason ≤40 字（不推薦給 null）。
 只輸出 JSON：{"candidates": [{"id": "", "title": "", "quote": "新增項目才需要", "description": "", "recommended": true, "recommend_reason": ""}],
 "reply": "一句話告訴使用者你怎麼調整的（照字面引用他的話）"}"""
+
+
+REGEN_REVISE = """- 這裡的 note 就是上面說的「回饋」；current_candidates 是上一次的清單，recommended 是上一次的勾選。
+- 要求縮小範圍、先做少一點、簡化：只留最核心、少了就無法驗證產品想法的項目 recommended=true，其他改成 false；至少留 1 項，勾選數要比上一次少。
+  must_have 也可以取消勾選，recommend_reason 說明為什麼留或不留。項目不要刪掉，使用者可能想勾回來。
+- 要求拿掉或不要某項功能：那一項（包括意思相同、名稱不同的項目）改成 recommended=false，其他項目的勾選不變。
+- 要求擴大範圍：把清單裡已有、相關的項目改成 recommended=true；清單裡沒有的才照規則 2 新增。
+- 要求偏重某個方向（例：先給某一種使用者用）：依這個方向重新決定每一項的 recommended 和順序。"""
 
 
 def _clean(t: str) -> str:
@@ -68,6 +77,52 @@ def _enforce_literal(cands: list[dict], base_ids: set[str], feedback: str) -> li
     musts = [c for c in old if c.get("recommended")]
     rest = [c for c in old if not c.get("recommended")]
     return musts + new[:2] + rest
+
+
+def _changes(before: list[dict], after: list[dict]) -> str:
+    """What a regeneration really changed, counted by code (the model's own reply may claim more)."""
+    was = {c["id"]: c for c in before}
+    title = lambda cs: "、".join(_clip(c["title"], 16) for c in cs)       # noqa: E731
+    on = [c for c in after if c["id"] in was and c["recommended"] and not was[c["id"]].get("recommended")]
+    off = [c for c in after if c["id"] in was and not c["recommended"] and was[c["id"]].get("recommended")]
+    new = [c for c in after if c["id"] not in was]
+    edited = [c for c in after if c["id"] in was and (c["title"], c["description"]) != (was[c["id"]].get("title"), was[c["id"]].get("description", ""))]
+    parts = [f"{what}：{title(cs)}" for what, cs in (("改成建議", on), ("改成不建議", off), ("新增", new), ("改了說明", edited)) if cs]
+    if not parts and [c["id"] for c in after] != [c["id"] for c in before]:
+        parts = ["只調整了順序"]
+    return "；".join(parts)
+
+
+def _regenerate(state: dict, base: list[dict], note: str) -> tuple[list[dict], str]:
+    """The user asked for this list again with a note. One call; anything unusable is raised (the orchestrator keeps the old list)."""
+    before = state.get("mvp_candidates") or base
+    user = json.dumps({"current_candidates": before, "must_have": (state.get("idea_brief") or {}).get("must_have", []),
+                       **regen.field(state)}, ensure_ascii=False)
+    out = complete_json([{"role": "system", "content": REVISE_SYSTEM + regen.rule(state, REGEN_REVISE)}, {"role": "user", "content": user}],
+                        tier="cheap" if os.getenv("PM_TIER", "cheap").strip().lower() == "cheap" else "default",
+                        agent=AGENT, state=state, max_tokens=2000, mock_response={"candidates": before, "reply": ""}, tag="mvp_regenerate")
+    prev = {c["id"]: c for c in before}
+    got: dict[str, dict] = {}
+    for c in (out.get("candidates") if isinstance(out, dict) else None) or []:
+        if not isinstance(c, dict) or not c.get("id") or not c.get("title") or str(c["id"]) in got:
+            continue
+        cid, rec = str(c["id"]), c.get("recommended") is True
+        got[cid] = {"id": cid, "title": str(c["title"]), "quote": str(c.get("quote") or ""), "description": str(c.get("description") or ""),
+                    "recommended": rec, "recommend_reason": str(c["recommend_reason"]) if rec and c.get("recommend_reason") else None}
+    cands = _enforce_literal(list(got.values()), set(prev), note)
+    if not cands:
+        raise LLMError("這次重新產生沒有得到可用的功能清單")
+    for c in cands:
+        c.pop("quote", None)
+        for k in ("source", "differentiator_ref"):            # the model never sees these: kept from the same option
+            c[k] = prev.get(c["id"], {}).get(k)
+    have = {c["id"] for c in cands}                            # an option the model left out stays, unticked: the user may want it back
+    cands += [{**c, "recommended": False, "recommend_reason": None} for c in before if c["id"] not in have]
+    if not any(c["recommended"] for c in cands):
+        raise LLMError("這次重新產生的功能清單沒有任何建議項目")
+    changed = _changes(before, cands)
+    return cands, (f"依你的說明「{_clip(note, 40)}」重新整理了功能清單。{changed}。請重新確認範圍。" if changed else
+                   f"這次依你的說明「{_clip(note, 40)}」重新整理，結果和上一次一樣。可以把說明寫得更具體，或直接勾選要做的項目。")
 
 
 def _from_triage(state: dict, base: list[dict]) -> Optional[list[dict]]:
@@ -177,6 +232,11 @@ def run(state: dict) -> dict:
     report = state.get("research_report") or {}
     base, moved = _focus(_from_report(report), report, state.get("selected_pain_ids"))
     base, picked = _default_differentiator(base, report)
+    again = regen.note(state)
+    if again:
+        state["mvp_candidates"], msg = _regenerate(state, base, again)
+        state.setdefault("messages", []).append({"role": "assistant", "agent": AGENT, "content": msg})
+        return state
     feedback = (state.get("user_feedback") or "").strip()
     pm = state.setdefault("pm", {})
     note = (state.get("pain_note") or "").strip()                # text the user added at select_pain: used once, like feedback
