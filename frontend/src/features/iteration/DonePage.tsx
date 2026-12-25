@@ -11,6 +11,7 @@ import { FileBar, PrototypeFrame, VersionSelect } from "../../shared/ui/Prototyp
 import { gatePath, useDoc, useRefresh } from "./common";
 import { failureText } from "./ProposalsPage";
 import { DEVICE } from "../testing/logic/labels";
+import { PrototypeLink } from "../testing/PrototypeLink";
 import { RunActiveLink } from "../testing/RunActiveLink";
 import s from "./iteration.module.css";
 
@@ -145,7 +146,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Schemas["Rev
   const issuesPath = proposals?.run_id ? `${base}/testing/runs/${proposals.run_id}/report` : undefined;
 
   return (
-    <ProjectShell title={`改版完成：v${version}`} aside={aside}>
+    <ProjectShell title={`改版完成：v${version}`} actions={<PrototypeLink pid={pid} />} aside={aside}>
       {revision.acceptance_verdict === "fail" && <Notice tone="warn" title="已改好，但自動驗收沒有全部通過" />}
       {versions.length > 1 && <VersionSelect label="看哪一版" versions={versions} value={version} onChange={(x) => void navigate(`${base}/iteration/revisions/${x}`)} />}
       {file?.preview_url
