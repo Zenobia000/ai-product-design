@@ -46,6 +46,8 @@ export function PersonasPage() {
   const people = personas?.personas ?? [];
   const tasks = plan?.tasks ?? [];
 
+  // 0→1 的原型還沒做好（不在等試用）時後端不讓產生，一開始就停用。
+  const notReady = t.flow.data?.blockers.find((b) => b.code === "prototype_not_ready")?.message;
   const reloadFromDialog = () => { t.reload(); setEditing(undefined); setRemoving(undefined); };
   const regenerate = (kind: Kind) => { t.generate.reset(); setRegenerating(kind); };
   const save = (kind: "persona" | "task", done: () => void) => ({
@@ -56,11 +58,13 @@ export function PersonasPage() {
   return (
     <ProjectShell
       title="受測人設與測試計畫"
-      aside={closed ? <ClosedNotice /> : <Decision t={t} onStarted={(rid) => void navigate(`/projects/${pid}/testing/runs/${rid}`)} />}
+      aside={closed ? <ClosedNotice />
+        : notReady ? <Notice tone="warn" title={notReady} actions={<LinkButton to={`/projects/${pid}/discovery/prototype`} variant="primary">回原型頁</LinkButton>} />
+        : <Decision t={t} onStarted={(rid) => void navigate(`/projects/${pid}/testing/runs/${rid}`)} />}
     >
       {({ connection }) => (
         <>
-          <Document kind="personas" doc={personas} query={t.personas} t={t} connection={connection} empty="還沒有受測人設" closed={closed} onRegenerate={() => regenerate("personas")}>
+          <Document kind="personas" doc={personas} query={t.personas} t={t} connection={connection} empty="還沒有受測人設" closed={closed} notReady={Boolean(notReady)} onRegenerate={() => regenerate("personas")}>
             <ul className={s.cards}>
               {people.map((p) => (
                 <li key={p.id} className={s.card}>
@@ -96,7 +100,7 @@ export function PersonasPage() {
           </Document>
 
           {personas && personas.status !== "none" && (
-            <Document kind="plan" doc={plan} query={t.plan} t={t} connection={connection} empty="還沒有測試計畫" closed={closed} onRegenerate={() => regenerate("plan")}>
+            <Document kind="plan" doc={plan} query={t.plan} t={t} connection={connection} empty="還沒有測試計畫" closed={closed} notReady={Boolean(notReady)} onRegenerate={() => regenerate("plan")}>
               {!!plan?.review_items?.length && (
                 <Notice tone="warn" title="開始前請看一下"><ul>{plan.review_items.map((r) => <li key={r.task_id + r.message}>{r.message}</li>)}</ul></Notice>
               )}
@@ -171,12 +175,14 @@ type DocumentProps = {
   connection: "live" | "reconnecting";
   empty: string;
   closed: boolean;
+  /** 不能產生；原因寫在右欄。 */
+  notReady: boolean;
   onRegenerate(): void;
   children: React.ReactNode;
 };
 
 /** 人設與計畫共用的狀態：讀取、讀取失敗、產生中、產生失敗、還沒有、過期。 */
-function Document({ kind, doc, query, t, connection, empty, closed, onRegenerate, children }: DocumentProps) {
+function Document({ kind, doc, query, t, connection, empty, closed, notReady, onRegenerate, children }: DocumentProps) {
   const title = kind === "personas" ? "受測人設" : "測試計畫";
   const generate = () => t.generate.mutate({ kind });
   const running = doc?.job?.status === "running";
@@ -185,7 +191,7 @@ function Document({ kind, doc, query, t, connection, empty, closed, onRegenerate
     <section aria-labelledby={`${kind}-title`} className={s.section}>
       <div className={s.head}>
         <h2 id={`${kind}-title`}>{title}</h2>
-        {!closed && doc && doc.status !== "none" && !running && !paused && <Button small onClick={onRegenerate}>重新產生<span className="sr-only">{NAME[kind]}</span></Button>}
+        {!closed && doc && doc.status !== "none" && !running && !paused && <Button small blockedReason={notReady} onClick={onRegenerate}>重新產生<span className="sr-only">{NAME[kind]}</span></Button>}
       </div>
       {query.isPending && <Skeleton />}
       {query.isError && <Notice tone="warn" title={`讀不到${title}`} live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
@@ -193,7 +199,7 @@ function Document({ kind, doc, query, t, connection, empty, closed, onRegenerate
       {running && <p className={s.meta}>可以先離開這一頁。</p>}
       {doc?.job?.status === "failed" && (
         <Notice tone="bad" title={doc.job.error?.message ?? reasonText(doc.job.error?.code)} live="alert"
-          actions={!closed && <Button small busy={t.generate.isPending} onClick={generate}>再試一次</Button>} />
+          actions={!closed && <Button small busy={t.generate.isPending} blockedReason={notReady} onClick={generate}>再試一次</Button>} />
       )}
       {t.generate.error && t.generate.variables?.kind === kind && <Notice tone="bad" title={failureText(t.generate.error, NAME[kind])!} live="alert" />}
       {doc?.stale && (
@@ -204,7 +210,7 @@ function Document({ kind, doc, query, t, connection, empty, closed, onRegenerate
         </Notice>
       )}
       {doc && doc.status === "none" && !running && !paused && doc.job?.status !== "failed" && (
-        <EmptyState title={empty} action={!closed && <Button variant="primary" busy={t.generate.isPending} onClick={generate}>產生{NAME[kind]}</Button>} />
+        <EmptyState title={empty} action={!closed && <Button variant="primary" busy={t.generate.isPending} blockedReason={notReady} onClick={generate}>產生{NAME[kind]}</Button>} />
       )}
       {doc && doc.status !== "none" && children}
     </section>
