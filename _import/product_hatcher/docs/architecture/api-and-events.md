@@ -7,6 +7,7 @@
 - 前綴 `/api/v1`，JSON、UTF-8；時間為 UTC。`{名稱}` 為路徑參數。
 - 請求與回應都用同一份 schema 驗證；不認得的欄位直接拒絕。
 - 每個請求檢查 `Host` 必須是 `127.0.0.1:4310` 或 `localhost:4310`。會改變資料的請求另須有相同來源的 `Origin` 與標頭 `X-UXT-Request: 1`；不開放 CORS。不符即 `request_not_allowed`。
+- 給其他容器連線時，設定 `UXT_HOST`（例如 `0.0.0.0`）與 `UXT_ALLOWED_HOSTS`（例如 `tester`，或 `名稱:埠`，用逗號分開）。只設前者會拒絕啟動。`Host` 與 `Origin` 檢查照舊，只是可接受的名稱變多；呼叫端要送 `Origin: http://tester:4310`。受測網頁從容器自己的網路位址也連不回本產品的埠。修改預覽（4311、4312）不受影響，仍只聽 `127.0.0.1`。
 - 錯誤一律為 `{ "error": { code, message, retryable, requestId, details } }`。多個入口頁時另有 `entryCandidates`。前端依 `code` 判斷，直接顯示 `message`；文案一律用「人設」等白話，`npm run validate` 會擋下內部用詞；對應表見 [error-codes](../../contracts/catalog/error-codes.v1.json)。
 - 生成 Persona、任務、修改計畫是同步請求，可能要數分鐘，前端顯示等待狀態、不設短逾時。結果先存檔才回應，重新整理後用 GET 取回。同一專案重複送出時，沿用進行中的那一次。
 - 分析與產生修改副本回 202，之後用 GET 查詢狀態。`getReport` 的 `analysis.status` 就是分析狀態。

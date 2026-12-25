@@ -22,6 +22,7 @@ const pages = (): Record<string, string> => ({
     <div style="${at(20, 140, 48, 40)}overflow:hidden"><button style="width:120px;white-space:nowrap;text-align:left;padding:0" onclick="hit('paid')">確認付款</button></div><iframe srcdoc="<button onclick=&quot;parent.hit('paid')&quot;>確認付款</button>" style="${at(20, 200, 300, 80)}"></iframe><button style="${at(20, 320)}" onclick="hit('fine')">付款說明</button>`),
   "/form": html(`<form action="/sent"><input name="a" value="舊的" placeholder="標題"><textarea name="b" placeholder="內文" oninput="hit('input')"></textarea><button>送出</button></form><select id="s" onchange="hit('change:'+s.value)"><option>請選擇</option><option>北區</option><option disabled>停辦</option></select><iframe src="/inner" style="width:300px;height:80px"></iframe>
     <x-box></x-box><script>customElements.define("x-box",class extends HTMLElement{constructor(){super();this.attachShadow({mode:"open"}).innerHTML='<input placeholder="影子">'}})</script>`),
+  "/dates": html(`<p><label>日期 <input type="date" onchange="hit('change:'+value)"></label></p><p><label>時間 <input type="time"></label></p><p><label>預約於 <input type="datetime-local"></label></p><p><label>月份 <input type="month"></label></p>`),
   "/inner": html(`<input placeholder="內層">`),
   "/scroll": html(`<div style="${at(20, 20, 300, 200)}overflow:auto"><button style="width:200px">清單</button><div style="height:900px">內容</div></div><div style="height:1500px"></div>`),
   "/clock": html(`<button>沒反應</button><button id="n">數字 0</button><p id="p">0</p><script>let i=0;setInterval(()=>{p.textContent=n.textContent="數字 "+(++i)},1000)</script>`),
@@ -173,6 +174,17 @@ test("輸入：附加、取代、換行不送出、長文字、iframe 與 shadow
   expect(received("/sent")).toEqual([]);
   await type("新的", "", false);
   expect((await t.tool("press_key", { key: "Enter" })).action).toMatchObject({ target: { role: "textbox" }, status: "succeeded", urlAfter: expect.stringContaining("/sent?a=") });
+  check(t);
+});
+
+test("日期與時間欄位：整個值填入，不會填錯格；也接受斜線", { timeout: 60_000 }, async () => {
+  const t = await open("/dates"), box = (label: string) => t.view().elements.find((e) => e.visibleLabel === label)!;
+  const type = (label: string, text: string) => t.tool("type_text", { elementId: box(label).elementId, text, credentialField: null, clearFirst: true });
+  for (const [label, text, value] of [["日期", "2026-12-24", "2026-12-24"], ["日期", "2026/12/25", "2026-12-25"], ["時間", "09:30", "09:30"], ["預約於", "2026-12-24 09:30", "2026-12-24T09:30"], ["月份", "2026-12", "2026-12"]] as const) {
+    expect((await type(label, text)).action.status, label).toBe("succeeded");
+    expect(box(label).value, label).toBe(value);
+  }
+  await expect.poll(() => received("change")).toEqual(["change:2026-12-24", "change:2026-12-25"]);
   check(t);
 });
 

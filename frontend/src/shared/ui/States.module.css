@@ -1,0 +1,3 @@
+.empty { display: grid; justify-items: start; gap: var(--pv-space-12); padding: var(--pv-space-24); border: 1px dashed var(--pv-border-strong); border-radius: var(--pv-radius-card); }
+.skeleton { display: grid; gap: var(--pv-space-10); }
+.skeleton i { display: block; height: 56px; border-radius: var(--pv-radius-12); background: var(--pv-bg-muted); }

@@ -3,6 +3,7 @@
 import { lookup as dnsLookup, type LookupAddress } from "node:dns";
 import { once } from "node:events";
 import { connect, createServer, isIP, type AddressInfo, type LookupFunction, type Socket } from "node:net";
+import { networkInterfaces } from "node:os";
 
 /** 操作介面、離線報告與修改版預覽（ADR-0002）。 */
 export const PRODUCT_PORTS = [4310, 4311, 4312];
@@ -15,11 +16,23 @@ export function isLocalAddress(address: string): boolean {
   return /^(127|0)\./.test(ip) || ["::1", "::", "0:0:0:0:0:0:0:1", "0:0:0:0:0:0:0:0"].includes(ip);
 }
 
+/**
+ * 本機位址，或這台電腦（容器）自己的任何一個網路位址。
+ * UXT_HOST 開放給其他容器時，本產品的埠在自己的網路位址上也連得到，受測網頁不可以從那裡繞回來。
+ */
+function isOwnAddress(address: string): boolean {
+  if (isLocalAddress(address)) return true;
+  let ip = address.toLowerCase();
+  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(ip), parts = hex?.slice(1).map((x) => parseInt(x, 16));
+  ip = parts ? parts.flatMap((x) => [x >> 8, x & 255]).join(".") : ip.replace(/^::ffff:(?=\d+\.)/, "");
+  return Object.values(networkInterfaces()).some((list) => list?.some((a) => a.address.toLowerCase() === ip));
+}
+
 // 網域有任何一個位址指向本機，就整個拒絕，不挑其他位址連。
 const guardedLookup: LookupFunction = (hostname, options, callback) => {
   dnsLookup(hostname, { ...options, all: true }, (error, found) => {
     const list = found as LookupAddress[] | undefined;
-    const problem = error ?? (!list?.length || list.some((a) => isLocalAddress(a.address)) ? new Error("blocked") : null);
+    const problem = error ?? (!list?.length || list.some((a) => isOwnAddress(a.address)) ? new Error("blocked") : null);
     if (problem) callback(problem, "", 4);
     else if (options.all) callback(null, list!);
     else callback(null, list![0]!.address, list![0]!.family);
@@ -30,7 +43,7 @@ function open(host: string, port: number, blocked: ReadonlySet<number>): Socket 
   const name = host.toLowerCase().replace(/\.$/, "");
   const target = name === "localhost" || name.endsWith(".localhost") ? "127.0.0.1" : name;
   if (!blocked.has(port)) return connect({ host: target, port });
-  if (isIP(target) && isLocalAddress(target)) return null;
+  if (isIP(target) && isOwnAddress(target)) return null;
   return connect({ host: target, port, lookup: guardedLookup });
 }
 

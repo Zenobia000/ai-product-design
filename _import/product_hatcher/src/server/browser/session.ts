@@ -1,5 +1,6 @@
 // 一個工作階段＝一個獨立的 Chromium 程序，關閉後不留下 cookie、儲存或程序。
 import { spawn } from "node:child_process";
+import { readdir, readFile, readlink } from "node:fs/promises";
 import { debuglog } from "node:util";
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Dialog, type Page, type Request } from "playwright";
 import type { ModelObservation } from "../../shared/generated/observation.schema.d.ts";
@@ -88,9 +89,33 @@ const run = (command: string, args: string[], env = process.env) => new Promise<
 });
 const alive = (pid: number) => { try { return process.kill(pid, 0); } catch { return false; } };
 
+/**
+ * Linux：Playwright 讓每個瀏覽器自成一個程序群組，主程序當掉後，子程序仍留在群組裡。
+ * 只回執行檔是 Playwright 瀏覽器的程序；已經結束、還沒被回收的（狀態 Z）不算。
+ */
+async function browserGroup(pid: number): Promise<number[]> {
+  const ids = (await readdir("/proc")).filter((name) => /^\d+$/.test(name));
+  const mine = await Promise.all(ids.map(async (id) => {
+    try {
+      const stat = await readFile(`/proc/${id}/stat`, "utf8"), [state, , group] = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+      return state !== "Z" && Number(group) === pid && (await readlink(`/proc/${id}/exe`)) === chromium.executablePath();
+    } catch { return false; } // 剛好結束
+  }));
+  return ids.filter((_, i) => mine[i]).map(Number);
+}
+
 /** 結束自己啟動的瀏覽器與所有子程序。children 是關閉前向瀏覽器問到的子程序；問不到（例如已經當掉）時為 null。 */
 async function killBrowser(pid: number, children: number[] | null): Promise<void> {
-  if (process.platform !== "win32") { if (alive(pid)) process.kill(pid, "SIGKILL"); return; }
+  if (process.platform !== "win32") {
+    // 結束途中可能又開新的子程序，因此反覆檢查到沒有為止。
+    for (let i = 0; i < 20; i++) {
+      const left = process.platform === "linux" ? await browserGroup(pid) : alive(pid) && i === 0 ? [pid] : [];
+      if (!left.length) return;
+      for (const id of left) try { process.kill(id, "SIGKILL"); } catch { /* 剛好結束 */ }
+      await sleep(50);
+    }
+    return;
+  }
   if (children) {
     await run("taskkill", ["/PID", String(pid), "/T", "/F"]);
     for (let i = 0; i < 20; i++) { if (![pid, ...children].some(alive)) return; await sleep(50); }
@@ -121,6 +146,8 @@ export async function createEngine(options: EngineOptions = {}) {
   const setupError = (error: unknown) => signal?.aborted ? new BrowserError("interrupted") : error instanceof BrowserError ? error : new BrowserError("browser_tool_failed", error);
   try {
     const { ANTHROPIC_API_KEY: _omitted, ...env } = process.env; // 瀏覽器程序不需要金鑰
+    // context 的 locale 管不到日期欄位等瀏覽器內建介面；Linux 依環境變數決定，不設就是英文的「月/日/年」，中文字型也會選錯。
+    if (process.platform === "linux") Object.assign(env, { LANG: "zh_TW.UTF-8", LANGUAGE: "zh_TW" });
     browser = await chromium.launch({
       channel: "chromium", timeout: LAUNCH_TIMEOUT, env: env as Record<string, string>, proxy: { server: gate.server },
       handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false, // 停止服務由 main.ts 決定
@@ -175,6 +202,8 @@ export async function createEngine(options: EngineOptions = {}) {
 
   function track(page: Page): void {
     const tab: Tab = { page, cdp: context.newCDPSession(page), busy: new Set(), main: null, dialog: null, leaving: null, loadFailed: false, chooser: false, frame: null };
+    // 分頁一建立就攔截檔案選擇。操作前才開始攔的話，電腦忙碌時會來不及，上傳會被誤記成操作成功。
+    page.on("filechooser", () => { tab.chooser = true; });
     tab.cdp.catch(() => {});
     tabs.push(tab);
     page.on("close", () => { tabs.splice(tabs.indexOf(tab), 1); });

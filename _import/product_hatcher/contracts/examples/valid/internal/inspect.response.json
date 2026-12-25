@@ -1,0 +1,8 @@
+{
+  "support": {
+    "status": "unsupported",
+    "reasons": [
+      "bundled_output"
+    ]
+  }
+}

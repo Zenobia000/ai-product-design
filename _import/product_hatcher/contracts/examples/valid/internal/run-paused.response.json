@@ -1,0 +1,81 @@
+{
+  "runId": "run_full",
+  "status": "paused",
+  "stopReason": null,
+  "error": null,
+  "pause": {
+    "reason": "budget_exceeded",
+    "personaId": "per_01",
+    "pausedAt": "2026-12-24T02:05:07Z"
+  },
+  "progress": {
+    "stage": "waiting",
+    "currentAttemptId": null,
+    "currentActionCount": null,
+    "currentMaxActions": null,
+    "counts": {
+      "pending": 0,
+      "running": 0,
+      "finished": 1,
+      "interrupted": 0,
+      "not_run": 0
+    }
+  },
+  "attempts": [
+    {
+      "schemaVersion": "1.2.0",
+      "attemptId": "att_full-01",
+      "runId": "run_full",
+      "personaId": "per_01",
+      "taskId": "tsk_01",
+      "order": 1,
+      "scheduleStatus": "finished",
+      "scheduleReason": null,
+      "stopReason": "persona_claimed_completed",
+      "judgmentStatus": "judged",
+      "judgment": {
+        "blockedReason": null,
+        "blockedRationale": null,
+        "blockedEvidenceIds": [],
+        "criteria": [
+          {
+            "criterionId": "crt_01-1",
+            "verdict": "met",
+            "judgedBy": "executor",
+            "rationale": "畫面可見成功條件所述內容。",
+            "quote": "開放時間",
+            "evidenceIds": [
+              "evd_full-002"
+            ]
+          }
+        ]
+      },
+      "deadEndCount": 0,
+      "previewLimits": [],
+      "outcome": "completed",
+      "outcomeReason": "success_criteria_met",
+      "outcomeMessage": "畫面可見成功條件所述內容。",
+      "reviewReasons": [],
+      "personaReport": {
+        "claim": "completed",
+        "explanation": "示意：依目前畫面回報。"
+      },
+      "startConditionCheck": {
+        "status": "met",
+        "message": "起始頁已開啟。",
+        "unverified": [],
+        "evidenceIds": [
+          "evd_full-001"
+        ]
+      },
+      "actionCount": 1,
+      "preparationActionCount": 0,
+      "modelTurnCount": 2,
+      "modelRetryCount": 0,
+      "startedAt": "2026-12-24T02:05:06Z",
+      "endedAt": "2026-12-24T02:05:13Z"
+    }
+  ],
+  "startedAt": "2026-12-24T02:05:04Z",
+  "endedAt": null
+}

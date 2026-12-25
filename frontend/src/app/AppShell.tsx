@@ -1,68 +1,116 @@
-/** 頁首、主內容區、全站 live region、換頁焦點（docs/12_frontend_architecture.md §5.2、§6）。 */
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, Outlet, useLocation, useMatch } from "react-router-dom";
-import { ProjectNav } from "../shared/components/ProjectNav";
-import { AccountSwitcher } from "./AccountSwitcher";
-import styles from "./AppShell.module.css";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useLocation } from "react-router";
+import { PRODUCT_NAME } from "../shared/ui/brand";
+import { StageRail, type StageItem } from "../shared/ui/StageRail";
+import { Tag } from "../shared/ui/Tag";
+import { useNarrow } from "../shared/ui/useNarrow";
+import { CardContext, type CardTarget } from "./CardJump";
+import type { NavItem } from "./nav";
+import s from "./AppShell.module.css";
 
-const APP_NAME = "InsightDock";
+export type ProjectHeader = { name: string; statusLabel?: string | undefined };
+export type AppShellProps = {
+  project: ProjectHeader;
+  nav: NavItem[];
+  stages: StageItem[];
+  saved?: "saved" | "saving" | "unsaved";
+  /** 右欄：對話、最多一張決定卡、輸入框 */
+  aside?: ReactNode;
+  /** 手機寬度時右欄排在內容前面。只有 P04 用：回答問題是那頁的主要工作。 */
+  cardFirst?: boolean | undefined;
+  children: ReactNode;
+};
 
-interface AnnounceContextValue {
-  announce: (message: string) => void;
-}
-const AnnounceContext = createContext<AnnounceContextValue>({ announce: () => {} });
-export const useAnnounce = () => useContext(AnnounceContext);
-
-/** 換頁後把焦點移到該頁 h1（tabIndex=-1），document.title 跟著 h1。 */
-export function useRouteFocus(): void {
-  const { pathname } = useLocation();
-  const first = useRef(true);
+/** 右欄裡的決定卡或暫停卡；手機寬度且排在內容之後時，提供跳轉。 */
+function useCardTarget(aside: HTMLElement | null, enabled: boolean): CardTarget {
+  const [label, setLabel] = useState<string | null>(null);
   useEffect(() => {
-    const h1 = document.querySelector<HTMLHeadingElement>("main h1");
-    if (h1) {
-      document.title = `${h1.textContent ?? ""}｜${APP_NAME}`;
-      if (first.current) {
-        first.current = false; // 第一次載入不搶焦點，讓使用者從頁首開始
-        return;
-      }
-      h1.setAttribute("tabindex", "-1");
-      h1.focus();
-    }
-  }, [pathname]);
+    if (!enabled || !aside) return setLabel(null);
+    const read = () => {
+      const card = aside.querySelector<HTMLElement>("[data-card]");
+      setLabel(!card ? null : card.dataset.card === "paused" ? "已暫停：花費到上限了" : `等你決定：${card.querySelector("h2")?.textContent ?? ""}`);
+    };
+    read();
+    const observer = new MutationObserver(read);
+    observer.observe(aside, { subtree: true, childList: true, characterData: true });
+    return () => observer.disconnect();
+  }, [aside, enabled]);
+  if (!label) return null;
+  return {
+    label,
+    go() {
+      const heading = aside?.querySelector<HTMLElement>("[data-card] h2");
+      heading?.setAttribute("tabindex", "-1");
+      heading?.focus();
+      heading?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    },
+  };
 }
 
-export function AppShell({ children }: { children?: ReactNode }) {
-  const [message, setMessage] = useState("");
-  const announce = useCallback((m: string) => {
-    // 先清空再寫入，同一句話重複時也會被重新播報
-    setMessage("");
-    window.setTimeout(() => setMessage(m), 30);
-  }, []);
-  useRouteFocus();
-  // 專案內的頁面：左側專案導覽（.pen「页面 1」Project Nav）
-  const projectId = useMatch("/projects/:pid/*")?.params.pid;
+// 外殼每頁重新掛載，這兩個值要記在模組層
+const wide = () => typeof matchMedia !== "function" || matchMedia("(min-width: 1280px)").matches;
+let lastPath: string | null = null;
+let navChoice: boolean | null = null;
+
+const SAVED = { saved: "已儲存", saving: "儲存中", unsaved: "尚未儲存" } as const;
+
+export function AppShell({ project, nav, stages, saved, aside, cardFirst = false, children }: AppShellProps) {
+  const narrow = useNarrow();
+  const [asideEl, setAsideEl] = useState<HTMLElement | null>(null);
+  const card = useCardTarget(asideEl, narrow && !cardFirst);
+  const [open, setOpen] = useState(() => wide() && (navChoice ?? true));
+  const main = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  // 只有寬螢幕記住收合選擇；較窄時換頁就收起
+  useEffect(() => { if (!wide()) setOpen(false); }, [pathname]);
+  // 換頁後焦點移到標題；第一次載入不搶焦點。
+  useEffect(() => {
+    const changed = lastPath !== null && lastPath !== pathname;
+    lastPath = pathname;
+    if (!changed) return;
+    const heading = main.current?.querySelector("h1");
+    heading?.setAttribute("tabindex", "-1");
+    heading?.focus();
+  }, [pathname]);
+
+  const content = <main key="main" id="main" className={s.main} ref={main} tabIndex={-1}><CardContext.Provider value={card}>{children}</CardContext.Provider></main>;
+  const side = aside
+    ? <aside key="aside" ref={setAsideEl} className={s.aside} aria-label="對話與決定">{aside}</aside>
+    : <div key="aside" className={s.aside} data-empty />;
 
   return (
-    <AnnounceContext.Provider value={{ announce }}>
-      <div id="app-shell">
-        <p className={styles.demoBar} role="note">
-          demo 原型環境：資料存在記憶體，後端重啟就會清空。
-        </p>
-        <header className={styles.header}>
-          <Link to="/projects" className={styles.brand}>
-            <span className={styles.brandMark} aria-hidden="true" />
-            {APP_NAME}
-          </Link>
-          <AccountSwitcher />
-        </header>
-        <div className={styles.body}>
-          {projectId && <ProjectNav projectId={projectId} />}
-          <main className={styles.main}>{children ?? <Outlet />}</main>
-        </div>
-      </div>
-      <div role="status" aria-live="polite" className="sr-only" data-testid="live-region">
-        {message}
-      </div>
-    </AnnounceContext.Provider>
+    <div className={s.shell} data-nav={open ? "open" : "closed"}>
+      <a className={s.skip} href="#main">跳到主要內容</a>
+      <header className={s.top}>
+        <button type="button" className={s.toggle} aria-expanded={open} aria-controls="project-nav" onClick={() => { if (wide()) navChoice = !open; setOpen(!open); }}>
+          <span aria-hidden="true">☰</span><span className="sr-only">專案選單</span>
+        </button>
+        <Link to="/" className={s.brand}>{PRODUCT_NAME}</Link>
+        <div className={s.stages}><StageRail stages={stages} /></div>
+        <span className={s.saved}>{saved ? SAVED[saved] : ""}</span>
+      </header>
+      <nav id="project-nav" className={s.nav} aria-label="專案">
+        <p className={s.project}>{project.name}</p>
+        {project.statusLabel && <p className={s.status}>{project.statusLabel}</p>}
+        <ul>
+          {nav.map((item) => (
+            <li key={item.id}>
+              {item.state === "open" && item.to ? (
+                <Link to={item.to} aria-current={item.current ? "page" : undefined}>
+                  {item.label}
+                  {item.waiting && <Tag tone="warn">等你</Tag>}
+                  {item.stale && <Tag tone="stale">舊版</Tag>}
+                </Link>
+              ) : (
+                <span className={s.off}>{item.label}<small>{item.reason}</small></span>
+              )}
+            </li>
+          ))}
+        </ul>
+        <p className={s.back}><Link to="/projects">全部專案</Link></p>
+      </nav>
+      {/* 手機寬度直排時，DOM 順序就是畫面順序 */}
+      {narrow && cardFirst ? [side, content] : [content, side]}
+    </div>
   );
 }

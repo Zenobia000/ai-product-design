@@ -42,7 +42,7 @@ pytestmark = pytest.mark.skipif(
 
 
 def test_inner_deliverable_zip_content_and_poc_opens(tmp_path):
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         pid = c.post("/api/projects", json={"idea": demo_record.topic_idea("textbook"),
                                             "options": {"fake_rejections": 0}}).json()["id"]
         s = demo_record.drive(c, pid, say=lambda m: None)
