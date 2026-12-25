@@ -86,7 +86,7 @@ test("隨時可以重新產生，意見帶在 note", async () => {
   renderApp(PATH);
   await user.click(await screen.findByRole("button", { name: /重新產生.*人設/ }));
   const dialog = within(screen.getByRole("dialog"));
-  expect(dialog.getByText("舊版本會保留。")).toBeInTheDocument();
+  expect(dialog.getByText("舊版本會保留，畫面上目前還不能查看。")).toBeInTheDocument();
   await user.type(dialog.getByLabelText("希望這次怎麼改（選填）"), "多一位長者");
   await user.click(dialog.getByRole("button", { name: "重新產生" }));
   await waitFor(() => expect(body).toEqual({ note: "多一位長者" }));
