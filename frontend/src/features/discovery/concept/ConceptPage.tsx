@@ -13,7 +13,7 @@ import { EntryCard } from "../../../shared/ui/Prototype";
 import { EmptyState, Skeleton } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
-import { pendingOf, useDecide } from "../data";
+import { decidedOf, decisionText, pendingOf, useDecide } from "../data";
 import { useReportView } from "../report";
 import type { Checkpoint, Concept, ConceptSource } from "../types";
 import s from "./ConceptPage.module.css";
@@ -111,7 +111,7 @@ export function ConceptPage() {
             {!hasHumanEvidence(c) && <p><Tag tone="warn">尚未用真人驗證</Tag></p>}
             {view.open && (
               <ReportDialog title="產品概念書" sub={summary(c)} onClose={view.close}
-                aside={gate ? <Scope key={gate.id} pid={p.id} checkpoint={gate} concept={c} draft={draft} onDone={view.close} /> : <p>這一步已經決定過了。</p>}>
+                aside={gate ? <Scope key={gate.id} pid={p.id} checkpoint={gate} concept={c} draft={draft} onDone={view.close} /> : decidedOf(p, "select_mvp") && <p>當時的決定：{decisionText(decidedOf(p, "select_mvp")!)}</p>}>
                 <Book concept={c} />
               </ReportDialog>
             )}

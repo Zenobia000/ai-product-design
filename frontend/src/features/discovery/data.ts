@@ -15,6 +15,10 @@ export const pendingOf = (p: Project, kind: string): Checkpoint | undefined =>
 export const decidedOf = (p: Project, kind: string): Checkpoint | undefined =>
   [...p.checkpoints].reverse().find((c) => (c.kind as CheckpointKind | string) === kind && c.status === "decided" && !c.superseded);
 
+/** 當時決定了什麼：使用者寫的字，或選項名稱。 */
+export const decisionText = (c: Checkpoint): string =>
+  c.user_decision?.text || c.options.filter((o) => c.user_decision?.option_ids.includes(o.id)).map((o) => o.label).join("、") || "已決定";
+
 function useWrite<V>(pid: string, write: (value: V) => Promise<unknown>) {
   const client = useQueryClient();
   return useMutation({ mutationFn: write, onSettled: () => client.invalidateQueries({ queryKey: projectKey(pid) }) });

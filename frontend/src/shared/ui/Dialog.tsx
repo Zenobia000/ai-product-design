@@ -85,11 +85,11 @@ export const ConfirmDialog = ({ title, confirm, cancel = "取消", busy = false,
 );
 
 /** 第二層報告彈窗：左側報告捲動，右側是同一份決定卡（狀態由呼叫端保存，關閉後不遺失）。 */
-export const ReportDialog = ({ title, sub, onClose, aside, children }: { title: string; sub: string; onClose(): void; aside: ReactNode; children: ReactNode }) => (
+export const ReportDialog = ({ title, sub, onClose, aside, children }: { title: string; sub: string; onClose(): void; aside?: ReactNode; children: ReactNode }) => (
   <Dialog title={title} size="report" onClose={onClose}>
-    <div className={s.report}>
+    <div className={aside ? s.report : `${s.report} ${s.single}`}>
       <div className={s.reportMain} tabIndex={0} aria-label="報告內容" role="region"><p className={s.sub}>{sub}</p>{children}</div>
-      <div className={s.reportAside}>{aside}</div>
+      {aside && <div className={s.reportAside}>{aside}</div>}
     </div>
   </Dialog>
 );
