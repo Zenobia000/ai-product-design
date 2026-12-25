@@ -25,6 +25,8 @@ export type InternalRunsOptions = {
   redact: (text: string) => string;
   /** 不能當作受測對象的「主機:埠」，例如 API 與前端。 */
   isBlocked: (url: string) => boolean;
+  /** 啟動時復原失敗的測試：檔案寫著進行中，但沒有人在執行。 */
+  unrecovered?: readonly string[];
   /** 供日誌使用；可能含網址，不可顯示。 */
   onError?: (error: unknown, runId: string) => void;
 };
@@ -79,8 +81,9 @@ function check({ target, personas, tasks }: CreateRunRequest, isBlocked: (url: s
   if (!ok) throw new InternalError("validation_failed");
 }
 
-export function createInternalRuns({ storage, backend, openBrowser, redact, isBlocked, onError = () => {} }: InternalRunsOptions) {
+export function createInternalRuns({ storage, backend, openBrowser, redact, isBlocked, unrecovered = [], onError = () => {} }: InternalRunsOptions) {
   const feed = createFeed((runId) => storage.readLog(files.events(runId))), streams = new Map<() => void, string>(), closing = new AbortController();
+  const broken = new Set(unrecovered), startedAt = now();
   /** 還在記憶體中的測試：進行中的那一輪，以及最後狀態還沒存進檔案的。暫停中的只在檔案裡。 */
   const live = new Map<string, Active>();
   const working = () => [...live.values()].find((a) => !a.unsaved);
@@ -94,9 +97,22 @@ export function createInternalRuns({ storage, backend, openBrowser, redact, isBl
 
   // ---- 讀取 ----
   async function saved(runId: string): Promise<{ run: TestRun; attempts: TaskAttempt[] }> {
-    const [run, attempts] = await Promise.all([storage.read(files.testRun(runId)), storage.read(files.attempts(runId))]);
+    const [run, attempts] = await Promise.all([storage.read(files.testRun(runId)), storage.read(files.attempts(runId)).catch((error: unknown) => { if (broken.has(runId)) return null; throw error; })]);
+    if (run && broken.has(runId)) return interrupted(run, attempts);
     if (!run || !attempts) throw new InternalError("not_found");
     return { run, attempts: attempts.sort((a, b) => a.order - b.order) };
+  }
+  /** 復原失敗的一輪不會再有進展：一律當作程式中斷，每次查詢都再試著存檔。讀不到的任務紀錄不猜。 */
+  async function interrupted(old: TestRun, stored: TaskAttempt[] | null): Promise<{ run: TestRun; attempts: TaskAttempt[] }> {
+    const attempts = (stored ?? []).map((a): TaskAttempt => (a.scheduleStatus === "running" ? { ...a, scheduleStatus: "interrupted", scheduleReason: "app_interrupted", endedAt: startedAt }
+      : a.scheduleStatus === "pending" ? { ...a, scheduleStatus: "not_run", scheduleReason: "app_interrupted" } : a)).sort((a, b) => a.order - b.order);
+    if (!WORKING.includes(old.status)) return { run: old, attempts };
+    const run: TestRun = { ...old, status: "failed", stopReason: "app_interrupted", error: { code: "app_interrupted", message: labels.get("app_interrupted") ?? "app_interrupted" }, pause: null, endedAt: startedAt };
+    try {
+      if (stored) await storage.write(files.attempts(run.runId), attempts);
+      await storage.write(files.testRun(run.runId), run); // 最後才寫，和復原的順序相同
+    } catch (error) { onError(error, run.runId); }
+    return { run, attempts };
   }
   /** 目前的紀錄；記憶體中有就用記憶體的。 */
   async function latest(runId: string) {
@@ -321,6 +337,7 @@ export function createInternalRuns({ storage, backend, openBrowser, redact, isBl
   const stopPaused = (runId: string): Promise<RunView> => inTurn(async () => {
     if (live.has(runId) && !live.get(runId)!.unsaved) return stop(runId); // 排隊期間剛好續跑了
     const { run, attempts } = await saved(runId);
+    if (broken.has(runId)) return get(runId); // 早就沒有在執行，直接回已中斷的結果
     if (run.status === "stopped") return get(runId); // 重送停止：回同樣的結果
     if (run.status !== "paused") throw new InternalError("run_not_active");
     const active = await activate(run, attempts), at = now();
@@ -339,7 +356,11 @@ export function createInternalRuns({ storage, backend, openBrowser, redact, isBl
         const cancel = await feed.follow(runId, after, deliver);
         if (["stopped", "completed", "failed"].includes(run.status) && streams.delete(onEnd)) onEnd();
         return () => { streams.delete(onEnd); cancel(); };
-      } catch (error) { streams.delete(onEnd); throw error; }
+      } catch (error) {
+        if (!streams.delete(onEnd) || !broken.has(runId)) throw error;
+        onEnd(); // 事件檔讀不到；結束連線，讓 backend 改用查詢
+        return () => {};
+      }
     },
     /** 停下進行中的測試並關閉瀏覽器，不改寫狀態。要在關閉儲存之前呼叫。 */
     async close(): Promise<void> {

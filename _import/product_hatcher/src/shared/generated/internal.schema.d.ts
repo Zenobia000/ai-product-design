@@ -1429,6 +1429,7 @@ export interface Error {
       | "site_unreachable"
       | "browser_crashed"
       | "source_unsupported"
+      | "result_too_large"
       | "storage_failed"
       | "internal_error";
     message: string;

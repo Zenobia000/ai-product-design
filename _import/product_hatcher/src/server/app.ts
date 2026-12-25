@@ -97,7 +97,7 @@ async function createApp({ config, logStream, webRoot = WEB_ROOT, openBrowser }:
     for (const routes of [settingsRoutes, projectRoutes, personaSetRoutes, taskSpecRoutes, runRoutes, reportRoutes, changeRoutes])
       await api.register(routes, { config, storage, secrets, model });
   }, { prefix: API });
-  const services = createInternal({ config, storage, ...(openBrowser && { openBrowser }), onError: (error, runId) => {
+  const services = createInternal({ config, storage, unrecovered: recovery.failed.map((f) => f.runId), ...(openBrowser && { openBrowser }), onError: (error, runId) => {
     // 實際的錯誤碼只寫在日誌；對外一律是 internal_error（契約 §3.3）。
     const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : null;
     app.log.error({ runId, code, err: safeError(error instanceof Error ? error : new Error("unknown")) }, "run problem");

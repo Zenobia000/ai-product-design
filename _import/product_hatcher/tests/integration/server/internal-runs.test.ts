@@ -1,5 +1,5 @@
 // /internal/runs：真的 HTTP 假 backend、假的瀏覽器，走完整的路由、排程、存檔與復原。
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
@@ -252,4 +252,30 @@ test.each([["有", true], ["沒有", false]])("%s網頁檔時，不存在的 /in
   refused(await call("GET", "/nothing"), 404, "not_found");
   refused(await call("POST", "/nothing", {}), 403, "unauthorized"); // 沒有比對到路由的寫入，先被來源檢查擋下
   refused(await call("GET", "/nothing", undefined, { origin: "http://127.0.0.1:4310" }), 403, "unauthorized");
+});
+
+test.each([
+  ["events.jsonl", "事件", 409], ["actions.jsonl", "操作", 200], ["attempts.json", "任務", 200],
+] as const)("執行中關閉、%s 又壞掉：重新啟動後不會停在執行中，也不擋下一輪", async (name, _, stopStatus) => {
+  await start({ decide: ({ turn }) => (turn === 1 ? LOOK : turn === 2 ? CLICK : "hang") });
+  await call("POST", "/runs", request(1, 2));
+  await expect.poll(() => backend.seen.some((s) => "turn" in s.body && s.body.turn === 3), { timeout: 10_000 }).toBe(true);
+  await app.close();
+  const file = join(dir, "data", "runs", "run_one", name);
+  await (name === "attempts.json" ? writeFile(file, "{") : appendFile(file, "{壞掉\n{}\n"));
+  await start({ decide: happy });
+  const ended = { status: "failed", stopReason: "app_interrupted", error: { code: "app_interrupted" }, pause: null };
+  const stopped = await call("POST", "/runs/run_one/stop");
+  expect(stopped.statusCode).toBe(stopStatus);
+  if (stopStatus === 200) expect(stopped.json()).toMatchObject(ended);
+  const after = await view();
+  expect(after).toMatchObject(ended);
+  expect(after.startedAt).not.toBeNull();
+  expect(after.attempts.map((a) => a.scheduleStatus)).toEqual(name === "attempts.json" ? [] : ["interrupted", "not_run"]);
+  expect(JSON.parse(await readFile(join(dir, "data", "runs", "run_one", "test-run.json"), "utf8"))).toMatchObject(ended);
+  refused(await call("POST", "/runs/run_one/resume"), 409, "run_not_active");
+  if (name === "events.jsonl") expect((await result()).actions.map((a) => a.status)).not.toContain("in_progress");
+  expect((await call("GET", "/runs/run_one/events")).statusCode).toBe(name === "events.jsonl" ? 500 : 200); // 事件連線會結束，不會一直等
+  expect((await call("POST", "/runs", request(1, 1, "run_two"))).statusCode).toBe(200);
+  await until("completed", "run_two");
 });

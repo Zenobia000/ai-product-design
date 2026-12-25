@@ -29,10 +29,12 @@ async function recoverRun(storage: Storage, runId: string): Promise<boolean> {
   const now = new Date().toISOString();
   const evidence = new Map<string | null, Evidence>((await storage.readLog(files.evidence(runId))).map((e) => [e.evidenceId, e]));
   const actions = await storage.readLog(files.actions(runId));
-  let eventSeq = (await storage.readLog(files.events(runId))).at(-1)?.eventSeq ?? 0;
+  // backend 建立的一輪靠查詢得知結果，事件檔壞掉也要復原；舊的操作介面只看事件，照舊回報失敗。
+  const events = await storage.readLog(files.events(runId)).catch((error: unknown) => { if (old) throw error; return null; });
+  let eventSeq = events?.at(-1)?.eventSeq ?? 0;
   // 事件也要補上：重新連線的畫面只會收到之後的事件，否則會一直顯示執行中。
-  const emit = (type: RunEvent["type"], data: object) =>
-    storage.append(files.events(runId), { schemaVersion: run.schemaVersion, eventSeq: ++eventSeq, runId, occurredAt: now, type, data } as RunEvent);
+  const emit = async (type: RunEvent["type"], data: object) =>
+    events && storage.append(files.events(runId), { schemaVersion: run.schemaVersion, eventSeq: ++eventSeq, runId, occurredAt: now, type, data } as RunEvent);
   const siblings = (a: Pick<ActionEvent, "attemptId" | "phase">) => actions.filter((x) => x.attemptId === a.attemptId && x.phase === a.phase).sort((x, y) => x.sequence - y.sequence);
 
   for (const [index, action] of actions.entries()) {

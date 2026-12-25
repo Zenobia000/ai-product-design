@@ -1,6 +1,7 @@
 // 內部 API：上傳的網站能不能讓 AI 直接改、把修改套在副本（backend → tester，契約 §3.1）。
 import type { FastifyPluginAsync } from "fastify";
 import type { ApplyRequest, InspectRequest } from "../../shared/generated/internal.schema.d.ts";
+import { withinLimit } from "../internal/apply.ts";
 import { BODY_LIMIT, readArchive } from "../internal/archive.ts";
 import { InternalError, sendInternalError } from "../internal/errors.ts";
 import type { InternalServices } from "../internal/index.ts";
@@ -26,5 +27,5 @@ export const internalFileRoutes: FastifyPluginAsync<{ services: InternalServices
 
   app.post<{ Body: ApplyRequest }>("/files/apply", {
     bodyLimit: BODY_LIMIT, schema: { body: format("applyRequest"), response: { 200: format("applyResponse") } },
-  }, (request, reply) => services.apply(request.body, whenGone(reply)));
+  }, async (request, reply) => withinLimit(await services.apply(request.body, whenGone(reply)), BODY_LIMIT));
 };

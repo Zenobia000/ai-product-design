@@ -129,3 +129,12 @@ async function produce({ entryHtml, files, after, before, edited, all, home, pre
   });
   return { status: "ready", archive: await writeArchive(after), files: changed, checks, comparisons, omittedPages } as ApplyResponse;
 }
+
+/** backend 讀到上限就會中斷，看起來像本服務沒有啟動；所以先量好。前後對照圖通常最大，先不附圖，網站本身仍放不下才算失敗。 */
+export function withinLimit(response: ApplyResponse, limit: number): ApplyResponse {
+  const fits = (x: ApplyResponse) => Buffer.byteLength(JSON.stringify(x)) <= limit;
+  if (fits(response)) return response;
+  const plain = { ...response, comparisons: response.comparisons.map((c) => ({ ...c, before: null, after: null })) } as ApplyResponse;
+  if (!fits(plain)) throw new InternalError("result_too_large");
+  return plain;
+}

@@ -2,8 +2,10 @@ import { zipSync, strToU8 } from "fflate";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { buildApp } from "../../../src/server/app.ts";
 import { loadConfig } from "../../../src/server/config.ts";
+import { withinLimit } from "../../../src/server/internal/apply.ts";
 import { readArchive, writeArchive } from "../../../src/server/internal/archive.ts";
 import { validator } from "../../../src/shared/contracts.ts";
+import type { ApplyResponse } from "../../../src/shared/generated/internal.schema.d.ts";
 import { AUTH } from "../../fixtures/tokens.ts";
 import { tempDir } from "./helpers.ts";
 
@@ -89,4 +91,26 @@ test("特殊檔名 __proto__ 當成一般檔案，讀進來再寫出去不會少
   const { files } = readArchive(crafted), again = readArchive(await writeArchive(files));
   expect(again.paths).toEqual(["index.html", "__proto__"]);
   expect(Buffer.from(again.files.get("__proto__")!).toString()).toBe("1");
+});
+
+/** 改掉中央目錄裡宣告的原始大小（每一筆都改）。 */
+function lie(files: Record<string, string>, level: 0 | 6, declared: (real: number) => number): string {
+  const zip = Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])), { level }));
+  for (let at = zip.indexOf("PK\x01\x02", 0, "latin1"); at >= 0; at = zip.indexOf("PK\x01\x02", at + 4, "latin1")) zip.writeUInt32LE(declared(zip.readUInt32LE(at + 24)), at + 24);
+  return zip.toString("base64");
+}
+test.each([["沒壓縮、宣告 0", 0, () => 0], ["沒壓縮、宣告較大", 0, (n: number) => n + 1], ["有壓縮、宣告較大", 6, (n: number) => n + 100]] as const)("壓縮檔的兩個大小對不上就拒絕：%s", (_, level, declared) => {
+  const files = { "index.html": page, "app.js": "let a = 1;".repeat(200) };
+  expect(readArchive(lie(files, level, (n) => n)).files.size).toBe(2);
+  expect(() => readArchive(lie(files, level, declared))).toThrow(expect.objectContaining({ code: "validation_failed" }));
+});
+
+test("回應太大：先拿掉前後對照圖，仍放不下才回 result_too_large", () => {
+  const shot = { mediaType: "image/png", sha256: "0".repeat(64), data: "A".repeat(5000) };
+  const response = { status: "ready", archive: "B".repeat(1000), files: [], checks: [], omittedPages: [], comparisons: [{ pagePath: "index.html", role: "changed", visualChange: "changed", before: shot, after: shot }] } as unknown as ApplyResponse;
+  const size = (x: object) => Buffer.byteLength(JSON.stringify(x));
+  expect(withinLimit(response, size(response))).toBe(response);
+  const smaller = withinLimit(response, size(response) - 1);
+  expect(smaller).toMatchObject({ archive: response.archive, comparisons: [{ pagePath: "index.html", before: null, after: null }] });
+  expect(() => withinLimit(response, size(smaller) - 1)).toThrow(expect.objectContaining({ code: "result_too_large" }));
 });
