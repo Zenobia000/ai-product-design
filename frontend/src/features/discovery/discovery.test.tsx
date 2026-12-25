@@ -194,3 +194,12 @@ describe("需求釐清被拒答", () => {
     expect(router.state.location.state).toEqual({ idea: "做一個記帳工具" });
   });
 });
+
+describe("P11 可以點的地方", () => {
+  it("去重複、預設收合", async () => {
+    renderApp("/projects/demo-prototype/discovery/prototype");
+    const summary = await screen.findByText("可以點的地方（1 個）");
+    expect(summary.closest("details")).not.toHaveAttribute("open");
+    expect(screen.getAllByText("首頁：新增支出")).toHaveLength(1);
+  });
+});
