@@ -5,6 +5,8 @@ from typing import Annotated, Any, Literal, Optional, Union
 
 from pydantic import Field, StrictBool
 
+from shared.schemas.models import LostFix
+
 from ..testing.schemas import DEVICE, Device, ErrorDetail, Job, Model, Run, RunId, ShortText, StaleReason, Text, Versioned
 
 Phase = Literal["discovery", "testing", "iteration", "closed"]
@@ -173,6 +175,7 @@ class Revision(Model):
     to_version: Optional[int] = None
     changes: list[ProposedChange] = []
     not_done: list[NotDone] = Field([], description="這次沒有做到的項目；changes 只列有做到的")
+    lost_fixes: list[LostFix] = Field([], description="先前修好、但這次改版重新產生頁面時沒有保留的修正；不是這次要求的項目，所以不在 not_done。可能又壞了，建議重測")
     unverified: list[str] = []
     comparisons: list[Comparison] = []
     checkpoint_id: Optional[str] = Field(None, description="needs_decision 時，用既有的決定端點作答")

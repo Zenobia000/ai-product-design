@@ -1,7 +1,8 @@
 """voice_input (label as accessible name, retry, success text, never navigates), photo_capture (simulated recognition,
 real photo), navbar back/title, fixer guardrail on src/lib/**, and recording of patches lost on a rebuild."""
-import json, sys, tempfile, unittest
+import functools, http.server, json, os, sys, tempfile, threading, unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "poc-runtime"))
@@ -11,6 +12,7 @@ from pocrt.screenshot import run_steps
 
 SPEC = json.loads((ROOT / "poc-runtime/fixtures/medphoto_design_spec.json").read_text(encoding="utf-8"))
 PNG = ROOT / "poc-runtime/fixtures/pill.png"
+APP = 'sandbox="allow-scripts allow-forms allow-same-origin"'          # frontend/src/shared/ui/Prototype.tsx
 
 
 class MedPhoto(unittest.TestCase):
@@ -21,10 +23,21 @@ class MedPhoto(unittest.TestCase):
         cls.srv = PreviewServer(Path(cls.tmp.name), port=0).start()
         cls.b = agent.build_poc(SPEC, project_id="m", store=cls.store, serve=False)
         cls.base = f"http://127.0.0.1:{cls.srv.port}/preview/m/v1/"
+        # The page around the prototype comes from another origin, as in the app: a prototype may only be embedded by the origins the product allows.
+        cls.outer = Path(cls.tmp.name) / "outer"; cls.outer.mkdir()
+        cls.parent = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(cls.outer)))
+        threading.Thread(target=cls.parent.serve_forever, daemon=True).start()
+        cls.env = mock.patch.dict(os.environ, {"IDEA2POC_ALLOWED_ORIGINS": f"http://127.0.0.1:{cls.parent.server_port}"}); cls.env.start()
 
     @classmethod
     def tearDownClass(cls):
-        cls.srv.stop(); cls.tmp.cleanup()
+        cls.env.stop(); cls.parent.shutdown(); cls.parent.server_close(); cls.srv.stop(); cls.tmp.cleanup()
+
+    def around(self, name, attrs):
+        """Write a page of the other origin that embeds the prototype's camera page; returns its address."""
+        src = f"http://m-v1.localhost:{self.srv.port}/preview/m/v1/index.html#/camera"
+        (self.outer / name).write_text(f'<!doctype html><link rel="icon" href="data:,"><iframe id="f" {attrs} src="{src}" style="width:900px;height:700px"></iframe>', encoding="utf-8")
+        return f"http://127.0.0.1:{self.parent.server_port}/{name}"
 
     def shoot(self, steps, tag, url=None, **kw):
         r = run_steps(url or self.base, steps, Path(self.tmp.name) / tag, step_timeout_ms=kw.pop("t", 6000), **kw)
@@ -71,9 +84,8 @@ class MedPhoto(unittest.TestCase):
         self.assertIn("辨識結果", r["steps"][5]["visible_text"])                     # navbar title
 
     def test_photo_file_picker_inside_sandboxed_iframe(self):
-        """The shape the app uses: <iframe sandbox="allow-scripts allow-forms"> (opaque origin, no mic/camera permission)."""
-        wrap = self.store.get("m", "v1").path / "dist" / "wrap.html"
-        wrap.write_text('<!doctype html><iframe id="f" sandbox="allow-scripts allow-forms" src="index.html#/camera" style="width:900px;height:700px"></iframe>', encoding="utf-8")
+        """The shape the app uses (APP): the prototype is its own origin, without mic/camera permission."""
+        page = self.around("wrap.html", APP)
         r = self.shoot([
             {"action": "goto", "value": ""},
             {"action": "upload", "frame": "#f", "selector": "testid=photo-file", "value": str(PNG)},
@@ -81,7 +93,7 @@ class MedPhoto(unittest.TestCase):
             {"action": "assert_text", "frame": "#f", "value": "選取的照片：pill.png"},
             {"action": "wait", "frame": "#f", "selector": "testid=nav-back"},
             {"action": "assert_value", "frame": "#f", "selector": "input[name=name]", "value": "阿斯匹靈"},
-        ], "iframe", url=self.base + "wrap.html", t=8000)
+        ], "iframe", url=page, t=8000)
         self.assertTrue(r["ok"])
 
     def test_photo_real_camera_path_with_fake_device(self):
@@ -101,34 +113,30 @@ class MedPhoto(unittest.TestCase):
 
     def test_real_camera_live_inside_iframe_when_parent_allows(self):
         """Parent grants allow="microphone; camera" (sandbox as in the app): live video + shutter work inside the iframe."""
-        wrap = self.store.get("m", "v1").path / "dist" / "wrap3.html"
-        wrap.write_text('<!doctype html><iframe id="f" allow="microphone; camera" sandbox="allow-scripts allow-forms allow-same-origin" src="index.html#/camera" style="width:900px;height:700px"></iframe>', encoding="utf-8")
+        page = self.around("wrap3.html", 'allow="microphone; camera" ' + APP)
         self.shoot([{"action": "goto", "value": ""},
                     {"action": "click", "frame": "#f", "selector": "role=button[name=拍照辨識]"},
                     {"action": "assert_visible", "frame": "#f", "selector": "testid=photo-video"},
                     {"action": "wait", "value": "800"}, {"action": "screenshot", "note": "iframe-camera"},
                     {"action": "click", "frame": "#f", "selector": "role=button[name=拍下照片]"},
                     {"action": "assert_text", "frame": "#f", "value": "相機拍攝"}],
-                   "iframe3", url=self.base + "wrap3.html", fake_media=True, t=8000)
+                   "iframe3", url=page, fake_media=True, t=8000)
 
-    def test_opaque_origin_iframe_cannot_use_camera_even_with_allow(self):
-        """Finding: sandbox WITHOUT allow-same-origin -> opaque origin -> getUserMedia SecurityError, even with allow="camera".
-        The component must say so and keep the file picker working."""
-        wrap = self.store.get("m", "v1").path / "dist" / "wrap4.html"
-        wrap.write_text('<!doctype html><iframe id="f" allow="microphone; camera" sandbox="allow-scripts allow-forms" src="index.html#/camera" style="width:900px;height:700px"></iframe>', encoding="utf-8")
+    def test_camera_is_refused_when_the_parent_does_not_allow_it(self):
+        """The app gives the frame no allow="camera". The component must say so and keep the file picker working."""
+        page = self.around("wrap4.html", APP)
         self.shoot([{"action": "goto", "value": ""},
                     {"action": "click", "frame": "#f", "selector": "role=button[name=拍照辨識]"},
-                    {"action": "assert_text", "frame": "#f", "value": "預覽框的安全設定不允許使用相機"},
+                    {"action": "assert_text", "frame": "#f", "value": "預覽框沒有授權相機，請改選一張照片"},
                     {"action": "upload", "frame": "#f", "selector": "testid=photo-file-camera", "value": str(PNG)},
                     {"action": "assert_text", "frame": "#f", "value": "選取的照片：pill.png"}],
-                   "iframe4", url=self.base + "wrap4.html", fake_media=True, t=8000)
+                   "iframe4", url=page, fake_media=True, t=8000)
 
     def test_camera_denied_in_iframe_falls_back_to_file_note(self):
-        wrap = self.store.get("m", "v1").path / "dist" / "wrap2.html"
-        wrap.write_text('<!doctype html><iframe id="f" sandbox="allow-scripts allow-forms" src="index.html#/camera" style="width:900px;height:700px"></iframe>', encoding="utf-8")
+        page = self.around("wrap2.html", APP)
         r = self.shoot([{"action": "goto", "value": ""},
                         {"action": "click", "frame": "#f", "selector": "testid=photo-pick"},
-                        {"action": "wait", "value": "300"}], "iframe2", url=self.base + "wrap2.html", fake_media=True)
+                        {"action": "wait", "value": "300"}], "iframe2", url=page, fake_media=True)
         self.assertTrue(r["ok"])
 
     def test_form_fields_keep_values_after_photo_without_success_to(self):

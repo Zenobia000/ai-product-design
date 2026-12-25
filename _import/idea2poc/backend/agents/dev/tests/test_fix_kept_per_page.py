@@ -57,6 +57,23 @@ class KeptPerPage(unittest.TestCase):
         self.assertEqual([x["files"] for x in b2["fix_lost"]], [[p2]])
         self.assertTrue(any("沒有保留" in n and p2 in n for n in b2["known_limitations"]))
 
+    def test_a_lost_fix_keeps_the_problem_it_was_for(self):
+        """The words of the problem travel with the fix, through a partial loss and a full one."""
+        asked = [{"criterion_id": "USER-FB", "note": "打全名找不到書（對應：第二頁）"}]
+        b1 = self.build(spec())
+        p1, p2 = sorted(r for r in codegen.generate_full(spec())[0] if "pages/Page" in r)
+        mark_fixed(self.store, "p", b1["version"], p1); mark_fixed(self.store, "p", b1["version"], p2)
+        info = self.store.get("p", b1["version"]); m = self.store.read_meta(info)
+        m.update(fix_patch_files=[p1, p2], fix_history=[{"version": b1["version"], "files": [p1, p2], "summary": "s", "issues": asked}]); self.store.write_meta(info, m)
+        b2 = self.build(spec("改了"), prev_version=b1["version"])
+        self.assertEqual([(h["files"], h["gone"], h["issues"]) for h in b2["fix_history"]], [([p1], [p2], asked)])
+        sp = spec("改了"); sp["pages"][0]["name"] = "換名字"
+        b3 = self.build(sp, prev_version=b2["version"])
+        self.assertTrue(b3["fix_history"][0]["lost"]); self.assertEqual(b3["fix_history"][0]["issues"], asked)
+
+    def test_the_problem_is_saved_with_a_new_fix(self):
+        self.assertEqual(agent._asked([{"criterion_id": "AC-1", "note": " 沒有反應 "}, {"description": "d"}]), [{"criterion_id": "AC-1", "note": "沒有反應"}, {"criterion_id": "", "note": "d"}])
+
     def test_changed_pages_that_disagree_with_the_files_are_logged_internally_only(self):
         b1 = self.build(spec())
         sp = spec("第二頁改了"); sp["changed_pages"] = ["/"]                 # claims page 1 changed, but only page 2's source did

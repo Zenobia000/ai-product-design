@@ -14,7 +14,7 @@ export const proposalSet: Schemas["ProposalSet"] = {
 };
 
 export const revision = (status: Schemas["Revision"]["status"] = "completed"): Schemas["Revision"] => ({
-  ...{ source: "proposal" as const, not_done: [] }, id: "rev_demo-1", proposal_id: "prp_demo-a", base_version: 1, to_version: status === "completed" ? 2 : null, status,
+  ...{ source: "proposal" as const, not_done: [], lost_fixes: [] }, id: "rev_demo-1", proposal_id: "prp_demo-a", base_version: 1, to_version: status === "completed" ? 2 : null, status,
   stage: status === "running" ? "editing" : null, changes, unverified: ["真人是否看得到按鈕"], note: null, checkpoint_id: null,
   acceptance_verdict: status === "completed" ? "pass" : null, comparisons: status === "completed" ? [
     { page: "首頁", before_url: svg("修改前", false), after_url: svg("修改後", true) },
