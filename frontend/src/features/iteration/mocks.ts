@@ -24,6 +24,24 @@ export const lostFixHandlers: RequestHandler[] = [
   http.get(`${BASE}/iteration/revisions`, ({ params }) => (LOST[String(params.pid)] ? HttpResponse.json([{ ...revision(), ...LOST[String(params.pid)] }]) : undefined)),
 ];
 
+/** 在原型頁直接寫說明的改版：demo-direct（完成）、-notdone、-nochange、-failed。 */
+const NOTE = "首頁搜尋找不到書時，改列最接近的書";
+const direct = (extra: Partial<Schemas["Revision"]>) => ({ ...revision(), source: "direct" as const, proposal_id: null, note: NOTE, changes: [], unverified: [], comparisons: [], ...extra });
+const DIRECT: Record<string, Schemas["Revision"]> = {
+  "demo-direct": direct({}),
+  "demo-direct-notdone": direct({ not_done: [{ text: "寄通知信", reason: "原型不能寄信" }] }),
+  "demo-direct-nochange": direct({ status: "no_change", to_version: null, error: { code: "not_applied" as never, message: "AI 這次沒有成功改到原型。" } }),
+  "demo-direct-failed": direct({ status: "failed", to_version: null, error: { code: "internal_error", message: "後端重啟，執行被中斷" } }),
+};
+export const directHandlers: RequestHandler[] = [
+  http.get("/api/projects/:pid", ({ params }) => (DIRECT[String(params.pid)]
+    ? HttpResponse.json({ id: params.pid, title: "範例專案癸", mode: "0to1", phase: "iteration", stages: [], status_label: "改版", updated_at: "2026-12-25T09:00:00Z" })
+    : undefined)),
+  http.get(`${BASE}/iteration/revisions`, ({ params }) => (DIRECT[String(params.pid)] ? HttpResponse.json([DIRECT[String(params.pid)]]) : undefined)),
+  http.get(`${BASE}/iteration/proposals`, ({ params }) => (DIRECT[String(params.pid)] ? HttpResponse.json({ ...proposalSet, status: "none", run_id: null, proposals: [] }) : undefined)),
+  http.get(`${BASE}/testing/runs`, ({ params }) => (DIRECT[String(params.pid)] ? HttpResponse.json([]) : undefined)),
+];
+
 export const iterationHandlers: RequestHandler[] = [
   http.get(`${BASE}/iteration/proposals`, ({ params }) => HttpResponse.json(long(params.pid) ? longProposalSet : proposalSet)),
   http.post(`${BASE}/iteration/proposals`, () => HttpResponse.json({ ...proposalSet, job: { status: "running" } }, { status: 202 })),

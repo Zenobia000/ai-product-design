@@ -33,7 +33,7 @@ describe("先前的修正沒有保留", () => {
     open("demo-lost-closed");
     expect(await screen.findByRole("heading", { name: "產生了 v2，但先前的 2 項修正沒有保留" })).toBeInTheDocument();
     expect(await screen.findByText("專案已結案，重新打開後才能修改")).toBeInTheDocument();
-    expect(screen.queryByText(new RegExp(WHY))).not.toBeInTheDocument();
+    expect(screen.getByText(WHY)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "加註意見再改" })).not.toBeInTheDocument();
   });
 
