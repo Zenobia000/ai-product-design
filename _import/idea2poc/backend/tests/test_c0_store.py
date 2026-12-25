@@ -123,6 +123,19 @@ def test_the_same_question_is_answered_once(pid):
     assert store.history("att_1")[0] == [] and store.answered("att_1", "decide", 2, sha) == {"x": 2}
 
 
+def test_an_older_database_gets_the_resume_count(pid):
+    r = new_run(pid)["id"]
+    with db.conn() as c:                      # 還原成更新前的樣子
+        c.execute("ALTER TABLE runs DROP COLUMN resumes")
+        c.execute("DROP TABLE run_attempts")
+    db.init_db()
+    assert store.get_run(r)["resumes"] == 0 and store.bind_attempt(r, "att_1", "per_1", "tsk_1") and not store.bind_attempt(r, "att_2", "per_1", "tsk_1")
+    store.move_run(r, ("pending",), resumes=1)
+    assert store.bind_attempt(r, "att_2", "per_1", "tsk_1")
+    db.init_db()                              # 再開一次不會歸零
+    assert store.get_run(r)["resumes"] == 1
+
+
 # ---------------------------------------------------------------- 花費
 def test_run_spending_never_uses_up_the_project_budget(pid, monkeypatch):
     r = new_run(pid)["id"]

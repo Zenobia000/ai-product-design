@@ -15,7 +15,7 @@ from . import agent_steps, ai, documents, report, shots, store, tester
 from .schemas import (VIEWPORTS, Analysis, PersonaProgress, PersonaSet, Report, Run, RunCreate, RunFinished, RunPaused, RunProgress, RunProgressEvent, TestPersona, TestPlan, TestTask)
 
 log = logging.getLogger(__name__)
-POLL_SECONDS, EMIT_SECONDS, OFFLINE_SECONDS, ANALYZE_SECONDS = 1.0, 2.0, 60.0, 900
+POLL_SECONDS, EMIT_SECONDS, OFFLINE_SECONDS, STOP_SECONDS, ANALYZE_SECONDS = 1.0, 2.0, 60.0, 120.0, 900
 ENDED = ("stopped", "completed", "failed")
 PAUSED = "這一輪的花費到達上限，已暫停。調高上限後會從停下的那位人設重新開始。"
 PAUSED_JUDGING = "這一輪的花費到達上限，另外留給判定結果的額度也用完了，已暫停。調高上限後會從停下的那位人設重新開始。"
@@ -242,7 +242,7 @@ def _follow(rid: str, first: Optional[str]) -> None:
                 _emit(rid)
             return
         return _fail(rid, *(INTERRUPTED.values() if e.code == "not_found" else (e.code, e.message)))
-    told_stop, seen_at, sent_at, sent = False, time.monotonic(), 0.0, None
+    told_stop, stop_since, seen_at, sent_at, sent = False, None, time.monotonic(), 0.0, None
     while True:
         r = store.get_run(rid)
         if not r or r["status"] not in store.ACTIVE:
@@ -250,6 +250,8 @@ def _follow(rid: str, first: Optional[str]) -> None:
         p = db.get_project(r["project_id"])
         if r["status"] != "stopping" and (not p or lifecycle.is_closed(p)):      # 測到一半結案：停下，不再花錢
             r = store.move_run(rid, ("pending", "running"), status="stopping") or r
+        if r["status"] == "stopping" and stop_since is None:
+            stop_since = time.monotonic()
         if r["status"] == "stopping" and not told_stop:
             told_stop = _quietly("POST", f"/internal/runs/{rid}/stop")      # 沒送到就下一次再送
         try:
@@ -264,6 +266,9 @@ def _follow(rid: str, first: Optional[str]) -> None:
             continue
         if view["status"] in ("paused", *ENDED):
             return _settle(rid, view)
+        if stop_since is not None and time.monotonic() - stop_since > STOP_SECONDS:      # 執行器一直說還在跑：不等了，不可以永遠佔著唯一的名額
+            log.warning("執行器沒有在時限內停下：%s", rid)
+            return _settle(rid, {**view, "status": "stopped"})
         moved = store.move_run(rid, store.ACTIVE, progress={"view": view}, started_at=r["started_at"] or view["startedAt"])
         if moved and moved["status"] == "pending" and view["status"] == "running":
             store.move_run(rid, ("pending",), status="running")
