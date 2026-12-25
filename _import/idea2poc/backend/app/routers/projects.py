@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from typing import Literal, Optional
 
-from fastapi.routing import APIRoute
 from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.routing import APIRoute
 
 from .. import budget, bundle, db, failure, uploads
 from .. import phase as phase_mod
@@ -25,9 +25,9 @@ class LimitedBody(APIRoute):
 
         async def limited(request: Request):
             size = request.headers.get("content-length", "")
-            if not size.isdecimal():                  # 分段傳送時不知道總長度
+            if "transfer-encoding" in request.headers or not size.isdecimal():      # 分段傳送時不知道總長度；兩個都帶時，伺服器以分段為準
                 raise fail("length_required")
-            if int(size) > uploads.MAX_BODY_BYTES:    # 伺服器保證內容不會比宣稱的長
+            if len(size) > 12 or int(size) > uploads.MAX_BODY_BYTES:
                 raise fail("upload_too_large", max_bytes=uploads.MAX_UPLOAD_BYTES)
             return await handler(request)
         return limited
@@ -35,7 +35,7 @@ class LimitedBody(APIRoute):
 
 router = APIRouter(prefix="/api", tags=["projects"])
 upload_router = APIRouter(prefix="/api", tags=["projects"], route_class=LimitedBody)
-UPLOAD_ERRORS = ("length_required", "external_not_allowed", "upload_too_large", "upload_bad_format", "upload_no_entry_html", "upload_unsafe_path", "upload_too_many_files")
+UPLOAD_ERRORS = ("length_required", "external_not_allowed", "upload_too_large", "upload_bad_format", "upload_no_entry_html", "upload_unsafe_path", "upload_too_many_files", "storage_full")
 RUN_BUDGET_USD = 5.0
 
 
@@ -55,9 +55,9 @@ def upload_snapshot(p: dict) -> dict:
             "phase": phase_mod.compute("1to100", p["status"]), "paused": None, "created_at": p["created_at"], "updated_at": p["updated_at"]}
 
 
-def _read(f: UploadFileIn) -> uploads.Site:
+def _accept(pid_for, f: UploadFileIn) -> tuple[str, dict]:
     try:
-        return uploads.read(f.name, uploads.decode(f.data))
+        return uploads.accept(pid_for, f.name, f.data)
     except uploads.UploadError as e:
         raise fail(e.code, **e.extra)
 
@@ -88,14 +88,18 @@ def upload_project(body: UploadProject) -> dict:
     require_live()
     if not body.external_ok:
         raise fail("external_not_allowed")
-    site = _read(body.file)                    # 先檢查再建專案：檔案不合格不會留下空專案
-    p = db.create_project(body.description, body.name, {}, mode="1to100")
+    made: list[dict] = []
+
+    def create() -> str:
+        made.append(db.create_project(body.description, body.name, {}, mode="1to100"))
+        return made[0]["id"]
     try:
-        uploads.save(p["id"], site)
+        _accept(create, body.file)
     except Exception:
-        bundle.delete_project(p["id"])
+        if made:                               # 存檔失敗：不留下空專案
+            bundle.delete_project(made[0]["id"])
         raise
-    return upload_snapshot(p)
+    return upload_snapshot(made[0])
 
 
 @upload_router.post("/projects/{pid}/uploads", status_code=201, response_model=UploadedVersion,
@@ -105,7 +109,7 @@ def upload_version(pid: str, body: UploadVersion):
         raise fail("wrong_mode")
     if not body.external_ok:
         raise fail("external_not_allowed")
-    return UploadedVersion(version=uploads.save(pid, _read(body.file))["version"])
+    return UploadedVersion(version=_accept(lambda: pid, body.file)[1]["version"])
 
 
 @router.post("/projects/{pid}/budget", response_model=BudgetState, responses=errors("project_not_found", "replay_mode", "budget_too_low"))

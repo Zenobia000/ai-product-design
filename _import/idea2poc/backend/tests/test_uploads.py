@@ -1,8 +1,12 @@
 """上傳檔案的檢查與保存（R2）：惡意樣本整包拒收，而且不留下專案、檔案或任何資料夾外的東西。"""
 import base64
+import errno
 import io
 import stat
 import struct
+import threading
+import time
+import tracemalloc
 import warnings
 import zipfile
 
@@ -83,6 +87,23 @@ def test_links_and_devices_are_rejected(kind):
 @pytest.mark.parametrize("names", [("a.css", "a.css"), ("a.css", "A.CSS"), ("a", "a/b.css"), ("a/b.css", "A")])
 def test_colliding_names_are_rejected(names):
     assert code(make(HOME, *((n, b"x") for n in names))) == "upload_unsafe_path"
+
+
+def test_deep_paths_cannot_use_up_memory():
+    """稽核發現：6,000 項、每項約 500 層，曾經用掉 1.9 GB。放在會略過的資料夾裡也一樣要擋。"""
+    ok = "/".join(["d"] * (uploads.MAX_DEPTH - 1) + ["a.css"])
+    assert ok in uploads.read("a.zip", make(HOME, (ok, b"x"))).files
+    assert code(make(HOME, ("d/" + ok, b"x"))) == "upload_unsafe_path"
+    assert code(make(HOME, ("x" * 120 + "/" + "y" * 120, b"x"))) == "upload_unsafe_path"
+    deep = make(HOME, *((f"node_modules/{i}/" + "/".join(["d"] * 500), b"") for i in range(6000)))
+    kept = make(HOME, *((f"{i}/" + "/".join(["dd"] * 30), b"") for i in range(uploads.MAX_FILES - 1)))      # 合格的最壞情況
+    for data, want in ((deep, "upload_unsafe_path"), (kept, None)):
+        tracemalloc.start()
+        try:
+            assert (code(data) if want else uploads.read("a.zip", data).entry) == (want or "index.html")
+            assert tracemalloc.get_traced_memory()[1] < 60_000_000
+        finally:
+            tracemalloc.stop()
 
 
 # ---------------------------------------------------------------- 大小
@@ -178,6 +199,50 @@ def test_rejected_upload_leaves_nothing(client, tmp_path, bad, status, want):
     assert {p for p in tmp_path.rglob("*") if "db" not in p.parts} == before
 
 
+@pytest.mark.parametrize("value", ["yes", "on", "true", 1, None])
+def test_consent_must_be_a_real_boolean(client, value):
+    assert client.post("/api/projects/upload", json=body(make(HOME), external_ok=value)).status_code == 422
+    assert client.get("/api/projects").json() == []
+
+
+@pytest.mark.parametrize("err,status,want", [(errno.ENAMETOOLONG, 422, "upload_unsafe_path"), (errno.EEXIST, 422, "upload_unsafe_path"), (errno.ENOSPC, 507, "storage_full")])
+def test_names_the_disk_cannot_hold(client, tmp_path, monkeypatch, err, status, want):
+    real = open
+    def fake(path, mode="r", *a, **k):
+        if mode == "xb":
+            raise OSError(err, "x")
+        return real(path, mode, *a, **k)
+    monkeypatch.setattr(uploads, "open", fake, raising=False)
+    r = client.post("/api/projects/upload", json=body(make(HOME)))
+    assert r.status_code == status and r.json()["detail"]["code"] == want
+    assert client.get("/api/projects").json() == [] and not list((tmp_path / "up").rglob("*"))
+
+
+def test_full_disk_is_refused_before_writing(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(uploads, "MIN_FREE_BYTES", 10 ** 18)
+    r = client.post("/api/projects/upload", json=body(make(HOME)))
+    assert r.status_code == 507 and r.json()["detail"]["code"] == "storage_full"
+    assert client.get("/api/projects").json() == []
+
+
+def test_unpacking_is_limited(client, monkeypatch):
+    now, peak, lock = [0], [0], threading.Lock()
+    real = uploads.read
+    def slow(*a):
+        with lock:
+            now[0] += 1
+            peak[0] = max(peak[0], now[0])
+        time.sleep(0.2)
+        with lock:
+            now[0] -= 1
+        return real(*a)
+    monkeypatch.setattr(uploads, "read", slow)
+    ts = [threading.Thread(target=client.post, args=("/api/projects/upload",), kwargs={"json": body(make(HOME))}) for _ in range(6)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert peak[0] <= uploads.MAX_PARALLEL and len(client.get("/api/projects").json()) == 6
+
+
 def test_no_consent_leaves_nothing(client, tmp_path):
     assert client.post("/api/projects/upload", json=body(make(HOME), external_ok=False)).status_code == 409
     assert client.get("/api/projects").json() == [] and not (tmp_path / "up").exists()
@@ -197,4 +262,6 @@ def test_body_is_refused_before_it_is_read(client, monkeypatch):
     r = client.post("/api/projects/upload", content=b"{" + b"x" * 200, headers={"content-type": "application/json"})   # 不是合法 JSON：有讀的話會先回 422
     assert r.status_code == 413 and r.json()["detail"]["code"] == "upload_too_large"
     r = client.post("/api/projects/upload", content=iter([b"{", b"}"]), headers={"content-type": "application/json"})
+    assert r.status_code == 411
+    r = client.post("/api/projects/upload", content=b"{}", headers={"content-type": "application/json", "transfer-encoding": "chunked", "content-length": "2"})
     assert r.status_code == 411

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import errno
 import io
 import os
 import re
@@ -26,6 +27,10 @@ MAX_UPLOAD_BYTES = 20_000_000
 MAX_FILE_BYTES = 25_000_000             # 解壓後的單檔
 MAX_UNPACKED_BYTES = 100_000_000        # 解壓後的總量
 MAX_FILES = 2000                        # 與 tester 相同
+MAX_DEPTH = 32                          # 路徑層數；深層路徑的每一層都要記下來，會放大記憶體用量
+MAX_PATH = 240                          # Windows 路徑總長約 260
+MIN_FREE_BYTES = 1_000_000_000          # 存檔後磁碟至少要剩這麼多
+MAX_PARALLEL = 2                        # 同時解壓的份數；每份最多佔用約 100 MB
 MAX_ENTRIES = 20_000                    # 含資料夾與會略過的項目
 MAX_BODY_BYTES = MAX_UPLOAD_BYTES * 4 // 3 + 100_000
 ARTIFACT = "site_version"
@@ -34,6 +39,7 @@ _SKIP_FILES = {".ds_store", "thumbs.db"}
 _DEVICE = re.compile(r"^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)", re.I)   # Windows 會當成裝置
 _BAD_CHAR = re.compile(r'[\\:*?"<>|\x00-\x1f\x7f]')
 _lock = threading.Lock()
+_slots = threading.BoundedSemaphore(MAX_PARALLEL)
 
 
 class UploadError(ValueError):
@@ -55,6 +61,14 @@ def root() -> Path:
 
 def version_dir(pid: str, version: int) -> Path:
     return root() / pid / f"v{int(version)}"
+
+
+def accept(pid_for, name: str, data: str) -> tuple[str, dict]:
+    """檢查並保存；pid_for() 在檔案合格之後才呼叫，所以不合格不會留下空專案。同時處理的份數有上限，其餘排隊。"""
+    with _slots:
+        site = read(name, decode(data))
+        pid = pid_for()
+        return pid, save(pid, site)
 
 
 # ---------------------------------------------------------------- 檢查
@@ -102,7 +116,7 @@ def _name(info: zipfile.ZipInfo) -> str:
 
 def _check_path(name: str) -> list[str]:
     parts = name.removesuffix("/").split("/")
-    if len(name) > 1024 or any(
+    if len(name) > MAX_PATH or len(parts) > MAX_DEPTH or any(
             p in ("", ".", "..") or _BAD_CHAR.search(p) or p[-1] in ". " or _DEVICE.match(p) or len(p.encode("utf-8", "surrogatepass")) > 200
             or any(0xD800 <= ord(c) <= 0xDFFF for c in p) for p in parts):
         raise UploadError("upload_unsafe_path")
@@ -134,11 +148,11 @@ def _unzip(data: bytes) -> dict[str, bytes]:
         if key in seen:                                 # 只差大小寫也算重複：在不分大小寫的系統上會互相覆蓋
             raise UploadError("upload_unsafe_path")
         seen.add(key)
-        folders.update("/".join(parts[:i]).casefold() for i in range(1, len(parts)))
         if any(p.lower() in _SKIP for p in parts[:-1]) or parts[-1].lower() in _SKIP_FILES or parts[-1].startswith("._"):
             continue
         if len(files) >= MAX_FILES:
             raise UploadError("upload_too_many_files")
+        folders.update("/".join(parts[:i]).casefold() for i in range(1, len(parts)))      # 只記會留下的檔案，而且在檔案數檢查之後
         if info.flag_bits & 0x1 or info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):   # 加密或少見的壓縮法
             raise UploadError("upload_bad_format")
         cap = min(MAX_FILE_BYTES, left)
@@ -178,6 +192,8 @@ def save(pid: str, site: Site) -> dict:
     """存成下一版。先寫到暫存資料夾再改名，所以不會出現寫到一半的版本；失敗時不留紀錄也不留檔案。"""
     base = root() / pid
     base.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(base).free < MIN_FREE_BYTES + sum(map(len, site.files.values())):
+        raise UploadError("storage_full")
     tmp = Path(tempfile.mkdtemp(prefix=".tmp-", dir=base))
     try:
         for name, body in site.files.items():
@@ -197,6 +213,12 @@ def save(pid: str, site: Site) -> dict:
             except Exception:
                 shutil.rmtree(final, ignore_errors=True)
                 raise
+    except OSError as e:
+        if e.errno in (errno.ENOSPC, errno.EDQUOT):
+            raise UploadError("storage_full") from None
+        if e.errno in (errno.ENAMETOOLONG, errno.EEXIST, errno.ENOENT, errno.ENOTDIR, errno.EISDIR, errno.EINVAL, errno.EILSEQ):
+            raise UploadError("upload_unsafe_path") from None      # 這台電腦存不下的名稱：路徑太長、Windows 短檔名相撞
+        raise
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

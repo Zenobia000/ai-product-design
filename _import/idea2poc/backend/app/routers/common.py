@@ -18,6 +18,7 @@ CODES = {
     "upload_no_entry_html": (422, "找不到首頁 HTML"),
     "upload_unsafe_path": (422, "壓縮檔裡有不安全的路徑"),
     "upload_too_many_files": (422, "壓縮檔裡的檔案太多，或解開後太大"),
+    "storage_full": (507, "這台電腦的磁碟空間不足，請先清出空間"),
     "wrong_mode": (409, "這個專案的類型不支援這個動作"),
     "project_closed": (409, "專案已結案，請先重新打開"),
     "project_not_closed": (409, "專案還沒結案，不需要重新打開"),

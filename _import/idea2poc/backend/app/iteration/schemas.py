@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal, Optional, Union
 
-from pydantic import Field
+from pydantic import Field, StrictBool
 
 from ..testing.schemas import ErrorDetail, Job, Model, Run, RunId, ShortText, StaleReason, Text, Versioned
 
@@ -19,12 +19,12 @@ class UploadFileIn(Model):
 class UploadProject(Model):
     name: ShortText
     description: Text
-    external_ok: bool = Field(description="使用者確認內容可送往外部模型；不是 true 就回 409")
+    external_ok: StrictBool = Field(description="使用者確認內容可送往外部模型。false 回 409；不是布林值（例如 \"yes\"、1）回 422")
     file: UploadFileIn
 
 
 class UploadVersion(Model):
-    external_ok: bool
+    external_ok: StrictBool
     file: UploadFileIn
 
 
