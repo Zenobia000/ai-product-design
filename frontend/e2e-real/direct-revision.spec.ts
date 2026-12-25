@@ -40,11 +40,12 @@ test("直接寫說明改版：完成頁列出原話；沒改到時回原型頁�
     await page.getByRole("button", { name: "需要修改" }).click();
     await page.getByLabel("要改什麼？").fill(NOTE);
     await page.getByRole("button", { name: "送出修改" }).click();
+    await page.waitForURL(/iteration\/(revising|revisions)/);
   };
 
   await write();
-  await expect.poll(async () => (await revisions()).at(-1)?.status, { timeout: 180_000 }).toBe("completed");
-  await page.goto(`/projects/${pid}/iteration/revisions/2`);
+  // 停在修改中頁，改完自己到完成頁
+  await page.waitForURL(/iteration\/revisions\/2$/, { timeout: 180_000 });
   await expect(page.getByRole("heading", { name: "你要求的修改" })).toBeVisible();
   await expect(page.locator("main").getByText(NOTE)).toBeVisible();
   await expect(page.getByText(/0 項/)).toHaveCount(0);
@@ -52,7 +53,6 @@ test("直接寫說明改版：完成頁列出原話；沒改到時回原型頁�
   await settled(api, pid);
   await write();
   await expect.poll(async () => (await revisions()).at(-1)?.status, { timeout: 180_000 }).toBe("no_change");
-  await page.goto(`/projects/${pid}/iteration/revising`);
   await expect(page.getByRole("heading", { name: "你要求的修改（沒有改到）" })).toBeVisible();
   await expect(page.getByRole("button", { name: "加註意見再改" })).toHaveCount(0);
   await page.getByRole("link", { name: "回原型頁再寫一次" }).click();
