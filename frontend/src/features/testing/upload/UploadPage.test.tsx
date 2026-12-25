@@ -1,22 +1,15 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { afterAll, expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { renderApp } from "../../../test/renderApp";
 import { server } from "../../../test/server";
-
-// jsdom 的 AbortSignal 不被 Node 的 Request 接受，換頁時 react-router 會丟錯；這裡拿掉 signal。
-const NativeRequest = globalThis.Request;
-vi.stubGlobal("Request", class extends NativeRequest {
-  constructor(input: RequestInfo | URL, init?: RequestInit) { super(input, { ...init, signal: null }); }
-});
-afterAll(() => vi.unstubAllGlobals());
 
 const submit = () => screen.getByRole("button", { name: "建立測試計畫" });
 const page = new File(["<html></html>"], "index.html", { type: "text/html" });
 
 async function fill(user: ReturnType<typeof userEvent.setup>, cloud = "可以送到雲端 AI") {
-  await user.upload(screen.getByLabelText("選擇或拖入 .html 或 .zip 檔"), page);
+  await user.upload(screen.getByLabelText("選擇檔案"), page);
   await user.type(screen.getByLabelText(/這個產品是做什麼的/), "查借閱紀錄");
   await user.type(screen.getByLabelText("專案名稱"), "範例");
   await user.click(screen.getByRole("radio", { name: new RegExp(cloud) }));
@@ -65,7 +58,7 @@ test("後端拒絕時顯示原因，已填內容保留", async () => {
 test("格式不對的檔案指出是哪一個", async () => {
   const user = userEvent.setup({ applyAccept: false });
   renderApp("/upload");
-  await user.upload(screen.getByLabelText("選擇或拖入 .html 或 .zip 檔"), new File(["x"], "notes.txt"));
+  await user.upload(screen.getByLabelText("選擇檔案"), new File(["x"], "notes.txt"));
   expect(screen.getByRole("alert")).toHaveTextContent("「notes.txt」格式不對");
 });
 

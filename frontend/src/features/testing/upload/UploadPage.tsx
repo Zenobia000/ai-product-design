@@ -104,11 +104,13 @@ export function UploadPage() {
         <section className={s.card} aria-labelledby="upload-file">
           <h2 id="upload-file">產品介面</h2>
           <div className={s.drop} onDragOver={(e) => e.preventDefault()} onDrop={drop}>
-            <label htmlFor="upload-input">選擇或拖入 .html 或 .zip 檔</label>
+            <p>把 .html 或 .zip 檔拖到這裡，或</p>
             {limits && <p>大小上限 {megabytes(limits.max_bytes)}</p>}
-            <input id="upload-input" type="file" accept=".html,.zip" aria-describedby={uploadError ? "upload-error" : undefined}
+            {/* 原生選檔鈕的文字跟著作業系統語言，所以視覺隱藏，用 label 當按鈕；鍵盤焦點仍在 input。 */}
+            <input id="upload-input" className="sr-only" type="file" accept=".html,.zip" aria-describedby={uploadError ? "upload-error" : undefined}
               onChange={(e) => choose(e.target.files?.[0])} />
-            {file && <p className={s.picked}>已選：{file.name}</p>}
+            <label className={s.pick} htmlFor="upload-input">選擇檔案</label>
+            <p className={s.picked} role="status">{file ? `已選：${file.name}` : "尚未選擇檔案"}</p>
           </div>
           {uploadError && <div id="upload-error"><Notice tone="bad" title={uploadError} live="alert" /></div>}
           <ComingSoon label="匯入 Figma 連結" />
