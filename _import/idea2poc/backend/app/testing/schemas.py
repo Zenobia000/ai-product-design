@@ -244,6 +244,12 @@ class Run(Model):
 
 
 # ---------------------------------------------------------------- 報告
+class ModelsUsed(Model):
+    """這次嘗試實際用過的模型，依第一次使用的順序；還沒呼叫時是空陣列。"""
+    decide: list[str] = Field([], description="決定操作的模型，也就是由誰扮演人設；同一次嘗試不會中途換")
+    judge: list[str] = Field([], description="判定結果的模型；升級後會有兩個")
+
+
 class AttemptResult(Model):
     attempt_id: str
     persona_id: PersonaId
@@ -255,7 +261,7 @@ class AttemptResult(Model):
     reason_code: Optional[str] = None
     message: Optional[str] = None
     needs_review: bool = Field(False, description="這個結果需要人工確認")
-    models_used: list[str] = Field([], description="這次嘗試實際用過的模型，依第一次使用的順序；還沒呼叫模型時為空陣列")
+    models_used: ModelsUsed
     action_count: int = 0
     evidence_ids: list[str] = []
 

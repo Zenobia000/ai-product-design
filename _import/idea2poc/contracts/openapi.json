@@ -914,13 +914,7 @@
             "title": "Message"
           },
           "models_used": {
-            "default": [],
-            "description": "這次嘗試實際用過的模型，依第一次使用的順序；還沒呼叫模型時為空陣列",
-            "items": {
-              "type": "string"
-            },
-            "title": "Models Used",
-            "type": "array"
+            "$ref": "#/components/schemas/ModelsUsed"
           },
           "needs_review": {
             "default": false,
@@ -992,7 +986,8 @@
           "persona_name",
           "task_id",
           "task_name",
-          "status"
+          "status",
+          "models_used"
         ],
         "title": "AttemptResult",
         "type": "object"
@@ -5955,6 +5950,32 @@
           }
         },
         "title": "MessageMeta",
+        "type": "object"
+      },
+      "ModelsUsed": {
+        "additionalProperties": false,
+        "description": "這次嘗試實際用過的模型，依第一次使用的順序；還沒呼叫時是空陣列。",
+        "properties": {
+          "decide": {
+            "default": [],
+            "description": "決定操作的模型，也就是由誰扮演人設；同一次嘗試不會中途換",
+            "items": {
+              "type": "string"
+            },
+            "title": "Decide",
+            "type": "array"
+          },
+          "judge": {
+            "default": [],
+            "description": "判定結果的模型；升級後會有兩個",
+            "items": {
+              "type": "string"
+            },
+            "title": "Judge",
+            "type": "array"
+          }
+        },
+        "title": "ModelsUsed",
         "type": "object"
       },
       "MvpSuggestion": {

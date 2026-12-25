@@ -126,7 +126,12 @@ stateDiagram-v2
 - **畫面分組的名稱**：0→1 原型每一頁的標題都相同，所以要同時顯示 `page_title` 與 `page_key`。`page_key` 保留網址中的 `#`。
 - **操作參數**：`actions[].input` 說明輸入的文字、按鍵、捲動方向與距離、選項、導覽目的地、對話框回應。`sensitive=true` 時不提供文字。
 - **需要登入的版本**：MVP 不能測。產生計畫時發現起始頁要登入，計畫的 `job.error.code` 是 `login_not_supported`；確認計畫或開始一輪時回 409 同一個代碼。上傳當下還沒打開網站，所以無法在上傳時判斷。測到一半才遇到登入頁的任務，結果是 `blocked_precondition`＋`login_required`。
-- **模型**：先用 Haiku 5.5，必要時升到 Sonnet 5.6，不用 Opus（使用者 2026-12-25）。由 backend 選擇，tester 不參與。每次嘗試實際用過的模型在 `results[].models_used`，由 backend 從花費紀錄組出。**升級條件待確認**，等埋有問題的示範站實測後再定。
+- **模型**：先用 Haiku 5.5，必要時升到 Sonnet 5.6，不用 Opus（使用者 2026-12-25）。由 backend 選擇，tester 不參與。每次嘗試實際用過的模型在 `results[].models_used`，操作（`decide`）與判定（`judge`）分開記，由 backend 從花費紀錄組出。
+- **升級條件（草案，待實測確認）**：等埋有問題的示範站跑出數據再定案。
+  - `decide`：同一次嘗試只用一個模型。Haiku 過載時只重試 Haiku，仍失敗或連續給出無效輸出，就判執行錯誤，不升級也不重跑。
+  - `judge`、問題整理、人設、計畫、方案：格式或引用檢查不過，先用 Haiku 修正一次，再不過才用 Sonnet 從原始請求重問一次。Haiku 過載且重試無效時，也改用 Sonnet。
+  - 不升級：拒答、花費到上限、金鑰錯誤、使用者停止。
+  - 任務沒完成、人設放棄、沒有進展、判定不符合，都是測試結果，不升級也不重跑。
 - **操作理由**：`actions[].model_reason` 與 `run_progress` 的 `last_reason` 是 AI 自述，不是證據。
 - 停止或失敗的一輪仍可看已完成的部分，`completeness=partial`。還在跑或暫停時，報告回 `409 run_not_finished`。
 - 0→1 專案必須停在 `trial` 關卡才能開始，否則 `409 prototype_not_ready`。
@@ -398,5 +403,5 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 ## 6. 待確認
 
 - 每輪上限 US$5、專案上限 US$3 是暫定值（程式現在的專案預設是 US$5），P0 實測後再定。
-- 從 Haiku 升到 Sonnet 的條件；同一次嘗試中途能不能換模型（對話歷史帶有 thinking）。
+- 從 Haiku 升到 Sonnet 的條件（§2.3 是草案）。
 - Haiku 5.5、Sonnet 5.6 的 thinking 往返在 LiteLLM 的實際行為，由 E1 在移植前先驗證。

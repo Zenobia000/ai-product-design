@@ -4,7 +4,7 @@ from __future__ import annotations
 import struct
 import zlib
 
-from .schemas import (VIEWPORTS, Action, ActionClick, ActionInput, ActionTarget, Analysis, AttemptResult, ChartFilter, ChartTotals, ClickChart, Evidence, Issue, IssueMarker, Job, Observation, PersonaProgress, PersonaSet, Point,
+from .schemas import (VIEWPORTS, Action, ActionClick, ActionInput, ActionTarget, Analysis, AttemptResult, ChartFilter, ChartTotals, ClickChart, Evidence, Issue, IssueMarker, Job, ModelsUsed, Observation, PersonaProgress, PersonaSet, Point,
                       Report, Run, RunProgress, ScreenGroup, StaleReason, Strategy, SuccessCriterion, TestPersona, TestPlan, TestTask, Upstream)
 
 AT = "2026-12-25T08:00:00Z"
@@ -115,7 +115,7 @@ def report(pid: str, rid: str) -> Report:
             outcome=("completed" if ok else "not_completed") if fin else None,
             reason_code=("success_criteria_met" if ok else "persona_gave_up") if fin else r.reason_code,
             message=("所有成功條件都有畫面證據" if ok else "人設依耐心設定放棄") if fin else r.message,
-            needs_review=fin and i == 6, models_used=["claude-haiku-5-5"] if seen else [], action_count=2 if fin else 1 if seen else 0, evidence_ids=[shot(i)] if seen else []))
+            needs_review=fin and i == 6, models_used=ModelsUsed(decide=["claude-haiku-5-5"] if seen else [], judge=["claude-haiku-5-5"] if fin else []), action_count=2 if fin else 1 if seen else 0, evidence_ids=[shot(i)] if seen else []))
         if seen:
             evidence.append(Evidence(id=shot(i), image_url=f"/api/projects/{pid}/testing/runs/{rid}/evidence/{shot(i)}.png",
                                      captured_at=AT, persona_id=p.id, task_id=TASK))
