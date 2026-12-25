@@ -19,8 +19,8 @@ export const REGEN_STEPS: Partial<Record<string, { button: string; noun: string;
   select_pain: { button: "重新產生痛點", noun: "痛點", redo: "重新做一次研究：找公開貼文、整理痛點、比較競品", example: "例如：多找學生的意見、加上「面交」這個關鍵字" },
   debate_decide: { button: "重新產生辯論", noun: "辯論", redo: "重新產生人設與辯論", example: "例如：加入賣家的角度" },
   select_mvp: { button: "重新產生概念書", noun: "概念書", redo: "重新整理功能範圍與概念書", example: "例如：範圍再小一點，先不做付款" },
-  select_style: { button: "重新產生風格提案", noun: "風格提案", redo: "重新產生三個風格提案", example: "例如：三個都太花，想要更安靜的版面",
-    keeps: "三套風格的顏色與字級是固定的，重新產生不會變。要改顏色，請在選風格時寫在調整欄。" },
+  select_style: { button: "重新產生風格提案", noun: "風格提案", redo: "重新安排頁面與版面，再給三個提案", example: "例如：首頁東西太多，把搜尋放最上面",
+    keeps: "三種風格的顏色和字級不會變。想改顏色或字級，選好風格後寫在「選好後要微調什麼？」。" },
 };
 
 export type RegenInfo = { attempt?: number; regen_note?: string | null; regen_failure?: { kind: string; message?: string; note: string } | null };
