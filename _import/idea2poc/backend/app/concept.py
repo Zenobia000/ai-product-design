@@ -25,7 +25,15 @@ def _selected_mvp(pid: str) -> Optional[list[dict]]:
     return [{"id": o["id"], "title": o["label"]} for o in cp["options"] if o["id"] in ids]
 
 
-def build(pid: str) -> Optional[dict]:
+def _pending_regenerated(pid: str) -> list[dict]:
+    """停在 select_mvp 且這一版是重新產生的：回決定卡上的候選功能。"""
+    cps = [c for c in db.list_checkpoints(pid) if c["kind"] == "select_mvp" and not c.get("superseded")]
+    last = cps[-1] if cps else None
+    return last["options"] if last and last["status"] == "pending" and (last.get("context") or {}).get("regen_note") else []
+
+
+def build(pid: str, regenerated: Optional[list[dict]] = None) -> Optional[dict]:
+    """regenerated：重新產生後的候選功能（[{label, recommended}]）；不給就看停著的把關點。"""
     brief = db.get_artifact(pid, "idea_brief")
     if not brief:
         return None
@@ -76,6 +84,10 @@ def build(pid: str) -> Optional[dict]:
         ids = {m["id"] for m in chosen}
         mvp_items += [{"label": m["title"], "text": "這次要做", "kind": "do", "source": "user"} for m in chosen]
         mvp_items += [{"label": s.get("title", ""), "text": "這次不做", "kind": "dont", "source": "user"} for s in sugg if s.get("id") not in ids]
+    elif rows := (_pending_regenerated(pid) if regenerated is None else regenerated):
+        # 重新產生只改候選功能；不寫進來的話，概念書看起來完全沒變
+        mvp_items += [{"label": o["label"], "text": "建議做（還沒選）" if o.get("recommended") else "建議先不做（還沒選）",
+                       "kind": "do" if o.get("recommended") else "dont", "source": "research"} for o in rows]
     else:
         mvp_items += [{"label": s.get("title", ""), "text": "研究報告建議（還沒選）", "kind": "do" if s.get("priority") == "must" else "dont",
                        "source": "research"} for s in sugg]

@@ -1,0 +1,80 @@
+"""重新產生這一步：停在 select_pain／debate_decide／select_mvp／select_style 時，帶一句說明讓同一個 Agent 再做一次。
+設計見 docs/06_api/MVP-regenerate-steps.md。"""
+from __future__ import annotations
+
+from typing import Optional
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, Field
+
+from .. import budget, db, events, graph, lifecycle
+from .common import errors, fail, need, require_live
+
+router = APIRouter(prefix="/api/projects/{pid}/checkpoints/{cid}")
+
+
+class RegeneratePreview(BaseModel):
+    estimated_cost_usd: Optional[float] = Field(description="這一步上一次成功的實際花費；沒有紀錄是 null")
+    remaining_usd: float
+    will_mark_stale: list[str] = Field(description="這次按下去才會新標成過期的交接物；停在把關點時後面沒有新產出")
+    blocked_reason: Optional[str]
+
+
+class RegenerateBody(BaseModel):
+    note: str = Field("", max_length=2000)
+
+
+def _plan(pid: str, cid: str) -> tuple[dict, dict, Optional[tuple[str, str]]]:
+    """回（專案, 把關點, 不能做的原因）；原因是（錯誤碼, 訊息）。"""
+    from .. import main
+    p = need(pid)
+    cp = db.get_checkpoint(cid)
+    if not cp or cp["project_id"] != pid:
+        raise fail("checkpoint_not_found")
+    blocked: Optional[tuple[str, str]] = None
+    if main.mode() == "replay":
+        blocked = ("replay_mode", "回放模式不能修改專案")
+    elif lifecycle.is_closed(p):
+        blocked = ("project_closed", "專案已結案，請先重新打開")
+    elif cp["kind"] not in graph.REGEN_READY:
+        blocked = ("checkpoint_not_waiting", "這一步還不能重新產生")
+    elif not (cp["status"] == "pending" and not cp["superseded"] and p["status"] == "waiting"
+              and (p["waiting_for"] or {}).get("checkpoint_id") == cid):
+        blocked = ("checkpoint_not_waiting", "目前不是停在這一步")
+    elif budget.status(pid, p["options"])["exceeded"]:
+        blocked = ("budget_exceeded", "花費到上限，調高後才能重新產生")
+    return p, cp, blocked
+
+
+@router.get("/regenerate-preview", response_model=RegeneratePreview, responses=errors("project_not_found", "checkpoint_not_found"))
+def regenerate_preview(pid: str, cid: str):
+    p, cp, blocked = _plan(pid, cid)
+    task = graph.REGEN_TASK.get(cp["kind"])
+    last = db.last_task_stats(pid, [task]) if task else {}
+    return {"estimated_cost_usd": last[task]["cost_usd"] if task in last else None,
+            "remaining_usd": budget.status(pid, p["options"])["remaining_usd"],
+            "will_mark_stale": [], "blocked_reason": blocked[1] if blocked else None}
+
+
+@router.post("/regenerate", status_code=202,
+             responses=errors("project_not_found", "checkpoint_not_found", "replay_mode", "project_closed",
+                              "checkpoint_not_waiting", "budget_exceeded", "feedback_required"))
+async def regenerate(pid: str, cid: str, body: RegenerateBody, request: Request, wait: bool = False):
+    from .. import main
+    require_live()
+    _, _, blocked = _plan(pid, cid)
+    if blocked:
+        raise fail(*blocked)
+    note = body.note.strip()
+    if not note:
+        raise fail("feedback_required")
+    mine = {"option_ids": [graph.REGENERATE], "text": note}
+    if not db.claim_checkpoint(cid, mine):          # 連按兩次只跑一次
+        return main.snapshot(pid)
+    db.supersede_checkpoint(cid)                    # 不算「這一步決定過了」
+    db.update_project(pid, status="running", waiting_for=None)
+    db.add_message(pid, "user", f"（重新產生）{note}", meta={"checkpoint_id": cid, "regenerate": True})
+    events.emit(pid, "checkpoint_decided", db.get_checkpoint(cid))
+    fut = request.app.state.orch.resume(pid, {**mine, "images": []})
+    await main._maybe_wait(fut, wait)
+    return main.snapshot(pid)

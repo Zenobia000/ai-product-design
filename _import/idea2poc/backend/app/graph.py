@@ -14,11 +14,12 @@ import re
 from pathlib import Path
 from typing import Any, Callable, TypedDict
 
+from langgraph.errors import GraphBubbleUp
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from shared.schemas import CheckpointDecision
 
-from . import brief_draft, budget, bundle, contracts, db, events, failure, faults, files, lookup, runner, trial_notes, usage, validation
+from . import brief_draft, budget, bundle, concept, contracts, db, events, failure, faults, files, lookup, runner, trial_notes, usage, validation
 from .registry import AGENT_NAME, get_agent
 
 log = logging.getLogger(__name__)
@@ -251,6 +252,76 @@ def wait_message(gs: GraphState) -> dict:
     return {"s": s}
 
 
+# ---------------------------------------------------------------- 重新產生這一步
+REGENERATE = "regenerate"     # 端點用這個 option id 喚醒把關點；它不在任何把關點的 options 裡
+REGEN_TASK = {"select_pain": "research", "debate_decide": "persona_debate", "select_mvp": "pm_mvp", "select_style": "design"}
+REGEN_RESULT = {"select_pain": "research_report", "debate_decide": "persona_debate", "select_style": "design_spec"}
+# 使用者的說明真的會進 Agent 的步驟才開放（agents/ 讀 state["regenerate_note"] 之後才加進來）
+REGEN_READY: set[str] = set()
+
+
+def _regen_kind(e: Exception) -> str:
+    """模型或流程的失敗沿用既有分類；認不出來的就是程式錯誤。"""
+    if isinstance(e, runner.AgentTimeout):
+        return "timeout"
+    if isinstance(e, contracts.ContractError):
+        return "validation"
+    if isinstance(e, budget.BudgetExceeded) or type(e).__name__ == "BudgetExceeded":
+        return "budget"
+    if getattr(e, "error_kind", None):
+        return e.error_kind
+    if re.search(r"RateLimit|429|RESOURCE_EXHAUSTED|quota|Too Many Requests", f"{type(e).__name__} {e}", re.I):
+        return "rate_limit"
+    return "bug"
+
+
+def regen_node(gate: str, inner):
+    """把 agent_node 包起來：做成功才換上新狀態；失敗留著原狀態、記下原因，照樣回到同一個把關點。"""
+    def node(gs: GraphState) -> dict:
+        s = gs["s"]
+        note = s.get("regenerate_note", "")
+        try:
+            out = inner(gs)["s"]                    # agent_node 在深拷貝上做，全部驗證過才存交接物
+        except (GraphBubbleUp, db.ProjectClosed):
+            raise
+        except Exception as e:  # noqa: BLE001
+            log.exception("重新產生失敗 project=%s gate=%s", s.get("project_id"), gate)
+            out = copy.deepcopy(s)
+            out["regen_failure"] = {"gate": gate, "kind": _regen_kind(e), "note": note}
+        else:
+            done = (s.get("regen") or {}).get(gate) or {}
+            out["regen"] = {**(s.get("regen") or {}), gate: {"attempt": done.get("attempt", 1) + 1, "note": note}}
+            out.pop("regen_failure", None)
+        out.pop("regenerate_note", None)
+        return {"s": out}
+    return node
+
+
+def _regen_context(s: dict, gate: str) -> dict:
+    """第幾次、說了什麼、結果是哪一版：停在把關點的當下就存，之後補不回來。"""
+    done = (s.get("regen") or {}).get(gate) or {}
+    attempt, note = done.get("attempt", 1), done.get("note")
+    result = REGEN_RESULT.get(gate)
+    ctx: dict = {"regen_note": note, "result": {result: s[result].get("version")} if result and isinstance(s.get(result), dict) else {}}
+    if gate == "select_mvp":                        # 概念書是即時組的、沒有版本，整本存下來
+        rows = [{"label": c["title"], "recommended": c.get("recommended", False)} for c in s.get("mvp_candidates", [])]
+        ctx["concept"] = concept.build(s["project_id"], regenerated=rows if note else [])
+    if gate in REGEN_READY:
+        ctx["attempt"] = attempt                    # 畫面看到 attempt 才放按鈕
+    failed = s.get("regen_failure")
+    if failed and failed["gate"] == gate:
+        ctx["regen_failure"] = {"kind": failed["kind"], "note": failed["note"]}
+    return ctx
+
+
+def _or_regen(node: str, otherwise):
+    def route(gs: GraphState) -> str:
+        if gs["s"].get("regenerate_note"):
+            return node
+        return otherwise if isinstance(otherwise, str) else otherwise(gs)
+    return route
+
+
 # ---------------------------------------------------------------- 把關點
 def gate_node(kind: str, stage: str, build: Callable[[dict], dict], apply: Callable[[dict, dict, dict], None]):
     """build(s)->{question, options, multi_select, allow_text, context}；apply(s, cp, decision)。"""
@@ -258,6 +329,8 @@ def gate_node(kind: str, stage: str, build: Callable[[dict], dict], apply: Calla
         s = copy.deepcopy(gs["s"])
         pid = s["project_id"]
         spec = build(s)
+        if kind in REGEN_TASK:
+            spec["context"] = {**spec.get("context", {}), **_regen_context(s, kind)}
         cp, created = db.get_or_create_pending_checkpoint(
             pid, stage, kind, spec["question"], spec["options"], spec.get("multi_select", False),
             spec.get("allow_text", True), spec.get("context", {}))
@@ -266,6 +339,10 @@ def gate_node(kind: str, stage: str, build: Callable[[dict], dict], apply: Calla
         decision = CheckpointDecision(**interrupt({"type": "checkpoint", "checkpoint_id": cp["id"],
                                                    "kind": kind})).model_dump()
         db.mark_checkpoint_applied(cp["id"])      # API 已原子地 claim 決定；這裡只標記「已套用」
+        if kind in REGEN_TASK and decision["option_ids"] == [REGENERATE]:
+            s["regenerate_note"] = decision["text"]      # 說明只放這個欄位，不進對話訊息：agents 把它當資料讀
+            return {"s": s}
+        s.pop("regen_failure", None)
         refs = {k: decision[k] for k in ("images", "files", "urls") if decision.get(k)}      # 附件只放參照，掛在這次決定產生的使用者訊息上
         if decision["text"] or refs:
             s.setdefault("messages", []).append({"role": "user", "content": decision["text"], **refs})
@@ -1010,16 +1087,24 @@ def build_graph(checkpointer):
     g.add_edge("wait_message", "pm_clarify")
     g.add_conditional_edges("gate_brief", route_brief, ["pm_clarify", "research"])
     g.add_conditional_edges("research", route_research, ["gate_pain", "persona_debate", "pm_mvp"])
-    g.add_conditional_edges("gate_pain", route_pain, ["persona_debate", "pm_mvp"])
+    g.add_node("regen_research", regen_node("select_pain", agent_node("research", "research", ["research_report"])))
+    g.add_node("regen_persona_debate", regen_node("debate_decide", agent_node("persona_debate", "research", ["persona_debate"])))
+    g.add_node("regen_pm_mvp", regen_node("select_mvp", agent_node("pm_mvp", "research", [])))
+    g.add_node("regen_uiux_design", regen_node("select_style", agent_node("uiux", "design", ["design_spec"], task="design", pre=_pre_spec, post=_post_uiux)))
+    g.add_edge("regen_research", "gate_pain")
+    g.add_edge("regen_persona_debate", "gate_debate")
+    g.add_edge("regen_pm_mvp", "gate_mvp")
+    g.add_edge("regen_uiux_design", "gate_style")
+    g.add_conditional_edges("gate_pain", _or_regen("regen_research", route_pain), ["persona_debate", "pm_mvp", "regen_research"])
     g.add_conditional_edges("persona_debate", route_after_persona, ["gate_debate", "pm_mvp"])
-    g.add_conditional_edges("gate_debate", route_after_debate, ["gap_analysis", "pm_mvp"])
+    g.add_conditional_edges("gate_debate", _or_regen("regen_persona_debate", route_after_debate), ["gap_analysis", "pm_mvp", "regen_persona_debate"])
     g.add_edge("gap_analysis", "gate_expert")
     g.add_conditional_edges("gate_expert", route_after_expert, ["gate_evidence", "pm_mvp"])
     g.add_edge("gate_evidence", "pm_mvp")
     g.add_edge("pm_mvp", "gate_mvp")
-    g.add_edge("gate_mvp", "uiux_design")
+    g.add_conditional_edges("gate_mvp", _or_regen("regen_pm_mvp", "uiux_design"), ["uiux_design", "regen_pm_mvp"])
     g.add_edge("uiux_design", "gate_style")
-    g.add_edge("gate_style", "uiux_finalize")
+    g.add_conditional_edges("gate_style", _or_regen("regen_uiux_design", "uiux_finalize"), ["uiux_finalize", "regen_uiux_design"])
     g.add_conditional_edges("uiux_finalize", route_after_finalize, ["lookup", "dev_build"])
     g.add_conditional_edges("lookup", route_after_lookup, ["dev_build", "dev_rebuild"])
     g.add_edge("dev_build", "verify")

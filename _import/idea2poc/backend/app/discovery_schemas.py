@@ -141,6 +141,11 @@ class PainCard(Body):
     rationale: Optional[str]
 
 
+class RegenFailure(Body):
+    kind: str = Field(description="模型或流程的失敗分類；bug＝程式錯誤")
+    note: str
+
+
 class CheckpointContext(Body):
     """把關點的補充資料。依 kind 只會有其中幾個鍵：
 
@@ -153,8 +158,16 @@ class CheckpointContext(Body):
     - select_style：artifact、version、style_previews（有開實際截圖時）
     - trial：preview_url、poc_version、acceptance_verdict、acceptance_round、escalated、no_progress、trial_notes
 
+    可重新產生的四種（select_pain、debate_decide、select_mvp、select_style）另有 attempt（第幾次；沒有就不能重新產生）、
+    regen_note、result、concept（只有 select_mvp：當下的概念書）、regen_failure。
+
     questions 在兩種把關點的格式不同，完整格式見 PersonaDebate、GapQuestionnaire。
     """
+    attempt: Optional[int] = None
+    regen_note: Optional[str] = None
+    result: Optional[dict[str, int]] = None
+    concept: Optional[dict[str, Any]] = None
+    regen_failure: Optional[RegenFailure] = None
     artifact: Optional[ArtifactType] = None
     version: Optional[int] = None
     revision: Optional[Any] = None
@@ -261,6 +274,11 @@ class Paused(Body):
     spent_usd: float
 
 
+class Regenerating(Body):
+    kind: str = Field(description="把關點種類")
+    note: str
+
+
 class ProjectSnapshot(Body):
     id: str
     title: str
@@ -282,6 +300,7 @@ class ProjectSnapshot(Body):
     paused: Optional[Paused] = Field(description="花費到上限而暫停。這時 status 仍是 failed，請先看這個欄位")
     created_at: str
     updated_at: str
+    regenerating: Optional[Regenerating] = Field(None, description="正在重新產生哪一步")
 
 
 class LatestArtifacts(Body):
