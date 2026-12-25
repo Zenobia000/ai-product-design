@@ -21,7 +21,7 @@ _TEST = "會改變或新增內測內容，可能產生模型費用"
 AFTER_CLOSE: dict[tuple[str, str], tuple[Rule, str]] = {      # 每個非 GET 端點都要列規則與理由；漏列時測試會失敗，執行時一律當成拒絕
     ("POST", "/api/projects"): ("no_project", "建立新專案，不碰既有專案"),
     ("POST", "/api/projects/upload"): ("no_project", "建立新專案，不碰既有專案"),
-    ("POST", "/api/projects/import"): ("no_project", "整包還原。只有明確帶 force=true 才會覆蓋同編號的專案，包含已結案的"),
+    ("POST", "/api/projects/import"): ("no_project", "整包還原。只有明確帶 force=true 才會覆蓋同編號的專案，包含已結案的；失敗時舊專案不變"),
     ("POST", "/api/poc/ask"): ("no_project", "展示已結案的原型時仍需要；不改專案內容，費用記在該專案，另有每日次數上限"),
     ("POST", "/api/poc/fill"): ("no_project", "展示已結案的原型時仍需要；不改專案內容，費用記在該專案，另有每日次數上限"),
 
@@ -100,10 +100,22 @@ def reopen(pid: str, orch, reason: str = "", timeout: float = 30.0) -> None:
             raise fail("reopen_unavailable")
     if not db.claim_closed(pid, "running" if trial else "created"):      # 連按兩次只有一次算數
         raise fail("project_not_closed")
-    events.emit(pid, "project_reopened", {"reason": reason})
-    if trial:
-        db.supersede_checkpoint(trial["id"])      # 只作廢「接受」這個決定；不用 reopen_cascade，它會把之後的內容標過期
-        try:
-            orch.reopen(pid, lg, trial["id"]).result(timeout)
-        except FutureTimeout:
-            pass
+
+    def unclose() -> None:
+        if trial:
+            db.supersede_checkpoint(trial["id"])      # 只作廢「接受」這個決定；不用 reopen_cascade，它會把之後的內容標過期
+        events.emit(pid, "project_reopened", {"reason": reason})
+    if not trial:
+        unclose()
+        return
+    try:
+        fut = orch.reopen(pid, lg, trial["id"], unclose)
+    except BaseException:
+        db.update_project(pid, status="delivered")
+        raise
+    try:
+        fut.result(timeout)
+    except FutureTimeout:
+        return
+    if is_closed(db.get_project(pid)):      # 途中出錯，已恢復成結案
+        raise fail("reopen_failed")

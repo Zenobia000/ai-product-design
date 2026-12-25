@@ -97,7 +97,7 @@ def next_step(pid: str, body: NextBody = Body()):
     return NextResult(action="back", phase="iteration" if body.step == "proposals" else "testing")
 
 
-@router.post("/reopen", status_code=202, response_model=NextResult, responses=errors("project_not_found", "replay_mode", "project_not_closed", "reopen_unavailable"))
+@router.post("/reopen", status_code=202, response_model=NextResult, responses=errors("project_not_found", "replay_mode", "project_not_closed", "reopen_unavailable", "reopen_failed"))
 def reopen_project(pid: str, request: Request, body: Optional[ReopenBody] = None):
     """重新打開已結案的專案：回到結案前的階段，不重跑、不花錢。與撤回決定的 /checkpoints/{cid}/reopen 是兩回事。"""
     need_write(pid)

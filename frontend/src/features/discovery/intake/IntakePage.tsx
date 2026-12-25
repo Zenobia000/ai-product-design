@@ -11,7 +11,7 @@ import type { Checkpoint, Draft, Project, Question } from "../types";
 import s from "./IntakePage.module.css";
 
 const SKIP = "__skip__";
-type Row = Draft["rows"][number];
+type Row = Draft["rows"][number] & { items?: string[] };
 
 /** 需求草稿列：確認時照把關點，問答中照最新訊息，確認後照需求書。沒有資料來源的列不畫。 */
 function rowsOf(p: Project): Row[] {
@@ -27,8 +27,19 @@ function rowsOf(p: Project): Row[] {
     row("target_users", "目標客群", brief.target_users),
     row("must_have", "必要功能", brief.must_have),
     row("constraints", "限制與假設", brief.constraints),
-    row("acceptance_criteria", "驗收條件", brief.acceptance_criteria.map((a) => a.description)),
+    { ...row("acceptance_criteria", "驗收條件", brief.acceptance_criteria.map((a) => a.description)), items: brief.acceptance_criteria.map((a) => a.description) },
   ];
+}
+
+/** 條目多的欄位用條列，超過 3 條的先收合。 */
+function Items({ items }: { items: string[] }) {
+  const list = (part: string[]) => <ul>{part.map((x) => <li key={x}>{x}</li>)}</ul>;
+  return (
+    <>
+      {list(items.slice(0, 3))}
+      {items.length > 3 && <details><summary>還有 {items.length - 3} 條</summary>{list(items.slice(3))}</details>}
+    </>
+  );
 }
 
 const openQuestions = (p: Project): Question[] =>
@@ -115,7 +126,7 @@ export function IntakePage() {
                   <div key={r.field} className={s.row}>
                     <dt>{r.label}</dt>
                     <dd>
-                      {r.value ?? <span className={s.todo}>還沒說</span>}
+                      {r.items?.length ? <Items items={r.items} /> : (r.value ?? <span className={s.todo}>還沒說</span>)}
                       {r.value && r.source === "ai_guess" && <Tag tone="ai">AI 推測</Tag>}
                       {r.value && r.source === "user" && <Tag tone="plain">你說的</Tag>}
                     </dd>

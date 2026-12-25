@@ -486,7 +486,8 @@ def set_usage_sink(fn: Callable[[dict], None]) -> None:
     own record). Absent when the call got no reply (an API error).
     """
     with _sink_lock:
-        _sinks.append(fn)
+        if fn not in _sinks:          # the backend registers at every startup; twice would record every cost twice
+            _sinks.append(fn)
 
 
 def project_cost(project_id: str) -> float:

@@ -46,24 +46,38 @@ export function strategyText(strategy: Record<string, string | number | boolean>
   return `${label('scanScope')}，${label('entryPreference')}；${label('labelMatching')}。${label('switchAfter')}沒反應就換方法，${label('giveUpAfter')}走不通就放棄；送出前：${label('reviewBeforeSubmit')}。`
 }
 
-type Described = Pick<Action, 'kind' | 'target'> & { click?: Pick<NonNullable<Action['click']>, 'click_count' | 'point'> | null }
+type Described = Pick<Action, 'kind' | 'target'> & {
+  input?: Partial<Action['input']>
+  click?: Pick<NonNullable<Action['click']>, 'click_count' | 'point'> | null
+}
 
-/** 契約的操作紀錄沒有輸入內容、按鍵、捲動方向與選項，所以這幾種只寫做了什麼。 */
-export function actionText({ kind, target, click }: Described): string {
+const DIRECTION = { up: '上', down: '下', left: '左', right: '右' } as const
+const DESTINATION = { back: '返回上一頁', reload: '重新整理頁面', start_page: '回到起始頁', previous_tab: '回到上一個分頁' } as const
+
+/** 缺參數時只寫做了什麼；敏感欄位後端不給內容。 */
+export function actionText({ kind, target, click, input = {} }: Described): string {
   const name = target?.label
     ? `「${target.label}」`
     : click ? `畫面位置（${Math.round(click.point.x)}, ${Math.round(click.point.y)}）` : '沒有文字的項目'
   switch (kind) {
     case 'click': return `${click?.click_count === 2 ? '連點兩下' : '點擊'}${name}`
-    case 'type_text': return `在${name}輸入文字`
-    case 'press_key': return '按下鍵盤按鍵'
-    case 'scroll': return '捲動畫面'
+    case 'type_text':
+      if (input.sensitive) return `在${name}輸入文字（內容已隱藏）`
+      if (input.text === '') return `清空${name}`
+      return input.text ? `在${name}輸入「${input.text}」` : `在${name}輸入文字`
+    case 'press_key': return input.key ? `按下 ${input.key} 鍵` : '按下鍵盤按鍵'
+    case 'scroll': return input.direction && input.amount_px ? `往${DIRECTION[input.direction]}捲 ${input.amount_px} px` : '捲動畫面'
     case 'hover': return `把游標移到${name}`
-    case 'select_option': return `在${name}選擇選項`
-    case 'navigate': return '換頁'
-    case 'respond_dialog': return '回應對話框'
+    case 'select_option': return input.option_label ? `在${name}選「${input.option_label}」` : `在${name}選擇選項`
+    case 'navigate': return input.destination ? DESTINATION[input.destination] : '換頁'
+    case 'respond_dialog':
+      if (!input.response) return '回應對話框'
+      return `在對話框按${input.response === 'accept' ? '確定' : '取消'}${input.sensitive ? '（填入的內容已隱藏）' : input.text ? `，填入「${input.text}」` : ''}`
   }
 }
+
+/** 一輪只用一種裝置；手機尺寸是手機寬度的瀏覽器，不是真手機。 */
+export const DEVICE = { desktop: '網頁 1280×800', mobile: '手機尺寸 390×844' } as const
 
 const NOT_DONE: Record<Action['status'], string | null> = {
   succeeded: null,

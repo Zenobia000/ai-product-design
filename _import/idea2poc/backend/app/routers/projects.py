@@ -10,7 +10,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.routing import APIRoute
 
-from .. import budget, bundle, db, failure, lifecycle, uploads
+from .. import budget, bundle, db, failure, lifecycle, untrusted, uploads
 from .. import phase as phase_mod
 from ..discovery_schemas import ProjectSnapshot, documents
 from ..iteration.schemas import (BackTarget, BudgetBody, BudgetState, Flow, Impact, ImpactItem, UploadedVersion,
@@ -83,7 +83,7 @@ def list_versions(pid: str):
     for r in db.list_artifact_rows(pid):
         if r["type"] == "poc_build":
             v = r["version"]
-            out.append(Version(version=v, source="prototype", preview_url=(db.get_artifact(pid, "poc_build", v) or {}).get("preview_url"),
+            out.append(Version(version=v, source="prototype", preview_url=untrusted.preview_url(pid, db.get_artifact(pid, "poc_build", v) or {}) or None,
                                download_url=f"/api/projects/{pid}/poc.html?version={v}", stale=bool(r["stale"]), created_at=r["created_at"]))
     return out
 

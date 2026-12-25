@@ -126,10 +126,12 @@ stateDiagram-v2
 - **畫面分組的名稱**：0→1 原型每一頁的標題都相同，所以要同時顯示 `page_title` 與 `page_key`。`page_key` 保留網址中的 `#`。
 - **操作參數**：`actions[].input` 說明輸入的文字、按鍵、捲動方向與距離、選項、導覽目的地、對話框回應。`sensitive=true` 時不提供文字。
 - **需要登入的版本**：MVP 不能測。產生計畫時發現起始頁要登入，計畫的 `job.error.code` 是 `login_not_supported`；確認計畫或開始一輪時回 409 同一個代碼。上傳當下還沒打開網站，所以無法在上傳時判斷。測到一半才遇到登入頁的任務，結果是 `blocked_precondition`＋`login_required`。
-- **模型**：先用 Haiku 5.5，必要時升到 Sonnet 5.6，不用 Opus（使用者 2026-12-25）。由 backend 選擇，tester 不參與。每次嘗試實際用過的模型在 `results[].models_used`，操作（`decide`）與判定（`judge`）分開記，由 backend 從花費紀錄組出。
-- **升級條件（草案，待實測確認）**：等埋有問題的示範站跑出數據再定案。
-  - `decide`：同一次嘗試只用一個模型。Haiku 過載時只重試 Haiku，仍失敗或連續給出無效輸出，就判執行錯誤，不升級也不重跑。
-  - `judge`、問題整理、人設、計畫、方案：格式或引用檢查不過，先用 Haiku 修正一次，再不過才用 Sonnet 從原始請求重問一次。Haiku 過載且重試無效時，也改用 Sonnet。
+- **模型**：先用 Haiku 5.5，必要時升到 Sonnet 5.6，不用 Opus（使用者 2026-12-25）。由 backend 選擇，tester 不參與。每次嘗試實際用過的模型在 `results[].models_used`，操作（`decide`）與判定（`judge`）分開記；整理問題用的模型在報告的 `analysis.models_used`。
+- **各步驟用哪個模型**（使用者 2026-12-25 同意）：
+  - `decide`、`judge`：用 Haiku。`decide` 同一次嘗試不換模型：Haiku 過載時只重試 Haiku，仍失敗或連續給出無效輸出，就判執行錯誤，不升級也不重跑。
+  - 問題整理（`analyze`）：固定用 Sonnet。Sonnet 不能用時，整理標成失敗、可以重做，**不會**自動改用 Haiku。
+  - `judge`：只用 Haiku，不升級（PM 2026-12-25 確認）。格式或引用檢查不過就修正一次；仍不能用時，每項條件都判「無法確認」，不當成執行錯誤。
+  - 人設、計畫、方案、改檔、結案 PRD：格式或引用檢查不過，先用 Haiku 修正一次，再不過才用 Sonnet 從原始請求重問一次。Haiku 過載且重試無效時，也改用 Sonnet。
   - 不升級：拒答、花費到上限、金鑰錯誤、使用者停止。
   - 任務沒完成、人設放棄、沒有進展、判定不符合，都是測試結果，不升級也不重跑。
 - **操作理由**：`actions[].model_reason` 與 `run_progress` 的 `last_reason` 是 AI 自述，不是證據。
@@ -175,11 +177,25 @@ stateDiagram-v2
 - **每個方案最多 3 項修改**：`_fix_acs` 只會把前 3 項寫成驗收條件，第 4 項起不會被驗收。
 - 先產生結案 PRD 再送 `accept`。PRD 失敗時仍停在 `trial`，可以重試，不會出現「已結案但沒有 PRD」。
 
+**直接修改**（0→1，PM 2026-12-25 決定；C5 實作）
+
+進入內測、但**還沒有報告**時，P11 的「修改」仍可直接回覆 `trial`（`option_ids: ["revise"]`＋`text`）。後端會把它也記成一筆改版，P18 才看得到：
+
+| 欄位 | 方案改版 | 直接修改 |
+|---|---|---|
+| `source` | `proposal` | `direct` |
+| `proposal_id` | 方案編號 | `null` |
+| `note` | 選填的補充 | 使用者寫的說明 |
+| `base_version`、`to_version`、`status`、`checkpoint_id`、`acceptance_verdict` | 相同 | 相同 |
+| `changes` | 方案列的修改 | 空陣列：沒有事先列出的修改，畫面顯示 `note` |
+
+已經有報告時，P11 的修改導去 P16（UIUX設計 定案），走方案改版。還沒開始內測（`phase=discovery`）時的修改不記，照舊只在版本清單。
+
 **`base_version` 從舊版出發**
 
 - 上傳專案：任何一版都可以。
 - 0→1：只有曾經停在 `trial` 的版本，清單在 `selectable_base_versions`；其他回 `409 base_version_unavailable`。做法是用該次 `trial` 的 LangGraph 快照分叉，再以方案回覆。
-- 既有 `reopen` 會拒絕已作廢的把關點，因此 v3→v4、退回 v3→v5 之後，就回不了 v4。快照其實還在；C 線要為改版另寫一條內部路徑放寬這項檢查。**這是「可任選舊版」成立的前提，還沒驗證。**
+- 既有 `reopen` 會拒絕已作廢的把關點，因此 v3→v4、退回 v3→v5 之後，就回不了 v4。快照還在，所以改版另走內部路徑（`app/iteration/fork.py`），不受這項檢查限制。**已用假 AI 驗證**：v1→v4、v3→v5、再從 v4→v6，每次的底稿都對；換起點不重跑 Agent、不花錢。真 AI 還沒跑過。
 
 **改版途中退回概念書或選風格（0→1）**
 
@@ -202,6 +218,9 @@ stateDiagram-v2
 - **結案 PRD** 保留並標過期（`project_reopened`），下次結案產生新版，人填的 `outcome` 帶到新版。
 - **時間紀錄**：每次結案與重新打開都列在 `/flow` 的 `history`。
 - 用新編號匯入的專案沒有流程紀錄，不能重新打開，回 `409 reopen_unavailable`。
+- 重新打開途中出錯時，專案恢復成已結案，回 `409 reopen_failed`，可以再試一次。
+- 結案時還在擷取的真人資料不會存進去；重新打開後可以再擷取一次。
+- 匯入時，同編號的專案正在執行或正在擷取真人資料，回 `409`。回放模式不能匯入，回 `403 replay_mode`。
 - **結案後哪些寫入端點可用**，以 `backend/app/lifecycle.py` 的 `AFTER_CLOSE` 為準，測試會逐一走過；新增端點沒有列入，測試就失敗。結案後允許的只有：重新打開、填上線成效、停止一輪、重送同一個決定，以及原型裡的 AI 功能（不改專案資料，另有自己的上限）。其餘一律先回 `409 project_closed`，不檢查欄位。
 
 ### 2.5 花費上限＝暫停
@@ -403,5 +422,5 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 ## 6. 待確認
 
 - 每輪上限 US$5、專案上限 US$3 是暫定值（程式現在的專案預設是 US$5），P0 實測後再定。
-- 從 Haiku 升到 Sonnet 的條件（§2.3 是草案）。
+- 待辦：匯入專案目前沒有畫面。做這個畫面時，覆蓋同編號的專案（`force=true`）前一定要請使用者確認，並標明是否已結案；預設與自動重試都不可以帶 `force`。
 - Haiku 5.5、Sonnet 5.6 的 thinking 往返在 LiteLLM 的實際行為，由 E1 在移植前先驗證。

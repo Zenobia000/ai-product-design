@@ -62,7 +62,7 @@ function Clusters({ clusters }: { clusters: PainCluster[] }) {
             <blockquote key={i}>
               <p>「{q.quote}」</p>
               <footer>
-                {q.url ? <><span>{host(q.url)}・{q.source_type}</span><a href={q.url} target="_blank" rel="noopener noreferrer">看原文</a></> : <Tag tone="ai">AI 推測・沒有外部來源</Tag>}
+                {q.url ? <><span>{host(q.url)}・{q.source_type === "爬蟲" ? "公開貼文" : q.source_type}</span><a href={q.url} target="_blank" rel="noopener noreferrer">看原文</a></> : <Tag tone="ai">AI 推測・沒有外部來源</Tag>}
               </footer>
             </blockquote>
           ))}

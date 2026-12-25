@@ -11,7 +11,7 @@ import threading
 from typing import Any, Literal, Optional, Union
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from shared.schemas import ARTIFACT_TYPES, SCHEMA_VERSION, Stage
@@ -52,6 +52,13 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Idea→POC Backend", version=SCHEMA_VERSION, lifespan=lifespan,
               dependencies=[Depends(lifecycle.guard)])               # 結案後擋寫入，規則在 lifecycle.AFTER_CLOSE
+@app.exception_handler(db.ProjectClosed)
+async def _closed_meanwhile(request: Request, exc: db.ProjectClosed):
+    """檢查時還沒結案、寫入時已經結案：和 lifecycle.guard 回一樣的錯誤。"""
+    e = fail("project_closed")
+    return JSONResponse({"detail": e.detail}, status_code=e.status_code)
+
+
 app.add_middleware(LocalCORS, allow_methods=["*"], allow_headers=["*"],
                    expose_headers=["Content-Disposition"])    # 前端跨來源下載要讀得到檔名
 app.add_middleware(LocalOriginGuard)                          # 最後加＝最外層：不合格的請求在讀內容之前就拒絕
@@ -314,7 +321,7 @@ def interview_md(pid: str):
 @app.get("/api/projects/{pid}/real-evidence", responses=documented("get", "/api/projects/{pid}/real-evidence"))
 def get_real_evidence(pid: str):
     _need(pid)
-    return validation.load(pid)
+    return validation.current(pid)
 
 
 @app.post("/api/projects/{pid}/real-evidence/files", responses=documented("post", "/api/projects/{pid}/real-evidence/files"))
@@ -386,14 +393,24 @@ def extract_real_evidence(pid: str):
     from .registry import get_extractor
 
     def run() -> None:
+        tid = None
         try:
-            fn, _real = get_extractor()
-            tid = db.start_task(pid, "research", "evidence_extract", "research", 0)
-            usage.set_context(pid, "research", tid)
-            done = validation.extract(pid, fn)
-            db.finish_task(tid)
-        except Exception as e:  # noqa: BLE001      沒接住就會永遠停在 running
-            done = validation.fail_extract(pid, f"{type(e).__name__}: {e}")
+            try:
+                fn, _real = get_extractor()
+                tid = db.start_task(pid, "research", "evidence_extract", "research", 0)
+                usage.set_context(pid, "research", tid)
+                done = validation.extract(pid, fn)
+                db.finish_task(tid)
+            except db.ProjectClosed:
+                raise
+            except Exception as e:  # noqa: BLE001      沒接住就會永遠停在 running
+                done = validation.fail_extract(pid, f"{type(e).__name__}: {e}")
+        except db.ProjectClosed:                # 擷取途中結案：結果不存，結案的內容不變
+            if tid:
+                db.finish_task(tid, "擷取途中專案已結案，結果沒有存", "interrupted")
+            return
+        finally:
+            validation.end_extract(pid)
         events.emit(pid, "artifact", {"type": "evidence_report", "version": done["version"]})      # 前端收到就重讀，成功失敗都發
     threading.Thread(target=run, daemon=True).start()
     return {"status": "running"}
@@ -492,7 +509,8 @@ def deliverable(pid: str):
 
 @app.post("/api/projects/import", status_code=201)
 async def import_project(request: Request, force: bool = False, new_id: bool = False):
-    """匯入專案包：body 直接放 zip 位元組（Content-Type: application/zip）。壞包／不安全的包整包拒收（422）。"""
+    """匯入專案包：body 直接放 zip 位元組（Content-Type: application/zip）。壞包／不安全的包整包拒收（422）；同編號的專案正在執行 409。"""
+    _require_live()
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/zip":      # 這個類型一定要先預檢
         raise HTTPException(415, "匯入要用 Content-Type: application/zip")
     n = int(request.headers.get("content-length") or 0)
@@ -500,7 +518,9 @@ async def import_project(request: Request, force: bool = False, new_id: bool = F
         raise HTTPException(413, "檔案太大")
     body = await request.body()
     try:
-        return await asyncio.to_thread(bundle.import_bundle, body, force, new_id)
+        return await asyncio.to_thread(bundle.import_bundle, body, force, new_id, request.app.state.orch.exclusive)
+    except bundle.ProjectBusy as e:
+        raise HTTPException(409, str(e))
     except bundle.BundleError as e:
         raise HTTPException(422, str(e))
 
