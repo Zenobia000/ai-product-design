@@ -155,7 +155,8 @@ def test_snapshot_says_what_is_being_redone(client):  # noqa: F811
     cp = s["pending_checkpoint"]
     db.claim_checkpoint(cp["id"], {"option_ids": ["regenerate"], "text": "小一點"})
     db.update_project(s["id"], status="running", waiting_for=None)
-    assert client.get(f"/api/projects/{s['id']}").json()["regenerating"] == {"kind": "select_mvp", "note": "小一點"}
+    got = client.get(f"/api/projects/{s['id']}").json()["regenerating"]
+    assert got == {"kind": "select_mvp", "note": "小一點", "started_at": db.get_checkpoint(cp["id"])["decided_at"]}
 
 
 DEMO = Path(__file__).resolve().parents[1] / "demo_bundles" / "textbook.i2p.zip"
@@ -176,3 +177,22 @@ def test_old_demo_snapshot_still_reopens_and_finishes(client, monkeypatch):  # n
         cp = s["pending_checkpoint"]
         s = decide(client, s, {"trial": ["accept"], "confirm_brief": ["approve"]}.get(cp["kind"], [cp["options"][0]["id"]]))
     assert s["status"] == "delivered", s["error"]
+
+
+def test_real_pm_agent_does_not_hide_a_model_failure(client, monkeypatch):  # noqa: F811
+    """pm/mvp.py 平常會吞掉模型錯誤回原建議；重新產生時要讓畫面知道失敗了。"""
+    from backend.agents.common import LLMError
+    from backend.agents.pm import mvp
+
+    s = until(client, "select_mvp")
+
+    def down(*a, **k):
+        raise LLMError("model down")
+
+    with monkeypatch.context() as m:
+        m.setattr(mvp, "complete_json", down)
+        m.setattr(graph, "get_agent", lambda key, state=None: (mvp.run, True))
+        s = redo(client, s, "範圍小一點")
+    cp = s["pending_checkpoint"]
+    assert cp["kind"] == "select_mvp" and cp["context"]["regen_failure"]["kind"] == "llm"
+    assert cp["context"]["attempt"] == 1

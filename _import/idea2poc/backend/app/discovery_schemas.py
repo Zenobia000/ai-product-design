@@ -277,6 +277,7 @@ class Paused(Body):
 class Regenerating(Body):
     kind: str = Field(description="把關點種類")
     note: str
+    started_at: str
 
 
 class ProjectSnapshot(Body):

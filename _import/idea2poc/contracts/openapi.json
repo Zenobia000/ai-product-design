@@ -1331,7 +1331,7 @@
       },
       "CheckpointContext": {
         "additionalProperties": false,
-        "description": "把關點的補充資料。依 kind 只會有其中幾個鍵：\n\n- confirm_brief：artifact、version、revision、draft\n- select_pain：artifact、pain_points、default_selected、note\n- debate_decide：artifact、disclaimer、source、personas、questions（辯論題目）、hypotheses、persona_names\n- expert_decide：artifact、questionnaire_url、interview_url、matrix、opportunities、gaps、questions（訪談題目）、delivery、competitor_meta\n- evidence：artifact、empty、counts、evidence_url、interview_page_url、max_bytes、allowed_types、empty_text\n- select_mvp：artifact、concept_url\n- select_style：artifact、version、style_previews（有開實際截圖時）\n- trial：preview_url、poc_version、acceptance_verdict、acceptance_round、escalated、no_progress、trial_notes\n\nquestions 在兩種把關點的格式不同，完整格式見 PersonaDebate、GapQuestionnaire。",
+        "description": "把關點的補充資料。依 kind 只會有其中幾個鍵：\n\n- confirm_brief：artifact、version、revision、draft\n- select_pain：artifact、pain_points、default_selected、note\n- debate_decide：artifact、disclaimer、source、personas、questions（辯論題目）、hypotheses、persona_names\n- expert_decide：artifact、questionnaire_url、interview_url、matrix、opportunities、gaps、questions（訪談題目）、delivery、competitor_meta\n- evidence：artifact、empty、counts、evidence_url、interview_page_url、max_bytes、allowed_types、empty_text\n- select_mvp：artifact、concept_url\n- select_style：artifact、version、style_previews（有開實際截圖時）\n- trial：preview_url、poc_version、acceptance_verdict、acceptance_round、escalated、no_progress、trial_notes\n\n可重新產生的四種（select_pain、debate_decide、select_mvp、select_style）另有 attempt（第幾次；沒有就不能重新產生）、\nregen_note、result、concept（只有 select_mvp：當下的概念書）、regen_failure。\n\nquestions 在兩種把關點的格式不同，完整格式見 PersonaDebate、GapQuestionnaire。",
         "properties": {
           "acceptance_round": {
             "anyOf": [
@@ -1390,6 +1390,17 @@
             ],
             "title": "Artifact"
           },
+          "attempt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt"
+          },
           "competitor_meta": {
             "default": [],
             "description": "同 GapQuestionnaire.competitor_meta",
@@ -1399,6 +1410,18 @@
             },
             "title": "Competitor Meta",
             "type": "array"
+          },
+          "concept": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept"
           },
           "concept_url": {
             "anyOf": [
@@ -1672,6 +1695,41 @@
             },
             "title": "Questions",
             "type": "array"
+          },
+          "regen_failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegenFailure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "regen_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regen Note"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
           },
           "revision": {
             "anyOf": [
@@ -8008,6 +8066,26 @@
         "title": "RawText",
         "type": "object"
       },
+      "RegenFailure": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "模型或流程的失敗分類；bug＝程式錯誤",
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "note"
+        ],
+        "title": "RegenFailure",
+        "type": "object"
+      },
       "RegenerateBody": {
         "properties": {
           "note": {
@@ -8078,11 +8156,16 @@
           "note": {
             "title": "Note",
             "type": "string"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
           }
         },
         "required": [
           "kind",
-          "note"
+          "note",
+          "started_at"
         ],
         "title": "Regenerating",
         "type": "object"

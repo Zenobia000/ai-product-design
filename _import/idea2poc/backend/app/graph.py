@@ -256,8 +256,8 @@ def wait_message(gs: GraphState) -> dict:
 REGENERATE = "regenerate"     # 端點用這個 option id 喚醒把關點；它不在任何把關點的 options 裡
 REGEN_TASK = {"select_pain": "research", "debate_decide": "persona_debate", "select_mvp": "pm_mvp", "select_style": "design"}
 REGEN_RESULT = {"select_pain": "research_report", "debate_decide": "persona_debate", "select_style": "design_spec"}
-# 使用者的說明真的會進 Agent 的步驟才開放（agents/ 讀 state["regenerate_note"] 之後才加進來）
-REGEN_READY: set[str] = set()
+# 使用者的說明真的會進 Agent 的步驟才開放；新增步驟時，agents/ 要先讀 state["regenerate_note"]
+REGEN_READY: set[str] = set(REGEN_TASK)
 
 
 def _regen_kind(e: Exception) -> str:

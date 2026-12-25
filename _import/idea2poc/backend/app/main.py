@@ -180,7 +180,7 @@ def _regenerating(p: dict) -> Optional[dict]:
         return None
     cps = db.list_checkpoints(p["id"])
     d = (cps[-1].get("user_decision") or {}) if cps else {}
-    return {"kind": cps[-1]["kind"], "note": d["text"]} if d.get("option_ids") == [graph.REGENERATE] else None
+    return {"kind": cps[-1]["kind"], "note": d["text"], "started_at": cps[-1]["decided_at"]} if d.get("option_ids") == [graph.REGENERATE] else None
 
 
 def snapshot(pid: str) -> dict:
