@@ -28,6 +28,7 @@ COMPONENT_DETAIL = {   # 與 agents/pm/simulated.py 的說明一致
     "voice_input": "在預覽畫面允許麥克風時會真的語音辨識，再由 AI 聽懂這句話填進欄位（AI 用不了時改用固定規則）；這個環境沒有麥克風（或拒絕使用）時，按麥克風會用示範句子代替你說話。必填的都講到就直接記下（幾秒內可復原），少講的會提示還差什麼",
     "photo_capture": "會開啟相機實際拍照，辨識結果為示範資料",
 }
+AUDIT_NOTE = "功能巡檢沒有完成：這一版還沒有逐一操作過每個按鈕，送測前請自己多點幾個地方。"
 SMOKE_OUTCOMES = ("works", "no_effect", "error", "dead_link", "nav_only_action", "fake_page")
 _OUTCOME = re.compile(r"\b(" + "|".join(SMOKE_OUTCOMES) + r")\b")
 BAD_OUTCOME = {"no_effect": "按了沒有反應", "error": "操作時會出錯", "dead_link": "連結沒有對應的頁面", "fake_page": "這個功能目前只有一個換頁的空殼頁面"}
@@ -429,7 +430,7 @@ def build(pid: str, poc: Optional[dict], brief: Optional[dict], design: Optional
     looked_up = [i for i in looked_up if i.source == "lookup"]
     desc = {c.get("id"): c.get("description") or "" for c in (brief or {}).get("acceptance_criteria") or [] if isinstance(c, dict)}
     not_impl = [_plain(it, desc) for it in not_impl]
-    return TrialNotes(usable=usable, not_implemented=not_impl, simulated=simulated, smoke=summary,
+    return TrialNotes(usable=usable, not_implemented=not_impl, simulated=simulated, smoke=summary, audit_note=AUDIT_NOTE if (acc or {}).get("audit_error") else "",
                       looked_up=looked_up, lookup_not_found=lk_missing, lookup_disclaimer=(lookup_data or {}).get("disclaimer") if looked_up or lk_missing else None, feedback=fb,
                       lost_fixes=lost_fixes(pid, poc, acc, desc), unmet_criteria=unmet_criteria(brief, acc), by_feature=feat_rows, auto_fixed=auto_fixed(design)).model_dump(mode="json")
 

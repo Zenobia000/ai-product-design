@@ -30,4 +30,6 @@ test("權限改變時重新載入預覽框，因為 sandbox 只在載入當下�
   const before = screen.getByTitle("預覽");
   view.rerender(<PrototypeFrame src={src} title="預覽" downloads />);
   expect(screen.getByTitle("預覽")).not.toBe(before);
+  expect(before.getAttribute("allow")).toBeNull();
+  expect(screen.getByTitle("預覽").getAttribute("allow")).toBe("clipboard-write");
 });

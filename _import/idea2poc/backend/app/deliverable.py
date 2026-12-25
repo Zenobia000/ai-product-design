@@ -85,6 +85,8 @@ def verdict_note(a: dict) -> str:
     t = f"需求驗收條件 {sum(r['status'] == 'pass' for r in ac)}/{len(ac)} 條通過"
     if sm:
         t += f"；功能巡檢 {len(sm)} 項中 {bad} 項有問題" if bad else f"；功能巡檢 {len(sm)} 項都正常"
+    elif a.get("audit_error"):
+        t += "；功能巡檢沒有完成"
     return t + "。整體結論同時看這兩部分，所以條件全過但巡檢有問題時，結論不會是「通過」。"
 
 
@@ -107,7 +109,8 @@ def acceptance_md(a: dict, brief: Optional[dict], shots: dict[str, str]) -> str:
     return (f"# 驗收報告\n\nPOC 版本：v{a['poc_version']}　第 {a['round']} 輪　結論：**{VERDICT_TEXT.get(a['verdict'], a['verdict'])}**\n\n{verdict_note(a)}\n\n"
             "> 由 AI 依驗收條件自動判定；「無法判定」代表需要人工確認。\n\n"
             "| 編號 | 驗收條件 | 結果 | 備註 | 證據 |\n|---|---|---|---|---|\n" + "\n".join(rows) + "\n\n## 截圖\n\n" + ("\n".join(imgs) or "（無截圖）\n")
-            + (("\n## 功能巡檢\n\n自動逐一操作畫面上的控制項的結果（不是需求書的驗收條件）。\n\n| 控制項 | 結果 | 狀況 | 說明 |\n|---|---|---|---|\n" + "\n".join(smoke_rows) + "\n") if smoke_rows else ""))
+            + (("\n## 功能巡檢\n\n自動逐一操作畫面上的控制項的結果（不是需求書的驗收條件）。\n\n| 控制項 | 結果 | 狀況 | 說明 |\n|---|---|---|---|\n" + "\n".join(smoke_rows) + "\n") if smoke_rows
+               else f"\n## 功能巡檢\n\n{trial_notes.AUDIT_NOTE}\n" if a.get("audit_error") else ""))
 
 
 def notes_md(n: dict) -> str:
@@ -117,7 +120,7 @@ def notes_md(n: dict) -> str:
             return f"**{title}**\n\n{empty}\n"
         return f"**{title}**\n\n" + "\n".join(f"- {i['name']}" + (f"（{i['page']}）" if i.get("page") else "") + (f"：{i['detail']}" if i.get("detail") else "") for i in items) + "\n"
     sm = n.get("smoke")
-    rate = f"功能巡檢：自動逐一操作畫面上的控制項，{sm['works']}/{sm['total']} 項可正常使用。\n\n" if sm and sm.get("total") else ""
+    rate = f"功能巡檢：自動逐一操作畫面上的控制項，{sm['works']}/{sm['total']} 項可正常使用。\n\n" if sm and sm.get("total") else f"{n['audit_note']}\n\n" if n.get("audit_note") else ""
     um = n.get("unmet_criteria") or []
     unmet = ""
     if um:

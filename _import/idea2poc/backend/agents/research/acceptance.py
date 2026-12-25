@@ -1119,8 +1119,11 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
     build = state["poc_build"]
     round_no = int(state.get("round") or 0) + 1
     poc_version = int(build.get("version") or 1)
+    acc.pop("smoke_summary", None)          # the last round's
     if auditor is None and tool is None and (state.get("options") or {}).get("smoke", True) is not False:
         auditor = smoke.default_auditor()
+        if auditor is None:
+            acc["smoke_summary"] = {"error": "巡檢工具無法使用"}
     tool = tool or _default_tool()
     out_dir = OUT_DIR / (state.get("project_id") or "local") / f"v{poc_version}" / f"r{round_no}"
     crits = {c.id: c for c in brief.acceptance_criteria}
@@ -1131,7 +1134,8 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         verdict = "fail" if "fail" in st else "unknown" if "unknown" in st else "pass"  # same rule as backend/app/contracts.py
         causes = {k: sum(r.status != "pass" and (r.cause or "poc") == k for r in results) for k in CAUSES}   # contracts recounts the same way
         report = AcceptanceReport(project_id=state.get("project_id", ""), created_by=AGENT, poc_version=poc_version,
-                                  results=results, verdict=verdict, round=round_no, cause_counts=causes)
+                                  results=results, verdict=verdict, round=round_no, cause_counts=causes,
+                                  audit_error=str((acc.get("smoke_summary") or {}).get("error") or ""))
         state["acceptance_report"] = report.model_dump(mode="json")
         n = {k: sum(r.status == k for r in results) for k in ("pass", "fail", "unknown")}
         why = "、".join(f"{CAUSE_LABEL[k]} {v}" for k, v in causes.items() if v)
@@ -1470,8 +1474,8 @@ def _smoke(state: dict, acc: dict, spec: Optional[dict], build: dict, auditor: s
     """Feature audit: every link / button / field of the POC operated once → SMOKE-n results (see smoke.py)."""
     log("功能巡檢：逐一操作每個按鈕、連結、輸入框…")
     res = smoke.run_audit(build["preview_url"], spec, build.get("source_path"), auditor)
-    if not res or "error" in res or res.get("controls") is None:
-        acc["smoke_summary"] = {"error": str((res or {}).get("error") or "巡檢沒有輸出")[:300]}
+    if not res or "error" in res or not res.get("controls"):      # not one control found: nothing was checked, which is not the same as "all fine"
+        acc["smoke_summary"] = {"error": str((res or {}).get("error") or "巡檢沒有找到任何可以操作的按鈕或連結")[:300]}
         log(f"功能巡檢沒有完成，這一輪不列巡檢結果：{acc['smoke_summary']['error'][:120]}")
         return []
     acc["audit_result"] = res          # the raw audit (architect: graph saves it to the POC version's poc_meta.json, then drops it)

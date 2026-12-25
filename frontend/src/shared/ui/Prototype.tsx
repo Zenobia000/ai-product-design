@@ -13,11 +13,11 @@ const sandboxFor = (src: string, downloads: boolean) => {
   return `allow-scripts allow-forms${separate ? " allow-same-origin" : ""}${separate && downloads ? " allow-downloads" : ""}`;
 };
 
-/** downloads：只給我們產生的原型（有「匯出」元件）；使用者上傳的網站不給。 */
+/** downloads：只給我們產生的原型（有「匯出」與「複製」元件），也才給寫入剪貼簿；使用者上傳的網站不給。 */
 export function PrototypeFrame({ src, title, device = "phone", height = 640, downloads = false }: { src: string; title: string; device?: Device; height?: number; downloads?: boolean }) {
   const sandbox = sandboxFor(src, downloads);
   // sandbox 只在載入當下生效，所以權限變了要重新載入（key）
-  return <div className={s.frame} style={{ maxWidth: WIDTH[device] }}><iframe key={sandbox} src={src} title={title} height={height} sandbox={sandbox} /></div>;
+  return <div className={s.frame} style={{ maxWidth: WIDTH[device] }}><iframe key={sandbox} src={src} title={title} height={height} sandbox={sandbox} allow={sandbox.includes("allow-downloads") ? "clipboard-write" : undefined} /></div>;
 }
 
 export function FileBar({ name, url, downloadUrl }: { name: string; url: string; downloadUrl?: string | undefined }) {

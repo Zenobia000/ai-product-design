@@ -1228,6 +1228,10 @@ def test_acceptance_appends_smoke_results_and_stays_contract_valid(monkeypatch):
     st = acc.run({**_acc_state(), "options": {"smoke": False}}, None, _fake_tool())
     assert not any(r["criterion_id"].startswith("SMOKE-") for r in st["acceptance_report"]["results"])
     st = acc.run(_acc_state(), None, _fake_tool(), auditor=lambda url, **kw: {"error": "node missing"})
+    assert st["acceptance_report"]["audit_error"] == "node missing"
+    empty = acc.run(_acc_state(), None, _fake_tool(), auditor=lambda url, **kw: {**_AUDIT, "controls": []})
+    assert "沒有找到" in empty["acceptance_report"]["audit_error"]            # nothing checked is not "all fine"
+    assert acc.run(st, None, _fake_tool(), auditor=lambda url, **kw: _AUDIT)["acceptance_report"]["audit_error"] == ""      # the next round starts clean
     assert not any(r["criterion_id"].startswith("SMOKE-") for r in st["acceptance_report"]["results"])
     assert st["acceptance_report"]["verdict"] != "fail" and "error" in st["acceptance"]["smoke_summary"]   # report unchanged
 

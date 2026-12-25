@@ -75,12 +75,12 @@ class Components(unittest.TestCase):
         return here + "/"
 
     def test_download_and_copy_inside_the_prototype_page(self):
-        """frontend/src/shared/ui/Prototype.tsx with `downloads`: the file really arrives; copying needs no extra permission."""
+        """frontend/src/shared/ui/Prototype.tsx with `downloads`: the file really arrives, and copying leaves no error in the console."""
         r = self.shoot([{"action": "goto", "value": ""},
                         {"action": "click", "frame": "#f", "selector": "role=button[name=匯出 Markdown]"},
                         {"action": "click", "frame": "#f", "selector": "role=button[name=複製所有標題]"},
                         {"action": "assert_text", "frame": "#f", "value": "標題已複製"}], "ifr",
-                       url=self.framed('sandbox="allow-scripts allow-forms allow-same-origin allow-downloads"'))
+                       url=self.framed('allow="clipboard-write" sandbox="allow-scripts allow-forms allow-same-origin allow-downloads"'))
         self.assertEqual(r["steps"][1]["downloads"][0]["filename"], "notes.md")
 
     def test_download_blocked_without_allow_downloads_still_shows_content_and_copy(self):

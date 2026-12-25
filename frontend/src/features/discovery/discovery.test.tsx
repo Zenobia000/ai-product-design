@@ -198,6 +198,12 @@ describe("P11 限制說明", () => {
     renderApp("/projects/demo-prototype/discovery/prototype");
     expect(await screen.findByText("收據辨識：固定回傳示意結果")).toBeInTheDocument();
     expect(screen.queryByText("辨識只是示意")).not.toBeInTheDocument();
+    expect(screen.queryByText(/功能巡檢沒有完成/)).not.toBeInTheDocument();
+  });
+
+  it("功能巡檢沒有完成時要明說", async () => {
+    renderApp("/projects/demo-lost-trial/discovery/prototype");
+    expect(await screen.findByText(/功能巡檢沒有完成：這一版還沒有逐一操作過每個按鈕/)).toBeInTheDocument();
   });
 });
 

@@ -20,6 +20,7 @@ def _free_port() -> int:
 
 _TMP = Path(tempfile.mkdtemp(prefix="e2e-bundle-"))
 os.environ.update({
+    "IDEA2POC_PREVIEW_AUTOSTART": "1",             # conftest turns it off; acceptance has to open the real prototype
     "LLM_MOCK": "1", "IDEA2POC_AGENTS": "auto", "IDEA2POC_ALLOW_IMPORT": "1",      # 匯入預設關閉
     "IDEA2POC_DB": str(_TMP / "rec.db"), "LLM_USAGE_LOG": str(_TMP / "usage.jsonl"),
     "RESEARCH_CACHE_DIR": str(_TMP / "rcache"), "ACCEPTANCE_OUT_DIR": str(_TMP / "acceptance"),

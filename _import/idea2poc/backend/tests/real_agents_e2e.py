@@ -30,6 +30,7 @@ os.environ.update({
     "RESEARCH_CACHE_DIR": str(_TMP / "rcache"),
     "ACCEPTANCE_OUT_DIR": str(_TMP / "acceptance"),
     "POC_VERSIONS_DIR": str(_TMP / "versions"),   # do not write into Dev B's versions/
+    "IDEA2POC_PREVIEW_AUTOSTART": "1",             # conftest turns it off; without a preview server nothing is really accepted here
     "POC_PREVIEW_PORT": str(_free_port()),                    # do not use the already-running 4173 (it serves a different folder)
 })
 
@@ -101,7 +102,10 @@ def test_inner_full_flow_real_agents_to_delivery(monkeypatch):
         assert {r["criterion_id"] for r in rep["results"] if not r["criterion_id"].startswith("SMOKE-")} == criteria
         # feature audit (SMOKE-n, one per checked control, works included): the good textbook POC has no broken control
         smoke = [r for r in rep["results"] if r["criterion_id"].startswith("SMOKE-")]
-        assert smoke and all(r["status"] == "pass" and r["note"].startswith("works｜") for r in smoke), smoke
+        from backend.app import db
+        said = [e["data"]["message"] for e in db.events_after(pid, 0) if e["type"] == "agent_progress" and "巡檢" in str(e["data"])]
+        assert smoke, said
+        assert all(r["status"] == "pass" and r["note"].startswith("works｜") for r in smoke), smoke
         # acceptance really took screenshots, and the architect's evidence route can serve them
         shots = [r["evidence_screenshot"] for r in rep["results"] if r.get("evidence_screenshot")]
         assert len(shots) == len(criteria), rep

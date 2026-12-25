@@ -78,6 +78,7 @@ function Viewer({ p }: { p: Project }) {
         {/* 不顯示 poc_build.known_limitations：那是給程式比對的內部字串。給使用者的說明在 trial_notes。 */}
         {isCurrent && <section aria-label="功能對照">
           <h2>這一版做了什麼</h2>
+          {notes?.audit_note && <p>{notes.audit_note}</p>}
           <ul>{notes?.by_feature?.length
             ? notes.by_feature.map((f) => <li key={f.feature}>{f.feature}：{f.note}</li>)
             : build.features_implemented.map((f) => <li key={f}>{f}</li>)}</ul>
