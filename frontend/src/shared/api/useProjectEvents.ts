@@ -11,8 +11,18 @@ export const PROJECT_EVENTS = [
   "testing_updated", "run_progress", "run_paused", "run_finished", "iteration_updated",
 ] as const;
 
+const runId = (data: unknown): string | undefined => {
+  try {
+    const id = (JSON.parse(String(data)) as { run_id?: unknown }).run_id;
+    return typeof id === "string" ? id : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 /** 整個專案只開一條 SSE（由 ProjectShell 呼叫）。斷線由 EventSource 帶 Last-Event-ID 續接。
- *  畫面狀態以 GET 為準：收到事件就讓 queryKey 以 ["project", pid] 開頭的查詢重新讀取。 */
+ *  畫面狀態以 GET 為準：收到事件就讓 queryKey 以 ["project", pid] 開頭的查詢重新讀取。
+ *  run_progress 最多每 2 秒一筆，只重讀那一輪。 */
 export function useProjectEvents(pid: string | undefined): "live" | "reconnecting" {
   const client = useQueryClient();
   const [connection, setConnection] = useState<"live" | "reconnecting">("live");
@@ -30,7 +40,12 @@ export function useProjectEvents(pid: string | undefined): "live" | "reconnectin
         refresh();
       };
       source.onerror = () => setConnection("reconnecting");
-      for (const type of PROJECT_EVENTS) source.addEventListener(type, refresh);
+      const progress = (event: Event) => {
+        const id = runId((event as MessageEvent).data);
+        if (id) void client.invalidateQueries({ queryKey: [...projectKey(pid), "run", id] });
+        else refresh();
+      };
+      for (const type of PROJECT_EVENTS) source.addEventListener(type, type === "run_progress" ? progress : refresh);
     });
     return () => {
       closed = true;
