@@ -59,11 +59,13 @@ export function PersonasPage() {
     <ProjectShell
       title="受測人設與測試計畫"
       aside={closed ? <ClosedNotice />
-        : notReady ? <Notice tone="warn" title={notReady} actions={<LinkButton to={`/projects/${pid}/discovery/prototype`} variant="primary">回原型頁</LinkButton>} />
+        : notReady ? null
         : <Decision t={t} onStarted={(rid) => void navigate(`/projects/${pid}/testing/runs/${rid}`)} />}
     >
       {({ connection }) => (
         <>
+          {/* 放在內容區：手機寬度時右欄排在最下面，看不到原因 */}
+          {!closed && notReady && <Notice tone="warn" title={notReady} actions={<LinkButton to={`/projects/${pid}/discovery/prototype`} variant="primary">回原型頁</LinkButton>} />}
           <Document kind="personas" doc={personas} query={t.personas} t={t} connection={connection} empty="還沒有受測人設" closed={closed} notReady={Boolean(notReady)} onRegenerate={() => regenerate("personas")}>
             <ul className={s.cards}>
               {people.map((p) => (
@@ -175,7 +177,7 @@ type DocumentProps = {
   connection: "live" | "reconnecting";
   empty: string;
   closed: boolean;
-  /** 不能產生；原因寫在右欄。 */
+  /** 不能產生；原因寫在標題下方。 */
   notReady: boolean;
   onRegenerate(): void;
   children: React.ReactNode;
