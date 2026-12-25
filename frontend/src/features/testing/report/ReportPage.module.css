@@ -19,6 +19,7 @@
 .head { display: flex; justify-content: space-between; align-items: start; gap: var(--pv-space-8); }
 .issue { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .meta { color: var(--pv-text-tertiary); font: var(--pv-type-caption); }
+.download { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pv-space-8); }
 .reason { color: var(--pv-text-secondary); font: var(--pv-type-caption); overflow-wrap: anywhere; }
 .summary { font: var(--pv-type-project); }
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--pv-space-12); }

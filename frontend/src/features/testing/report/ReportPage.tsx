@@ -13,6 +13,7 @@ import { BLOCKED_REASON, blockedConnections, finishedPersonas, numberIssues } fr
 import type { Report } from "../logic/types";
 import { Stage, type Spot } from "./Stage";
 import s from "./ReportPage.module.css";
+import { DownloadReport } from "./DownloadReport";
 
 const RUN_STATUS: Record<Schemas["Run"]["status"], string> = {
   pending: "準備中", running: "執行中", stopping: "停止中", paused_budget: "已暫停", stopped: "已停止", completed: "完成", failed: "失敗",
@@ -198,7 +199,7 @@ function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }:
     <>
       {analyzed && all.length > 0 && <p className={s.summary}>找到 {all.length} 個問題：{counts.join("、")}</p>}
       <p className={s.meta}>{[round && `第 ${round} 輪`, phone ? "手機尺寸（不是真手機）" : "網頁", `${finished}／${total} 位人設跑完`].filter(Boolean).join("・")}</p>
-      <p className={s.meta}><a href={`/api/projects/${pid}/testing/runs/${report.run_id}/report.html`} download>下載報告</a>　分享前請確認截圖內容</p>
+      <DownloadReport pid={pid} runId={report.run_id} analysing={report.analysis.status === "running"} />
       {report.stale && (onTestCurrent
         ? <StaleBanner reasons={report.stale_reasons.map((r) => r.message)} rerunLabel="測目前版本" onRerun={onTestCurrent} />
         : <Notice tone="warn" title="這份結果依舊版產生">{report.stale_reasons.map((r) => <p key={r.code}>{r.message}</p>)}</Notice>)}

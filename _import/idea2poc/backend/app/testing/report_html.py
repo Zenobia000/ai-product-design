@@ -146,7 +146,7 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
         f'<meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>AI 模擬測試報告：{_e(project)}</title><style>{_STYLE}</style></head><body>")
     add(f'<div class="printflag">{AI_NOTICE}</div><h1>AI 模擬測試報告：{_e(project)}</h1>')
-    add(f'<p class="flag"><b>{AI_NOTICE}。</b>以下是 AI 扮演的使用者操作出來的結果，待真人確認。{CHECK_NOTICE}。</p>')
+    add(f'<p class="flag"><b>{AI_NOTICE}。</b>以下是 AI 扮演的使用者操作出來的結果：AI 觀察・待真人確認。{CHECK_NOTICE}。</p>')
     if run.demo:
         add('<p class="flag">示範模式：操作與判定由固定劇本產生，不是真的 AI 測試結果。</p>')
     meta = [f"測試的版本 v{report.target_version}", _DEVICE[report.device], f"{finished}／{len(people)} 位人設跑完", _when(run.started_at or run.created_at)]
