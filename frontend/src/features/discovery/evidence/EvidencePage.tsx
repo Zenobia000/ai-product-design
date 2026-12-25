@@ -22,6 +22,13 @@ const FINDING = { verified: "已驗證", pending_review: "待複核", unverified
 
 const summary = (e: EvidenceReport) => `${e.counts.files} 份資料・${e.testimonies.length} 則證言・${e.counts.pending} 則待複核`;
 
+/** 入口卡的一句話：已驗證、受訪者最多的那條結論。 */
+function conclusion(e: EvidenceReport) {
+  const top = e.findings.filter((f) => f.status === "verified").sort((a, b) => b.respondent_count - a.respondent_count)[0];
+  if (top) return `「${top.statement}」（${STANCE[top.stance]}・真人 ${top.respondent_count} 位）`;
+  return e.findings.length ? `${e.findings.length} 條結論都還沒驗證` : undefined;
+}
+
 function Findings({ pid, report }: { pid: string; report: EvidenceReport }) {
   const { review } = useEvidenceActions(pid);
   const closed = useClosed(pid);
@@ -127,7 +134,7 @@ export function EvidencePage() {
             )}
             {evidence.isSuccess && (!report || report.empty)
               ? <EmptyState title="還沒有真人資料">你可以上傳逐字稿，或略過；概念書會標明尚未用真人驗證。</EmptyState>
-              : report && <EntryCard title="需求驗證結果" summary={summary(report)} onOpen={view.show} />}
+              : report && <EntryCard title="需求驗證結果" summary={summary(report)} conclusion={conclusion(report)} onOpen={view.show} />}
             {!closed && (
               <div className={s.actions}>
                 <Button onClick={() => setDialog("upload")}>上傳逐字稿</Button>

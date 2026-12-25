@@ -67,7 +67,7 @@ function Gaps({ g }: { g: GapQuestionnaire }) {
               <tr key={f}>
                 <th scope="row">{f}</th>
                 {g.matrix.cells[i]?.map((cell, j) => <td key={j}>{CELL[cell]}</td>)}
-                <td>{g.matrix.ours?.[i] ? OURS[g.matrix.ours[i]!] : CELL.none}</td>
+                <td>{g.matrix.ours?.[i] ? OURS[g.matrix.ours[i]!] : "還沒決定"}</td>
               </tr>
             ))}
           </tbody>
