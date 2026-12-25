@@ -73,3 +73,8 @@ def test_test_port_needs_its_own_address(monkeypatch):
         monkeypatch.setenv("POC_PREVIEW_TEST_BIND", bad)
         with pytest.raises(RuntimeError):
             site_preview.test_server()
+
+
+def test_label_comes_from_the_start_url():
+    from backend.app.testing import tester
+    assert tester.preview_label("http://prj_ab-v2.localhost:4173/preview/prj_ab/v2/#/x") == "prj_ab-v2"

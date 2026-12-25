@@ -335,6 +335,8 @@ def delete_project(pid: str) -> None:
     for rid in rids:
         agent_steps.forget(rid)
     with db.conn() as c:
+        for t in ("test_grants", "test_ai_calls"):
+            c.execute(f"DELETE FROM {t} WHERE owner IN (SELECT id FROM runs WHERE project_id=?)", (pid,))
         for t in ("ai_turns", "run_attempts"):
             c.execute(f"DELETE FROM {t} WHERE run_id IN (SELECT id FROM runs WHERE project_id=?)", (pid,))
         for t in ("docs", "jobs", "runs", "revisions"):

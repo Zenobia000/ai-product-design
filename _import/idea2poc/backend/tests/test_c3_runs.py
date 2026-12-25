@@ -771,3 +771,26 @@ def test_a_run_deleted_during_a_step_cannot_spend_any_more(client, pid, steps, m
                 h.before(0.01)
         finally:
             h.done()
+
+
+def test_the_tester_port_is_open_only_while_a_run_is_active(client, pid, slow):
+    from backend.app import test_grants
+
+    def registered():
+        with db.conn() as c:
+            return [(r["owner"], r["label"]) for r in c.execute("SELECT owner, label FROM test_grants")]
+
+    ready(client, pid)
+    url = begin(client, pid)
+    run = until(client, url, lambda r: r["status"] == "running")
+    end = time.time() + 10
+    while not registered() and time.time() < end:
+        time.sleep(0.02)
+    assert [o for o, _ in registered()] == [run["id"]]
+    client.post(f"{url}/stop")
+    slow.set()
+    until(client, url, lambda r: r["status"] in runs.ENDED)
+    while registered() and time.time() < end + 10:
+        time.sleep(0.02)
+    assert registered() == []
+    assert test_grants.ai_calls(run["id"]) == {}
