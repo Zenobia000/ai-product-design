@@ -62,7 +62,9 @@ type Draft = { chosenFor: ReturnType<typeof usePicks>; note: string; setNote(v: 
 function Scope({ pid, checkpoint, concept, draft, onDone }: { pid: string; checkpoint: Checkpoint; concept: Concept; draft: Draft; onDone(): void }) {
   const decide = useDecide(pid);
   const { note, setNote } = draft;
-  const [chosen, setChosen] = draft.chosenFor(checkpoint);
+  // 使用者在原型頁要求、被判成新功能的項目：標出來並先勾好（取消後不會再勾回來）
+  const asked = checkpoint.options.filter((o) => o.id.startsWith("mvp-new-")).map((o) => o.id);
+  const [chosen, setChosen] = draft.chosenFor(checkpoint, asked);
   const [confirming, setConfirming] = useState(false);
   const labels = checkpoint.options.filter((o) => chosen.includes(o.id)).map((o) => o.label);
   return (
@@ -72,8 +74,9 @@ function Scope({ pid, checkpoint, concept, draft, onDone }: { pid: string; check
         busy={decide.isPending} error={decide.isError ? writeError(decide.error) : undefined}
       >
         {!hasHumanEvidence(concept) && <p><Tag tone="warn">尚未用真人驗證</Tag></p>}
+        {asked.length > 0 && <p>要保留的功能也要勾</p>}
         <Choice legend="第一版要做哪些功能？" multi value={chosen} onChange={setChosen}
-          options={checkpoint.options.map((o) => ({ value: o.id, label: o.recommended ? `${o.label}（AI 建議）` : o.label, ...(o.description && { description: o.description }) }))} />
+          options={checkpoint.options.map((o) => ({ value: o.id, label: asked.includes(o.id) ? `${o.label}（你剛要求的）` : o.recommended ? `${o.label}（AI 建議）` : o.label, ...(o.description && { description: o.description }) }))} />
         <TextArea label="給下一步的補充（選填）" hint="AI 做下一步時會參考，這一頁的結果不會變" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
       </DecisionCard>
       {confirming && (

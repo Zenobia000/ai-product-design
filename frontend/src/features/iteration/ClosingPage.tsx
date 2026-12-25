@@ -28,6 +28,8 @@ export function toMarkdown(prd: Prd): string {
   ].join("\n\n") + "\n";
 }
 
+// 後端的結案 PRD 目前是固定範例；真的做好後拿掉這個旗標、提示與兩句停用原因
+const SAMPLE_ONLY: string | boolean = true;
 const REOPEN_UNAVAILABLE = "這個專案是匯入的，沒有當時的流程紀錄，不能重新打開。你仍然可以查看和下載內容。";
 
 function download(prd: Prd) {
@@ -70,7 +72,7 @@ export function ClosingPage() {
   const aside = prd?.status === "ready" ? (
     <>
       <OutcomeForm key={prd.version} pid={pid} prd={prd} />
-      <Button onClick={() => download(prd)}>匯出 Markdown</Button>
+      <Button blockedReason={SAMPLE_ONLY ? "範例不能匯出" : null} onClick={() => download(prd)}>匯出 Markdown</Button>
       {closed && reopenCode !== "reopen_unavailable" && <Button onClick={() => setReopening(true)}>重新打開專案</Button>}
       {reopenCode === "reopen_unavailable"
         ? <Notice tone="warn" title={REOPEN_UNAVAILABLE} live="alert" />
@@ -93,6 +95,7 @@ export function ClosingPage() {
       )}
       {prd?.status === "ready" && (
         <>
+          {SAMPLE_ONLY && <Notice tone="warn" title="這是固定範例，不是你的專案內容"><p>結案 PRD 還沒做好，請先不要拿去用。</p></Notice>}
           {prd.stale && <Notice tone="warn" title="依舊版產生">{prd.stale_reasons?.map((r) => <p key={r.code}>{r.message}</p>)}</Notice>}
           <h2>{prd.title}</h2>
           {prd.sections?.map((x) => <section key={x.title}><h3>{x.title}</h3><p>{x.body}</p></section>)}
@@ -135,7 +138,7 @@ function OutcomeForm({ pid, prd }: { pid: string; prd: Prd }) {
       {FIELDS.map(([key, label]) => (
         <TextField key={key} label={label} placeholder="還沒填" value={value[key] ?? ""} onChange={(e) => { save.reset(); setValue({ ...value, [key]: e.target.value }); }} />
       ))}
-      <Button variant="primary" busy={save.isPending} onClick={() => save.mutate()}>{save.isPending ? "儲存中" : "儲存"}</Button>
+      <Button variant="primary" busy={save.isPending} blockedReason={SAMPLE_ONLY ? "範例不能儲存" : null} onClick={() => save.mutate()}>{save.isPending ? "儲存中" : "儲存"}</Button>
       {save.isSuccess && <p role="status">已儲存</p>}
       {save.error && (
         <Notice tone="bad" title={failureText(save.error)!} live="alert" level={3}

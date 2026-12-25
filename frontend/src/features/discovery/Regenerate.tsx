@@ -33,10 +33,10 @@ export const regenInfo = (gate: Checkpoint | undefined): RegenInfo => (gate?.con
  */
 export function usePicks() {
   const [state, setState] = useState<{ gate: string; attempt: number | undefined; ids: string[] }>({ gate: "", attempt: undefined, ids: [] });
-  return (gate: Checkpoint) => {
+  return (gate: Checkpoint, initial: string[] = []) => {
     const { attempt, regen_failure } = regenInfo(gate);
     const same = state.gate === gate.id || (Boolean(regen_failure) && state.attempt === attempt);
-    const ids = same ? state.ids.filter((id) => gate.options.some((o) => o.id === id)) : [];
+    const ids = same ? state.ids.filter((id) => gate.options.some((o) => o.id === id)) : initial;
     return [ids, (next: string[]) => setState({ gate: gate.id, attempt, ids: next })] as const;
   };
 }

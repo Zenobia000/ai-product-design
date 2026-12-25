@@ -146,3 +146,13 @@ def test_the_environment_note_is_shown_as_text():
     r = stubs.report("prj_abc", "run_demo-completed").model_copy(deep=True)
     object.__setattr__(r.issues[0], "environment_note", "圖片被擋下 <b>x</b>")     # 欄位併入契約前，直接掛在物件上
     assert "圖片被擋下 &lt;b&gt;x&lt;/b&gt;" in render(r)
+
+
+def test_no_circles_means_no_legend_about_circles():
+    r = stubs.report("prj_abc", "run_demo-completed").model_copy(deep=True)
+    assert "卡點圈的數字是問題編號" in render(r)
+    for i in r.issues:
+        i.markers = []
+    assert "這一輪的問題沒有對應的畫面位置，請看問題清單" in render(r) and "卡點圈" not in render(r)
+    r.issues = []
+    assert "沒有對應的畫面位置，請看問題清單" not in render(r) and "卡點圈" not in render(r)
