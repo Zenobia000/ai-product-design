@@ -7,8 +7,8 @@ import { server } from "./server";
 configure({ asyncUtilTimeout: 5000 });
 
 // jsdom 沒有實作 <dialog> 的開關
-HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
-HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
+if (typeof HTMLDialogElement !== "undefined") HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+if (typeof HTMLDialogElement !== "undefined") HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 // 頁面當掉時 react-router 只印訊息、換成錯誤畫面（有沒有自訂錯誤頁，訊息不同），沒斷言到的測試會照樣通過；這裡讓它失敗。

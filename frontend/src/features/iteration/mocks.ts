@@ -31,9 +31,10 @@ const DIRECT: Record<string, Schemas["Revision"]> = {
   "demo-direct": direct({}),
   "demo-direct-notdone": direct({ not_done: [{ text: "寄通知信", reason: "原型不能寄信" }] }),
   "demo-direct-nochange": direct({ status: "no_change", to_version: null, error: { code: "not_applied" as never, message: "AI 這次沒有成功改到原型。" } }),
-  "demo-direct-failed": direct({ status: "failed", to_version: null, error: { code: "internal_error", message: "後端重啟，執行被中斷" } }),
+  "demo-direct-failed": direct({ status: "failed", to_version: null, error: { code: "internal_error", message: "服務重新啟動過，這次修改沒有做完" } }),
 };
 export const directHandlers: RequestHandler[] = [
+  http.post("/api/projects/:pid/retry", ({ params }) => (DIRECT[String(params.pid)] ? HttpResponse.json({}, { status: 202 }) : undefined)),
   http.get("/api/projects/:pid", ({ params }) => (DIRECT[String(params.pid)]
     ? HttpResponse.json({ id: params.pid, title: "範例專案癸", mode: "0to1", phase: "iteration", stages: [], status_label: "改版", updated_at: "2026-12-25T09:00:00Z" })
     : undefined)),
