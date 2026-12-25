@@ -150,7 +150,7 @@ export function PersonasPage() {
             <RegenerateDialog title={`重新產生${NAME[regenerating]}`} label="希望這次怎麼改（選填）" cancelLabel="取消" busy={t.generate.isPending} error={failureText(t.generate.error, NAME[regenerating])}
               onClose={() => setRegenerating(undefined)}
               onConfirm={(note) => t.generate.mutate({ kind: regenerating, ...(note && { note }) }, { onSuccess: () => setRegenerating(undefined) })}>
-              <p>舊版本會保留。</p>
+              <p>舊版本會保留，畫面上目前還不能查看。</p>
             </RegenerateDialog>
           )}
           {removing && (
@@ -160,7 +160,7 @@ export function PersonasPage() {
                 if (removing.kind === "persona") t.savePersonas.mutate(people.filter((p) => p.id !== removing.id), done);
                 else t.savePlan.mutate(tasks.filter((x) => x.id !== removing.id), done);
               }}>
-              <p>舊版本會保留。</p>
+              <p>舊版本會保留，畫面上目前還不能查看。</p>
               {(t.savePersonas.error ?? t.savePlan.error) && (
                 <Notice tone="bad" title={failureText(t.savePersonas.error ?? t.savePlan.error, "內容")!} live="alert" level={3}
                   actions={isConflict(t.savePersonas.error ?? t.savePlan.error) && <Button small onClick={reloadFromDialog}>載入最新內容</Button>} />
