@@ -399,6 +399,7 @@ class UsageCall(Body):
     error: str
     created_at: str
     fallback_from: str
+    cost_unknown: int = Field(description="有幾次請求沒收到完整回覆、實際費用不明；cost_usd 已用最壞金額暫計")
 
 
 class UsageTotal(Body):
