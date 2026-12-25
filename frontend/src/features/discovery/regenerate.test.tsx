@@ -1,5 +1,5 @@
 /** 重新產生：用真回應加上 docs/06_api/MVP-regenerate-steps.md 定義的欄位當假後端。 */
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -208,5 +208,19 @@ describe("重新產生後的勾選", () => {
     await userEvent.paste("字".repeat(1001));
     expect(dialog.getByText("最多 1000 字，目前 1001 字")).toBeInTheDocument();
     expect(dialog.getByRole("button", { name: "重新產生" })).toBeDisabled();
+  });
+});
+
+describe("換專案", () => {
+  it("勾選和補充不會帶到另一個專案", async () => {
+    const snap = real.gates.select_pain.snapshot;
+    server.use(checkpoints({ attempt: 1 }), preview({}), http.get("/api/projects/:pid", ({ params }) => HttpResponse.json({ ...snap, id: params.pid as string })));
+    const { router } = open();
+    const card = async () => within(await screen.findByRole("region", { name: /等你決定/ }));
+    await userEvent.click((await card()).getAllByRole("checkbox")[0]!);
+    await userEvent.type((await card()).getByLabelText(/^給下一步的補充/), "先顧學生");
+    await act(() => router.navigate("/projects/other/discovery/pains"));
+    await waitFor(async () => expect((await card()).getByLabelText(/^給下一步的補充/)).toHaveValue(""));
+    expect((await card()).getAllByRole("checkbox")[0]).not.toBeChecked();
   });
 });
