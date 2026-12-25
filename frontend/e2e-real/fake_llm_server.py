@@ -3,6 +3,7 @@
 GET /_demo/llm/off              恢復正常
 GET /_demo/llm/fail             之後的模型呼叫一律失敗
 GET /_demo/llm/refused|timeout|bug   之後每一步做完時失敗：拒答／逾時／程式錯誤
+GET /_demo/llm/auth|price  之後的模型呼叫回「金鑰驗證失敗／查不到單價」
 GET /_demo/llm/budget           下一次模型呼叫把花費衝過上限（只發生一次）
 GET /_demo/calls?contains=文字   送給模型的內容裡出現過這段文字幾次
 """
@@ -25,6 +26,10 @@ def completion(*args, **kwargs):
     calls.append("\n".join(str(m.get("content")) for m in kwargs.get("messages", [])))
     if state["mode"] == "fail":
         raise llm.LLMError("demo：模型故意失敗")
+    if state["mode"] == "auth":
+        raise litellm.AuthenticationError("demo：金鑰錯誤", llm_provider="anthropic", model=str(kwargs.get("model")))
+    if state["mode"] == "price":
+        raise llm.PriceUnknown("demo：查不到單價")
     if state["mode"] == "budget":
         state["mode"] = "off"
         pid = usage._ctx.get().get("project_id", "")
