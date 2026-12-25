@@ -5,7 +5,7 @@ import { Choice, TextArea } from "../../../shared/ui/Field";
 import { EmptyState } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
-import { decidedOf, pendingOf, useDecide } from "../data";
+import { writeError, decidedOf, pendingOf, useDecide } from "../data";
 import type { Checkpoint } from "../types";
 import s from "./StylePage.module.css";
 
@@ -60,7 +60,7 @@ function Pick({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
         onClick: () => decide.mutate({ checkpointId: checkpoint.id, optionIds: chosen, ...(note.trim() && { text: note.trim() }) }),
         blockedReason: chosen.length ? undefined : "先選一個提案",
       }}
-      busy={decide.isPending} error={decide.isError ? "沒有收到結果，請先重新讀取" : undefined}
+      busy={decide.isPending} error={decide.isError ? writeError(decide.error) : undefined}
     >
       <Choice legend="提案" value={chosen} onChange={setChosen} options={checkpoint.options.map((o, i) => ({ value: o.id, label: `${letter(i)} ${o.label}` }))} />
       {checkpoint.allow_text && <TextArea label="想怎麼調？（選填）" hint="例如：字再大一點、主色換成藍色" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />}

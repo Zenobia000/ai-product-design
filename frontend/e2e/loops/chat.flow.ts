@@ -17,7 +17,7 @@ test("對話跟著最新訊息，往上捲之後不拉回", async ({ page }) => 
     if (route.request().method() === "POST") { add(); return route.fulfill({ status: 202, json: {} }); }
     if (path === "/messages") return route.fulfill({ json: messages });
     if (path === "/events") return route.fulfill({ status: 204, body: "" });
-    if (path in reads) return route.fulfill({ json: path === "" ? { ...gate.snapshot, id: "chat" } : reads[path] });
+    if (path in reads) return route.fulfill({ json: path === "" ? { ...gate.snapshot, id: "chat", waiting_for: { type: "message" } } : reads[path] });
     return route.fulfill({ json: path === "/api/projects" ? [] : {} });
   });
 

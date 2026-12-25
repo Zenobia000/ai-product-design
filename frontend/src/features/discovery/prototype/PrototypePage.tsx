@@ -10,7 +10,7 @@ import { TextArea } from "../../../shared/ui/Field";
 import { FileBar, PrototypeFrame, VersionSelect } from "../../../shared/ui/Prototype";
 import { EmptyState } from "../../../shared/ui/States";
 import { DiscoveryShell } from "../DiscoveryShell";
-import { pendingOf, useDecide } from "../data";
+import { writeError, pendingOf, useDecide } from "../data";
 import type { Checkpoint, Project, TrialNotes, UnmetCriterion } from "../types";
 import s from "./PrototypePage.module.css";
 
@@ -93,7 +93,7 @@ function Trial({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
         ? { label: "送出修改", onClick: () => decide.mutate({ checkpointId: checkpoint.id, optionIds: ["revise"], text: text.trim() }), blockedReason: text.trim() ? undefined : "寫下要改什麼" }
         : { label: "送去測試", onClick: () => void navigate(`/projects/${pid}/testing/personas`) }}
       secondary={{ label: editing ? "先不改" : "修改", onClick: () => setEditing(!editing) }}
-      busy={decide.isPending} error={decide.isError ? "沒有收到結果，請先重新讀取" : undefined}
+      busy={decide.isPending} error={decide.isError ? writeError(decide.error) : undefined}
     >
       {editing
         ? <TextArea label="要改什麼？" hint="例如：新增支出那頁要能點" rows={3} value={text} onChange={(e) => setText(e.target.value)} />

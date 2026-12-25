@@ -65,6 +65,10 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
       cardFirst={checkpointKind === "confirm_brief"}
       aside={({ project }) => {
         if (!p) return null;
+        // 後端只在等訊息時收訊息；停在把關點送訊息一定回 409
+        const composer = p.awaiting_message
+          ? <Composer key="composer" pid={pid} />
+          : <p key="composer" className={s.agent}>現在不能插話；要改內容請用決定卡或「重做這一步」。</p>;
         const decision = closed ? <ClosedNotice key="decision" /> : (
           <Fragment key="decision">
             {project.paused && !stayed
@@ -77,7 +81,7 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
         const talk = (
           <Fragment key="talk">
             <Conversation p={p} />
-            {!closed && <Composer pid={pid} />}
+            {!closed && composer}
             {working && <p className={s.agent} role="status">{p.progress?.message ?? `${working.label}處理中`}</p>}
           </Fragment>
         );
@@ -86,7 +90,7 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
           <Fragment>
             <Conversation p={p} />
             {decision}
-            {!closed && <Composer pid={pid} />}
+            {!closed && composer}
             {working && <p className={s.agent} role="status">{p.progress?.message ?? `${working.label}處理中`}</p>}
           </Fragment>
         );
