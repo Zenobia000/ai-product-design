@@ -3214,9 +3214,12 @@ def _design(state: dict) -> dict:
     if state.get("design_model_note"):
         guard.internal(f"（模型）{state['design_model_note']}")
     spec = _build_spec(d, state=state)
-    fell_back = any(e["step"] == "_style_options" for e in guard.errors())           # 換成沒有理由的預設風格
-    if regen.note(state) and (fell_back or not (spec.get("pages") and spec.get("style_options"))):   # 後備值不可以蓋掉上一次的結果
-        raise LLMError("這次重新產生沒有得到完整的設計")
+    if regen.note(state):                                                            # 後備值不可以蓋掉上一次的結果
+        broken = next((e for e in guard.errors() if e["step"] == "_style_options"), None)
+        if broken or not spec.get("style_options"):                                  # 風格由程式產生：出錯是程式問題，再試也一樣，不能怪模型
+            raise RuntimeError(f"風格選項產生失敗：{broken['error'] if broken else '沒有任何風格'}")
+        if not spec.get("pages"):
+            raise LLMError("這次重新產生沒有得到完整的設計")
     rec = next((s.get("name") for s in spec["style_options"] if guard.safe("is_recommended", is_recommended, s, default=False)),
                spec["style_options"][0].get("name") if spec["style_options"] else "")
     sys_notes = "".join(f"\n{n}" for n in guard.safe("system_notes", system_notes, d, default=[]))

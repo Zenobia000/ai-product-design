@@ -30,7 +30,7 @@ REVISE_SYSTEM = """你是「#0 PM Agent」。使用者試用 POC 或看完研究
 1. 先判斷回饋是不是「現有功能（候選清單或 must_have）壞了或少了東西」：是的話「不要新增項目」，把對應的既有項目排前面、
    recommended=true，description 用「回饋：「原話」→ 要修：…」說明要修什麼。
    例：清單已有「語音輸入〈資料〉」，回饋「語音輸入頁沒有麥克風按鈕」→ 這是既有項目的缺陷，不是新功能。
-2. 只有回饋明確要求清單裡完全沒有的功能時才新增項目（id 用 mvp-new-1、mvp-new-2…，最多 2 項），而且：
+2. 只有回饋明確要求清單裡完全沒有的功能時才新增項目（id 填 new-1、new-2，程式會換成正式編號；最多 2 項），而且：
    - 一定要附 quote：從回饋「逐字」複製的片段（程式會檢查，不是逐字就丟掉），title 會直接用 quote；
    - 不可以把回饋變成更大的功能（例：「沒有語音對話功能」不可以變成「雙向即時語音對話」）。
 3. 保留原本仍適用的項目（id 不變）；共 4～10 項。title ≤15 字；description ≤60 字。
@@ -61,6 +61,11 @@ def _clip(t: str, n: int = 24) -> str:
     return t if len(t) <= n else t[: n - 1] + "…"
 
 
+def _free_id(used: set[str]) -> str:
+    """mvp-add-N: numbered by code, never one that is in use. Not mvp-new-N: graph._feedback_acs reads that as "item N of this feedback triage"."""
+    return next(i for i in (f"mvp-add-{n}" for n in range(1, len(used) + 2)) if i not in used)
+
+
 def _enforce_literal(cands: list[dict], base_ids: set[str], feedback: str) -> list[dict]:
     """New items (ids not in the current list) must quote the user verbatim: title := 「quote」; otherwise dropped.
     New items never go above the existing recommended (must) items."""
@@ -72,7 +77,7 @@ def _enforce_literal(cands: list[dict], base_ids: set[str], feedback: str) -> li
         q = str(c.get("quote") or "")
         if not _quote_ok(q, feedback):
             continue                                   # not verbatim → could be an inflated feature: drop
-        c = {**c, "title": f"「{_clip(q)}」", "description": f"使用者回饋：「{_clip(q, 50)}」" + (f"｜{c['description']}" if c.get("description") else "")}
+        c = {**c, "id": _free_id({*base_ids, *(x["id"] for x in new)}), "title": f"「{_clip(q)}」", "description": f"使用者回饋：「{_clip(q, 50)}」" + (f"｜{c['description']}" if c.get("description") else "")}
         new.append(c)
     musts = [c for c in old if c.get("recommended")]
     rest = [c for c in old if not c.get("recommended")]
@@ -132,6 +137,12 @@ def _from_triage(state: dict, base: list[dict]) -> Optional[list[dict]]:
     if not items:
         return None
     current = state.get("mvp_candidates") or base
+    taken = {f"mvp-new-{k}" for k in range(1, len(items[:3]) + 1)}      # these ids belong to this triage; the last triage's items make room
+    used = {c["id"] for c in current} | taken
+    for n, c in enumerate(current):
+        if c["id"] in taken:
+            current = [*current[:n], {**c, "id": _free_id(used)}, *current[n + 1:]]
+            used.add(current[n]["id"])
     names = {p.get("route"): p.get("name") or p.get("route") for p in (state.get("design_spec") or {}).get("pages") or [] if isinstance(p, dict)}
     # the place the user named (triage item "at", e.g. 首頁 → "/"): said explicitly so UIUX builds it THERE (test7: it went to a new page)
     where = lambda i: "、".join(f"{names.get(r, r)}（{r}）" for r in i.get("at") or [] if r in names)       # noqa: E731

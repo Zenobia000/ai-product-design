@@ -538,8 +538,8 @@ def _run(state: dict, on_progress: Callable[[str], None] | None) -> dict:
     ctx.log(f"關鍵字：{'、'.join(plan['keywords'])}")
 
     pain_docs, apps, comp_docs = collect(plan, ctx)
-    if regen.note(state) and not (pain_docs or apps or comp_docs):
-        raise LLMError("重新產生時外部搜尋沒有取得任何資料")
+    if regen.note(state) and not pain_docs:                # nothing to quote: the new report could not replace the old one. Stop before paying for the rest
+        raise LLMError("這次沒有找到可以引用的使用者意見，先保留上一次的研究結果。可以換個說明再試一次")
     complaints = extract_complaints(pain_docs, brief, ctx) if pain_docs else []
     # clustering and competitors do not depend on each other (MVP synthesis needs both), so run them in parallel: saves one flash round trip (~50s)
     ctx.log("痛點去重分群、整理競品比較表中")
@@ -547,6 +547,8 @@ def _run(state: dict, on_progress: Callable[[str], None] | None) -> dict:
         f_pains = ex.submit(cluster, complaints, brief, ctx)
         f_comps = ex.submit(competitors, apps, comp_docs, complaints, brief, ctx)
         pains, comps = f_pains.result(), f_comps.result()
+    if regen.note(state) and not any(e.url for p in pains for e in p.evidence):
+        raise LLMError("這次找到的資料都不能佐證痛點，先保留上一次的研究結果。可以換個說明再試一次")
     ctx.log("整理差異化重點、機會點與 MVP 建議中")
     opps, mvps, diffs = synthesize(brief, pains, comps, ctx)
 

@@ -73,8 +73,25 @@ def test_new_items_still_need_the_users_words(monkeypatch):
     add = [{"id": "mvp-new-1", "title": "付款", "quote": "加上信用卡付款", "recommended": True},
            {"id": "mvp-new-2", "title": "直播", "quote": "直播賣書", "recommended": True}]
     st, _ = _mvp(monkeypatch, _pick("mvp-1", add=add), note="請加上信用卡付款")
-    assert [c["title"] for c in st["mvp_candidates"] if c["id"].startswith("mvp-new")] == ["「加上信用卡付款」"]
+    assert [(c["id"], c["title"]) for c in st["mvp_candidates"] if c["id"].startswith("mvp-add")] == [("mvp-add-1", "「加上信用卡付款」")]
 
+
+def test_features_added_one_after_another_keep_their_own_id(monkeypatch):
+    st, _ = _mvp(monkeypatch, _pick("mvp-1", add=[{"id": "new-1", "title": "付款", "quote": "加上信用卡付款", "recommended": True}]), note="請加上信用卡付款")
+    now = st["mvp_candidates"]
+    again = [{k: v for k, v in c.items()} for c in now] + [{"id": "new-1", "title": "直播", "quote": "加上直播", "recommended": True}, {"id": "new-2", "title": "貼圖", "quote": "還有貼圖", "recommended": True}]
+    monkeypatch.setattr(mvp, "complete_json", lambda *a, **k: {"candidates": again})
+    st = mvp.run({"mvp_candidates": now, "regenerate_note": "請加上直播，還有貼圖"})
+    assert {c["id"]: c["title"] for c in st["mvp_candidates"] if c["id"].startswith("mvp-add")} == {"mvp-add-1": "「加上信用卡付款」", "mvp-add-2": "「加上直播」", "mvp-add-3": "「還有貼圖」"}
+
+
+def test_the_next_feedback_does_not_lose_its_new_feature():
+    def give(st, *quotes):
+        return mvp.run({**st, "user_feedback": "x", "feedback_triage": {"items": [{"kind": "new_feature", "quote": q} for q in quotes]}})
+    st = give({"mvp_candidates": copy.deepcopy(BASE)}, "加上付款", "加上地圖")
+    st = give(st, "加上直播")
+    got = {c["id"]: c["title"] for c in st["mvp_candidates"] if c["id"] not in {x["id"] for x in BASE}}
+    assert got == {"mvp-new-1": "「加上直播」", "mvp-new-2": "「加上地圖」", "mvp-add-1": "「加上付款」"}
 
 @pytest.mark.parametrize("reply", [{}, [], {"candidates": []}, {"candidates": "x"}, _pick()])
 def test_unusable_mvp_reply_is_an_error(monkeypatch, reply):
@@ -175,6 +192,23 @@ def test_no_search_results_is_an_error_only_when_regenerating(monkeypatch):
         R.run(st)
 
 
+@pytest.mark.parametrize("lost", ["no opinions", "no quote"])
+def test_a_report_without_sources_never_replaces_the_old_one(monkeypatch, lost):
+    if lost == "no opinions":                               # competitors were found, but nothing people said
+        real = R.collect
+        monkeypatch.setattr(R, "collect", lambda plan, ctx: ([], *real(plan, ctx)[1:]))
+    else:
+        monkeypatch.setattr(R, "extract_complaints", lambda *a: [])
+    st, calls = _research(monkeypatch)
+    st["research_report"] = {"old": True}
+    with pytest.raises(LLMError, match="先保留上一次"):
+        R.run(st)
+    assert st["research_report"] == {"old": True} and (lost == "no quote" or len(calls) == 1)      # stopped before the paid steps
+    st.pop("regenerate_note")
+    R.run(st)                                               # the first research still says what it has
+    assert st["research_report"]["pain_points"] is not None
+
+
 # ---------------------------------------------------------------- P10
 def test_design_gets_the_note_as_data():
     st = {"idea_brief": copy.deepcopy(pm_mock.BRIEF), "design_spec": {"pages": [{"name": "上次的首頁", "purpose": "x", "components": [{"type": "hero"}]}],
@@ -207,8 +241,9 @@ def test_a_design_filled_by_a_fallback_is_an_error_only_when_regenerating(monkey
     else:
         monkeypatch.setattr(D, "_style_options", _boom(KeyError("bug")))             # guard.safe answers with plain styles
     st = {"project_id": "r", "task": "design", "idea_brief": copy.deepcopy(pm_mock.BRIEF)}
-    with pytest.raises(LLMError):
+    with pytest.raises(LLMError if empty == "pages" else RuntimeError) as e:             # styles come from code: a bug, trying again cannot help
         D.run({**st, "regenerate_note": NOTE})
+    assert isinstance(e.value, LLMError) == (empty == "pages")
     assert "design_spec" in D.run(st)
 
 
