@@ -22,3 +22,11 @@ export function watchStalls(): () => number {
   const timer = setInterval(check, TICK);
   return () => { clearInterval(timer); check(); return stalled; };
 }
+
+/** 計時用的時鐘，單位是毫秒；本程式停住的時間不算。用完要呼叫 stop。 */
+export function patientClock(): { elapsed(): number; stop(): void } {
+  let last = performance.now(), total = 0;
+  const check = () => { const now = performance.now(); total += Math.min(now - last, TICK * 2); last = now; };
+  const timer = setInterval(check, TICK).unref();
+  return { elapsed: () => { check(); return total; }, stop: () => clearInterval(timer) };
+}
