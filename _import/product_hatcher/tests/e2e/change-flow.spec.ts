@@ -1,4 +1,5 @@
 // 真前後端：報告 → 來源 → 計畫 → 確認 → 前後對照 → 差異 → 匯出。真正的後端與測試瀏覽器；只有 Claude 是本機假伺服器。
+import { TOKENS } from "../fixtures/tokens.ts";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -52,7 +53,7 @@ test("報告 → 計畫 → 確認 → 對照 → 匯出：原始檔不變，修
   await close(probe);
   const key = process.env.ANTHROPIC_API_KEY;
   process.env.ANTHROPIC_API_KEY = "sk-ant-FAKE-CHANGE-E2E";
-  const config = { ...loadConfig({}), port, dataDir: join(dir, "data"), secretsDir: join(dir, "secrets"), modelBaseUrl: `http://127.0.0.1:${await listen(claude)}` };
+  const config = { ...loadConfig({ ...TOKENS }), port, dataDir: join(dir, "data"), secretsDir: join(dir, "secrets"), modelBaseUrl: `http://127.0.0.1:${await listen(claude)}` };
   await seed(config.dataDir, data);
   const storage = await openStorage(config.dataDir);
   await storage.write(files.project(data.run.projectId), data.run.snapshot.project);

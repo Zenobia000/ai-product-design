@@ -7,7 +7,8 @@ import type { ModelObservation } from "../../shared/generated/observation.schema
 import { isProductAddress } from "../../shared/derive.ts";
 import { classifyAccess, classifyFailure, isTimeout, type AccessResult } from "./access.ts";
 import { BrowserError, StepTimeout } from "./errors.ts";
-import { startGate } from "./gate.ts";
+import { browserEnv } from "./env.ts";
+import { hostPort, startGate } from "./gate.ts";
 import type { Noise } from "./noise.ts";
 import { patientTimer, watchStalls } from "./patience.ts";
 import { snapshot, VIEWPORT, type Snapshot, type View } from "./snapshot.ts";
@@ -21,6 +22,12 @@ export type SessionOptions = {
   sampleIntervalMs?: number;
   /** 除了 4310～4312，另外封鎖的本機埠；產品改用其他埠啟動時要傳入。 */
   blockedPorts?: readonly number[];
+  /** 可以連的來源（受測版本）。open() 的網址自己一定可以。 */
+  origins?: readonly string[];
+  /** 預設 true：公開網路 80、443 的圖片、樣式、字型與程式檔可以用 GET 讀取。false：只能連受測版本。 */
+  publicAssets?: boolean;
+  /** 受測版本的 <名稱>.localhost 實際在哪一台主機；只由部署設定。 */
+  previewUpstream?: { host: string; port: number } | null;
   /** keep（預設）：對話框留著，寫進 observation.dialog；dismiss：自動按「取消」。 */
   dialogs?: "keep" | "dismiss";
 };
@@ -59,7 +66,10 @@ export type Tab = {
   /** 畫面串流的最後一格；只在對話框開著、無法截圖時使用。 */
   frame: Buffer | null;
 };
-export type NetworkRequest = { url: string; method: string; resourceType: string; mainFrame: boolean };
+/** permitted：依連線規則是否放行；false 時不論 check 怎麼回答都會擋下。 */
+export type NetworkRequest = { url: string; method: string; resourceType: string; mainFrame: boolean; permitted: boolean };
+/** 公開網路只放行看起來正常所需的檔案。資料請求、iframe、影音、表單與 WebSocket 都不放行。 */
+const ASSETS = new Set(["image", "stylesheet", "font", "script"]);
 /** 只在產品內部使用的設定；openAndObserve 與 createSession 不會用到。 */
 export type EngineOptions = SessionOptions & {
   /** 唯一放行的預覽埠：4311 或 4312。 */
@@ -67,7 +77,7 @@ export type EngineOptions = SessionOptions & {
   /** 不使用 service worker，並要求網頁減少動畫。 */
   still?: boolean;
   /** 送出請求前詢問；回傳 false 就取消，畫面停在原處。轉址後的每一站都會再問一次。 */
-  allow?: { every: boolean; check(request: NetworkRequest): boolean };
+  allow?: { check(request: NetworkRequest): boolean };
 };
 export type Look = Observed & { snap: Snapshot | null; earlier: Snapshot | null; tab: Tab };
 export type Engine = Awaited<ReturnType<typeof createEngine>>;
@@ -140,19 +150,19 @@ export async function createEngine(options: EngineOptions = {}) {
   const fail = (error: BrowserError) => { ended ??= error; rejectFatal(error); };
   fatal.catch(() => {});
 
-  const gate = await startGate(options.blockedPorts, options.previewPort);
+  const { origins = [], publicAssets = true } = options;
+  const gate = await startGate({ blockedPorts: options.blockedPorts ?? [], previewPort: options.previewPort ?? null, upstream: options.previewUpstream ?? null });
+  gate.allow(origins);
   let browser: Browser, pid: number | undefined, control: CDPSession | undefined;
   /** 取消優先於其他錯誤，例如啟動途中取消、而啟動本身也失敗。 */
   const setupError = (error: unknown) => signal?.aborted ? new BrowserError("interrupted") : error instanceof BrowserError ? error : new BrowserError("browser_tool_failed", error);
   try {
-    const { ANTHROPIC_API_KEY: _omitted, ...env } = process.env; // 瀏覽器程序不需要金鑰
-    // context 的 locale 管不到日期欄位等瀏覽器內建介面；Linux 依環境變數決定，不設就是英文的「月/日/年」，中文字型也會選錯。
-    if (process.platform === "linux") Object.assign(env, { LANG: "zh_TW.UTF-8", LANGUAGE: "zh_TW" });
     browser = await chromium.launch({
-      channel: "chromium", timeout: LAUNCH_TIMEOUT, env: env as Record<string, string>, proxy: { server: gate.server },
+      channel: "chromium", timeout: LAUNCH_TIMEOUT, env: browserEnv(), proxy: { server: gate.server },
       handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false, // 停止服務由 main.ts 決定
       ignoreDefaultArgs: ["--disable-popup-blocking"], // 和一般瀏覽器一樣，擋下不是使用者觸發的彈出視窗
-      args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
+      // SOCKS 轉接只管 TCP。WebRTC 的 UDP 與 Chromium 自己查的 DNS（STUN 主機名稱、dns-prefetch）會繞過它，所以在這裡關掉；網域改由 gate 解析。
+      args: ["--webrtc-ip-handling-policy=disable_non_proxied_udp", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
     });
   } catch (error) {
     gate.close();
@@ -240,11 +250,21 @@ export async function createEngine(options: EngineOptions = {}) {
   }
 
   /** 在整個瀏覽器攔截，新分頁的第一個請求與轉址後的請求都不會漏掉。 */
-  async function guard({ every, check }: NonNullable<EngineOptions["allow"]>): Promise<void> {
+  async function guard(): Promise<void> {
+    /** 回傳是否送出。這裡只管瀏覽器看得到類型的請求；看不到的（例如 service worker）沒有核准，會在 gate 被拒絕。 */
+    const decide = (request: Omit<NetworkRequest, "permitted">): boolean => {
+      const { url, method, resourceType } = request;
+      if (!/^(https?|wss?):/.test(url)) return options.allow?.check({ ...request, permitted: true }) ?? true;
+      const target = gate.isTarget(url), asset = publicAssets && ASSETS.has(resourceType) && ["GET", "HEAD"].includes(method) && /:(80|443)$/.test(hostPort(url));
+      const sent = (options.allow?.check({ ...request, permitted: target || asset }) ?? true) && (target || asset);
+      if (sent && !target) gate.admit(url);
+      if (!sent && !target) gate.refuse(url);
+      return sent;
+    };
     const cdp = await browser.newBrowserCDPSession();
     cdp.on("Fetch.requestPaused", async ({ requestId, request, resourceType, frameId }) => {
       const url = request.url + (request.urlFragment ?? "");
-      const ask = (mainFrame: boolean) => check({ url, method: request.method, resourceType: resourceType.toLowerCase(), mainFrame });
+      const ask = (mainFrame: boolean) => decide({ url, method: request.method, resourceType: resourceType.toLowerCase(), mainFrame });
       try {
         if (resourceType !== "Document") {
           if (ask(false)) await cdp.send("Fetch.continueRequest", { requestId });
@@ -255,12 +275,14 @@ export async function createEngine(options: EngineOptions = {}) {
         const targets = (await cdp.send("Target.getTargets").catch(() => null))?.targetInfos, target = targets?.find((t) => t.targetId === frameId && t.type === "page");
         const mainFrame = !targets || !!target;
         if (ask(mainFrame)) return void await cdp.send("Fetch.continueRequest", { requestId });
-        await cdp.send("Fetch.failRequest", { requestId, errorReason: "Aborted" });
+        await cdp.send("Fetch.failRequest", { requestId, errorReason: mainFrame ? "Aborted" : "BlockedByClient" });
         // 為了被擋下的網址而開的空白分頁沒有內容，一併關閉。
         if (target?.openerId && !/^https?:/.test(target.url)) await cdp.send("Target.closeTarget", { targetId: target.targetId });
       } catch { /* 分頁或瀏覽器已經關閉 */ }
     });
-    await cdp.send("Fetch.enable", { patterns: [every ? { urlPattern: "*" } : { urlPattern: "*", resourceType: "Document" }] });
+    await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+    // 攔截請求時看不到 WebSocket，另外處理；繞過這一層的，沒有核准一樣連不出去。
+    await context.routeWebSocket((address) => !gate.isTarget(address.href), (socket) => { decide({ url: socket.url(), method: "GET", resourceType: "websocket", mainFrame: false }); void socket.close(); });
   }
 
   try {
@@ -276,7 +298,7 @@ export async function createEngine(options: EngineOptions = {}) {
       colorScheme: "light", locale: "zh-TW", timezoneId: "Asia/Taipei", acceptDownloads: false,
       ...(options.still && { serviceWorkers: "block" as const, reducedMotion: "reduce" as const }),
     }), LAUNCH_TIMEOUT);
-    if (options.allow) await step("network rules", guard(options.allow), LAUNCH_TIMEOUT);
+    await step("network rules", guard(), LAUNCH_TIMEOUT);
     await step("permissions", context.grantPermissions([]), LAUNCH_TIMEOUT); // 定位、通知、相機等一律拒絕
     context.on("page", track);
     await step("new page", context.newPage(), LAUNCH_TIMEOUT);
@@ -351,6 +373,8 @@ export async function createEngine(options: EngineOptions = {}) {
 
   return {
     tabs, view, downloads, context, opening, current, step, failure, look, dialogOpened, sampleIntervalMs, navigationTimeoutMs,
+    /** 換一批可以連的來源。 */
+    allow: gate.allow, refused: gate.refused,
     /** open() 最後看到的畫面。 */
     last: () => last,
     /** 最近一次 open() 沒有拿到網頁，是因為等太久。 */
@@ -359,6 +383,7 @@ export async function createEngine(options: EngineOptions = {}) {
       let target: URL;
       try { target = new URL(url); } catch (error) { throw new BrowserError("url_not_allowed", error); }
       if (!["http:", "https:"].includes(target.protocol) || target.username || target.password || (isProductAddress(target.href) && !(options.previewPort && target.origin === `http://127.0.0.1:${options.previewPort}`))) throw new BrowserError("url_not_allowed");
+      if (!gate.isTarget(target.href)) gate.allow([target.origin, ...origins]);
       const checkedAt = () => new Date().toISOString();
       const nothing = (error: unknown): OpenResult => {
         debug("no page: %s", error);

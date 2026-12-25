@@ -63,7 +63,7 @@ function Pick({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
       busy={decide.isPending} error={decide.isError ? writeError(decide.error) : undefined}
     >
       <Choice legend="提案" value={chosen} onChange={setChosen} options={checkpoint.options.map((o, i) => ({ value: o.id, label: `${letter(i)} ${o.label}` }))} />
-      {checkpoint.allow_text && <TextArea label="想怎麼調？（選填）" hint="例如：字再大一點、主色換成藍色" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />}
+      {checkpoint.allow_text && <TextArea label="選好後要微調什麼？（選填）" hint="例如：字再大一點、主色換成藍色。只調整你選的風格，不會重出三個提案" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />}
     </DecisionCard>
   );
 }
@@ -77,7 +77,10 @@ export function StylePage() {
       }}
     >
       {(p) => {
-        const gate = pendingOf(p, "select_style") ?? decidedOf(p, "select_style");
+        // 重做中舊關卡已標 superseded：上一次的提案照樣顯示（只能看）
+        const gate = p.regenerating?.kind === "select_style"
+          ? p.checkpoints.filter((c) => c.kind === "select_style").at(-1)
+          : pendingOf(p, "select_style") ?? decidedOf(p, "select_style");
         return gate ? <Proposals checkpoint={gate} /> : <EmptyState title="還沒有視覺提案">概念書定案後，設計大師（AI）會在這裡放提案。</EmptyState>;
       }}
     </DiscoveryShell>

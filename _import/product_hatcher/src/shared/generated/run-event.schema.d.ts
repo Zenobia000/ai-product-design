@@ -157,6 +157,23 @@ export type TaskAttempt = {
     | "local_request_missing"
     | "site_link"
   )[];
+  /**
+   * 執行器在這次嘗試中擋掉的連線，同一主機、埠與原因只列一次；依首次發生的順序，超過 20 筆就不再加。沒有就是空陣列；舊紀錄沒有這一項。報告用它分辨「網站壞了」與「被我們擋掉」，不提供給扮演人設的模型。
+   *
+   * @maxItems 20
+   */
+  blockedConnections?: {
+    /**
+     * 只有主機名稱或 IP；不含帳號、路徑與查詢字串。
+     */
+    host: string;
+    port: number;
+    /**
+     * not_allowed：不允許的連線，例如送往公開網站的換頁、表單、POST 或 WebSocket；internal_address：內部、本機或 metadata 位址；port_not_allowed：公開網站使用不允許的埠。
+     */
+    reason: "not_allowed" | "internal_address" | "port_not_allowed";
+    count: number;
+  }[];
   startConditionCheck: {
     status: "not_checked" | "met" | "not_met";
     message: string | null;
@@ -349,6 +366,40 @@ export type ActionEvent = {
   startedAt: string;
   endedAt: string | null;
 };
+/**
+ * 電腦 1280×800 或手機寬度 390×844；一輪只用一種。後者是手機寬度的桌面瀏覽器，不是真手機。
+ */
+export type Viewport = {
+  width: 1280 | 390;
+  height: 800 | 844;
+  deviceScaleFactor: 1;
+} & (
+  | {
+      width?: 1280;
+      height?: 800;
+      [k: string]: unknown;
+    }
+  | {
+      width?: 390;
+      height?: 844;
+      [k: string]: unknown;
+    }
+);
+export type Image = {
+  width: 1280 | 390;
+  height: 800 | 844;
+} & (
+  | {
+      width?: 1280;
+      height?: 800;
+      [k: string]: unknown;
+    }
+  | {
+      width?: 390;
+      height?: 844;
+      [k: string]: unknown;
+    }
+);
 
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
@@ -398,16 +449,11 @@ export interface Box {
   height: number;
 }
 /**
- * 視窗座標，CSS px，原點在視窗左上角。
+ * 視窗座標，CSS px，原點在視窗左上角。上限是兩種視窗的最大值；是否在該輪的視窗內另由點擊欄位與規則 R09 檢查。
  */
 export interface Point {
   x: number;
   y: number;
-}
-export interface Viewport {
-  width: 1280;
-  height: 800;
-  deviceScaleFactor: 1;
 }
 /**
  * 主文件捲動位置，CSS px，四捨五入為整數。
@@ -415,10 +461,6 @@ export interface Viewport {
 export interface Scroll {
   x: number;
   y: number;
-}
-export interface Image {
-  width: 1280;
-  height: 800;
 }
 /**
  * This interface was referenced by `undefined`'s JSON-Schema

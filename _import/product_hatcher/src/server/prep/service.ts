@@ -1,4 +1,5 @@
 // 專案、網址檢查、人設與任務說明書的版本規則（docs/architecture/runtime-rules.md「版本與確認」）。
+import type { SessionOptions } from "../browser/index.ts";
 import { randomUUID } from "node:crypto";
 import { personaSetContentHash, taskSpecContentHash } from "../../shared/derive.ts";
 import type { ConfirmRequest, CreateProjectRequest, PersonaSetView, SavePersonasRequest, SaveTasksRequest, TaskSpecView, UpdateProjectRequest } from "../../shared/generated/api.schema.d.ts";
@@ -16,6 +17,7 @@ import type { AccessCheck, OpenedPage, OpenPage } from "./open-page.ts";
 import { diversityCheck, isOwnAddress, programReviewItems, samePersonas, taskProblems, type Problem, type ReviewItem } from "./rules.ts";
 
 export type PrepOptions = {
+  network?: Pick<SessionOptions, "publicAssets" | "previewUpstream">;
   port: number;
   storage: Storage;
   secrets: Pick<Secrets, "apiKeySource" | "listCredentials" | "redactor">;
@@ -31,7 +33,7 @@ const invalid = (details: Problem[]) => new ApiError("validation_failed", { deta
 
 export type Prep = ReturnType<typeof createPrep>;
 
-export function createPrep({ port, storage, secrets, model, openPage }: PrepOptions) {
+export function createPrep({ port, network, storage, secrets, model, openPage }: PrepOptions) {
   // ---- 同一專案的讀取、檢查、寫入依序執行，避免兩個請求互相覆蓋 ----
   const tails = new Map<string, Promise<unknown>>();
   function lock<T>(projectId: string, work: () => Promise<T>): Promise<T> {
@@ -144,7 +146,7 @@ export function createPrep({ port, storage, secrets, model, openPage }: PrepOpti
     if (page.observation) labels.set(projectId, { url, items: visibleLabels(page.observation) });
     return next;
   });
-  const open = (url: string, signal: AbortSignal) => openPage(url, { signal, blockedPorts: [port] });
+  const open = (url: string, signal: AbortSignal) => openPage(url, { signal, blockedPorts: [port], ...network });
 
   /** 產生前重新開啟起始頁；打不開就更新檢查結果並回對應的錯誤。 */
   async function startPage(project: Project, signal: AbortSignal): Promise<{ observation: ModelObservation; screenshot: Buffer; finalUrl: string | null }> {

@@ -1,15 +1,19 @@
 // 0003「留待實測」T22 的兩項：自製靜態網站的網址對應，以及預覽中各種請求實際連到哪裡。真正的預覽伺服器與瀏覽器，不連外部網站。
 import { join } from "node:path";
-import { afterAll, expect, onTestFinished, test } from "vitest";
+import { afterAll, expect, onTestFinished, test, vi } from "vitest";
 import { createTaskBrowser, openPreviewPage } from "../../../../src/server/browser/index.ts";
 import { comparePages, previewLimits } from "../../../../src/server/revision/compare.ts";
 import { absoluteLinks } from "../../../../src/server/revision/inspect.ts";
 import { createPreview } from "../../../../src/server/revision/preview.ts";
 import { scan } from "../../../../src/server/revision/scan.ts";
 import { effectiveOrigins, previewPage, PREVIEW_ORIGIN } from "../../../../src/shared/derive.ts";
+import { publish } from "../../../fixtures/public-net.ts";
 import { noBrowsersLeft, serve } from "../../browser/support.ts";
 import { tempDir } from "../../server/helpers.ts";
 import { writeSite } from "../helpers.ts";
+
+vi.mock("node:dns/promises", async (real) => (await import("../../../fixtures/public-net.ts")).fakeDns(await real()));
+vi.mock("node:net", async (real) => (await import("../../../fixtures/public-net.ts")).fakeNet(await real()));
 
 const LONG = { timeout: 240_000 };
 afterAll(noBrowsersLeft, 120_000);
@@ -61,7 +65,7 @@ test.each(SITES)("網址對應：$name", async ({ project, entry, files, rows })
 });
 
 // ---- 請求 ----
-/** 正式網站與另一個外部網站，都只在本機；記下誰真的收到請求。 */
+/** 正式網站與另一個外部網站，都只在本機，用假的公開網域；記下誰真的收到請求。 */
 async function outside() {
   const got: string[] = [];
   const site = (name: string) => serve((request, response) => {
@@ -71,7 +75,7 @@ async function outside() {
   });
   const [official, other] = await Promise.all([site("正式"), site("外部")]);
   onTestFinished(async () => { await Promise.all([official.close(), other.close()]); });
-  return { got, official: `http://127.0.0.1:${official.port}`, other: `http://localhost:${other.port}` };
+  return { got, official: publish("official.test", official.port), other: publish("other.test", other.port) };
 }
 type World = Awaited<ReturnType<typeof outside>>;
 
@@ -130,9 +134,9 @@ test("外部字型與圖片：照常載入，不列為限制", LONG, async () =>
   expect([result.capture, result.test]).toEqual([{ got, limits: [] }, { got, limits: [] }]);
 });
 
-test("外部與寫死正式網址的資料請求：會連過去，並記為限制", LONG, async () => {
+test("外部與寫死正式網址的資料請求：擋下，並記為限制", LONG, async () => {
   const world = await outside(), result = await visit(world, { "index.html": page(`<p>內容</p><script>fetch('${world.other}/a.json'); fetch('${world.official}/b.json'); fetch('/none.json').then((r) => r.text());</script>`) });
-  const both = { got: ["外部 /a.json", "正式 /b.json"], limits: ["external_request", "local_request_missing", "site_link"] };
+  const both = { got: [], limits: ["external_request", "local_request_missing", "site_link"] };
   expect([result.capture, result.test]).toEqual([both, both]);
   // 網頁不讀 404 的內容時，瀏覽器不會回報請求結束；兩邊仍都要記到。
   const unread = await visit(world, { "index.html": page("<p>內容</p><script>fetch('/none.json');</script>") });

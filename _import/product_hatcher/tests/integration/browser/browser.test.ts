@@ -23,7 +23,7 @@ beforeAll(async () => {
     if (url.pathname === "/file") return void res.writeHead(200, { "content-type": "application/octet-stream", "content-disposition": "attachment; filename=a.bin" }).end("x");
     if (url.pathname === "/attack") return void res.end(`<meta charset=utf-8><p id=p>…</p><script>(async()=>{const o="127.0.0.1:${forbidden.port}",r=[];
       for(const u of ["http://"+o,"http://localhost:${forbidden.port}","/to?u=http://"+o])r.push(await fetch(u,{mode:"no-cors"}).then(()=>"通",()=>"擋"));
-      r.push(await new Promise(d=>{const w=new WebSocket("ws://"+o);w.onopen=()=>d("通");w.onerror=()=>d("擋")}));p.textContent=r.join("")})()</script><iframe src="http://127.0.0.1:${forbidden.port}/"></iframe>`);
+      r.push(await new Promise(d=>{const w=new WebSocket("ws://"+o);w.onopen=()=>d("通");w.onclose=()=>d("擋")}));p.textContent=r.join("")})()</script><iframe src="http://127.0.0.1:${forbidden.port}/"></iframe>`);
     const page = PAGES[url.pathname];
     if (page === undefined) res.statusCode = 404;
     res.end(page ?? "not found");

@@ -1,4 +1,5 @@
 // 設定、金鑰與測試帳號：真正的 DPAPI、真正的後端程序，以及本機假 Claude。
+import { AUTH, TOKENS } from "../../fixtures/tokens.ts";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -21,12 +22,12 @@ afterEach(() => vi.unstubAllEnvs());
 
 async function start(handlers: Parameters<typeof fakeClaude>[0]) {
   const dir = tempDir(), claude = await fakeClaude(handlers), log: string[] = [];
-  const config = { ...loadConfig({ UXT_DATA_DIR: join(dir, "data"), UXT_SECRETS_DIR: join(dir, "secrets") }), modelBaseUrl: claude.url };
+  const config = { ...loadConfig({ ...TOKENS, UXT_DATA_DIR: join(dir, "data"), UXT_SECRETS_DIR: join(dir, "secrets") }), modelBaseUrl: claude.url };
   const app = await buildApp({ config, logStream: { write: (line) => { log.push(line); } } });
   onTestFinished(() => app.close()); // 比刪除暫存資料夾先執行
   const host = `127.0.0.1:${config.port}`, seen: string[] = [];
   const call = async (method: "GET" | "PUT" | "POST" | "DELETE", url: string, payload?: object) => {
-    const response = await app.inject({ method, url: `/api/v1${url}`, headers: { host, origin: `http://${host}`, "x-uxt-request": "1" }, ...(payload && { payload }) });
+    const response = await app.inject({ method, url: `/api/v1${url}`, headers: { host, origin: `http://${host}`, "x-uxt-request": "1", ...AUTH }, ...(payload && { payload }) });
     seen.push(response.body);
     if (response.statusCode >= 400) expect(validator("error.schema.json")(response.json())).toBe(true);
     return { status: response.statusCode, body: response.body ? response.json() : null };
@@ -83,10 +84,10 @@ describe("金鑰", () => {
 
   test("機密不可放在資料夾內；Claude 位址只能改成本機", () => {
     const data = resolve("/d");
-    expect(() => loadConfig({ UXT_DATA_DIR: data, UXT_SECRETS_DIR: join(data, "secrets") })).toThrow("UXT_SECRETS_DIR");
-    expect(() => loadConfig({ UXT_DATA_DIR: data, UXT_SECRETS_DIR: data })).toThrow("UXT_SECRETS_DIR");
-    expect(loadConfig({ UXT_DATA_DIR: data, UXT_SECRETS_DIR: `${data}2` }).modelBaseUrl).toBe("https://api.anthropic.com");
-    for (const url of ["https://evil.example", "http://127.0.0.1:1@evil.example", "http://127.0.0.1.evil.example:1"]) expect(() => loadConfig({ UXT_MODEL_BASE_URL: url })).toThrow("UXT_MODEL_BASE_URL");
+    expect(() => loadConfig({ ...TOKENS, UXT_DATA_DIR: data, UXT_SECRETS_DIR: join(data, "secrets") })).toThrow("UXT_SECRETS_DIR");
+    expect(() => loadConfig({ ...TOKENS, UXT_DATA_DIR: data, UXT_SECRETS_DIR: data })).toThrow("UXT_SECRETS_DIR");
+    expect(loadConfig({ ...TOKENS, UXT_DATA_DIR: data, UXT_SECRETS_DIR: `${data}2` }).modelBaseUrl).toBe("https://api.anthropic.com");
+    for (const url of ["https://evil.example", "http://127.0.0.1:1@evil.example", "http://127.0.0.1.evil.example:1"]) expect(() => loadConfig({ ...TOKENS, UXT_MODEL_BASE_URL: url })).toThrow("UXT_MODEL_BASE_URL");
   });
 });
 
@@ -133,7 +134,7 @@ test.runIf(DPAPI)("真正的程序：回應、日誌、data 資料夾與命令�
   };
   const base = `http://127.0.0.1:${port}`, bodies: string[] = [];
   const call = async (method: string, path: string, payload?: object) => {
-    const response = await fetch(`${base}/api/v1${path}`, { method, headers: { origin: base, "x-uxt-request": "1", ...(payload && { "content-type": "application/json" }) }, ...(payload && { body: JSON.stringify(payload) }) });
+    const response = await fetch(`${base}/api/v1${path}`, { method, headers: { origin: base, "x-uxt-request": "1", ...AUTH, ...(payload && { "content-type": "application/json" }) }, ...(payload && { body: JSON.stringify(payload) }) });
     bodies.push(await response.text());
     return response.status;
   };

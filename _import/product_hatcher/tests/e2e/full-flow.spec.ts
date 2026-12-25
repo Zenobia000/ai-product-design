@@ -1,4 +1,5 @@
 // 整個產品走一遍：真正的前後端、真正的瀏覽器與示範站；只有 Claude 是本機假伺服器。每一步都拿畫面和後端存的資料比對。
+import { AUTH } from "../fixtures/tokens.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -21,7 +22,7 @@ test.beforeAll(async () => { test.setTimeout(SLOW); [app, site] = await Promise.
 test.afterAll(async () => { test.setTimeout(SLOW); await Promise.all([app?.close(), site?.close()]); });
 
 async function get<T>(path: string): Promise<T> {
-  const response = await fetch(`${app.url}/api/v1${path}`), body = await response.json();
+  const response = await fetch(`${app.url}/api/v1${path}`, { headers: AUTH }), body = await response.json();
   expect(response.status, JSON.stringify(body)).toBe(200);
   return body as T;
 }

@@ -4,9 +4,9 @@ import { discoveryRoutes } from "../features/discovery/routes";
 import { iterationRoutes } from "../features/iteration/routes";
 import { startRoutes } from "../features/start/routes";
 import { testingRoutes } from "../features/testing/routes";
-import { ComingSoonPage, NotFoundPage } from "./StatusPages";
+import { ComingSoonPage, NotFoundPage, RouteErrorPage } from "./StatusPages";
 
-export const routes: RouteObject[] = [
+const pages: RouteObject[] = [
   ...startRoutes,
   ...discoveryRoutes,
   ...testingRoutes,
@@ -15,3 +15,5 @@ export const routes: RouteObject[] = [
   { path: "/projects/:pid/decisions", element: <ComingSoonPage /> },
   { path: "*", element: <NotFoundPage /> },
 ];
+
+export const routes: RouteObject[] = [{ errorElement: <RouteErrorPage />, children: pages }];

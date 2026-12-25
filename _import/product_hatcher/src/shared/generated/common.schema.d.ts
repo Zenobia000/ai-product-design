@@ -388,6 +388,17 @@ export type TestTarget =
       entryHtml: RelativePath;
       previewOrigin: "http://127.0.0.1:4312";
     };
+export type Viewport =
+  | {
+      width?: 1280;
+      height?: 800;
+      [k: string]: unknown;
+    }
+  | {
+      width?: 390;
+      height?: 844;
+      [k: string]: unknown;
+    };
 
 /**
  * 所有契約共用的識別碼、列舉與小型結構。狀態與原因碼只在此定義一次。
@@ -406,13 +417,9 @@ export interface Confirmation {
    */
   contentSha256: string;
 }
-/**
- * This interface was referenced by `CommonDefinitions`'s JSON-Schema
- * via the `definition` "viewport".
- */
-export interface Viewport {
-  width: 1280;
-  height: 800;
+export interface Viewport1 {
+  width: 1280 | 390;
+  height: 800 | 844;
   deviceScaleFactor: 1;
 }
 /**
@@ -438,7 +445,7 @@ export interface Box {
   height: number;
 }
 /**
- * 視窗座標，CSS px，原點在視窗左上角。
+ * 視窗座標，CSS px，原點在視窗左上角。上限是兩種視窗的最大值；是否在該輪的視窗內另由點擊欄位與規則 R09 檢查。
  *
  * This interface was referenced by `CommonDefinitions`'s JSON-Schema
  * via the `definition` "point".

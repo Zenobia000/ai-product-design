@@ -5,6 +5,45 @@
  * and run json-schema-to-typescript to regenerate this file.
  */
 
+/**
+ * This interface was referenced by `Evidence`'s JSON-Schema
+ * via the `definition` "image".
+ */
+export type Image = {
+  width: 1280 | 390;
+  height: 800 | 844;
+} & Image1;
+export type Image1 =
+  | {
+      width?: 1280;
+      height?: 800;
+      [k: string]: unknown;
+    }
+  | {
+      width?: 390;
+      height?: 844;
+      [k: string]: unknown;
+    };
+/**
+ * 電腦 1280×800 或手機寬度 390×844；一輪只用一種。後者是手機寬度的桌面瀏覽器，不是真手機。
+ */
+export type Viewport = {
+  width: 1280 | 390;
+  height: 800 | 844;
+  deviceScaleFactor: 1;
+} & (
+  | {
+      width?: 1280;
+      height?: 800;
+      [k: string]: unknown;
+    }
+  | {
+      width?: 390;
+      height?: 844;
+      [k: string]: unknown;
+    }
+);
+
 export interface Evidence {
   /**
    * 契約格式版本，與資料本身的版本（version）不同。
@@ -69,19 +108,6 @@ export interface Evidence {
    */
   noiseRegionCount: number;
   maskedRegionCount: number;
-}
-/**
- * This interface was referenced by `Evidence`'s JSON-Schema
- * via the `definition` "image".
- */
-export interface Image {
-  width: 1280;
-  height: 800;
-}
-export interface Viewport {
-  width: 1280;
-  height: 800;
-  deviceScaleFactor: 1;
 }
 /**
  * 主文件捲動位置，CSS px，四捨五入為整數。

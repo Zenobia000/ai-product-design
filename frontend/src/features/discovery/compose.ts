@@ -57,6 +57,7 @@ export async function compose(id: string, progress: Project['progress'] = null):
     p.error_kind = [...tasks].reverse().find((t) => t.status === 'failed')?.error_kind ?? null
   }
   p.checkpoints = cps
+  p.regenerating = (snap as Snapshot & { regenerating?: Project["regenerating"] }).regenerating ?? null
   p.stale_artifacts = (snap as Snapshot & { stale_artifacts?: string[] }).stale_artifacts ?? []
   p.artifact_refs = refs.map((r): ArtifactRefT => ({ type: r.type, version: r.version, created_at: r.created_at, stale: !!r.stale }))
   if (usage) {
@@ -83,7 +84,8 @@ export async function compose(id: string, progress: Project['progress'] = null):
   p.acceptance_history = accs.filter((x): x is AcceptanceReport => !!x)
   p.artifacts = { idea_brief: brief, research_report: report, acceptance_report: acc, design_spec: design }
   p.poc_builds = pocs.filter((x): x is POCBuild => !!x)
-  p.artifacts.poc_build = p.poc_builds[p.poc_builds.length - 1]
+  const atTrial = (p.checkpoints.find((c) => (c.kind as string) === 'trial' && c.status === 'pending')?.context as { poc_version?: number } | undefined)?.poc_version
+  p.artifacts.poc_build = p.poc_builds.find((b) => b.version === atTrial) ?? p.poc_builds[p.poc_builds.length - 1]
 
   // 依時間戳合併成對話流
   const items: { at: string; m: Message }[] = []
