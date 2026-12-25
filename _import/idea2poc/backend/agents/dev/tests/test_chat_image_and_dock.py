@@ -212,7 +212,8 @@ class Page(unittest.TestCase):
 
     def test_a_failing_browser_voice_points_to_the_written_reply(self):
         text = self.read_aloud("fail")
-        self.assertIn("朗讀失敗（synthesis-failed），請直接閱讀文字回覆", text)
+        self.assertIn("朗讀失敗，請直接閱讀文字回覆（這次沒用聯發科語音：", text)        # 失敗訊息不蓋掉原因
+        self.assertNotIn("synthesis-failed", text)
 
     def test_without_a_chinese_voice_nothing_is_read_and_both_reasons_show(self):
         text = self.read_aloud("no_voice")

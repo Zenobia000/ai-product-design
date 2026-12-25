@@ -1572,10 +1572,10 @@ export function useSpeaker(lang = 'zh-TW') {
       let started = false
       u.onstart = () => { started = true; setStatus(`🔊 正在朗讀…（瀏覽器語音${because}）`) }
       u.onend = () => { clearTimeout(timer.current); setStatus(`朗讀完成${because}`) }
-      u.onerror = (e) => { clearTimeout(timer.current); if (e.error !== 'canceled' && e.error !== 'interrupted') setStatus(`朗讀失敗（${e.error || '未知原因'}），請直接閱讀文字回覆`) }
+      u.onerror = (e) => { clearTimeout(timer.current); if (e.error === 'canceled' || e.error === 'interrupted') return; console.warn('speech synthesis failed:', e.error); setStatus(`朗讀失敗，請直接閱讀文字回覆${because}`) }
       timer.current = setTimeout(() => { if (!started) setStatus(`這個環境沒有聲音輸出，已顯示文字回覆（朗讀內容已記錄）${because}`) }, 2500)
       window.speechSynthesis.speak(u)
-    } catch (_) { setStatus('朗讀失敗，請直接閱讀文字回覆') }
+    } catch (err) { console.warn('speech synthesis failed:', err); setStatus(`朗讀失敗，請直接閱讀文字回覆${because}`) }
   }
   useEffect(() => () => { halt() }, [])
   return { supported, status, speak, stop, nanFallback }
