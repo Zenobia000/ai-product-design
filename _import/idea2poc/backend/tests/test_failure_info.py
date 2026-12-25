@@ -59,6 +59,33 @@ def test_a_refusal_stops_the_step_and_can_be_retried(monkeypatch):
         assert s["failure"] is None and s["status"] == "waiting"
 
 
+def test_after_a_repeated_refusal_the_brief_can_be_reopened_and_changed(monkeypatch):
+    from backend.agents.common import llm
+    from backend.app import faults
+    refusing = [True]
+
+    def refuse(pid, stage, *_):
+        if stage == "research" and refusing:
+            raise llm.ModelRefused("競品分析：" + llm.REFUSED_MSG)
+    monkeypatch.setattr(faults, "maybe_inject", refuse)
+    with TestClient(app) as c:
+        pid, s = _fail_at_research(c)
+        assert s["failure"]["detail"].startswith("競品分析：")
+        assert c.post(f"/api/projects/{pid}/retry?wait=true").json()["failure"]["kind"] == "refused"      # refused again
+        cp = [x for x in c.get(f"/api/projects/{pid}/checkpoints").json() if x["kind"] == "confirm_brief"][-1]
+        assert c.get(f"/api/projects/{pid}/checkpoints/{cp['id']}/reopen-preview").json()["blocked_reason"] is None
+        s = c.post(f"/api/projects/{pid}/checkpoints/{cp['id']}/reopen?wait=true", json={"acknowledge_cost": True}).json()
+        assert s["status"] == "waiting" and s["pending_checkpoint"]["kind"] == "confirm_brief" and s["failure"] is None
+        before = c.get(f"/api/projects/{pid}/artifacts/idea_brief").json()["version"]
+        s = c.post(f"/api/projects/{pid}/checkpoints/{s['pending_checkpoint']['id']}/decision?wait=true",
+                   json={"option_ids": ["revise"], "text": "換個說法"}).json()
+        assert s["pending_checkpoint"]["kind"] == "confirm_brief"
+        assert c.get(f"/api/projects/{pid}/artifacts/idea_brief").json()["version"] == before + 1           # the content did change
+        refusing.clear()
+        s = c.post(f"/api/projects/{pid}/checkpoints/{s['pending_checkpoint']['id']}/decision?wait=true", json={"option_ids": ["approve"]}).json()
+        assert s["status"] == "waiting" and s["failure"] is None and c.get(f"/api/projects/{pid}/artifacts/research_report").status_code == 200
+
+
 def test_batch_preserves_failed_evidence_and_replays(tmp_path, monkeypatch):
     with TestClient(app) as c:
         pid, _ = _fail_at_research(c)

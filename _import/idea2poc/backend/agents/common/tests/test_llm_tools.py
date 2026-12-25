@@ -54,6 +54,8 @@ def claude(monkeypatch, tmp_path):
         sent: list = []
         sleeps: list = []
         records: list = []
+        dated = ""          # added to the model name in replies
+        delay = 0.0
     fake = Fake()
     fake.script, fake.sent, fake.sleeps, fake.records = [], [], [], []
 
@@ -69,8 +71,10 @@ def claude(monkeypatch, tmp_path):
                 return
             status, headers, body = answer
             if status == 200:
-                body = {**body, "model": fake.sent[-1]["model"]}      # the API names the model that answered; prices follow it
-            data = json.dumps(body).encode()
+                body = body if not isinstance(body, dict) else {**body, "model": fake.sent[-1]["model"] + fake.dated}
+            if fake.delay:
+                time.sleep(fake.delay)
+            data = body if isinstance(body, bytes) else json.dumps(body).encode()
             self.send_response(status)
             for k, v in {"content-type": "application/json", "content-length": str(len(data)), **headers}.items():
                 self.send_header(k, v)
@@ -134,8 +138,108 @@ def test_usage_is_recorded_with_cache_prices(claude, model, cost):
     rec = claude.records[0]
     assert (rec["prompt_tokens"], rec["completion_tokens"], rec["cache_read_tokens"], rec["cache_write_tokens"]) == (6100, 200, 5000, 1000)
     assert rec["cost_usd"] == pytest.approx(cost) == llm.project_cost("p1") and rec["ok"] and rec["model"] == model
-    assert "click" in rec["raw_output"] and "sig-1" not in rec["raw_output"]
-    assert "raw_output" not in state["llm_usage"][0]
+    assert "raw_output" not in rec and rec["cost_unknown"] == 0      # a good reply must not push 0→1's replies out of llm_raw
+
+
+def test_an_unusable_reply_is_kept_for_debugging_without_its_thinking(claude):
+    claude.script.append(ok(think(), use(), stop="max_tokens"))
+    state = {"project_id": "p1"}
+    with pytest.raises(lt.OutputInvalid):
+        ask(state=state)
+    raw = claude.records[0]["raw_output"]
+    assert "click" in raw and "sig-1" not in raw and "raw_output" not in state["llm_usage"][0]
+
+
+@pytest.mark.parametrize("model,cost", [(H, 0.000285), (S, 0.0052)])
+def test_a_dated_model_name_in_the_reply_is_still_priced(claude, model, cost):
+    claude.dated = "-20261101"
+    claude.script.append(ok(use()))
+    assert ask(model=model).cost_usd == pytest.approx(cost)
+
+
+def test_a_model_without_a_price_is_not_called(claude, monkeypatch):
+    unknown = "anthropic/claude-new-9"
+    with pytest.raises(llm.LLMError, match="單價"):
+        ask(model=unknown)
+    monkeypatch.setenv("LLM_MODEL_DEFAULT", unknown)
+    called = []
+    monkeypatch.setattr(llm.litellm, "completion", lambda **kw: called.append(kw))
+    with pytest.raises(llm.LLMError, match="單價"):
+        llm.complete(START)
+    assert claude.sent == [] and called == []
+    monkeypatch.setenv("LLM_COST_MODE", "zero")             # money is not being counted: allowed
+    claude.script.append(ok(use()))
+    assert ask(model=unknown).cost_usd == 0
+
+
+def test_complete_prices_the_model_it_asked_for(claude, monkeypatch):
+    def fake(**kw):
+        r = llm.litellm.ModelResponse(model=kw["model"].split("/")[1] + "-20261101", choices=[{"message": {"content": "ok"}, "finish_reason": "stop"}])
+        r.usage = llm.litellm.Usage(prompt_tokens=size[0], completion_tokens=1000, total_tokens=size[0] + 1000)
+        return r
+    size = [0]
+    monkeypatch.setattr(llm.litellm, "completion", fake)
+    for model, size[0], cost in ((S, 1000, 0.012), (H, 1000, 0.0006), (H, 150_000, 0.0775)):      # Haiku: ×5 above 100k prompt tokens
+        monkeypatch.setenv("LLM_MODEL_DEFAULT", model)
+        st = {"project_id": "p2"}
+        llm.complete(START, state=st)
+        assert st["llm_usage"][0]["cost_usd"] == pytest.approx(cost)
+
+
+@pytest.mark.parametrize("model", ["anthropic/claude-opus-5-6", "anthropic/claude-Opus-5-5", "anthropic/claude-fable-5-2"])
+def test_models_above_sonnet_are_refused_wherever_they_are_set(claude, monkeypatch, model):
+    """The user's rule (2026-12-25): Haiku 5.5 first, Sonnet 5.6 when needed, never Opus."""
+    with pytest.raises(llm.LLMError, match="不使用"):
+        ask(model=model)
+    monkeypatch.setenv("LLM_FALLBACK_DEFAULT", model)
+    with pytest.raises(llm.LLMError, match="不使用"):
+        llm.fallback_chain("default", H)
+    for name, tier in (("LLM_MODEL_DEFAULT", "default"), ("LLM_MODEL_STRONG", "strong")):
+        monkeypatch.setenv(name, model)
+        monkeypatch.setenv("LLM_MOCK", "1")                 # a wrong setting shows up in mock mode too
+        with pytest.raises(llm.LLMError, match="不使用"):
+            llm.model_for(tier)
+    assert claude.sent == []
+
+
+def test_waiting_calls_see_what_the_running_ones_spent(claude, monkeypatch):
+    """12 threads, 4 slots, a budget that one reply uses up: only the 4 already running get through."""
+    monkeypatch.setenv("LLM_MAX_CONCURRENCY", "4")
+    monkeypatch.setenv("LLM_BUDGET_USD", "0.0002")
+    claude.delay = 0.3
+    claude.script += [ok(use()) for _ in range(12)]
+
+    def one(_):
+        try:
+            return ask().stop_reason
+        except llm.BudgetExceeded:
+            return "budget"
+    with ThreadPoolExecutor(12) as pool:
+        got = list(pool.map(one, range(12)))
+    assert len(claude.sent) == 4 and got.count("budget") == 8
+
+
+def test_judge_ignores_the_budget_and_the_cache(claude, monkeypatch):
+    monkeypatch.setenv("LLM_BUDGET_USD", "0.0002")
+    claude.script += [ok(use()), ok(use())]
+    ask()
+    assert ask(check_budget=False, cache=False).cost_usd > 0
+    assert "cache_control" in claude.sent[0] and "cache_control" not in claude.sent[1]
+
+
+def test_waiting_for_a_slot_counts_against_the_step(claude, monkeypatch):
+    monkeypatch.setenv("LLM_MAX_CONCURRENCY", "1")
+    monkeypatch.setenv("LLM_DEADLINE_MARGIN_S", "0")
+    monkeypatch.setenv("LLM_DEADLINE_MIN_CALL_S", "0.1")
+    slot = llm._semaphore()
+    slot.acquire()
+    try:
+        t = time.time()
+        with pytest.raises(llm.StepDeadline):
+            ask(state={"project_id": "p1", "_step_deadline": t + 0.6})
+        assert time.time() - t < 2 and claude.sent == []
+    finally:
+        slot.release()
 
 
 def test_haiku_costs_more_above_100k_prompt_tokens(claude):
@@ -179,6 +283,8 @@ def test_refusal_truncation_and_too_long_are_told_apart(claude, stop, cls, reaso
     (err(400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API."), llm.CreditExhausted, "model_quota_exceeded"),
     (err(400, "invalid_request_error", "You have reached your specified API usage limits."), llm.QuotaExceeded, "model_quota_exceeded"),
     (err(429, "rate_limit_error", details={"error_code": "workspace_spend_limit_reached"}), llm.QuotaExceeded, "model_quota_exceeded"),
+    (err(429, "rate_limit_error", "x" * 400, details={"error_code": "org_spend_limit_reached"}), llm.QuotaExceeded, "model_quota_exceeded"),
+    (err(400, "invalid_request_error", "x" * 400 + " prompt is too long"), lt.ContextExceeded, "model_context_exceeded"),
     (err(400, "invalid_request_error", "prompt is too long: 1000001 tokens > 1000000 maximum"), lt.ContextExceeded, "model_context_exceeded"),
     (err(413, "request_too_large"), lt.ContextExceeded, "model_context_exceeded"),
     # LiteLLM would answer the next two by removing `strict` / the thinking blocks and trying again
@@ -203,12 +309,23 @@ def test_temporary_failures_are_retried_and_retry_after_is_obeyed(claude):
 
 @pytest.mark.parametrize("answer,cls,reason", [
     (err(529, "overloaded_error", "Overloaded"), llm.ModelUnavailable, "model_unavailable"), (err(500, "api_error"), llm.ModelUnavailable, "model_unavailable"),
-    (err(504, "timeout_error"), lt.CallTimeout, "model_timeout"), ("hang", lt.CallTimeout, "model_timeout")])
+    (err(409, "conflict_error"), llm.ModelUnavailable, "model_unavailable"), (err(504, "timeout_error"), lt.CallTimeout, "model_timeout"), ("hang", lt.CallTimeout, "model_timeout")])
 def test_retries_run_out_without_switching_models(claude, answer, cls, reason):
     claude.script += [answer] * 3
     with pytest.raises(cls) as e:
         ask(timeout=0.3 if answer == "hang" else 30)
     assert lt.reason_of(e.value) == reason and [b["model"] for b in claude.sent] == ["claude-haiku-5-5"] * 3
+    assert claude.records[0]["cost_unknown"] == (3 if answer == "hang" else 0)      # a timeout may have been billed
+
+
+@pytest.mark.parametrize("body", [b"<html>", b"null", b"[]", b""])
+def test_a_200_that_cannot_be_read_is_an_invalid_output(claude, body):
+    claude.script += [(200, {}, body), ok(use())]
+    with pytest.raises(lt.OutputInvalid) as e:
+        ask()
+    assert lt.reason_of(e.value) == "model_output_invalid" and claude.records[0]["cost_unknown"] == 1
+    claude.script[:0] = [(200, {}, body)]
+    assert lt.ask_until_usable(START, system=SYSTEM, tools=TOOLS, state={"project_id": "p1"})[1] == 2      # asked again, both are turns
 
 
 def test_no_connection_is_unavailable(claude, monkeypatch):
@@ -218,6 +335,15 @@ def test_no_connection_is_unavailable(claude, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_BASE", f"http://127.0.0.1:{port}")
     with pytest.raises(llm.ModelUnavailable):
         ask(max_retries=0)
+    assert claude.records[0]["cost_unknown"] == 0            # nothing was sent
+
+
+@pytest.mark.parametrize("key", ["sk-ant-FAKE-1\nsk-ant-FAKE-2", "sk-ant-FAKE-中文"])
+def test_a_key_that_cannot_be_a_header_is_not_printed(claude, monkeypatch, key):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", key)
+    with pytest.raises(lt.AuthFailed) as e:
+        ask()
+    assert lt.reason_of(e.value) == "model_auth_failed" and "FAKE" not in str(e.value) and claude.sent == []
 
 
 def test_no_call_when_the_step_is_almost_over(claude):

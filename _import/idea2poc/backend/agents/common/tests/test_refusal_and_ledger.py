@@ -67,6 +67,39 @@ def test_the_design_step_stops_on_a_refusal_too(replies, tier, model):
     assert models == [model]
 
 
+@pytest.mark.parametrize("what", ["競品分析", "差異化分析"])
+@pytest.mark.parametrize("tier", ["cheap", "strong"])
+def test_a_refused_analysis_says_which_one_and_does_not_change_models(replies, monkeypatch, what, tier):
+    from backend.agents.research import agent
+    monkeypatch.setenv("IDEA2POC_ANALYSIS_TIER", tier)
+    models = replies([('{"competitors": []}', "content_filter")])
+    ctx = agent._Ctx({"project_id": "r3"}, None)
+    with pytest.raises(llm.ModelRefused, match=f"{what}：.*拒答"):
+        agent._analysis(ctx, what, lambda t, n: llm.complete_json(HI, tier=t, retries=n, state=ctx.state))
+    assert models == [S if tier == "strong" else H]
+
+
+def test_ask_ai_does_not_use_a_refused_answer(replies):
+    from backend.agents.common import poc_ask
+    replies([(json.dumps({"answer": "多喝水", "needs_lookup": False}), "content_filter")])
+    out = poc_ask.answer("最近睡不好怎麼辦？")
+    assert out["source"] == "off" and "多喝水" not in json.dumps(out, ensure_ascii=False)
+
+
+def test_ai_fill_does_not_use_a_refused_answer(replies):
+    from backend.agents.common import poc_fill
+    replies([(json.dumps({"values": {"name": "王小明"}}), "content_filter")])
+    with pytest.raises(llm.ModelRefused):                     # the route turns any error into source "off"
+        poc_fill.fill_fields("我是王小明", [{"id": "name", "label": "姓名", "type": "text"}], "2026-12-25", "zh-TW")
+
+
+def test_a_refused_picture_is_not_read(replies):
+    from backend.agents.common import image_notes
+    replies([(json.dumps({"readable": True, "kind": "截圖", "text": "不該採用"}), "content_filter")])
+    out = image_notes.read_one({}, "pm", "image/png", b"x")
+    assert out["ok"] is False and out["text"] == "" and out["why"] == "讀圖失敗"
+
+
 def test_a_refused_step_can_be_retried():
     from backend.app import failure
     assert "refused" in failure.PLAIN and "refused" not in failure.NOT_RETRYABLE

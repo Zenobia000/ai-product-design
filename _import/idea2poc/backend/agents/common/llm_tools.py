@@ -25,9 +25,10 @@ import random
 import re
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Callable, Iterable, Optional, Union
+from typing import Any, Callable, Iterable, Iterator, Optional, Union
 from urllib.parse import urlsplit
 
 from . import llm
@@ -74,7 +75,15 @@ def reason_of(e: BaseException) -> str:
 
 
 _TOO_LONG = re.compile(r"prompt is too long|request_too_large", re.I)
-_SPEND = re.compile(r"spend_limit_reached|you have reached your specified", re.I)
+_SPEND = re.compile(r"you have reached your specified", re.I)      # a 400 with no code of its own; a 429 has details.error_code
+
+
+def _error_code(e: Exception) -> str:
+    """error.details.error_code of Anthropic's error body, "" without one."""
+    at: Any = getattr(e, "body", None)
+    for key in ("error", "details", "error_code"):
+        at = at.get(key) if isinstance(at, dict) else None
+    return at if isinstance(at, str) else ""
 
 
 def _failure(e: Exception, model: str) -> tuple[LLMError, bool]:
@@ -82,7 +91,8 @@ def _failure(e: Exception, model: str) -> tuple[LLMError, bool]:
     if isinstance(e, LLMError):
         return e, False
     import anthropic
-    text = llm.redact(llm.scrub_images(str(e)))[:300]
+    full = llm.redact(str(e))           # compared in full, shown short
+    text = full[:300]
     name = llm._short(model)
     if isinstance(e, anthropic.APITimeoutError):
         return CallTimeout(f"{name}：等不到回覆：{text}"), True
@@ -91,11 +101,11 @@ def _failure(e: Exception, model: str) -> tuple[LLMError, bool]:
     status = getattr(e, "status_code", None)
     if status is None:
         return LLMError(f"{type(e).__name__}: {text}"), False
-    if status == 413 or (status == 400 and _TOO_LONG.search(text)):
+    if status == 413 or (status == 400 and _TOO_LONG.search(full)):
         return ContextExceeded(f"{name}：對話太長：{text}"), False
-    if status == 402 or (status == 400 and llm._CREDIT.search(text)):
+    if status == 402 or (status == 400 and llm._CREDIT.search(full)):
         return CreditExhausted(f"{llm.CREDIT_MSG}｜{name}：{text}"), False
-    if status in (400, 429) and _SPEND.search(text):
+    if _error_code(e).endswith("spend_limit_reached") or (status == 400 and _SPEND.search(full)):
         return QuotaExceeded(f"{name}：已達 Anthropic 設定的花費上限：{text}"), False
     if status in (401, 403, 404):
         return AuthFailed(f"{name}：金鑰無效或沒有這個模型的權限（{status}）：{text}"), False
@@ -103,7 +113,7 @@ def _failure(e: Exception, model: str) -> tuple[LLMError, bool]:
         return CallTimeout(f"{name}：等不到回覆：{text}"), True
     if status == 429:
         return RateLimited(f"{name}：被限速：{text}"), True
-    if status >= 500:                                                   # 529 = overloaded
+    if status == 409 or status >= 500:                                  # 529 = overloaded
         return ModelUnavailable(f"{name}：暫時無法使用（{status}）：{text}"), True
     return LLMError(f"{name}：請求被拒絕（{status}）：{text}"), False
 
@@ -126,6 +136,8 @@ def _client() -> Any:
     key = os.getenv("ANTHROPIC_API_KEY", "").strip()
     if not key:
         raise AuthFailed("沒有設定 ANTHROPIC_API_KEY")
+    if not re.fullmatch(r"[\x21-\x7e]+", key):         # cannot be a header; the HTTP library's own error would print the key
+        raise AuthFailed("ANTHROPIC_API_KEY 含有換行或不能使用的字元")
     base = os.getenv("ANTHROPIC_API_BASE") or os.getenv("ANTHROPIC_BASE_URL") or "https://api.anthropic.com"
     if os.getenv("PYTEST_CURRENT_TEST") and os.getenv("LLM_ALLOW_REAL_IN_TESTS") != "1" and urlsplit(base).hostname not in ("127.0.0.1", "localhost"):
         raise LLMError("pytest must not make real LLM calls: point ANTHROPIC_API_BASE at a local fake server")
@@ -139,7 +151,36 @@ def _client() -> Any:
 def _send(*, model: str, timeout: float, **request: Any) -> dict:
     """The only place that sends. Returns the reply's JSON as received, not the SDK's typed copy, so it can go back unchanged."""
     raw = _client().messages.with_raw_response.create(model=model.split("/", 1)[1], timeout=timeout, **request)
-    return raw.http_response.json()
+    try:
+        msg = raw.http_response.json()
+    except ValueError:
+        msg = None
+    if not isinstance(msg, dict):
+        raise OutputInvalid("Claude 的回覆不是可以解讀的內容")
+    return msg
+
+
+def _cost_unknown(e: Exception) -> bool:
+    """The request may have been answered and billed without us seeing the usage: a timeout or a connection lost after sending,
+    or a 200 that cannot be read. Not when no connection was made at all."""
+    import anthropic
+    if isinstance(e, anthropic.APIConnectionError):         # APITimeoutError is one
+        return type(e.__cause__).__name__ not in ("ConnectError", "ConnectTimeout")     # by name: which HTTP library is the SDK's business
+    return isinstance(e, OutputInvalid)
+
+
+@contextmanager
+def _slot(timeout: float, state: Optional[dict]) -> Iterator[None]:
+    """One of the process's request slots. Waiting for it uses up the step's time like anything else."""
+    slots = llm._semaphore()
+    if llm.remaining(state) is None:
+        slots.acquire()
+    elif not slots.acquire(timeout=timeout):
+        raise StepDeadline("步驟時限快到，還在等其他呼叫結束，沒有送出")
+    try:
+        yield
+    finally:
+        slots.release()
 
 
 # ------------------------------------------------------------------ one request
@@ -202,6 +243,8 @@ def converse(
     agent: str = "unknown",
     state: Optional[dict] = None,
     tag: str = "",
+    cache: bool = True,
+    check_budget: bool = True,
     mock_reply: Union[dict, Callable[[list[dict]], dict], None] = None,
 ) -> Reply:
     """One request, one usage record (retries included). Returns only end_turn / tool_use replies; everything else is raised.
@@ -210,16 +253,21 @@ def converse(
         an edit makes earlier thinking blocks invalid (Sonnet 5.6 answers 400) and misses the cache.
     json_schema: structured output instead of tools (output_config.format).
     model: pin the model of a conversation (default: the tier's model). Must be an Anthropic model.
+    cache: False for a request nothing follows (judge): writing the cache costs extra and would never be read.
+    check_budget: False only for judge, which the budget must not stop (merge contract §2.5: the steps are already paid for).
     At most one tool call per reply is asked for (disable_parallel_tool_use); tool_choice is auto because Sonnet 5.6 rejects forcing.
     mock_reply (LLM_MOCK=1): {"content": [...], "stop_reason": ...} or a function of the messages."""
     model = model or llm.model_for(tier)
     if not model.startswith("anthropic/"):
         raise LLMError(f"converse() only supports Claude models, got {model}")
+    llm._need_price(llm._allowed(model))
     output_config: dict[str, Any] = {"effort": effort}
     if json_schema is not None:
         output_config["format"] = {"type": "json_schema", "schema": json_schema}
     request: dict[str, Any] = {"model": model, "max_tokens": max_tokens, "system": system, "messages": list(messages),
-                               "output_config": output_config, "cache_control": {"type": "ephemeral"}}
+                               "output_config": output_config}
+    if cache:
+        request["cache_control"] = {"type": "ephemeral"}
     if tools:
         request["tools"] = tools
         request["tool_choice"] = {"type": "auto", "disable_parallel_tool_use": True}
@@ -229,10 +277,39 @@ def converse(
     rec: dict[str, Any] = {
         "project_id": project_id, "agent": agent, "model": model, "tier": tier, "prompt_tokens": 0, "completion_tokens": 0,
         "cost_usd": 0.0, "latency_ms": 0, "ok": True, "error": "", "error_kind": "", "retries": 0, "rate_limited_ms": 0,
-        "cost_basis": "mock" if mock else (os.getenv("LLM_COST_MODE") or "equivalent").lower(), "tag": tag, "mock": mock,
+        "cost_basis": "mock" if mock else llm._cost_mode(), "tag": tag, "mock": mock,
         "created_at": datetime.now(timezone.utc).isoformat(), "fallback_from": "", "fallback_tried": [],
-        "cache_read_tokens": 0, "cache_write_tokens": 0, "stop_reason": "", "reason": ""}
-    llm._check_budget(state)            # like complete(): a call stopped by the budget is not a call, so no usage record
+        "cache_read_tokens": 0, "cache_write_tokens": 0, "stop_reason": "", "reason": "",
+        "cost_unknown": 0}              # attempts Anthropic may have billed that are not in cost_usd
+    received = booked = False
+
+    def book() -> None:
+        nonlocal booked
+        if not booked:
+            booked = True
+            rec["latency_ms"] = int((time.perf_counter() - t0) * 1000)
+            llm._record(rec, state)
+
+    def count(msg: dict) -> None:
+        """The reply is paid for whatever its stop_reason: count it before judging it."""
+        usage = msg.get("usage") or {}
+        rec["cache_read_tokens"] = int(usage.get("cache_read_input_tokens") or 0)
+        rec["cache_write_tokens"] = int(usage.get("cache_creation_input_tokens") or 0)
+        rec["prompt_tokens"] = int(usage.get("input_tokens") or 0) + rec["cache_read_tokens"] + rec["cache_write_tokens"]
+        rec["completion_tokens"] = int(usage.get("output_tokens") or 0)
+        rec["cost_usd"] = llm._cost(msg, model)
+        rec["stop_reason"] = msg.get("stop_reason") or ""
+        try:
+            _check_stop(msg)
+        except LLMError as e:
+            # Kept for debugging only when unusable: llm_raw holds 20 replies per project and a round has hundreds.
+            rec.update(ok=False, error=str(e), error_kind=e.error_kind, reason=reason_of(e), raw_output=_raw(msg.get("content")))
+            raise
+        finally:
+            book()
+
+    if check_budget:
+        llm._check_budget(state)        # like complete(): a call stopped by the budget is not a call, so no usage record
     try:
         while True:
             left = llm._call_timeout(timeout, state, "呼叫模型" if not rec["retries"] else "重試")
@@ -242,13 +319,22 @@ def converse(
                     if given is None:
                         raise LLMError(f"LLM_MOCK=1 but this call ({agent}/{tier}) has no mock_reply")
                     msg = {"stop_reason": "tool_use", "usage": {}, **given}
+                    received = True
+                    count(msg)
                 else:
                     rec["rate_limited_ms"] += int(llm._acquire(model, project_id, agent) * 1000)
                     left = llm._call_timeout(timeout, state, "呼叫模型（等待限速後時間不夠）")
-                    with llm._semaphore():
+                    with _slot(left, state):
+                        left = llm._call_timeout(timeout, state, "呼叫模型（等待其他呼叫後時間不夠）")
+                        if check_budget:
+                            llm._check_budget(state)        # others may have used it up while this one waited for its turn
                         msg = _send(timeout=left, **request)
+                        received = True
+                        count(msg)                          # booked before the slot is given up, so the next one sees it
                 break
             except Exception as e:
+                rec["cost_unknown"] += not received and _cost_unknown(e)
+                received = received or isinstance(e, OutputInvalid)
                 failure, again = _failure(e, model)
                 told = _retry_after(e)
                 wait = (told if told is not None else 2.0 * 2 ** rec["retries"]) + random.uniform(0, 0.5)
@@ -259,27 +345,17 @@ def converse(
                 if isinstance(failure, RateLimited):
                     rec["rate_limited_ms"] += int(wait * 1000)
                 time.sleep(wait)
-                llm._check_budget(state)        # other calls of the project may have used it up meanwhile
-        # The reply is paid for whatever its stop_reason: count it before judging it.
-        usage = msg.get("usage") or {}
-        rec["cache_read_tokens"] = int(usage.get("cache_read_input_tokens") or 0)
-        rec["cache_write_tokens"] = int(usage.get("cache_creation_input_tokens") or 0)
-        rec["prompt_tokens"] = int(usage.get("input_tokens") or 0) + rec["cache_read_tokens"] + rec["cache_write_tokens"]
-        rec["completion_tokens"] = int(usage.get("output_tokens") or 0)
-        rec["cost_usd"] = llm._cost(msg)
-        rec["stop_reason"] = msg.get("stop_reason") or ""
-        rec["raw_output"] = _raw(msg.get("content"))
-        _check_stop(msg)
+                if check_budget:
+                    llm._check_budget(state)        # other calls of the project may have used it up meanwhile
         content = msg["content"]
         calls = [ToolCall(b["id"], b["name"], b.get("input")) for b in content if b.get("type") == "tool_use"]
-        return Reply(content, msg["stop_reason"], model, rec["cost_usd"], dict(usage), rec["retries"], calls)
+        return Reply(content, msg["stop_reason"], model, rec["cost_usd"], dict(msg.get("usage") or {}), rec["retries"], calls)
     except LLMError as e:
         rec.update(ok=False, error=llm.scrub_images(str(e))[:500], error_kind=e.error_kind, reason=reason_of(e))
-        e.call_retries, e.call_cost_usd, e.received = rec["retries"], rec["cost_usd"], bool(rec["stop_reason"])
+        e.call_retries, e.call_cost_usd, e.received = rec["retries"], rec["cost_usd"], received
         raise
     finally:
-        rec["latency_ms"] = int((time.perf_counter() - t0) * 1000)
-        llm._record(rec, state)
+        book()
 
 
 # ------------------------------------------------------------------ conversation

@@ -24,7 +24,7 @@ import json
 import re
 from typing import Any, Optional
 
-from .llm import LLMError, complete, extract_json
+from .llm import LLMError, complete, extract_json, raise_if_refused
 
 TAG = "image_read"
 MAX_TEXT = 800
@@ -78,9 +78,11 @@ def read_one(state: dict, agent: str, mime: str, data: bytes, said: str = "") ->
     url = f"data:{mime};base64," + base64.b64encode(data).decode()
     user = [{"type": "text", "text": "使用者這則訊息的文字：" + (_clip(said, 300) or "（沒有文字）")},
             {"type": "image_url", "image_url": {"url": url}}]
+    meta: dict = {}
     try:
         reply = complete([{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], tier="vision", agent=agent,
-                         state=state, max_tokens=900, json_mode=True, tag=TAG, mock_response=MOCK)
+                         state=state, max_tokens=900, json_mode=True, tag=TAG, meta=meta, mock_response=MOCK)
+        raise_if_refused(meta)
         raw = extract_json(reply)
     except LLMError as e:
         kind = getattr(e, "error_kind", "")
