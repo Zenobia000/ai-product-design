@@ -311,3 +311,19 @@ test.each([["漏送", undefined], ["external", "external"], ["不認得的值", 
   expect((await call("POST", "/runs", request())).statusCode).toBe(200);
   await until("completed");
 });
+
+test("結果超過 40 MB：回 result_too_large，這一輪與單筆證據照常查得到", async () => {
+  await start({ decide: happy });
+  await call("POST", "/runs", request());
+  await until("completed");
+  const file = join(dir, "data", "runs", "run_one", "evidence.jsonl"), [line] = (await readFile(file, "utf8")).split("\n"), one = JSON.parse(line!) as { evidenceId: string; visibleText: string };
+  // 中文一個字三個位元組；用字數量會少算，所以總字數刻意壓在 4000 萬以下。
+  const copies = Array.from({ length: 1000 }, (_, i) => JSON.stringify({ ...one, evidenceId: `evd_big-${i}`, visibleText: "字".repeat(20_000) }));
+  expect(copies.join("").length).toBeLessThan(40_000_000);
+  await appendFile(file, `${copies.join("\n")}\n`);
+  const response = await call("GET", "/runs/run_one/result");
+  refused(response, 422, "result_too_large");
+  expect(response.json()).toMatchObject({ error: { retryable: false } });
+  expect((await view()).status).toBe("completed");
+  expect((await call("GET", `/runs/run_one/evidence/${one.evidenceId}`)).statusCode).toBe(200);
+}, 60_000);
