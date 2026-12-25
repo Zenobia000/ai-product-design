@@ -301,7 +301,7 @@ def _broken(raw: dict) -> dict:
     msg = "這個專案的資料有問題，無法顯示"
     return {"id": text["id"], "title": title, "idea": "", "status": "failed", "stage": "clarify", "short_title": title, "mode": MODE, "status_label": msg,
             "pending_action": None, "stale_artifacts": [], "round": 0, "stages": [{"key": k, "label": label, "status": "pending"} for k, label in STAGES],
-            "waiting_for": None, "pending_checkpoint": None, "error": msg, "failure": None, "phase": "discovery", "paused": None,
+            "waiting_for": None, "pending_checkpoint": None, "error": msg, "failure": None, "regenerating": None, "phase": "discovery", "paused": None,
             "created_at": text["created_at"], "updated_at": text["updated_at"]}
 
 
