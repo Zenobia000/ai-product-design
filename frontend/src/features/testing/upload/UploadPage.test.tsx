@@ -71,3 +71,12 @@ test("超過後端給的大小上限就擋下", async () => {
   expect(screen.getByRole("alert")).toHaveTextContent("「index.html」超過大小上限");
   expect(submit()).toBeDisabled();
 });
+
+test("上傳忙碌時寫出下一步", async () => {
+  server.use(http.post("/api/projects/upload", () => HttpResponse.json({ detail: { code: "upload_busy", message: "busy" } }, { status: 429 })));
+  const user = userEvent.setup();
+  renderApp("/upload");
+  await fill(user);
+  await user.click(submit());
+  expect(await screen.findByRole("alert")).toHaveTextContent("現在有其他檔案正在處理，請稍後再按一次。");
+});
