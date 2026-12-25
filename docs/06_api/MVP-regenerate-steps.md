@@ -13,13 +13,17 @@
 | P09 | `select_mvp` | `pm_mvp` | 有說明時一次輕量呼叫，調整功能清單；概念書由程式重組 | 會（當成 `user_feedback`） |
 | P10 | `select_style` | `uiux_design` | 重出三個風格提案（含設計規格） | 模組說明寫會讀 `user_feedback`，**未實測** |
 
+PM 已同意（2026-12-25）：P06 整場重辯、P05 整個研究重跑、到上限回原把關點。端點另開傾向同意，以架構師為準。
+
 P06 不做「只重做結論」：結論和辯論是同一次呼叫產生的，拆開要新增提示詞，也省不到一次呼叫。
 
 `regen_*` 節點包住既有的 `agent_node`：成功才換上新狀態；**任何例外都不往外丟**，保留原狀態、記下 `{kind, message, note}`，照樣回到把關點。`agent_node` 本來就在深拷貝上做、全部驗證過才存交接物，所以舊結果不會被半套蓋掉。
 
 - `pm/mvp.py` 現在自己吞掉模型錯誤、回原建議。重新產生時要讓它往外丟，否則失敗看起來像成功。
 - UIUX 的 `guard.safe` 有程式後備值，同樣的問題要確認。
-- 到花費上限：一樣回原把關點，`kind=budget`。調高上限後再按一次重新產生。
+- 到花費上限：一樣回原把關點，`kind=budget`，舊結果可以決定，不用暫停卡。決定卡上方寫「花費到上限，這次沒有重新產生」，旁邊放「調高上限」，調高後帶原說明再試。
+- 攔下的例外一律寫完整堆疊到後端日誌。模型失敗（拒答、限流、逾時、格式不符、額度）沿用既有 `kind`；其他一律 `kind=bug`，畫面寫「系統出錯」，不寫成一般的重做失敗。
+- 兩處後備值的修改要用「讓模型故意失敗」的測試證明畫面會說失敗。
 
 ## 2. API
 
@@ -27,7 +31,7 @@ P06 不做「只重做結論」：結論和辯論是同一次呼叫產生的，�
 
 | 方法 | 路徑 | 內容 |
 |---|---|---|
-| GET | `/api/projects/{pid}/checkpoints/{cid}/regenerate-preview` | `estimated_cost_usd`（該步上一次實際花費，沒有就 `null`）、`remaining_usd`、`will_mark_stale`、`blocked_reason` |
+| GET | `/api/projects/{pid}/checkpoints/{cid}/regenerate-preview` | `estimated_cost_usd`（該步上一次實際花費；沒有就 `null`，畫面寫「會產生費用」）、`remaining_usd`、`will_mark_stale`、`blocked_reason` |
 | POST | `/api/projects/{pid}/checkpoints/{cid}/regenerate` | `{note}` 必填；202。內部用 `option_ids=["regenerate"]`＋`text` 喚醒同一個 interrupt；舊把關點標 `superseded` |
 
 只有這四種把關點、且是目前等待中的那一個收；其他回 409。結案、重播模式、有一輪內測在跑時比照其他寫入。
@@ -62,7 +66,6 @@ context.regen_failure  上一次重新產生失敗時的 {kind, message, note}
 | 架構師 | 另開端點（本文）或擴充 `decision`？ |
 | AI科學家 | research、persona_debate、uiux design 要加說明欄位（放在 user 訊息的資料欄，系統提示寫明是使用者資料不是指令）；research 的說明要能影響搜尋關鍵字 |
 | AI科學家 | `pm/mvp.py` 的 `_enforce_literal` 要求新項目引用原話，「範圍再小一點」這類說明能不能生效？ |
-| UIUX／PM | 到上限時本做法回原把關點（舊結果可決定），§2.5 寫的是顯示暫停卡。建議在決定卡上方顯示「花費到上限，調高後才能重新產生」，不用暫停卡 |
 
 ## 6. 分批
 
