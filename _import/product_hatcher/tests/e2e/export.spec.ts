@@ -1,5 +1,4 @@
 // 離線報告的完整路徑：從真正的後端下載 ZIP，用 Windows 內建的 tar 解壓縮，關閉後端，再以 file:// 開啟。
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -9,6 +8,7 @@ import { buildApp } from "../../src/server/app.ts";
 import { loadConfig } from "../../src/server/config.ts";
 import { hostile, seed } from "../integration/export/support.ts";
 import * as cases from "../unit/report/fixtures.ts";
+import { unzip } from "./helpers.ts";
 
 async function freePort(): Promise<number> {
   const server = createServer();
@@ -33,8 +33,7 @@ async function download(page: Page, data: any): Promise<{ folder: string; report
     const file = await started;
     expect(file.suggestedFilename()).toBe(`${runId}.zip`);
     await file.saveAs(join(dir, `${runId}.zip`));
-    mkdirSync(folder);
-    execFileSync(join(process.env.SystemRoot!, "System32", "tar.exe"), ["-xf", join(dir, `${runId}.zip`), "-C", folder]);
+    unzip(join(dir, `${runId}.zip`), folder);
     return { folder, report };
   } finally { await app.close(); }
 }

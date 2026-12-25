@@ -9,6 +9,8 @@ import { expected, ISSUE, KEY, leaks, matches, processesUsing, startClaude, star
 import { hashes } from "../integration/revision/product.ts";
 import { watch } from "./helpers.ts";
 
+/** 這組驗收從畫面輸入金鑰（DPAPI）、以 cmd 執行 npm start、用 PowerShell 查殘留程序，都是 Windows 才有的功能。 */
+test.skip(process.platform !== "win32", "只在 Windows 執行：使用 DPAPI 金鑰、cmd、taskkill 與 PowerShell；金鑰功能在融合後移除");
 test.use({ actionTimeout: 15_000 });
 const { browserTurn }: { browserTurn: (kind: string) => Promise<() => void | Promise<void>> } = await import(new URL("../../scripts/browser-turn.mjs", import.meta.url).href);
 const SLOW = 180_000, RUN = 600_000, goal = expected.get("F07")!.tasks[0]!.goal;
