@@ -201,17 +201,22 @@ test("等 backend 超過時限記為 model_timeout；一直連不上就結束整
 });
 
 test("拒絕：沒有 token、帶 Origin、產品自己的服務、範圍外的任務", async () => {
-  await start({ decide: happy }, { UXT_BLOCKED_HOSTS: "api:8000,frontend" });
+  await start({ decide: happy }, { UXT_BLOCKED_HOSTS: "api:8000,frontend", UXT_TARGET_HOSTS: "preview:4174,api,frontend" });
   refused(await call("POST", "/runs", request(), { "x-internal-token": "wrong" }), 401, "unauthorized");
   refused(await call("POST", "/runs", request(), { origin: "http://127.0.0.1:4310" }), 403, "unauthorized");
   refused(await call("GET", "/nothing"), 404, "not_found");
   const aimed = (origin: string) => { const r = structuredClone(request()) as unknown as { target: object; tasks: { startConditions: object; allowedScope: object }[] }; r.target = { startUrl: `${origin}/`, allowedOrigins: [origin], pathPrefix: "/" }; Object.assign(r.tasks[0]!.startConditions, { startUrl: `${origin}/` }); Object.assign(r.tasks[0]!.allowedScope, { origins: [origin] }); return r; };
-  for (const origin of ["http://api:8000", "http://frontend:5173", backend.url]) {
+  for (const origin of ["http://api:8000", "http://frontend:5173", backend.url, "https://example.com", "http://93.184.216.34", "http://10.0.0.5", "http://preview:4175", "http://localhost.example.com"]) {
     refused(await call("POST", "/runs", aimed(origin)), 422, "validation_failed");
     refused(await call("POST", "/observe", { target: aimed(origin).target, viewport: example.viewport }), 422, "validation_failed");
   }
   refused(await call("POST", "/runs", { ...request(), target: { startUrl: "http://127.0.0.1:4173/app/", allowedOrigins: ["http://127.0.0.1:4173"], pathPrefix: "/app/" } }), 422, "validation_failed");
   expect(backend.seen).toEqual([]);
+  for (const origin of ["http://preview:4174", "http://demo-v2.localhost:4174"]) {
+    const runId = `run_${new URL(origin).hostname.replaceAll(/\W/g, "-")}`;
+    expect((await call("POST", "/runs", { ...aimed(origin), runId })).statusCode, origin).toBe(200);
+    await until("completed", runId);
+  }
   // /api/v1 的來源檢查不變：沒有 Origin 的寫入照舊拒絕。
   expect((await app.inject({ method: "POST", url: "/api/v1/runs", headers: { ...AUTH, host: "127.0.0.1:4310" }, payload: {} })).statusCode).toBe(403);
 });

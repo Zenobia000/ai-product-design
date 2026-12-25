@@ -131,3 +131,15 @@ test("換任務不會忘記網域原本是公開位址；當成圖片主機連�
   for (const host of ["later.test", "asset.test"]) expect(await request(open, name(host), 80), host).toBe("refused");
   expect(open.refused()).toEqual(["later.test", "asset.test"].map((host) => ({ host, port: 80, reason: "internal_address", count: 1 })));
 });
+
+test("受測網域同時回公開與內部位址：一律拒絕，順序不影響；只回內部位址的預覽主機可以連", async () => {
+  for (const [host, addresses] of [["mixed-a.example", ["93.184.216.200", "10.9.8.7"]], ["mixed-b.example", ["10.9.8.7", "93.184.216.200"]]] as const) {
+    resolveTo(host, [...addresses]);
+    for (const address of addresses) route(address, 80, site.port);
+    const open = await gate([`http://${host}`]);
+    expect(await request(open, name(host), 80), host).toBe("refused");
+    expect(open.refused()).toEqual([{ host, port: 80, reason: "internal_address", count: 1 }]);
+  }
+  resolveTo("preview-only", "10.9.8.7");
+  expect(await request(await gate(["http://preview-only"]), name("preview-only"), 80)).toContain("hello");
+});

@@ -1,5 +1,5 @@
 // 不經過 SOCKS 轉接的連線：WebRTC 的 UDP，以及 Chromium 自己查的 DNS。由真的接收端確認，不看轉接的紀錄。
-// UDP 在哪裡都能測。DNS 要讓系統的 DNS 指向這裡，只能在 Linux 容器裡測；其他環境會顯示「略過」與原因，不算通過。完整執行：
+// UDP 在哪裡都能測。DNS 要讓系統的 DNS 指向這裡，只能在 Linux 容器裡測；其他環境會顯示「略過」與原因，不算通過；設了 CI 就直接失敗。完整執行：
 //   docker build --target test -t tester-test .
 //   docker run --rm --shm-size=1g --dns 127.0.0.1 tester-test npx vitest run --project browser tests/integration/browser/leak.test.ts
 import { createSocket, type Socket } from "node:dgram";
@@ -90,6 +90,7 @@ describe.each(Object.entries(CASES))("%s", (name, open) => {
 
   test(leaks ? "UDP 會繞過去" : "送不出任何 UDP 封包", () => { if (leaks) expect(seen.packets).toBeGreaterThan(0); else expect(seen.packets).toBe(0); });
   test(leaks ? "DNS 會繞過去" : "送不出任何 DNS 查詢", ({ skip }) => {
+    if (process.env.CI) expect(ownDns, NO_DNS).toBe(true); // 自動測試環境少了設定就要失敗，不能靠略過混過去
     skip(!ownDns, NO_DNS);
     if (leaks) expect(seen.queries).toContain("secret-data.leak.test");
     else expect(seen.queries.filter((x) => x !== "registry.npmjs.org")).toEqual([]); // 用 npx 執行測試時，npm 會自己檢查更新

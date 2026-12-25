@@ -12,10 +12,16 @@ import { createInternalRuns, type InternalRunsOptions } from "./runs.ts";
 export type InternalServices = ReturnType<typeof createInternal>;
 type Options = { config: Config; storage: Storage; onError: NonNullable<InternalRunsOptions["onError"]>; openBrowser?: InternalRunsOptions["openBrowser"] };
 
-/** 產品自己的服務：即使列在 allowedOrigins 也不能測。只寫主機名稱的，擋它的每一個埠。 */
-export function blockedTargets({ backendUrl, blockedHosts }: Pick<Config, "backendUrl" | "blockedHosts">): (url: string) => boolean {
-  const all = new Set([hostPort(backendUrl), ...blockedHosts]);
-  return (url) => { const full = hostPort(url); return all.has(full) || all.has(full.replace(/:\d+$/, "")); };
+/**
+ * 只測我們自己的預覽主機：本機名稱、*.localhost，以及部署設定列出的。產品自己的服務一律不行，只寫主機名稱的擋它的每一個埠。
+ * 外部網址先全部拒絕：契約還沒有欄位說明目標在內部還是外部，外部網域解析到內部位址時分不出是不是攻擊。
+ */
+export function blockedTargets({ backendUrl, blockedHosts, targetHosts }: Pick<Config, "backendUrl" | "blockedHosts" | "targetHosts">): (url: string) => boolean {
+  const blocked = new Set([hostPort(backendUrl), ...blockedHosts]), allowed = new Set(targetHosts);
+  return (url) => {
+    const full = hostPort(url), host = full.replace(/:\d+$/, ""), either = (all: Set<string>) => all.has(full) || all.has(host);
+    return either(blocked) || !(host === "127.0.0.1" || host === "localhost" || host.endsWith(".localhost") || either(allowed));
+  };
 }
 
 export function createInternal({ config, storage, onError, openBrowser }: Options) {
