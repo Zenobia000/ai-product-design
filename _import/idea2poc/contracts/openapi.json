@@ -11926,7 +11926,7 @@
     },
     "/api/projects/{pid}/full": {
       "get": {
-        "description": "一次拿快照＋對話＋把關點＋各交接物最新版（前端組合 Project 用）。",
+        "description": "一次拿快照＋對話＋把關點＋各交接物目前這一版（前端組合 Project 用）。",
         "operationId": "full_api_projects__pid__full_get",
         "parameters": [
           {
