@@ -5,7 +5,7 @@ const TEXT: Record<string, string> = {
   validation: "AI 回傳的內容格式不對", model_output_invalid: "AI 回傳的內容格式不對", model_refused: "模型拒絕了這個請求", refused: "AI 拒絕處理這段內容，所以停在這裡，沒有採用任何結果。",
   no_sources: "找不到可以引用的使用者意見，換個說明再試", llm: "AI 這一步沒有做完，稍後再試",
   quota: "模型額度用完了", model_quota_exceeded: "模型額度用完了", billing: "模型帳號的付款設定有問題", interrupted: "服務中斷過，工作沒有跑完",
-  budget: "這個專案的預算用完了", budget_unknown: "讀不到或寫不進花費紀錄，為了不超支先停下；請檢查磁碟空間與資料庫",
+  budget: "這個專案的花費到上限了", budget_unknown: "讀不到或寫不進花費紀錄，為了不超支先停下；請檢查磁碟空間與資料庫",
   spend_limit: "AI 帳戶的花費上限到了，要先到 Anthropic Console 調整，重試才有用",
   price_unknown: "查不到 AI 型號的單價，算不出花費，所以沒有送出；請先檢查型號設定",
   model_setting: "AI 型號設定有誤，請先檢查設定", auth: "AI 服務的金鑰驗證沒過，請先檢查設定", context: "內容太長，超過 AI 一次能讀的量", truncated: "AI 的回答太長被截斷，沒有採用", exception: "這一步程式出錯",

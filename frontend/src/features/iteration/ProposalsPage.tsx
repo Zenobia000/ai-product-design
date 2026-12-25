@@ -138,12 +138,14 @@ export function ProposalsPage() {
                       <span className={s.meta}>
                         {(c.issue_ids ?? []).map((id) => {
                           const issue = issues.find((i) => i.id === id);
-                          return issue && <span key={id}>　<Link to={`/projects/${pid}/testing/runs/${set.run_id}/report`}>問題 {issue.number}：{issue.title}</Link>{environmentNote(issue) && <span className={s.meta}>（{environmentNote(issue)}）</span>}</span>;
+                          return issue && <span key={id}>　<Link to={`/projects/${pid}/testing/runs/${set.run_id}/report`}>問題 {issue.number}：{issue.title}</Link>{environmentNote(issue) && "（可能是測試環境造成）"}</span>;
                         })}
                       </span>
                     </li>
                   ))}
                 </ul>
+                {[...new Set(p.changes.flatMap((c) => c.issue_ids ?? []).map((id) => environmentNote(issues.find((i) => i.id === id) ?? {})))]
+                  .map((note) => note && <p key={note} className={s.meta}>{note}</p>)}
                 {!!p.unverified?.length && <><h3><Tag tone="warn">還沒驗證</Tag></h3><ul>{p.unverified.map((u) => <li key={u}>{u}</li>)}</ul></>}
                 {set.editable && !closed && <Button small aria-pressed={chosen === p.id} onClick={() => setChosen(p.id)}>{chosen === p.id ? "已選" : "選這個"}<span className="sr-only">（方案 {p.label}）</span></Button>}
               </article>
