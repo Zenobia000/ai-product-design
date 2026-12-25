@@ -372,16 +372,21 @@ def extract_real_evidence(pid: str):
     r = validation.load(pid)
     if not r["files"]:
         raise HTTPException(422, "還沒有上傳任何檔案")
-    if r.get("extract_status") == "running":
+    if not validation.begin_extract(pid):
         return {"status": "running"}
+    from . import events
     from .registry import get_extractor
 
     def run() -> None:
-        fn, _real = get_extractor()
-        tid = db.start_task(pid, "research", "evidence_extract", "research", 0)
-        usage.set_context(pid, "research", tid)
-        validation.extract(pid, fn)
-        db.finish_task(tid)
+        try:
+            fn, _real = get_extractor()
+            tid = db.start_task(pid, "research", "evidence_extract", "research", 0)
+            usage.set_context(pid, "research", tid)
+            done = validation.extract(pid, fn)
+            db.finish_task(tid)
+        except Exception as e:  # noqa: BLE001      沒接住就會永遠停在 running
+            done = validation.fail_extract(pid, f"{type(e).__name__}: {e}")
+        events.emit(pid, "artifact", {"type": "evidence_report", "version": done["version"]})      # 前端收到就重讀，成功失敗都發
     threading.Thread(target=run, daemon=True).start()
     return {"status": "running"}
 

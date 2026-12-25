@@ -62,6 +62,8 @@ def _evidence(call, pid):
     call("get", f"{P}/real-evidence/files/{{fid}}/raw", pid=pid, fid=f["id"])
     call("get", f"{P}/real-evidence/files/{{fid}}/raw", query="?line=1", pid=pid, fid=f["id"])
     call("post", f"{P}/real-evidence/extract", pid=pid)
+    now = call("get", f"{P}/real-evidence", pid=pid)
+    assert now["extract_status"] == "running" or now["testimonies"]       # 回應之後馬上讀，不會看到還沒開始的樣子
     end = time.monotonic() + 30
     while (e := call("get", f"{P}/real-evidence", pid=pid))["extract_status"] == "running" or not e["testimonies"]:
         assert time.monotonic() < end, e
@@ -117,6 +119,33 @@ def test_failed_paused_and_attachment_shapes(call):
     events.emit(pid, "error", {"error": "over", "kind": "budget", "agent": "research", "task": "t", "stage": "research"})
     assert call("get", P, pid=pid)["paused"]["reason"] == "budget_exceeded"
     call("post", f"{P}/retry", query="?wait=true", pid=pid)
+
+
+def test_extract_marks_running_first_and_always_ends_with_an_event(call, monkeypatch):
+    import threading
+
+    from backend.app import events, registry, validation
+    pid = call("post", "/api/projects", {"idea": "x"}, "?wait=true")["id"]
+    call("post", f"{P}/real-evidence/files", {"name": "a.txt", "text": "第一行", "consent_scope": "x"}, pid=pid)
+    gate, sent, started = threading.Event(), [], []
+
+    def broken():
+        started.append(1)
+        gate.wait(10)
+        raise RuntimeError("沒有擷取器")
+    emit = events.emit
+    monkeypatch.setattr(events, "emit", lambda p, t, d: (sent.append((t, d)), emit(p, t, d))[1])
+    monkeypatch.setattr(registry, "get_extractor", broken)
+    for _ in range(2):
+        call("post", f"{P}/real-evidence/extract", pid=pid)
+    assert validation.load(pid)["extract_status"] == "running"
+    gate.set()
+    end = time.monotonic() + 10
+    while not any(t == "artifact" and d["type"] == "evidence_report" for t, d in sent):
+        assert time.monotonic() < end
+        time.sleep(0.05)
+    e = call("get", f"{P}/real-evidence", pid=pid)
+    assert e["extract_status"] == "error" and "沒有擷取器" in e["extract_error"] and len(started) == 1
 
 
 def test_uploaded_project_uses_the_same_snapshot(call):
