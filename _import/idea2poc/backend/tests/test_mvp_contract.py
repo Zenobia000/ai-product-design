@@ -359,8 +359,7 @@ def test_closing_and_reopen(client, pid):
     assert client.get(f"{base}/closing-prd").json()["outcome"] is None
     r = client.put(f"{base}/closing-prd", json={"base_version": 1, "outcome": {"released_on": "2027-01-05", "metric": "預約完成率"}}).json()
     assert r["version"] == 2 and r["outcome"]["metric"] == "預約完成率"
-    assert client.post(f"{base}/reopen").json()["phase"] == "iteration"
-    assert client.get(f"{base}/closing-prd?_stub=stale").json()["stale_reasons"][0]["code"] == "project_reopened"
+    assert code(client.post(f"{base}/reopen")) == "project_not_closed"
 
 
 # ---------------------------------------------------------------- 共通

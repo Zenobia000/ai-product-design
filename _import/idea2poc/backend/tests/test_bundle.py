@@ -69,7 +69,8 @@ def test_roundtrip_export_import_clean_db(monkeypatch, tmp_path):
         assert c.get(f"/api/projects/{pid}/evidence/v1/AC-1/s.png").content == b"\x89PNG-fake"
         assert "usage" and c.get(f"/api/projects/{pid}/usage").json()["calls"][0]["error"] == ""
         assert any(e["type"] == "delivered" for e in db.events_after(pid, 0))
-        # LangGraph 快照也在 → 撤回可用
+        # LangGraph 快照也在 → 重新打開、撤回都可用
+        assert c.post(f"/api/projects/{pid}/iteration/reopen").status_code == 202        # 結案後要先重新打開，才能撤回決定
         cp = [x for x in c.get(f"/api/projects/{pid}/checkpoints").json() if x["kind"] == "select_mvp"][0]
         r = c.post(f"/api/projects/{pid}/checkpoints/{cp['id']}/reopen?wait=true", json={"acknowledge_cost": True})
         assert r.status_code < 300 and r.json()["pending_checkpoint"]["kind"] == "select_mvp", r.text

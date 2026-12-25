@@ -11,7 +11,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from .. import budget, db, failure
+from .. import budget, db, failure, lifecycle
 from .. import phase as phase_mod
 from ..discovery_schemas import ProjectSnapshot, documents
 from ..iteration.schemas import (MAX_UPLOAD_BYTES, UPLOAD_EXTENSIONS, BackTarget, BudgetBody, BudgetState, Flow, Impact, ImpactItem, UploadedVersion,
@@ -34,12 +34,13 @@ def paused_state(p: dict, failed: Optional[dict]) -> Optional[dict]:
 def upload_snapshot(p: dict, stub: Optional[str] = None) -> dict:
     """鍵與 0→1 的 snapshot 相同；沒有五階段，所以 stage＝None、stages＝[]。"""
     paused = paused_state(p, failure.for_project(p))      # 與 0→1 同一套：C 線在產生工作碰到上限時記成 kind=budget
+    closed = lifecycle.is_closed(p)
     if stub == "paused":
         paused = {"reason": "budget_exceeded", "limit_usd": 3.0, "spent_usd": 3.02}
     return {"id": p["id"], "title": p["title"], "idea": p["idea"], "status": p["status"], "stage": None, "short_title": p["title"],
-            "mode": "1to100", "status_label": "1→100・準備內測", "pending_action": None, "stale_artifacts": [], "round": p["round"],
+            "mode": "1to100", "status_label": "1→100・已結案" if closed else "1→100・準備內測", "pending_action": None, "stale_artifacts": [], "round": p["round"],
             "stages": [], "waiting_for": None, "pending_checkpoint": None, "error": p["error"], "failure": None,
-            "phase": phase_mod.compute("1to100", p["status"]), "paused": paused, "created_at": p["created_at"], "updated_at": p["updated_at"]}
+            "phase": phase_mod.compute("1to100", p["status"], finished=closed), "paused": paused, "created_at": p["created_at"], "updated_at": p["updated_at"]}
 
 
 def _check_file(f: UploadFileIn) -> None:
@@ -96,7 +97,7 @@ def upload_version(pid: str, body: UploadVersion):
     return UploadedVersion(version=2, editable=True)
 
 
-@router.post("/projects/{pid}/budget", response_model=BudgetState, responses=errors("project_not_found", "replay_mode", "budget_too_low"))
+@router.post("/projects/{pid}/budget", response_model=BudgetState, responses=errors("project_not_found", "replay_mode", "project_closed", "budget_too_low"))
 def raise_budget(pid: str, body: BudgetBody, request: Request):
     """只管 0→1 與改版；一輪內測的上限用 /testing/runs/{rid}/resume。"""
     p = need_write(pid)
@@ -167,4 +168,4 @@ def get_flow(pid: str, stub: Optional[Literal["testing", "ready", "running", "pa
         back += [BackTarget(step="checkpoint", label=c["question"], checkpoint_id=c["id"], needs_cost_ack=True)
                  for c in db.list_checkpoints(pid) if c["status"] == "decided" and not c["superseded"]]
     return Flow(phase=phase, last_event_id=db.last_event_id(pid), current_version=1 if snap["mode"] == "1to100" else (db.get_artifact(pid, "poc_build") or {}).get("version"),
-                default_run_budget_usd=RUN_BUDGET_USD, active_run_id=active, paused_run_id=paused, blockers=[{"code": c, "message": CODES[c][1]} for c in blockers], actions=actions, back_targets=back)
+                default_run_budget_usd=RUN_BUDGET_USD, active_run_id=active, paused_run_id=paused, blockers=[{"code": c, "message": CODES[c][1]} for c in blockers], actions=actions, back_targets=back, history=lifecycle.history(pid))

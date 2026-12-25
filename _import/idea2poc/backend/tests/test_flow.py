@@ -178,6 +178,7 @@ def test_reopen_decision_flow():
         from backend.app import db
         db.add_usage(pid, "uiux", "m", 1, 1, 0.5, task_id=[t for t in db.list_tasks(pid) if t["stage"] == "design"][0]["id"])
 
+        assert c.post(f"/api/projects/{pid}/iteration/reopen").status_code == 202        # 結案後要先重新打開，才能撤回決定
         # 預覽：會重跑 design/develop/verify，預估花費取過去該階段實際花費
         pv = c.get(f"/api/projects/{pid}/checkpoints/{mvp_cp}/reopen-preview").json()
         assert [r["stage"] for r in pv["rerun_stages"]] == ["design", "develop", "verify"]
@@ -193,7 +194,7 @@ def test_reopen_decision_flow():
         assert set(s["stale_artifacts"]) == {"design_spec", "poc_build", "acceptance_report"}
         cps = {x["id"]: x for x in c.get(f"/api/projects/{pid}/checkpoints").json()}
         assert cps[mvp_cp]["superseded"] and cps[s["pending_checkpoint"]["id"]]["reopened_from"] == mvp_cp
-        assert sum(1 for x in cps.values() if x["kind"] in ("select_style", "trial") and x["superseded"]) == 2
+        assert sum(1 for x in cps.values() if x["kind"] in ("select_style", "trial") and x["superseded"]) == 3      # 風格、已接受的試用、重新打開後的試用
         # 重新決定 → 下游重跑，新版交接物不是 stale、版本續編
         s = decide({"option_ids": ["mvp-1", "mvp-2"]})
         assert s["pending_checkpoint"]["kind"] == "select_style" and "design_spec" not in s["stale_artifacts"]
@@ -206,6 +207,7 @@ def test_reopen_decision_flow():
         s = decide({"option_ids": [s["pending_checkpoint"]["options"][0]["id"]]})
         s = decide({"option_ids": ["accept"]})
         new_mvp = [x for x in c.get(f"/api/projects/{pid}/checkpoints").json() if x["kind"] == "select_mvp" and not x["superseded"]][0]["id"]
+        assert c.post(f"/api/projects/{pid}/iteration/reopen").status_code == 202        # 結案後要先重新打開，才能撤回決定
         db.update_project(pid, options={"fake_rejections": 0, "budget_usd": 0.1})
         r = c.post(f"/api/projects/{pid}/checkpoints/{new_mvp}/reopen", json={"acknowledge_cost": True})
         assert r.status_code == 409 and "預算" in r.json()["detail"]
@@ -274,6 +276,7 @@ def test_fake_rejection_only_before_first_trial(monkeypatch):
                     if a["type"] == "acceptance_report"
                     and c.get(f"/api/projects/{pid}/artifacts/acceptance_report?version={a['version']}").json()["verdict"] == "fail"]
         assert len(fails()) == 1
+        assert c.post(f"/api/projects/{pid}/iteration/reopen").status_code == 202        # 結案後要先重新打開，才能撤回決定
         r = c.post(f"/api/projects/{pid}/checkpoints/{mvp_cp}/reopen?wait=true", json={"acknowledge_cost": True})
         assert r.status_code < 300
         s = r.json()

@@ -58,6 +58,7 @@ def test_inner_reject_once_then_reopen_has_only_one_rejection():
         assert next(x for x in reps[0]["results"] if x["criterion_id"] == "AC-2")["status"] == "fail"
 
         mvp = [x for x in c.get(f"/api/projects/{pid}/checkpoints").json() if x["kind"] == "select_mvp"][0]
+        assert c.post(f"/api/projects/{pid}/iteration/reopen").status_code == 202        # 結案後要先重新打開，才能撤回決定
         r = c.post(f"/api/projects/{pid}/checkpoints/{mvp['id']}/reopen?wait=true", json={"acknowledge_cost": True})
         assert r.status_code < 300, r.text
         s = demo_record.drive(c, pid, say=lambda m: None)

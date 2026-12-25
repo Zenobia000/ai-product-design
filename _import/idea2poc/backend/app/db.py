@@ -329,6 +329,17 @@ def claim_waiting(pid: str, type_: str) -> bool:
         return cur.rowcount == 1
 
 
+def claim_closed(pid: str, status: str) -> bool:
+    """原子地解除結案；用來擋重複按「重新打開」。"""
+    with conn() as c:
+        return c.execute("UPDATE projects SET status=?,updated_at=? WHERE id=? AND status='delivered'", (status, now(), pid)).rowcount == 1
+
+
+def supersede_checkpoint(cid: str) -> None:
+    with conn() as c:
+        c.execute("UPDATE checkpoints SET superseded=1 WHERE id=?", (cid,))
+
+
 # ---- llm_usage
 def add_usage(pid: str, agent: str, model: str, prompt_tokens: int = 0, completion_tokens: int = 0,
               cost_usd: float = 0.0, tier: str = "", latency_ms: int = 0, ok: bool = True,

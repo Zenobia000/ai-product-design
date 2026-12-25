@@ -90,6 +90,11 @@ class Impact(Model):
     blocked: Optional[ErrorDetail] = None
 
 
+class LifecycleEntry(Model):
+    action: Literal["closed", "reopened"]
+    at: str
+
+
 class Flow(Model):
     phase: Phase
     last_event_id: int = Field(description="先讀這裡，再用 ?last_event_id= 連 SSE，避免重播全部歷史")
@@ -100,6 +105,7 @@ class Flow(Model):
     blockers: list[ErrorDetail] = Field([], description="現在不能開始內測的原因，代碼與 POST /testing/runs 的 409 相同")
     actions: list[Action] = []
     back_targets: list[BackTarget] = []
+    history: list[LifecycleEntry] = Field([], description="每次結案與重新打開的時間，舊的在前")
 
 
 # ---------------------------------------------------------------- 方案

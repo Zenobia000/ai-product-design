@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 import threading
 from typing import Any, Literal, Optional, Union
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
@@ -18,10 +18,11 @@ from pydantic import BaseModel
 from shared.schemas import ARTIFACT_TYPES, SCHEMA_VERSION, Stage
 
 from .discovery_schemas import responses as documented
-from . import budget, bundle, concept, db, docs, failure, faults, files, images, poc_ask, poc_fill, trial_notes, usage, validation
+from . import budget, bundle, concept, db, docs, failure, faults, files, images, lifecycle, poc_ask, poc_fill, trial_notes, usage, validation
 from . import phase as phase_mod
 from . import deliverable as deliverable_pkg
 from .routers import iteration as iteration_router, projects as projects_router, testing as testing_router
+from .routers.common import fail
 from .orchestrator import Orchestrator
 
 STAGES = [("clarify", "釐清需求"), ("research", "研究"), ("design", "設計"), ("develop", "開發"), ("verify", "驗收")]
@@ -46,7 +47,8 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Idea→POC Backend", version=SCHEMA_VERSION, lifespan=lifespan)
+app = FastAPI(title="Idea→POC Backend", version=SCHEMA_VERSION, lifespan=lifespan,
+              dependencies=[Depends(lifecycle.guard)])               # 結案後擋寫入，規則在 lifecycle.AFTER_CLOSE
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
                    expose_headers=["Content-Disposition"])    # 前端跨來源下載要讀得到檔名
 app.include_router(poc_ask.router)                            # POST /api/poc/ask：POC 的「問 AI」真回答（上限、逾時在 poc_ask.py）
@@ -563,6 +565,8 @@ async def post_decision(pid: str, cid: str, body: PostDecision, request: Request
         same = cp["user_decision"] == {"option_ids": mine["option_ids"], "text": mine["text"]}
         if same:
             return snapshot(pid)
+        if lifecycle.is_closed(p):
+            raise fail("project_closed")
         raise HTTPException(409, "checkpoint already decided with a different decision")
     if not (p["status"] == "waiting" and (p["waiting_for"] or {}).get("checkpoint_id") == cid):
         raise HTTPException(409, f"project not waiting on this checkpoint yet (status={p['status']})")
@@ -594,7 +598,7 @@ async def post_decision(pid: str, cid: str, body: PostDecision, request: Request
 
 
 STAGE_LABEL = dict(STAGES)
-REOPEN_OK = ("waiting", "delivered", "failed")
+REOPEN_OK = ("waiting", "failed")
 
 
 _TRIAL_SCENARIOS = [
@@ -629,6 +633,8 @@ def _reopen_plan(pid: str, cid: str) -> tuple[dict, dict, dict]:
     blocked = None
     if mode() == "replay":
         blocked = REPLAY_MSG + "；要示範撤回請用 MODE=live"
+    elif lifecycle.is_closed(p):
+        blocked = "專案已結案，請先重新打開"
     elif p["status"] not in REOPEN_OK:
         blocked = f"專案正在執行（status={p['status']}），請等它暫停或失敗後再撤回"
     elif b["exceeded"]:
