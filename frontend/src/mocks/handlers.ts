@@ -11,12 +11,12 @@ const stages = (current: number, status: "running" | "waiting"): ProjectSummary[
 /** 假資料一律用中性名稱，不帶設計稿的示範專案。 */
 export const mockProjects: ProjectSummary[] = [
   {
-    id: "demo-discovery", title: "範例專案甲", entry: "discovery", phase: "discovery", status_label: "等你回答",
+    id: "demo-discovery", title: "範例專案甲", mode: "0to1", phase: "discovery", status_label: "等你回答",
     stages: stages(0, "waiting"), updated_at: "2026-12-25T02:00:00Z",
     pending_action: { type: "answer", kind: "confirm_brief", label: "等你回答", short: "回答問題", question: "主要給誰用？", checkpoint_id: null },
   },
-  { id: "demo-upload", title: "範例專案乙", entry: "upload", phase: "testing", status_label: "準備測試計畫", updated_at: "2026-12-24T09:00:00Z" },
-  { id: "demo-iteration", title: "範例專案丙", entry: "discovery", phase: "iteration", status_label: "內測完成", updated_at: "2026-12-23T09:00:00Z" },
+  { id: "demo-upload", title: "範例專案乙", mode: "1to100", stages: [], phase: "testing", status_label: "準備測試計畫", updated_at: "2026-12-24T09:00:00Z" },
+  { id: "demo-iteration", title: "範例專案丙", mode: "0to1", phase: "iteration", stages: stages(3, "waiting"), status_label: "內測完成", updated_at: "2026-12-23T09:00:00Z" },
 ];
 
 export const handlers = [

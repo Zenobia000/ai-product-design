@@ -25,8 +25,9 @@ export function ProjectsPage() {
         {rows.map((p) => (
           <li key={p.id} style={{ display: "flex", flexWrap: "wrap", gap: "var(--pv-space-12)", alignItems: "center", padding: "var(--pv-space-14)", border: "1px solid var(--pv-border-card)", borderRadius: "var(--pv-radius-12)", background: "var(--pv-bg-surface)" }}>
             <Link to={`/projects/${p.id}`}>{p.short_title ?? p.title}</Link>
-            <Tag tone="plain">{p.entry === "upload" ? "1→100" : "0→1"}</Tag>
+            <Tag tone="plain">{p.mode === "1to100" ? "1→100" : "0→1"}</Tag>
             {p.pending_action && <Tag tone="warn">{p.pending_action.label}</Tag>}
+            {p.paused && <Tag tone="warn">已暫停</Tag>}
             <span>{p.status_label}</span>
             <span style={{ marginLeft: "auto", color: "var(--pv-text-tertiary)" }}>{ago(p.updated_at)}</span>
           </li>
