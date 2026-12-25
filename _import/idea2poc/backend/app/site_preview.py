@@ -16,7 +16,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "poc-runtime"))
 from pocrt.paths import preview_origin                      # noqa: E402
-from pocrt.preview import PreviewServer, host_label         # noqa: E402
+from pocrt.preview import PreviewServer, ensure_preview_server, host_label  # noqa: E402
 
 from . import db, uploads
 from .origin import allowed_origins
@@ -97,6 +97,11 @@ def respond(host: str, request_path: str) -> tuple[int, bytes, str, dict[str, st
 def server(**options) -> PreviewServer:
     """原型與上傳網站共用的預覽伺服器。"""
     return PreviewServer(site=respond, **options)
+
+
+def ensure(port: Optional[int] = None) -> None:
+    """後端啟動時呼叫：重啟後不必等做新原型，舊版本就打得開。"""
+    ensure_preview_server(port=port, site=respond)
 
 
 if __name__ == "__main__":

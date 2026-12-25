@@ -23,7 +23,7 @@ try { const w = new Worker(other + 'secret.js'); w.onerror = () => done('worker'
 """
 
 
-def test_an_embedded_prototype_runs_and_reads_only_itself(tmp_path):
+def test_an_embedded_prototype_runs_and_reads_only_itself(tmp_path, monkeypatch):
     for pid in (A, B):
         dist = tmp_path / pid / "v1" / "dist"
         dist.mkdir(parents=True)
@@ -48,6 +48,7 @@ def test_an_embedded_prototype_runs_and_reads_only_itself(tmp_path):
             pass
     main = ThreadingHTTPServer(("127.0.0.1", 0), Main)
     threading.Thread(target=main.serve_forever, daemon=True).start()
+    monkeypatch.setenv("IDEA2POC_ALLOWED_ORIGINS", f"http://127.0.0.1:{main.server_address[1]}")     # 只有主畫面可以嵌入
     try:
         with sync_api.sync_playwright() as p:
             browser = p.chromium.launch()
