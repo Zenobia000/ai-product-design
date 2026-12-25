@@ -33,9 +33,9 @@
     },
     {
       "id": "issue-analysis",
-      "version": "2.4.0",
+      "version": "2.4.1",
       "file": "issue-analysis.v2.4.md",
-      "sha256": "afb6191ce12a9920407552dd6ab7b2303271bd5df0b4266ce0075009df731a3c",
+      "sha256": "81d08b586c995d25bf80cb8c58e9d8cfd280e6ecb4c72467fa2bb379973100a7",
       "from": "1→100 issue-analysis 2.3.0，加上已知限制與被擋下的連線",
       "inputs": [
         "project_brief",
