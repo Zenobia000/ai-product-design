@@ -11,6 +11,9 @@ from typing import Optional
 from . import db
 
 STAGE_LABEL = {"clarify": "釐清需求", "research": "研究", "design": "設計", "develop": "開發", "verify": "驗收"}
+# 步驟代碼 → 使用者看得懂的名稱；沒列到的只說階段。代碼與 Agent 仍在 step、agent 欄位
+STEP_LABEL = {"pm_clarify": "整理需求", "research": "研究痛點", "persona_debate": "人設辯論", "gap_analysis": "產生缺口問卷", "pm_mvp": "整理功能範圍",
+              "uiux": "設計畫面", "dev": "製作原型", "verify": "驗收原型"}
 # 不重試也沒用的種類：額度用完、預算超過；其餘（限速、過載、逾時、驗證沒過、程式例外）都可以重試這一步
 NOT_RETRYABLE = ("auth", "budget", "quota", "billing", "spend_limit", "price_unknown", "model_setting")
 PLAIN = {
@@ -91,7 +94,7 @@ def for_project(p: dict) -> Optional[dict]:
     stage = d.get("stage") or p.get("stage")
     raw = d.get("error") or p.get("error") or ""
     label = STAGE_LABEL.get(stage or "", stage or "")
-    where = f"「{label}」階段" + (f"的 {d['agent']}（{d.get('step') or d.get('task')}）" if d.get("agent") else "")
+    where = STEP_LABEL.get(d.get("step") or d.get("task") or "") or f"「{label}」階段"
     return {"step": d.get("step") or d.get("task") or stage, "stage": stage, "stage_label": label, "agent": d.get("agent"), "task": d.get("task"),
             "kind": kind, "message": f"{where}失敗：{PLAIN.get(kind, PLAIN['exception'])}", "detail": raw,
             "traceback": d.get("traceback"), "retryable": bool(d.get("retryable", True)) and kind not in NOT_RETRYABLE,

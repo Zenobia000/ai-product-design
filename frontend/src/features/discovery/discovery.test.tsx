@@ -198,6 +198,24 @@ describe("P11 限制說明", () => {
     renderApp("/projects/demo-prototype/discovery/prototype");
     expect(await screen.findByText("收據辨識：固定回傳示意結果")).toBeInTheDocument();
     expect(screen.queryByText("辨識只是示意")).not.toBeInTheDocument();
+    expect(screen.queryByText(/功能巡檢沒有完成/)).not.toBeInTheDocument();
+  });
+
+  it.each([["0to1", true], ["1to100", false]])("%s 專案的原型能不能下載檔案", async (mode, can) => {
+    server.use(http.get("/api/projects/:pid", ({ params }) => HttpResponse.json({
+      id: params.pid, title: "甲", idea: "記帳", mode, phase: "discovery", status: "waiting", stage: "verify", stages: [], status_label: "等你確認", updated_at: "2026-12-25T09:00:00Z" })),
+      http.get("/api/projects/:pid/artifacts/poc_build", () => HttpResponse.json({
+        version: 1, preview_url: "http://prj_a-v1.localhost:4173/preview/prj_a/v1/", features_implemented: [], known_limitations: [] })));
+    renderApp("/projects/demo-prototype/discovery/prototype");
+    await waitFor(() => expect(screen.getByTitle(/原型 v\d+ 預覽/)).toBeInTheDocument());
+    const frame = screen.getByTitle(/原型 v\d+ 預覽/);
+    expect(frame.getAttribute("sandbox")!.includes("allow-downloads")).toBe(can);
+    expect(frame.getAttribute("allow")).toBe(can ? "clipboard-write" : null);
+  });
+
+  it("功能巡檢沒有完成時要明說", async () => {
+    renderApp("/projects/demo-lost-trial/discovery/prototype");
+    expect(await screen.findByText(/功能巡檢沒有完成：這一版還沒有逐一操作過每個按鈕/)).toBeInTheDocument();
   });
 });
 

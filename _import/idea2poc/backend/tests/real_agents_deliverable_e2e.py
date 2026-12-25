@@ -22,6 +22,7 @@ def _free_port() -> int:
 
 _TMP = Path(tempfile.mkdtemp(prefix="e2e-deliv-"))
 os.environ.update({
+    "IDEA2POC_PREVIEW_AUTOSTART": "1",             # conftest turns it off; acceptance has to open the real prototype
     "LLM_MOCK": "1", "IDEA2POC_AGENTS": "auto", "IDEA2POC_DB": str(_TMP / "t.db"),
     "LLM_USAGE_LOG": str(_TMP / "usage.jsonl"), "RESEARCH_CACHE_DIR": str(_TMP / "rcache"),
     "ACCEPTANCE_OUT_DIR": str(_TMP / "acceptance"), "POC_VERSIONS_DIR": str(_TMP / "versions"),
@@ -76,6 +77,7 @@ def test_inner_deliverable_zip_content_and_poc_opens(tmp_path):
     assert "node_modules" not in "".join(rel)
     # 驗收報告的截圖連結都指到存在的檔案
     acc = z.read(top + "驗收報告.md").decode()
+    assert "## 功能巡檢" in acc and "功能巡檢沒有完成" not in acc, acc[:1500]        # the real prototype was opened and every control tried
     links = re.findall(r"\]\(screenshots/([^)]+)\)", acc)
     assert links and all(f"screenshots/{n}" in rel for n in links)
     # 檔名（含中文）UTF-8 旗標：zip 內的名稱可還原，且 flag bit 11 有設

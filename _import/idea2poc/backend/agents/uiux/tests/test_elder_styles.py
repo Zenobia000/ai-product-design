@@ -191,6 +191,12 @@ def _old_names(text: str) -> str:
     return text
 
 
+def _old_words(text):
+    """12/26 換掉給使用者看的內部用語；雜湊仍比對當時的句子，證明只有這一句不同。"""
+    assert "接著製作可以試用的原型。" in text
+    return text.replace("接著製作可以試用的原型。", "設計規格交給 #3 開發 Agent 製作 POC。")
+
+
 def _textbook_flow(skip=()):
     from backend.agents.uiux import invariants
     rules = invariants.RULES
@@ -202,7 +208,7 @@ def _textbook_flow(skip=()):
         d1, m1 = _norm(st["design_spec"]), st["messages"][-1]["content"]
         st.update(task="finalize", chosen_style=next(o for o in st["design_spec"]["style_options"] if agent.is_recommended(o))["id"])
         agent.run(st)
-        m2 = st["messages"][-1]["content"]
+        m2 = _old_words(st["messages"][-1]["content"])
         return hashlib.sha256(json.dumps({"design": d1, "final": _norm(st["design_spec"]), "msgs": [m1, m2]}, ensure_ascii=False,
                                          sort_keys=True).encode()).hexdigest()
     finally:
@@ -223,7 +229,7 @@ def test_textbook_flow_is_unchanged(mock, monkeypatch):
     assert "style_adjustment" not in st
     lay = st["design_spec"]["layout"]
     assert {k: lay[k] for k in TEXTBOOK_LAYOUT} == TEXTBOOK_LAYOUT and lay["why"].startswith("版面用「市集目錄」")
-    m2 = st["messages"][-1]["content"]
+    m2 = _old_words(st["messages"][-1]["content"])
     blob = json.dumps({"design": d1, "final": _norm(st["design_spec"]), "msgs": [m1, m2]}, ensure_ascii=False, sort_keys=True)
     assert hashlib.sha256(blob.encode()).hexdigest() == TEXTBOOK_FLOW_SHA256_WARNINGS
     assert (d1.pop("warnings"), st["design_spec"].pop("warnings")) == ([], [])
@@ -413,7 +419,7 @@ def test_empty_note_is_same_as_before(mock):
     agent.run(st)
     st.update(task="finalize", chosen_style="elder_clinic", style_note="  ")
     agent.run(st)
-    assert st["messages"][-1]["content"] == "已套用「診所清爽」風格，設計規格交給 #3 開發 Agent 製作 POC。"
+    assert st["messages"][-1]["content"] == "已套用「診所清爽」風格，接著製作可以試用的原型。"
     assert "style_adjustment" not in st
 
 

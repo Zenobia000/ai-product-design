@@ -39,6 +39,7 @@ function Viewer({ p }: { p: Project }) {
   const builds = p.poc_builds;
   const [picked, setPicked] = useState<number>();
   const [reload, setReload] = useState(0);
+  const ours = useProject(p.id).data?.mode === "0to1"; // 我們產生的原型才能下載檔案
   const flow = useFlow(p.id).data; // hook 一律無條件呼叫：關卡消失時數量不能變
   const gate = pendingOf(p, "trial");
   // 撤回重做後，流程所在的版本不一定是編號最大的那版
@@ -73,11 +74,12 @@ function Viewer({ p }: { p: Project }) {
       {/* 放在預覽上方：第一屏就要看得到，使用者才不會不知情就送測 */}
       {isCurrent && <LostFixes version={build.version!} lost={notes?.lost_fixes ?? []} advice={closed ? undefined : "先在下面的原型試一次；問題還在，可以再改一次。"} />}
       {unmet.length > 0 && <Unmet items={unmet} />}
-      <PrototypeFrame key={reload} src={build.preview_url} title={`原型 v${build.version} 預覽`} />
+      <PrototypeFrame key={reload} src={build.preview_url} title={`原型 v${build.version} 預覽`} downloads={ours} />
       <div className={s.lists}>
         {/* 不顯示 poc_build.known_limitations：那是給程式比對的內部字串。給使用者的說明在 trial_notes。 */}
         {isCurrent && <section aria-label="功能對照">
           <h2>這一版做了什麼</h2>
+          {notes?.audit_note && <p>{notes.audit_note}</p>}
           <ul>{notes?.by_feature?.length
             ? notes.by_feature.map((f) => <li key={f.feature}>{f.feature}：{f.note}</li>)
             : build.features_implemented.map((f) => <li key={f}>{f}</li>)}</ul>

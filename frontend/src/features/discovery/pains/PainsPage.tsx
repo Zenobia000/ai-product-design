@@ -154,7 +154,7 @@ export function PainsPage() {
         const searching = p.stages.some((x) => x.id === "research" && x.status === "running");
         return (
           <>
-            {warnings.length > 0 && <Notice tone="warn" title="有些資料沒有讀到"><ul>{warnings.map((w) => <li key={w}>{w}</li>)}</ul></Notice>}
+            {warnings.length > 0 && <Notice tone="warn" title="這次找到的資料"><ul>{warnings.map((w) => <li key={w}>{w}</li>)}</ul></Notice>}
             {clusters.length ? <Clusters clusters={clusters} />
               : searching ? <Skeleton label="正在收集公開貼文" />
               : p.stages.find((x) => x.id === "research")?.status === "pending" ? <EmptyState title="先完成需求">需求確認後，研究大師（AI）才會開始收集公開貼文。</EmptyState>

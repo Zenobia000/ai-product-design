@@ -415,3 +415,22 @@ def test_a_revision_only_reports_what_it_lost_itself(tmp_path, monkeypatch):
     card = {"trial_notes": {"lost_fixes": [{"text": "舊的", "version": 2}, {"text": "打全名找不到書", "version": 3}]}}
     assert changes._lost("p1", 3, card) == [{"text": "打全名找不到書", "version": 3}]
     assert changes._lost("p1", 3, {}) == []
+
+
+def test_an_audit_that_did_not_finish_is_said_in_the_notes_and_the_report():
+    from backend.app import deliverable
+    acc = {"poc_version": 1, "round": 1, "verdict": "pass", "results": [{"criterion_id": "AC-1", "status": "pass", "note": ""}], "audit_error": "audit timed out after 120s"}
+    n = trial_notes.build("p1", POC, BRIEF, DESIGN, acc)
+    assert n["audit_note"].startswith("功能巡檢沒有完成") and n["smoke"] is None and "timed out" not in n["audit_note"]
+    assert "功能巡檢沒有完成" in deliverable.notes_md(n)
+    md = deliverable.acceptance_md(acc, None, {})
+    assert "1/1 條通過；功能巡檢沒有完成" in md and "## 功能巡檢" in md and "timed out" not in md
+    old = {k: v for k, v in acc.items() if k != "audit_error"}            # an old report does not know: nothing is claimed
+    n = trial_notes.build("p1", POC, BRIEF, DESIGN, old)
+    assert n["audit_note"] == "" and "功能巡檢" not in deliverable.notes_md(n) and "沒有完成" not in deliverable.acceptance_md(old, None, {})
+    assert trial_notes.build("p1", POC, BRIEF, DESIGN, {**ACC, "audit_error": ""})["audit_note"] == ""
+    part = {**acc, "results": [*acc["results"], {"criterion_id": "SMOKE-1", "status": "pass", "note": "works｜刊登｜"}]}      # numbers, but not all of it
+    n = trial_notes.build("p1", POC, BRIEF, DESIGN, part)
+    assert "只檢查了一部分" in n["audit_note"] and n["smoke"]["total"] == 1 and "只檢查了一部分" in deliverable.notes_md(n)
+    md = deliverable.acceptance_md(part, None, {})
+    assert md.count("只檢查了一部分") == 2 and "沒有完成" not in md

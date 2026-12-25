@@ -197,6 +197,18 @@
           },
           "title": "Hypothesis Ids",
           "type": "array"
+        },
+        "external_ok": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "External Ok"
         }
       },
       "required": [

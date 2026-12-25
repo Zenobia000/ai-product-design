@@ -183,7 +183,7 @@ function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }:
           {report.observations.length > 0 && (
             <>
               <h3>待驗證觀察</h3>
-              <ul>{report.observations.map((o) => <li key={o.id}><b>{o.title}</b>：{o.description}（{o.why_unverified}；驗證方式：{o.how_to_verify}）</li>)}</ul>
+              <ul>{report.observations.map((o) => <li key={o.id}><b>{o.title}</b>：{o.description}（{o.why_unverified.replace(/。$/, "")}；驗證方式：{o.how_to_verify}）</li>)}</ul>
             </>
           )}
         </section>

@@ -131,6 +131,11 @@
       "default": {},
       "title": "Cause Counts",
       "type": "object"
+    },
+    "audit_error": {
+      "default": "",
+      "title": "Audit Error",
+      "type": "string"
     }
   },
   "required": [

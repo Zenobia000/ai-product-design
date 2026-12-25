@@ -326,3 +326,14 @@ def _main_field_gap(ps, label):
     c10 = [p for p in ps if p.startswith("（C10）")]
     assert len(c10) == 1 and f"「{label}」 必填" in c10[0] and "action_button" in c10[0], c10
     return [p for p in ps if p not in c10]
+
+
+# ---------------------------------------------------------------- 做完一件事，另一筆的狀態跟著改
+def test_status_sync_left_to_custom_is_sent_back_and_ref_set_is_checked():
+    sp = _spec()
+    sp["data_model"]["loans"] = {"rows": [{"id": 1, "title": "甲"}, {"id": 2, "title": "乙"}]}
+    sp["pages"][1]["components"].append({"type": "custom", "name": "借出後工具狀態同步", "description": "借出後工具狀態改為借出", "acceptance_ids": []})
+    assert _hits(_problems(sp, _ac("AC-1", "頁面顯示清單")), "ref_set")
+    sp["pages"][1]["components"][-1] = {"type": "form", "collection": "loans", "submit_label": "送出", "fields": [{"name": "title", "label": "名稱", "type": "text"}],
+                                        "ref_collection": "tools", "ref_set": {"field": "status", "value": "借出"}}
+    assert _hits(_problems(sp, _ac("AC-1", "頁面顯示清單")), "不在 data_model")

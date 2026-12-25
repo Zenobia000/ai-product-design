@@ -11,7 +11,7 @@ from __future__ import annotations
 _LIST_OF_DICT = {"fields", "meta", "items", "actions", "row_actions"}
 _LIST = {"options", "samples", "replies", "acceptance_ids", "collections", "subjects", "topics", "states"}
 _DICT = {"where", "create", "checkout", "cta", "secondary_cta", "derive", "when", "map", "missing", "save_fields", "fills", "pickup",
-         "result", "speak_lang"}
+         "result", "speak_lang", "ref_set"}
 # 同一個鍵在不同元件型別不同（kpi 項目的 tone 是 "danger"、卡片的 tone 是 {field,map}；row_actions 的 confirm 是字、chat_home 的是物件…）
 _CONTAINER = {"values", "tone", "icon", "confirm", "keywords"}
 _BOOL_OR_DICT = {"voice", "speak"}

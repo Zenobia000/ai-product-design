@@ -1,11 +1,14 @@
 """export_download / copy_button / ai_result / tag_editor / honest custom placeholder."""
-import json, sys, tempfile, unittest
+import json, os, sys, tempfile, threading, unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "poc-runtime"))
 from backend.agents.dev import agent
 from pocrt import VersionStore, PreviewServer
+from pocrt.preview import preview_url
 from pocrt.screenshot import run_steps
 
 SPEC = json.loads((ROOT / "poc-runtime/fixtures/tools_design_spec.json").read_text(encoding="utf-8"))
@@ -46,26 +49,46 @@ class Components(unittest.TestCase):
         md, csv = r["steps"][1]["downloads"][0], r["steps"][2]["downloads"][0]
         self.assertEqual(md["filename"], "notes.md"); self.assertIn("# 我的筆記", md["text"]); self.assertIn("**標籤**：健康,飲食", md["text"])
         self.assertEqual(csv["filename"], "notes.csv"); self.assertIn('"標題","內容"', csv["text"]); self.assertIn("React 效能", csv["text"])
-        self.assertIn("已匯出 notes.csv（3 筆）", r["steps"][2]["visible_text"])
+        self.assertIn("已送出下載：notes.csv（3 筆）。沒看到檔案的話", r["steps"][2]["visible_text"])
         self.assertTrue(r["steps"][2]["inputs"])                              # preview textarea shown as fallback too
 
-    def test_download_and_copy_inside_the_final_preview_iframe(self):
-        """Dev A's final iframe: sandbox with allow-downloads + allow-same-origin, allow=clipboard-write."""
-        w = self.store.get("t", "v1").path / "dist" / "w.html"
-        w.write_text('<!doctype html><iframe id="f" allow="microphone; camera; clipboard-write" sandbox="allow-scripts allow-forms allow-same-origin allow-downloads" src="index.html#/export" style="width:900px;height:800px"></iframe>', encoding="utf-8")
+    def framed(self, attrs):
+        """The product's page holding the prototype in a frame: another origin, the version's own address, as the front end does it."""
+        src = preview_url("t", "v1", self.srv.port)
+        page = f'<!doctype html><meta charset="utf-8"><iframe id="f" {attrs} src="{src}#/export" style="width:900px;height:800px"></iframe>'.encode()
+
+        class Main(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200 if self.path == "/" else 204)
+                self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(page) if self.path == "/" else 0)); self.end_headers()
+                if self.path == "/":
+                    self.wfile.write(page)
+
+            def log_message(self, *a):
+                pass
+        main = ThreadingHTTPServer(("127.0.0.1", 0), Main)
+        threading.Thread(target=main.serve_forever, daemon=True).start()
+        self.addCleanup(main.server_close); self.addCleanup(main.shutdown)
+        here = f"http://127.0.0.1:{main.server_address[1]}"
+        env = mock.patch.dict(os.environ, {"IDEA2POC_ALLOWED_ORIGINS": here})            # only the product's page may embed a prototype
+        env.start(); self.addCleanup(env.stop)
+        return here + "/"
+
+    def test_download_and_copy_inside_the_prototype_page(self):
+        """frontend/src/shared/ui/Prototype.tsx with `downloads`: the file really arrives, and copying leaves no error in the console."""
         r = self.shoot([{"action": "goto", "value": ""},
                         {"action": "click", "frame": "#f", "selector": "role=button[name=匯出 Markdown]"},
                         {"action": "click", "frame": "#f", "selector": "role=button[name=複製所有標題]"},
-                        {"action": "assert_text", "frame": "#f", "value": "標題已複製"}], "ifr", url=self.url + "w.html")
+                        {"action": "assert_text", "frame": "#f", "value": "標題已複製"}], "ifr",
+                       url=self.framed('allow="clipboard-write" sandbox="allow-scripts allow-forms allow-same-origin allow-downloads"'))
         self.assertEqual(r["steps"][1]["downloads"][0]["filename"], "notes.md")
 
     def test_download_blocked_without_allow_downloads_still_shows_content_and_copy(self):
-        w = self.store.get("t", "v1").path / "dist" / "w2.html"
-        w.write_text('<!doctype html><iframe id="f" sandbox="allow-scripts allow-forms allow-same-origin" src="index.html#/export" style="width:900px;height:800px"></iframe>', encoding="utf-8")
-        r = run_steps(self.url + "w2.html", [{"action": "goto", "value": ""}, {"action": "click", "frame": "#f", "selector": "role=button[name=匯出 Markdown]"},
-                                             {"action": "assert_visible", "frame": "#f", "selector": "testid=export-preview"},
-                                             {"action": "click", "frame": "#f", "selector": "role=button[name=複製內容]"},
-                                             {"action": "assert_text", "frame": "#f", "value": "已複製到剪貼簿"}],
+        r = run_steps(self.framed('sandbox="allow-scripts allow-forms allow-same-origin"'),
+                      [{"action": "goto", "value": ""}, {"action": "click", "frame": "#f", "selector": "role=button[name=匯出 Markdown]"},
+                       {"action": "assert_visible", "frame": "#f", "selector": "testid=export-preview"},
+                       {"action": "click", "frame": "#f", "selector": "role=button[name=複製內容]"},
+                       {"action": "assert_text", "frame": "#f", "value": "已複製到剪貼簿"}],
                       Path(self.tmp.name) / "ifr2", step_timeout_ms=4000)
         self.assertEqual([s["error"] for s in r["steps"] if not s["ok"]], [])
         self.assertNotIn("downloads", r["steps"][1])                       # Chrome blocked it; the page still gave the user the content

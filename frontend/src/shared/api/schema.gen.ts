@@ -1243,6 +1243,11 @@ export interface components {
         /** AcceptanceReport */
         AcceptanceReport: {
             /**
+             * Audit Error
+             * @default
+             */
+            audit_error: string;
+            /**
              * Cause Counts
              * @default {}
              */
@@ -5720,6 +5725,11 @@ export interface components {
         };
         /** TrialNotes */
         TrialNotes: {
+            /**
+             * Audit Note
+             * @default
+             */
+            audit_note: string;
             /**
              * Auto Fixed
              * @default []

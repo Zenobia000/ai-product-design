@@ -1,4 +1,5 @@
 """失敗要說得出哪一步、哪個 Agent、為什麼（專案 GET 的 failure），批次跑測器要保留失敗證據、可 --replay。"""
+import re
 import json
 
 import pytest
@@ -29,7 +30,7 @@ def test_failure_names_step_agent_and_reason():
         f = s["failure"]
         assert s["status"] == "failed" and f["stage"] == "research" and f["stage_label"] == "研究"
         assert f["agent"] and f["step"] and f["kind"] == "validation" and f["retryable"] is True
-        assert "研究" in f["message"] and "[fake_fail]" in f["detail"] and "Traceback" in f["traceback"] and f["failed_at"]
+        assert "研究" in f["message"] and not re.search(r"[a-z_]{4,}", f["message"]) and "[fake_fail]" in f["detail"] and "Traceback" in f["traceback"] and f["failed_at"]
         s = c.post(f"/api/projects/{pid}/retry?wait=true").json()
         assert s["failure"] is None                         # 重試成功後沒有 failure
 
