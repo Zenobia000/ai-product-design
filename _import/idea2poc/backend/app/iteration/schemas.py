@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal, Optional, Union
 
 from pydantic import Field, StrictBool
 
-from ..testing.schemas import ErrorDetail, Job, Model, Run, RunId, ShortText, StaleReason, Text, Versioned
+from ..testing.schemas import DEVICE, Device, ErrorDetail, Job, Model, Run, RunId, ShortText, StaleReason, Text, Versioned
 
 Phase = Literal["discovery", "testing", "iteration", "closed"]
 
@@ -91,6 +91,11 @@ class Impact(Model):
     blocked: Optional[ErrorDetail] = None
 
 
+class LifecycleEntry(Model):
+    action: Literal["closed", "reopened"]
+    at: str
+
+
 class Flow(Model):
     phase: Phase
     last_event_id: int = Field(description="先讀這裡，再用 ?last_event_id= 連 SSE，避免重播全部歷史")
@@ -101,6 +106,7 @@ class Flow(Model):
     blockers: list[ErrorDetail] = Field([], description="現在不能開始內測的原因，代碼與 POST /testing/runs 的 409 相同")
     actions: list[Action] = []
     back_targets: list[BackTarget] = []
+    history: list[LifecycleEntry] = Field([], description="每次結案與重新打開的時間，舊的在前")
 
 
 # ---------------------------------------------------------------- 方案
@@ -171,6 +177,7 @@ class Revision(Model):
 class NextRetest(Model):
     action: Literal["retest"]
     target_version: Optional[int] = Field(None, ge=1)
+    device: Device = DEVICE
     budget_usd: float = Field(5.0, gt=0, le=100)
 
 

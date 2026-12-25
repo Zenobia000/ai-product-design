@@ -25,11 +25,11 @@ export const testingHandlers: RequestHandler[] = [
     return HttpResponse.json({ ...testPlan("draft"), version: 2, tasks });
   }),
   http.post(`${DOCS}/plan/confirm`, () => HttpResponse.json(testPlan("confirmed"))),
-  http.get(`${DOCS}/runs`, () => HttpResponse.json((["run_demo-stopped", "run_demo-completed", "run_demo-phone"] as const).map(testRun))),
+  http.get(`${DOCS}/runs`, () => HttpResponse.json((["run_demo-stopped", "run_demo-completed", "run_demo-mobile"] as const).map(testRun))),
   http.get(`${DOCS}/runs/:rid/report`, ({ params }) => HttpResponse.json(testReport(params.rid as DemoRunId))),
   // 假截圖：灰底的色塊，只用來看標記位置。
   http.get(`${DOCS}/runs/:rid/evidence/:file`, ({ params }) => {
-    const [width, height, box] = params.rid === "run_demo-phone" ? [390, 844, '<rect x="75" y="171" width="240" height="80"'] : [1280, 800, '<rect x="520" y="200" width="240" height="80"'];
+    const [width, height, box] = params.rid === "run_demo-mobile" ? [390, 844, '<rect x="75" y="171" width="240" height="80"'] : [1280, 800, '<rect x="520" y="200" width="240" height="80"'];
     return new HttpResponse(
       `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="#e8e8ec"/>${box} rx="12" fill="#fff"/></svg>`,
       { headers: { "content-type": "image/svg+xml" } });

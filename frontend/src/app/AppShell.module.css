@@ -18,6 +18,8 @@
 .off small { font: var(--pv-type-time); }
 .back { padding: 0 var(--pv-space-10); font: var(--pv-type-small); }
 .main { grid-area: main; overflow: auto; padding: var(--pv-space-28); display: flex; flex-direction: column; gap: var(--pv-space-16); }
+/* 主欄是直向 flex 而且自己捲動：子元素一律不可被壓縮，否則有 overflow 的區塊（預覽框、比較表）會被壓扁 */
+.main > * { flex-shrink: 0; }
 .aside { grid-area: aside; overflow: auto; padding: var(--pv-space-20); display: flex; flex-direction: column; gap: var(--pv-space-16); background: var(--pv-bg-surface); border-left: 1px solid var(--pv-border-default); }
 
 @media (max-width: 1279px) {

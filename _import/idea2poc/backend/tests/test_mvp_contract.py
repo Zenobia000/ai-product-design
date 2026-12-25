@@ -282,6 +282,45 @@ def test_back_to_checkpoint_needs_cost_ack(client):
     assert code(client.post(url, json={**body, "checkpoint_id": "cp_x", "acknowledge_cost": True}), 404) == "not_found"
 
 
+@pytest.mark.parametrize("rid,device,size", [("run_demo-completed", "desktop", (1280, 800)), ("run_demo-mobile", "mobile", (390, 844))])
+def test_report_uses_the_size_of_its_run(client, pid, rid, device, size):
+    base = f"/api/projects/{pid}/testing/runs/{rid}"
+    r = client.get(f"{base}/report").json()
+    assert r["device"] == client.get(base).json()["device"] == device
+    vps = [r["viewport"]] + [g["viewport"] for g in r["chart"]["groups"]] + [a["click"]["viewport"] for a in r["actions"] if a["click"]]
+    assert {(v["width"], v["height"]) for v in vps} == {size}
+    points = [a["click"]["point"] for a in r["actions"] if a["click"]] + [m["point"] for x in r["issues"] for m in x["markers"]]
+    assert all(p["x"] < size[0] and p["y"] < size[1] for p in points)
+    png = client.get(r["evidence"][0]["image_url"]).content
+    assert (int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")) == size
+
+
+def test_start_run_on_mobile(client, pid):
+    base = f"/api/projects/{pid}"
+    r = client.post(f"{base}/testing/runs", json={"persona_version": 1, "plan_version": 1, "device": "mobile"}).json()
+    assert r["device"] == "mobile" and client.get(f"{base}/testing/runs/{r['id']}").json()["device"] == "mobile"
+    assert client.post(f"{base}/testing/runs", json={"persona_version": 1, "plan_version": 1}).json()["device"] == "desktop"
+    assert client.post(f"{base}/testing/runs", json={"persona_version": 1, "plan_version": 1, "device": "tablet"}).status_code == 422
+    assert client.post(f"{base}/iteration/next", json={"action": "retest", "device": "mobile"}).json()["run"]["device"] == "mobile"
+
+
+def test_action_inputs_never_show_sensitive_text(client, pid):
+    acts = client.get(f"/api/projects/{pid}/testing/runs/run_demo-completed/report").json()["actions"]
+    assert {"type_text", "press_key", "select_option", "scroll", "click"} <= {a["kind"] for a in acts}
+    secret = [a["input"] for a in acts if a["input"]["sensitive"]]
+    assert secret and all(i["text"] is None for i in secret)
+
+
+def test_upload_project_paused_has_the_same_shape(client):
+    p = client.post("/api/projects/upload", json=UPLOAD).json()
+    assert p["paused"] is None
+    s = client.get(f"/api/projects/{p['id']}?_stub=paused").json()
+    assert set(s["paused"]) == {"reason", "limit_usd", "spent_usd"}
+    d = client.get(f"/api/projects/{p['id']}/testing/personas?_stub=paused").json()
+    assert d["job"]["status"] == "paused_budget" and d["job"]["error"]["code"] == "budget_exceeded"
+    assert client.get(f"/api/projects/{p['id']}/testing/plan?_stub=login").json()["job"]["error"]["code"] == "login_not_supported"
+
+
 def test_versions_of_prototype_are_real(client, pid):
     assert client.get(f"/api/projects/{pid}/versions").json()[0]["preview_url"] is None
     s = drive(client, until="trial")
@@ -320,8 +359,7 @@ def test_closing_and_reopen(client, pid):
     assert client.get(f"{base}/closing-prd").json()["outcome"] is None
     r = client.put(f"{base}/closing-prd", json={"base_version": 1, "outcome": {"released_on": "2027-01-05", "metric": "預約完成率"}}).json()
     assert r["version"] == 2 and r["outcome"]["metric"] == "預約完成率"
-    assert client.post(f"{base}/reopen").json()["phase"] == "iteration"
-    assert client.get(f"{base}/closing-prd?_stub=stale").json()["stale_reasons"][0]["code"] == "project_reopened"
+    assert code(client.post(f"{base}/reopen")) == "project_not_closed"
 
 
 # ---------------------------------------------------------------- 共通

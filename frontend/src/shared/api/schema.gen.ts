@@ -11,7 +11,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Health */
+        /**
+         * Health
+         * @description ok＝後端活著；screenshot.ok＝驗收能不能截圖。部署時兩個都要檢查。
+         */
         get: operations["health_api_health_get"];
         put?: never;
         post?: never;
@@ -575,7 +578,7 @@ export interface paths {
         put?: never;
         /**
          * Reopen Project
-         * @description 重新打開結案。結案 PRD 保留並標過期。
+         * @description 重新打開已結案的專案：回到結案前的階段，不重跑、不花錢。與撤回決定的 /checkpoints/{cid}/reopen 是兩回事。
          */
         post: operations["reopen_project_api_projects__pid__iteration_reopen_post"];
         delete?: never;
@@ -1143,6 +1146,69 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AcceptanceCriterion */
+        AcceptanceCriterion: {
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Maps To Feature */
+            maps_to_feature?: string | null;
+            /** Source */
+            source?: ("feedback" | "differentiator") | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "functional" | "visual";
+        };
+        /** AcceptanceReport */
+        AcceptanceReport: {
+            /**
+             * Cause Counts
+             * @default {}
+             */
+            cause_counts: {
+                [key: string]: number;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Created By
+             * @default
+             */
+            created_by: string;
+            /** Poc Version */
+            poc_version: number;
+            /**
+             * Project Id
+             * @default
+             */
+            project_id: string;
+            /**
+             * Results
+             * @default []
+             */
+            results: components["schemas"]["CriterionResult"][];
+            /**
+             * Round
+             * @default 1
+             */
+            round: number;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "pass" | "fail" | "unknown";
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+        };
         /**
          * Action
          * @description 一步操作；action-event.schema.json 的公開子集，內部欄位（雜湊、模型回合等）不帶出。
@@ -1160,6 +1226,7 @@ export interface components {
             /** Ended At */
             ended_at?: string | null;
             error?: components["schemas"]["ErrorDetail"] | null;
+            input: components["schemas"]["ActionInput"];
             /**
              * Kind
              * @enum {string}
@@ -1210,14 +1277,59 @@ export interface components {
              *     }
              */
             scroll: components["schemas"]["Scroll"];
-            /**
-             * @default {
-             *       "device_scale_factor": 1,
-             *       "height": 800,
-             *       "width": 1280
-             *     }
-             */
             viewport: components["schemas"]["Viewport"];
+        };
+        /**
+         * ActionInput
+         * @description 這一步填了什麼；只有該種操作用得到的欄位有值。
+         */
+        ActionInput: {
+            /**
+             * Amount Px
+             * @description scroll 的距離
+             */
+            amount_px?: number | null;
+            /**
+             * Clear First
+             * @description type_text：先清空欄位
+             */
+            clear_first?: boolean | null;
+            /**
+             * Destination
+             * @description navigate
+             */
+            destination?: ("back" | "reload" | "start_page" | "previous_tab") | null;
+            /**
+             * Direction
+             * @description scroll
+             */
+            direction?: ("up" | "down" | "left" | "right") | null;
+            /**
+             * Key
+             * @description press_key，例如 Enter、Shift+Tab
+             */
+            key?: string | null;
+            /**
+             * Option Label
+             * @description select_option 選了哪個選項
+             */
+            option_label?: string | null;
+            /**
+             * Response
+             * @description respond_dialog：確定或取消
+             */
+            response?: ("accept" | "dismiss") | null;
+            /**
+             * Sensitive
+             * @description 輸入的是敏感內容，不提供文字
+             * @default false
+             */
+            sensitive: boolean;
+            /**
+             * Text
+             * @description type_text 輸入的文字，或 respond_dialog 填的文字；sensitive 時一定是 null
+             */
+            text?: string | null;
         };
         /** ActionTarget */
         ActionTarget: {
@@ -1243,6 +1355,19 @@ export interface components {
         AnalysisBody: {
             /** Budget Usd */
             budget_usd?: number | null;
+        };
+        /** ArtifactRow */
+        ArtifactRow: {
+            /** Created At */
+            created_at: string;
+            /** Created By */
+            created_by: string;
+            /** Stale */
+            stale: boolean;
+            /** Type */
+            type: string;
+            /** Version */
+            version: number;
         };
         /** AskRequest */
         AskRequest: {
@@ -1354,6 +1479,27 @@ export interface components {
             /** Text Nan */
             text_nan?: string | null;
         };
+        /**
+         * Assumption
+         * @description 需求草稿裡 IdeaBrief 原本沒有的幾列：現有替代方案／需求假設／商業假設／研究方法／判定條件。
+         */
+        Assumption: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "alternative" | "demand" | "business" | "research_method" | "decision_rule";
+            /**
+             * Source
+             * @default ai_guess
+             * @enum {string}
+             */
+            source: "user" | "ai_guess";
+            /** Text */
+            text: string;
+        };
         /** AttemptResult */
         AttemptResult: {
             /**
@@ -1370,8 +1516,10 @@ export interface components {
             evidence_ids: string[];
             /** Message */
             message?: string | null;
+            models_used: components["schemas"]["ModelsUsed"];
             /**
              * Needs Review
+             * @description 這個結果需要人工確認
              * @default false
              */
             needs_review: boolean;
@@ -1410,6 +1558,15 @@ export interface components {
              */
             step: "personas" | "plan" | "proposals" | "checkpoint";
         };
+        /** BriefDraft */
+        BriefDraft: {
+            /** Missing */
+            missing: number;
+            /** Quality Warnings */
+            quality_warnings: string[];
+            /** Rows */
+            rows: components["schemas"]["DraftRow"][];
+        };
         /** BudgetBody */
         BudgetBody: {
             /** Limit Usd */
@@ -1431,6 +1588,17 @@ export interface components {
             /** Spent Usd */
             spent_usd: number;
         };
+        /** BudgetStatus */
+        BudgetStatus: {
+            /** Exceeded */
+            exceeded: boolean;
+            /** Limit Usd */
+            limit_usd: number;
+            /** Remaining Usd */
+            remaining_usd: number;
+            /** Spent Usd */
+            spent_usd: number;
+        };
         /** ChartFilter */
         ChartFilter: {
             /** Persona Ids */
@@ -1446,6 +1614,292 @@ export interface components {
             persona_count: number;
             /** Task Count */
             task_count: number;
+        };
+        /** ChatMessage */
+        ChatMessage: {
+            /**
+             * Agent
+             * @description 使用者的訊息是空字串
+             */
+            agent: string;
+            /** Content */
+            content: string;
+            /** Created At */
+            created_at: string;
+            /** Id */
+            id: number;
+            meta: components["schemas"]["MessageMeta"] | null;
+            /** Project Id */
+            project_id: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+        };
+        /** ChatOption */
+        ChatOption: {
+            /**
+             * Desc
+             * @default
+             */
+            desc: string;
+            /** Label */
+            label: string;
+        };
+        /**
+         * ChatQuestion
+         * @description #0 一問一答的單一問題（每輪 ≤3 題，要給選項）。
+         */
+        ChatQuestion: {
+            /**
+             * Allow Free Text
+             * @default true
+             */
+            allow_free_text: boolean;
+            /** Field */
+            field?: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Multi
+             * @default false
+             */
+            multi: boolean;
+            /**
+             * Options
+             * @default []
+             */
+            options: (string | components["schemas"]["ChatOption"])[];
+            /** Text */
+            text: string;
+        };
+        /**
+         * CheckpointContext
+         * @description 把關點的補充資料。依 kind 只會有其中幾個鍵：
+         *
+         *     - confirm_brief：artifact、version、revision、draft
+         *     - select_pain：artifact、pain_points、default_selected、note
+         *     - debate_decide：artifact、disclaimer、source、personas、questions（辯論題目）、hypotheses、persona_names
+         *     - expert_decide：artifact、questionnaire_url、interview_url、matrix、opportunities、gaps、questions（訪談題目）、delivery、competitor_meta
+         *     - evidence：artifact、empty、counts、evidence_url、interview_page_url、max_bytes、allowed_types、empty_text
+         *     - select_mvp：artifact、concept_url
+         *     - select_style：artifact、version、style_previews（有開實際截圖時）
+         *     - trial：preview_url、poc_version、acceptance_verdict、acceptance_round、escalated、no_progress、trial_notes
+         *
+         *     questions 在兩種把關點的格式不同，完整格式見 PersonaDebate、GapQuestionnaire。
+         */
+        CheckpointContext: {
+            /** Acceptance Round */
+            acceptance_round?: number | null;
+            /** Acceptance Verdict */
+            acceptance_verdict?: ("pass" | "fail" | "unknown") | null;
+            /**
+             * Allowed Types
+             * @default []
+             */
+            allowed_types: string[];
+            /** Artifact */
+            artifact?: ("idea_brief" | "research_report" | "design_spec" | "poc_build" | "acceptance_report" | "persona_debate" | "gap_questionnaire" | "evidence_report" | "lookup_data") | null;
+            /**
+             * Competitor Meta
+             * @description 同 GapQuestionnaire.competitor_meta
+             * @default []
+             */
+            competitor_meta: {
+                [key: string]: unknown;
+            }[];
+            /** Concept Url */
+            concept_url?: string | null;
+            counts?: components["schemas"]["EvidenceCounts"] | null;
+            /**
+             * Default Selected
+             * @default []
+             */
+            default_selected: string[];
+            /**
+             * Delivery
+             * @description 同 GapQuestionnaire.delivery
+             */
+            delivery?: {
+                [key: string]: unknown;
+            } | null;
+            /** Disclaimer */
+            disclaimer?: string | null;
+            draft?: components["schemas"]["BriefDraft"] | null;
+            /** Empty */
+            empty?: boolean | null;
+            /** Empty Text */
+            empty_text?: string | null;
+            /** Escalated */
+            escalated?: boolean | null;
+            /** Evidence Url */
+            evidence_url?: string | null;
+            /**
+             * Gaps
+             * @description 同 GapQuestionnaire.gaps
+             * @default []
+             */
+            gaps: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Hypotheses
+             * @description 同 PersonaDebate.hypotheses
+             * @default []
+             */
+            hypotheses: {
+                [key: string]: unknown;
+            }[];
+            /** Interview Page Url */
+            interview_page_url?: string | null;
+            /** Interview Url */
+            interview_url?: string | null;
+            /**
+             * Matrix
+             * @description 同 GapQuestionnaire.matrix
+             */
+            matrix?: {
+                [key: string]: unknown;
+            } | null;
+            /** Max Bytes */
+            max_bytes?: number | null;
+            no_progress?: components["schemas"]["NoProgress"] | null;
+            /** Note */
+            note?: string | null;
+            /**
+             * Opportunities
+             * @description 同 GapQuestionnaire.opportunities
+             * @default []
+             */
+            opportunities: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Pain Points
+             * @default []
+             */
+            pain_points: components["schemas"]["PainCard"][];
+            /**
+             * Persona Names
+             * @default {}
+             */
+            persona_names: {
+                [key: string]: string;
+            };
+            /**
+             * Personas
+             * @description 同 PersonaDebate.personas
+             * @default []
+             */
+            personas: {
+                [key: string]: unknown;
+            }[];
+            /** Poc Version */
+            poc_version?: number | null;
+            /** Preview Url */
+            preview_url?: string | null;
+            /** Questionnaire Url */
+            questionnaire_url?: string | null;
+            /**
+             * Questions
+             * @description 同 PersonaDebate.questions 或 GapQuestionnaire.questions
+             * @default []
+             */
+            questions: {
+                [key: string]: unknown;
+            }[];
+            /** Revision */
+            revision?: unknown | null;
+            /** Source */
+            source?: ("user" | "research" | "ai_guess" | "ai_simulated" | "human_verified") | null;
+            /**
+             * Style Previews
+             * @description 鍵是選項編號
+             * @default {}
+             */
+            style_previews: {
+                [key: string]: components["schemas"]["StylePreview"];
+            };
+            trial_notes?: components["schemas"]["TrialNotes"] | null;
+            /** Version */
+            version?: number | null;
+        };
+        /**
+         * CheckpointKind
+         * @enum {string}
+         */
+        CheckpointKind: "confirm_brief" | "select_pain" | "debate_decide" | "expert_decide" | "evidence" | "select_mvp" | "select_style" | "trial";
+        /** CheckpointOption */
+        CheckpointOption: {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Preview */
+            preview?: {
+                [key: string]: unknown;
+            } | null;
+            /** Recommend Reason */
+            recommend_reason?: string | null;
+            /**
+             * Recommended
+             * @default false
+             */
+            recommended: boolean;
+        };
+        /** CheckpointRow */
+        CheckpointRow: {
+            /** Allow Text */
+            allow_text: boolean;
+            context: components["schemas"]["CheckpointContext"];
+            /** Created At */
+            created_at: string;
+            /** Decided At */
+            decided_at: string | null;
+            /** Id */
+            id: string;
+            kind: components["schemas"]["CheckpointKind"];
+            /**
+             * Lg Checkpoint Id
+             * @description 內部用，前端不要使用
+             */
+            lg_checkpoint_id: string | null;
+            /** Multi Select */
+            multi_select: boolean;
+            /** Options */
+            options: components["schemas"]["CheckpointOption"][];
+            /** Project Id */
+            project_id: string;
+            /** Question */
+            question: string;
+            /**
+             * Reopened From
+             * @description 由哪個把關點撤回後重開
+             */
+            reopened_from: string | null;
+            /**
+             * Seq
+             * @description 同一種把關點第幾次
+             */
+            seq: number;
+            stage: components["schemas"]["Stage"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "decided";
+            /**
+             * Superseded
+             * @description true＝決定已被撤回改寫
+             */
+            superseded: boolean;
+            user_decision: components["schemas"]["UserDecision"] | null;
         };
         /**
          * ClickChart
@@ -1567,6 +2021,149 @@ export interface components {
             /** Page */
             page: string;
         };
+        /** Competitor */
+        Competitor: {
+            /**
+             * Ai Inferred
+             * @default false
+             */
+            ai_inferred: boolean;
+            /**
+             * Features
+             * @default []
+             */
+            features: string[];
+            /** Name */
+            name: string;
+            /**
+             * Pricing
+             * @default
+             */
+            pricing: string;
+            /**
+             * Sources
+             * @default []
+             */
+            sources: string[];
+            /**
+             * Strengths
+             * @default []
+             */
+            strengths: string[];
+            /** Url */
+            url?: string | null;
+            /**
+             * User Complaints
+             * @default []
+             */
+            user_complaints: string[];
+            /**
+             * Weaknesses
+             * @default []
+             */
+            weaknesses: string[];
+        };
+        /** Concept */
+        Concept: {
+            built_from: components["schemas"]["ConceptBasis"];
+            /** Five W1H */
+            five_w1h: components["schemas"]["ConceptFact"][];
+            /** Project Id */
+            project_id: string;
+            /** Quality Warnings */
+            quality_warnings: string[];
+            /** Sections */
+            sections: components["schemas"]["ConceptSection"][];
+            stats: components["schemas"]["ConceptStats"];
+            /** Unverified */
+            unverified: components["schemas"]["ConceptUnverified"][];
+            /** Version */
+            version: number;
+        };
+        /** ConceptBasis */
+        ConceptBasis: {
+            /** Brief Version */
+            brief_version: number | null;
+            /** Evidence Version */
+            evidence_version: number | null;
+            /** Mvp Selected */
+            mvp_selected: string[] | null;
+            /** Persona Debate Version */
+            persona_debate_version: number | null;
+            /** Research Version */
+            research_version: number | null;
+        };
+        /** ConceptFact */
+        ConceptFact: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "who" | "when" | "where" | "what" | "why" | "how";
+            /** Source */
+            source: ("user" | "research" | "ai_guess" | "ai_simulated" | "human_verified") | null;
+            /**
+             * Text
+             * @description null＝需求書沒有這一格
+             */
+            text: string | null;
+        };
+        /** ConceptItem */
+        ConceptItem: {
+            /** Evidence Count */
+            evidence_count?: number | null;
+            /** Group */
+            group?: string | null;
+            /** Kind */
+            kind?: ("statement" | "highlight" | "do" | "dont" | "ac") | null;
+            /** Label */
+            label: string;
+            /** Source */
+            source: ("user" | "research" | "ai_guess" | "ai_simulated" | "human_verified") | null;
+            /** Text */
+            text: string;
+        };
+        /** ConceptSection */
+        ConceptSection: {
+            /** Id */
+            id: string;
+            /** Items */
+            items: components["schemas"]["ConceptItem"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "partial" | "unverified" | "not_generated";
+            /** Title */
+            title: string;
+        };
+        /** ConceptStats */
+        ConceptStats: {
+            /** Ai Guess */
+            ai_guess: number;
+            /** Ai Simulated */
+            ai_simulated: number;
+            /** Human Verified */
+            human_verified: number;
+            /** Items */
+            items: number;
+            /** Research */
+            research: number;
+            /** Unknown Source */
+            unknown_source: number;
+            /** User */
+            user: number;
+        };
+        /** ConceptUnverified */
+        ConceptUnverified: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "ai_guess" | "no_human_evidence" | "open_question" | "simulated";
+            /** Text */
+            text: string;
+        };
         /** ConfirmBody */
         ConfirmBody: {
             /**
@@ -1595,6 +2192,312 @@ export interface components {
             /** Urls */
             urls?: string[] | null;
         };
+        /** CriterionResult */
+        CriterionResult: {
+            /** Cause */
+            cause?: ("poc" | "tool" | "ai_unavailable" | "template_limit") | null;
+            /** Criterion Id */
+            criterion_id: string;
+            /** Evidence Screenshot */
+            evidence_screenshot?: string | null;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Owner */
+            owner?: ("uiux" | "dev") | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pass" | "fail" | "unknown";
+        };
+        /** DebateQuestion */
+        DebateQuestion: {
+            /**
+             * Common Ground
+             * @default []
+             */
+            common_ground: string[];
+            /**
+             * Con Label
+             * @default 反對
+             */
+            con_label: string;
+            /**
+             * Con Turns
+             * @default 0
+             */
+            con_turns: number;
+            /** Id */
+            id: string;
+            /**
+             * One Sided
+             * @default false
+             */
+            one_sided: boolean;
+            /** One Sided Note */
+            one_sided_note?: string | null;
+            /**
+             * Pro Label
+             * @default 支持
+             */
+            pro_label: string;
+            /**
+             * Pro Turns
+             * @default 0
+             */
+            pro_turns: number;
+            /**
+             * Stance After
+             * @default {}
+             */
+            stance_after: {
+                [key: string]: number;
+            };
+            /**
+             * Stance Before
+             * @default {}
+             */
+            stance_before: {
+                [key: string]: number;
+            };
+            /** Text */
+            text: string;
+            /**
+             * Turns
+             * @default []
+             */
+            turns: components["schemas"]["DebateTurn"][];
+        };
+        /** DebateTurn */
+        DebateTurn: {
+            /** Persona Id */
+            persona_id: string;
+            /**
+             * Round
+             * @default 1
+             */
+            round: number;
+            /**
+             * Stance
+             * @default neutral
+             * @enum {string}
+             */
+            stance: "pro" | "con" | "neutral";
+            /** Text */
+            text: string;
+        };
+        /** DesignSpec */
+        DesignSpec: {
+            /**
+             * App Name
+             * @default
+             */
+            app_name: string;
+            /** Changed Pages */
+            changed_pages?: string[] | null;
+            chosen_style?: components["schemas"]["StyleOption"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Created By
+             * @default
+             */
+            created_by: string;
+            /**
+             * Data Model
+             * @default {}
+             */
+            data_model: {
+                [key: string]: unknown;
+            };
+            /**
+             * Key Screens
+             * @default []
+             */
+            key_screens: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Known Limitations
+             * @default []
+             */
+            known_limitations: string[];
+            /**
+             * Layout
+             * @default {}
+             */
+            layout: {
+                [key: string]: unknown;
+            };
+            /**
+             * Lookup Plan
+             * @default []
+             */
+            lookup_plan: {
+                [key: string]: unknown;
+            }[];
+            /** Main Task */
+            main_task?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Nav
+             * @default []
+             */
+            nav: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Pages
+             * @default []
+             */
+            pages: components["schemas"]["Page"][];
+            /**
+             * Project Id
+             * @default
+             */
+            project_id: string;
+            /**
+             * Style Options
+             * @default []
+             */
+            style_options: components["schemas"]["StyleOption"][];
+            /**
+             * User Flow
+             * @default
+             */
+            user_flow: string;
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: components["schemas"]["DesignWarning"][];
+        };
+        /**
+         * DesignWarning
+         * @description #2 設計時自動修補／沒修好的一件事。plain 給使用者（試用卡「設計時自動修補了 N 處」），detail 給開發者與 #1 驗收。
+         */
+        DesignWarning: {
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /**
+             * Kind
+             * @default
+             * @enum {string}
+             */
+            kind: "" | "fixed" | "unresolved" | "invariant" | "internal";
+            /**
+             * Plain
+             * @default
+             */
+            plain: string;
+        };
+        /**
+         * Differentiator
+         * @description 差異化重點：我們能做、競品做不到（或做不好）的一件事。研究步驟的競品分析卡讀這些欄位。
+         */
+        Differentiator: {
+            /**
+             * Ai Automation
+             * @default
+             */
+            ai_automation: string;
+            demo?: components["schemas"]["DifferentiatorDemo"] | null;
+            /**
+             * Evidence
+             * @default []
+             */
+            evidence: components["schemas"]["ResearchEvidence"][];
+            /** Feature */
+            feature: string;
+            /**
+             * Id
+             * @default
+             */
+            id: string;
+            /**
+             * Unsupported
+             * @default false
+             */
+            unsupported: boolean;
+            /**
+             * What Competitors Lack
+             * @default
+             */
+            what_competitors_lack: string;
+            /**
+             * Which Competitors
+             * @default []
+             */
+            which_competitors: string[];
+        };
+        /**
+         * DifferentiatorDemo
+         * @description 差異化功能的示範操作（研究 Agent 寫、程式檢查；驗收條件用它寫出「輸入什麼、預期出現什麼」，不編造）。
+         */
+        DifferentiatorDemo: {
+            /**
+             * Button
+             * @default
+             */
+            button: string;
+            /**
+             * Expect
+             * @default []
+             */
+            expect: string[];
+            /**
+             * How
+             * @enum {string}
+             */
+            how: "say" | "type" | "click";
+            /**
+             * Input
+             * @default
+             */
+            input: string;
+            /**
+             * Where
+             * @default
+             */
+            where: string;
+        };
+        /** DraftRow */
+        DraftRow: {
+            /**
+             * Ai Items
+             * @description 這一列裡 AI 自己補的項目
+             * @default []
+             */
+            ai_items: string[];
+            /** Editable */
+            editable: boolean;
+            /** Field */
+            field: string;
+            /** Label */
+            label: string;
+            /** Source */
+            source: ("user" | "ai_guess") | null;
+            /**
+             * Value
+             * @description null＝還沒說
+             */
+            value: string | null;
+        };
         /** ErrorBody */
         ErrorBody: {
             detail: components["schemas"]["ErrorDetail"];
@@ -1620,6 +2523,146 @@ export interface components {
             persona_id: string;
             /** Task Id */
             task_id: string;
+        };
+        /** EvidenceCounts */
+        EvidenceCounts: {
+            /** Files */
+            files: number;
+            /** Pending */
+            pending: number;
+            /** Respondents */
+            respondents: number;
+            /** Verified */
+            verified: number;
+        };
+        /** EvidenceFile */
+        EvidenceFile: {
+            /**
+             * Consent
+             * @default {}
+             */
+            consent: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @default transcript
+             * @enum {string}
+             */
+            kind: "transcript" | "survey_csv" | "note";
+            /**
+             * Lines
+             * @default 0
+             */
+            lines: number;
+            /** Name */
+            name: string;
+            /**
+             * Respondent Label
+             * @default
+             */
+            respondent_label: string;
+            /**
+             * Sha256
+             * @default
+             */
+            sha256: string;
+            /**
+             * Size
+             * @default 0
+             */
+            size: number;
+            /** Source */
+            source?: ("upload" | "interview_form") | null;
+            /**
+             * Uploaded At
+             * @default
+             */
+            uploaded_at: string;
+        };
+        /** EvidenceReport */
+        EvidenceReport: {
+            /**
+             * Counts
+             * @default {
+             *       "files": 0,
+             *       "pending": 0,
+             *       "respondents": 0,
+             *       "verified": 0
+             *     }
+             */
+            counts: {
+                [key: string]: unknown;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Created By
+             * @default
+             */
+            created_by: string;
+            /**
+             * Dropped
+             * @default []
+             */
+            dropped: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Empty
+             * @default true
+             */
+            empty: boolean;
+            /**
+             * Extract Error
+             * @default
+             */
+            extract_error: string;
+            /**
+             * Extract Status
+             * @default idle
+             * @enum {string}
+             */
+            extract_status: "idle" | "running" | "error";
+            /**
+             * Files
+             * @default []
+             */
+            files: components["schemas"]["EvidenceFile"][];
+            /**
+             * Findings
+             * @default []
+             */
+            findings: components["schemas"]["Finding"][];
+            /**
+             * One Sided
+             * @default false
+             */
+            one_sided: boolean;
+            /** One Sided Note */
+            one_sided_note?: string | null;
+            /**
+             * Project Id
+             * @default
+             */
+            project_id: string;
+            /** Recall Note */
+            recall_note?: string | null;
+            /**
+             * Testimonies
+             * @default []
+             */
+            testimonies: components["schemas"]["Testimony"][];
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
         };
         /** EvidenceReview */
         EvidenceReview: {
@@ -1648,6 +2691,113 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** ExpertQuestion */
+        ExpertQuestion: {
+            /**
+             * Drafted By
+             * @default ai
+             * @constant
+             */
+            drafted_by: "ai";
+            /** Gap Id */
+            gap_id?: string | null;
+            /**
+             * Helps With
+             * @default
+             */
+            helps_with: string;
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+        };
+        /** ExtractStarted */
+        ExtractStarted: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "running";
+        };
+        /** Failure */
+        Failure: {
+            /** Agent */
+            agent: string | null;
+            /** Detail */
+            detail: string;
+            /** Failed At */
+            failed_at: string | null;
+            /**
+             * Kind
+             * @description rate_limit、unavailable、timeout、validation、quota、billing、budget、exception、interrupted
+             */
+            kind: string;
+            /**
+             * Message
+             * @description 給使用者看的說明
+             */
+            message: string;
+            /** Retryable */
+            retryable: boolean;
+            /** Stage */
+            stage: string | null;
+            /** Stage Label */
+            stage_label: string;
+            /** Step */
+            step: string | null;
+            /** Task */
+            task: string | null;
+            /**
+             * Traceback
+             * @description 除錯用，不要直接顯示
+             */
+            traceback: string | null;
+        };
+        /**
+         * FeatureStatus
+         * @description 第 9 步「概念書的 MVP 功能，原型都做了嗎」的一列（程式從現有資料組，不用模型）。
+         */
+        FeatureStatus: {
+            /**
+             * Checked
+             * @default false
+             */
+            checked: boolean;
+            /** Feature */
+            feature: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Pages
+             * @default []
+             */
+            pages: string[];
+            /**
+             * Routes
+             * @default []
+             */
+            routes: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "works" | "screen_only" | "demo_data" | "no_screen";
+        };
+        /** FeedbackStep */
+        FeedbackStep: {
+            /**
+             * Agent
+             * @enum {string}
+             */
+            agent: "pm" | "uiux" | "dev";
+            /** Changed */
+            changed?: boolean | null;
+            /** What */
+            what: string;
+        };
         /** FileIn */
         FileIn: {
             /** Data */
@@ -1656,6 +2806,29 @@ export interface components {
             name: string;
             /** Text */
             text?: string | null;
+        };
+        /** FileRef */
+        FileRef: {
+            /** Bytes */
+            bytes: number;
+            /** Chars */
+            chars: number;
+            /** Id */
+            id?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Omitted
+             * @default false
+             */
+            omitted: boolean;
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
+            /** Url */
+            url?: string | null;
         };
         /** FillField */
         FillField: {
@@ -1733,6 +2906,35 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** Finding */
+        Finding: {
+            /** Id */
+            id: string;
+            /**
+             * Respondent Count
+             * @default 0
+             */
+            respondent_count: number;
+            /**
+             * Stance
+             * @default mixed
+             * @enum {string}
+             */
+            stance: "support" | "refute" | "mixed";
+            /** Statement */
+            statement: string;
+            /**
+             * Status
+             * @default unverified
+             * @enum {string}
+             */
+            status: "verified" | "pending_review" | "unverified";
+            /**
+             * Testimony Ids
+             * @default []
+             */
+            testimony_ids: string[];
+        };
         /** Flow */
         Flow: {
             /**
@@ -1761,6 +2963,12 @@ export interface components {
              */
             default_run_budget_usd: number;
             /**
+             * History
+             * @description 每次結案與重新打開的時間，舊的在前
+             * @default []
+             */
+            history: components["schemas"]["LifecycleEntry"][];
+            /**
              * Last Event Id
              * @description 先讀這裡，再用 ?last_event_id= 連 SSE，避免重播全部歷史
              */
@@ -1772,6 +2980,206 @@ export interface components {
              * @enum {string}
              */
             phase: "discovery" | "testing" | "iteration" | "closed";
+        };
+        /** FullProject */
+        FullProject: {
+            artifacts: components["schemas"]["LatestArtifacts"];
+            /** Checkpoints */
+            checkpoints: components["schemas"]["CheckpointRow"][];
+            /** Created At */
+            created_at: string;
+            /** Error */
+            error: string | null;
+            failure: components["schemas"]["Failure"] | null;
+            /** Id */
+            id: string;
+            /** Idea */
+            idea: string;
+            /** Messages */
+            messages: components["schemas"]["ChatMessage"][];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "0to1" | "1to100";
+            /** @description 花費到上限而暫停。這時 status 仍是 failed，請先看這個欄位 */
+            paused: components["schemas"]["Paused"] | null;
+            pending_action: components["schemas"]["PendingAction"] | null;
+            pending_checkpoint: components["schemas"]["CheckpointRow"] | null;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "discovery" | "testing" | "iteration" | "closed";
+            /**
+             * Round
+             * @description 已完成的驗收輪數
+             */
+            round: number;
+            /**
+             * Short Title
+             * @description 需求書的標題；還沒有就是 title
+             */
+            short_title: string;
+            /** @description 上傳專案是 null */
+            stage: components["schemas"]["Stage"] | null;
+            /**
+             * Stages
+             * @description 上傳專案是空陣列
+             */
+            stages: components["schemas"]["StageState"][];
+            /** Stale Artifacts */
+            stale_artifacts: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "created" | "running" | "waiting" | "delivered" | "failed";
+            /** Status Label */
+            status_label: string;
+            /** Title */
+            title: string;
+            /** Updated At */
+            updated_at: string;
+            waiting_for: components["schemas"]["WaitingFor"] | null;
+        };
+        /** Gap */
+        Gap: {
+            /** Hypothesis Id */
+            hypothesis_id?: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "info_gap" | "ai_only" | "evidence_sufficient";
+            /** Question */
+            question: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** GapMatrix */
+        GapMatrix: {
+            /**
+             * Basis
+             * @default research_report
+             */
+            basis: string;
+            /**
+             * Cell Basis
+             * @default []
+             */
+            cell_basis: unknown[];
+            /**
+             * Cells
+             * @default []
+             */
+            cells: ("has" | "partial" | "none" | "unknown")[][];
+            /**
+             * Competitors
+             * @default []
+             */
+            competitors: string[];
+            /**
+             * Features
+             * @default []
+             */
+            features: string[];
+        };
+        /** GapOpportunity */
+        GapOpportunity: {
+            /**
+             * Evidence Count
+             * @default 0
+             */
+            evidence_count: number;
+            /** Id */
+            id: string;
+            /** Pain Index */
+            pain_index?: number | null;
+            /** Text */
+            text: string;
+            /**
+             * To Verify
+             * @default
+             */
+            to_verify: string;
+        };
+        /** GapQuestionnaire */
+        GapQuestionnaire: {
+            /**
+             * Competitor Meta
+             * @default []
+             */
+            competitor_meta: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Created By
+             * @default
+             */
+            created_by: string;
+            /**
+             * Delivery
+             * @default {
+             *       "mode": "copy",
+             *       "note": "本機 Demo 無法寄出連結；請複製或下載題目自行寄出，回收後在第 6 步貼回或上傳"
+             *     }
+             */
+            delivery: {
+                [key: string]: unknown;
+            };
+            /**
+             * Gaps
+             * @default []
+             */
+            gaps: components["schemas"]["Gap"][];
+            /**
+             * Invites
+             * @default []
+             */
+            invites: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * @default {
+             *       "basis": "research_report",
+             *       "cell_basis": [],
+             *       "cells": [],
+             *       "competitors": [],
+             *       "features": []
+             *     }
+             */
+            matrix: components["schemas"]["GapMatrix"];
+            /**
+             * Opportunities
+             * @default []
+             */
+            opportunities: components["schemas"]["GapOpportunity"][];
+            /**
+             * Project Id
+             * @default
+             */
+            project_id: string;
+            /**
+             * Questions
+             * @default []
+             */
+            questions: components["schemas"]["ExpertQuestion"][];
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
         };
         /** GenerateBody */
         GenerateBody: {
@@ -1794,6 +3202,134 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** Hypothesis */
+        Hypothesis: {
+            /** From Persona Id */
+            from_persona_id?: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Needs
+             * @default interview
+             * @enum {string}
+             */
+            needs: "interview" | "questionnaire" | "evidence";
+            /** Question Id */
+            question_id?: string | null;
+            /**
+             * Status
+             * @default unverified
+             * @constant
+             */
+            status: "unverified";
+            /** Text */
+            text: string;
+        };
+        /** IdeaBrief */
+        IdeaBrief: {
+            /**
+             * Acceptance Criteria
+             * @default []
+             */
+            acceptance_criteria: components["schemas"]["AcceptanceCriterion"][];
+            /**
+             * Ai Items
+             * @default {}
+             */
+            ai_items: {
+                [key: string]: string[];
+            };
+            /**
+             * Assumptions
+             * @default []
+             */
+            assumptions: components["schemas"]["Assumption"][];
+            /**
+             * Constraints
+             * @default []
+             */
+            constraints: string[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Created By
+             * @default
+             */
+            created_by: string;
+            /**
+             * Field Sources
+             * @default {}
+             */
+            field_sources: {
+                [key: string]: "user" | "ai_guess";
+            };
+            /**
+             * Must Have
+             * @default []
+             */
+            must_have: string[];
+            /**
+             * Nice To Have
+             * @default []
+             */
+            nice_to_have: string[];
+            /** One Liner */
+            one_liner: string;
+            /**
+             * Open Questions
+             * @default []
+             */
+            open_questions: string[];
+            /**
+             * Pain Points
+             * @default []
+             */
+            pain_points: string[];
+            /**
+             * Project Id
+             * @default
+             */
+            project_id: string;
+            /**
+             * Quality Warnings
+             * @default []
+             */
+            quality_warnings: string[];
+            /**
+             * Target Users
+             * @default []
+             */
+            target_users: string[];
+            /** Title */
+            title: string;
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+        };
+        /** ImageRef */
+        ImageRef: {
+            /** Bytes */
+            bytes: number;
+            /** Mime */
+            mime: string;
+            /** Name */
+            name: string;
+            /**
+             * Omitted
+             * @default false
+             */
+            omitted: boolean;
+            /**
+             * Url
+             * @description 匯入的專案沒帶附件時沒有這個鍵
+             */
+            url?: string | null;
         };
         /**
          * Impact
@@ -1843,6 +3379,54 @@ export interface components {
             input?: string | null;
             /** Question Id */
             question_id: string;
+        };
+        /** InterviewDone */
+        InterviewDone: {
+            /** Answered */
+            answered: number;
+            /** At */
+            at: string;
+            /** File Id */
+            file_id: string;
+            /** Respondent Label */
+            respondent_label: string;
+            /** Total */
+            total: number;
+        };
+        /** InterviewHypothesis */
+        InterviewHypothesis: {
+            /**
+             * Needs
+             * @enum {string}
+             */
+            needs: "interview" | "questionnaire";
+            /** Text */
+            text: string;
+        };
+        /** InterviewPage */
+        InterviewPage: {
+            /** Consent Suggestions */
+            consent_suggestions: string[];
+            counts: components["schemas"]["EvidenceCounts"];
+            /** Evidence Url */
+            evidence_url: string;
+            /** Hypotheses */
+            hypotheses: components["schemas"]["InterviewHypothesis"][];
+            /** Questions */
+            questions: components["schemas"]["InterviewQuestion"][];
+            /** Sessions */
+            sessions: components["schemas"]["InterviewDone"][];
+            /** Title */
+            title: string;
+        };
+        /** InterviewQuestion */
+        InterviewQuestion: {
+            /** Helps With */
+            helps_with: string;
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
         };
         /** InterviewSession */
         InterviewSession: {
@@ -1939,6 +3523,285 @@ export interface components {
              */
             status: "idle" | "running" | "paused_budget" | "failed";
         };
+        /** LastFeedback */
+        LastFeedback: {
+            /**
+             * Deferred
+             * @default []
+             */
+            deferred: string[];
+            /**
+             * Kind
+             * @default unknown
+             * @enum {string}
+             */
+            kind: "fix" | "new_feature" | "new_capability" | "unknown";
+            /** N */
+            n: number;
+            /** Quote */
+            quote: string;
+            /**
+             * Repeated
+             * @default false
+             */
+            repeated: boolean;
+            /**
+             * Steps
+             * @default []
+             */
+            steps: components["schemas"]["FeedbackStep"][];
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /**
+             * Targets
+             * @default []
+             */
+            targets: ("uiux" | "dev")[];
+        };
+        /**
+         * LatestArtifacts
+         * @description 還沒產生的交接物沒有鍵。
+         */
+        LatestArtifacts: {
+            acceptance_report?: components["schemas"]["AcceptanceReport"] | null;
+            design_spec?: components["schemas"]["DesignSpec"] | null;
+            evidence_report?: components["schemas"]["EvidenceReport"] | null;
+            gap_questionnaire?: components["schemas"]["GapQuestionnaire"] | null;
+            idea_brief?: components["schemas"]["IdeaBrief"] | null;
+            lookup_data?: components["schemas"]["LookupData"] | null;
+            persona_debate?: components["schemas"]["PersonaDebate"] | null;
+            poc_build?: components["schemas"]["POCBuild"] | null;
+            research_report?: components["schemas"]["ResearchReport"] | null;
+        };
+        /** LifecycleEntry */
+        LifecycleEntry: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "closed" | "reopened";
+            /** At */
+            at: string;
+        };
+        /** LookupData */
+        LookupData: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Created By
+             * @default
+             */
+            created_by: string;
+            /**
+             * Disclaimer
+             * @default 資料是建置時從網路查得，可能已過時，請以官方來源為準
+             */
+            disclaimer: string;
+            /**
+             * Items
+             * @default []
+             */
+            items: components["schemas"]["LookupItem"][];
+            /**
+             * Not Found
+             * @default []
+             */
+            not_found: string[];
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Project Id
+             * @default
+             */
+            project_id: string;
+            /** Searched At */
+            searched_at?: string | null;
+            /**
+             * Searches
+             * @default 0
+             */
+            searches: number;
+            /**
+             * Status
+             * @default failed
+             * @enum {string}
+             */
+            status: "ok" | "partial" | "off" | "offline" | "failed";
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+        };
+        /** LookupItem */
+        LookupItem: {
+            /**
+             * Aliases
+             * @default []
+             */
+            aliases: string[];
+            /** Plan Id */
+            plan_id: string;
+            /** Subject */
+            subject: string;
+            /**
+             * Topics
+             * @default {}
+             */
+            topics: {
+                [key: string]: components["schemas"]["LookupTopic"];
+            };
+        };
+        /** LookupSource */
+        LookupSource: {
+            /**
+             * Kind
+             * @default
+             */
+            kind: string;
+            /**
+             * Retrieved At
+             * @default
+             */
+            retrieved_at: string;
+            /**
+             * Site
+             * @default
+             */
+            site: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /** Url */
+            url: string;
+        };
+        /** LookupTopic */
+        LookupTopic: {
+            /**
+             * Found
+             * @default false
+             */
+            found: boolean;
+            /**
+             * Sources
+             * @default []
+             */
+            sources: components["schemas"]["LookupSource"][];
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+        };
+        /**
+         * MessageMeta
+         * @description 每個鍵都只在用得到時才有。
+         */
+        MessageMeta: {
+            /**
+             * Answers Multi
+             * @description 複選題的答案，鍵是題目編號
+             * @default {}
+             */
+            answers_multi: {
+                [key: string]: string[];
+            };
+            /**
+             * Checkpoint Id
+             * @description 這則訊息是在哪個把關點寫的
+             */
+            checkpoint_id?: string | null;
+            draft?: components["schemas"]["BriefDraft"] | null;
+            /**
+             * Files
+             * @default []
+             */
+            files: components["schemas"]["FileRef"][];
+            /**
+             * Images
+             * @default []
+             */
+            images: components["schemas"]["ImageRef"][];
+            /**
+             * Questions
+             * @description PM 的提問
+             * @default []
+             */
+            questions: components["schemas"]["ChatQuestion"][];
+            /**
+             * Reopen
+             * @description true＝撤回決定時寫的原因
+             * @default false
+             */
+            reopen: boolean;
+            /**
+             * Skipped
+             * @description 略過的題目編號
+             * @default []
+             */
+            skipped: string[];
+            /**
+             * Urls
+             * @default []
+             */
+            urls: components["schemas"]["UrlRef"][];
+        };
+        /**
+         * ModelsUsed
+         * @description 這次嘗試實際用過的模型，依第一次使用的順序；還沒呼叫時是空陣列。
+         */
+        ModelsUsed: {
+            /**
+             * Decide
+             * @description 決定操作的模型，也就是由誰扮演人設；同一次嘗試不會中途換
+             * @default []
+             */
+            decide: string[];
+            /**
+             * Judge
+             * @description 判定結果的模型；升級後會有兩個
+             * @default []
+             */
+            judge: string[];
+        };
+        /** MvpSuggestion */
+        MvpSuggestion: {
+            /** Differentiator Ref */
+            differentiator_ref?: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Pain Refs
+             * @default []
+             */
+            pain_refs: string[];
+            /**
+             * Priority
+             * @default should
+             * @enum {string}
+             */
+            priority: "must" | "should" | "could";
+            /**
+             * Rationale
+             * @default
+             */
+            rationale: string;
+            /** Source */
+            source?: ("research" | "brief_features" | "differentiator") | null;
+            /** Title */
+            title: string;
+        };
         /**
          * NextBackCheckpoint
          * @description 退回 0→1 的把關點：會重跑下游並產生費用。
@@ -2014,6 +3877,13 @@ export interface components {
              * @default 5
              */
             budget_usd: number;
+            /**
+             * Device
+             * @description desktop＝1280×800；mobile＝390×844，是手機寬度的桌面瀏覽器，不是真手機
+             * @default desktop
+             * @enum {string}
+             */
+            device: "desktop" | "mobile";
             /** Target Version */
             target_version?: number | null;
         };
@@ -2034,6 +3904,22 @@ export interface components {
             /** Run Id */
             run_id: string;
         };
+        /** NoProgress */
+        NoProgress: {
+            /** Criteria */
+            criteria: components["schemas"]["NoProgressItem"][];
+            /** Rounds */
+            rounds: number;
+        };
+        /** NoProgressItem */
+        NoProgressItem: {
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Owner */
+            owner: ("uiux" | "dev") | null;
+        };
         /** Observation */
         Observation: {
             /** Description */
@@ -2051,6 +3937,277 @@ export interface components {
             title: string;
             /** Why Unverified */
             why_unverified: string;
+        };
+        /** POCBuild */
+        POCBuild: {
+            /**
+             * Build Log
+             * @default
+             */
+            build_log: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Created By
+             * @default
+             */
+            created_by: string;
+            /**
+             * Features Implemented
+             * @default []
+             */
+            features_implemented: string[];
+            /**
+             * Known Limitations
+             * @default []
+             */
+            known_limitations: string[];
+            /** Preview Url */
+            preview_url: string;
+            /**
+             * Project Id
+             * @default
+             */
+            project_id: string;
+            /**
+             * Source Path
+             * @default
+             */
+            source_path: string;
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+        };
+        /** Page */
+        Page: {
+            /**
+             * Components
+             * @default []
+             */
+            components: (string | {
+                [key: string]: unknown;
+            })[];
+            /**
+             * Copy
+             * @default {}
+             */
+            copy: {
+                [key: string]: string;
+            };
+            /**
+             * Maps To Feature
+             * @default
+             */
+            maps_to_feature: string;
+            /** Name */
+            name: string;
+            /**
+             * Purpose
+             * @default
+             */
+            purpose: string;
+            /**
+             * Route
+             * @default
+             */
+            route: string;
+            /**
+             * States
+             * @default []
+             */
+            states: string[];
+        };
+        /** PainCard */
+        PainCard: {
+            /**
+             * By Source
+             * @description 鍵：爬蟲、搜尋、AI推測
+             */
+            by_source: {
+                [key: string]: number;
+            };
+            /** Evidence Count */
+            evidence_count: number;
+            /** Frequency Estimate */
+            frequency_estimate: number | null;
+            /** Frequency Label */
+            frequency_label: string;
+            /** Id */
+            id: string;
+            /** Quotes */
+            quotes: components["schemas"]["PainQuote"][];
+            /** Rationale */
+            rationale: string | null;
+            /** Summary */
+            summary: string;
+            /**
+             * Unsupported
+             * @description true＝沒有找到佐證
+             */
+            unsupported: boolean;
+        };
+        /** PainPoint */
+        PainPoint: {
+            /**
+             * Evidence
+             * @default []
+             */
+            evidence: components["schemas"]["ResearchEvidence"][];
+            /**
+             * Frequency
+             * @default 1
+             */
+            frequency: number;
+            /**
+             * Rationale
+             * @default
+             */
+            rationale: string;
+            /** Summary */
+            summary: string;
+            /**
+             * Unsupported
+             * @default false
+             */
+            unsupported: boolean;
+        };
+        /** PainQuote */
+        PainQuote: {
+            /** Quote */
+            quote: string;
+            /** Source Type */
+            source_type: string;
+            /** Url */
+            url: string | null;
+        };
+        /** Paused */
+        Paused: {
+            /** Limit Usd */
+            limit_usd: number;
+            /**
+             * Reason
+             * @constant
+             */
+            reason: "budget_exceeded";
+            /** Spent Usd */
+            spent_usd: number;
+        };
+        /** PendingAction */
+        PendingAction: {
+            /** Checkpoint Id */
+            checkpoint_id: string | null;
+            /** Index */
+            index: number | null;
+            /**
+             * Kind
+             * @description 把關點的 kind；等回答時是 clarify
+             */
+            kind: string;
+            /** Label */
+            label: string;
+            /** Question */
+            question: string;
+            /** Short */
+            short: string;
+            /** Total */
+            total: number | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "answer" | "decide";
+        };
+        /** Persona */
+        Persona: {
+            /** Age */
+            age?: number | null;
+            /**
+             * Background
+             * @default
+             */
+            background: string;
+            /**
+             * Grounded In
+             * @default []
+             */
+            grounded_in: components["schemas"]["GroundedQuote"][];
+            /** Id */
+            id: string;
+            /**
+             * Is Synthetic
+             * @default true
+             */
+            is_synthetic: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Role
+             * @default
+             */
+            role: string;
+        };
+        /** PersonaDebate */
+        PersonaDebate: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Created By
+             * @default
+             */
+            created_by: string;
+            /**
+             * Disclaimer
+             * @default 以下是 AI 模擬的辯論，不是真人說的，結論要靠真人確認。
+             */
+            disclaimer: string;
+            /**
+             * Dropped
+             * @default []
+             */
+            dropped: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Hypotheses
+             * @default []
+             */
+            hypotheses: components["schemas"]["Hypothesis"][];
+            /**
+             * Personas
+             * @default []
+             */
+            personas: components["schemas"]["Persona"][];
+            /**
+             * Project Id
+             * @default
+             */
+            project_id: string;
+            /**
+             * Questions
+             * @default []
+             */
+            questions: components["schemas"]["DebateQuestion"][];
+            /** Skipped Reason */
+            skipped_reason?: string | null;
+            /**
+             * Source
+             * @default ai_simulated
+             * @constant
+             */
+            source: "ai_simulated";
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
         };
         /** PersonaProgress */
         PersonaProgress: {
@@ -2140,6 +4297,42 @@ export interface components {
             /** Tasks */
             tasks: components["schemas"]["TestTask"][];
         };
+        /** PocControl */
+        PocControl: {
+            /** Detail */
+            detail: string | null;
+            /** Kind */
+            kind: string | null;
+            /** Label */
+            label: string | null;
+            /**
+             * Outcome
+             * @description works、no_effect、error、dead_link、nav_only_action、skipped
+             */
+            outcome: string | null;
+            /** Route */
+            route: string | null;
+            /** Testid */
+            testid: string | null;
+            /** To Route */
+            to_route: string | null;
+        };
+        /** PocControls */
+        PocControls: {
+            /**
+             * Available
+             * @description false＝這一版沒有巡檢資料
+             */
+            available: boolean;
+            /** Controls */
+            controls: components["schemas"]["PocControl"][];
+            /** Summary */
+            summary: {
+                [key: string]: unknown;
+            } | null;
+            /** Version */
+            version: number | null;
+        };
         /**
          * Point
          * @description 視窗座標，CSS px，原點在截圖左上角。
@@ -2222,6 +4415,63 @@ export interface components {
             body: string;
             /** Title */
             title: string;
+        };
+        /** ProjectSnapshot */
+        ProjectSnapshot: {
+            /** Created At */
+            created_at: string;
+            /** Error */
+            error: string | null;
+            failure: components["schemas"]["Failure"] | null;
+            /** Id */
+            id: string;
+            /** Idea */
+            idea: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "0to1" | "1to100";
+            /** @description 花費到上限而暫停。這時 status 仍是 failed，請先看這個欄位 */
+            paused: components["schemas"]["Paused"] | null;
+            pending_action: components["schemas"]["PendingAction"] | null;
+            pending_checkpoint: components["schemas"]["CheckpointRow"] | null;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "discovery" | "testing" | "iteration" | "closed";
+            /**
+             * Round
+             * @description 已完成的驗收輪數
+             */
+            round: number;
+            /**
+             * Short Title
+             * @description 需求書的標題；還沒有就是 title
+             */
+            short_title: string;
+            /** @description 上傳專案是 null */
+            stage: components["schemas"]["Stage"] | null;
+            /**
+             * Stages
+             * @description 上傳專案是空陣列
+             */
+            stages: components["schemas"]["StageState"][];
+            /** Stale Artifacts */
+            stale_artifacts: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "created" | "running" | "waiting" | "delivered" | "failed";
+            /** Status Label */
+            status_label: string;
+            /** Title */
+            title: string;
+            /** Updated At */
+            updated_at: string;
+            waiting_for: components["schemas"]["WaitingFor"] | null;
         };
         /** Proposal */
         Proposal: {
@@ -2347,6 +4597,63 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** RawLine */
+        RawLine: {
+            /** N */
+            n: number;
+            /** Text */
+            text: string;
+        };
+        /**
+         * RawLines
+         * @description 有帶 line：那一行與前後 2 行。
+         */
+        RawLines: {
+            /** File Id */
+            file_id: string;
+            /** From */
+            from: number;
+            /** Line */
+            line: number;
+            /** Lines */
+            lines: components["schemas"]["RawLine"][];
+        };
+        /**
+         * RawText
+         * @description 沒帶 line：整份原文。
+         */
+        RawText: {
+            /** File Id */
+            file_id: string;
+            /** Text */
+            text: string;
+        };
+        /** ReopenPreview */
+        ReopenPreview: {
+            /**
+             * Blocked Reason
+             * @description 有值＝現在不能撤回
+             */
+            blocked_reason: string | null;
+            budget: components["schemas"]["BudgetStatus"];
+            /** Checkpoint Id */
+            checkpoint_id: string;
+            /** Estimated Cost Usd */
+            estimated_cost_usd: number;
+            kind: components["schemas"]["CheckpointKind"];
+            /** Note */
+            note: string;
+            /** Rerun Stages */
+            rerun_stages: components["schemas"]["RerunStage"][];
+            /**
+             * Scenarios
+             * @description 只有試用把關點才有
+             */
+            scenarios: components["schemas"]["TrialScenario"][] | null;
+            stage: components["schemas"]["Stage"];
+            /** Will Mark Stale */
+            will_mark_stale: string[];
+        };
         /** Report */
         Report: {
             /**
@@ -2361,6 +4668,13 @@ export interface components {
              * @enum {string}
              */
             completeness: "full" | "partial";
+            /**
+             * Device
+             * @description desktop＝1280×800；mobile＝390×844，是手機寬度的桌面瀏覽器，不是真手機
+             * @default desktop
+             * @enum {string}
+             */
+            device: "desktop" | "mobile";
             /** Evidence */
             evidence: components["schemas"]["Evidence"][];
             /**
@@ -2390,6 +4704,90 @@ export interface components {
             stale_reasons: components["schemas"]["StaleReason"][];
             /** Target Version */
             target_version: number;
+            viewport: components["schemas"]["Viewport"];
+        };
+        /** RerunStage */
+        RerunStage: {
+            /** Label */
+            label: string;
+            /** Past Cost Usd */
+            past_cost_usd: number;
+            stage: components["schemas"]["Stage"];
+            /**
+             * Tasks
+             * @description 要重跑幾個任務
+             */
+            tasks: number;
+        };
+        /** Evidence */
+        ResearchEvidence: {
+            /** Quote */
+            quote: string;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "爬蟲" | "搜尋" | "AI推測";
+            /** Url */
+            url?: string | null;
+        };
+        /** ResearchReport */
+        ResearchReport: {
+            /**
+             * Competitors
+             * @default []
+             */
+            competitors: components["schemas"]["Competitor"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Created By
+             * @default
+             */
+            created_by: string;
+            /**
+             * Differentiators
+             * @default []
+             */
+            differentiators: components["schemas"]["Differentiator"][];
+            /**
+             * Keywords
+             * @default []
+             */
+            keywords: string[];
+            /**
+             * Mvp Suggestions
+             * @default []
+             */
+            mvp_suggestions: components["schemas"]["MvpSuggestion"][];
+            /**
+             * Opportunities
+             * @default []
+             */
+            opportunities: string[];
+            /**
+             * Pain Points
+             * @default []
+             */
+            pain_points: components["schemas"]["PainPoint"][];
+            /**
+             * Project Id
+             * @default
+             */
+            project_id: string;
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: string[];
         };
         /** ReviewItem */
         ReviewItem: {
@@ -2460,6 +4858,13 @@ export interface components {
             cost_usd: number;
             /** Created At */
             created_at: string;
+            /**
+             * Device
+             * @description desktop＝1280×800；mobile＝390×844，是手機寬度的桌面瀏覽器，不是真手機
+             * @default desktop
+             * @enum {string}
+             */
+            device: "desktop" | "mobile";
             /** Ended At */
             ended_at?: string | null;
             /** Id */
@@ -2497,6 +4902,7 @@ export interface components {
             status: "pending" | "running" | "paused_budget" | "stopping" | "stopped" | "completed" | "failed";
             /** Target Version */
             target_version: number;
+            viewport: components["schemas"]["Viewport"];
         };
         /** RunCreate */
         RunCreate: {
@@ -2505,6 +4911,13 @@ export interface components {
              * @default 5
              */
             budget_usd: number;
+            /**
+             * Device
+             * @description desktop＝1280×800；mobile＝390×844，是手機寬度的桌面瀏覽器，不是真手機
+             * @default desktop
+             * @enum {string}
+             */
+            device: "desktop" | "mobile";
             /** Persona Version */
             persona_version: number;
             /** Plan Version */
@@ -2605,7 +5018,7 @@ export interface components {
             open_layers: string[];
             /**
              * Page Key
-             * @description 相對於受測版本根目錄的路徑
+             * @description 相對於受測版本根目錄的路徑，保留 #（例如 /#/book）。0→1 原型每一頁的 page_title 都相同，分組名稱要一起顯示它
              */
             page_key: string;
             /** Page Title */
@@ -2625,13 +5038,6 @@ export interface components {
             scroll: components["schemas"]["Scroll"];
             /** Task Ids */
             task_ids: string[];
-            /**
-             * @default {
-             *       "device_scale_factor": 1,
-             *       "height": 800,
-             *       "width": 1280
-             *     }
-             */
             viewport: components["schemas"]["Viewport"];
         };
         /** Scroll */
@@ -2647,6 +5053,19 @@ export interface components {
              */
             y: number;
         };
+        /** SmokeSummary */
+        SmokeSummary: {
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /**
+             * Works
+             * @default 0
+             */
+            works: number;
+        };
         /**
          * SseEvents
          * @description SSE 事件名稱 → data 的格式（只列 MVP 新增的事件）
@@ -2657,6 +5076,23 @@ export interface components {
             run_paused: components["schemas"]["RunPaused"];
             run_progress: components["schemas"]["RunProgressEvent"];
             testing_updated: components["schemas"]["TestingUpdated"];
+        };
+        /**
+         * Stage
+         * @description 五個階段（時間軸順序）。
+         * @enum {string}
+         */
+        Stage: "clarify" | "research" | "design" | "develop" | "verify";
+        /** StageState */
+        StageState: {
+            key: components["schemas"]["Stage"];
+            /** Label */
+            label: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "running" | "waiting" | "done" | "failed";
         };
         /** StaleReason */
         StaleReason: {
@@ -2707,6 +5143,64 @@ export interface components {
              */
             switch_after: 1 | 2 | 3;
         };
+        /** StyleOption */
+        StyleOption: {
+            /**
+             * Audience
+             * @default
+             */
+            audience: string;
+            /** Id */
+            id: string;
+            /**
+             * Metrics
+             * @default {}
+             */
+            metrics: {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name: string;
+            /**
+             * Rationale
+             * @default
+             */
+            rationale: string;
+            /**
+             * Recommended
+             * @default false
+             */
+            recommended: boolean;
+            /**
+             * Tokens
+             * @default {}
+             */
+            tokens: {
+                [key: string]: unknown;
+            };
+        };
+        /** StylePreview */
+        StylePreview: {
+            /** Error */
+            error: string | null;
+            /** Metrics */
+            metrics: {
+                [key: string]: unknown;
+            };
+            /** Preview Url */
+            preview_url: string | null;
+            /** Screens */
+            screens: components["schemas"]["StyleShot"][];
+        };
+        /** StyleShot */
+        StyleShot: {
+            /** Image Url */
+            image_url: string;
+            /** Name */
+            name: string;
+            /** Route */
+            route: string;
+        };
         /** SuccessCriterion */
         SuccessCriterion: {
             /**
@@ -2720,6 +5214,31 @@ export interface components {
             expected?: string | null;
             /** Id */
             id: string;
+        };
+        /** TaskRow */
+        TaskRow: {
+            /** Agent */
+            agent: string;
+            /** Error */
+            error: string | null;
+            /** Error Kind */
+            error_kind: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: number;
+            /** Project Id */
+            project_id: string;
+            /** Round */
+            round: number | null;
+            /** Stage */
+            stage: string;
+            /** Started At */
+            started_at: string;
+            /** Status */
+            status: string;
+            /** Task */
+            task: string;
         };
         /** TestPersona */
         TestPersona: {
@@ -2868,6 +5387,46 @@ export interface components {
             /** Success Criteria */
             success_criteria: components["schemas"]["SuccessCriterion"][];
         };
+        /** Testimony */
+        Testimony: {
+            /**
+             * Extracted By
+             * @default ai
+             * @enum {string}
+             */
+            extracted_by: "ai" | "user";
+            /** File Id */
+            file_id: string;
+            /**
+             * Hypothesis Ids
+             * @default []
+             */
+            hypothesis_ids: string[];
+            /** Id */
+            id: string;
+            /**
+             * Locator
+             * @default {}
+             */
+            locator: {
+                [key: string]: unknown;
+            };
+            /** Quote */
+            quote: string;
+            /**
+             * Respondent Label
+             * @default
+             */
+            respondent_label: string;
+            /**
+             * Review Status
+             * @default pending
+             * @enum {string}
+             */
+            review_status: "pending" | "verified" | "rejected";
+            /** Stance */
+            stance?: ("support" | "refute" | "reserved") | null;
+        };
         /** TestingUpdated */
         TestingUpdated: {
             /**
@@ -2885,6 +5444,138 @@ export interface components {
             status: "none" | "draft" | "confirmed";
             /** Version */
             version: number;
+        };
+        /** TrialFix */
+        TrialFix: {
+            /**
+             * Kind
+             * @default fixed
+             * @enum {string}
+             */
+            kind: "fixed" | "unresolved" | "invariant";
+            /** Text */
+            text: string;
+        };
+        /** TrialItem */
+        TrialItem: {
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Page */
+            page?: string | null;
+            /**
+             * Source
+             * @default feature
+             * @enum {string}
+             */
+            source: "feature" | "vocabulary_gap" | "custom_gap" | "no_effect" | "error" | "dead_link" | "fake_page" | "unmet_request" | "constraint" | "component" | "mvp_flag" | "mechanism" | "lookup" | "lookup_empty";
+        };
+        /** TrialNotes */
+        TrialNotes: {
+            /**
+             * Auto Fixed
+             * @default []
+             */
+            auto_fixed: components["schemas"]["TrialFix"][];
+            /**
+             * By Feature
+             * @default []
+             */
+            by_feature: components["schemas"]["FeatureStatus"][];
+            feedback?: components["schemas"]["LastFeedback"] | null;
+            /**
+             * Looked Up
+             * @default []
+             */
+            looked_up: components["schemas"]["TrialItem"][];
+            /** Lookup Disclaimer */
+            lookup_disclaimer?: string | null;
+            /**
+             * Lookup Not Found
+             * @default []
+             */
+            lookup_not_found: string[];
+            /**
+             * Not Implemented
+             * @default []
+             */
+            not_implemented: components["schemas"]["TrialItem"][];
+            /**
+             * Simulated
+             * @default []
+             */
+            simulated: components["schemas"]["TrialItem"][];
+            smoke?: components["schemas"]["SmokeSummary"] | null;
+            /**
+             * Unmet Criteria
+             * @default []
+             */
+            unmet_criteria: components["schemas"]["UnmetCriterion"][];
+            /**
+             * Usable
+             * @default []
+             */
+            usable: components["schemas"]["TrialItem"][];
+            /**
+             * Version
+             * @default 4
+             */
+            version: number;
+        };
+        /** TrialScenario */
+        TrialScenario: {
+            /**
+             * Choice
+             * @enum {string}
+             */
+            choice: "fix" | "new_feature";
+            /** Estimated Cost Usd */
+            estimated_cost_usd: number;
+            /** Estimated Seconds */
+            estimated_seconds: number;
+            /** Human Gates */
+            human_gates: number;
+            /** Label */
+            label: string;
+            /** Never Run */
+            never_run: string[];
+            /** Note */
+            note: string;
+            /** Tasks */
+            tasks: string[];
+        };
+        /**
+         * UnmetCriterion
+         * @description 驗收結束時還沒通過的需求驗收條件（不含功能巡檢 SMOKE-*）；整體驗收不是 pass 時才有。
+         */
+        UnmetCriterion: {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Evidence Screenshot */
+            evidence_screenshot?: string | null;
+            /** Id */
+            id: string;
+            /** Owner */
+            owner?: ("uiux" | "dev") | null;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "fail" | "unknown";
         };
         /** UploadFileIn */
         UploadFileIn: {
@@ -2959,6 +5650,90 @@ export interface components {
             /** Ref */
             ref: string;
         };
+        /** UrlRef */
+        UrlRef: {
+            /** Attach Url */
+            attach_url?: string | null;
+            /** Chars */
+            chars: number;
+            /** Id */
+            id?: string | null;
+            /**
+             * Ok
+             * @description false＝讀不到，原因在 reason
+             */
+            ok: boolean;
+            /**
+             * Omitted
+             * @default false
+             */
+            omitted: boolean;
+            /** Reason */
+            reason: string | null;
+            /** Title */
+            title: string | null;
+            /** Truncated */
+            truncated: boolean;
+            /** Url */
+            url: string;
+        };
+        /** Usage */
+        Usage: {
+            budget: components["schemas"]["BudgetStatus"];
+            /** Calls */
+            calls: components["schemas"]["UsageCall"][];
+            total: components["schemas"]["UsageTotal"];
+        };
+        /** UsageCall */
+        UsageCall: {
+            /** Agent */
+            agent: string;
+            /** Completion Tokens */
+            completion_tokens: number;
+            /** Cost Usd */
+            cost_usd: number;
+            /** Created At */
+            created_at: string;
+            /** Error */
+            error: string;
+            /** Fallback From */
+            fallback_from: string;
+            /** Id */
+            id: number;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Model */
+            model: string;
+            /**
+             * Ok
+             * @description 1＝成功，0＝失敗
+             */
+            ok: number;
+            /** Project Id */
+            project_id: string;
+            /** Prompt Tokens */
+            prompt_tokens: number;
+            /** Task Id */
+            task_id: number | null;
+            /** Tier */
+            tier: string;
+        };
+        /** UsageTotal */
+        UsageTotal: {
+            /** Completion Tokens */
+            completion_tokens: number;
+            /** Cost Usd */
+            cost_usd: number;
+            /** Prompt Tokens */
+            prompt_tokens: number;
+        };
+        /** UserDecision */
+        UserDecision: {
+            /** Option Ids */
+            option_ids: string[];
+            /** Text */
+            text: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -2999,7 +5774,10 @@ export interface components {
             /** Version */
             version: number;
         };
-        /** Viewport */
+        /**
+         * Viewport
+         * @description 截圖與座標的實際尺寸；前端不要寫死比例。
+         */
         Viewport: {
             /**
              * Device Scale Factor
@@ -3009,16 +5787,24 @@ export interface components {
             device_scale_factor: 1;
             /**
              * Height
-             * @default 800
-             * @constant
+             * @enum {integer}
              */
-            height: 800;
+            height: 800 | 844;
             /**
              * Width
-             * @default 1280
-             * @constant
+             * @enum {integer}
              */
-            width: 1280;
+            width: 1280 | 390;
+        };
+        /** WaitingFor */
+        WaitingFor: {
+            /** Checkpoint Id */
+            checkpoint_id?: string | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "message" | "checkpoint";
         };
         /** ReopenBody */
         backend__app__iteration__schemas__ReopenBody: {
@@ -3151,7 +5937,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ProjectSnapshot"][];
                 };
             };
         };
@@ -3177,7 +5963,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ProjectSnapshot"];
                 };
             };
             /** @description Validation Error */
@@ -3242,9 +6028,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ProjectSnapshot"];
                 };
             };
             /** @description replay_mode */
@@ -3292,6 +6076,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description upload_busy */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description storage_full */
             507: {
                 headers: {
@@ -3320,7 +6113,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ProjectSnapshot"];
                 };
             };
             /** @description Validation Error */
@@ -3351,7 +6144,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ArtifactRow"][];
                 };
             };
             /** @description Validation Error */
@@ -3385,7 +6178,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["IdeaBrief"] | components["schemas"]["ResearchReport"] | components["schemas"]["DesignSpec"] | components["schemas"]["POCBuild"] | components["schemas"]["AcceptanceReport"] | components["schemas"]["PersonaDebate"] | components["schemas"]["GapQuestionnaire"] | components["schemas"]["EvidenceReport"] | components["schemas"]["LookupData"];
                 };
             };
             /** @description Validation Error */
@@ -3473,7 +6266,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description budget_too_low */
+            /** @description project_closed、budget_too_low */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3510,7 +6303,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["CheckpointRow"][];
                 };
             };
             /** @description Validation Error */
@@ -3548,7 +6341,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ProjectSnapshot"];
                 };
             };
             /** @description Validation Error */
@@ -3586,7 +6379,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ProjectSnapshot"];
                 };
             };
             /** @description Validation Error */
@@ -3618,7 +6411,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ReopenPreview"];
                 };
             };
             /** @description Validation Error */
@@ -3649,7 +6442,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["Concept"];
                 };
             };
             /** @description Validation Error */
@@ -3849,7 +6642,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["FullProject"];
                 };
             };
             /** @description Validation Error */
@@ -3923,7 +6716,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["InterviewPage"];
                 };
             };
             /** @description Validation Error */
@@ -3989,7 +6782,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["EvidenceFile"];
                 };
             };
             /** @description Validation Error */
@@ -4147,7 +6940,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、run_active、run_paused、run_not_finished、no_issues、base_version_unavailable、revision_running、trial_not_waiting */
+            /** @description project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused、run_not_finished、no_issues、base_version_unavailable、revision_running、trial_not_waiting */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4377,7 +7170,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description project_not_closed */
+            /** @description project_not_closed、reopen_unavailable */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4454,7 +7247,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ChatMessage"][];
                 };
             };
             /** @description Validation Error */
@@ -4491,7 +7284,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ProjectSnapshot"];
                 };
             };
             /** @description Validation Error */
@@ -4590,7 +7383,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PocControls"];
                 };
             };
             /** @description Validation Error */
@@ -4652,7 +7445,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["EvidenceReport"];
                 };
             };
             /** @description Validation Error */
@@ -4683,7 +7476,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ExtractStarted"];
                 };
             };
             /** @description Validation Error */
@@ -4718,7 +7511,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["EvidenceFile"];
                 };
             };
             /** @description Validation Error */
@@ -4750,7 +7543,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["EvidenceReport"];
                 };
             };
             /** @description Validation Error */
@@ -4784,7 +7577,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["RawText"] | components["schemas"]["RawLines"];
                 };
             };
             /** @description Validation Error */
@@ -4820,7 +7613,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["EvidenceReport"];
                 };
             };
             /** @description Validation Error */
@@ -4853,7 +7646,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ProjectSnapshot"];
                 };
             };
             /** @description Validation Error */
@@ -4884,7 +7677,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["TaskRow"][];
                 };
             };
             /** @description Validation Error */
@@ -5274,7 +8067,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description project_closed、version_conflict、personas_not_confirmed、personas_stale */
+            /** @description project_closed、version_conflict、personas_not_confirmed、personas_stale、login_not_supported */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5438,7 +8231,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、run_active、run_paused */
+            /** @description project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5845,6 +8638,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description upload_busy */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description storage_full */
             507: {
                 headers: {
@@ -5873,7 +8675,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["Usage"];
                 };
             };
             /** @description Validation Error */

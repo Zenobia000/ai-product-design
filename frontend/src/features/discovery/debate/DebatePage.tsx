@@ -9,7 +9,7 @@ import { Notice } from "../../../shared/ui/Notice";
 import { EmptyState, Skeleton } from "../../../shared/ui/States";
 import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
-import { pendingOf, useDecide } from "../data";
+import { decidedOf, decisionText, pendingOf, useDecide } from "../data";
 import { useArtifact, useReportView } from "../report";
 import type { Checkpoint, PersonaDebate } from "../types";
 import s from "./DebatePage.module.css";
@@ -116,7 +116,7 @@ export function DebatePage() {
             <EntryCard title="人設辯論結果" summary={summary(d)} onOpen={view.show} />
             <p><Tag tone="ai">AI 推測</Tag> {DISCLAIMER}</p>
             {view.open && (
-              <ReportDialog title="人設辯論結果" sub={summary(d)} onClose={view.close} aside={gate ? card(gate) : <p>這一步已經決定過了。</p>}>
+              <ReportDialog title="人設辯論結果" sub={summary(d)} onClose={view.close} aside={gate ? card(gate) : decidedOf(p, "debate_decide") && <p>當時的決定：{decisionText(decidedOf(p, "debate_decide")!)}</p>}>
                 <Report d={d} />
               </ReportDialog>
             )}

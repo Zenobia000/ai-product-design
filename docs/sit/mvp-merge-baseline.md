@@ -34,3 +34,14 @@
 | `test:e2e` | 164 passed |
 
 兩項逾時都在 `tests/integration/export/export.test.ts`（15 秒上限，當時同時在建容器）；單獨重跑該檔 21 passed。
+
+## 未解問題
+
+### `test_triage.py::test_fix_then_acceptance_reject_loop_still_capped` 偶發失敗（原因未證實）
+
+- **現象**：2026-12-25 在 `mvp/upload-zip` 的 `62c1b17` 跑完整 `backend/tests` 時失敗 1 次。最後一次 `decision?wait=true` 返回時，`pending_checkpoint` 是 `None`，代表專案不在等待狀態。
+- **可重現相同錯誤的條件**：把 `WAIT_TIMEOUT` 從 30 秒改成 2 秒。這時請求先返回，專案仍是 `running`。
+- **不支持「只是逾時」的證據**：失敗那次整個測試不到 36.2 秒，30 秒的等待要幾乎占滿才說得通。CPU 限到 0.1 顆時，這一步只等 4 秒；歷次量到最長 12.3 秒。
+- **沒有重現**：單獨重跑、加壓重複 14 次、完整套件 1 次都通過，沒有出現 `failed`。
+- **尚未證實**：當時專案是 `running` 還是 `failed`。如果是 `running`，也可能是流程卡住或漏掉喚醒，不只是慢。該分支沒有改流程控制，判斷與它無關，但這是推論。
+- **下次發生時**：測試會印出 `status`、`stage`、`round`、`error`、`failure` 與最後 6 個任務。依專案狀態判斷，不要只重跑到通過就結案。

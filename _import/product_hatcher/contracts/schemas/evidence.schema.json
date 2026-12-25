@@ -53,7 +53,11 @@
   "$defs": {
     "image": {
       "type": "object", "additionalProperties": false, "required": ["width", "height"],
-      "properties": { "width": { "const": 1280 }, "height": { "const": 800 } }
+      "properties": { "width": { "enum": [1280, 390] }, "height": { "enum": [800, 844] } },
+      "oneOf": [
+        { "properties": { "width": { "const": 1280 }, "height": { "const": 800 } } },
+        { "properties": { "width": { "const": 390 }, "height": { "const": 844 } } }
+      ]
     }
   }
 }

@@ -25,7 +25,7 @@ export const testPlan = (state: DocState): Schemas["TestPlan"] => ({
   }],
 });
 
-export const flow: Schemas["Flow"] = { phase: "testing", last_event_id: 0, default_run_budget_usd: 5, actions: [], active_run_id: null, paused_run_id: null, back_targets: [], blockers: [] };
+export const flow: Schemas["Flow"] = { phase: "testing", last_event_id: 0, default_run_budget_usd: 5, actions: [], active_run_id: null, paused_run_id: null, back_targets: [], blockers: [], history: [] };
 
 /** 示範專案 demo-reported：已跑完兩輪內測，可以產生方案。 */
 export const reportedFlow: Schemas["Flow"] = {
@@ -36,7 +36,7 @@ export const reportedFlow: Schemas["Flow"] = {
 const RUN_STATUS = {
   "run_demo-running": "running", "run_demo-paused": "paused_budget", "run_demo-completed": "completed",
   "run_demo-stopped": "stopped", "run_demo-failed": "failed", "run_demo-analyzing": "completed",
-  "run_demo-phone": "completed",
+  "run_demo-mobile": "completed",
 } as const;
 export type DemoRunId = keyof typeof RUN_STATUS;
 
@@ -46,6 +46,8 @@ export function testRun(id: DemoRunId): Schemas["Run"] {
   const ended = status === "completed" || status === "stopped" || status === "failed";
   const second = status === "completed" ? "finished" : status === "running" ? "running" : "interrupted";
   return {
+    device: id === "run_demo-mobile" ? "mobile" : "desktop",
+    viewport: id === "run_demo-mobile" ? { width: 390, height: 844, device_scale_factor: 1 } : { width: 1280, height: 800, device_scale_factor: 1 },
     id, project_id: "demo-upload", status, target_version: 1, persona_version: 1, plan_version: 1,
     reason_code: status === "failed" ? "interrupted" : null, message: status === "failed" ? "服務中斷過，工作沒有跑完" : null,
     analysis: { status: id === "run_demo-analyzing" ? "running" : ended ? "completed" : "not_started", message: null },
@@ -69,23 +71,24 @@ const GROUP = "sgr_0000000000000001";
 export function testReport(rid: DemoRunId): Schemas["Report"] {
   const run = testRun(rid);
   const ready = run.analysis.status === "completed";
-  // 手機尺寸的示範輪次；契約型別目前只寫死網頁尺寸，所以這裡轉型。
-  const phone = rid === "run_demo-phone";
-  const viewport = { width: phone ? 390 : 1280, height: phone ? 844 : 800, device_scale_factor: 1 } as unknown as Schemas["Viewport"];
+  const phone = rid === "run_demo-mobile";
+  const { viewport, device } = run;
   const action = (n: number, persona: string, kind: "scroll" | "click", why: string): Schemas["Action"] => ({
     action_id: `act_demo-${n}`, attempt_id: `att_${persona}`, persona_id: persona, task_id: "tsk_demo-1", sequence: n, kind,
     target: kind === "click" ? { role: "link", label: "空間服務" } : null, model_reason: why, status: "succeeded",
-    progress_result: kind === "click" ? "progress" : "no_progress", before_evidence_id: "evd_demo-1", after_evidence_id: "evd_demo-1", error: null,
+    progress_result: kind === "click" ? "progress" : "no_progress",
+    input: kind === "scroll" ? { sensitive: false, direction: "down", amount_px: 600 } : { sensitive: false }, before_evidence_id: "evd_demo-1", after_evidence_id: "evd_demo-1", error: null,
     click: kind === "click" ? { point: phone ? { x: 100, y: 240 } : { x: 320, y: 240 }, click_count: 1, screen_group_id: GROUP, scroll: { x: 0, y: 0 }, viewport } : null,
     started_at: `2026-12-25T08:00:0${n}Z`, ended_at: null,
   });
   return {
-    run_id: rid, target_version: 1, is_synthetic: true, stale: false, stale_reasons: [], analysis: run.analysis,
+    run_id: rid, device, viewport, target_version: 1, is_synthetic: true, stale: false, stale_reasons: [], analysis: run.analysis,
     completeness: run.status === "completed" ? "full" : "partial",
     results: run.progress.personas.map((p) => ({
       attempt_id: `att_${p.persona_id}`, persona_id: p.persona_id, persona_name: p.name, task_id: "tsk_demo-1", task_name: "預約座位",
       status: p.status, outcome: p.status === "finished" ? "completed" : null, reason_code: null,
-      message: p.status === "finished" ? "所有成功條件都有畫面證據" : run.message, needs_review: false, action_count: p.action_count, evidence_ids: ["evd_demo-1"],
+      message: p.status === "finished" ? "所有成功條件都有畫面證據" : run.message, needs_review: false, action_count: p.action_count,
+      models_used: { decide: p.action_count ? ["claude-haiku-5-5"] : [], judge: p.status === "finished" ? ["claude-haiku-5-5"] : [] }, evidence_ids: ["evd_demo-1"],
     })),
     issues: ready ? [{
       id: "iss_demo-1", severity: "major", title: "找不到預約入口", observed_fact: "人設在首頁來回捲動，沒有點到「空間服務」",

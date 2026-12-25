@@ -60,7 +60,7 @@ test("還沒改完的版號導回改版中；改完預設再測一輪", async ()
   await waitFor(() => expect(confirm).not.toHaveAttribute("aria-disabled", "true"));
   await user.click(confirm);
   await waitFor(() => expect(router.state.location.pathname).toBe("/projects/demo-upload/testing/runs/run_demo-running"));
-  expect(body).toEqual({ action: "retest", budget_usd: 5, target_version: 2 });
+  expect(body).toEqual({ action: "retest", budget_usd: 5, target_version: 2, device: "mobile" });
 });
 
 test("回到前面的步驟先看影響再確認", async () => {

@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "1.2.0",
+  "evidenceId": "evd_full-001",
+  "runId": "run_full",
+  "personaId": "per_01",
+  "taskId": "tsk_01",
+  "attemptId": "att_full-01",
+  "phase": "task",
+  "kind": "screenshot",
+  "capturedAt": "2026-12-24T02:05:07Z",
+  "pageTitle": "社區圖書館",
+  "resourcePath": "evidence/evd_full-001.png",
+  "mediaType": "image/png",
+  "sha256": "5f2587e5cc9a3f7992fb99472e89d6e8e6f6c373875fb364a1f9dc69a085a12d",
+  "byteLength": 4514,
+  "image": {
+    "width": 390,
+    "height": 844
+  },
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "deviceScaleFactor": 1
+  },
+  "scroll": {
+    "x": 0,
+    "y": 0
+  },
+  "url": "http://127.0.0.1:4173/",
+  "state": {
+    "pageKey": "http://127.0.0.1:4173/",
+    "openLayers": [],
+    "layoutSha256": "d77c39420a3542692d824c2d9d62d60a47d69d9d39e8f84b37552eb430db4ad1"
+  },
+  "stateKeySha256": "56ddeca9a266ed4749db7846d85f6c3cd29667b9aa28c6ba17c0f4e7aca0745a",
+  "progressSha256": "58695d278ec15833c2ff83f37fa90b05fc3418ad22a91b5f26851f54c26be52a",
+  "screenGroupId": "sgr_56ddeca9a266ed47",
+  "visibleText": "社區圖書館\n開放時間 我的借閱",
+  "visibleTextTruncated": false,
+  "canScroll": {
+    "up": false,
+    "down": true,
+    "left": false,
+    "right": false
+  },
+  "noiseRegionCount": 0,
+  "maskedRegionCount": 0
+}
