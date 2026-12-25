@@ -9,6 +9,7 @@ import { Button } from "../../../shared/ui/Button";
 import { DecisionCard } from "../../../shared/ui/DecisionCard";
 import { TextArea } from "../../../shared/ui/Field";
 import { FileBar, PrototypeFrame, VersionSelect } from "../../../shared/ui/Prototype";
+import { Notice } from "../../../shared/ui/Notice";
 import { EmptyState } from "../../../shared/ui/States";
 import { DiscoveryShell } from "../DiscoveryShell";
 import { writeError, pendingOf, useDecide } from "../data";
@@ -36,9 +37,10 @@ function Viewer({ p }: { p: Project }) {
   const builds = p.poc_builds;
   const [picked, setPicked] = useState<number>();
   const [reload, setReload] = useState(0);
+  const flow = useFlow(p.id).data; // hook 一律無條件呼叫：關卡消失時數量不能變
   const gate = pendingOf(p, "trial");
   // 撤回重做後，流程所在的版本不一定是編號最大的那版
-  const current = (gate?.context as { poc_version?: number } | undefined)?.poc_version ?? useFlow(p.id).data?.current_version;
+  const current = (gate?.context as { poc_version?: number } | undefined)?.poc_version ?? flow?.current_version;
   const build = builds.find((b) => b.version === picked) ?? builds.find((b) => b.version === current) ?? builds.at(-1);
   const controls = useQuery({
     queryKey: [...projectKey(p.id), "controls", build?.version],
@@ -46,23 +48,32 @@ function Viewer({ p }: { p: Project }) {
     enabled: Boolean(build),
   });
   if (!build) return <EmptyState title="原型還沒做好">選好設計方案後，開發大師（AI）會做成可以點的原型。</EmptyState>;
-  const notes = (gate?.context as { trial_notes?: TrialNotes } | undefined)?.trial_notes;
+  // 驗收摘要與功能說明只屬於目前版本；看其他版本時不顯示，避免配錯
+  const isCurrent = current == null || build.version === current;
+  const notes = isCurrent ? (gate?.context as { trial_notes?: TrialNotes } | undefined)?.trial_notes : undefined;
+  const stale = new Set((p.artifact_refs ?? []).filter((r) => r.type === "poc_build" && r.stale).map((r) => r.version));
+  const mark = (v: number) => (v === current ? "（目前）" : stale.has(v) ? "（已過期）" : "");
   const unmet = notes?.unmet_criteria ?? [];
   const clickable = controls.data?.available ? unique(controls.data.controls) : [];
   return (
     <>
       <FileBar name={`原型 v${build.version}`} url={build.preview_url} downloadUrl={`/api/projects/${p.id}/poc.html?version=${build.version}`} />
       <div className={s.bar}>
-        {builds.length > 1 && <VersionSelect versions={builds.map((b) => b.version!)} value={build.version!} onChange={setPicked} />}
+        {builds.length > 1 && <VersionSelect versions={builds.map((b) => b.version!)} value={build.version!} onChange={setPicked} describe={mark} />}
         <Button small onClick={() => setReload((n) => n + 1)}>重新載入</Button>
         <a href={`/api/projects/${p.id}/deliverable.zip`} download>下載交付包</a>
       </div>
+      {!isCurrent && (
+        <Notice tone="warn" title={`你在看 v${build.version}，目前用的是 v${current}`} actions={<Button small onClick={() => setPicked(undefined)}>回到 v{current}</Button>}>
+          <p>送去測試和修改都以 v{current} 為準</p>
+        </Notice>
+      )}
       {/* 放在預覽上方：第一屏就要看得到，使用者才不會不知情就送測 */}
       {unmet.length > 0 && <Unmet items={unmet} />}
       <PrototypeFrame key={reload} src={build.preview_url} title={`原型 v${build.version} 預覽`} />
       <div className={s.lists}>
         {/* 不顯示 poc_build.known_limitations：那是給程式比對的內部字串。給使用者的說明在 trial_notes。 */}
-        <section aria-label="功能對照">
+        {isCurrent && <section aria-label="功能對照">
           <h2>這一版做了什麼</h2>
           <ul>{notes?.by_feature?.length
             ? notes.by_feature.map((f) => <li key={f.feature}>{f.feature}：{f.note}</li>)
@@ -73,7 +84,7 @@ function Viewer({ p }: { p: Project }) {
                 <ul>{notes[key].map((x) => <li key={x.id}>{x.name}{x.detail && `：${x.detail}`}</li>)}</ul>
               </div>
             : null)}
-        </section>
+        </section>}
         {clickable.length > 0 && (
           <details className={s.fold}>
             <summary>可以點的地方（{clickable.length} 個）</summary>
