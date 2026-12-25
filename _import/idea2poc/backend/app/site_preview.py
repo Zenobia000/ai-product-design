@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "poc-runtime"))
 from pocrt.paths import preview_origin                      # noqa: E402
 from pocrt.preview import PreviewServer, ensure_preview_server, host_label  # noqa: E402
 
-from . import db, uploads
+from . import db, test_grants, uploads
 from .origin import allowed_origins
 
 TYPES = {
@@ -99,9 +99,23 @@ def server(**options) -> PreviewServer:
     return PreviewServer(site=respond, **options)
 
 
+def test_server() -> Optional[PreviewServer]:
+    """內測專用埠：只給執行器，只開得到登記中的版本。沒設 POC_PREVIEW_TEST_PORT 就沒有。"""
+    port = os.environ.get("POC_PREVIEW_TEST_PORT")
+    if not port:
+        return None
+    # 一定要指定位址：和產品用的埠分在不同網路，綁全部位址就白分了。
+    host = os.environ.get("POC_PREVIEW_TEST_BIND", "")
+    if host in ("", "0.0.0.0", "::"):
+        raise RuntimeError("POC_PREVIEW_TEST_BIND 要指定執行器那個網路上的位址")
+    return server(host=host, port=int(port), test=test_grants)
+
+
 def ensure(port: Optional[int] = None) -> None:
     """後端啟動時呼叫：重啟後不必等做新原型，舊版本就打得開。"""
     ensure_preview_server(port=port, site=respond)
+    if os.environ.get("IDEA2POC_PREVIEW_AUTOSTART") != "0" and (t := test_server()):
+        t.start()
 
 
 if __name__ == "__main__":
@@ -110,4 +124,10 @@ if __name__ == "__main__":
         load_dotenv(find_dotenv(usecwd=True))
     except ImportError:
         pass
-    server().start(background=False)
+    if t := test_server():
+        t.start()
+    # 可以用逗號列多個位址（例如對外那個網路＋127.0.0.1，後端的截圖要用後者）
+    *more, last = [h.strip() for h in os.environ.get("POC_PREVIEW_BIND", "127.0.0.1").split(",") if h.strip()]
+    for host in more:
+        server(host=host).start()
+    server(host=last).start(background=False)
