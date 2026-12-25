@@ -10653,6 +10653,11 @@
             "title": "Completion Tokens",
             "type": "integer"
           },
+          "cost_unknown": {
+            "description": "有幾次請求沒收到完整回覆、實際費用不明；cost_usd 已用最壞金額暫計",
+            "title": "Cost Unknown",
+            "type": "integer"
+          },
           "cost_usd": {
             "title": "Cost Usd",
             "type": "number"
@@ -10724,7 +10729,8 @@
           "ok",
           "error",
           "created_at",
-          "fallback_from"
+          "fallback_from",
+          "cost_unknown"
         ],
         "title": "UsageCall",
         "type": "object"

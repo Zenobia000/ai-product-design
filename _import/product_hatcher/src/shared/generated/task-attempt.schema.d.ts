@@ -15,11 +15,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -58,6 +58,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;

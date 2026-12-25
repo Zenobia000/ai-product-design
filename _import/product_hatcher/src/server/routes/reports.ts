@@ -9,6 +9,7 @@ import { files } from "../storage/index.ts";
 export const reportRoutes: Routes = async (api, { config, storage, model, secrets }) => {
   const analysis = analysisFor({ storage, model, secrets });
   analysis.events.on("failure", (runId, error) => { api.log.error({ runId, err: error }, "analysis failed"); });
+  analysis.events.on("notes", (runId, notes) => { api.log.info({ runId, notes }, "analysis notes about the test itself"); });
   api.addHook("onClose", () => analysis.close()); // 比 app.ts 的關閉儲存先執行
 
   api.post<{ Params: { runId: string } }>("/runs/:runId/analysis", { schema: { response: { 202: { $ref: "analysis.schema.json" } } } },

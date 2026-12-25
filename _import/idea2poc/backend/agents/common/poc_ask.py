@@ -28,6 +28,7 @@ import re
 import time
 import unicodedata
 from datetime import date
+from functools import partial
 from typing import Any, Callable, Optional
 
 from .llm import CreditExhausted, LLMError, ModelUnavailable, QuotaExceeded, RateLimited, complete, extract_json, is_mock, model_for, raise_if_refused
@@ -348,9 +349,9 @@ def _effort() -> Optional[str]:
         return None
 
 
-def _call(messages: list[dict], tag: str, timeout: float) -> Any:
+def _call(messages: list[dict], tag: str, timeout: float, project_id: Optional[str] = None) -> Any:
     meta: dict = {}
-    reply = complete(messages, tier="default", agent=AGENT, tag=tag, meta=meta, max_tokens=1200, timeout=timeout, json_mode=True, once=True,
+    reply = complete(messages, tier="default", agent=AGENT, state={"project_id": project_id} if project_id else None, tag=tag, meta=meta, max_tokens=1200, timeout=timeout, json_mode=True, once=True,
                      overload_retry_s=OVERLOAD_RETRY_S, effort=_effort(), mock_response="{}")
     raise_if_refused(meta)
     return extract_json(reply)
@@ -504,7 +505,7 @@ def answer(question: str, *, lang: str = "zh-TW", page: Optional[str] = None, to
         if call is None:
             if is_mock():
                 return off(OFF["mock"])
-            call = _call
+            call = partial(_call, project_id=project_id) if project_id else _call          # with it, the project's spending limit applies
         if search is None or fetch is None:
             if os.getenv("RESEARCH_OFFLINE", "") in {"1", "true"}:
                 search = fetch = None

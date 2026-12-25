@@ -5,7 +5,8 @@ import { useNavigate, useParams } from "react-router";
 import { ProjectShell } from "../../../app/ProjectShell";
 import { NotFoundPage } from "../../../app/StatusPages";
 import { ApiFailure, api, post } from "../../../shared/api/client";
-import { projectKey } from "../../../shared/api/queries";
+import { projectKey, useProject } from "../../../shared/api/queries";
+import { useReread } from "../useReread";
 import type { Schemas } from "../../../shared/api/types";
 import { BudgetPausedCard, Button, LinkButton, Notice, ProgressCard, Skeleton, reasonText, type ProgressStep, ClosedNotice, useClosed } from "../../../shared/ui";
 import { usd } from "../../../shared/time";
@@ -31,6 +32,7 @@ export function RunPage() {
   const key = [...projectKey(pid), "run", rid];
   const query = useQuery({ queryKey: key, queryFn: () => api<Run>(base) });
   const run = query.data;
+  const project = useProject(pid);        // 專案也讀不到時，外殼已經有一則提示
   const keep = (next: Run) => client.setQueryData(key, next);
 
   const stop = useMutation({ mutationFn: () => post<Run>(`${base}/stop`), onSuccess: keep });
@@ -38,6 +40,8 @@ export function RunPage() {
   const resume = useMutation({ mutationFn: (budget_usd: number) => post<Run>(`${base}/resume`, { budget_usd }), onSuccess: keep });
   const [stayed, setStayed] = useState(false);
   const closed = useClosed(pid);
+
+  useReread(pid, Boolean(run && (active(run) || analyzing(run))));
 
   // 只有「停在這頁看著它跑完」才自動前往報告；之後再開這頁不跳走。
   const watched = useRef(false);
@@ -69,7 +73,7 @@ export function RunPage() {
       {({ connection }) => (
         <>
           {query.isPending && <Skeleton />}
-          {query.isError && <Notice tone="warn" title="讀不到這一輪" live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
+          {query.isError && !project.isError && <Notice tone="warn" title="讀不到這一輪" live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
           {run && (
             <>
               {!closed && paused && stayed && (

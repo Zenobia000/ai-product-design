@@ -10,7 +10,7 @@
     "runId": { "$ref": "common.schema.json#/$defs/runId" },
     "personaId": { "$ref": "common.schema.json#/$defs/personaId" },
     "taskId": { "$ref": "common.schema.json#/$defs/taskId" },
-    "order": { "type": "integer", "minimum": 1, "maximum": 30, "description": "整輪執行順序：先 Persona 再任務。" },
+    "order": { "type": "integer", "minimum": 1, "description": "先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。" },
     "scheduleStatus": { "$ref": "common.schema.json#/$defs/scheduleStatus" },
     "scheduleReason": { "anyOf": [{ "$ref": "common.schema.json#/$defs/scheduleReason" }, { "type": "null" }] },
     "stopReason": { "anyOf": [{ "$ref": "common.schema.json#/$defs/stopReason" }, { "type": "null" }], "description": "只有 finished 才有值；中斷與未執行看 scheduleReason。" },

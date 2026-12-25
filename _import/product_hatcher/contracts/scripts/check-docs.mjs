@@ -2,7 +2,7 @@
 // docs/ai、prompts、evals 的名稱由 evals/check-cases.mjs 用同一份 names.mjs 檢查。
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { API_NAMES, unknownNames, vocabulary } from "./names.mjs";
-const LOCAL_NAMES = ["ariaSnapshot", "dangerouslySetInnerHTML", "clientX", "openAndObserve", "node_modules", "run_full", "run_stopped", "noEmit", "erasableSyntaxOnly", "verbatimModuleSyntax", "allowImportingTsExtensions", "sendBeacon", "chromiumSandbox", "cap_drop", "pathPrefix", "allowedOrigins"];
+const LOCAL_NAMES = ["ariaSnapshot", "disable_non_proxied_udp", "dangerouslySetInnerHTML", "clientX", "openAndObserve", "node_modules", "run_full", "run_stopped", "noEmit", "erasableSyntaxOnly", "verbatimModuleSyntax", "allowImportingTsExtensions", "sendBeacon", "chromiumSandbox", "cap_drop", "pathPrefix", "allowedOrigins"];
 const ROOT = new URL("../../", import.meta.url), problems = [];
 const walk = (dir) => readdirSync(new URL(dir, ROOT), { withFileTypes: true }).filter((e) => e.name !== "node_modules").flatMap((e) => (e.isDirectory() ? walk(`${dir}${e.name}/`) : [`${dir}${e.name}`]));
 const files = [...walk("docs/architecture/"), ...walk("contracts/"), ...walk("docs/ai/"), ...walk("prompts/"), ...walk("evals/"), ...walk("docs/ux/"), "docs/decisions/0002-g0-contract-convergence.md", "docs/decisions/0003-ux-contract-gaps.md"].filter((f) => f.endsWith(".md"));

@@ -5796,6 +5796,11 @@ export interface components {
             agent: string;
             /** Completion Tokens */
             completion_tokens: number;
+            /**
+             * Cost Unknown
+             * @description 有幾次請求沒收到完整回覆、實際費用不明；cost_usd 已用最壞金額暫計
+             */
+            cost_unknown: number;
             /** Cost Usd */
             cost_usd: number;
             /** Created At */

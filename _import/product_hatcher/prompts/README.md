@@ -2,13 +2,17 @@
 
 狀態：**2.0.0（`static-change-plan` 為 2.1.0，`static-change-edits` 為 1.0.0），未經模型實測。** 2.1.0 增加「已包含的修改」與「使用者想調整的地方」兩項輸入，見 [決策 0003](../docs/decisions/0003-ux-contract-gaps.md)。 1.0.0 的名稱與輸出格式和契約不一致，從未被任何 Run 使用，已由 2.0.0 取代（保留在 git 歷史）。原因見 [決策 0002](../docs/decisions/0002-g0-contract-convergence.md)。
 
+`action-decision` 與 `issue-analysis` 的 2.1.0（2026-12-25）加入程式量到的頁面狀態（是否載入完成、視窗下方還有多少內容），起因是 LIVE-01 有兩次把版面問題寫成載入中。2.0.0 的檔案保留，供 `tests/live/reanalyze.ts` 對照。
+
+兩者的 2.2.0（2026-12-25）：日期與時間欄位直接填完整的值；點輸入欄位沒有變化、日期寫法不對而沒送出，不列為網站問題。起因是 LIVE-01 三次都把工具造成的情況列成日期欄位問題。2.1.0 的檔案同樣保留對照。`issue-analysis` 的 2.3.0：只寫網站的事，不寫測試紀錄或任務設定的限制。
+
 | 檔案 | 步驟 | 輸出格式 |
 |---|---|---|
 | `persona-generation.v2.md` | 產生六位 Persona | `personaDraft` |
 | `task-specification.v2.md` | 產生 3～5 個共同任務 | `taskDraft` |
-| `action-decision.v2.md` | 每回合決定一個動作 | 工具呼叫 |
+| `action-decision.v2.2.md` | 每回合決定一個動作 | 工具呼叫 |
 | `outcome-judgment.v2.md` | 依證據核對成功條件；結果由程式決定 | `successJudgment` |
-| `issue-analysis.v2.md` | 整理問題與待驗證觀察 | `analysis` |
+| `issue-analysis.v2.3.md` | 整理問題與待驗證觀察 | `analysis` |
 | `static-change-plan.v2.md` | 產生靜態修改計畫 | `changePlan` |
 | `static-change-edits.v1.md` | 把已確認的計畫轉成檔案修改 | `fileEdits` |
 

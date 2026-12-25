@@ -36,7 +36,7 @@
           "description": "以 / 開頭的網址路徑，不含查詢字串與 #。0→1 原型用 # 切換頁面，紀錄中的網址必須保留完整的 #。"
         }
       },
-      "description": "受測版本在內部網路的位置。人設只能走到 allowedOrigins 裡、路徑以 pathPrefix 開頭的頁面；上傳的網站為 /。"
+      "description": "受測版本在內部網路的位置。人設只能走到 allowedOrigins 裡、路徑以 pathPrefix 開頭的頁面；上傳的網站為 /。首版的 allowedOrigins 只放一個值：該版本自己的來源，與 startUrl 相同。"
     },
     "image": {
       "type": "object",
@@ -65,17 +65,6 @@
       "minLength": 1,
       "contentEncoding": "base64",
       "description": "zip 的 base64；路徑以網站根目錄為準。"
-    },
-    "runStatus": {
-      "anyOf": [
-        {
-          "$ref": "common.schema.json#/$defs/runStatus"
-        },
-        {
-          "const": "paused"
-        }
-      ],
-      "description": "paused 併入 common 的 runStatus 後，改成直接引用。"
     },
     "createRunRequest": {
       "type": "object",
@@ -161,7 +150,7 @@
           "$ref": "common.schema.json#/$defs/runId"
         },
         "status": {
-          "$ref": "#/$defs/runStatus"
+          "$ref": "common.schema.json#/$defs/runStatus"
         },
         "stopReason": {
           "anyOf": [
@@ -327,6 +316,7 @@
       "additionalProperties": false,
       "required": [
         "pageTitle",
+        "access",
         "observation",
         "screenshot"
       ],
@@ -340,6 +330,28 @@
               "type": "null"
             }
           ]
+        },
+        "access": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "message"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "reachable",
+                "login_required",
+                "access_denied",
+                "human_verification_required"
+              ]
+            },
+            "message": {
+              "$ref": "common.schema.json#/$defs/text"
+            }
+          },
+          "description": "打不開時不回這個格式，改回 502 site_unreachable。"
         },
         "observation": {
           "$ref": "observation.schema.json"
@@ -510,6 +522,10 @@
               }
             }
           }
+        },
+        "imagesOmitted": {
+          "const": "too_large",
+          "description": "回應放不下，所以每一頁的 before、after 都是 null；沒有這個欄位就是沒有為此省略。"
         },
         "omittedPages": {
           "type": "array",
@@ -853,6 +869,7 @@
                 "site_unreachable",
                 "browser_crashed",
                 "source_unsupported",
+                "result_too_large",
                 "storage_failed",
                 "internal_error"
               ]

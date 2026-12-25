@@ -47,11 +47,13 @@ class OutputInvalid(LLMError):
 
 class ContextExceeded(LLMError):
     """The conversation is too long (rejected as too long, or the reply filled the context window)."""
+    error_kind = "context"
     reason = "model_context_exceeded"
 
 
 class AuthFailed(LLMError):
     """The key is missing, wrong, or may not use this model (401 / 403 / 404)."""
+    error_kind = "auth"
     reason = "model_auth_failed"
 
 
@@ -170,12 +172,14 @@ def _cost_unknown(e: Exception) -> bool:
 
 
 @contextmanager
-def _slot(timeout: float, state: Optional[dict]) -> Iterator[None]:
-    """One of the process's request slots. Waiting for it uses up the step's time like anything else."""
+def _slot(state: Optional[dict]) -> Iterator[None]:
+    """One of the process's request slots. Waiting may take all that is left of the step, not just one request's timeout:
+    waiting costs nothing, and giving up early would fail a step that still has time."""
     slots = llm._semaphore()
-    if llm.remaining(state) is None:
+    left = llm.remaining(state)
+    if left is None:
         slots.acquire()
-    elif not slots.acquire(timeout=timeout):
+    elif not slots.acquire(timeout=max(0.0, left - llm._env_s("LLM_DEADLINE_MARGIN_S", 5) - llm._env_s("LLM_DEADLINE_MIN_CALL_S", 8))):
         raise StepDeadline("步驟時限快到，還在等其他呼叫結束，沒有送出")
     try:
         yield
@@ -275,20 +279,22 @@ def converse(
     project_id = (state or {}).get("project_id", "") or ""
     mock, t0 = llm.is_mock(), time.perf_counter()
     rec: dict[str, Any] = {
-        "project_id": project_id, "agent": agent, "model": model, "tier": tier, "prompt_tokens": 0, "completion_tokens": 0,
+        "project_id": project_id, "agent": agent, "model": llm.MOCK_MODEL if mock else model, "tier": tier, "prompt_tokens": 0, "completion_tokens": 0,
         "cost_usd": 0.0, "latency_ms": 0, "ok": True, "error": "", "error_kind": "", "retries": 0, "rate_limited_ms": 0,
         "cost_basis": "mock" if mock else llm._cost_mode(), "tag": tag, "mock": mock,
         "created_at": datetime.now(timezone.utc).isoformat(), "fallback_from": "", "fallback_tried": [],
         "cache_read_tokens": 0, "cache_write_tokens": 0, "stop_reason": "", "reason": "",
-        "cost_unknown": 0}              # attempts Anthropic may have billed that are not in cost_usd
-    received = booked = False
+        "cost_unknown": 0}              # attempts Anthropic may have billed without us seeing it: cost_usd holds the worst case for each
+    received = booked = sent = False
+    hold = llm.Hold(state, gate=check_budget)
 
     def book() -> None:
         nonlocal booked
         if not booked:
             booked = True
             rec["latency_ms"] = int((time.perf_counter() - t0) * 1000)
-            llm._record(rec, state)
+            # stopped by the budget before anything was sent: not a call, so no usage record
+            hold.done(lambda: llm._record(rec, state) if sent or rec["error_kind"] not in ("budget", "budget_unknown") else None)
 
     def count(msg: dict) -> None:
         """The reply is paid for whatever its stop_reason: count it before judging it."""
@@ -297,7 +303,12 @@ def converse(
         rec["cache_write_tokens"] = int(usage.get("cache_creation_input_tokens") or 0)
         rec["prompt_tokens"] = int(usage.get("input_tokens") or 0) + rec["cache_read_tokens"] + rec["cache_write_tokens"]
         rec["completion_tokens"] = int(usage.get("output_tokens") or 0)
-        rec["cost_usd"] = llm._cost(msg, model)
+        if llm._says_usage(usage):
+            cost = llm._cost(msg, model)
+        else:                               # not free: only unknown
+            rec["cost_unknown"] += 1
+            cost = llm._worst_cost(model, [system, tools, json_schema, request["messages"]], max_tokens)
+        rec["cost_usd"] += cost             # on top of the worst case of earlier attempts that were lost
         rec["stop_reason"] = msg.get("stop_reason") or ""
         try:
             _check_stop(msg)
@@ -308,48 +319,49 @@ def converse(
         finally:
             book()
 
-    if check_budget:
-        llm._check_budget(state)        # like complete(): a call stopped by the budget is not a call, so no usage record
     try:
         while True:
-            left = llm._call_timeout(timeout, state, "呼叫模型" if not rec["retries"] else "重試")
+            llm._call_timeout(timeout, state, "呼叫模型" if not rec["retries"] else "重試")
+            before = rec["cost_usd"]
             try:
+                hold.before(llm._may_cost(model, [system, tools, json_schema, request["messages"]], max_tokens))
                 if mock:
                     given = mock_reply(request["messages"]) if callable(mock_reply) else mock_reply
                     if given is None:
                         raise LLMError(f"LLM_MOCK=1 but this call ({agent}/{tier}) has no mock_reply")
                     msg = {"stop_reason": "tool_use", "usage": {}, **given}
-                    received = True
+                    received = sent = True
                     count(msg)
                 else:
                     rec["rate_limited_ms"] += int(llm._acquire(model, project_id, agent) * 1000)
-                    left = llm._call_timeout(timeout, state, "呼叫模型（等待限速後時間不夠）")
-                    with _slot(left, state):
+                    llm._call_timeout(timeout, state, "呼叫模型（等待限速後時間不夠）")
+                    with _slot(state):
                         left = llm._call_timeout(timeout, state, "呼叫模型（等待其他呼叫後時間不夠）")
-                        if check_budget:
-                            llm._check_budget(state)        # others may have used it up while this one waited for its turn
+                        sent = True
                         msg = _send(timeout=left, **request)
                         received = True
                         count(msg)                          # booked before the slot is given up, so the next one sees it
                 break
             except Exception as e:
-                rec["cost_unknown"] += not received and _cost_unknown(e)
+                if not received and _cost_unknown(e):
+                    rec["cost_unknown"] += 1
+                    rec["cost_usd"] += llm._worst_cost(model, [system, tools, json_schema, request["messages"]], max_tokens)
+                hold.after(rec["cost_usd"] - before)
                 received = received or isinstance(e, OutputInvalid)
                 failure, again = _failure(e, model)
+                again = again and rec["cost_unknown"] <= llm.MAX_LOST_RETRIES
                 told = _retry_after(e)
                 wait = (told if told is not None else 2.0 * 2 ** rec["retries"]) + random.uniform(0, 0.5)
                 if not again or rec["retries"] >= max_retries or (told or 0) > MAX_RETRY_WAIT_S or not llm._can_wait(wait, state):
-                    raise failure from (None if failure is e or llm.scrub_images(str(e)) != str(e) else e)
+                    raise failure from (None if failure is e or llm.hides(e) else e)
                 rec["retries"] += 1
                 llm._notify(project_id, agent, f"模型暫時沒有回應，等待 {wait:.0f} 秒後重試（第 {rec['retries']} 次）")
                 if isinstance(failure, RateLimited):
                     rec["rate_limited_ms"] += int(wait * 1000)
                 time.sleep(wait)
-                if check_budget:
-                    llm._check_budget(state)        # other calls of the project may have used it up meanwhile
         content = msg["content"]
         calls = [ToolCall(b["id"], b["name"], b.get("input")) for b in content if b.get("type") == "tool_use"]
-        return Reply(content, msg["stop_reason"], model, rec["cost_usd"], dict(msg.get("usage") or {}), rec["retries"], calls)
+        return Reply(content, msg["stop_reason"], rec["model"], rec["cost_usd"], dict(msg.get("usage") or {}), rec["retries"], calls)
     except LLMError as e:
         rec.update(ok=False, error=llm.scrub_images(str(e))[:500], error_kind=e.error_kind, reason=reason_of(e))
         e.call_retries, e.call_cost_usd, e.received = rec["retries"], rec["cost_usd"], received

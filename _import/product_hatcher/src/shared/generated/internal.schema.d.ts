@@ -20,13 +20,6 @@ export type Path = string;
  */
 export type Archive = string;
 /**
- * paused 併入 common 的 runStatus 後，改成直接引用。
- *
- * This interface was referenced by `Internal`'s JSON-Schema
- * via the `definition` "runStatus".
- */
-export type RunStatus = ("pending" | "running" | "stopping" | "stopped" | "completed" | "failed") | "paused";
-/**
  * 電腦 1280×800 或手機寬度 390×844；一輪只用一種。後者是手機寬度的桌面瀏覽器，不是真手機。
  */
 export type Viewport = {
@@ -55,11 +48,11 @@ export type TaskAttempt = {
   personaId: string;
   taskId: string;
   /**
-   * 整輪執行順序：先 Persona 再任務。
+   * 先 Persona 再任務；續跑時接著往下編。同一人設、同一任務有好幾筆時，以最大的為準。
    */
   order: number;
   scheduleStatus: "pending" | "running" | "finished" | "interrupted" | "not_run";
-  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  scheduleReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   /**
    * 只有 finished 才有值；中斷與未執行看 scheduleReason。
    */
@@ -98,6 +91,7 @@ export type TaskAttempt = {
             | "model_context_exceeded"
             | "idle_turn_limit_reached"
             | "storage_failed"
+            | "internal_error"
           )
       )
     | null;
@@ -424,6 +418,7 @@ export type ExecutorErrors = {
         | "model_context_exceeded"
         | "idle_turn_limit_reached"
         | "storage_failed"
+        | "internal_error"
       )
     | (
         | "target_not_found"
@@ -476,6 +471,16 @@ export type JudgeActions = {
 export type EvidenceTexts = {
   evidenceId: string;
   visibleText: string;
+  /**
+   * Evidence.pageFacts 加上 canScroll.down；只給問題整理。
+   */
+  page?: {
+    loaded: boolean | null;
+    canScrollDown: boolean;
+    moreBelowPx: number | null;
+    controlsVisible: number | null;
+    controlsBelow: number | null;
+  };
 }[];
 
 /**
@@ -485,7 +490,7 @@ export interface Internal {
   [k: string]: unknown;
 }
 /**
- * 受測版本在內部網路的位置。人設只能走到 allowedOrigins 裡、路徑以 pathPrefix 開頭的頁面；上傳的網站為 /。
+ * 受測版本在內部網路的位置。人設只能走到 allowedOrigins 裡、路徑以 pathPrefix 開頭的頁面；上傳的網站為 /。首版的 allowedOrigins 只放一個值：該版本自己的來源，與 startUrl 相同。
  *
  * This interface was referenced by `Internal`'s JSON-Schema
  * via the `definition` "target".
@@ -699,8 +704,8 @@ export interface Limits {
  */
 export interface RunView {
   runId: string;
-  status: RunStatus;
-  stopReason: ("user_stopped" | "run_failed" | "app_interrupted") | null;
+  status: "pending" | "running" | "paused" | "stopping" | "stopped" | "completed" | "failed";
+  stopReason: ("user_stopped" | "run_failed" | "app_interrupted" | "budget_paused") | null;
   error: RunError | null;
   pause: {
     reason: "budget_exceeded";
@@ -732,6 +737,7 @@ export interface RunError {
         | "model_context_exceeded"
         | "idle_turn_limit_reached"
         | "storage_failed"
+        | "internal_error"
       )
     | "app_interrupted";
   message: string;
@@ -936,6 +942,27 @@ export interface Evidence {
   visibleTextTruncated: boolean;
   canScroll: CanScroll;
   /**
+   * 程式量到的頁面狀態，供問題整理核對原因。對話框的畫面與 2026-12-25 以前的紀錄沒有這一項；有這一項時，個別數值為 null 代表那個數值沒有量到。
+   */
+  pageFacts?: {
+    /**
+     * 網頁與它的請求都已完成。
+     */
+    loaded: boolean | null;
+    /**
+     * 整個頁面在視窗下方還有多少高度的內容；頁內自己的捲動區不計。
+     */
+    moreBelowPx: number | null;
+    /**
+     * 畫面上看得到的可操作項目數，最多算到 300。
+     */
+    controlsVisible: number | null;
+    /**
+     * 捲動整個頁面才看得到的可操作項目數；只計數，不記名稱。
+     */
+    controlsBelow: number | null;
+  };
+  /**
    * 取樣期間自行變動、未納入 progressSha256 的區域數。
    */
   noiseRegionCount: number;
@@ -1001,6 +1028,13 @@ export interface ObserveRequest {
  */
 export interface ObserveResponse {
   pageTitle: string | null;
+  /**
+   * 打不開時不回這個格式，改回 502 site_unreachable。
+   */
+  access: {
+    status: "reachable" | "login_required" | "access_denied" | "human_verification_required";
+    message: string;
+  };
   observation: ModelObservation;
   screenshot: Image;
 }
@@ -1012,6 +1046,19 @@ export interface ModelObservation {
   viewport: Viewport;
   scroll: Scroll;
   canScroll: CanScroll;
+  /**
+   * 程式量到的頁面狀態；對話框開著時沒有。2026-12-25 新增，舊紀錄沒有。
+   */
+  page?: {
+    /**
+     * 文件已載入完成（readyState 為 complete），而且觀察當時沒有進行中的文件、樣式、程式、XHR 或 fetch 請求。false 代表還在載入，或等到上限時仍有請求沒完成。
+     */
+    loaded: boolean;
+    /**
+     * 整個頁面在視窗下方還有多少高度的內容；0 代表頁面已到底或不能捲動。頁內自己的捲動區不計，所以 0 不代表沒有更多內容。
+     */
+    moreBelowPx: number;
+  };
   /**
    * @maxItems 300
    */
@@ -1167,6 +1214,10 @@ export interface ApplyResponse {
     before: Image | null;
     after: Image | null;
   }[];
+  /**
+   * 回應放不下，所以每一頁的 before、after 都是 null；沒有這個欄位就是沒有為此省略。
+   */
+  imagesOmitted?: "too_large";
   omittedPages: string[];
 }
 /**
@@ -1271,6 +1322,7 @@ export interface JudgeRequest {
           | "model_context_exceeded"
           | "idle_turn_limit_reached"
           | "storage_failed"
+          | "internal_error"
         );
     executor_errors: ExecutorErrors;
     action_log: JudgeActions;
@@ -1381,6 +1433,7 @@ export interface Error {
       | "site_unreachable"
       | "browser_crashed"
       | "source_unsupported"
+      | "result_too_large"
       | "storage_failed"
       | "internal_error";
     message: string;

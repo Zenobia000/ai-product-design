@@ -203,7 +203,7 @@ def test_models_above_sonnet_are_refused_wherever_they_are_set(claude, monkeypat
 
 
 def test_waiting_calls_see_what_the_running_ones_spent(claude, monkeypatch):
-    """12 threads, 4 slots, a budget that one reply uses up: only the 4 already running get through."""
+    """12 threads, 4 slots, a budget that one reply uses up: only the first gets through, the others wait for it."""
     monkeypatch.setenv("LLM_MAX_CONCURRENCY", "4")
     monkeypatch.setenv("LLM_BUDGET_USD", "0.0002")
     claude.delay = 0.3
@@ -216,7 +216,7 @@ def test_waiting_calls_see_what_the_running_ones_spent(claude, monkeypatch):
             return "budget"
     with ThreadPoolExecutor(12) as pool:
         got = list(pool.map(one, range(12)))
-    assert len(claude.sent) == 4 and got.count("budget") == 8
+    assert len(claude.sent) == 1 and got.count("budget") == 11
 
 
 def test_judge_ignores_the_budget_and_the_cache(claude, monkeypatch):
@@ -314,8 +314,8 @@ def test_retries_run_out_without_switching_models(claude, answer, cls, reason):
     claude.script += [answer] * 3
     with pytest.raises(cls) as e:
         ask(timeout=0.3 if answer == "hang" else 30)
-    assert lt.reason_of(e.value) == reason and [b["model"] for b in claude.sent] == ["claude-haiku-5-5"] * 3
-    assert claude.records[0]["cost_unknown"] == (3 if answer == "hang" else 0)      # a timeout may have been billed
+    assert lt.reason_of(e.value) == reason and [b["model"] for b in claude.sent] == ["claude-haiku-5-5"] * (2 if answer == "hang" else 3)       # a lost answer may have been billed: once more only
+    assert claude.records[0]["cost_unknown"] == (2 if answer == "hang" else 0)      # a timeout may have been billed
 
 
 @pytest.mark.parametrize("body", [b"<html>", b"null", b"[]", b""])

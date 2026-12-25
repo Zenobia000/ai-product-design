@@ -56,8 +56,10 @@
     {"code":"model_context_exceeded","outcome":"execution_error","label":"這個任務的內容太長，Claude 無法繼續","endsRun":false},
     {"code":"idle_turn_limit_reached","outcome":"execution_error","label":"AI 連續只看不操作，已停止","endsRun":false},
     {"code":"storage_failed","outcome":"execution_error","label":"無法保存畫面或紀錄","endsRun":true},
+    {"code":"internal_error","outcome":"execution_error","label":"測試程式發生問題，請再試一次","endsRun":false},
     {"code":"user_stopped","outcome":"none","label":"你停止了測試","endsRun":false},
     {"code":"run_failed","outcome":"none","label":"整輪測試中止","endsRun":false},
-    {"code":"app_interrupted","outcome":"none","label":"本工具在測試途中關閉","endsRun":false}
+    {"code":"app_interrupted","outcome":"none","label":"本工具在測試途中關閉","endsRun":false},
+    {"code":"budget_paused","outcome":"none","label":"這一輪的花費已達上限，先暫停；續跑時這位人設會從第一個任務重做","endsRun":false}
   ]
 }

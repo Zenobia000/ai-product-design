@@ -18,7 +18,7 @@ export type RawItem =
   | { kind: "text"; pieces: RawPiece[] }
   | { kind: "element"; element: RawElement; meta: RawMeta }
   | { kind: "frame"; frame: number; at: { x: number; y: number; scaleX: number; scaleY: number }; mask: FrameMask };
-export type RawPage = { items: RawItem[]; loaded: boolean; scroll: ModelObservation["scroll"]; canScroll: ModelObservation["canScroll"]; title: string; layers: string[]; scrollers: { at: string; x: number; y: number }[] };
+export type RawPage = { items: RawItem[]; loaded: boolean; scroll: ModelObservation["scroll"]; canScroll: ModelObservation["canScroll"]; title: string; layers: string[]; /** 目前視窗下方還有多少內容（px），以及整個都在視窗下方的可操作項目數。 */ below: { px: number; controls: number }; scrollers: { at: string; x: number; y: number }[] };
 
 export function collect({ mask, frames }: { mask: FrameMask | null; frames: (Node | null)[] }): RawPage {
   type Info = { style: CSSStyleDeclaration; opacity: number; block: Element; iconFont: boolean; pointer: boolean; interactive: boolean; passThrough: boolean };
@@ -371,11 +371,17 @@ export function collect({ mask, frames }: { mask: FrameMask | null; frames: (Nod
     const page = document.scrollingElement ?? document.documentElement;
     const styles = [document.documentElement, document.body].filter(Boolean).map((e) => getComputedStyle(e));
     const lockedX = styles.some((s) => /hidden|clip/.test(s.overflowX)), lockedY = styles.some((s) => /hidden|clip/.test(s.overflowY));
+    const down = !lockedY && page.scrollTop + page.clientHeight < page.scrollHeight - 1, px = down ? Math.round(page.scrollHeight - page.scrollTop - page.clientHeight) : 0;
+    // 只計數，不讀名稱：視窗外的文字沒有經過「看得見」的檢查，可能是藏起來的內容。
+    const controls = down ? [...infos].filter(([e, info]) => {
+      const parent = flatParent(e), r = e.getBoundingClientRect();
+      return roleOf(e, info) !== null && !(parent && infos.get(parent)?.interactive) && info.style.visibility === "visible" && info.opacity > HIDDEN && r.width > 1 && r.height > 1 && r.top >= page.clientHeight && r.top < page.clientHeight + px && r.right > 0 && r.left < page.clientWidth;
+    }).length : 0;
     return {
-      items, layers, scrollers, title: document.title, loaded: document.readyState === "complete",
+      items, layers, scrollers, below: { px, controls }, title: document.title, loaded: document.readyState === "complete",
       scroll: { x: Math.max(0, Math.round(scrollX)), y: Math.max(0, Math.round(scrollY)) },
       canScroll: {
-        up: !lockedY && page.scrollTop > 1, down: !lockedY && page.scrollTop + page.clientHeight < page.scrollHeight - 1,
+        up: !lockedY && page.scrollTop > 1, down,
         left: !lockedX && page.scrollLeft > 1, right: !lockedX && page.scrollLeft + page.clientWidth < page.scrollWidth - 1,
       },
     };

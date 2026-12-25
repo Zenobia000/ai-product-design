@@ -2,12 +2,14 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
+import { useProject } from "../../shared/api/queries";
 import { ProjectShell } from "../../app/ProjectShell";
 import { post } from "../../shared/api/client";
 import type { Schemas } from "../../shared/api/types";
 import { Button, DecisionCard, Dialog, EmptyState, LinkButton, Notice, ProgressCard, Skeleton, TextArea, ClosedNotice, useClosed } from "../../shared/ui";
 import { ProjectPaused, gatePath, useDoc, useRefresh } from "./common";
 import { failureText } from "./ProposalsPage";
+import { useReread } from "../testing/useReread";
 
 const STAGE = { editing: "正在修改", checking: "正在檢查", capturing: "正在拍前後畫面" } as const;
 const TITLE: Record<Schemas["Revision"]["status"], string> = {
@@ -24,6 +26,8 @@ export function RevisingPage() {
   const proposals = proposalQuery.data;
   const revision = [...(query.data ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at)).at(-1);
   const proposal = proposals?.proposals?.find((p) => p.id === revision?.proposal_id);
+  useReread(pid, revision?.status === "running");
+  const project = useProject(pid);
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState("");
 
@@ -59,7 +63,7 @@ export function RevisingPage() {
       {({ connection }) => (
         <>
           {query.isPending && <Skeleton />}
-          {query.isError && <Notice tone="warn" title="讀不到改版狀態" live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
+          {query.isError && !project.isError && <Notice tone="warn" title="讀不到改版狀態" live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
           {query.data && !revision && <EmptyState title="還沒有進行中的改版" action={<LinkButton to={back} variant="primary">去選方案</LinkButton>} />}
           {revision && (
             <>
@@ -70,10 +74,12 @@ export function RevisingPage() {
               </p>
               {revision.status === "running" && <ProgressCard title={revision.stage ? STAGE[revision.stage] : "正在修改"} startedAt={revision.created_at} connection={connection} />}
               {revision.status === "no_change" && (
-                <Notice tone="info" title="這次沒有改動"
+                <Notice tone="warn" title="這次沒有改到任何東西"
                   actions={!closed && <><Button small onClick={() => setNoting(true)}>加註意見再改</Button><LinkButton to={back}>換另一案</LinkButton></>}>
                   {revision.error && <p>{revision.error.message}</p>}
-                  <p>目前仍是 v{revision.base_version}。</p>
+                  <p>{(revision.error?.code as string | undefined) === "not_applied"
+                    ? `版本清單會多出一版，內容和 v${revision.base_version} 相同。`
+                    : `目前仍是 v${revision.base_version}，沒有產生新版本。`}</p>
                 </Notice>
               )}
               {revision.status === "failed" && (
@@ -85,7 +91,7 @@ export function RevisingPage() {
               )}
               {done && <p><LinkButton to={`/projects/${pid}/iteration/revisions/${revision.to_version}`} variant="primary">看 v{revision.to_version} 的結果</LinkButton></p>}
               {redo.error && !noting && <Notice tone="bad" title={failureText(redo.error)!} live="alert" />}
-              <h2>這次要改的項目</h2>
+              <h2>{revision.status === "no_change" ? "原本要改的項目（都沒有改）" : "這次要改的項目"}</h2>
               <ul>{revision.changes?.map((c) => <li key={c.text}>{c.text}</li>)}</ul>
             </>
           )}

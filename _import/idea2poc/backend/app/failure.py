@@ -22,6 +22,7 @@ PLAIN = {
     "billing": "Claude 帳戶的預付額度用完了，要先到 Anthropic Console 加值，重試才有用",
     "quota": "今天的模型額度用完了，重試也沒用，要等隔天（或改看預錄的 Demo）",
     "budget": "這個專案的預算用完了",
+    "budget_unknown": "讀不到或寫不進花費記錄，為了不超支先停下；檢查磁碟空間與資料庫後再重試",
     "interrupted": "後端重啟，執行被中斷",
     "exception": "這一步程式出錯",
 }

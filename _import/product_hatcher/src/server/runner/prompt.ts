@@ -7,7 +7,7 @@ import { steps } from "./catalog.ts";
 export type Redact = (text: string) => string;
 
 /** 遮蔽所有文字，但不動識別碼，否則模型無法正確引用。 */
-function redacted(value: unknown, redact: Redact): unknown {
+export function redacted(value: unknown, redact: Redact): unknown {
   if (typeof value === "string") return redact(value);
   if (Array.isArray(value)) return value.map((item) => redacted(item, redact));
   if (value === null || typeof value !== "object") return value;

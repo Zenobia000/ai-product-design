@@ -12,6 +12,7 @@ import type { RunEvent } from "../../shared/generated/run-event.schema.d.ts";
 import type { Run } from "../../shared/generated/run.schema.d.ts";
 import type { TaskAttempt } from "../../shared/generated/task-attempt.schema.d.ts";
 import type { TaskSpecification } from "../../shared/generated/task-specification.schema.d.ts";
+import type { TestRun } from "../../shared/generated/test-run.schema.d.ts";
 import { ApiError } from "../errors.ts";
 import { appendLine, atomicWrite, confine, readIfExists, readLines } from "./files.ts";
 import { lockFolder } from "./lock.ts";
@@ -52,6 +53,8 @@ export const files = {
   personaSet: (projectId: string, version: number) => json<PersonaSet>(`${project(projectId)}/persona-sets/v${checkedVersion(version)}.json`, "persona-set.schema.json", { projectId, version }),
   taskSpec: (projectId: string, version: number) => json<TaskSpecification>(`${project(projectId)}/task-specs/v${checkedVersion(version)}.json`, "task-specification.schema.json", { projectId, version }),
   run: (runId: string) => json<Run>(`${run(runId)}/run.json`, "run.schema.json", { runId }),
+  /** backend 建立的一輪（/internal/runs）；舊的 run.json 移除後只剩這一種。 */
+  testRun: (runId: string) => json<TestRun>(`${run(runId)}/test-run.json`, "test-run.schema.json", { runId }),
   attempts: (runId: string) => json<TaskAttempt[]>(`${run(runId)}/attempts.json`, "task-attempt.schema.json", { runId }, true),
   /**
    * 同一 actionId 寫兩行；讀取時只回最後一行，順序依第一次出現。

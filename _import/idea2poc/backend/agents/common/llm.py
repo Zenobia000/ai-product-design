@@ -49,6 +49,7 @@ Error types (all subclass LLMError; error_kind lets the orchestrator classify th
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import logging
 import math
@@ -73,17 +74,36 @@ try:  # load .env when present; missing dotenv is harmless
 except ImportError:  # pragma: no cover
     pass
 
-import litellm
+# Importing LiteLLM fetches its price list and its beta-header list from GitHub unless told not to: about 10 s of retries without a
+# network, and a file outside this project would decide what the budget counts. Both settings are LiteLLM's own; set, not defaulted.
+os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] = "True"
+os.environ["LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS"] = "True"
+import litellm  # noqa: E402
 
 _ORIGINAL_COMPLETION = litellm.completion   # tests that replace it with a fake are allowed; the original function is blocked under pytest
 litellm.suppress_debug_info = True
 litellm.drop_params = True  # new models reject some sampling params; drop them instead of failing
 # LiteLLM counts a model it does not know as free, so the per-project budget (IDEA2POC_BUDGET_USD) would stop working: _need_price()
-# refuses such a model. Claude Sonnet 5.6 has Claude Sonnet 5.5's prices ($2 / $10 per MTok); register it from 5.5 until LiteLLM
-# lists it (PM 12/22).
-for _new, _old in (("claude-sonnet-5-6", "claude-sonnet-5-5"),):
-    if _new not in litellm.model_cost and _old in litellm.model_cost:
-        litellm.register_model({_new: dict(litellm.model_cost[_old])})
+# refuses such a model. The two models this project uses are priced here, whatever LiteLLM's list says.
+# USD per million tokens: input, 5-minute cache write, 1-hour cache write, cache read, output.
+# Source: https://platform.claude.com/docs/en/about-claude/pricing (read 2026-12-25). Haiku 5.5 costs more when the prompt is over 100,000 tokens.
+PRICES = {"claude-haiku-5-5": ((0.10, 0.125, 0.20, 0.01, 0.50), (0.50, 0.625, 1.00, 0.05, 2.50)),
+          "claude-sonnet-5-6": ((2.00, 2.50, 4.00, 0.10, 10.00), None)}
+_PRICE_KEYS = ("input_cost_per_token", "cache_creation_input_token_cost", "cache_creation_input_token_cost_above_1hr", "cache_read_input_token_cost", "output_cost_per_token")
+
+
+def _register_prices() -> None:
+    for name, (usual, long) in PRICES.items():
+        # what else LiteLLM knows about a model (limits, abilities); Sonnet 5.6 is not in its list yet and takes 5.5's
+        known = litellm.model_cost.get(name) or litellm.model_cost.get("claude-sonnet-5-5") or {}
+        entry = {k: v for k, v in known.items() if "cost" not in k} | {"litellm_provider": "anthropic", "mode": "chat"}
+        entry |= {k: v / 1e6 for k, v in zip(_PRICE_KEYS, usual)}
+        if long:
+            entry |= {f"{k}_above_100k_tokens": v / 1e6 for k, v in zip(_PRICE_KEYS, long)}
+        litellm.register_model({name: entry})
+
+
+_register_prices()
 
 T = TypeVar("T", bound=BaseModel)
 log = logging.getLogger(__name__)
@@ -169,6 +189,15 @@ class ModelRefused(LLMError):
     category: Optional[str] = None
 
 
+class BudgetUnknown(LLMError):
+    """The spending limit could not be read. Nothing is sent: an unknown limit is not "no limit"."""
+    error_kind = "budget_unknown"
+
+
+class BadModelSetting(LLMError):
+    """A model this project does not use is set in the environment. Never hidden as "no quota" or "not configured"."""
+
+
 REFUSED_MSG = "模型拒絕回答這個請求（拒答），已停止，沒有重送。可以按重試；如果仍被拒絕，請改寫輸入內容"
 
 
@@ -206,6 +235,8 @@ def is_configured() -> bool:
         model_for("cheap")
         model_for("default")
         return True
+    except BadModelSetting:
+        raise
     except LLMError:
         return False
 
@@ -213,8 +244,18 @@ def is_configured() -> bool:
 def _allowed(model: str) -> str:
     """The user's rule (2026-12-25): Haiku 5.5 first, Sonnet 5.6 when needed, nothing above it. A setting that breaks it is an error."""
     if re.search(r"opus|fable|mythos", model, re.I):
-        raise LLMError(f"設定錯誤：本專案不使用 {model}（只用 Haiku，必要時升到 Sonnet）。請改 LLM_MODEL_* 或 LLM_FALLBACK_*")
+        raise BadModelSetting(f"設定錯誤：本專案不使用 {model}（只用 Haiku，必要時升到 Sonnet）。請改 LLM_MODEL_* 或 LLM_FALLBACK_*")
     return model
+
+
+def check_models() -> None:
+    """Called when the backend starts: every LLM_MODEL_* / LLM_FALLBACK_* that is set, whether or not anything uses it yet."""
+    for name, value in sorted(os.environ.items()):
+        if name.startswith(("LLM_MODEL_", "LLM_FALLBACK_")):
+            try:
+                _allowed(value)
+            except BadModelSetting as e:
+                raise BadModelSetting(f"{name}：{e}") from None
 
 
 def model_for(tier: str) -> str:
@@ -254,6 +295,8 @@ def _strong_backup(tier: str, chain: list[str]) -> Optional[str]:
         return None
     try:
         s = model_for("strong")
+    except BadModelSetting:
+        raise
     except LLMError:
         return None
     return None if s in chain or s.split("/", 1)[0] != chain[0].split("/", 1)[0] else s
@@ -305,6 +348,9 @@ def _order(chain: list[str]) -> list[str]:
 
 def _short(model: str) -> str:
     return model.split("/", 1)[-1]
+
+
+MOCK_MODEL = "mock"          # recorded as the model when LLM_MOCK answered, so it never looks as if a real one did
 
 
 def is_mock() -> bool:
@@ -388,6 +434,8 @@ def can_use(tier: str) -> bool:
         return True
     try:
         left = quota.remaining(model_for(tier))
+    except BadModelSetting:
+        raise
     except Exception:
         return False
     return left is None or left > 0
@@ -504,9 +552,38 @@ def redact(text: str) -> str:
     return scrub_images(_KEYLIKE.sub("〔已遮蔽〕", t))
 
 
+def hides(e: Optional[BaseException]) -> bool:
+    """Would a traceback of e show something that must not be stored (a key, a pasted image)? Also looks at what caused it."""
+    seen: set[int] = set()
+    while e is not None and id(e) not in seen:
+        seen.add(id(e))
+        if redact(str(e)) != str(e):
+            return True
+        e = e.__cause__ or e.__context__
+    return False
+
+
+_unwritten: dict[str, list[tuple[contextvars.Context, Callable[[dict], None], dict]]] = {}      # project → records its database refused
+
+
+def _write_down(pid: str) -> None:
+    """Write what could not be written before. While that fails the money spent is not known, so nothing more is sent for this project."""
+    with _sink_lock:
+        waiting = _unwritten.pop(pid, [])
+    for n, (ctx, fn, rec) in enumerate(waiting):
+        try:
+            ctx.copy().run(fn, rec)             # with the step, task and round it belongs to
+        except Exception as e:  # noqa: BLE001
+            with _sink_lock:
+                _unwritten[pid] = waiting[n:] + _unwritten.get(pid, [])
+            log.error("usage of project %s still cannot be written: %s", pid, type(e).__name__)
+            raise BudgetUnknown("花費記錄寫不進資料庫，不知道已經花了多少，所以先停下，沒有再送出。請檢查磁碟空間與資料庫後重試") from None
+
+
 def _record(rec: dict, state: Optional[dict]) -> None:
     """raw_output (the model's reply text) goes to the sinks only (architect: llm_raw table, kept on failure); the JSONL log and
-    state["llm_usage"] never get it."""
+    state["llm_usage"] never get it. A sink that fails does not lose the answer already paid for, but the record is kept and the next
+    call of the project has to get it written first (_write_down)."""
     pid = rec["project_id"] or ""
     slim = {k: v for k, v in rec.items() if k != "raw_output"}
     with _sink_lock:
@@ -524,8 +601,11 @@ def _record(rec: dict, state: Optional[dict]) -> None:
     for fn in sinks:
         try:
             fn(rec)
-        except Exception:  # a failing sink must not break the agent
-            pass
+        except Exception as e:  # noqa: BLE001 — a failing sink must not break the agent
+            log.error("usage of project %s could not be written: %s", pid, type(e).__name__)
+            if _budget_provider is not None:        # the backend counts what the project spent from these records
+                with _sink_lock:
+                    _unwritten.setdefault(pid, []).append((contextvars.copy_context(), fn, slim))
 
 
 def _record_invalid(text: str, err: Exception, *, project_id: str, agent: str, tier: str, tag: str) -> None:
@@ -570,32 +650,97 @@ def _cost(resp: Any, model: str) -> float:
     try:
         return float(litellm.completion_cost(completion_response=resp, model=model) or 0.0)
     except Exception:  # noqa: BLE001 — the price is known (_need_price), the reply is odd: do not lose a paid answer over it
-        log.warning("cost of a %s reply could not be calculated; booked as 0", model)
+        log.warning("cost of a %s reply could not be calculated from the reply; taken from its token counts", model)
+    usage = resp.get("usage") if isinstance(resp, dict) else getattr(resp, "usage", None)
+    count = (lambda k: usage.get(k)) if isinstance(usage, dict) else (lambda k: getattr(usage, k, None))
+    try:
+        return float(sum(litellm.cost_per_token(model=model, prompt_tokens=int(count("prompt_tokens") or count("input_tokens") or 0),
+                                                completion_tokens=int(count("completion_tokens") or count("output_tokens") or 0))))
+    except Exception:  # noqa: BLE001
+        log.error("cost of a %s reply could not be calculated; booked as 0", model)
         return 0.0
+
+
+def _says_usage(usage: Any) -> bool:
+    """Does the reply say how many tokens it used? Without that its price is not known, and it is not free."""
+    count = (lambda k: usage.get(k)) if isinstance(usage, dict) else (lambda k: getattr(usage, k, None))
+    return is_mock() or any(isinstance(count(k), int) and count(k) > 0 for k in ("completion_tokens", "output_tokens", "prompt_tokens", "input_tokens"))
+
+
+IMAGE_TOKENS = 5000         # assumed upper limit for one image; ours (1280x800) should be well below it
+
+
+def _worst_cost(model: str, sent: Any, max_tokens: int) -> float:
+    """What a request may have cost when its answer never arrived: every byte of text a token (it cannot be more), all written to the
+    cache (x1.25), and the whole output limit used. Too high on purpose: the budget has to stop at some point."""
+    if is_mock() or _cost_mode() == "zero":
+        return 0.0
+    images = 0
+
+    def size(x: Any) -> int:
+        nonlocal images
+        if isinstance(x, dict):
+            if x.get("type") in ("image", "image_url"):
+                images += 1
+                return 0
+            return sum(len(str(k)) + size(v) for k, v in x.items())
+        if isinstance(x, (list, tuple)):
+            return sum(map(size, x))
+        return len(str(x).encode("utf-8", "replace"))
+    text = size(sent)
+    try:
+        given, written = litellm.cost_per_token(model=model, prompt_tokens=text + images * IMAGE_TOKENS, completion_tokens=max_tokens)
+        return float(given) * 1.25 + float(written)
+    except Exception:  # noqa: BLE001
+        log.warning("worst cost of a %s request could not be calculated; booked as 0", model)
+        return 0.0
+
+
+def _answer_lost(e: Exception) -> bool:
+    """complete(): no answer came (timeout, connection lost), so it may have been billed. Not when no connection was made at all, and not
+    when the provider answered with an error. LiteLLM 1.113.4 reports a lost connection as InternalServerError, the same as a real 500:
+    only the causes tell them apart (by name: which HTTP library is LiteLLM's business)."""
+    seen: list[str] = []
+    at: Optional[BaseException] = e
+    while at is not None and len(seen) < 10:
+        seen.append(type(at).__name__)
+        at = at.__cause__ or at.__context__
+    names = set(seen)
+    if names & {"ConnectError", "ConnectTimeout", "PoolTimeout", "ConnectionRefusedError", "gaierror"} or any("HTTPStatusError" in n for n in names):
+        return False
+    lost = tuple(t for t in (getattr(litellm, n, None) for n in ("Timeout", "APIConnectionError")) if isinstance(t, type))
+    return isinstance(e, lost) or bool(names & {"RemoteProtocolError", "ReadError", "WriteError", "CloseError", "ReadTimeout", "WriteTimeout",
+                                                "ConnectionResetError", "ConnectionAbortedError", "BrokenPipeError", "IncompleteRead", "DecodingError"})
 
 
 # ------------------------------------------------------------------ budget
 _budget_provider: Optional[Callable[[str], tuple[float, float]]] = None
+_budget_scope: Optional[Callable[[str], str]] = None
 
 
-def set_budget_provider(fn: Optional[Callable[[str], tuple[float, float]]]) -> None:
+def set_budget_provider(fn: Optional[Callable[[str], tuple[float, float]]], scope: Optional[Callable[[str], str]] = None) -> None:
     """Registered by the backend at startup: fn(project_id) -> (limit_usd, spent_usd) (backend.app.budget.provider).
-    Once registered, it is the only standard (options.budget_usd > IDEA2POC_BUDGET_USD > default) and LLM_BUDGET_USD is ignored entirely."""
-    global _budget_provider
-    _budget_provider = fn
+    Once registered, it is the only standard (options.budget_usd > IDEA2POC_BUDGET_USD > default) and LLM_BUDGET_USD is ignored entirely.
+    scope(project_id) names the limit that applies right now, when a project has more than one (a test round has its own)."""
+    global _budget_provider, _budget_scope
+    _budget_provider, _budget_scope = fn, scope
 
 
 def budget_status(state: Optional[dict]) -> tuple[float, float, str]:
-    """Return (limit, spent, source). limit<=0 means no cap.
+    """Return (limit, spent, source). limit<=0 means no cap. Raises BudgetUnknown when the provider cannot tell.
     - provider registered (backend) → use the provider
     - none (standalone CLI) → LLM_BUDGET_USD + in-memory spend (resets when the process restarts)"""
     pid = (state or {}).get("project_id", "") or ""
     if _budget_provider is not None:
         try:
             limit, spent = _budget_provider(pid)
-            return float(limit), float(spent), "backend"
-        except Exception:  # provider failed (e.g. project not found): do not block, and do not fall back to LLM_BUDGET_USD
-            return 0.0, project_cost(pid), "backend"
+            limit, spent = float(limit), float(spent)
+        except Exception as e:  # noqa: BLE001 — whatever it was, the limit is not known
+            log.error("the spending limit of project %s could not be read: %s", pid, type(e).__name__)
+            raise BudgetUnknown("讀不到這個專案的花費上限，所以沒有送出") from None
+        if math.isnan(limit) or math.isnan(spent):
+            raise BudgetUnknown("讀不到這個專案的花費上限，所以沒有送出")
+        return limit, spent, "backend"
     return float(os.getenv("LLM_BUDGET_USD") or 0), project_cost(pid), "cli"
 
 
@@ -673,11 +818,71 @@ def _guard_tests() -> None:
         raise LLMError("pytest must not make real LLM calls (they would spend the free quota): set LLM_MOCK=1 or monkeypatch litellm.completion")
 
 
-def _check_budget(state: Optional[dict]) -> None:
+MAX_LOST_RETRIES = 1        # an answer that never came may have been billed: ask again once at most, however many retries are left
+_holds_changed = threading.Condition()
+_holds: dict[str, set["Hold"]] = {}
+
+
+class Hold:
+    """What one call has spent and may still spend, while its usage record is not written yet. Requests sent at the same time see each
+    other through it: near the limit they go one after another, so the limit can be passed by one request at most, not by a whole batch.
+    Within this process only. Use: before() each attempt, after() it, then done() with the usage record."""
+
+    def __init__(self, state: Optional[dict], gate: bool = True) -> None:
+        pid = (state or {}).get("project_id", "") or ""
+        self.state, self.gate, self.paid, self.may_cost = state, gate, 0.0, 0.0
+        self.scope = f"{pid}/{_budget_scope(pid) if _budget_provider and _budget_scope else ''}"
+        with _holds_changed:
+            _holds.setdefault(self.scope, set()).add(self)
+
+    def before(self, may_cost: float, timeout: float = math.inf) -> None:
+        """Wait until this attempt fits under the limit or no other request is on its way. BudgetExceeded when the limit is reached."""
+        until = time.monotonic() + timeout
+        with _holds_changed:
+            self.may_cost = 0.0
+            while self.gate:
+                others = _holds[self.scope] - {self}
+                paid, on_the_way = self.paid + sum(h.paid for h in others), sum(h.may_cost for h in others)
+                limit, spent = _check_budget(self.state, paid)
+                if limit <= 0 or not on_the_way or spent + paid + on_the_way + may_cost <= limit:
+                    break
+                left = min(until - time.monotonic(), math.inf if remaining(self.state) is None else _call_timeout(math.inf, self.state, "呼叫模型"))
+                if left <= 0:
+                    raise StepDeadline("花費快到上限，等其他呼叫結束等太久，未再呼叫模型")
+                _holds_changed.wait(min(left, 5.0))     # the time left is looked at again now and then
+            self.may_cost = may_cost
+
+    def after(self, cost: float) -> None:
+        """The attempt is over and cost this much."""
+        with _holds_changed:
+            self.paid, self.may_cost = self.paid + cost, 0.0
+            _holds_changed.notify_all()
+
+    def done(self, record: Callable[[], None] = lambda: None) -> None:
+        """Write the usage record and let go in one move, so the cost is never counted twice or missed."""
+        with _holds_changed:
+            try:
+                record()
+            finally:
+                _holds.get(self.scope, set()).discard(self)
+                if not _holds.get(self.scope):
+                    _holds.pop(self.scope, None)
+                _holds_changed.notify_all()
+
+
+def _may_cost(model: str, sent: Any, max_tokens: int) -> float:
+    return float(os.getenv("LLM_MOCK_COST_USD") or 0) if is_mock() else _worst_cost(model, sent, max_tokens)
+
+
+def _check_budget(state: Optional[dict], unbooked: float = 0.0) -> tuple[float, float]:
+    """(limit, spent as booked). unbooked: paid already, but not in a usage record yet."""
+    _write_down((state or {}).get("project_id", "") or "")
     limit, spent, src = budget_status(state)
+    booked, spent = spent, spent + unbooked
     if limit > 0 and spent >= limit:
         hint = "調高專案 options.budget_usd 或 IDEA2POC_BUDGET_USD" if src == "backend" else "調高 LLM_BUDGET_USD"
         raise BudgetExceeded(f"已花費 ${spent:.4f}，達預算上限 ${limit}，停止呼叫 LLM（{hint}）")
+    return limit, booked
 
 
 # ------------------------------------------------------------------ calls
@@ -733,6 +938,7 @@ def complete(
         "cost_basis": "mock" if is_mock() else _cost_mode(),
         "tag": tag, "mock": is_mock(), "created_at": datetime.now(timezone.utc).isoformat(),
         "fallback_from": "", "fallback_tried": [],
+        "cost_unknown": 0,              # attempts whose answer was lost: cost_usd holds the worst case for each
     }
     max_retries = 0 if once else int(os.getenv("LLM_MAX_RETRIES") or 5)
     chain = [model] + ([] if once else fallback_chain(tier, model))
@@ -744,7 +950,8 @@ def complete(
     short_cap = float(os.getenv("LLM_UNAVAILABLE_MAX_WAIT") or 15)
     tried: list[str] = rec["fallback_tried"]                  # what happened to each model given up on (for the error and the log)
     out_of_quota = 0                                          # how many of those were given up for the day's quota
-    grew = False
+    grew = sent = False
+    hold = Hold(state)
     try:
         for i, cur in enumerate(order):
             backup = cur != model
@@ -777,6 +984,8 @@ def complete(
             heavy = tier == "strong" or cur == strong
             while True:
                 kwargs["timeout"] = _call_timeout(want, state, "呼叫模型" if attempt == 0 else "重試", heavy)   # each attempt
+                before = rec["cost_usd"]
+                hold.before(_may_cost(cur, messages, int(kwargs["max_tokens"])), kwargs["timeout"] if once else math.inf)
                 try:
                     rec["rate_limited_ms"] += int(_acquire(cur, project_id, agent, wait=not once) * 1000)   # every attempt (retries included) is counted
                 except QuotaExceeded:
@@ -787,6 +996,7 @@ def complete(
                     break
                 if remaining(state) is not None:            # the RPM wait above may have used part of the step's time
                     kwargs["timeout"] = _call_timeout(want, state, "呼叫模型（等待限速後時間不夠）", heavy)
+                sent = True
                 try:
                     if is_mock():
                         resp = litellm.completion(num_retries=0, **kwargs)
@@ -795,6 +1005,12 @@ def complete(
                             resp = litellm.completion(num_retries=0, **kwargs)
                 except Exception as e:
                     kind = _classify(e)
+                    if _answer_lost(e):
+                        rec["cost_unknown"] += 1
+                        rec["cost_usd"] += _worst_cost(cur, messages, int(kwargs["max_tokens"]))
+                    hold.after(rec["cost_usd"] - before)
+                    if rec["cost_unknown"] > MAX_LOST_RETRIES:
+                        raise
                     if kind == "billing":               # same account for every model: no backup, no retry
                         if not once:
                             _notify(project_id, agent, CREDIT_MSG)
@@ -869,7 +1085,12 @@ def complete(
                 usage = getattr(resp, "usage", None)
                 rec["prompt_tokens"] += int(getattr(usage, "prompt_tokens", 0) or 0)
                 rec["completion_tokens"] += int(getattr(usage, "completion_tokens", 0) or 0)
-                rec["cost_usd"] += _cost(resp, cur)
+                if _says_usage(usage):
+                    rec["cost_usd"] += _cost(resp, cur)
+                else:
+                    rec["cost_unknown"] += 1
+                    rec["cost_usd"] += _worst_cost(cur, messages, int(kwargs["max_tokens"]))
+                hold.after(rec["cost_usd"] - before)
                 choice = resp.choices[0]
                 text = choice.message.content or ""
                 rec["raw_output"] = redact(text)       # the reply only (no request, no headers); a JSON that fails later is kept too
@@ -887,19 +1108,19 @@ def complete(
         _notify(project_id, agent, "雲端模型全部過載，請稍後重試或改看預錄")
         raise ModelUnavailable(f"{_short(model)} 和所有備援模型都過載或不能用（503 UNAVAILABLE）：" + "；".join(tried))
     except LLMError as e:
-        msg = str(e)
-        rec["ok"], rec["error"], rec["error_kind"] = False, scrub_images(msg)[:500], e.error_kind
-        if scrub_images(msg) != msg:                    # an error that echoed a pasted image: re-raised without it, nor its cause
-            raise type(e)(scrub_images(msg)) from None
+        rec["ok"], rec["error"], rec["error_kind"] = False, redact(str(e))[:500], e.error_kind
+        if hides(e):                    # an error that echoed a pasted image or a key: re-raised without it, nor its cause
+            raise type(e)(redact(str(e))) from None
         raise
     except Exception as e:
-        rec["ok"], rec["error"], rec["error_kind"] = False, scrub_images(f"{type(e).__name__}: {e}")[:500], "llm"
-        if scrub_images(str(e)) != str(e):
+        rec["ok"], rec["error"], rec["error_kind"] = False, redact(f"{type(e).__name__}: {e}")[:500], "llm"
+        if hides(e):
             raise LLMError(rec["error"]) from None
         raise LLMError(rec["error"]) from e
     finally:
         rec["latency_ms"] = int((time.perf_counter() - t0) * 1000)
-        _record(rec, state)
+        # stopped by the budget before anything was sent: not a call, so no usage record
+        hold.done(lambda: _record(rec, state) if sent or rec["error_kind"] not in ("budget", "budget_unknown") else None)
 
 
 _FENCE = re.compile(r"```[a-zA-Z]*\s*(.*?)```", re.S)
@@ -1031,5 +1252,7 @@ def complete_json(
 def _strong_differs(tier: str) -> bool:
     try:
         return model_for("strong") != model_for(tier)
+    except BadModelSetting:
+        raise
     except LLMError:
         return False

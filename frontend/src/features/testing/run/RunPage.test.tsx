@@ -117,3 +117,12 @@ test("run_progress 只重讀這一輪；其他事件全部重讀", async () => {
   await waitFor(() => expect(reads.project).toBe(before.project + 1));
   vi.unstubAllGlobals();
 });
+
+test("收不到任何事件（後端重啟後連線仍顯示正常）也會自己讀到跑完", async () => {
+  let done = false;
+  server.use(http.get(RUN, () => HttpResponse.json({ ...testRun(done ? "run_demo-completed" : "run_demo-running"), id: "run_demo-running" })));
+  const { router } = renderApp(path("run_demo-running"));
+  expect(await screen.findByRole("button", { name: "停止內測" })).toBeInTheDocument();
+  done = true;
+  await waitFor(() => expect(router.state.location.pathname).toBe(`${path("run_demo-running")}/report`), { timeout: 8000 });
+}, 15000);

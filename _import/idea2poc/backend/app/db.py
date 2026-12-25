@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS checkpoints(
 CREATE TABLE IF NOT EXISTS llm_usage(
   id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, task_id INTEGER, agent TEXT, model TEXT,
   tier TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, cost_usd REAL,
-  latency_ms INTEGER, ok INTEGER, error TEXT, created_at TEXT, fallback_from TEXT DEFAULT '');
+  latency_ms INTEGER, ok INTEGER, error TEXT, created_at TEXT, fallback_from TEXT DEFAULT '', cost_unknown INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS llm_raw(
   id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, task_id INTEGER, agent TEXT, model TEXT, ok INTEGER, error TEXT,
   output TEXT, created_at TEXT);
@@ -83,6 +83,7 @@ def init_db() -> None:
                                 ("checkpoints", "lg_checkpoint_id", "TEXT"), ("checkpoints", "superseded", "INTEGER DEFAULT 0"),
                                 ("checkpoints", "reopened_from", "TEXT"), ("artifacts", "stale", "INTEGER DEFAULT 0"),
                                 ("llm_usage", "fallback_from", "TEXT DEFAULT ''"),
+                                ("llm_usage", "cost_unknown", "INTEGER DEFAULT 0"),
                                 ("projects", "mode", "TEXT DEFAULT '0to1'")]:
             if col not in {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
@@ -347,6 +348,21 @@ def claim_decision(pid: str, cid: str, decision: dict, supersede: bool = False) 
         return True
 
 
+INTERRUPTED = "後端重啟，執行被中斷；按「重試」會從中斷的步驟繼續"
+
+
+def stopping_down(e: BaseException) -> bool:
+    """後端正在關閉：執行緒池不收新工作。這不是步驟本身出錯。"""
+    return isinstance(e, RuntimeError) and str(e).startswith("cannot schedule new futures")
+
+
+def mark_interrupted(pid: str) -> None:
+    update_project(pid, status="failed", error=INTERRUPTED, waiting_for=None)
+    with conn() as c:                   # 只讀階段：啟動時一筆壞資料不可以讓後端開不起來
+        stage = c.execute("SELECT stage FROM projects WHERE id=?", (pid,)).fetchone()["stage"]
+    add_event(pid, "error", {"error": INTERRUPTED, "retryable": True, "kind": "interrupted", "stage": stage})
+
+
 def unapplied_decision(pid: str) -> Optional[dict]:
     """已經決定、流程還沒吃到的把關點（決定送出後後端就被關掉）。重試要用存下的決定接續。"""
     with conn() as c:
@@ -382,12 +398,13 @@ def supersede_checkpoint(cid: str) -> None:
 # ---- llm_usage
 def add_usage(pid: str, agent: str, model: str, prompt_tokens: int = 0, completion_tokens: int = 0,
               cost_usd: float = 0.0, tier: str = "", latency_ms: int = 0, ok: bool = True,
-              error: str = "", task_id: Optional[int] = None, fallback_from: str = "") -> None:
+              error: str = "", task_id: Optional[int] = None, fallback_from: str = "", cost_unknown: int = 0) -> None:
+    """cost_unknown：這次呼叫有幾次請求沒收到回覆、費用不明；cost_usd 已用最壞金額暫計。"""
     with conn() as c:
         c.execute("INSERT INTO llm_usage(project_id,task_id,agent,model,tier,prompt_tokens,completion_tokens,"
-                  "cost_usd,latency_ms,ok,error,created_at,fallback_from) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  "cost_usd,latency_ms,ok,error,created_at,fallback_from,cost_unknown) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (pid, task_id, agent, model, tier, prompt_tokens, completion_tokens, cost_usd,
-                   latency_ms, int(ok), error, now(), fallback_from or ""))
+                   latency_ms, int(ok), error, now(), fallback_from or "", cost_unknown))
 
 
 def usage_summary(pid: str) -> dict:

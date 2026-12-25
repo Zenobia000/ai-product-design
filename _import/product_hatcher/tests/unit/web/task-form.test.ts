@@ -10,7 +10,7 @@ const valid = (tasks: unknown) => validator("api.schema.json#/$defs/saveTasksReq
 const change = (task: Task, start: Partial<Task["startConditions"]>): Task => ({ ...task, startConditions: { ...task.startConditions, ...start } });
 
 test("上限與預設值取自契約（決策 0005：無進展預設 4 次）", () => {
-  expect(RULES).toMatchObject({ tasks: { min: 3, max: 5 }, maxActions: { min: 1, max: 200, initial: 30 }, noProgressLimit: { min: 2, max: 20, initial: 4 }, criteria: 5, boundaries: 10, requiredData: 10, availableData: 20, origins: 10, labels: 20 });
+  expect(RULES).toMatchObject({ tasks: { min: 1, max: 5 }, maxActions: { min: 1, max: 200, initial: 30 }, noProgressLimit: { min: 2, max: 20, initial: 4 }, criteria: 5, boundaries: 10, requiredData: 10, availableData: 20, origins: 10, labels: 20 });
 });
 
 test("沒有修改就存回完全相同的任務，包含內容有換行的項目", () => {

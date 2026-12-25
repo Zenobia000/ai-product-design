@@ -142,12 +142,14 @@ def test_route_helpers():
     assert graph.route_after_debate({"s": {"validation": "skipped"}}) == "pm_mvp" and graph.route_after_expert({"s": {}}) == "gate_evidence"
 
 
-def test_real_agents_with_llm_mock_pass_the_contract(monkeypatch):
+def test_real_agents_with_llm_mock_pass_the_contract(monkeypatch, tmp_path):
     """AI 工程師的真 Agent（LLM_MOCK）→ 調度器的整理與契約驗證都過；擷取也過原檔回查。"""
     from backend.app import contracts, db
     from backend.app.fakes import pm as f_pm, research as f_research
     monkeypatch.setenv("IDEA2POC_AGENTS", "auto")
     monkeypatch.setenv("LLM_MOCK", "1")
+    monkeypatch.setenv("IDEA2POC_DB", str(tmp_path / "t.db"))      # 讀不到花費上限就不送出，所以要有資料庫
+    db.init_db()
     s = {"project_id": "prj_x", "options": {}, "pm": {"history": []}, "messages": []}
     s = f_pm.clarify(f_pm.clarify(f_pm.clarify(s)))
     s = f_research.run(s)

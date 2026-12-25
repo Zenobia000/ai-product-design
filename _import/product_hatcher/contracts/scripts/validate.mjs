@@ -83,6 +83,7 @@ const VALID = {
   "internal/apply-failed.response.json": ["internal.schema.json#/$defs/applyResponse"],
   "internal/budget.error.json": ["internal.schema.json#/$defs/error"],
   "model/observation.json": ["observation.schema.json"],
+  "model/observation.dialog.json": ["observation.schema.json"],
   "model/tool-result.json": ["observation.schema.json#/$defs/toolResult"],
   "model/success-judgment.json": ["model-outputs.schema.json#/$defs/successJudgment"],
   "model/persona-draft.json": ["model-outputs.schema.json#/$defs/personaDraft"],

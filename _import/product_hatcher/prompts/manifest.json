@@ -22,9 +22,9 @@
     },
     {
       "id": "action-decision",
-      "version": "2.0.0",
-      "file": "action-decision.v2.md",
-      "sha256": "afa248b975f2dfbaa022c3966f382861bce47d4df6d5687a370ffea9cf6ded63",
+      "version": "2.2.0",
+      "file": "action-decision.v2.2.md",
+      "sha256": "e306c259172893df920e3b91971f43acf7eebcff7edd3e1d880039383c7a5de7",
       "output": "tools",
       "inputs": ["persona_profile", "strategy_rules", "task_goal", "available_data", "allowed_scope", "stop_boundaries"],
       "forbidden_inputs": ["success_criteria", "action_limit", "remaining_actions", "no_progress_streak", "other_persona_results", "previous_run_results", "change_plan", "source_code", "page_url", "blocked_labels", "target_region"]
@@ -40,9 +40,9 @@
     },
     {
       "id": "issue-analysis",
-      "version": "2.0.0",
-      "file": "issue-analysis.v2.md",
-      "sha256": "a22504eb97774c76a385f269c233887f0d7ae57694eb6ac296185ef073f71c3a",
+      "version": "2.3.0",
+      "file": "issue-analysis.v2.3.md",
+      "sha256": "b22eb80bf88afe7921fd83008ddf7643033f48ca088b938cacfb6e39f86e402c",
       "output": "analysis",
       "inputs": ["project_brief", "personas_and_strategies", "task_specification", "attempt_results", "action_logs", "evidence"],
       "forbidden_inputs": ["source_code", "credentials"]

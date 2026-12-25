@@ -283,7 +283,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
                 if isinstance(e, (fixer.CopyGuardError, fixer.HonestyGuardError)):
                     rejections.append({"tier": tier, "kind": "honesty" if isinstance(e, fixer.HonestyGuardError) else "copy", "reason": str(e)[:400]})
                 notes.append(f"LLM 修正未套用（{tier}：{feedback[:160]}）")
-                if isinstance(e, TimeoutError):
+                if isinstance(e, TimeoutError) or getattr(e, "error_kind", "") == "refused":      # a refusal: not sent again, not escalated
                     break
                 continue
             ok, res = _build_loop(info, store, spec, files, log, notes, repair=False, state=state, clock=clock)
