@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import hmac
 import logging
@@ -13,6 +14,7 @@ import os
 import shutil
 import socket
 import threading
+import time
 import traceback
 from pathlib import Path
 from typing import Any, Literal, Optional
@@ -30,6 +32,7 @@ STEP_SECONDS = 300
 SCREEN_TEXT, TEXT = 20_000, 4_000       # 一個畫面的可見文字（observation.schema.json）；其他每一段文字（common.schema.json 的 text）
 SHOT_B64 = 6_000_000                    # 1280×800 未壓縮約 4.1 MB，轉成 base64 約 5.5 MB；正常的截圖不可能更大
 BODY = {"decide": 16_000_000, "judge": 80_000_000}      # 位元組。judge：4 張截圖＋每一步的畫面文字
+AT_ONCE, WAIT_SECONDS, RECEIVE_SECONDS = 3, 60.0, 30.0      # 執行器一次只送一個，斷線時會重送同一個；多的先等，不讀內容
 KEEP_PER_TURN = 2_000_000               # 一次嘗試的截圖副本總量＝可問的次數 × 這個數
 STATUS = {"unauthorized": 401, "validation_failed": 422, "not_found": 404, "run_not_active": 409, "turn_conflict": 409, "turn_out_of_order": 409,
           "budget_exceeded": 402, "storage_failed": 500, "internal_error": 500}      # 其餘 model_* 是 502
@@ -351,6 +354,9 @@ def _reply(e: StepError) -> JSONResponse:
 app = FastAPI(title="InsightDock agent steps", docs_url=None, redoc_url=None, openapi_url=None)
 
 
+_places = threading.BoundedSemaphore(AT_ONCE)
+
+
 class _Gate:
     """先於讀取內容與路由：驗 token，帶 Origin 的一律是網頁送的，拒絕；再依實際收到的位元組數擋下太大的請求，不先整份讀進記憶體。"""
 
@@ -364,18 +370,40 @@ class _Gate:
         want, got = os.environ.get("UXT_BACKEND_TOKEN", ""), request.headers.get("x-internal-token", "")
         if len(want) < 32 or "origin" in request.headers or not hmac.compare_digest(got.encode(), want.encode()):
             return await _reply(StepError("unauthorized"))(scope, receive, send)
+        end = time.monotonic() + WAIT_SECONDS
+        while not _places.acquire(blocking=False):
+            if time.monotonic() > end:
+                return await self._refuse("同時處理的請求太多", "internal_error")(scope, receive, send)
+            await asyncio.sleep(0.05)
+        try:
+            await self._one(scope, receive, send)
+        finally:
+            _places.release()
+
+    @staticmethod
+    def _refuse(message: str, code: str = "validation_failed") -> JSONResponse:
+        r = _reply(StepError(code, message))
+        r.headers["connection"] = "close"                       # 剩下的內容不讀
+        return r
+
+    async def _one(self, scope: dict, receive: Any, send: Any) -> None:
         limit, chunks, size, more = BODY.get(scope["path"].rsplit("/", 1)[-1], 10_000), [], 0, True
-        while more:
-            m = await receive()
-            if m["type"] == "http.disconnect":
-                return
-            chunks.append(m.get("body", b""))
-            size, more = size + len(chunks[-1]), m.get("more_body", False)
-            if size > limit:
-                chunks.clear()
-                too_big = _reply(StepError("validation_failed", "請求太大"))
-                too_big.headers["connection"] = "close"         # 剩下的內容不讀
-                return await too_big(scope, receive, send)
+        try:
+            async with asyncio.timeout(RECEIVE_SECONDS):
+                while more:
+                    m = await receive()
+                    if m["type"] == "http.disconnect":
+                        return
+                    chunks.append(m.get("body", b""))
+                    size, more = size + len(chunks[-1]), m.get("more_body", False)
+                    if size > limit:
+                        break
+        except TimeoutError:
+            chunks.clear()
+            return await self._refuse("請求傳送太久")(scope, receive, send)
+        if size > limit:
+            chunks.clear()
+            return await self._refuse("請求太大")(scope, receive, send)
         body = [{"type": "http.request", "body": b"".join(chunks), "more_body": False}]
         chunks.clear()
 
@@ -430,6 +458,6 @@ def serve() -> Optional[Any]:
     except OSError as e:
         sock.close()
         raise RuntimeError(f"內測 AI 步驟要用的 {host}:{port} 不能使用，可能已被別的程式佔用：{e.strerror or e}") from None
-    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning", limit_concurrency=64))
     threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True, name="agent-steps").start()
     return server

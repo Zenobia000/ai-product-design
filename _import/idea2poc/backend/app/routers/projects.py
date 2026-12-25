@@ -54,10 +54,11 @@ def upload_snapshot(p: dict, stub: Optional[str] = None) -> dict:
     """鍵與 0→1 的 snapshot 相同；沒有五階段，所以 stage＝None、stages＝[]。"""
     paused = paused_state(p, failure.for_project(p))      # 與 0→1 同一套：C 線在產生工作碰到上限時記成 kind=budget
     closed = lifecycle.is_closed(p)
+    tested = any(r["status"] in ("completed", "stopped") for r in store.list_runs(p["id"]))
     if stub == "paused":
         paused = {"reason": "budget_exceeded", "limit_usd": 3.0, "spent_usd": 3.02}
     return {"id": p["id"], "title": p["title"], "idea": p["idea"], "status": p["status"], "stage": None, "short_title": p["title"],
-            "mode": "1to100", "status_label": "1→100・已結案" if closed else "1→100・準備內測", "pending_action": None, "stale_artifacts": [], "round": p["round"],
+            "mode": "1to100", "status_label": "1→100・已結案" if closed else "1→100・內測與改版" if tested else "1→100・準備內測", "pending_action": None, "stale_artifacts": [], "round": p["round"],
             "stages": [], "waiting_for": None, "pending_checkpoint": None, "error": p["error"], "failure": None, "regenerating": None,
             "phase": phase_mod.compute("1to100", p["status"], finished=closed, revision_open=changes.current(p["id"]) is not None, last_step=changes.last_step(p["id"])), "paused": paused, "created_at": p["created_at"], "updated_at": p["updated_at"]}
 

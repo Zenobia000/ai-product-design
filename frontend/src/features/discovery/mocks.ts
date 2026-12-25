@@ -41,6 +41,7 @@ const gates: Record<string, ReturnType<typeof gate>> = {
   "demo-evidence": gate("cp-evidence", "evidence", "有真人資料嗎？", [{ id: "adopt", label: "採納" }, { id: "skip", label: "略過" }]),
 };
 gates["demo-concept"] = gate("cp-mvp", "select_mvp", "請勾選第一版功能", [{ id: "m1", label: "拍照記帳", description: "拍收據自動填金額", recommended: true }, { id: "m2", label: "每週摘要" }]);
+gates["demo-asked"] = gate("cp-asked", "select_mvp", "請勾選第一版功能", [{ id: "m1", label: "拍照記帳", recommended: true }, { id: "mvp-new-1", label: "「匯出報表」", recommended: true }]);
 gates["demo-style"] = gate("cp-style", "select_style", "請選定介面風格", [{ id: "a", label: "清爽", preview: { bg: "#ffffff", primary: "#2f6f5e", ink: "#111111" } }, { id: "b", label: "溫暖", preview: { bg: "#fff8f0", primary: "#a0581f", ink: "#221100" } }, { id: "c", label: "沉穩", preview: { bg: "#f4f6fa", primary: "#2a3f6f", ink: "#10141f" } }]);
 gates["demo-style"] = { ...gates["demo-style"]!, context: { style_previews: Object.fromEntries([["a", "#2f6f5e"], ["b", "#a0581f"], ["c", "#2a3f6f"]].map(([id, color]) => [id, { screens: ["首頁", "新增", "摘要"].map((name) => ({ name, image_url: shot(color!, name) })), metrics: { body_px: 16, contrast: 7.1 } }])) } } as ReturnType<typeof gate>;
 gates["demo-prototype"] = gate("cp-trial", "trial", "請試用原型", [{ id: "accept", label: "交付" }, { id: "revise", label: "修改" }]);

@@ -118,6 +118,22 @@ test("清單是空的但不完整：不放展開鈕，只寫一行", async () =>
   expect(screen.queryByText("還有其他連線被擋下，沒有列出")).not.toBeInTheDocument();
 });
 
+test("整份報告沒有任何卡點圈：不寫圈的說明，改指到問題清單", async () => {
+  const report = testReport("run_demo-completed");
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, issues: report.issues.map((i) => ({ ...i, markers: [] })) })));
+  renderApp(PATH);
+  expect(await screen.findByText("這一輪的問題沒有對應的畫面位置，請看問題清單")).toBeInTheDocument();
+  expect(screen.queryByText(/圈內是問題編號/)).not.toBeInTheDocument();
+});
+
+test("一個問題也沒有：圈的說明整句不寫", async () => {
+  const report = testReport("run_demo-completed");
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, issues: [] })));
+  renderApp(PATH);
+  expect(await screen.findByRole("img", { name: /的截圖/ })).toBeInTheDocument();
+  expect(screen.queryByText(/圈內是問題編號|沒有對應的畫面位置/)).not.toBeInTheDocument();
+});
+
 const DROPPED = "有 2 則觀察引用了不存在的畫面，沒有列為問題";
 
 test("整理完成但有項目被拿掉：清單照列，並說明原因", async () => {

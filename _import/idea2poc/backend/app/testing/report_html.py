@@ -211,7 +211,10 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
 
     add("<h2>截圖</h2>")
     if report.chart.groups:
-        add('<p class="meta">卡點圈的數字是問題編號。</p>')
+        if any(m.screen_group_id == g.screen_group_id for i in issues for m in i.markers for g in report.chart.groups):
+            add('<p class="meta">卡點圈的數字是問題編號。</p>')
+        elif issues:
+            add('<p class="meta">這一輪的問題沒有對應的畫面位置，請看問題清單</p>')
     placed: set[str] = set()
     for g in report.chart.groups:
         eid = g.representative_evidence_id
