@@ -251,6 +251,14 @@ class ModelsUsed(Model):
     judge: list[str] = Field([], description="判定結果的模型；升級後會有兩個")
 
 
+class BlockedConnection(Model):
+    """受測網站想連、但被我們擋掉的位置。畫面缺東西可能是因為這個，不一定是網站的問題。"""
+    host: str
+    port: int = Field(ge=1, le=65535)
+    reason: Literal["not_allowed", "internal_address", "port_not_allowed"]
+    count: int = Field(ge=1)
+
+
 class AttemptResult(Model):
     attempt_id: str
     persona_id: PersonaId
@@ -263,6 +271,7 @@ class AttemptResult(Model):
     message: Optional[str] = None
     needs_review: bool = Field(False, description="這個結果需要人工確認")
     models_used: ModelsUsed
+    blocked_connections: list[BlockedConnection] = Field([], description="這次嘗試中被我們擋掉的連線；沒有就是空陣列")
     action_count: int = 0
     evidence_ids: list[str] = []
 
