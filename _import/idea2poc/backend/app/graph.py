@@ -285,6 +285,8 @@ def regen_node(gate: str, inner):
         except (GraphBubbleUp, db.ProjectClosed):
             raise
         except Exception as e:  # noqa: BLE001
+            if db.stopping_down(e):         # 交給 orchestrator 記成中斷，重試會接著做
+                raise
             log.exception("重新產生失敗 project=%s gate=%s", s.get("project_id"), gate)
             out = copy.deepcopy(s)
             out["regen_failure"] = {"gate": gate, "kind": _regen_kind(e), "note": note}

@@ -54,6 +54,10 @@ class Orchestrator:
                 self.graph.invoke(inp, cfg or self._cfg(pid))
                 self._settle(pid, reopened_from, unclose)
             except Exception as e:  # noqa: BLE001      任何一步出錯都不能停在 running
+                if db.stopping_down(e):
+                    log.warning("後端關閉中，步驟沒跑完：%s", pid)
+                    db.mark_interrupted(pid)
+                    return
                 if unclose:
                     log.exception("重新打開沒有完成，恢復成已結案：%s", pid)
                     self._back_to_closed(pid)

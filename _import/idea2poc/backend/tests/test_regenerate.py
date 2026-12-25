@@ -318,3 +318,13 @@ def test_a_withdrawn_pending_card_cannot_be_decided(client):  # noqa: F811
     cid = s["pending_checkpoint"]["id"]
     db.supersede_checkpoint(cid)
     assert db.claim_decision(s["id"], cid, {"option_ids": ["a"]}) is False
+
+
+def test_shutdown_mid_step_reads_as_interrupted_and_can_be_retried(client, monkeypatch):  # noqa: F811
+    s = until(client, "select_mvp")
+    with monkeypatch.context() as m:
+        break_agents(m, RuntimeError("cannot schedule new futures after shutdown"))
+        s = redo(client, s)
+    assert s["status"] == "failed" and s["error"] == db.INTERRUPTED, s["error"]
+    s = client.post(f"/api/projects/{s['id']}/retry?wait=true").json()
+    assert s["pending_checkpoint"]["context"]["attempt"] == 2, s["error"]
