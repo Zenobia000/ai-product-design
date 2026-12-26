@@ -2970,6 +2970,11 @@
             "title": "Common Ground",
             "type": "array"
           },
+          "con_concern": {
+            "default": "",
+            "title": "Con Concern",
+            "type": "string"
+          },
           "con_label": {
             "default": "反對",
             "title": "Con Label",
@@ -2999,6 +3004,11 @@
               }
             ],
             "title": "One Sided Note"
+          },
+          "pro_concern": {
+            "default": "",
+            "title": "Pro Concern",
+            "type": "string"
           },
           "pro_label": {
             "default": "支持",

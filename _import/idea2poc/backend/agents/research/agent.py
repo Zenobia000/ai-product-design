@@ -400,13 +400,19 @@ _LIST = r"#?\d+(?:\s*[、,，和與及]\s*#?\d+)*"
 _NUMBERS = re.compile(rf"\s*[（(]\s*(?:編號|抱怨|意見|第)?\s*(?P<a>{_LIST})\s*號?\s*[）)]|(?:編號|抱怨|意見|第)\s*(?P<b>{_LIST})\s*[號則]?\s*(?:的?(?:抱怨|意見|留言|貼文))?|(?<![\dA-Za-z.])(?P<c>{_LIST})\s*號?\s*{_SAID}")
 
 
+def _said(c: dict) -> str:
+    """The author's own words between 「」, never our paraphrase: that would read as a quote."""
+    q = " ".join(str(c["quote"]).split())
+    return f"「{q[:40]}{'…' if len(q) > 40 else ''}」"
+
+
 def _no_numbers(text: Any, by_n: dict[int, dict]) -> str:
     """The numbers of the opinions are ours, not the reader's: put the words of the opinion there, or nothing. A count (「有 5 則提到」) and any other number stay."""
     def put(m: re.Match) -> str:
         ns = [int(x) for x in re.findall(r"\d+", m["a"] or m["b"] or m["c"])]
         if not all(n in by_n for n in ns) or (m["c"] and re.search(r"[有共約]\s*$", m.string[:m.start()])):
             return m[0]
-        return "" if m["a"] else "、".join(f"「{by_n[n]['complaint']}」" for n in ns[:2])
+        return "" if m["a"] else "、".join(_said(by_n[n]) for n in ns[:2])
     return _NUMBERS.sub(put, text).strip() if isinstance(text, str) else ""
 
 
@@ -459,7 +465,7 @@ def cluster(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> list[PainPoi
         covered |= {i for i in x["covers"] if any(f"u{i}-{n}" in ok for n in held)}
         if not held:
             if not x["covers"]:                            # one of the user's own pain points is listed below in the user's words
-                bare.append(PainPoint(summary=x["summary"], frequency=0, evidence=[], unsupported=True, rationale="AI 推測：找到的意見撐不住這個說法"))
+                bare.append(PainPoint(summary=x["summary"], frequency=0, evidence=[], unsupported=True, rationale="AI 推測：找到的意見和這個說法對不上"))
             continue
         # one piece of evidence per source; frequency = number of distinct sources
         per_url: dict[str, dict] = {}
@@ -471,15 +477,15 @@ def cluster(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> list[PainPoi
     pains.sort(key=lambda p: -p.frequency)
     off = set(_nums(out.get("off_topic"), by_n)) - used
     rest = len(by_n) - len(used) - len(off)
-    eg = lambda ns: "、".join(f"「{by_n[n]['complaint']}」" for n in sorted(ns)[:3])                # noqa: E731
+    eg = lambda ns: "、".join(_said(by_n[n]) for n in sorted(ns)[:3])                # noqa: E731
     if off:                                                # said, never dropped in silence
         _warn(ctx, f"找到的 {len(by_n)} 則意見裡，有 {len(off)} 則和這個產品無關，沒有列入痛點，例如：{eg(off)}")
     if rest:
         _warn(ctx, f"另有 {rest} 則意見沒有歸進任何痛點" if off else f"找到的 {len(by_n)} 則意見裡，有 {rest} 則沒有歸進任何痛點")
     if unchecked:
-        _warn(ctx, "引用沒有核對完成，請自己看原文是不是撐得住痛點")
+        _warn(ctx, "這次沒有核對完引用。採納前，請點「看原文」確認說的是同一件事。")
     if weak:
-        _warn(ctx, f"有 {len(weak)} 則意見核對原文後撐不住痛點，沒有算進引用，例如：{eg(weak)}")
+        _warn(ctx, f"有 {len(weak)} 則意見的原文和痛點說的不是同一件事，沒有算進引用，例如：{eg(weak)}")
     ctx.rs["stats"].update({"complaints_off_topic": len(off), "complaints_unplaced": rest, "complaints_not_supporting": len(weak)})
     guessed = []
     for ai in dicts(out.get("ai_inferred"))[:3]:          # the model's own guesses: no evidence, said plainly (never AI推測 evidence)
@@ -489,7 +495,7 @@ def cluster(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> list[PainPoi
     if not (pains or bare or guessed) and regen.note(ctx.state):
         raise LLMError("重新產生時沒有整理出任何痛點")
     if pains or bare or guessed:                           # what the user came with never disappears in silence
-        pains += [PainPoint(summary=x, frequency=0, evidence=[], unsupported=True, rationale="這是需求摘要裡列的痛點，這次沒有找到佐證") for i, x in own.items() if i not in covered]
+        pains += [PainPoint(summary=x, frequency=0, evidence=[], unsupported=True, rationale="這是需求摘要裡列的痛點，這次沒有找到佐證。不代表問題不存在，可以用問卷或訪談確認。") for i, x in own.items() if i not in covered]
         pains += [*bare, *guessed]
     else:            # nothing found: left empty, the contract falls back to the brief's pain points (unsupported) and says so
         ctx.log("沒有找到任何痛點，交給契約改用需求摘要裡的痛點（標「沒有找到佐證」）")

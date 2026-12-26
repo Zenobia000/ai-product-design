@@ -34,6 +34,9 @@ GAP_KINDS = ("info_gap", "ai_only", "evidence_sufficient")
 CHUNK_CHARS = 10_000
 _STAT = re.compile(r"\d+(?:\.\d+)?\s*[%％]|百分之|[一二三四五六七八九十兩]成(?!本|功|立|就|為|長|熟|績|員|果)|\d+\s*成(?!本)"
                    r"|半數|過半|一半以上|大多數|(?:大部分|多數|少數)的?(?:人|學生|同學|使用者|用戶|新生|賣家|買家|大學生|長輩|家長)")
+# What a made-up person says: 「大部分人不會看」 is how people talk, only a stated share is a number (2026-12-26: two last turns were lost). Everywhere else _STAT.
+_SHARE = re.compile(r"\d+(?:\.\d+)?\s*[%％]|百分之(?!百)|[一二三四五六七八九十兩]成(?!本|功|立|就|為|長|熟|績|員|果|不)|\d+\s*成(?!本)|[一二兩三四五六七八九十百\d]+分之[一二兩三四五六七八九十\d]"
+                    r"|半數|過半(?!夜|小時|天|個|年|場|價)|一半以上|[十百\d]+個(?:人)?(?:裡|裡面|中)?有[一二兩三四五六七八九十\d]+個")
 _NEGATION = re.compile(r"無法|沒有|不能|不支援|不提供|未提供|缺少|缺乏|沒辦法|做不到|不可")
 _PUNCT = re.compile(r"[\s\u3000，。、！？；：,.!?;:「」『』（）()【】\[\]\"'／/·・…—\-]+")
 
@@ -53,7 +56,7 @@ def _clip(t: Any, n: int) -> str:
 
 # ================================================================ step 4: persona debate
 DEBATE_SYSTEM = """你是「#1 研究 Agent」的模擬辯論主持人。根據需求摘要和社群痛點（含原文引述），模擬 6 位可能的使用者或相關角色，
-針對 1～2 個關鍵產品問題辯論 3 輪。這是 AI 模擬，不是真人；目的是找出要拿去問真人的假設。
+針對 1～2 個關鍵產品問題辯論 3 輪。這是 AI 模擬，不是真人；目的是找出要拿去問真人的假設。讀的人不懂研究方法，也不一定熟悉這個題目：好懂比生動重要。
 
 規則：
 1. personas：6 位，角色要不同（例：目標使用者本人、家人、專業人員、競品使用者、持懷疑態度的人），每位：
@@ -61,14 +64,25 @@ DEBATE_SYSTEM = """你是「#1 研究 Agent」的模擬辯論主持人。根據�
     "grounded_in": [{"pain_index": 痛點編號, "quote": "從那個痛點的 quotes「逐字」複製一段"}]}
    沒有適合的原文就給 []，不要自己編引述。
 2. questions：1～2 題最影響產品方向、正反兩方都說得通的問題：
-   {"id": "D1", "text": "問題", "pro_label": "≤10 字", "con_label": "≤10 字",
+   {"id": "D1", "text": "≤25 字，一題只問一件事，用生活用語", "pro_label": "≤10 字", "con_label": "≤10 字",
     "turns": [{"round": 1, "persona_id": "P1", "stance": "pro" 或 "con" 或 "neutral", "text": "≤60 字口語"}],
-    "stance_before": {"P1": -100～100}, "stance_after": {"P1": -100～100}, "common_ground": ["≤3 點共識"]}
-   每輪每位各說 1 句（3 輪 × 6 位＝18 句）；第 2、3 輪要回應別人的說法。正數＝偏 pro。
-   - 發言用角色自己的口吻；提到別人時用化名，不要寫 P1 這類編號；不要把 quotes 的原句整段貼進發言。
-   - 立場只有在別人提出具體事實時才改變，並說出是哪個事實。不要為了收斂讓大家都同意：
-     辯論結束時要保留真實存在的疑慮，至少 2 位維持 con 或 neutral，並說出還缺什麼證據。
-3. hypotheses：3～5 個辯論後仍沒定論、要拿去問真人的假設：
+    "stance_before": {"P1": -100～100}, "stance_after": {"P1": -100～100},
+    "pro_concern": "≤30 字", "con_concern": "≤30 字", "common_ground": ["≤3 點共識"]}
+   pro_label 和 con_label 是兩邊的主張，單獨看也要懂。每輪每位各說 1 句（3 輪 × 6 位＝18 句），不可以少人。正數＝偏 pro。
+   發言（text）：
+   - 像平常聊天：講自己的經驗、在意什麼、會怎麼做。用詞和語氣要和那個人的年紀、背景一致，六個人不要同一種口氣。
+   - 先講自己要哪一邊，再講理由。故事要接到自己的主張，不可以只抱怨。每一則單獨拿出來看都要懂；提到別人的話時，把那句話的意思一起說出來。
+   - 不談怎麼研究：不說缺什麼資料、要怎麼調查、要找人試用，也不用「樣本、證據、驗證、門檻、數據、試用者」這類詞，除非那個人的職業平常就這樣講話。還不知道的事寫在 hypotheses。
+   - 提到別人時用化名，不要寫 P1 這類編號；不要把 quotes 的原句整段貼進發言。
+   - 第 1 輪：每個人直接說自己的主張和理由，不回應別人。第 2、3 輪：回應別人的說法，但仍要聽得出自己要哪一邊。
+   立場（stance）：
+   - 比較支持哪一邊就標那一邊，有附條件也一樣；真的沒有選邊才標 neutral。
+   - 只有被別人說的具體事情說服時才改變。改變的那一則要說「我本來…，現在…，因為…」，講出是被什麼說服；沒有被說服的人繼續堅持，不用讓步。
+   - 不要為了收斂讓大家都同意：最後一輪兩邊都還要有人，至少 2 位維持 con 或 neutral。
+   小結：
+   - pro_concern、con_concern：主張那一邊的人最在意什麼，各一句，不熟悉題目的人也看得懂。只整理發言裡真的說過的理由；沒有人主張那一邊就給 ""。
+   - common_ground：只列沒有任何人反對的事。只是多數人接受、或有人反對的不算；沒有就給 []。
+3. hypotheses：3～5 個辯論後仍沒定論、要拿去問真人的假設（例如大家看不看得懂、會不會真的這樣做）：
    {"text": "≤40 字", "from_persona_id": "P1", "question_id": "D1", "needs": "interview" 或 "questionnaire" 或 "evidence"}
 4. 不要寫任何統計數字（「八成使用者」「60% 的人」這類），比例只能由真人資料得到。
 
@@ -126,6 +140,12 @@ def _names(text: str, who: dict[str, str]) -> str:
     return re.sub(r"(?<![A-Za-z0-9])([A-Za-z]{1,2}\d{1,2})(?!\d)", lambda m: who.get(m.group(1), m.group(1)), text) if who else text
 
 
+def _concern(q: dict, side: str, turns: list[dict], who: dict[str, str]) -> str:
+    """The host's one line about a side. Nobody on that side, or a made-up share → empty."""
+    text = re.sub(r"^(?:主張|支持|贊成|反對)[^：:]{0,24}的人(?:最)?在意\s*(?:的是)?\s*[：:]?\s*", "", _names(_clip(q.get(f"{side}_concern"), 60), who)) if isinstance(q.get(f"{side}_concern"), str) else ""
+    return text if text and any(t["stance"] == side for t in turns) and not _SHARE.search(text) else ""
+
+
 def build_debate(raw: dict, report: dict, selected: Optional[list] = None) -> dict:
     """Model output → PersonaDebate fields (no ArtifactBase meta). Every check and every count is done here."""
     pains = _pain_quotes(report, selected)
@@ -161,7 +181,7 @@ def build_debate(raw: dict, report: dict, selected: Optional[list] = None) -> di
                 rnd = 0
             if not pid or not text or not 1 <= rnd <= ROUNDS or t.get("stance") not in STANCES:
                 continue
-            if _STAT.search(text):
+            if _SHARE.search(text):
                 dropped.append({"kind": "turn", "text": text[:80], "reason": "模擬發言不能有統計數字"})
                 continue
             turns.append({"round": rnd, "persona_id": pid, "stance": t["stance"], "text": text})
@@ -176,13 +196,14 @@ def build_debate(raw: dict, report: dict, selected: Optional[list] = None) -> di
                           "stance_before": _stance_map(q.get("stance_before"), ids), "stance_after": _stance_map(q.get("stance_after"), ids),
                           "pro_turns": sum(1 for t in turns if t["stance"] == "pro"),           # counted, never the model's number
                           "con_turns": sum(1 for t in turns if t["stance"] == "con"),
+                          "pro_concern": _concern(q, "pro", turns, who), "con_concern": _concern(q, "con", turns, who),
                           "common_ground": [_names(_clip(x, 60), who) for x in (q.get("common_ground") or [])[:3] if str(x).strip()]})
     hyps = []
     for h in raw.get("hypotheses") or [] if isinstance(raw, dict) else []:
         if not isinstance(h, dict) or not str(h.get("text", "")).strip():
             continue
         text = _clip(h.get("text"), 60)
-        if _STAT.search(text):
+        if _SHARE.search(text):
             dropped.append({"kind": "hypothesis", "text": text, "reason": "假設不能有統計數字"})
             continue
         hyps.append({"id": f"H{len(hyps) + 1}", "text": _names(text, who), "from_persona_id": ids.get(str(h.get("from_persona_id"))),
