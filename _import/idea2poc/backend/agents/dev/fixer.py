@@ -28,6 +28,8 @@ SYSTEM = """你是 #3 開發 Agent，負責修正 React＋Vite＋Tailwind 的 PO
 3. 不可連外：不可 fetch／XHR 外部網址，不可引用外部圖片或字型；資料一律用 mock 假資料。
 4. 只修驗收問題指出的地方，最小改動；不要重寫無關檔案。每個元件請保留既有的 data-testid。
 5. 規格與驗收引用的文案（按鈕文字、標題、sample_text、驗收條件裡「」內的字串）不可刪除或改寫；要改的是行為，不是文案。違反會整個被拒絕。
+   例外：<CustomPlaceholder …/> 是「此功能尚未實作」的占位，裡面的文字不受保護。驗收問題指到它時，把整個占位換成真的能操作的功能；
+   不可只刪掉占位、換成固定文字或寫死的數字（驗收會實際操作，數字要跟著資料變）。真的做不到就保留占位。
 6. 誠實：POC 只是前端加假資料。不可寫出或暗示它能聯網、爬取、即時更新、自動從任何機構取得資料；也不可寫死藥物交互作用、副作用、禁忌、劑量等醫療建議（違反整個檔案會被拒絕）。使用者要的功能若做不到，不要假裝：只做得到的部分，summary 以「沒做到：…，原因：…」開頭。
 7. 回覆只能是一個 JSON 物件，不要 markdown：
    {"summary": "一句話說明改了什麼", "files": [{"path": "src/...", "content": "<整個檔案的新內容>"}]}
@@ -36,6 +38,11 @@ SYSTEM = """你是 #3 開發 Agent，負責修正 React＋Vite＋Tailwind 的 PO
 - 搜尋／篩選狀態只存在 <Page> 的子樹內（usePage() 回傳 {query, filters}）。頁面元件本體（例如 Page1 函式）在 <Page> 之外，在那裡呼叫 usePage／useFiltered 讀到的是空的預設值，不會隨搜尋變動。
 - 要顯示「隨搜尋或篩選變動」的內容（例如筆數），請在 src/generated/components/ 新增一個子元件檔（例如 ResultCount.jsx：從 '../../lib/ui.jsx' 匯入 { useFiltered }，內部呼叫 useFiltered(collection) 取得套用搜尋與篩選後的列），再在頁面檔 import 並放進 <Page> 的 children。不要改 ui.jsx。
 - 共用元件（VoiceInput、PhotoCapture、FormView、Navbar…）的行為不可為了湊驗收文字而更改：例如語音／拍照元件只負責填欄位，不可導頁；要顯示驗收要的文字，請在 src/generated/ 的頁面檔裡另外加 <Text> 或自己的小元件。
+- src/lib/worktools.jsx 有兩個現成元件（頁面裡 import { Timer, GroupSummary } from '../../lib/worktools.jsx'；集合與欄位名稱照 src/generated/mock.json，不要自己重做一個）：
+  · 計時：<Timer id="自訂且不重複" title="讀書計時" collection="sessions" field="minutes" unit="minutes" fields={[{name:'book',label:'書名',type:'select',required:true,options_from:{collection:'books',field:'title'}}]} startLabel="開始" stopLabel="結束" successText="已記下 {elapsed}" />
+    按結束會在 collection 新增一筆，耗時寫進 field；unit 是 seconds、minutes 或 hours，要符合那一欄既有資料的單位。
+  · 依群組加總、比較、算比值：<GroupSummary title="各書閱讀效率" groupBy="book" groupLabel="書名" columns={[{key:'pages',label:'頁數',collection:'logs',agg:'sum',field:'pages'},{key:'mins',label:'分鐘',collection:'sessions',agg:'sum',field:'minutes'},{key:'rate',label:'每小時頁數',ratio:{num:'pages',den:'mins',scale:60}}]} sort="rate" />
+    agg 是 sum、count 或 avg；分組欄位名稱不同時那一欄另寫 group_by；數字依目前資料即時算。
 - 頁面導覽列由 Navbar 依 src/generated/App.jsx 的路由表產生；新增頁面要同時加路由與導覽項目。主題色在 src/generated/theme.css（CSS 變數 --c-*）。"""
 
 
@@ -62,7 +69,7 @@ def dev_issues(feedback) -> list[dict]:
 
 def _context_files(root: Path) -> dict[str, str]:
     files, total = {}, 0
-    cands = sorted((root / "src/generated").rglob("*")) + [root / "src/lib/ui.jsx", root / "src/lib/store.jsx"]
+    cands = sorted((root / "src/generated").rglob("*")) + [root / "src/lib/store.jsx", root / "src/lib/ui.jsx"]
     for f in cands:
         if not f.is_file() or f.suffix not in {".jsx", ".js", ".json", ".css"}:
             continue
@@ -70,7 +77,7 @@ def _context_files(root: Path) -> dict[str, str]:
         if f.name == "mock.json" and len(txt) > 6000:
             txt = txt[:6000] + "\n…(截斷)"
         if total + len(txt) > CONTEXT_CHARS:
-            break
+            continue                                     # ui.jsx alone is over the limit: what the model needs of the shared components is in SYSTEM
         files[str(f.relative_to(root))] = txt
         total += len(txt)
     return files
@@ -197,6 +204,47 @@ def _src_texts(root: Path) -> dict[str, str]:
             for f in (root / "src").rglob("*") if f.is_file() and f.suffix in {".jsx", ".js", ".json", ".css"}}
 
 
+# the honest 「此功能尚未實作」 box, as codegen writes it: its words describe what is missing, they are not copy of the product
+PLACEHOLDER = re.compile(r'<CustomPlaceholder\b(?:[^>"]|"[^"]*")*/>')
+_NAME = re.compile(r'\bname=("(?:[^"\\]|\\.)*")')
+# something on the page that works or follows the data
+_LIVE = re.compile(r"<(?:Timer|GroupSummary|FormView|ListView|CardGrid|Kpi|Chart|StatCards|ThresholdAlert|TagEditor|ActionButton|Detail|Cart|AiResult|VoiceInput|PhotoCapture|ExportDownload|Reminder)\b"
+                   r"|\buse(?:Store|Filtered)\(|\bon(?:Click|Submit|Change)=")
+
+
+def _placeholders(text: str) -> list[str]:
+    out = []
+    for tag in PLACEHOLDER.findall(text):
+        m = _NAME.search(tag)
+        try:
+            out.append(json.loads(m.group(1)) if m else "")
+        except ValueError:
+            out.append(m.group(1).strip('"'))
+    return out
+
+
+def filled_gaps(root: Path, generated: dict[str, str], pages: list[dict], gaps: list[dict]) -> list[dict]:
+    """The gaps whose placeholder is no longer in the source of this version: [{**gap, route, live}].
+    live = something that works or follows the data came in its place. That only means it can be tried: whether it does what
+    was asked is for the acceptance run. live False = the box was taken away, or replaced by fixed text and numbers."""
+    out = []
+    for i, pg in enumerate(pages):
+        rel = f"src/generated/pages/Page{i}.jsx"
+        was, f = generated.get(rel, ""), root / rel
+        mine = [g for g in gaps if g.get("page") == pg.get("name")]
+        if not mine or not f.is_file():
+            continue
+        now = f.read_text(encoding="utf-8", errors="ignore")
+        had, left = _placeholders(was), _placeholders(now)
+        if set(left) - set(had) or "用占位頁取代" in now:           # the box is still there under another name, or the page fell back to a stub
+            continue
+        extra = "".join(t.read_text(encoding="utf-8", errors="ignore") for t in sorted((root / "src/generated").rglob("*.jsx"))
+                        if t.relative_to(root).as_posix() not in generated and re.search(r"[/\"']" + re.escape(t.stem) + r"(?:\.jsx)?[\"']", now))
+        live = len(_LIVE.findall(now + extra)) > len(_LIVE.findall(was))
+        out += [{**g, "route": pg.get("route") or "/", "live": live} for g in mine if g.get("name") in had and g.get("name") not in left]
+    return out
+
+
 def _has(s: str, text: str) -> bool:
     """s occurs as a WHOLE string literal / JSX text node (so "找書" -> "找書頁" counts as a rewrite, "找書" inside a longer sentence is not protected)."""
     return (f'"{s}"' in text or f"'{s}'" in text or f"`{s}`" in text
@@ -214,6 +262,7 @@ def check_copy_preserved(root: Path, spec: dict, issues: list[dict], patch: dict
         old = before.get(path)
         if old is None:
             continue
+        old, content = PLACEHOLDER.sub("", old), PLACEHOLDER.sub("", content)      # the same words on a real button or title stay protected
         for s in prot:
             if _has(s, old) and not _has(s, content):
                 # moved elsewhere? (appears in another patched file that did not have it before)

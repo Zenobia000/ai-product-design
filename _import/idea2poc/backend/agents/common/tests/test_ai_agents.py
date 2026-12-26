@@ -1560,3 +1560,19 @@ def test_vlm_verdict_flip_is_marked_for_people_only(monkeypatch):
     assert "判讀與上一輪不同（上一輪 v1：pass，看到的畫面）" in r[visual[0]]["note"]
     assert sorted(st["acceptance"]["verdict_flips"]) == sorted(x for x in r if "判讀與上一輪不同" in r[x]["note"])
     assert any("跟上一輪相反" in line for line in st["acceptance"]["log"])
+
+
+def test_acceptance_a_placeholder_painted_over_fails_and_a_replaced_one_must_be_operated(monkeypatch, tmp_path):
+    """The fix took the placeholder away: every assertion of the plan holds, and that is not enough (PM 2026-12-26)."""
+    acc = _plans(monkeypatch, lambda c: {"criterion_id": c.id, "deterministic": True, "steps": [{"action": "assert_text", "value": "找書"}, *_cover(c)]})
+    st = _acc_state()
+    st["design_spec"] = {"pages": [{"name": "找書", "route": "/", "maps_to_feature": "依課程／書名搜尋"}]}
+    st["poc_build"]["source_path"] = str(tmp_path)
+
+    def result(live):
+        gap = {"page": "找書", "kind": "自訂元件", "name": "每小時比較", "acceptance_ids": ["AC-1"]}
+        (tmp_path / "poc_meta.json").write_text(json.dumps({"vocabulary_gaps": [] if live else [gap], "filled_gaps": [{**gap, "route": "/", "live": live}]}), "utf-8")
+        return {r["criterion_id"]: r for r in acc.run(copy.deepcopy(st), None, _fake_tool())["acceptance_report"]["results"]}["AC-1"]
+    r = result(False)
+    assert (r["status"], r["owner"]) == ("fail", "dev") and "固定的文字或數字" in r["note"]
+    assert result(True)["status"] != "pass"

@@ -62,7 +62,8 @@ def normalize_component(c, spec: dict, warnings: list[str], gaps: list | None = 
             gap("自訂元件", name, desc, c.get("acceptance_ids"))
             return {"type": "custom", "name": name, "description": desc}
         if t in {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart", "voice_input", "photo_capture",
-                 "export_download", "copy_button", "ai_result", "tag_editor", "action_button", "reminder", "chat_home", "threshold_alert", "kpi", "chart", "ai_lookup"}:
+                 "export_download", "copy_button", "ai_result", "tag_editor", "action_button", "reminder", "chat_home", "threshold_alert", "kpi", "chart", "ai_lookup",
+                 "timer", "group_summary"}:
             if t in ("card_grid", "list") and isinstance(c.get("tone"), dict):
                 good = {k: v for k, v in (c["tone"].get("map") or {}).items() if v in TONES}
                 bad = sorted({str(v) for v in (c["tone"].get("map") or {}).values() if v not in TONES})
@@ -135,12 +136,33 @@ def _meta(m) -> str:
         if not isinstance(x, dict):
             continue
         item = {"field": x.get("field") or "", "label": x.get("label", ""), "prefix": x.get("prefix", "")}
+        if x.get("duration"):
+            item["duration"] = x["duration"]
         for k in ("count_of", "compare"):               # derived values (see README 「衍生欄位」)
             if isinstance(x.get(k), dict):
                 item[k] = x[k]
         if item["field"] or "count_of" in item or "compare" in item:
             out.append(item)
     return js(out)
+
+
+_UNIT_ONLY = re.compile(r"^(?:分鐘數?|分|小時數?|時數|秒數?|秒鐘)$")
+_UNIT_TAIL = re.compile(r"\s*[（(](?:分鐘?|小時|秒鐘?|時)[）)]\s*$")
+
+
+def _durations(metas, col: str, spec: dict):
+    """A list value that a timer writes is shown in words (「1 秒」), so its label must not name a unit. The stored number stays as it is."""
+    units = {c.get("field"): c.get("unit") or "minutes" for p in spec.get("pages") or [] for c in p.get("components") or []
+             if isinstance(c, dict) and c.get("type") == "timer" and c.get("collection") == col}
+    if not units:
+        return metas
+    out = []
+    for m in metas or []:
+        if isinstance(m, dict) and m.get("field") in units:
+            label = _UNIT_TAIL.sub("", str(m.get("label") or "")).strip()
+            m = {**m, "duration": units[m["field"]], "label": "耗時" if not label or _UNIT_ONLY.match(label) else label}
+        out.append(m)
+    return out
 
 
 def _field_info(spec: dict) -> dict:
@@ -309,7 +331,7 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
     if t in ("card_grid", "list"):
         comp = "CardGrid" if t == "card_grid" else "ListView"
         props = (f'collection={js(col)} titleField={js(c.get("title_field", "title"))} '
-                 f'subtitleField={at(c.get("subtitle_field"))} metaFields={{{_meta(c.get("meta"))}}} info={{{js(_field_info(spec))}}} '
+                 f'subtitleField={at(c.get("subtitle_field"))} metaFields={{{_meta(_durations(c.get("meta"), col, spec))}}} info={{{js(_field_info(spec))}}} '
                  f'to={at(c.get("to"))} emptyText={{{empty}}} rowActions={{{js(c.get("row_actions") or [])}}} variant={at(c.get("variant"))}')
         if t == "card_grid":
             props += f' badgeField={at(c.get("badge_field"))} imageField={at(c.get("image_field"))}'
@@ -345,6 +367,18 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
             a["demoLabel"] = c["demo_label"].strip()
         a.setdefault("collection", col)
         return "<Chart " + " ".join(f"{k}={{{js(v)}}}" for k, v in a.items()) + " />"
+    if t == "timer":
+        flds = [{k: f[k] for k in ("name", "label", "type", "required", "options", "options_from", "placeholder") if f.get(k) not in (None, "")}
+                for f in c.get("fields") or [] if isinstance(f, dict) and f.get("name")]
+        for f in flds:
+            f.setdefault("label", f["name"])
+        return (f'<Timer id={js(ctx.get("id") or key)} title={js(c.get("title") or "計時")} collection={js(col)} field={js(c.get("field") or "minutes")} unit={js(c.get("unit") or "minutes")} '
+                f'fields={{{js(flds)}}} dateField={at(c.get("date_field"))} values={{{js(c.get("values") if isinstance(c.get("values"), dict) else {})}}} '
+                f'startLabel={js(c.get("start_label") or "開始")} stopLabel={js(c.get("stop_label") or "結束")} successText={js(c.get("success_text") or "已記下 {elapsed}")} />')
+    if t == "group_summary":
+        cols = [x for x in c.get("columns") or [] if isinstance(x, dict) and x.get("key") and x.get("label") and (x.get("collection") or isinstance(x.get("ratio"), dict))]
+        return (f'<GroupSummary title={at(c.get("title"))} groupBy={js(c.get("group_by") or "")} groupLabel={js(c.get("group_label") or "項目")} columns={{{js(cols)}}} '
+                f'sort={at(c.get("sort"))} order={js(c.get("order") or "desc")} emptyText={js(c.get("empty_text") or "還沒有可以比較的紀錄")} noRatioText={js(c.get("no_ratio_text") or "尚無資料")} />')
     if t == "threshold_alert":
         lim = c.get("limit")
         lim_js = js(lim) if isinstance(lim, (int, float, dict)) and not isinstance(lim, bool) else "undefined"
@@ -464,7 +498,7 @@ def gen_page(i: int, page: dict, spec: dict, warnings: list[str], gaps: list | N
         if c["type"] == "voice_input" and has_chat:
             warnings.append(f"頁面「{page.get('name', '')}」已有 chat_home（內建麥克風），略過獨立的 voice_input，避免首頁出現兩個語音入口")
             continue
-        jsx = render_component(c, spec, page.get("copy") or {}, f"{slug}-{n}", {"page": page})
+        jsx = render_component(c, spec, page.get("copy") or {}, f"{slug}-{n}", {"page": page, "id": f"{i}-{n}"})
         if c.get("_composer"):
             jsx = f'<Composer label={js(c["_composer"])}>{jsx}</Composer>'
         if c.get("placement") == "drawer":
@@ -476,9 +510,12 @@ def gen_page(i: int, page: dict, spec: dict, warnings: list[str], gaps: list | N
             lead = ' data-lead="true"' + (' className="poc-lead"' if c["type"] in ("chat_home", "form", "hero", "ai_result", "voice_input") else "")
         body.append(f'      <div data-testid="{slug}-{c["type"]}-{n}" data-component="{c["type"]}"{lead}>{jsx}</div>')
     LOOKUP_IMPORT = "import LOOKUP from '../lookup_data.json'\n" if any(x["type"] == "ai_lookup" for x in comps) else ""
+    # only on pages that use them: every other page keeps the source it had, so earlier fixes of it are still recognised (agent.py gen_sha)
+    tools = [name_ for t_, name_ in (("timer", "Timer"), ("group_summary", "GroupSummary")) if any(x["type"] == t_ for x in comps)]
+    TOOLS_IMPORT = f"import {{ {', '.join(tools)} }} from '../../lib/worktools.jsx'\n" if tools else ""
     src = f'''import React from 'react'
 import ChatHome from '../../lib/chat.jsx'
-{LOOKUP_IMPORT}import {{ StatCards }} from '../../lib/views.jsx'
+{LOOKUP_IMPORT}{TOOLS_IMPORT}import {{ StatCards }} from '../../lib/views.jsx'
 import {{ Page, Hero, LinkButton, Cart, CustomPlaceholder, VoiceInput, PhotoCapture, ExportDownload, ActionButton, Reminder, CopyButton, AiResult, TagEditor, Text, SearchBar, FilterBar, CardGrid, ListView, Detail, FormView, Section, ThresholdAlert, Composer, Drawer, Kpi, Chart, AiLookup }} from '../../lib/ui.jsx'
 
 export default function {name}() {{

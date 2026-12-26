@@ -65,10 +65,12 @@ _COMP_TESTIDS = {
     "ai-voice-btn": ("ai_result", (), "按住說話"), "ai-replay": ("ai_result", (), "重新播放"), "ai-stop": ("ai_result", (), "停止"),
     "reminder-test-btn": ("reminder", ("test_label",), "測試提醒"), "reminder-confirm": ("reminder", ("confirm.label",), ""),
     "reminder-snooze": ("reminder", ("snooze.label",), "等一下再提醒"),
+    "timer-start": ("timer", ("start_label",), "開始"), "timer-stop": ("timer", ("stop_label",), "結束"),
 }
 # reminder (UIUX / Dev B 12/23): its buttons as (spec key, default text, testid) for page_controls
 _REMINDER_BUTTONS = (("test_label", "測試提醒", "reminder-test-btn"), ("confirm.label", "", "reminder-confirm"),
                      ("snooze.label", "等一下再提醒", "reminder-snooze"))
+_TIMER_BUTTONS = (("start_label", "開始", "timer-start"), ("stop_label", "結束", "timer-stop"))
 
 
 def _key(c: dict, path: str):
@@ -238,8 +240,8 @@ def page_controls(spec: Optional[dict], route: str) -> list[tuple[str, str]]:
                     out.append((a["label"].strip(), f"text={a['label'].strip()}"))
         if c.get("type") == "navbar" and isinstance(c.get("back"), dict):
             out.append((str(c["back"].get("label") or "返回"), "testid=nav-back"))
-        if c.get("type") == "reminder":
-            for k, default, tid in _REMINDER_BUTTONS:
+        if c.get("type") in ("reminder", "timer"):
+            for k, default, tid in _REMINDER_BUTTONS if c["type"] == "reminder" else _TIMER_BUTTONS:
                 lab = _key(c, k)
                 lab = lab.strip() if isinstance(lab, str) and lab.strip() else default
                 if lab:
