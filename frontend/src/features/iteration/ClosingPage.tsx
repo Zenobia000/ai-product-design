@@ -1,12 +1,13 @@
 /** P19 結案 PRD 與上線成效。成效由人填，內測結果不當成上線數字。 */
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { ProjectShell } from "../../app/ProjectShell";
 import { ApiFailure, api, post, put } from "../../shared/api/client";
 import type { Schemas } from "../../shared/api/types";
-import { Button, ConfirmDialog, EmptyState, LinkButton, Notice, Skeleton, Tag, TextArea, TextField, useClosed } from "../../shared/ui";
-import { useDoc, useRefresh } from "./common";
+import { Button, ConfirmDialog, EmptyState, LinkButton, Notice, Select, Skeleton, Tag, TextArea, TextField, useClosed } from "../../shared/ui";
+import { useFlow } from "../../shared/api/queries";
+import { FinishDialog, NOTE_HINT, NOTE_LABEL, ProjectPaused, finishBody, useDoc, useRefresh } from "./common";
 import { failureText } from "./ProposalsPage";
 import s from "./iteration.module.css";
 
@@ -16,25 +17,39 @@ const SOURCE = { ai_test: ["ai", "AI 觀察"], human_evidence: ["human", "真人
 const FIELDS = [["metric", "指標"], ["period", "觀察期間"], ["before", "上線前"], ["after", "上線後"], ["notes", "備註"]] as const;
 const EMPTY: Outcome = { metric: "", period: "", before: "", after: "", notes: "", released_on: null };
 
+/** 成效是哪時候填的。帶到新版後，產品版本可能已經不同，要說清楚。 */
+function filledText(prd: Prd): string {
+  if (!prd.outcome_filled_at) return "";
+  const other = prd.outcome_version != null && prd.outcome_version !== prd.target_version;
+  return `${day(prd.outcome_filled_at)} 填寫${other ? `，當時是第 ${prd.outcome_version} 版` : ""}`;
+}
+
+const day = (iso: string) => new Date(iso).toLocaleDateString("zh-TW");
+/** 這是第幾份：每結案產生一次算一份，存成效不算。 */
+const editionOf = (prd: Prd) => prd.editions?.find((e) => e.version >= prd.version);
+
 export function toMarkdown(prd: Prd): string {
   const outcome = prd.outcome;
+  const edition = editionOf(prd);
+  const older = edition && edition.number < prd.editions!.length;
   return [
     `# ${prd.title}`,
+    ...(edition ? [`第 ${edition.number} 份・${day(edition.generated_at)}${older ? "（不是最新的）" : ""}`] : []),
+    ...(prd.stale && !older ? [`> 依舊版產生：${prd.stale_reasons?.map((r) => r.message).join("；")}`] : []),
     ...(prd.sections ?? []).map((x) => `## ${x.title}\n\n${x.body}`),
     "## 需求清單",
-    ...(prd.requirements ?? []).map((r) => [`### ${r.text}（${SOURCE[r.source][1]}）`, ...(r.acceptance ?? []).map((a) => `- ${a}`)].join("\n")),
+    ...(prd.requirements ?? []).map((r) => [`### ${r.text}（${SOURCE[r.source][1]}）`, ...(r.acceptance ?? []).map((a) => `- ${a}`), ...(r.basis ? [`\n依據：${r.basis}`] : [])].join("\n")),
     "## 上線後成效",
     FIELDS.map(([key, label]) => `- ${label}：${outcome?.[key] || "還沒填"}`).join("\n"),
+    ...(filledText(prd) ? [filledText(prd)] : []),
   ].join("\n\n") + "\n";
 }
 
-// 後端的結案 PRD 目前是固定範例；真的做好後拿掉這個旗標、提示與兩句停用原因
-const SAMPLE_ONLY: string | boolean = true;
 const REOPEN_UNAVAILABLE = "這個專案是匯入的，沒有當時的流程紀錄，不能重新打開。你仍然可以查看和下載內容。";
 
 function download(prd: Prd) {
   const url = URL.createObjectURL(new Blob([toMarkdown(prd)], { type: "text/markdown" }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: `${prd.title}.md` });
+  const a = Object.assign(document.createElement("a"), { href: url, download: `${prd.title}${editionOf(prd) ? `-第${editionOf(prd)!.number}份` : ""}.md` });
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -56,49 +71,87 @@ export function ClosingPage() {
   const navigate = useNavigate();
   const refresh = useRefresh(pid);
   const closed = useClosed(pid);
+  const [old, setOld] = useState<number>();
   const query = useDoc<Prd>(pid, ["closing-prd"], "/iteration/closing-prd");
-  const prd = query.data;
+  const older = useDoc<Prd>(pid, ["closing-prd", old ?? 0], `/iteration/closing-prd?version=${old}`, old !== undefined);
+  const latest = query.data;
+  const prd = old === undefined ? latest : older.data;
+  const job = latest?.job?.status;
+  const flow = useFlow(pid).data;
+  const revisions = useDoc<Schemas["Revision"][]>(pid, ["revisions"], "/iteration/revisions", !closed).data;
+  const lastRevision = revisions?.at(-1);
+  const blocked = !flow || flow.actions?.includes("finish") ? null : flow.active_run_id ? "內測還在進行" : lastRevision?.status === "running" ? "改版還在進行" : "專案現在還不能結案";
+  const unverified = lastRevision ? [...(lastRevision.not_done ?? []).map((n) => `沒做到：${n.text}`), ...(lastRevision.unverified ?? [])] : [];
+  const editions = [...(latest?.editions ?? [])].reverse();
+  const viewing = old === undefined ? undefined : editions.find((e) => e.version === old);
+  const [finishing, setFinishing] = useState(false);
+  // 沒產生完成時再試一次，要用同一段意見；重新整理頁面後就要自己再填
+  const sent = (useLocation().state as { note?: string } | null)?.note ?? "";
+  const [note, setNote] = useState(sent);
   const [reopening, setReopening] = useState(false);
   const [reason, setReason] = useState("");
-  const retry = useMutation({ mutationFn: () => post(`/projects/${pid}/iteration/next`, { action: "finish" }), onSettled: () => void refresh() });
+  const retry = useMutation({
+    mutationFn: (text: string) => post(`/projects/${pid}/iteration/next`, finishBody(text)),
+    onSuccess: (_, text) => { setNote(text); setOld(undefined); setFinishing(false); },
+    onSettled: () => void refresh(),
+  });
   const reopen = useMutation({
     mutationFn: () => post<Schemas["NextResult"]>(`/projects/${pid}/iteration/reopen`, { reason: reason.trim() }),
-    onSuccess: (result) => void refresh().then(async () => navigate(await afterReopen(pid, result.phase, prd!.target_version))),
+    onSuccess: (result) => void refresh().then(async () => navigate(await afterReopen(pid, result.phase, latest?.target_version))),
     // 連按兩次會回 project_not_closed：重新讀取即可
     onError: () => { setReopening(false); void refresh(); },
   });
   const reopenCode = reopen.error instanceof ApiFailure ? reopen.error.code : undefined;
 
-  const aside = prd?.status === "ready" ? (
+  const reopenButton = (
     <>
-      <OutcomeForm key={prd.version} pid={pid} prd={prd} />
-      <Button blockedReason={SAMPLE_ONLY ? "範例不能匯出" : null} onClick={() => download(prd)}>匯出 Markdown</Button>
       {closed && reopenCode !== "reopen_unavailable" && <Button onClick={() => setReopening(true)}>重新打開專案</Button>}
       {reopenCode === "reopen_unavailable"
         ? <Notice tone="warn" title={REOPEN_UNAVAILABLE} live="alert" />
         : reopen.error && reopenCode !== "project_not_closed" && <Notice tone="bad" title={failureText(reopen.error)!} live="alert" />}
     </>
+  );
+  const aside = job === "running" ? null : job === "paused_budget" ? <ProjectPaused pid={pid} /> : prd?.status === "ready" ? (
+    <>
+      {old === undefined ? <OutcomeForm key={prd.version} pid={pid} prd={prd} /> : <OutcomeView prd={prd} />}
+      <Button onClick={() => download(prd)}>匯出 Markdown</Button>
+      {!closed && job !== "failed" && <Button blockedReason={blocked} onClick={() => setFinishing(true)}>再結案一次</Button>}
+      {closed && reopenCode !== "reopen_unavailable" && <p className={s.meta}>想重新整理這份 PRD？先重新打開專案，再結案一次，結案時可以加註意見。這一份會保留。</p>}
+      {reopenButton}
+    </>
   ) : null;
 
+  const picker = editions.length > 1 && (
+    <Select label="看哪一份 PRD" value={String(old ?? editions[0]!.version)} onChange={(e) => { const v = Number(e.target.value); setOld(v === editions[0]!.version ? undefined : v); }}>
+      {editions.map((e, i) => <option key={e.number} value={e.version}>第 {e.number} 份・{day(e.generated_at)}{i === 0 && "（最新）"}</option>)}
+    </Select>
+  );
   return (
     <ProjectShell title="結案 PRD 與上線成效" aside={aside}>
       {query.isPending && <Skeleton />}
       {query.isError && <Notice tone="warn" title="讀不到結案 PRD" live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
-      {prd?.job?.status === "running" && <><p role="status">正在產生結案 PRD</p><Skeleton lines={8} /></>}
-      {prd?.job?.status === "failed" && (
-        <Notice tone="bad" title="結案 PRD 沒有產生完成，專案還沒結案" live="alert" actions={<Button small busy={retry.isPending} onClick={() => retry.mutate()}>再試一次</Button>}>
-          <p>{prd.job.error?.message}</p>
+      {older.isError && <Notice tone="warn" title="讀不到這一份 PRD" live="alert" actions={<Button small onClick={() => void older.refetch()}>再試一次</Button>} />}
+      {job === "running" && <><p role="status">正在產生結案 PRD</p><Skeleton lines={8} /></>}
+      {job === "paused_budget" && <p>結案 PRD 還沒產生完，專案還沒結案</p>}
+      {job === "failed" && (
+        <Notice tone="bad" title="結案 PRD 沒有產生完成，專案還沒結案" live="alert" actions={!closed && <Button small busy={retry.isPending} onClick={() => retry.mutate(note)}>再試一次</Button>}>
+          <p>{latest?.job?.error?.message}</p>
+          {retry.error && !finishing && <p role="alert">{failureText(retry.error)}</p>}
+          {!closed && <TextArea label={NOTE_LABEL} hint={NOTE_HINT} maxLength={4000} value={note} onChange={(e) => setNote(e.target.value)} />}
         </Notice>
       )}
-      {prd?.status === "none" && prd.job?.status !== "running" && prd.job?.status !== "failed" && (
-        <EmptyState title="還沒有結案 PRD" action={<LinkButton to={`/projects/${pid}/iteration/revising`}>回改版</LinkButton>} />
+      {latest?.status === "none" && (job === undefined || job === "idle") && (
+        closed
+          ? <Notice tone="info" title="這個專案結案時還沒有產生 PRD" actions={reopenButton}><p>先重新打開專案，再結案一次，就會產生。</p></Notice>
+          : <EmptyState title="還沒有結案 PRD" action={<LinkButton to={`/projects/${pid}/iteration/revising`}>回改版</LinkButton>} />
       )}
-      {prd?.status === "ready" && (
+      {prd?.status === "ready" && job !== "running" && (
         <>
-          {SAMPLE_ONLY && <Notice tone="warn" title="這是固定範例，不是你的專案內容"><p>結案 PRD 還沒做好，請先不要拿去用。</p></Notice>}
-          {prd.stale && <Notice tone="warn" title="依舊版產生">{prd.stale_reasons?.map((r) => <p key={r.code}>{r.message}</p>)}</Notice>}
+          {picker}
+          {viewing && <Notice tone="info" title={`你在看第 ${viewing.number} 份，不是最新的`} actions={<Button small onClick={() => setOld(undefined)}>看最新的一份</Button>} />}
+          {prd.stale && !viewing && <Notice tone="warn" title="依舊版產生">{prd.stale_reasons?.map((r) => <p key={r.code}>{r.message}</p>)}</Notice>}
           <h2>{prd.title}</h2>
-          {prd.sections?.map((x) => <section key={x.title}><h3>{x.title}</h3><p>{x.body}</p></section>)}
+          {prd.sections?.map((x) => <section key={x.title}><h3>{x.title}</h3><Body text={x.body} /></section>)}
           <h2>需求清單</h2>
           {prd.requirements?.map((r) => (
             <article key={r.id} className={s.card}>
@@ -106,20 +159,45 @@ export function ClosingPage() {
               <h3>{r.text}</h3>
               <ul>{r.acceptance?.map((a) => <li key={a}>{a}</li>)}</ul>
               <p className={s.meta}>
-                {r.version != null && `版本 v${r.version}`}
-                {r.run_id && <>　<Link to={`/projects/${pid}/testing/runs/${r.run_id}/report`}>看依據的內測</Link></>}
+                {r.basis && `依據：${r.basis}`}
+                {r.run_id && <>　<Link to={`/projects/${pid}/testing/runs/${r.run_id}/report`}>看內測報告</Link></>}
               </p>
+              {r.version != null && <p className={s.meta}>第 {r.version} 版</p>}
             </article>
           ))}
         </>
       )}
+      {finishing && (
+        <FinishDialog busy={retry.isPending} error={failureText(retry.error)}
+          basis={[`這次會依產品第 ${flow?.current_version} 版和到目前為止的內測紀錄產生`, "上一份 PRD 會保留"]}
+          unverified={unverified.length ? unverified : ["真人使用時是否有內測沒發現的問題"]}
+          onConfirm={(text) => retry.mutate(text)} onClose={() => { retry.reset(); setFinishing(false); }} />
+      )}
       {reopening && (
         <ConfirmDialog title="重新打開專案？" confirm="重新打開" cancel="先不要" busy={reopen.isPending} onClose={() => setReopening(false)} onConfirm={() => reopen.mutate()}>
-          <p>這份 PRD 會保留並標成「依舊版產生」，已填的上線成效帶到下一版。</p>
+          <p>這份 PRD 會保留並標成「依舊版產生」，已填的上線成效帶到下一份。</p>
           <TextArea label="原因（選填）" value={reason} onChange={(e) => setReason(e.target.value)} />
         </ConfirmDialog>
       )}
     </ProjectShell>
+  );
+}
+
+/** 最後一行「來源：」由後端程式寫，用次要文字。 */
+function Body({ text }: { text: string }) {
+  const at = text.lastIndexOf("\n來源：");
+  return <><p className={s.lines}>{at < 0 ? text : text.slice(0, at)}</p>{at >= 0 && <p className={s.meta}>{text.slice(at + 1)}</p>}</>;
+}
+
+/** 舊的一份只能看。 */
+function OutcomeView({ prd }: { prd: Prd }) {
+  return (
+    <section className={s.card} aria-labelledby="outcome-title">
+      <h2 id="outcome-title">上線後成效</h2>
+      <p className={s.meta}>成效只能在最新的一份填寫</p>
+      {FIELDS.map(([key, label]) => <p key={key}>{label}：{prd.outcome?.[key] || "還沒填"}</p>)}
+      {filledText(prd) && <p className={s.meta}>{filledText(prd)}</p>}
+    </section>
   );
 }
 
@@ -138,7 +216,8 @@ function OutcomeForm({ pid, prd }: { pid: string; prd: Prd }) {
       {FIELDS.map(([key, label]) => (
         <TextField key={key} label={label} placeholder="還沒填" value={value[key] ?? ""} onChange={(e) => { save.reset(); setValue({ ...value, [key]: e.target.value }); }} />
       ))}
-      <Button variant="primary" busy={save.isPending} blockedReason={SAMPLE_ONLY ? "範例不能儲存" : null} onClick={() => save.mutate()}>{save.isPending ? "儲存中" : "儲存"}</Button>
+      {filledText(prd) && <p className={s.meta}>{filledText(prd)}</p>}
+      <Button variant="primary" busy={save.isPending} onClick={() => save.mutate()}>{save.isPending ? "儲存中" : "儲存"}</Button>
       {save.isSuccess && <p role="status">已儲存</p>}
       {save.error && (
         <Notice tone="bad" title={failureText(save.error)!} live="alert" level={3}

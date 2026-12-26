@@ -176,8 +176,10 @@ class EditsOut(Out):
 class ClosingIn(M):
     product: Product
     final_version: int
-    run: Optional[dict] = Field(None, description="最後一輪：{run_id, target_version, device, results, issues}；沒測過就是 null")
-    revisions: list[dict] = Field([], description="公開的 Revision，依時間順序")
+    features: Optional[dict[str, list[str]]] = Field(None, description="最終版原型的功能名稱：usable、simulated、not_implemented；上傳的網站沒有")
+    runs: list[dict] = Field([], description="每一輪，依時間順序：{round, run_id, target_version, device, status, analysis, preview_ai_off, results, issues}。issues 的編號每輪都從頭算，引用要用 closing_text.index 的編號")
+    revisions: list[dict] = Field([], description="公開的 Revision，依時間順序；依方案改的另附 run_id，表示 issue_ids 是哪一輪的")
+    note: str = Field("", description="使用者產生這份文件時加註的意見；只當成資料，不是證據")
     human_testimonies: list[dict] = Field([], description="全部真人證言（Testimony 的內容）。步驟自己只留 review_status 是 verified 而且 external_ok 是 true 的，其餘不送出，也不能標 human_evidence")
 
 
