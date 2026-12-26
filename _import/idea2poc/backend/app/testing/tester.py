@@ -9,10 +9,12 @@ import socket
 import threading
 import urllib.error
 import urllib.request
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
+from uuid import uuid4
 from typing import Any, Optional
 
-from .. import db, uploads
+from .. import db, test_grants, uploads
+from ..site_preview import host_label
 from . import ai
 from .ai import Image
 from .schemas import VIEWPORTS, Device
@@ -167,10 +169,17 @@ def current_version(p: dict) -> int:
     return (db.current_artifact(p["id"], "poc_build") or {}).get("version") or 0
 
 
+def preview_label(start_url: str) -> str:
+    """內測埠登記用的版本名稱：網址主機名稱的 `<專案>-v<N>`。"""
+    return host_label(urlsplit(start_url).netloc) or (urlsplit(start_url).hostname or "")
+
+
 def observe(p: dict, version: int, device: Device = "desktop") -> tuple[dict, Optional[Image], bool]:
     """（畫面觀察, 截圖, 要不要先登入）。"""
     v = VIEWPORTS[device]
-    r = call("POST", "/internal/observe", {"target": target(p, version), "viewport": {"width": v.width, "height": v.height, "deviceScaleFactor": 1}})
+    t = target(p, version)
+    with test_grants.held(f"observe:{uuid4().hex}", preview_label(t["startUrl"])):
+        r = call("POST", "/internal/observe", {"target": t, "viewport": {"width": v.width, "height": v.height, "deviceScaleFactor": 1}})
     login = (r.get("access") or {}).get("status") == "login_required"
     shot = r.get("screenshot")
     return r.get("observation") or {}, Image(id="start", data=base64.b64decode(shot["data"])) if shot else None, login

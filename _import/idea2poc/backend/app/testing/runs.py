@@ -9,7 +9,7 @@ import threading
 import time
 from typing import Optional
 
-from .. import budget, db, events, lifecycle, runner
+from .. import budget, db, events, lifecycle, runner, test_grants
 from ..routers.common import fail
 from . import agent_steps, ai, documents, report, shots, store, tester
 from .schemas import (VIEWPORTS, Analysis, PersonaProgress, PersonaSet, Report, Run, RunCreate, RunFinished, RunPaused, RunProgress, RunProgressEvent, TestPersona, TestPlan, TestTask)
@@ -219,6 +219,30 @@ def _fail(rid: str, code: str, message: str) -> None:
     _end(rid, store.UNFINISHED, status="failed", reason_code=code, message=message)
 
 
+ADMIT_SECONDS = 30.0                                  # 遠小於登記的有效時間
+
+
+def _admit(r: dict) -> None:
+    """開放受測版本給內測埠。進行中定時呼叫：到期時間一直往後延，後端重啟後也會接上。"""
+    try:
+        url = ((r["snapshot"].get("request") or {}).get("target") or {}).get("startUrl")
+        if url:
+            test_grants.grant(r["id"], tester.preview_label(url))
+    except Exception:  # noqa: BLE001      登記不了，執行器會開不到頁面；不可以讓看著這一輪的執行緒跟著停掉
+        log.exception("內測埠的登記沒有寫入：%s", r["id"])
+
+
+def _withdraw(rid: str) -> None:
+    """不在跑了（結束、暫停、出錯）就收回。和續跑共用一把鎖：已經續跑的不可以被上一條執行緒收掉。"""
+    try:
+        with _watching:
+            r = store.get_run(rid)
+            if not r or r["status"] not in store.ACTIVE:
+                test_grants.release(rid)
+    except Exception:  # noqa: BLE001      收不掉也會自己到期
+        log.exception("內測埠的登記沒有收回：%s", rid)
+
+
 def _watch(rid: str, first: Optional[str]) -> None:
     try:
         _follow(rid, first)
@@ -228,10 +252,13 @@ def _watch(rid: str, first: Optional[str]) -> None:
             _quietly("POST", f"/internal/runs/{rid}/stop")
         finally:
             _give_up(rid)
+    finally:
+        _withdraw(rid)
 
 
 def _follow(rid: str, first: Optional[str]) -> None:
     r = store.get_run(rid)
+    _admit(r)                                       # 一定要在叫執行器開始之前
     try:
         if first == "create":
             tester.call("POST", "/internal/runs", r["snapshot"]["request"])
@@ -244,7 +271,12 @@ def _follow(rid: str, first: Optional[str]) -> None:
             return
         return _fail(rid, *(INTERRUPTED.values() if e.code == "not_found" else (e.code, e.message)))
     told_stop, stop_since, seen_at, sent_at, sent = False, None, time.monotonic(), 0.0, None
+    admitted_at = time.monotonic()
     while True:
+        # 放在讀狀態之前：放在讀與判斷之間，這段時間按的停止會晚一圈才看到
+        if time.monotonic() - admitted_at >= ADMIT_SECONDS:
+            _admit(r)
+            admitted_at = time.monotonic()
         r = store.get_run(rid)
         if not r or r["status"] not in store.ACTIVE:
             return
@@ -428,7 +460,7 @@ def full_report(r: dict) -> Report:
     if seen["chart"] is None:                          # 執行器沒有交出結果：只有空的報告
         seen["chart"] = {"metric": "agent_click_density", "filter": {"personaIds": [], "taskIds": []}, "groups": [], "totals": {"clickCount": 0, "personaCount": 0, "taskCount": 0}}
     return report.build(public(r), seen, (r["report"] or {}).get("analysis"), task_names={t["id"]: t["name"] for t in snap["tasks"]}, path_prefix=snap["request"]["target"]["pathPrefix"],
-                        models_used=store.models_used(r["id"]), stored=shots.stored(pid, r["id"], seen))
+                        models_used=store.models_used(r["id"]), stored=shots.stored(pid, r["id"], seen), preview_ai_called=bool(test_grants.ai_calls(r["id"])))
 
 
 # ---------------------------------------------------------------- 重啟後核對

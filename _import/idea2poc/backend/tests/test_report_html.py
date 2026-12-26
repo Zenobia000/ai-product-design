@@ -175,3 +175,10 @@ def test_no_issues_but_unfinished_tasks_is_not_called_smooth():
         r.results[0].outcome = outcome
         out = render(r)
         assert "沒有整理出問題，但有 1 次任務沒有完成。這不代表沒有卡點。" in out and "沒有發現明顯卡點" not in out
+
+
+def test_the_no_ai_note_appears_only_when_a_page_asked_for_ai():
+    r = stubs.report("prj_abc", "run_demo-completed")
+    assert "這一輪內測沒有連 AI" not in render(r)
+    out = render(r.model_copy(update={"preview_ai_called": True, "issues": []}))
+    assert out.count("這一輪內測沒有連 AI") == 1 and out.index("這一輪內測沒有連 AI") < out.index("問題清單")

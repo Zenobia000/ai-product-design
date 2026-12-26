@@ -97,6 +97,8 @@ def init_db() -> None:
         from .testing import store          # 1→100 的資料表；store 會用到本檔，所以在這裡才載入
         c.executescript(SCHEMA)
         c.executescript(store.SCHEMA)
+        from . import test_grants
+        c.executescript(test_grants.SCHEMA)
         for table, col, ddl in [("tasks", "error_kind", "TEXT"), ("checkpoints", "applied", "INTEGER DEFAULT 0"),
                                 ("checkpoints", "lg_checkpoint_id", "TEXT"), ("checkpoints", "superseded", "INTEGER DEFAULT 0"),
                                 ("checkpoints", "reopened_from", "TEXT"), ("artifacts", "stale", "INTEGER DEFAULT 0"),

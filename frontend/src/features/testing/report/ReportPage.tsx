@@ -228,6 +228,7 @@ function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }:
           )}
         </Notice>
       )}
+      {report.preview_ai_called && <Notice tone="info" title="這一輪內測沒有連 AI"><p>原型裡用到 AI 的地方，不會有 AI 真的回答，可能顯示示範回答、提示訊息或空白。和這些地方有關的問題，可能是測試環境造成的，請自己打開原型確認。</p></Notice>}
       {!analyzed && (
         <Notice tone="info" title={report.analysis.status === "running" ? "正在整理問題與建議" : (report.analysis.message ?? "問題還沒有整理")}
           actions={report.analysis.status !== "running" && <LinkButton to={runPath}>回這一輪處理</LinkButton>} />
