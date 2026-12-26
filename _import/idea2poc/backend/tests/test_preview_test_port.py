@@ -13,6 +13,7 @@ import pytest
 
 from backend.app import db, site_preview, test_grants
 from pocrt import preview  # noqa: E402  (site_preview 已把 poc-runtime 加進路徑)
+from pocrt import preview as preview_module  # noqa: E402
 from pocrt.preview import PreviewServer  # noqa: E402
 
 
@@ -65,6 +66,26 @@ def test_ai_routes_answer_off_and_are_counted(port):
     assert call(port, "/preview/p1/v1/", "POST", data=b"x")[0] == 405
     for method in ("PUT", "DELETE", "OPTIONS"):
         assert call(port, method=method)[0] == 405
+
+
+def test_only_prototypes_on_the_tester_port_are_marked(port, tmp_path):
+    page, mark = b'<!doctype html>\n<html><head><meta charset="UTF-8"></head><body>v1</body></html>', b'name="insightdock-ai-test"'
+    (tmp_path / "versions" / "p1" / "v1" / "dist" / "index.html").write_bytes(page)
+    test_grants.grant("run_a", "p1-v1")
+    test_grants.grant("run_b", "up-v1")
+    for path in ("/preview/p1/v1/", "/preview/p1/v1/index.html?x=1"):
+        status, body = call(port, path)
+        assert status == 200 and body.count(mark) == 1 and body.replace(preview_module.TEST_MARK, b"") == page
+    assert call(port, method="HEAD") == (200, b"")
+    site = lambda host, path: (200, page, "text/html", {}, {})      # noqa: E731
+    product = PreviewServer(tmp_path / "versions", host="127.0.0.1", port=0, site=site).start()
+    tester = PreviewServer(tmp_path / "versions", host="127.0.0.1", port=0, site=site, test=test_grants).start()
+    try:
+        assert call(product.port) == (200, page)
+        assert call(tester.port, "/", host="up-v1.localhost") == call(product.port, "/", host="up-v1.localhost") == (200, page)      # 上傳的網站一個字都不改
+        assert mark in call(tester.port)[1]
+    finally:
+        product.stop(); tester.stop()
 
 
 def test_unreadable_registry_refuses_with_503(port, monkeypatch):

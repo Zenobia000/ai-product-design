@@ -1036,6 +1036,21 @@ def test_the_analysis_is_told_the_prototypes_ai_was_off(client, pid, monkeypatch
     assert given[-1].model_dump() == {"off": off, "calls": {"/_ask": 1}}
 
 
+@pytest.mark.parametrize("page, told", [("<AiResult label='x' />", True), ("import { AiResult } from 'x'\n<ListView />", False), (None, True)])
+def test_the_report_says_ai_was_off_when_the_prototype_uses_ai(client, pid, monkeypatch, tmp_path, page, told):
+    from backend.app import trial_notes
+    ready(client, pid)
+    url = begin(client, pid)
+    r = until(client, url, done)
+    if page:
+        (tmp_path / "poc" / "src" / "generated" / "pages").mkdir(parents=True)
+        (tmp_path / "poc" / "src" / "generated" / "pages" / "Home.jsx").write_text(page, encoding="utf-8")
+    monkeypatch.setattr(trial_notes, "_poc_dir", lambda *a: tmp_path / "poc" if page else None)
+    row = store.get_run(r["id"])
+    for source, want in (("prototype", told), ("upload", False)):
+        assert runs.full_report({**row, "snapshot": {**row["snapshot"], "product": {**row["snapshot"]["product"], "source": source}}}).preview_ai_called is want
+
+
 def test_the_tester_port_is_open_only_while_a_run_is_active(client, pid, slow):
     from backend.app import test_grants
 

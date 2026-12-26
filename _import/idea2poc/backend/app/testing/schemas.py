@@ -427,7 +427,7 @@ class Report(Model):
     is_synthetic: Literal[True] = Field(True, description="AI 模擬的使用者，不是真人證據")
     stale: bool = False
     stale_reasons: list[StaleReason] = []
-    preview_ai_called: bool = Field(False, description="受測頁面這一輪呼叫過 AI，而內測時 AI 是關的；沒呼叫或不確定都是 false")
+    preview_ai_called: bool = Field(False, description="受測的原型有用到 AI 的地方，而內測時 AI 是關的；分不出來也是 true，上傳的網站是 false")
     analysis: Analysis
     results: list[AttemptResult]
     issues: list[Issue]

@@ -526,8 +526,9 @@ AI 呼叫紀錄（`test_ai_calls`）：只記 owner 與路徑，不記內容與�
 
 已接：
 
-- 分析步驟輸入 `AnalyzeIn.preview_ai`：`{"off": true, "calls": {"/_ask": 1}}`。`off`＝這一輪原型的 AI 功能是關的，0→1 原型一律 true，上傳的網站一律 false；`calls`＝頁面呼叫過的路徑，值固定是 1，不是次數。原型在自動化瀏覽器（`navigator.webdriver`）裡不呼叫就直接顯示示範回答，所以 `calls` 是空的不代表畫面沒受影響。提示詞（issue-analysis 2.4.4）：因 AI 關閉而出現的示範回答，不列為網站問題。
-- 報告：`calls` 不是空的時候註明一次（文案待 UIUX 提供）。
+- 分析步驟輸入 `AnalyzeIn.preview_ai`：`{"off": true, "calls": {"/_ask": 1}}`。`off`＝這一輪原型的 AI 功能是關的，0→1 原型一律 true，上傳的網站一律 false；`calls`＝頁面呼叫過的路徑，值固定是 1，不是次數。舊範本做的原型在內測時不呼叫就直接顯示示範回答，所以 `calls` 是空的不代表畫面沒受影響。提示詞（issue-analysis 2.4.4）：因 AI 關閉而出現的示範回答，不列為網站問題。
+- 報告 `preview_ai_called`：原型的頁面用到聊天、說話填表或 AI 結果元件，或 `calls` 不是空的，就註明一次；讀不到原始碼時也註明。上傳的網站不註明。
+- 內測埠送出的原型 `index.html` 會在 `<head>` 加上 `<meta name="insightdock-ai-test" content="1" />`。範本看到它，表單維持收在按鈕或抽屜裡，`/_ask`、`/_fill` 照常呼叫；語音與拍照仍用示範內容。產品用的埠與上傳的網站不加。只對用新範本做的原型有效。
 
 已知限制：登記中的版本，被攻破的執行器仍讀得到；兩個專案同時在測時兩個都看得到。MVP 用假資料時可接受。
 

@@ -94,6 +94,8 @@ def owner(root: Path, label: str) -> tuple[str, str] | None:
 
 # 內測埠上的三條 AI 路徑：不呼叫後端，回頁面本來就看得懂的「沒開」（語音和沒有引擎時一樣回 200，避免主控台錯誤）。
 _OFF_REASON = "內測時不連 AI，顯示示範回答"
+# 內測埠送出的原型首頁多這一行：範本看到它，就給 AI 測試者和使用者一樣的畫面（表單維持收起來）。上傳的網站不加。
+TEST_MARK = b'<meta name="insightdock-ai-test" content="1" />'
 _TEST_OFF = {"/_ask": {"source": "off", "reason": _OFF_REASON},
              "/_fill": {"values": {}, "records": [], "missing": [], "heard": "", "source": "off", "reason": _OFF_REASON},
              "/_tts": {"ok": False, "fallback": "browser", "why": _OFF_REASON}}
@@ -183,6 +185,10 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
                 return self.reply(404)
             if not m.group(3):                                        # /preview/p/v1  -> add trailing slash
                 return self.reply(301, Location=path + "/")
+            if test is not None:
+                page = Path(self.translate_path(self.path))
+                if page.name == "index.html" and page.is_file():
+                    return self.reply(200, page.read_bytes().replace(b"<head>", b"<head>" + TEST_MARK, 1), "text/html; charset=utf-8")
             return super().do_HEAD() if self.command == "HEAD" else super().do_GET()
 
         do_HEAD = do_GET

@@ -20,7 +20,7 @@ from shared.schemas import FeatureStatus, FeedbackStep, LastFeedback, SmokeSumma
 
 from backend.agents.common import ref_sync
 
-from . import bundle
+from . import bundle, db
 
 SIM_PREFIX = "POC 以模擬方式呈現："
 COMPONENT_SIM = {"voice_input": "語音輸入", "photo_capture": "拍照／掃描辨識", "ai_result": "AI 產生的結果"}
@@ -41,6 +41,16 @@ def _poc_dir(pid: str, poc: dict) -> Optional[Path]:
         if cand and cand.is_dir():
             return cand
     return None
+
+
+def uses_ai(pid: str, version: int) -> bool:
+    """這一版原型有沒有會問 AI 的元件（聊天、說話填表、AI 結果）。讀不到或分不出來都算有。"""
+    d = _poc_dir(pid, db.get_artifact(pid, "poc_build", version) or {})
+    try:
+        pages = [f.read_text("utf-8") for f in (d / "src" / "generated").rglob("*.jsx")] if d else []
+    except (OSError, ValueError):
+        pages = []
+    return not pages or any(re.search(r"<(AiResult|ChatHome|VoiceInput)\b", s) for s in pages)
 
 
 def lost_fixes(pid: str, poc: Optional[dict], acc: Optional[dict] = None, desc: Optional[dict[str, str]] = None) -> list[dict]:
