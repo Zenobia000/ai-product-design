@@ -1,9 +1,16 @@
-.report { display: grid; gap: var(--pv-space-16); }
-.question { display: grid; gap: var(--pv-space-10); padding: var(--pv-space-16); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-card); }
-.camps { display: grid; grid-template-columns: 1fr 1fr; gap: var(--pv-space-12); }
-.camps > div { display: grid; align-content: start; gap: var(--pv-space-8); }
-.camps h4 { margin: 0; font: var(--pv-type-small-strong); }
-.camps blockquote { margin: 0; padding: var(--pv-space-10); border-radius: var(--pv-radius-12); background: var(--pv-bg-well); }
-.camps small { color: var(--pv-text-secondary); }
-@media (max-width: 767px) { .camps { grid-template-columns: 1fr; } }
-.note { color: var(--pv-text-tertiary); font: var(--pv-type-caption); }
+/* 寬度看報告內容區，不看視窗：右邊還有決定卡 */
+.report { display: grid; gap: var(--pv-space-16); container-type: inline-size; overflow-wrap: anywhere; }
+.question { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pv-space-10); padding: var(--pv-space-16); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-card); }
+.summary { display: grid; gap: var(--pv-space-8); padding: var(--pv-space-12); border-radius: var(--pv-radius-12); background: var(--pv-bg-well); }
+.camps { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pv-space-12); }
+@container (min-width: 560px) { .camps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.camp { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--pv-space-8); }
+.camp h4 { margin: 0; font: var(--pv-type-small-strong); }
+.card { display: grid; gap: var(--pv-space-8); padding: var(--pv-space-10); border-radius: var(--pv-radius-12); background: var(--pv-bg-well); }
+.card blockquote { margin: 0; }
+.card small, .more small { color: var(--pv-text-secondary); }
+.changed { display: grid; gap: var(--pv-space-8); padding-left: var(--pv-space-10); border-left: 3px solid var(--pv-border-card); }
+.more summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+.more summary::before { content: "▸"; margin-right: var(--pv-space-8); }
+.more[open] > summary::before { content: "▾"; }
+.more ul { display: grid; gap: var(--pv-space-8); }

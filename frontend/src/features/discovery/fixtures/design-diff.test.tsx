@@ -44,10 +44,10 @@ describe("入口卡與立場變化（D7、D19）", () => {
     renderApp("/projects/real-debate_decide/discovery/debate");
     expect(await screen.findByText(/6 位模擬人設中，4 位選「只做同校面交」、1 位選「也要能寄送」、1 位中立$/)).toBeInTheDocument();
   });
-  it("P06 立場變化和正反方分組一致", async () => {
+  it("P06 報告的最後一行和入口卡算法一致，不寫正反方", async () => {
     renderApp("/projects/real-debate_decide/discovery/debate?view=report");
-    expect(await screen.findByText("立場變化：阿哲從反方移到正方；志明從反方移到中立；雅婷從中立移到正方", { exact: false })).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/怡安從|從反對|從支持/);
+    expect(await screen.findByText("最後：6 人中，4 人傾向「只做同校面交」、1 人傾向「也要能寄送」、1 人還沒決定")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/正方|反方|支持方/);
   });
   it("P08 入口卡取已驗證、受訪者最多的結論", async () => {
     const finding = (id: string, status: string, respondent_count: number, statement: string) => ({ id, statement, stance: "refute", testimony_ids: [], respondent_count, status });
