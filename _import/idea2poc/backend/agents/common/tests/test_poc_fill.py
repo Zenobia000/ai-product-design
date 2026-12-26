@@ -272,7 +272,7 @@ def test_a_quick_overload_gets_one_more_try_on_the_backup_lite(model):
     out = P.fill_fields("早餐80", LEDGER, TODAY, "zh-TW")
     assert out["values"] == {"title": "早餐", "amount": 80}
     assert [c["model"] for c in calls] == [LITE, BACKUP] and model.sleeps == []           # straight on, no backoff
-    assert calls[0]["timeout"] == P.CALL_TIMEOUT_S and 0 < calls[1]["timeout"] < P.CALL_TIMEOUT_S   # 7 s in all, not 7 + 7
+    assert calls[0]["timeout"] == pytest.approx(P.CALL_TIMEOUT_S, abs=0.5) and 0 < calls[1]["timeout"] < P.CALL_TIMEOUT_S   # 7 s in all, not 7 + 7
     rec = _last_rec(model)
     assert (rec["agent"], rec["tag"], rec["ok"], rec["retries"]) == ("poc_fill", "poc_fill", True, 1)
     assert rec["model"] == BACKUP and rec["fallback_from"] == LITE and "過載 503" in rec["fallback_tried"][0]

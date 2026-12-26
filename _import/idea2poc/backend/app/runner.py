@@ -11,7 +11,8 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutTimeout
 
 _pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix="agent")
 
-DEFAULT_TIMEOUTS = {"pm_clarify": 120, "pm_mvp": 120, "research": 600, "uiux": 300, "dev": 900, "verify": 600}
+# 秒。單次請求最多 300 秒（llm.TIMEOUTS）；步驟時限要容得下「被截斷、加大上限再問一次」
+DEFAULT_TIMEOUTS = {"pm_clarify": 420, "pm_mvp": 420, "research": 900, "uiux": 900, "dev": 1200, "verify": 900, "persona_debate": 600, "gap_analysis": 600}
 
 
 class AgentTimeout(TimeoutError):

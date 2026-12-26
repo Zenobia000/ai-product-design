@@ -33,7 +33,7 @@ from typing import Any
 from shared.schemas import ChatQuestion, IdeaBrief
 
 from ..common import LLMError, attachments, can_use, complete_json, image_notes, notify
-from ..common.llm import StepDeadline, time_for
+from ..common.llm import NoReply, StepDeadline, time_for
 from ..common.robust import guard
 from . import coerce, mock, placement, prompts, simulated, sources
 from .quality import COPY_TAG, copy_warnings, keep_scope, kept_back_issue, kept_back_warnings, validate_brief
@@ -53,6 +53,7 @@ REPAIR_FAILED = "自動修正需求摘要時，AI 的輸出無法使用，保留
 # the lite brief is handed over with this warning — the step itself never fails because of it
 NO_TIME_TO_ESCALATE = "這一步的時間不夠用強模型補強需求摘要，先交出輕量模型的版本，請在確認需求時檢查"
 ESCALATE_TIMED_OUT = "用強模型補強需求摘要時超過這一步的時限，保留補強前的版本，請在確認需求時檢查"
+NO_REPLY = "再修正需求摘要時 AI 沒有回覆，保留修正前的版本，請在確認需求時檢查"
 log = logging.getLogger("idea2poc.agents")
 
 
@@ -252,6 +253,8 @@ def _make_brief(state: dict, extra_user_msg: str | None = None) -> IdeaBrief:
             late = isinstance(e, StepDeadline) or "timeout" in type(e).__name__.lower() or "timed out" in str(e).lower()
             if fix_tier == "strong" and late:
                 _warn_once(state, ESCALATE_TIMED_OUT)
+            elif isinstance(e, NoReply):                    # there was time; the AI did not answer
+                _warn_once(state, NO_REPLY)
             elif isinstance(e, StepDeadline):
                 _warn_once(state, NO_TIME_TO_ESCALATE.replace("用強模型補強", "再修正"))
             elif REPAIR_FAILED not in errs:

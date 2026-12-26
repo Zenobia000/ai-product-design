@@ -110,6 +110,25 @@ describe("0→1 失敗與過期", () => {
     expect(await screen.findByRole("link", { name: "回上一步：人設辯論" })).toHaveAttribute("href", "/projects/demo-pains/discovery/debate");
     expect(screen.getByText(/回「人設辯論」按「重做這一步」/)).toBeInTheDocument();
   });
+  it.each([
+    ["auth", "設定好了，再試一次", true],
+    ["billing", "設定好了，再試一次", false],
+    ["quota", "再試一次", false],
+  ])("要改設定的失敗（%s）保留重試，不指去重做", async (kind, label, restart) => {
+    let retried = false;
+    server.use(
+      snapshot({ status: "failed", error: "boom", failure: { kind, retryable: false, message: "x" } }),
+      http.get("/api/projects/:pid/checkpoints", () => HttpResponse.json([{ id: "c2", kind: "debate_decide", status: "decided", options: [] }])),
+      http.get("/api/projects/:pid/artifacts", () => HttpResponse.json([])),
+      http.post("/api/projects/:pid/retry", () => { retried = true; return HttpResponse.json({}, { status: 202 }); }),
+    );
+    renderApp("/projects/demo-pains/discovery/pains");
+    await userEvent.click(await screen.findByRole("button", { name: label }));
+    await waitFor(() => expect(retried).toBe(true));
+    expect(screen.queryByText("改好設定後要先重新啟動系統，再按「設定好了，再試一次」。") !== null).toBe(restart);
+    expect(screen.queryByRole("link", { name: /回上一步/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/重做這一步/)).not.toBeInTheDocument();
+  });
   it("別頁的文件過期不在這一頁顯示", async () => {
     server.use(snapshot({ stale_artifacts: ["poc_build"] }));
     renderApp("/projects/demo-pains/discovery/pains");
@@ -179,6 +198,24 @@ describe("P11 限制說明", () => {
     renderApp("/projects/demo-prototype/discovery/prototype");
     expect(await screen.findByText("收據辨識：固定回傳示意結果")).toBeInTheDocument();
     expect(screen.queryByText("辨識只是示意")).not.toBeInTheDocument();
+    expect(screen.queryByText(/功能巡檢沒有完成/)).not.toBeInTheDocument();
+  });
+
+  it.each([["0to1", true], ["1to100", false]])("%s 專案的原型能不能下載檔案", async (mode, can) => {
+    server.use(http.get("/api/projects/:pid", ({ params }) => HttpResponse.json({
+      id: params.pid, title: "甲", idea: "記帳", mode, phase: "discovery", status: "waiting", stage: "verify", stages: [], status_label: "等你確認", updated_at: "2026-12-25T09:00:00Z" })),
+      http.get("/api/projects/:pid/artifacts/poc_build", () => HttpResponse.json({
+        version: 1, preview_url: "http://prj_a-v1.localhost:4173/preview/prj_a/v1/", features_implemented: [], known_limitations: [] })));
+    renderApp("/projects/demo-prototype/discovery/prototype");
+    await waitFor(() => expect(screen.getByTitle(/原型 v\d+ 預覽/)).toBeInTheDocument());
+    const frame = screen.getByTitle(/原型 v\d+ 預覽/);
+    expect(frame.getAttribute("sandbox")!.includes("allow-downloads")).toBe(can);
+    expect(frame.getAttribute("allow")).toBe(can ? "clipboard-write" : null);
+  });
+
+  it("功能巡檢沒有完成時要明說", async () => {
+    renderApp("/projects/demo-lost-trial/discovery/prototype");
+    expect(await screen.findByText(/功能巡檢沒有完成：這一版還沒有逐一操作過每個按鈕/)).toBeInTheDocument();
   });
 });
 

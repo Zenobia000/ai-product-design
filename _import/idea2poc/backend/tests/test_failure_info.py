@@ -1,4 +1,5 @@
 """失敗要說得出哪一步、哪個 Agent、為什麼（專案 GET 的 failure），批次跑測器要保留失敗證據、可 --replay。"""
+import re
 import json
 
 import pytest
@@ -29,7 +30,7 @@ def test_failure_names_step_agent_and_reason():
         f = s["failure"]
         assert s["status"] == "failed" and f["stage"] == "research" and f["stage_label"] == "研究"
         assert f["agent"] and f["step"] and f["kind"] == "validation" and f["retryable"] is True
-        assert "研究" in f["message"] and "[fake_fail]" in f["detail"] and "Traceback" in f["traceback"] and f["failed_at"]
+        assert "研究" in f["message"] and not re.search(r"[a-z_]{4,}", f["message"]) and "[fake_fail]" in f["detail"] and "Traceback" in f["traceback"] and f["failed_at"]
         s = c.post(f"/api/projects/{pid}/retry?wait=true").json()
         assert s["failure"] is None                         # 重試成功後沒有 failure
 
@@ -184,6 +185,29 @@ def test_step_deadline_escaping_agent_shows_as_timeout_and_retryable(monkeypatch
         assert t["error_kind"] == "timeout"
 
 
+@pytest.mark.parametrize("cls, text, kind, says, again", [
+    ("LLMError", "JSON output still invalid after 2 rewrites", "llm", "AI 這次的回覆沒辦法採用，請再試一次", True),
+    ("LLMError", "litellm.RateLimitError: 429 Too Many Requests", "rate_limit", "限速", True),
+    ("ConnectionFailed", "APIConnectionError: x", "connection", "連不上 AI 服務，請確認網路，或稍後再試", True),
+    ("AuthFailed", "AuthenticationError: invalid x-api-key", "auth", "要先改好設定，再試才有用", False)])
+def test_what_went_wrong_with_the_ai_is_said_plainly(monkeypatch, cls, text, kind, says, again):
+    from backend.agents.common import llm
+    from backend.app import registry
+    monkeypatch.setenv("IDEA2POC_AGENTS", "fake")
+
+    good = registry.FAKES["pm_clarify"]
+
+    def boom(state):
+        raise getattr(llm, cls)(text)
+    monkeypatch.setitem(registry.FAKES, "pm_clarify", boom)
+    with TestClient(app) as c:
+        f = c.post("/api/projects?wait=true", json={"idea": "x"}).json()["failure"]
+        assert (f["kind"], f["retryable"]) == (kind, again) and says in f["message"]
+        pid = c.get("/api/projects").json()[0]["id"]
+        monkeypatch.setitem(registry.FAKES, "pm_clarify", good)      # the setting was put right: the same step runs, also when `retryable` is false
+        assert c.post(f"/api/projects/{pid}/retry?wait=true").json()["status"] != "failed"
+
+
 def test_credit_exhausted_shows_as_billing_and_not_retryable(monkeypatch):
     """Claude 預付額度用完（llm.CreditExhausted, error_kind=billing）→ 失敗頁 kind=billing、不可重試、白話要加值（不是「程式出錯」）。"""
     from backend.agents.common import llm
@@ -200,3 +224,18 @@ def test_credit_exhausted_shows_as_billing_and_not_retryable(monkeypatch):
         assert "加值" in f["message"] and "程式出錯" not in f["message"]
         t = [x for x in c.get(f"/api/projects/{s['id']}/tasks").json() if x["status"] == "failed"][0]
         assert t["error_kind"] == "billing"
+
+
+@pytest.mark.parametrize("error, kind, retryable, word", [("BudgetUnknown", "budget_unknown", True, "花費記錄"), ("SpendLimit", "spend_limit", False, "花費上限"),
+                                                          ("PriceUnknown", "price_unknown", False, "單價"), ("BadModelSetting", "model_setting", False, "型號設定")])
+def test_llm_errors_with_their_own_words_are_not_a_program_error(monkeypatch, error, kind, retryable, word):
+    from backend.agents.common import llm
+    from backend.app import registry
+    monkeypatch.setenv("IDEA2POC_AGENTS", "fake")
+
+    def boom(state):
+        raise getattr(llm, error)("x")
+    monkeypatch.setitem(registry.FAKES, "pm_clarify", boom)
+    with TestClient(app) as c:
+        f = c.post("/api/projects?wait=true", json={"idea": "x"}).json()["failure"]
+    assert (f["kind"], f["retryable"]) == (kind, retryable) and word in f["message"]

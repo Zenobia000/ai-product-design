@@ -83,12 +83,12 @@ export function testReport(rid: DemoRunId): Schemas["Report"] {
   });
   return {
     run_id: rid, device, viewport, target_version: 1, is_synthetic: true, stale: false, stale_reasons: [], analysis: run.analysis,
-    completeness: run.status === "completed" ? "full" : "partial",
+    completeness: run.status === "completed" ? "full" : "partial", evidence_missing: 0,
     results: run.progress.personas.map((p) => ({
       attempt_id: `att_${p.persona_id}`, persona_id: p.persona_id, persona_name: p.name, task_id: "tsk_demo-1", task_name: "預約座位",
       status: p.status, outcome: p.status === "finished" ? "completed" : null, reason_code: null,
       message: p.status === "finished" ? "所有成功條件都有畫面證據" : run.message, needs_review: false, action_count: p.action_count,
-      models_used: { decide: p.action_count ? ["claude-haiku-5-5"] : [], judge: p.status === "finished" ? ["claude-haiku-5-5"] : [] }, evidence_ids: ["evd_demo-1"], ...{ blocked_connections: [] as never[] },
+      models_used: { decide: p.action_count ? ["claude-haiku-5-5"] : [], judge: p.status === "finished" ? ["claude-haiku-5-5"] : [] }, evidence_ids: ["evd_demo-1"], ...{ blocked_connections: [] as never[], blocked_connections_truncated: false },
     })),
     issues: ready ? [{
       id: "iss_demo-1", severity: "major", title: "找不到預約入口", observed_fact: "人設在首頁來回捲動，沒有點到「空間服務」",

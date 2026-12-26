@@ -84,6 +84,7 @@ def test_redo_returns_to_the_same_gate_with_a_new_attempt(client, kind):  # noqa
 
 @pytest.mark.parametrize("error,kind", [
     (type("Refused", (RuntimeError,), {"error_kind": "refused"})("no"), "refused"),
+    (type("Cut", (RuntimeError,), {"error_kind": "truncated"})("no"), "truncated"),
     (KeyError("x"), "bug"),
 ])
 def test_failure_keeps_the_old_result_and_the_gate(client, monkeypatch, caplog, error, kind):  # noqa: F811

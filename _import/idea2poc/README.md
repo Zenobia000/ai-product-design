@@ -70,10 +70,10 @@ MODE=live ./backend/demo_up.sh
 
 金鑰只存在你自己的電腦，`.env` 不會被上傳到 GitHub。請不要把金鑰貼給別人。
 
-「競品分析」和「設計」兩步預設用比較強的模型（回答比較好，但會用掉較多額度）。想改回平常的模型：
+「競品分析」和「設計」兩步預設用平常的模型。想改用比較強的模型（較慢，也會用掉較多額度）：
 
 ```bash
-IDEA2POC_ANALYSIS_TIER=cheap IDEA2POC_DESIGN_TIER=cheap MODE=live ./backend/demo_up.sh
+IDEA2POC_ANALYSIS_TIER=strong IDEA2POC_DESIGN_TIER=strong MODE=live ./backend/demo_up.sh
 ```
 
 啟動腳本預設會開「Persona 辯論／專家問卷／真人證據」（第 4～6 步）和「痛點挑選」；想關掉，啟動時加 `IDEA2POC_VALIDATION=0` 或 `IDEA2POC_PAIN_GATE=0`。

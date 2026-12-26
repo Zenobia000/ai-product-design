@@ -240,7 +240,7 @@ export async function askAi({ question, lang = 'zh-TW', topic, speak = false, re
     if (searchPage) body.search_page = String(searchPage).slice(0, 20)
     const pid = projectId(); if (pid) body.project_id = pid
     const r = await (fetchImpl || fetch)(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl?.signal })
-    if (!r.ok) return { source: 'off', reason: `http-${r.status}` }
+    if (!r.ok) { await r.text().catch(() => ''); return { source: 'off', reason: `http-${r.status}` } }   // read the reply: an unread one keeps the request open
     const j = await r.json()
     if (!j || typeof j !== 'object') return { source: 'off', reason: '後端回應格式不對' }
     return j

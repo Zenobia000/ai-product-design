@@ -26,6 +26,7 @@ import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 from typing import Any, Callable
 
 from pydantic import BaseModel, Field, ValidationError
@@ -34,6 +35,7 @@ from shared.schemas import Competitor, Differentiator, Evidence, IdeaBrief, MvpS
 
 from ..common import (BudgetExceeded, LLMError, ModelRefused, ModelUnavailable, QuotaExceeded, RateLimited, StepDeadline, can_use, complete_json, is_mock,
                       progress_handler, time_for)
+from ..common.llm import ConnectionFailed
 from ..common.robust import as_dict, as_list, dicts, texts
 from ..common import attachments, image_notes, regen
 from . import differentiators as diffs_mod
@@ -221,13 +223,26 @@ def expand_keywords(brief: IdeaBrief, ctx: _Ctx) -> dict:
         [{"role": "system", "content": prompts.EXPAND_SYSTEM + regen.rule(ctx.state, prompts.REGEN_EXPAND)},
          {"role": "user", "content": brief.model_dump_json(include={"title", "one_liner", "target_users", "pain_points", "must_have"})
           + regen.block(ctx.state, ctx.rs.get("plan"))}],
-        tier="cheap", agent=AGENT, state=ctx.state, max_tokens=1200, mock_response=mock.EXPAND)
+        tier="cheap", agent=AGENT, state=ctx.state, max_tokens=1200, effort="low", mock_response=mock.EXPAND)
     caps = {"keywords": 6, "pain_queries": 8, "ptt_boards": 4, "ptt_queries": 5, "app_terms": 4, "competitor_queries": 5}
     out = as_dict(out[0] if isinstance(out, list) and out else out)       # not an object → no keywords (searches use the brief alone)
     plan = {k: texts(out.get(k))[:n] for k, n in caps.items()}
+    plan = _on_topic(plan, texts(out.get("topic_words")), brief)
     if regen.note(ctx.state) and not (plan["pain_queries"] or plan["ptt_queries"]):
         raise LLMError("重新產生時沒有得到可用的搜尋關鍵字")
     return plan
+
+
+def _on_topic(plan: dict, words: list[str], brief: IdeaBrief) -> dict:
+    """A search without the product's subject brings back other people's other problems (2026-12-25: 「歸還逾期」 for a tool-sharing idea).
+    The subject words must be the brief's own; a query that has none of them gets the first one in front. PTT only takes short words: there it is left out."""
+    said = " ".join([brief.title, brief.one_liner, *brief.pain_points, *brief.must_have])
+    words = [w for w in dict.fromkeys(x.strip() for x in words) if len(w) >= 2 and w in said]
+    if not words:
+        return plan
+    about = lambda q: any(w in q for w in words)                                              # noqa: E731
+    out = {k: list(dict.fromkeys(q if about(q) else f"{words[0]} {q}" for q in plan[k])) for k in ("keywords", "pain_queries", "competitor_queries")}
+    return {**plan, **out, "ptt_queries": [q for q in plan["ptt_queries"] if about(q)] or words[:2]}
 
 
 # ------------------------------------------------------------------ 2. collect
@@ -303,7 +318,7 @@ def extract_complaints(docs: list[Document], brief: IdeaBrief, ctx: _Ctx) -> lis
                            for i, d in batch)
         try:
             out = complete_json([{"role": "system", "content": sys}, {"role": "user", "content": body + extra}],
-                                tier="cheap", agent=AGENT, state=ctx.state, max_tokens=2500,
+                                tier="cheap", agent=AGENT, state=ctx.state, max_tokens=2500, effort="low",
                                 mock_response=mock.extract_for([i for i, _ in batch]))
             return dicts(as_dict(out).get("items"))            # not an object / not a list → nothing from this batch
         except Exception as e:
@@ -356,12 +371,33 @@ def extract_complaints(docs: list[Document], brief: IdeaBrief, ctx: _Ctx) -> lis
 
 
 # ------------------------------------------------------------------ 4. dedupe / cluster
+def cluster_effort() -> str:
+    """low until the comparison of the second real run says otherwise (PM 2026-12-26; research/eval/cluster_compare.py)."""
+    v = (os.getenv("IDEA2POC_CLUSTER_EFFORT") or "low").strip().lower()
+    return v if v in ("low", "medium", "high") else "low"
+
+
+def _keep_input(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> None:
+    """IDEA2POC_CLUSTER_DUMP=<dir>: keep what clustering was given, so two efforts can be compared on the very same opinions. Off by default."""
+    where = os.getenv("IDEA2POC_CLUSTER_DUMP")
+    if not where:
+        return
+    try:
+        Path(where).mkdir(parents=True, exist_ok=True)
+        name = f"cluster-{ctx.state.get('project_id') or 'local'}-{int(time.time())}.json"
+        (Path(where) / name).write_text(json.dumps({"brief": brief.model_dump(mode="json"), "complaints": complaints,
+                                                    "note": regen.note(ctx.state)}, ensure_ascii=False, indent=1), "utf-8")
+    except (OSError, TypeError, ValueError) as e:
+        ctx.log(f"分群輸入沒有存下來：{type(e).__name__}")
+
+
 def cluster(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> list[PainPoint]:
+    _keep_input(complaints, brief, ctx)
     listing = "\n".join(f"{c['n']}. {c['complaint']}（{c['platform']}）" for c in complaints) or "（沒有蒐集到資料）"
     user = f"需求摘要中使用者自述的痛點：{json.dumps(brief.pain_points, ensure_ascii=False)}\n\n蒐集到的抱怨：\n{listing}" + regen.block(ctx.state)
     out = complete_json([{"role": "system", "content": prompts.CLUSTER_SYSTEM.format(product=_product(brief)) + regen.rule(ctx.state)},
                          {"role": "user", "content": user}],
-                        tier="default", agent=AGENT, state=ctx.state, max_tokens=3000, mock_response=mock.CLUSTER)
+                        tier="default", agent=AGENT, state=ctx.state, max_tokens=3000, effort=cluster_effort(), mock_response=mock.CLUSTER)
     by_n = {c["n"]: c for c in complaints}
     used: set[int] = set()
     pains: list[PainPoint] = []
@@ -380,6 +416,14 @@ def cluster(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> list[PainPoi
               for m in sorted(per_url.values(), key=lambda m: m["source_type"] != "爬蟲")[:MAX_EVIDENCE_PER_PAIN]]
         pains.append(PainPoint(summary=str(cl.get("summary", "")).strip(), frequency=len(per_url), evidence=ev))
     pains.sort(key=lambda p: -p.frequency)
+    off = {n for n in as_list(out.get("off_topic")) if isinstance(n, int) and not isinstance(n, bool) and n in by_n} - used
+    rest = len(by_n) - len(used) - len(off)
+    if off:                                                # said, never dropped in silence
+        eg = "、".join(f"「{by_n[n]['complaint']}」" for n in sorted(off)[:3])
+        _warn(ctx, f"找到的 {len(by_n)} 則意見裡，有 {len(off)} 則和這個產品無關，沒有列入痛點，例如：{eg}")
+    if rest:
+        _warn(ctx, f"另有 {rest} 則意見沒有歸進任何痛點" if off else f"找到的 {len(by_n)} 則意見裡，有 {rest} 則沒有歸進任何痛點")
+    ctx.rs["stats"].update({"complaints_off_topic": len(off), "complaints_unplaced": rest})
     for ai in dicts(out.get("ai_inferred"))[:3]:          # the model's own guesses: no evidence, said plainly (never AI推測 evidence)
         summary = ai["summary"].strip() if isinstance(ai.get("summary"), str) else ""
         if not summary:
@@ -422,9 +466,13 @@ def competitors(apps: list[dict], comp_docs: list[Document], complaints: list[di
             msgs, model, retries=retries, tier=tier, agent=AGENT, state=ctx.state, max_tokens=4000,
             mock_response=mock.COMPETITORS)).model_dump()
     except LLMError as e:
-        if type(e) is not LLMError or regen.note(ctx.state):   # a regeneration fails instead of degrading; quota / rate limit / overload / budget keep their own kind
+        found = _usable(seen.get("last"), "competitors", _CompetitorDraft)
+        late = isinstance(e, (StepDeadline, ConnectionFailed)) and bool(found)     # a rewrite that got no answer does not take what was found before it
+        if regen.note(ctx.state) or not (late or type(e) is LLMError):   # a regeneration fails instead of degrading; quota / rate limit / overload / budget keep their own kind
             raise
-        out = {"competitors": _usable(seen.get("last"), "competitors", _CompetitorDraft)}
+        out = {"competitors": found}
+        if late:
+            _warn(ctx, f"AI 後來沒有回覆，競品比較只用先前已經找到的 {len(found)} 家")
         bad = _n_items(seen.get("last"), "competitors") - len(out["competitors"])
         if bad:
             _warn(ctx, f"競品比較的回覆裡有 {bad} 家資料格式不對，已略過")
@@ -487,8 +535,11 @@ def synthesize(brief: IdeaBrief, pains: list[PainPoint], comps: list[Competitor]
             msgs, model, retries=retries, tier=tier, agent=AGENT, state=ctx.state, max_tokens=4500,
             mock_response=mock.SYNTH)).model_dump()
     except LLMError as e:
-        if type(e) is not LLMError or regen.note(ctx.state):
+        late = isinstance(e, (StepDeadline, ConnectionFailed)) and any(p.evidence for p in pains)      # opinions with sources are worth handing over without this last part
+        if regen.note(ctx.state) or not (late or type(e) is LLMError):
             raise
+        if late:
+            _warn(ctx, "AI 沒有回覆，差異化重點與功能建議沒有整理完；痛點與競品照常保留")
         last = seen.get("last")
         last = last[0] if isinstance(last, list) and last else last
         out = {"opportunities": texts(as_dict(last).get("opportunities")), "mvp_suggestions": _usable(last, "mvp_suggestions", _MvpDraft),

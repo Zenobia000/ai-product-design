@@ -20,6 +20,7 @@ from .routes import route
 
 PROMPTS = Path(__file__).with_name("prompts")
 MAX_PROBLEMS = 50
+LONGEST = 32_000                 # tokens, thinking included: the second and last try after a cut-off reply
 LONG_TIMEOUT = 300                # seconds, for a request that may write more than the usual limit
 
 
@@ -39,6 +40,11 @@ def prompt(prompt_id: str) -> tuple[str, str, str]:
     return entry["version"], parts["系統提示"], parts["使用者訊息範本"]
 
 
+# The version under test runs at <project>-v<n>.localhost (app/site_preview.py)
+_OWN_HOST = re.compile(r"(?<![A-Za-z0-9_])prj_[a-z0-9_]{1,60}-v[1-9][0-9]{0,5}\.localhost(?::\d{1,5})?", re.I)
+SITE = "site.test"
+
+
 def _masked(value: Any) -> Any:
     """Key-like text on a page or typed by the user does not leave. Ids stay as they are, or the model could not cite them."""
     if isinstance(value, str):
@@ -48,6 +54,16 @@ def _masked(value: Any) -> Any:
     if isinstance(value, dict):
         return {k: v if re.search(r"Ids?$", k) else _masked(v) for k, v in value.items()}
     return value
+
+
+def neutral_hosts(value: Any) -> Any:
+    """The host of the version under test under a neutral name, so that our numbers do not end up in an issue. Only for the analysis: what operating,
+    judging and planning quote is compared with the tester's own record, where the page may show its address."""
+    if isinstance(value, str):
+        return _OWN_HOST.sub(SITE, value)
+    if isinstance(value, list):
+        return [neutral_hosts(v) for v in value]
+    return {k: neutral_hosts(v) for k, v in value.items()} if isinstance(value, dict) else value
 
 
 def fill(template: str, inputs: dict[str, Any]) -> str:
@@ -75,6 +91,11 @@ class Checked:
     """What the program makes of one reply. value None = nothing usable; problems = what the model is told."""
     value: Any = None
     problems: list[str] = field(default_factory=list)
+    kept: int = 0               # how much of the reply survived the check, where that can differ (issues of the report)
+
+    def better_than(self, other: Optional["Checked"]) -> bool:
+        """A correction may throw away what was right the first time. Equal: the later one."""
+        return other is None or (self.kept, -len(self.problems)) >= (other.kept, -len(other.problems))
 
 
 @dataclass
@@ -87,6 +108,9 @@ class Asked:
     retries: int = 0
 
 
+SHORT = {"outcome-judgment"}      # may be sent once more after a timeout; reports, plans, changed files and the closing PRD may not (converse)
+
+
 def correction(problems: list[str]) -> dict:
     return {"role": "user", "content": "程式核對後，下列內容不符合要求：\n" + json.dumps(problems[:MAX_PROBLEMS], ensure_ascii=False)
             + "\n請修正後重新輸出完整結果。沒有根據的內容請移除，不要編造。"}
@@ -94,8 +118,9 @@ def correction(problems: list[str]) -> dict:
 
 def ask(prompt_id: str, content: list[dict], schema: dict, check: Callable[[Any], Checked], *, agent: str, state: Optional[dict] = None,
         effort: str = "high", max_tokens: int = 16000, timeout: float = 180, check_budget: bool = True,
-        follow_up: Optional[tuple[list[dict], list[str]]] = None, mock: Any = None, longest: int = 0) -> Asked:
-    """longest: after a reply that was cut off, ask again with this much room instead of being cut off at the same place. A cut-off reply is never used, not even in part.
+        follow_up: Optional[tuple[list[dict], list[str]]] = None, mock: Any = None, longest: int = LONGEST) -> Asked:
+    """max_tokens: the whole reply, thinking included (the contract's maxTokens). longest: the room for one more try after a reply that was cut off.
+    Cut off again → OutputCut at once: not a third time, and not on the next model. A cut-off reply is never used, not even in part.
     follow_up: (an earlier reply, what was wrong with it): start at the correction instead of the first question.
     An LLMError raised here says how many request retries there were in `.retries`. check() must not raise on odd content. The best reply so far is kept: when a later request fails, a usable one is not thrown away."""
     system = prompt(prompt_id)[1]
@@ -118,11 +143,13 @@ def ask(prompt_id: str, content: list[dict], schema: dict, check: Callable[[Any]
             if tier == "strong" and not (llm.can_use("strong") and llm.time_for("strong", state)):
                 break
             messages = original
-        if model not in models:
-            models.append(model)
+        name = llm.MOCK_MODEL if llm.is_mock() else model
+        if name not in models:
+            models.append(name)
         try:
             reply = llm_tools.converse(messages, system=system, json_schema=schema, tier=tier, model=model, effort=effort, max_tokens=max_tokens, timeout=timeout,
                                        agent=agent, state=state, tag=prompt_id + (":escalated" if escalated else ""), cache=False, check_budget=check_budget,
+                                       resend_timeout=prompt_id in SHORT,
                                        mock_reply=None if mock is None else {"stop_reason": "end_turn", "content": [{"type": "text", "text": json.dumps(mock, ensure_ascii=False)}]})
         except llm.LLMError as e:
             cost += getattr(e, "call_cost_usd", 0.0)
@@ -130,11 +157,16 @@ def ask(prompt_id: str, content: list[dict], schema: dict, check: Callable[[Any]
             e.retries, e.cost_usd = retries, cost
             failure = e
             if isinstance(e, OutputInvalid):
-                if e.stop_reason == "max_tokens" and longest > max_tokens:
+                if e.stop_reason == "max_tokens":
+                    if max_tokens >= longest:
+                        if best is not None:
+                            break
+                        raise
                     max_tokens, timeout = longest, max(timeout, LONG_TIMEOUT)
+                    step -= 1                           # the same model once more: the room was too small, not the model
                 messages = original                     # cut off or off-schema: there is no reply to correct
                 continue
-            if isinstance(e, (llm.ModelUnavailable, llm.RateLimited, llm_tools.CallTimeout)):
+            if isinstance(e, (llm.ModelUnavailable, llm.RateLimited)):      # not after a timeout: the dearer model may take as long (PM 12/26)
                 other = next((i for i in range(step, len(steps)) if steps[i][1] != model), None)
                 if other is not None:
                     step = other
@@ -148,7 +180,8 @@ def ask(prompt_id: str, content: list[dict], schema: dict, check: Callable[[Any]
         except json.JSONDecodeError:
             result = Checked(problems=["回覆不是一份完整的 JSON"])
         if result.value is not None:
-            best, kept = result, reply.content
+            if result.better_than(best):
+                best, kept = result, reply.content
             if not result.problems:
                 break
         failure = OutputInvalid("；".join(result.problems)[:500] or "回覆不能使用")

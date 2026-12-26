@@ -140,13 +140,40 @@ describe("右欄指路與 P11", () => {
     expect(await screen.findByText("要改前面的步驟，到那一頁按「重做這一步」。")).toBeInTheDocument();
   });
   it("已有內測報告時，P11 改導去改版方案，不送 revise", async () => {
-    server.use(http.get("/api/projects/:pid", () => HttpResponse.json({ ...trial, id: "real-trial", phase: "iteration" })));
+    server.use(
+      http.get("/api/projects/:pid", () => HttpResponse.json({ ...trial, id: "real-trial", phase: "iteration" })),
+      http.get("/api/projects/:pid/flow", () => HttpResponse.json({ phase: "iteration", actions: ["propose"] })),
+    );
     const { router } = renderApp("/projects/real-trial/discovery/prototype");
     const go = await screen.findByRole("button", { name: "依內測報告修改" });
     expect(screen.queryByRole("button", { name: "需要修改" })).not.toBeInTheDocument();
     await userEvent.click(go);
     expect(router.state.location.pathname).toBe("/projects/real-trial/iteration/proposals");
   });
+  it("進了改版階段但還沒有報告可依：仍可在原型頁直接寫", async () => {
+    server.use(
+      http.get("/api/projects/:pid", () => HttpResponse.json({ ...trial, id: "real-trial", phase: "iteration" })),
+      http.get("/api/projects/:pid/flow", () => HttpResponse.json({ phase: "iteration", actions: ["generate_personas", "back"] })),
+    );
+    renderApp("/projects/real-trial/discovery/prototype");
+    expect(await screen.findByRole("button", { name: "需要修改" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "依內測報告修改" })).not.toBeInTheDocument();
+  });
+  it.each([["testing", "/projects/real-trial/iteration/revising"], ["discovery", "/projects/real-trial/discovery/prototype"]])(
+    "在原型頁送出修改（%s 階段）後到 %s", async (phase, path) => {
+      let sent = false;
+      server.use(
+        http.get("/api/projects/:pid", () => HttpResponse.json({ ...trial, id: "real-trial", phase })),
+        http.get("/api/projects/:pid/flow", () => HttpResponse.json({ phase, actions: [] })),
+        http.post("/api/projects/:pid/checkpoints/:cid/decision", () => { sent = true; return HttpResponse.json({}, { status: 202 }); }),
+      );
+      const { router } = renderApp("/projects/real-trial/discovery/prototype");
+      await userEvent.click(await screen.findByRole("button", { name: "需要修改" }));
+      await userEvent.type(screen.getByLabelText(/要改什麼/), "搜尋放最上面");
+      await userEvent.click(screen.getByRole("button", { name: "送出修改" }));
+      await waitFor(() => expect(sent).toBe(true));
+      await waitFor(() => expect(router.state.location.pathname).toBe(path));
+    });
   it("預設顯示流程所在的版本，不是編號最大的", async () => {
     const cp = real.gates.trial.checkpoints.find((c) => c.kind === "trial")!;
     server.use(

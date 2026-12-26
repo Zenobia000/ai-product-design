@@ -120,6 +120,34 @@ def test_it_never_claims_what_is_not_on_the_screen():
         assert end["claim"] == "gave_up"
 
 
+class LanguageFirst(Site):
+    """給長輩用的原型：選了語言才看得到首頁。stuck：按了也沒有用。"""
+
+    def __init__(self, stuck=False):
+        super().__init__()
+        self.chosen, self.stuck = False, stuck
+
+    def see(self):
+        seen = super().see()
+        if not self.chosen:
+            self.rows = {"e900": ("button", "國語"), "e901": ("button", "台語")}
+            seen = {**seen, "visibleText": "書換書\n請選擇語言／請揀語言\n國語\n台語", "canScroll": dict.fromkeys(("up", "down", "left", "right"), False),
+                    "elements": [{**seen["elements"][0], "elementId": e, "role": r, "visibleLabel": label} for e, (r, label) in self.rows.items()]}
+        return seen
+
+    def do(self, name, i):
+        if not self.chosen:
+            self.chosen = name == "click" and not self.stuck and self.rows[i["elementId"]][1] == "國語"
+        else:
+            super().do(name, i)
+
+
+def test_it_chooses_a_language_first_and_stops_when_that_does_nothing():
+    ends = [play(p, LanguageFirst())[0]["claim"] for p in people()]
+    assert ends.count("completed") == 5
+    assert all(play(p, LanguageFirst(stuck=True))[0]["claim"] == "gave_up" for p in people())
+
+
 def judge(*texts, description=f"有一筆《{s.BOOK}》的申請"):
     return ai.call("judge", "p1", ai.JudgeIn(round=1, screenshots=[], input={"success_criteria": [{"criterionId": "crt_1", "description": description}],
                                                                              "evidence": [{"evidenceId": f"evd_{n}", "visibleText": t} for n, t in enumerate(texts, 1)]})).judgment

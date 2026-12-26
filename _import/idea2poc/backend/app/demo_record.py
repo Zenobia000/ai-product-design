@@ -18,7 +18,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from . import bundle, db
+from . import bundle, db, failure
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / "agents" / "uiux" / "eval" / "cases"
@@ -84,7 +84,7 @@ _TRANSIENT = re.compile(r"429|rate.?limit|quota|RESOURCE_EXHAUSTED|overloaded|50
 
 
 def classify_failure(error: str) -> str:
-    """daily（今天沒救了）｜transient（等一下重試）｜fatal（不重試）"""
+    """daily（今天沒救了）｜transient（等一下重試）｜fatal（不重試）。只看文字；工作有 error_kind 時以它為準（見 record）。"""
     if _DAILY.search(error or "") and re.search(r"429|quota|RESOURCE_EXHAUSTED|rate", error or "", re.I):
         return "daily"
     return "transient" if _TRANSIENT.search(error or "") else "fatal"
@@ -92,7 +92,7 @@ def classify_failure(error: str) -> str:
 
 def record(idea: str, out: str, title: str | None = None, say=print, resume: str | None = None,
            max_retries: int = 6, backoff: float = 60.0, reject_once: str | None = None) -> dict:
-    """走完流程後匯出。被限速／逾時（transient）就等一下再 POST /retry 續跑，不會整個失敗重來；
+    """走完流程後匯出。被限速、過載或逾時（看工作的 error_kind；沒有才看錯誤文字）就等一下再 POST /retry 續跑，不會整個失敗重來；
     每日額度用完 → QuotaExhausted（已跑的專案保留，可用 --resume <project_id> 隔天續錄）。"""
     from .main import app
     with TestClient(app, base_url="http://127.0.0.1") as c:
@@ -119,9 +119,11 @@ def record(idea: str, out: str, title: str | None = None, say=print, resume: str
             tk = [t for t in c.get(f"/api/projects/{pid}/tasks").json() if t["status"] == "failed"]
             if tk and tk[-1].get("error_kind") == "quota":          # llm.py 的 QuotaExceeded＝每日額度
                 kind = "daily"
-            elif tk and tk[-1].get("error_kind") in ("rate_limit", "unavailable") and kind != "daily":
+            elif tk and tk[-1].get("error_kind") in ("rate_limit", "unavailable", "timeout", "connection") and kind != "daily":
                 kind = "transient"
             overloaded = bool(tk) and tk[-1].get("error_kind") == "unavailable"
+            if tk and tk[-1].get("error_kind") in failure.NOT_RETRYABLE and tk[-1]["error_kind"] != "quota":      # 花費上限、帳戶額度、型號設定：等再久也一樣
+                kind = "fatal"
             if kind == "daily":
                 raise QuotaExhausted(f"每日額度用完（專案 {pid} 已保留，明天用 --resume {pid} 續錄）：{(s.get('error') or '')[:200]}")
             if kind == "fatal" or attempts >= max_retries:

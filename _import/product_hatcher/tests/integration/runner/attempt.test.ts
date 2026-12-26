@@ -152,10 +152,11 @@ describe("放棄與缺少條件", () => {
   });
 
   test("被擋下的連線寫進結果，不影響判定，也不會出現在給模型的內容", async () => {
-    const refused = [{ host: "api.blocked.test", port: 443, reason: "not_allowed" as const, count: 3 }];
-    const w = await world(), ai = await claude(steps(next, finish("completed")), () => verdict([])), result = await w.attempt(ai, fakeBrowser({ ...stuck, refused }).browser);
+    const refused = [{ host: "api.blocked.test", port: 443, reason: "not_allowed" as const, count: 3, resourceType: "image" as const, actionIds: ["act_1"] as [string] }];
+    const w = await world(), ai = await claude(steps(next, finish("completed")), () => verdict([])), result = await w.attempt(ai, fakeBrowser({ ...stuck, refused, refusedTruncated: true }).browser);
     const plain = await world(), same = await plain.attempt(await claude(steps(next, finish("completed")), () => verdict([])), fakeBrowser(stuck).browser);
     expect([result.attempt.blockedConnections, same.attempt.blockedConnections]).toEqual([refused, []]);
+    expect([result.attempt.blockedConnectionsTruncated, same.attempt.blockedConnectionsTruncated]).toEqual([true, false]);
     expect(outcomeOf(result)).toEqual(outcomeOf(same));
     expect(JSON.stringify(ai.requests)).not.toContain("api.blocked.test");
     await w.audit(result);

@@ -234,6 +234,25 @@ def test_odd_decision_ids_are_refused(old, cid):  # noqa: F811
 
 
 # ---------------------------------------------------------------- F4
+def test_a_failed_extraction_is_said_in_plain_words(old, monkeypatch):  # noqa: F811
+    from backend.agents.common.llm import OutputCut
+    c, pid, _ = old
+    db.update_project(pid, status="waiting")
+    body = {"name": "a.txt", "text": "我：你好\n受訪者：很麻煩", "consent_scope": "內部研究", "respondent_label": "A"}
+    assert c.post(f"/api/projects/{pid}/real-evidence/files", json=body).status_code == 200
+
+    def cut(*a):
+        raise OutputCut("AI 的回覆太長")
+    monkeypatch.setattr("backend.app.registry.get_extractor", lambda: (cut, False))
+    assert c.post(f"/api/projects/{pid}/real-evidence/extract").status_code == 202
+    for _ in range(200):
+        if not validation.extracting(pid):
+            break
+        threading.Event().wait(0.05)
+    r = validation.load(pid)
+    assert r["extract_status"] == "error" and "內容太長" in r["extract_error"] and "OutputCut" not in r["extract_error"]
+
+
 def test_evidence_extracted_after_closing_is_not_saved(old, monkeypatch):  # noqa: F811
     c, pid, _ = old
     db.update_project(pid, status="waiting")

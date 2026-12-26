@@ -33,13 +33,21 @@ function Block<T>({ title, query, children }: { title: string; query: UseQueryRe
   );
 }
 
-/** 「接下來」去哪：進行中或暫停的一輪最優先，再來是等你決定的頁，最後依 phase。 */
-function nextStep(project: ProjectSummary, flow: Flow | undefined): { to: string; label: string } | undefined {
+/** 「接下來」去哪：進行中或暫停的一輪最優先，再來是等你決定的頁，再來是最近做完的那件事（改版或內測，看哪個新），最後依 phase。 */
+function nextStep(project: ProjectSummary, flow: Flow | undefined, runs: Schemas["Run"][] = [], revisions: Schemas["Revision"][] = []): { to: string; label: string } | undefined {
   const base = `/projects/${project.id}`;
   const run = flow?.paused_run_id ?? flow?.active_run_id;
   if (run) return { to: `${base}/testing/runs/${run}`, label: flow?.paused_run_id ? "查看暫停的內測" : "查看內測進度" };
   const pending = pendingPath(project);
   if (pending) return { to: pending, label: project.pending_action!.short };
+  const latest = runs.at(-1); // 後端給舊到新
+  const revision = revisions.at(-1);
+  if (revision && project.phase === "iteration" && (!latest || Date.parse(revision.created_at) > Date.parse(latest.created_at))) {
+    if (revision.status === "completed" && revision.to_version != null) return { to: `${base}/iteration/revisions/${revision.to_version}`, label: "看改版結果" };
+    const over = revision.status === "failed" || revision.status === "no_change";
+    return { to: `${base}/iteration/revising`, label: over ? "看改版結果" : "看改版進度" };
+  }
+  if (latest?.status === "completed" && (project.phase === "testing" || project.phase === "iteration")) return { to: `${base}/testing/runs/${latest.id}/report`, label: `看第 ${runs.length} 輪報告` };
   if (project.phase === "testing") return { to: `${base}/testing/personas`, label: "到人設與測試計畫" };
   if (project.phase === "iteration") return { to: `${base}/iteration/proposals`, label: "到改版方案" };
   if (project.phase === "closed") return { to: `${base}/iteration/closing-prd`, label: "看結案 PRD" };
@@ -52,7 +60,9 @@ function Overview({ project }: { project: ProjectSummary }) {
   const runs = useQuery(read<Schemas["Run"][]>("/testing/runs"));
   const versions = useQuery(read<Schemas["Version"][]>("/versions"));
   const usage = useQuery(read<Usage>("/usage"));
-  const next = nextStep(project, useFlow(id).data);
+  const revisions = useQuery({ ...read<Schemas["Revision"][]>("/iteration/revisions"), enabled: project.phase === "iteration" });
+  const flow = useFlow(id).data;
+  const next = revisions.isLoading || runs.isLoading ? undefined : nextStep(project, flow, runs.data, revisions.data); // 還沒讀完就先不給按鈕，免得一閃而過指錯頁
 
   return (
     <>
@@ -81,9 +91,9 @@ function Overview({ project }: { project: ProjectSummary }) {
       <Block title="內測" query={runs}>
         {(rows) => rows.length === 0 ? <p>還沒有跑過內測。{project.mode === "1to100" ? "到「開發原型」確認受測人設與測試計畫後就能開始。" : "做出可互動原型、按「送去測試」後，確認受測人設與測試計畫就能開始。"}</p> : (
           <ul>
-            {rows.map((r, i) => (
+            {rows.map((r, i) => ({ r, n: i + 1 })).reverse().map(({ r, n }) => (
               <li key={r.id}>
-                <Link to={`/projects/${id}/testing/runs/${r.id}${r.status === "completed" || r.status === "stopped" ? "/report" : ""}`}>第 {rows.length - i} 輪</Link>
+                <Link to={`/projects/${id}/testing/runs/${r.id}${r.status === "completed" || r.status === "stopped" ? "/report" : ""}`}>第 {n} 輪</Link>
                 <span>{RUN_STATUS[r.status]}・測 v{r.target_version}・{ago(r.created_at)}</span>
                 {r.stale && <Tag tone="stale">舊版</Tag>}
               </li>

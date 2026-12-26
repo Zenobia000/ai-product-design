@@ -24,6 +24,7 @@ def _free_port() -> int:
 
 _TMP = Path(tempfile.mkdtemp(prefix="e2e-reject-"))
 os.environ.update({
+    "IDEA2POC_PREVIEW_AUTOSTART": "1",             # conftest turns it off; acceptance has to open the real prototype
     "LLM_MOCK": "1",
     "IDEA2POC_AGENTS": "auto",
     "IDEA2POC_DB": str(_TMP / "t.db"),

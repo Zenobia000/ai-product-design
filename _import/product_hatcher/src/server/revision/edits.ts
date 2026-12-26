@@ -15,7 +15,25 @@ const usesCrlf = (text: string) => text.includes("\r\n") && !/(^|[^\r])\n/.test(
 /** 全檔都用 Windows 換行時，交給模型的是一般換行，寫回時還原；其餘內容一字不差。 */
 export const forModel = (text: string): string => (usesCrlf(text) ? text.replaceAll("\r\n", "\n") : text);
 
-const hosts = (text: string) => [...text.matchAll(/(?:\b(?:https?|wss?):|["'`(=]\s*)\/\/([a-z0-9][\w.-]*\.[a-z0-9-]+|localhost)/gi)].map((m) => m[1]!.toLowerCase());
+// 照瀏覽器的讀法找外部主機：\/ 與 \ 視同 /，跳脫字元與 HTML 實體先還原，@ 前面的帳號不是主機。
+// 執行時才拼出來的網址這裡看不到，由測試時的連線限制擋下。規則與 Python 版 agents/testing/revise.py 相同。
+const ESCAPED = /\\u\{([0-9a-f]{1,6})\}|\\u([0-9a-f]{4})|\\x([0-9a-f]{2})|&#x([0-9a-f]{1,6});?|&#([0-9]{1,7});?|&(sol|bsol|colon|commat|period|quot|apos|tab|newline);/gi;
+const ENTITY: Record<string, string> = { sol: "/", bsol: "\\", colon: ":", commat: "@", period: ".", quot: '"', apos: "'", tab: "\t", newline: "\n" };
+const WITH_SCHEME = /\b(?:https?|wss?|ftp):((?:[\t\r\n]*[\\/])*)[\t\r\n]*([^\s"'`<>()\\/?#,;]+)/gi;
+const WITHOUT_SCHEME = /["'`(=]\s*[\\/]{2,}([^\s"'`<>()\\/?#,;]+)/g;
+const NAME = /^(?:[^\s.]+(?:\.[^\s.]+)+\.?|localhost|\[.*\]?)$/i;
+const decoded = (text: string) => text.replace(ESCAPED, (_, a, b, c, d, e, name) => {
+  if (name) return ENTITY[name.toLowerCase()]!;
+  const code = e ? parseInt(e, 10) : parseInt(a ?? b ?? c ?? d, 16);
+  return code < 0x110000 ? String.fromCodePoint(code) : "";
+});
+const hostOf = (authority: string) => authority.slice(authority.lastIndexOf("@") + 1).replace(/:\d*$/, "").toLowerCase();
+function hosts(source: string): string[] {
+  const text = decoded(source);
+  const found = [...text.matchAll(WITH_SCHEME)].map((m) => ({ host: hostOf(m[2]!), sure: m[1]!.replace(/\s/g, "").length >= 2 }));
+  found.push(...[...text.matchAll(WITHOUT_SCHEME)].map((m) => ({ host: hostOf(m[1]!), sure: false })));
+  return found.filter(({ host, sure }) => host && (sure || NAME.test(host))).map(({ host }) => host);
+}
 
 /** items：已勾選的項目；files：這些項目列出的檔案目前的內容。回傳真的有改變的檔案。 */
 export function applyEdits(items: readonly PlanItem[], files: ReadonlyMap<string, string>, edits: FileEdits["edits"]): Map<string, Edited> {
@@ -32,6 +50,8 @@ export function applyEdits(items: readonly PlanItem[], files: ReadonlyMap<string
     if (file.text.indexOf(from, at + 1) >= 0) throw new RevisionFailure("check_failed", `「${short(item.purpose)}」沒有完成：要修改的內容在 ${path} 出現不只一次，無法確定是哪一處。`);
     if (from === to) continue; // 沒有改變，不算完成這個項目
     file.text = file.text.slice(0, at) + to + file.text.slice(at + from.length);
+    const whole = hosts(file.text).find((host) => !known.has(host)); // 網址的一半可能原本就在檔案裡
+    if (whole) throw new RevisionFailure("outside_confirmed_scope", `改完後多出計畫沒有寫明的外部網址（${short(whole)}），所以沒有套用任何修改。`);
     file.planItemIds.add(planItemId);
   }
   const changed = new Map<string, Edited>();

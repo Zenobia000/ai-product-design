@@ -9,16 +9,18 @@ import threading
 import time
 from typing import Optional
 
-from .. import db, events, lifecycle, runner
+from .. import budget, db, events, lifecycle, runner
 from ..routers.common import fail
 from . import agent_steps, ai, documents, report, shots, store, tester
 from .schemas import (VIEWPORTS, Analysis, PersonaProgress, PersonaSet, Report, Run, RunCreate, RunFinished, RunPaused, RunProgress, RunProgressEvent, TestPersona, TestPlan, TestTask)
 
 log = logging.getLogger(__name__)
-POLL_SECONDS, EMIT_SECONDS, OFFLINE_SECONDS, ANALYZE_SECONDS = 1.0, 2.0, 60.0, 900
+POLL_SECONDS, EMIT_SECONDS, OFFLINE_SECONDS, STOP_SECONDS, ANALYZE_SECONDS = 1.0, 2.0, 60.0, 120.0, 900
 ENDED = ("stopped", "completed", "failed")
 PAUSED = "這一輪的花費到達上限，已暫停。調高上限後會從停下的那位人設重新開始。"
+PAUSED_JUDGING = "這一輪的花費到達上限，另外留給判定結果的額度也用完了，已暫停。調高上限後會從停下的那位人設重新開始。"
 STOPPED = "你停止了測試"
+STOPPED_LATE = "你停止了測試，但內測執行器沒有在兩分鐘內停下，這次做完的紀錄沒有收回來"
 INTERRUPTED = {"code": "app_interrupted", "message": "內測執行器在測試途中關閉，這一輪無法接續。已完成的部分仍可查看"}
 LIMITS = {"modelTurnsPerAction": 2, "extraModelTurns": 10, "maxConsecutiveIdleTurns": 5, "idleReminderAfterTurns": 3, "maxInvalidModelOutputs": 3, "maxPreparationActions": 15,
           "modelRequestTimeoutMs": 120000, "maxModelRetries": 2, "actionTimeoutMs": 10000, "navigationTimeoutMs": 30000, "settleTimeoutMs": 5000, "noiseSampleIntervalMs": 500,
@@ -52,8 +54,8 @@ def _view(r: dict) -> dict:
     return (r["progress"] or {}).get("view") or {}
 
 
-def attempt_ids(r: dict) -> set[str]:
-    return {a["attemptId"] for a in _view(r).get("attempts", [])}
+def attempt(r: dict, attempt_id: str) -> Optional[dict]:
+    return next((a for a in _view(r).get("attempts", []) if a["attemptId"] == attempt_id), None)
 
 
 def latest(attempts: list[dict]) -> list[dict]:
@@ -176,7 +178,7 @@ def resume(r: dict, budget_usd: float) -> Run:
         raise fail("budget_too_low", spent_usd=round(spent, 6))
     try:
         with _watching:
-            moved = store.move_run(r["id"], ("paused_budget",), status="running", budget_usd=budget_usd, reason_code=None, message=None)
+            moved = store.move_run(r["id"], ("paused_budget",), status="running", budget_usd=budget_usd, resumes=r["resumes"] + 1, reason_code=None, message=None)
             if moved:
                 _spawn(r["id"], "resume")
     except store.Conflict as e:
@@ -241,7 +243,7 @@ def _follow(rid: str, first: Optional[str]) -> None:
                 _emit(rid)
             return
         return _fail(rid, *(INTERRUPTED.values() if e.code == "not_found" else (e.code, e.message)))
-    told_stop, seen_at, sent_at, sent = False, time.monotonic(), 0.0, None
+    told_stop, stop_since, seen_at, sent_at, sent = False, None, time.monotonic(), 0.0, None
     while True:
         r = store.get_run(rid)
         if not r or r["status"] not in store.ACTIVE:
@@ -249,6 +251,8 @@ def _follow(rid: str, first: Optional[str]) -> None:
         p = db.get_project(r["project_id"])
         if r["status"] != "stopping" and (not p or lifecycle.is_closed(p)):      # 測到一半結案：停下，不再花錢
             r = store.move_run(rid, ("pending", "running"), status="stopping") or r
+        if r["status"] == "stopping" and stop_since is None:
+            stop_since = time.monotonic()
         if r["status"] == "stopping" and not told_stop:
             told_stop = _quietly("POST", f"/internal/runs/{rid}/stop")      # 沒送到就下一次再送
         try:
@@ -263,6 +267,10 @@ def _follow(rid: str, first: Optional[str]) -> None:
             continue
         if view["status"] in ("paused", *ENDED):
             return _settle(rid, view)
+        if stop_since is not None and time.monotonic() - stop_since > STOP_SECONDS:      # 執行器一直說還在跑：不等了，不可以永遠佔著唯一的名額
+            log.warning("執行器沒有在時限內停下：%s", rid)
+            _end(rid, store.ACTIVE, status="stopped", reason_code="user_stopped", message=STOPPED_LATE, progress={"view": view}, started_at=r["started_at"] or view["startedAt"])
+            return                          # 執行器還說在跑，就不會交出結果，所以不去收
         moved = store.move_run(rid, store.ACTIVE, progress={"view": view}, started_at=r["started_at"] or view["startedAt"])
         if moved and moved["status"] == "pending" and view["status"] == "running":
             store.move_run(rid, ("pending",), status="running")
@@ -288,13 +296,21 @@ def _result(rid: str) -> tuple[Optional[dict], Optional[tuple[str, str]]]:
     return None, why
 
 
+def _most_shots(r: dict) -> int:
+    """這一輪最多可能有幾張截圖：每次嘗試的畫面數（同 agent_steps 的檢查）加準備動作；續跑一次，停下的那位人設全部重來。"""
+    q = r["snapshot"]["request"]
+    one = sum(2 * agent_steps.max_turns(t, q["limits"]) + 2 + q["limits"]["maxPreparationActions"] for t in q["tasks"])
+    return one * (len(q["personas"]) + r["resumes"])
+
+
 def _settle(rid: str, view: dict) -> None:
     """執行器說暫停或結束了：先拿結果，再改狀態，前端看到結束時報告一定拿得到。"""
     result, missing = _result(rid)
     keep = {"progress": {"view": view}, "started_at": view["startedAt"], **({"result": result} if result else {})}      # 拿不到時留著暫停前的結果
-    shots.collect(store.get_run(rid)["project_id"], rid, result or {})
+    r = store.get_run(rid)
+    shots.collect(r["project_id"], rid, result or {}, _most_shots(r))
     if view["status"] == "paused":
-        if store.move_run(rid, ("pending", "running"), status="paused_budget", reason_code="budget_exceeded", message=PAUSED, **keep):
+        if store.move_run(rid, ("pending", "running"), status="paused_budget", reason_code="budget_exceeded", message=PAUSED_JUDGING if budget.judging_spent(store.get_run(rid)["project_id"], rid) else PAUSED, **keep):
             _forget(rid)                     # 停下的人設會從頭重跑，舊對話用不到
             return _emit(rid)
         view = {**view, "status": "stopped"}      # 暫停的同時按了停止
@@ -397,7 +413,7 @@ def _analyze(r: dict) -> None:
             load_image=lambda eid: ai.Image(id=eid, data=png) if eid in own and (png := shots.read(r["project_id"], rid, eid)) else None), rid)
         store.move_run(rid, ENDED, report={"analysis": out.analysis, "prompt_version": out.prompt_version}, analysis={"status": "completed", "message": out.message or None, "models_used": out.models})
     except Exception as e:  # noqa: BLE001
-        log.exception("整理問題失敗：%s", rid)
+        documents.log_failure("整理問題失敗", rid)
         status, error = documents.explain(e)
         message = "這一輪的花費到達上限，問題還沒整理。調高上限後可以只重做整理" if status == "paused_budget" else error["message"]
         store.move_run(rid, ENDED, analysis={"status": status, "message": message})

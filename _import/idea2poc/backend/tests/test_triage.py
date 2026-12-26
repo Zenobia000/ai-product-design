@@ -53,7 +53,7 @@ def test_new_feature_goes_back_to_mvp():
         assert s["pending_checkpoint"]["kind"] == "select_mvp"
         assert _labels(pid)[n:n + 2] == ["triage", "pm_mvp"]
         msgs = [m["content"] for m in c.get(f"/api/projects/{pid}/messages").json()]
-        new = [m for m in msgs if "新功能" in m and "MVP 範圍" in m]
+        new = [m for m in msgs if "新功能" in m and "功能範圍" in m]
         assert new and all("撤回" not in m for m in new)               # 判斷為新功能時，不叫使用者去撤回
         # 後端一定建立新的 select_mvp 把關點，也有推 checkpoint_created
         cps = [x for x in c.get(f"/api/projects/{pid}/checkpoints").json() if x["kind"] == "select_mvp"]
@@ -73,7 +73,7 @@ def test_fix_skips_mvp_and_style_gates():
         assert _kinds(pid) == kinds_before + ["trial"]                         # 沒有新的 select_mvp／select_style
         assert s["round"] == 1
         msgs = [m["content"] for m in c.get(f"/api/projects/{pid}/messages").json()]
-        assert any("修正現有功能" in m and "如果你要的其實是新功能，請按「撤回這個決定」" in m for m in msgs)
+        assert any("修正現有功能" in m and "再按一次「需要修改」" in m for m in msgs)
         # 修正完還是能交付
         s = decide({"option_ids": ["accept"]})
         assert s["status"] == "delivered"
@@ -211,7 +211,7 @@ def test_new_capability_unsupported_is_honest_and_returns_to_trial():
         assert s["status"] == "waiting" and s["pending_checkpoint"]["kind"] == "trial"
         assert _labels(pid)[n:] == ["triage"]                                  # 不交給 UIUX／Dev，也不重選 MVP
         msgs = [m["content"] for m in c.get(f"/api/projects/{pid}/messages").json()]
-        assert any("POC 執行時不能連網，只能用模擬資料，並清楚標示是模擬的" in m for m in msgs)
+        assert any("原型執行時不能連網，只能用模擬資料，並清楚標示是模擬的" in m for m in msgs)
         tn = s["pending_checkpoint"]["context"]["trial_notes"]
         assert any(i["name"].startswith("這個 POC 做不到：") and "原因：" in i["detail"] for i in tn["not_implemented"]), tn["not_implemented"]
 

@@ -32,7 +32,7 @@ from typing import Any, Callable, Iterable, Iterator, Optional, Union
 from urllib.parse import urlsplit
 
 from . import llm
-from .llm import (BudgetExceeded, CreditExhausted, LLMError, ModelRefused, ModelUnavailable, QuotaExceeded, RateLimited, StepDeadline)
+from .llm import (AuthFailed, BudgetExceeded, CreditExhausted, LLMError, ModelRefused, ModelUnavailable, QuotaExceeded, RateLimited, SpendLimit, StepDeadline)
 
 MAX_RETRY_WAIT_S = 60      # told to wait longer than this: report it instead of looking frozen (same as the Node version)
 NOT_RUN = "一次只能做一個動作，這個沒有執行。"
@@ -45,16 +45,15 @@ class OutputInvalid(LLMError):
     stop_reason: str = ""
 
 
+class OutputCut(OutputInvalid, llm.OutputCut):
+    """The reply reached max_tokens and stops halfway. No part of it is used. (Raised for every cut-off reply: asking again is asking.ask's job.)"""
+    error_kind = "truncated"
+
+
 class ContextExceeded(LLMError):
     """The conversation is too long (rejected as too long, or the reply filled the context window)."""
     error_kind = "context"
     reason = "model_context_exceeded"
-
-
-class AuthFailed(LLMError):
-    """The key is missing, wrong, or may not use this model (401 / 403 / 404)."""
-    error_kind = "auth"
-    reason = "model_auth_failed"
 
 
 class CallTimeout(LLMError):
@@ -77,7 +76,6 @@ def reason_of(e: BaseException) -> str:
 
 
 _TOO_LONG = re.compile(r"prompt is too long|request_too_large", re.I)
-_SPEND = re.compile(r"you have reached your specified", re.I)      # a 400 with no code of its own; a 429 has details.error_code
 
 
 def _error_code(e: Exception) -> str:
@@ -107,8 +105,8 @@ def _failure(e: Exception, model: str) -> tuple[LLMError, bool]:
         return ContextExceeded(f"{name}：對話太長：{text}"), False
     if status == 402 or (status == 400 and llm._CREDIT.search(full)):
         return CreditExhausted(f"{llm.CREDIT_MSG}｜{name}：{text}"), False
-    if _error_code(e).endswith("spend_limit_reached") or (status == 400 and _SPEND.search(full)):
-        return QuotaExceeded(f"{name}：已達 Anthropic 設定的花費上限：{text}"), False
+    if _error_code(e).endswith("spend_limit_reached") or (status == 400 and llm._SPEND.search(full)):
+        return SpendLimit(f"{name}：已達 Anthropic 設定的花費上限：{text}"), False
     if status in (401, 403, 404):
         return AuthFailed(f"{name}：金鑰無效或沒有這個模型的權限（{status}）：{text}"), False
     if status in (408, 504):
@@ -227,7 +225,7 @@ def _check_stop(msg: dict) -> None:
         err = ContextExceeded("回覆把模型的長度上限用完了")
     else:
         what = {"max_tokens": "輸出達到 max_tokens，被截斷", "schema_enforcement_failed": "輸出不符合指定格式"}.get(stop, f"無法使用的回覆（{stop or '沒有停止原因'}）")
-        err = OutputInvalid(what)
+        err = (OutputCut if stop == "max_tokens" else OutputInvalid)(what)
         err.stop_reason = stop
     raise err
 
@@ -249,6 +247,7 @@ def converse(
     tag: str = "",
     cache: bool = True,
     check_budget: bool = True,
+    resend_timeout: bool = True,
     mock_reply: Union[dict, Callable[[list[dict]], dict], None] = None,
 ) -> Reply:
     """One request, one usage record (retries included). Returns only end_turn / tool_use replies; everything else is raised.
@@ -256,9 +255,10 @@ def converse(
     messages / tools: Anthropic format. Within one conversation only ever append to messages and keep system and tools the same:
         an edit makes earlier thinking blocks invalid (Sonnet 5.6 answers 400) and misses the cache.
     json_schema: structured output instead of tools (output_config.format).
+    resend_timeout: False for long requests: one that ran out its time is not sent again as it was (it would take as long and be billed again).
     model: pin the model of a conversation (default: the tier's model). Must be an Anthropic model.
     cache: False for a request nothing follows (judge): writing the cache costs extra and would never be read.
-    check_budget: False only for judge, which the budget must not stop (merge contract §2.5: the steps are already paid for).
+    check_budget: False: the budget does not stop this call. No step uses it.
     At most one tool call per reply is asked for (disable_parallel_tool_use); tool_choice is auto because Sonnet 5.6 rejects forcing.
     mock_reply (LLM_MOCK=1): {"content": [...], "stop_reason": ...} or a function of the messages."""
     model = model or llm.model_for(tier)
@@ -286,7 +286,7 @@ def converse(
         "cache_read_tokens": 0, "cache_write_tokens": 0, "stop_reason": "", "reason": "",
         "cost_unknown": 0}              # attempts Anthropic may have billed without us seeing it: cost_usd holds the worst case for each
     received = booked = sent = False
-    hold = llm.Hold(state, gate=check_budget)
+    hold = llm.Hold(state, gate=check_budget, rec=rec)
 
     def book() -> None:
         nonlocal booked
@@ -294,7 +294,7 @@ def converse(
             booked = True
             rec["latency_ms"] = int((time.perf_counter() - t0) * 1000)
             # stopped by the budget before anything was sent: not a call, so no usage record
-            hold.done(lambda: llm._record(rec, state) if sent or rec["error_kind"] not in ("budget", "budget_unknown") else None)
+            hold.done(lambda: llm._record(rec, state, hold.key) if sent or rec["error_kind"] not in ("budget", "budget_unknown") else None)
 
     def count(msg: dict) -> None:
         """The reply is paid for whatever its stop_reason: count it before judging it."""
@@ -349,7 +349,7 @@ def converse(
                 hold.after(rec["cost_usd"] - before)
                 received = received or isinstance(e, OutputInvalid)
                 failure, again = _failure(e, model)
-                again = again and rec["cost_unknown"] <= llm.MAX_LOST_RETRIES
+                again = again and rec["cost_unknown"] <= llm.MAX_LOST_RETRIES and (resend_timeout or not isinstance(failure, CallTimeout))
                 told = _retry_after(e)
                 wait = (told if told is not None else 2.0 * 2 ** rec["retries"]) + random.uniform(0, 0.5)
                 if not again or rec["retries"] >= max_retries or (told or 0) > MAX_RETRY_WAIT_S or not llm._can_wait(wait, state):
@@ -403,10 +403,10 @@ def ask_until_usable(
     This is what the tester's "decide" needs: the replies received are its `modelTurns`.
 
     A reply cut off or off-schema, naming an unknown tool, refused by `accept`, or (with require_tool) without a tool call is dropped
-    and the same request is sent again; `max_invalid` in a row raise OutputInvalid (same as 1→100). reply is None if max_turns ran out.
+    and the same request is sent again (after a cut-off one with twice the room; cut off again raises OutputCut); `max_invalid` in a row raise OutputInvalid (same as 1→100). reply is None if max_turns ran out.
     An LLMError raised here says how many replies and retries there were in `.turns` / `.retries`."""
     names = {t["name"] for t in tools}
-    turns, retries, invalid, cost = 0, 0, 0, 0.0
+    turns, retries, invalid, cost, cut = 0, 0, 0, 0.0, False
     try:
         while max_turns is None or turns < max_turns:
             try:
@@ -416,6 +416,11 @@ def ask_until_usable(
                 cost += getattr(e, "call_cost_usd", 0.0)
                 if not isinstance(e, OutputInvalid):
                     raise
+                if isinstance(e, OutputCut):    # the same limit would cut it off again: twice the room, once
+                    if cut:
+                        raise
+                    cut, kw["max_tokens"] = True, min(kw.get("max_tokens", 8000) * 2, llm.MAX_OUT)
+                    kw["timeout"] = max(kw.get("timeout", 120), llm.out_timeout(kw["max_tokens"]))
                 problem = e
             else:
                 turns, retries, cost = turns + 1, retries + reply.retries, cost + reply.cost_usd

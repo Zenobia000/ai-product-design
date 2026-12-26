@@ -115,6 +115,47 @@ def test_overloaded_sonnet_gives_up_quickly_so_the_caller_can_use_haiku(claude):
     assert _models(calls) == [S] * 3 and sum(sleeps) <= 15
 
 
+def _waited(model):
+    return llm.litellm.Timeout(message="timed out", model=model, llm_provider="anthropic")
+
+
+@pytest.mark.parametrize("backups", ["", "none"])
+def test_a_request_that_ran_out_of_time_stops_there(claude, monkeypatch, backups):
+    if backups:
+        monkeypatch.setenv("LLM_FALLBACK_DEFAULT", backups)
+    calls, _, _ = claude({H: [_waited(H)] * 3, S: [_resp("from sonnet")]})
+    with pytest.raises(llm.NoReply) as e:
+        llm.complete(HI, state={"project_id": "c1"})
+    assert _models(calls) == [H] and e.value.error_kind == "timeout"              # neither the same again nor Sonnet on its own accord
+
+
+def test_a_backup_that_does_not_answer_is_a_timeout_not_an_overload(claude):
+    calls, _, _ = claude({H: [_e529()] * 3, S: [_waited(S)] * 3})
+    with pytest.raises(llm.NoReply) as e:
+        llm.complete(HI, state={"project_id": "c1"})
+    assert _models(calls) == [H, H, H, S] and e.value.error_kind == "timeout" and "過載 503" in str(e.value)
+
+
+@pytest.mark.parametrize("name, kw, kind", [("AuthenticationError", {}, "auth"), ("NotFoundError", {}, "auth"), ("APIConnectionError", {}, "connection"),
+                                            ("InternalServerError", {}, "connection"), ("BadRequestError", {}, "llm")])
+def test_the_three_other_errors_are_told_apart(claude, monkeypatch, name, kw, kind):
+    monkeypatch.setenv("LLM_FALLBACK_DEFAULT", "none")
+    monkeypatch.setenv("LLM_MAX_RETRIES", "0")
+    claude({H: [getattr(llm.litellm, name)(message="went wrong", model=H, llm_provider="anthropic", **kw)]})
+    with pytest.raises(llm.LLMError) as e:
+        llm.complete(HI, state={"project_id": "c1"})
+    assert e.value.error_kind == kind and name in str(e.value)
+
+
+def test_analysis_set_to_sonnet_uses_haiku_after_a_timeout(claude, monkeypatch):
+    from backend.agents.research import agent as research
+    monkeypatch.setenv("IDEA2POC_ANALYSIS_TIER", "strong")
+    calls, _, _ = claude({S: [_waited(S)] * 3, H: [_resp("ok")]})
+    monkeypatch.setattr(research, "_warn", lambda ctx, msg: None)
+    ctx = NS(state={"project_id": "c2"}, log=lambda m: None)
+    assert research._analysis(ctx, "競品分析", lambda tier, n: llm.complete(HI, tier=tier, state=ctx.state)) == "ok" and _models(calls) == [S, H]
+
+
 def test_research_analysis_falls_back_to_haiku_when_sonnet_is_overloaded(claude, monkeypatch):
     from backend.agents.research import agent as research
     monkeypatch.setenv("IDEA2POC_ANALYSIS_TIER", "strong")
@@ -254,4 +295,4 @@ def test_effort_is_sent_per_call_and_never_as_none(claude):
     calls, _, _ = claude({H: [_resp("a"), _resp("b")]})
     llm.complete(HI, effort="low")
     llm.complete(HI)
-    assert calls[0]["reasoning_effort"] == "low" and "reasoning_effort" not in calls[1]
+    assert [c["reasoning_effort"] for c in calls] == ["low", "medium"]      # medium is sent even when nobody asked: it is what the room is reserved for

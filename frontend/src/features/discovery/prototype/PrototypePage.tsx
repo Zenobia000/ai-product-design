@@ -2,11 +2,12 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { isTested } from "../../../app/nav";
 import { api } from "../../../shared/api/client";
 import { projectKey, useFlow, useProject } from "../../../shared/api/queries";
 import { Button } from "../../../shared/ui/Button";
+import { useClosed } from "../../../shared/ui/Closed";
 import { DecisionCard } from "../../../shared/ui/DecisionCard";
+import { LostFixes } from "../../../shared/ui/LostFixes";
 import { TextArea } from "../../../shared/ui/Field";
 import { FileBar, PrototypeFrame, VersionSelect } from "../../../shared/ui/Prototype";
 import { Notice } from "../../../shared/ui/Notice";
@@ -34,9 +35,11 @@ function Unmet({ items }: { items: UnmetCriterion[] }) {
 }
 
 function Viewer({ p }: { p: Project }) {
+  const closed = useClosed(p.id);
   const builds = p.poc_builds;
   const [picked, setPicked] = useState<number>();
   const [reload, setReload] = useState(0);
+  const ours = useProject(p.id).data?.mode === "0to1"; // 我們產生的原型才能下載檔案
   const flow = useFlow(p.id).data; // hook 一律無條件呼叫：關卡消失時數量不能變
   const gate = pendingOf(p, "trial");
   // 撤回重做後，流程所在的版本不一定是編號最大的那版
@@ -69,12 +72,14 @@ function Viewer({ p }: { p: Project }) {
         </Notice>
       )}
       {/* 放在預覽上方：第一屏就要看得到，使用者才不會不知情就送測 */}
+      {isCurrent && <LostFixes version={build.version!} lost={notes?.lost_fixes ?? []} advice={closed ? undefined : "先在下面的原型試一次；問題還在，可以再改一次。"} />}
       {unmet.length > 0 && <Unmet items={unmet} />}
-      <PrototypeFrame key={reload} src={build.preview_url} title={`原型 v${build.version} 預覽`} />
+      <PrototypeFrame key={reload} src={build.preview_url} title={`原型 v${build.version} 預覽`} downloads={ours} />
       <div className={s.lists}>
         {/* 不顯示 poc_build.known_limitations：那是給程式比對的內部字串。給使用者的說明在 trial_notes。 */}
         {isCurrent && <section aria-label="功能對照">
           <h2>這一版做了什麼</h2>
+          {notes?.audit_note && <p>{notes.audit_note}</p>}
           <ul>{notes?.by_feature?.length
             ? notes.by_feature.map((f) => <li key={f.feature}>{f.feature}：{f.note}</li>)
             : build.features_implemented.map((f) => <li key={f}>{f}</li>)}</ul>
@@ -101,9 +106,9 @@ function Trial({ pid, checkpoint }: { pid: string; checkpoint: Checkpoint }) {
   const decide = useDecide(pid);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
-  const project = useProject(pid).data;
   const flow = useFlow(pid).data;
-  const tested = Boolean(project && isTested(project, flow));
+  // 有報告可依才換成「依內測報告修改」；只做過人設或直接改過原型，都還能在這裡寫
+  const tested = Boolean(flow?.actions?.some((a) => a === "propose" || a === "select_proposal"));
   return (
     <DecisionCard kind="decide" title="這個原型可以送去測試了嗎？"
       primary={editing && !tested

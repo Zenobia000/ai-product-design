@@ -114,7 +114,7 @@ def test_new_feature_selected_from_feedback_becomes_an_ac_in_new_brief_version()
         assert len(new) == 1 and new[0]["description"] and new[0]["type"] in ("functional", "visual") and new[0]["maps_to_feature"] == "首頁要像 ChatGPT 可以對話"[:40]
         assert "「首頁要像 ChatGPT 可以對話」" not in new[0]["description"]               # 原話不放進「」（#1 會把「」內當畫面測試字串）
         assert len(v1["acceptance_criteria"]) == len(v0["acceptance_criteria"]) + 1 and new[0]["id"] not in {a["id"] for a in v0["acceptance_criteria"]}
-        assert any("驗收條件" in m["content"] and new[0]["id"] in m["content"] for m in c.get(f"/api/projects/{pid}/messages").json())
+        assert any(f"第 {new[0]['id'][3:]} 條驗收條件" in m["content"] for m in c.get(f"/api/projects/{pid}/messages").json())
         assert s["pending_checkpoint"]["kind"] == "select_style" or s["status"] in ("waiting", "delivered")
         # 驗收報告也要涵蓋這條 AC（fake verify 逐條判定，contracts 要求全覆蓋）
         s = c.get(f"/api/projects/{pid}").json()
@@ -122,6 +122,65 @@ def test_new_feature_selected_from_feedback_becomes_an_ac_in_new_brief_version()
             s = _decide(c, pid, s, [s["pending_checkpoint"]["options"][0]["id"]])
         ar = c.get(f"/api/projects/{pid}/artifacts/acceptance_report").json()
         assert new[0]["id"] in {r["criterion_id"] for r in ar["results"]}
+
+
+def test_only_a_new_choice_of_scope_lets_a_criterion_go_back_to_the_design(monkeypatch):
+    """驗收實際收到的狀態：第一次、修正、新功能、再修正。"""
+    from backend.app import registry
+    seen, real = [], registry.FAKES["verify"]
+    monkeypatch.setitem(registry.FAKES, "verify", lambda s: seen.append((s["acceptance_first_run"], list(s.get("new_criteria") or []))) or real(s))
+    with TestClient(app) as c:
+        pid, s = _start(c, fake_triage="fix")
+        for ids in (["approve"], ["mvp-1"], None):
+            s = _decide(c, pid, s, ids or [s["pending_checkpoint"]["options"][0]["id"]])
+        assert s["pending_checkpoint"]["kind"] == "trial" and all(first for first, _ in seen)
+        n = len(seen)
+        s = _decide(c, pid, s, ["revise"], "搜尋框沒有反應")
+        assert s["pending_checkpoint"]["kind"] == "trial" and len(seen) > n and set(map(str, seen[n:])) == {"(False, [])"}
+
+
+@pytest.mark.parametrize("gate", ["select_mvp", "select_style"])
+def test_redoing_a_choice_made_before_the_prototype_starts_without_a_report(monkeypatch, gate):
+    """重選範圍或風格後，設計是全新的：驗收收到的狀態沒有上一份報告，可以再退回設計一次；之後的小修改有報告，不退回。"""
+    from backend.app import registry
+    seen, real = [], registry.FAKES["verify"]
+    monkeypatch.setitem(registry.FAKES, "verify", lambda s: seen.append((s["acceptance_first_run"], bool(s.get("acceptance_report")))) or real(s))
+    with TestClient(app) as c:
+        pid, s = _start(c, fake_triage="fix")
+
+        def on(s):
+            while s["pending_checkpoint"]["kind"] != "trial":
+                s = _decide(c, pid, s, [s["pending_checkpoint"]["options"][0]["id"]])
+            return s
+        s = on(s)
+        assert seen[0] == (True, False)
+        n, cp = len(seen), next(x for x in c.get(f"/api/projects/{pid}/checkpoints").json() if x["kind"] == gate)
+        s = on(c.post(f"/api/projects/{pid}/checkpoints/{cp['id']}/reopen?wait=true", json={"acknowledge_cost": True}).json())
+        assert seen[n] == (False, False)
+        n = len(seen)
+        _decide(c, pid, s, ["revise"], "搜尋框沒有反應")
+        assert len(seen) > n and set(seen[n:]) == {(False, True)}
+
+
+def test_a_new_feature_is_the_only_new_criterion_and_the_next_fix_forgets_it(monkeypatch):
+    from backend.app import registry
+    seen, real = [], registry.FAKES["verify"]
+    monkeypatch.setitem(registry.FAKES, "verify", lambda s: seen.append((s["acceptance_first_run"], list(s.get("new_criteria") or []))) or real(s))
+    with TestClient(app) as c:
+        pid, s = _start(c, fake_triage="new_feature", fake_triage_at=["/"])
+        for ids in (["approve"], ["mvp-1"], None):
+            s = _decide(c, pid, s, ids or [s["pending_checkpoint"]["options"][0]["id"]])
+        s = _decide(c, pid, s, ["revise"], "首頁要像 ChatGPT 可以對話")
+        n = len(seen)
+        s = _decide(c, pid, s, ["mvp-new-1"])
+        while s["status"] == "waiting" and s["pending_checkpoint"]["kind"] != "trial":
+            s = _decide(c, pid, s, [s["pending_checkpoint"]["options"][0]["id"]])
+        new = [a["id"] for a in c.get(f"/api/projects/{pid}/artifacts/idea_brief").json()["acceptance_criteria"] if a.get("source") == "feedback"]
+        assert len(new) == 1 and seen[n] == (False, new)
+        from backend.app import graph
+        after = {"new_criteria": new, "round": 1, "acceptance_report": {"results": []}}
+        graph._apply_trial(after, {}, {"option_ids": ["revise"], "text": "字大一點"})
+        assert "new_criteria" not in after
 
 
 def test_select_style_accepts_text_and_records_style_note(monkeypatch):
@@ -135,7 +194,7 @@ def test_select_style_accepts_text_and_records_style_note(monkeypatch):
         sid = cp["options"][0]["id"]
         s = _decide(c, pid, s, [sid], "字再大一點")
         msgs = [m["content"] for m in c.get(f"/api/projects/{pid}/messages").json()]
-        assert any("並要求調整：字再大一點" in m for m in msgs)
+        assert any("並要求調整：「字再大一點」" in m for m in msgs)
         assert s["pending_checkpoint"]["kind"] == "trial" or s["status"] in ("waiting", "delivered")                 # 沒有多一個關卡、沒有重跑風格提案
 
 

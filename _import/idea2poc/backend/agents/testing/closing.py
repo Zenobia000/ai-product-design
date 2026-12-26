@@ -14,6 +14,11 @@ _OUTCOME = {"completed": "完成", "not_completed": "沒有完成"}
 _SEVERITY = {"blocker": "阻斷", "major": "重大阻礙", "minor": "輕微困擾"}
 
 
+def may_send(testimony: dict) -> bool:
+    """Someone's own words leave this machine only when a person approved them and they agreed to it. A field that is not there means no."""
+    return testimony.get("review_status") == "verified" and testimony.get("external_ok") is True
+
+
 def _known(run: Optional[dict], testimonies: list[dict]) -> dict[str, dict[str, list[str]]]:
     """basis field → id → the evidence behind it."""
     run = run or {}
@@ -65,12 +70,14 @@ def _results(run: Optional[dict]) -> str:
     return "\n".join(lines)
 
 
-def _unverified(items: list[str], run: Optional[dict], testimonies: list[dict], final_version: int) -> str:
+def _unverified(items: list[str], run: Optional[dict], testimonies: list[dict], final_version: int, left_out: int) -> str:
     said = []
     if run and run["target_version"] != final_version:
         said.append(f"最後一輪內測測的是第 {run['target_version']} 版，之後到第 {final_version} 版的修改還沒有測過。")
+    if left_out:
+        said.append(f"有 {left_out} 則真人證言沒有納入：還沒核可、沒有通過審核，或沒有標明同意送到雲端 AI。")
     if not testimonies:
-        said.append("還沒有真人測試或真人證言。")
+        said.append("這份文件沒有引用任何真人證言。" if left_out else "還沒有真人測試或真人證言。")
     elif run:
         said.append("真人證言來自訪談或上傳的資料，不是真人操作這個版本的結果。")
     return "\n".join(f"- {x}" for x in dict.fromkeys([*said, *(i.strip() for i in items if i.strip())])) or "- 沒有列出。"
@@ -78,6 +85,10 @@ def _unverified(items: list[str], run: Optional[dict], testimonies: list[dict], 
 
 def generate_closing(*, title: str, project_brief: str, acceptance_criteria: list[dict], final_version: int, run: Optional[dict], revisions: list[dict],
                      testimonies: list[dict], state: Optional[dict] = None) -> dict:
+    """testimonies: every one the project has; those that may not be sent are left out here and counted."""
+    given = len(testimonies)
+    testimonies = [t for t in testimonies if may_send(t)]
+    left_out = given - len(testimonies)
     version, _, template = prompt(PROMPT)
     made = [{"fromVersion": r["base_version"], "toVersion": r.get("to_version"), "userNote": r.get("note"), "changes": [c["text"] for c in r.get("changes") or []], "unverified": r.get("unverified") or []}
             for r in revisions if r.get("status") == "completed"]
@@ -88,8 +99,8 @@ def generate_closing(*, title: str, project_brief: str, acceptance_criteria: lis
     asked = ask(PROMPT, [{"type": "text", "text": text}], SCHEMA, lambda d: accept(d, run=run, testimonies=testimonies, final_version=final_version), agent=AGENT, state=state, mock=_MOCK)
     d = asked.value["draft"]
     sections = [("要解決的問題", d["problem"].strip()), ("給誰用", d["users"].strip()), (f"最終版本（第 {final_version} 版）做了什麼", d["solution"].strip()), ("內測結果", _results(run)),
-                ("還沒驗證的事", _unverified(d["unverified"], run, testimonies, final_version))]
-    return {"title": title, "sections": [{"title": a, "body": b} for a, b in sections], "requirements": asked.value["requirements"],
+                ("還沒驗證的事", _unverified(d["unverified"], run, testimonies, final_version, left_out))]
+    return {"title": title, "sections": [{"title": a, "body": b} for a, b in sections], "requirements": asked.value["requirements"], "testimonies_left_out": left_out,
             "prompt_version": f"{PROMPT}-{version}", "models": asked.models, "cost_usd": asked.cost_usd}
 
 

@@ -43,9 +43,13 @@ async def lifespan(app: FastAPI):
     except ImportError:
         pass
     from backend.agents.common import llm
+    from backend.agents.testing import routes
+    routes.check()                         # 內測的操作與判定只能用 Haiku
     llm.check_models()                     # 設了不使用的型號就不啟動，不要等到用到時才以「沒有額度」出現
     testing_ai.scripted()                  # 示範模式沒有關掉真 AI 就不啟動
     db.init_db()
+    if n := db.book_cut_off():             # 要在任何新請求之前
+        logging.getLogger(__name__).warning("上次關閉時有 %s 個請求還在進行中，已用最壞金額補記", n)
     usage.try_register_sink()
     app.state.orch = Orchestrator()
     documents.after_restart()
@@ -461,7 +465,8 @@ def extract_real_evidence(pid: str):
             except db.ProjectClosed:
                 raise
             except Exception as e:  # noqa: BLE001      沒接住就會永遠停在 running
-                done = validation.fail_extract(pid, f"{type(e).__name__}: {e}")
+                log.warning("evidence extraction failed: %s: %s", type(e).__name__, e)
+                done = validation.fail_extract(pid, failure.plain(e))
         except db.ProjectClosed:                # 擷取途中結案：結果不存，結案的內容不變
             if tid:
                 db.finish_task(tid, "擷取途中專案已結案，結果沒有存", "interrupted")

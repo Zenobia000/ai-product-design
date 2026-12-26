@@ -28,6 +28,7 @@ class _Run:
     def __init__(self, req: dict) -> None:
         self.req, self.status, self.pause, self.stop = req, "pending", None, threading.Event()
         self.attempts: list[dict] = []
+        self.made = 0                    # 編號不重複使用：真的執行器續跑時一律新增
         self.actions: list[dict] = []
         self.evidence: list[dict] = []
         self.at, self.ended = db.now(), None
@@ -41,12 +42,12 @@ class _Run:
     def _plan(self, personas: list[dict]) -> None:
         for p in personas:
             for t in self.req["tasks"]:
-                n = len(self.attempts) + 1
+                self.made = n = self.made + 1
                 self.attempts.append({
                     "schemaVersion": "1.2.0", "attemptId": f"att_{self.req['runId'][4:]}-{n}", "runId": self.req["runId"], "personaId": p["personaId"], "taskId": t["taskId"], "order": n, "scheduleStatus": "pending",
                     "scheduleReason": None, "stopReason": None, "judgmentStatus": "not_judged", "judgment": None, "deadEndCount": 0, "previewLimits": [], "outcome": None, "outcomeReason": None, "outcomeMessage": None,
                     "reviewReasons": [], "personaReport": None, "startConditionCheck": {"status": "met", "message": "起始頁已開啟。", "unverified": [], "evidenceIds": []}, "actionCount": 0, "preparationActionCount": 0,
-                    "modelTurnCount": 0, "modelRetryCount": 0, "startedAt": None, "endedAt": None, "blockedConnections": []})
+                    "modelTurnCount": 0, "modelRetryCount": 0, "startedAt": None, "endedAt": None, "blockedConnections": [], "blockedConnectionsTruncated": False})
 
     def _end(self, status: str, rest: str) -> None:
         for a in self.attempts:
@@ -76,9 +77,7 @@ class _Run:
         p, t = next(x for x in first if x["personaId"] == a["personaId"]), next(x for x in self.req["tasks"] if x["taskId"] == a["taskId"])
         a.update(scheduleStatus="running", startedAt=db.now())
         ids = {"runId": rid, "attemptId": a["attemptId"]}
-        body: dict[str, Any] = {"input": {
-            "persona_profile": {k: p[k] for k in ("name", "goal", "productFamiliarity", "operationExperience", "explorationPatience")}, "strategy_rules": [p["strategySummary"]], "task_goal": t["goal"],
-            "available_data": t["availableData"], "allowed_scope": t["allowedScope"]["description"], "stop_boundaries": [b["description"] for b in t["stopBoundaries"]]}}
+        body: dict[str, Any] = {"input": agent_steps.decide_input(p, t)}
         shot, turn, call = self._shot(a), 0, {}
         while call.get("name") != "finish_task":
             if self.stop.wait(STEP_DELAY):
@@ -86,13 +85,13 @@ class _Run:
             turn += 1
             reply = agent_steps.decide(agent_steps.DecideBody.model_validate({**ids, "turn": turn, **body}))
             call, a["modelTurnCount"] = reply["toolCall"], a["modelTurnCount"] + reply["modelTurns"]
-            body = {"toolResult": {"ok": True, "actionStatus": "succeeded", "errorCode": None, "message": "", "visibleChange": False}, "screenshot": self._image()}
+            body = {"toolResult": {"ok": True, "actionStatus": "succeeded", "errorCode": None, "message": "", "visibleChange": False, "observation": None}, "screenshot": self._image()}
         self._click(a, shot, call["input"].get("reason"))
         if first.index(p) == 1:
             end = {"stopReason": "persona_gave_up", "outcome": "not_completed", "outcomeReason": "persona_gave_up", "outcomeMessage": "人設依耐心設定放棄"}
         else:
             r = agent_steps.judge(agent_steps.JudgeBody.model_validate({**ids, "round": 1, "screenshots": [{"evidenceId": shot, "image": self._image()}], "input": {
-                "task_goal": t["goal"], "start_conditions": {"status": "met", "message": "", "unverified": []}, "success_criteria": [{k: c[k] for k in ("criterionId", "description")} for c in t["successCriteria"]],
+                "task_goal": t["goal"], "start_conditions": {"status": "met", "message": "", "unverified": []}, "success_criteria": agent_steps.judge_criteria(t),
                 "executor_stop_reason": "persona_ended", "executor_errors": [], "action_log": [], "evidence": [{"evidenceId": shot, "visibleText": TEXT}]}}))
             met = all(c["verdict"] == "met" for c in r["judgment"]["criteria"])
             a.update(judgmentStatus="judged", judgment={**r["judgment"], "criteria": [{**c, "judgedBy": "model"} for c in r["judgment"]["criteria"]]})

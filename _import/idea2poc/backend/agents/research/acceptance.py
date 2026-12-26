@@ -392,7 +392,7 @@ def judge(crit: dict, plan: dict, run: dict, spec: Optional[dict], state: dict, 
     content += [i for i in (_img(p) for p in _pick_shots(run)) if i]
     mock = {"status": "unknown", "owner": None, "note": "（離線模式，未實際判讀）", "design_mismatch": ""}
     return complete_json([{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": content}],
-                         tier="vision", agent=AGENT, state=state, max_tokens=800, mock_response=mock)
+                         tier="vision", agent=AGENT, state=state, max_tokens=800, effort="medium", mock_response=mock)      # weighs screens against spec and exceptions; no program catches a wrong fail
 
 
 _AFTER = re.compile(r"後[，,、]?")
@@ -500,7 +500,7 @@ def off_preview(tool_steps: list[dict], res: dict, preview_url: str) -> list[str
 
 
 # ------------------------------------------------------------------ why a criterion did not pass (PM 12/22; shared/schemas CriterionResult.cause)
-AI_DOWN = {"quota", "rate_limit", "unavailable", "budget", "billing"}   # billing: Claude credit used up
+AI_DOWN = {"quota", "rate_limit", "unavailable", "budget", "billing", "connection", "auth"}   # billing: Claude credit used up
 CAUSES = ("poc", "tool", "ai_unavailable", "template_limit")
 CAUSE_LABEL = {"poc": "POC 的問題", "tool": "驗收工具", "ai_unavailable": "AI 暫時不能用", "template_limit": "模板做不到"}
 
@@ -1119,8 +1119,11 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
     build = state["poc_build"]
     round_no = int(state.get("round") or 0) + 1
     poc_version = int(build.get("version") or 1)
+    acc.pop("smoke_summary", None)          # the last round's
     if auditor is None and tool is None and (state.get("options") or {}).get("smoke", True) is not False:
         auditor = smoke.default_auditor()
+        if auditor is None:
+            acc["smoke_summary"] = {"error": "巡檢工具無法使用"}
     tool = tool or _default_tool()
     out_dir = OUT_DIR / (state.get("project_id") or "local") / f"v{poc_version}" / f"r{round_no}"
     crits = {c.id: c for c in brief.acceptance_criteria}
@@ -1131,7 +1134,8 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         verdict = "fail" if "fail" in st else "unknown" if "unknown" in st else "pass"  # same rule as backend/app/contracts.py
         causes = {k: sum(r.status != "pass" and (r.cause or "poc") == k for r in results) for k in CAUSES}   # contracts recounts the same way
         report = AcceptanceReport(project_id=state.get("project_id", ""), created_by=AGENT, poc_version=poc_version,
-                                  results=results, verdict=verdict, round=round_no, cause_counts=causes)
+                                  results=results, verdict=verdict, round=round_no, cause_counts=causes,
+                                  audit_error=audit_error(acc))
         state["acceptance_report"] = report.model_dump(mode="json")
         n = {k: sum(r.status == k for r in results) for k in ("pass", "fail", "unknown")}
         why = "、".join(f"{CAUSE_LABEL[k]} {v}" for k, v in causes.items() if v)
@@ -1142,6 +1146,8 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
     if tool is None or not build.get("preview_url"):
         why = "截圖工具無法使用" if tool is None else "POCBuild 沒有預覽網址"
         log(why)
+        if (state.get("options") or {}).get("smoke", True) is not False:
+            acc["smoke_summary"] = {"error": why}
         return finish([CriterionResult(criterion_id=cid, status="unknown", cause="tool", note=f"無法自動驗收：{why}") for cid in crits])
 
     stub = _stub_cfg(state)
@@ -1149,10 +1155,20 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         log("測試模式：使用指定的驗收結果（acceptance_stub）")
     theme = theme_check(spec, build)
     acc["theme_check"] = theme
+    sent_back = acc.setdefault("sent_back", {})      # {criterion id: its text}: given back to the design once in this project
+    new_ids = set(state.get("new_criteria") or [])
+
+    def may_send_back(c) -> bool:
+        """Before the user has seen a prototype, or with no report yet in this run (scope or style chosen again from before the first
+        prototype: the whole design is new): any chosen feature. After that only what a new choice of scope added (the graph
+        clears new_criteria at every trial decision); a small fix never touches a design the user has already looked at."""
+        return bool(c.maps_to_feature) and round_no == 1 and sent_back.get(c.id) != c.description \
+            and (state.get("acceptance_first_run", True) is not False or not state.get("acceptance_report") or c.id in new_ids)
+
     gaps = vocabulary_gaps(build, spec, brief)
     if gaps:
         acc["vocabulary_gaps"] = gaps
-        log(f"有 {len(gaps)} 條條件碰到詞彙表缺口（自訂元件以文字占位），標為無法判定")
+        log(f"有 {len(gaps)} 條條件碰到詞彙表缺口（自訂元件以文字占位）{'；還沒退過的選定功能會退回設計改一次' if any(may_send_back(crits[i]) for i in gaps if i in crits) else '，標為原型做不到'}")
     degraded = degraded_features(build, spec)
     if degraded:
         acc["degraded"] = degraded
@@ -1375,9 +1391,14 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
             v = {"status": "fail", "owner": "dev",
                  "note": f"{route}｜{'F' if c.type == 'functional' else 'V4'}｜點擊「{d['label']}」後應有反應｜"
                          f"點擊後網址、畫面文字與 DOM 都沒有變化，按鈕沒有作用（程式判定{'，改用文字點擊重試' if d['probe'] else ''}）"}
+        elif cid in gaps and may_send_back(c):      # a chosen feature left as a placeholder: the design gets one chance to build it
+            sent_back[cid] = c.description               # the round restarts at 1 after every feedback, this does not
+            v = {"status": "fail", "owner": "uiux",
+                 "note": f"{_route((res.get('steps') or [{}])[-1].get('url', ''))}｜詞彙表缺口｜{gaps[cid]}｜這是選定的功能「{c.maps_to_feature}」，"
+                         "要換成做得到的元件；做完一件事、另一筆的狀態要跟著改時，用 form 與 row_actions 的 ref_set"}
         elif cid in gaps:
             v = {"status": "unknown", "owner": None,
-                 "note": f"{_route((res.get('steps') or [{}])[-1].get('url', ''))}｜詞彙表缺口｜{gaps[cid]}｜已知限制，非 dev 錯誤，請人工確認"}
+                 "note": f"{_route((res.get('steps') or [{}])[-1].get('url', ''))}｜詞彙表缺口｜{gaps[cid]}｜原型做不到（{'設計已修改過一次，' if sent_back.get(cid) == c.description else ''}已知限制，非 dev 錯誤），請人工確認"}
             cause = "template_limit"
         else:
             v = deterministic_verdict(c, plan, res, url_checks, theme)
@@ -1462,12 +1483,18 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
     return finish(results)
 
 
+def audit_error(acc: dict) -> str:
+    """Why the feature audit did not check everything; "" = it did, or it is switched off."""
+    s = acc.get("smoke_summary") or {}
+    return str(s.get("error") or ("已達時間或數量上限，只檢查了一部分" if s.get("truncated") else ""))
+
+
 def _smoke(state: dict, acc: dict, spec: Optional[dict], build: dict, auditor: smoke.Auditor, log) -> list[CriterionResult]:
     """Feature audit: every link / button / field of the POC operated once → SMOKE-n results (see smoke.py)."""
     log("功能巡檢：逐一操作每個按鈕、連結、輸入框…")
     res = smoke.run_audit(build["preview_url"], spec, build.get("source_path"), auditor)
-    if not res or "error" in res or res.get("controls") is None:
-        acc["smoke_summary"] = {"error": str((res or {}).get("error") or "巡檢沒有輸出")[:300]}
+    if not res or "error" in res or not res.get("controls"):      # not one control found: nothing was checked, which is not the same as "all fine"
+        acc["smoke_summary"] = {"error": str((res or {}).get("error") or "巡檢沒有找到任何可以操作的按鈕或連結")[:300]}
         log(f"功能巡檢沒有完成，這一輪不列巡檢結果：{acc['smoke_summary']['error'][:120]}")
         return []
     acc["audit_result"] = res          # the raw audit (architect: graph saves it to the POC version's poc_meta.json, then drops it)

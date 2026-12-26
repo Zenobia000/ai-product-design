@@ -1,10 +1,12 @@
 """tester → backend 的兩個端點：決定下一步、判定結果（契約 §3.2、§3.3）。
 
 這是另一個 app、另一個埠，不掛在公開 API 上：執行器會開別人寫的網頁，要假設它的 token 可能外流。
-規則：同一次請求只問一次模型；答案先寫進資料庫才回覆；這一輪停止後，還在路上的答案丟棄，但照樣記帳。
+規則：執行器說的話只當成請求，能不能花錢由這裡的紀錄決定：人設、任務與成功條件要和開始時的快照相同，次數與花費都有上限。
+同一次請求只問一次模型；答案先寫進資料庫才回覆；這一輪停止後，還在路上的答案丟棄，但照樣記帳。
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import hmac
 import logging
@@ -12,6 +14,8 @@ import os
 import shutil
 import socket
 import threading
+import time
+import traceback
 from pathlib import Path
 from typing import Any, Literal, Optional
 
@@ -20,16 +24,22 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .. import budget, db, runner
+from .. import budget, db, lifecycle, runner
 from . import ai, store
 
 log = logging.getLogger(__name__)
 STEP_SECONDS = 300
+SCREEN_TEXT, TEXT = 20_000, 4_000       # 一個畫面的可見文字（observation.schema.json）；其他每一段文字（common.schema.json 的 text）
+SHOT_B64 = 6_000_000                    # 1280×800 未壓縮約 4.1 MB，轉成 base64 約 5.5 MB；正常的截圖不可能更大
+BODY = {"decide": 16_000_000, "judge": 80_000_000}      # 位元組。judge：4 張截圖＋每一步的畫面文字
+AT_ONCE, WAIT_SECONDS, RECEIVE_SECONDS = 3, 60.0, 30.0      # 執行器一次只送一個，斷線時會重送同一個；多的先等，不讀內容
+KEEP_PER_TURN = 2_000_000               # 一次嘗試的截圖副本總量＝可問的次數 × 這個數
 STATUS = {"unauthorized": 401, "validation_failed": 422, "not_found": 404, "run_not_active": 409, "turn_conflict": 409, "turn_out_of_order": 409,
-          "budget_exceeded": 402, "internal_error": 500}      # 其餘 model_* 是 502
+          "budget_exceeded": 402, "storage_failed": 500, "internal_error": 500}      # 其餘 model_* 是 502
 # common/llm.py 的 error_kind → 內部錯誤碼
-KINDS = {"budget": "budget_exceeded", "rate_limit": "model_unavailable", "unavailable": "model_unavailable", "timeout": "model_timeout", "refused": "model_refused",
-         "auth": "model_auth_failed", "billing": "model_quota_exceeded", "quota": "model_quota_exceeded", "llm": "model_output_invalid"}
+KINDS = {"budget": "budget_exceeded", "budget_unknown": "storage_failed", "rate_limit": "model_unavailable", "unavailable": "model_unavailable", "connection": "model_unavailable", "timeout": "model_timeout", "refused": "model_refused",
+         "auth": "model_auth_failed", "context": "model_context_exceeded", "billing": "model_quota_exceeded", "quota": "model_quota_exceeded", "spend_limit": "model_quota_exceeded",
+         "truncated": "model_output_invalid", "llm": "model_output_invalid"}
 
 
 class StepError(RuntimeError):
@@ -45,7 +55,7 @@ class Strict(BaseModel):
 class Shot(Strict):
     mediaType: Literal["image/png"]
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    data: str = Field(min_length=1, max_length=14_000_000)
+    data: str = Field(min_length=1, max_length=SHOT_B64)
 
 
 class PersonaProfile(Strict):
@@ -122,13 +132,17 @@ def _folder(run_id: str, attempt_id: Optional[str] = None) -> Path:
     return base / attempt_id if attempt_id else base
 
 
-def _keep(run_id: str, attempt_id: str, name: str, shot: Shot) -> ai.Image:
+def _keep(run_id: str, attempt_id: str, name: str, shot: Shot, made: list[Path], room: int) -> ai.Image:
+    """存一張截圖。made：這次請求存的檔，沒有答案就要刪掉；room：這次嘗試總共可以放多少。"""
     try:
         raw = base64.b64decode(shot.data, validate=True)
     except ValueError:
         raise StepError("validation_failed", "截圖不是 base64") from None
     f = _folder(run_id, attempt_id) / f"{name}.png"
     f.parent.mkdir(parents=True, exist_ok=True)
+    if sum(x.stat().st_size for x in f.parent.glob("*.png")) + len(raw) > room:
+        raise StepError("validation_failed", "這次嘗試的截圖太多")
+    made.append(f)
     f.write_bytes(raw)
     return ai.Image(id=name, data=raw)
 
@@ -155,24 +169,99 @@ def forget(run_id: str, attempt_ids: Optional[list[str]] = None) -> None:
                 del _locks[k]
 
 
+UNMATCHED = "有引用和紀錄不符：每個條件都要引用本任務的證據編號，並逐字抄寫那張畫面的可見文字"
+
+
 # ---------------------------------------------------------------- 核心：不分 HTTP 或程式內呼叫
 _locks: dict[tuple, threading.Lock] = {}
 _guard = threading.Lock()
 
 
-def _open(run_id: str, attempt_id: str) -> dict:
-    """這一輪還在跑、嘗試屬於這一輪，才可以花錢。"""
+def decide_input(persona: dict, task: dict) -> dict:
+    """decide 第 1 次的六項輸入，由快照算出。執行器送來的要完全相同。"""
+    from backend.agents.testing import contracts
+    rules = []
+    for f in contracts.catalog()["fields"]:
+        v = persona["strategy"][f["field"]]
+        rules.append(next(o["ruleText"] for o in f["options"] if o["value"] == v).replace("{n}", str(v)))
+    return {"persona_profile": {k: persona[k] for k in PersonaProfile.model_fields}, "strategy_rules": rules, "task_goal": task["goal"], "available_data": task["availableData"],
+            "allowed_scope": task["allowedScope"]["description"], "stop_boundaries": [b["description"] for b in task["stopBoundaries"]]}
+
+
+def judge_criteria(task: dict) -> list[dict]:
+    """要 AI 看畫面判斷的成功條件；其他的由執行器用程式核對。"""
+    return [{k: c[k] for k in ("criterionId", "description")} for c in task["successCriteria"] if c["check"] == "semantic"]
+
+
+def max_turns(task: dict, limits: dict) -> int:
+    """一次嘗試最多問幾次，和執行器的回合上限同一個算法。同一回合重送不會多算。"""
+    return task["maxActions"] * limits["modelTurnsPerAction"] + limits["extraModelTurns"]
+
+
+def _too_long(value: Any) -> bool:
+    if isinstance(value, dict):
+        return any(_too_long(k) or _too_long(v) for k, v in value.items())
+    if isinstance(value, list):
+        return any(map(_too_long, value))
+    return isinstance(value, str) and len(value) > TEXT
+
+
+def _malformed(body: DecideBody | JudgeBody) -> str:
+    """不符合契約格式的地方；模型那一步也會檢查，但要在存截圖之前就擋下。"""
+    from backend.agents.testing import contracts, operate
+    if isinstance(body, DecideBody):
+        wrong = contracts.errors("observation.schema.json#/$defs/toolResult", body.toolResult, 1) if body.input is None else []
+        return wrong[0] if wrong else ""
+    try:
+        if body.input:
+            operate._checked(operate.JUDGE, body.input.model_dump(mode="json"))
+    except ValueError as e:
+        return str(e)
+    return ""
+
+
+def _check(body: DecideBody | JudgeBody, persona: dict, task: dict, limits: dict) -> None:
+    """內容和次數都要符合這一輪開始時存下的快照。"""
+    turns = max_turns(task, limits)
+    if isinstance(body, DecideBody):
+        if body.turn > turns:
+            raise StepError("turn_out_of_order", f"這次嘗試最多問 {turns} 次")
+        ok = body.input is None or body.input.model_dump(mode="json") == decide_input(persona, task)
+    elif body.input is None:
+        ok = not _too_long(body.problems)
+    else:
+        i = body.input
+        ok = (i.task_goal == task["goal"] and i.success_criteria == judge_criteria(task) and len(i.action_log) <= task["maxActions"] + 1 and len(i.executor_errors) <= task["maxActions"] + 2
+              and len(i.evidence) <= 2 * turns + 2 and all(len(str(e.get("visibleText", ""))) <= SCREEN_TEXT and not _too_long({k: v for k, v in e.items() if k != "visibleText"}) for e in i.evidence)
+              and not _too_long([i.start_conditions, i.executor_stop_reason, i.executor_errors, i.action_log]) and len(i.start_conditions.get("unverified") or []) <= 10)
+    if not ok:
+        raise StepError("validation_failed", "內容和這一輪開始時的人設或任務不同，或紀錄太多、太長")
+    if wrong := _malformed(body):
+        raise StepError("validation_failed", f"格式不符合契約：{wrong[:300]}")
+
+
+def _open(run_id: str, attempt_id: str) -> tuple[dict, dict, dict]:
+    """這一輪還在跑、嘗試是快照裡的人設與任務，才可以花錢。回傳（這一輪, 人設, 任務）。"""
     from . import runs
     r = store.get_run(run_id)
     if not r:
         raise StepError("not_found", "沒有這一輪")
+    p = db.get_project(r["project_id"])
+    if not p:
+        raise StepError("not_found", "沒有這個專案")
+    if lifecycle.is_closed(p):                                # 不等輪詢把這一輪改成停止中
+        raise StepError("run_not_active", "這個專案已經結案")
     if r["status"] == "paused_budget":
         raise StepError("budget_exceeded", "這一輪的花費已達上限")
     if r["status"] not in ("pending", "running"):
         raise StepError("run_not_active", "這一輪已經停止或結束")
-    if attempt_id not in runs.attempt_ids(r) and attempt_id not in runs.attempt_ids(runs.refresh(run_id) or r):
+    a = runs.attempt(r, attempt_id) or runs.attempt(runs.refresh(run_id) or r, attempt_id)
+    request = r["snapshot"].get("request") or {}
+    persona = next((x for x in request.get("personas", []) if a and x["personaId"] == a["personaId"]), None)
+    task = next((x for x in request.get("tasks", []) if a and x["taskId"] == a["taskId"]), None)
+    if not persona or not task or not store.bind_attempt(run_id, attempt_id, persona["personaId"], task["taskId"]):
         raise StepError("not_found", "這次嘗試不屬於這一輪")
-    return r
+    return r, persona, task
 
 
 def _error(e: Exception) -> StepError:
@@ -182,7 +271,8 @@ def _error(e: Exception) -> StepError:
         return StepError(e.code)
     code = "budget_exceeded" if isinstance(e, budget.BudgetExceeded) else KINDS.get(getattr(e, "error_kind", None) or "", "internal_error")
     if code == "internal_error":
-        log.error("AI 步驟出錯", exc_info=e)
+        from backend.agents.common import llm
+        log.error("AI 步驟出錯\n%s", llm.mask("".join(traceback.format_exception(e)))[-llm.RAW_MAX:])
     used = {k: v for k, v in (("modelTurns", getattr(e, "turns", None)), ("retryCount", getattr(e, "retries", None))) if isinstance(v, int)}
     return StepError(code, retryable=code in ("model_unavailable", "model_timeout"), **used)
 
@@ -190,27 +280,36 @@ def _error(e: Exception) -> StepError:
 def _once(step: Literal["decide", "judge"], body: DecideBody | JudgeBody, n: int, ask) -> dict:
     """同一次請求只問一次：第二個相同的請求等第一個做完，拿同一個答案。失敗不存，重送會重問。"""
     sha, key = store.request_sha(body.model_dump(mode="json", exclude_unset=True)), (body.attemptId, step, n)
-    with _guard:
-        lock = _locks.setdefault(key, threading.Lock())
     try:
+        r, persona, task = _open(body.runId, body.attemptId)      # 先檢查才建立鎖：亂編的編號不會佔記憶體
+        _check(body, persona, task, r["snapshot"]["request"]["limits"])
+        with _guard:
+            lock = _locks.setdefault(key, threading.Lock())
         with lock:
-            r = _open(body.runId, body.attemptId)
+            r, *_ = _open(body.runId, body.attemptId)
             old = store.answered(body.attemptId, step, n, sha)
             if old:
                 return old["reply"]
-            reply, keep, append, model = runner.within(STEP_SECONDS, ask, r)
-            _open(body.runId, body.attemptId)                 # 等模型時被停止：丟棄答案，費用已經記了
-            store.save_answer(body.runId, body.attemptId, step, n, sha, {"reply": reply, **keep}, append, model)
+            budget.check_run(r["project_id"], body.runId, step)      # 先確定能花錢才存截圖
+            made: list[Path] = []
+            try:
+                reply, keep, append, model = runner.within(STEP_SECONDS, ask, r, made, max_turns(task, r["snapshot"]["request"]["limits"]) * KEEP_PER_TURN)
+                _open(body.runId, body.attemptId)             # 等模型時被停止：丟棄答案，費用已經記了
+                store.save_answer(body.runId, body.attemptId, step, n, sha, {"reply": reply, **keep}, append, model)
+            except BaseException:
+                for f in made:                                # 沒有答案的截圖不留；重送時會再送一次
+                    f.unlink(missing_ok=True)
+                raise
             return reply
     except Exception as e:  # noqa: BLE001
         raise _error(e) from e
 
 
 def decide(body: DecideBody) -> dict:
-    def ask(r: dict) -> tuple[dict, dict, list[dict], str]:
+    def ask(r: dict, made: list[Path], room: int) -> tuple[dict, dict, list[dict], str]:
         history, model = store.history(body.attemptId)
         first = body.input.model_dump(mode="json") if body.turn == 1 else store.saved(body.attemptId, "decide", 1)["input"]
-        shot = _keep(body.runId, body.attemptId, f"turn-{body.turn}", body.screenshot) if body.screenshot else None
+        shot = _keep(body.runId, body.attemptId, f"turn-{body.turn}", body.screenshot, made, room) if body.screenshot else None
         out = ai.call("decide", r["project_id"], ai.DecideIn(turn=body.turn, history=history, input=first, load_image=_loader(body.runId, body.attemptId),
                                                              tool_result=body.toolResult, screenshot=shot, model=model, device=r["device"]), body.runId, body.attemptId)
         return ({"toolCall": out.tool_call, "modelTurns": out.model_turns, "retryCount": out.retry_count},
@@ -218,17 +317,24 @@ def decide(body: DecideBody) -> dict:
     return _once("decide", body, body.turn, ask)
 
 
+def _wrong_citations(given: dict, judgment: dict) -> list[str]:
+    """第 2 次判定要告訴模型哪裡不對。由這裡重算，不把執行器寫的文字交給模型。"""
+    from backend.agents.testing import operate
+    return operate.citation_problems(judgment, [c["criterionId"] for c in given["success_criteria"]], {e["evidenceId"]: e["visibleText"] for e in given["evidence"]}) or [UNMATCHED]
+
+
 def judge(body: JudgeBody) -> dict:
-    def ask(r: dict) -> tuple[dict, dict, list[dict], str]:
+    def ask(r: dict, made: list[Path], room: int) -> tuple[dict, dict, list[dict], str]:
         if body.round == 1:
-            given, previous = body.input.model_dump(mode="json"), None
-            shots = [_keep(body.runId, body.attemptId, s.evidenceId, s.image) for s in body.screenshots]
+            given, previous, problems = body.input.model_dump(mode="json"), None, []
+            shots = [_keep(body.runId, body.attemptId, s.evidenceId, s.image, made, room) for s in body.screenshots]
         else:
             before = store.saved(body.attemptId, "judge", 1)
             given, previous = before["input"], before["reply"]["judgment"]
+            problems = _wrong_citations(given, previous)
             load = _loader(body.runId, body.attemptId)
             shots = [s for s in map(load, before["shots"]) if s]
-        out = ai.call("judge", r["project_id"], ai.JudgeIn(round=body.round, input=given, screenshots=shots, previous=previous, problems=body.problems or []), body.runId, body.attemptId)
+        out = ai.call("judge", r["project_id"], ai.JudgeIn(round=body.round, input=given, screenshots=shots, previous=previous, problems=problems), body.runId, body.attemptId)
         return ({"judgment": out.judgment, "retryCount": out.retry_count}, {"input": given, "shots": [s.id for s in shots]} if body.round == 1 else {}, [], out.models[-1] if out.models else "")
     return _once("judge", body, body.round, ask)
 
@@ -248,13 +354,65 @@ def _reply(e: StepError) -> JSONResponse:
 app = FastAPI(title="InsightDock agent steps", docs_url=None, redoc_url=None, openapi_url=None)
 
 
-@app.middleware("http")
-async def _auth(request: Request, call_next):
-    """先於讀取內容與路由；帶 Origin 的一律是網頁送的，拒絕。"""
-    want, got = os.environ.get("UXT_BACKEND_TOKEN", ""), request.headers.get("x-internal-token", "")
-    if len(want) < 32 or "origin" in request.headers or not hmac.compare_digest(got.encode(), want.encode()):
-        return _reply(StepError("unauthorized"))
-    return await call_next(request)
+_places = threading.BoundedSemaphore(AT_ONCE)
+
+
+class _Gate:
+    """先於讀取內容與路由：驗 token，帶 Origin 的一律是網頁送的，拒絕；再依實際收到的位元組數擋下太大的請求，不先整份讀進記憶體。"""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        request = Request(scope)
+        want, got = os.environ.get("UXT_BACKEND_TOKEN", ""), request.headers.get("x-internal-token", "")
+        if len(want) < 32 or "origin" in request.headers or not hmac.compare_digest(got.encode(), want.encode()):
+            return await _reply(StepError("unauthorized"))(scope, receive, send)
+        end = time.monotonic() + WAIT_SECONDS
+        while not _places.acquire(blocking=False):
+            if time.monotonic() > end:
+                return await self._refuse("同時處理的請求太多", "internal_error")(scope, receive, send)
+            await asyncio.sleep(0.05)
+        try:
+            await self._one(scope, receive, send)
+        finally:
+            _places.release()
+
+    @staticmethod
+    def _refuse(message: str, code: str = "validation_failed") -> JSONResponse:
+        r = _reply(StepError(code, message))
+        r.headers["connection"] = "close"                       # 剩下的內容不讀
+        return r
+
+    async def _one(self, scope: dict, receive: Any, send: Any) -> None:
+        limit, chunks, size, more = BODY.get(scope["path"].rsplit("/", 1)[-1], 10_000), [], 0, True
+        try:
+            async with asyncio.timeout(RECEIVE_SECONDS):
+                while more:
+                    m = await receive()
+                    if m["type"] == "http.disconnect":
+                        return
+                    chunks.append(m.get("body", b""))
+                    size, more = size + len(chunks[-1]), m.get("more_body", False)
+                    if size > limit:
+                        break
+        except TimeoutError:
+            chunks.clear()
+            return await self._refuse("請求傳送太久")(scope, receive, send)
+        if size > limit:
+            chunks.clear()
+            return await self._refuse("請求太大")(scope, receive, send)
+        body = [{"type": "http.request", "body": b"".join(chunks), "more_body": False}]
+        chunks.clear()
+
+        async def replay() -> dict:
+            return body.pop() if body else await receive()
+        await self.app(scope, replay, send)
+
+
+app.add_middleware(_Gate)
 
 
 @app.exception_handler(StepError)
@@ -279,8 +437,14 @@ def post_judge(body: JudgeBody) -> dict[str, Any]:
 
 def serve() -> Optional[Any]:
     """有接執行器時，在另一個埠提供上面兩個端點；回傳可以停止的伺服器。token 沒設好就拒絕啟動。"""
+    from backend.agents.testing import contracts
+    gone = contracts.missing()              # 每一次 decide 都要用；開始內測才發現的話，畫面只會說執行錯誤
     if not os.environ.get("UXT_TESTER_URL"):
+        if gone:
+            log.warning("%s。0→1 不受影響，但不能內測", gone)
         return None
+    if gone:
+        raise RuntimeError(gone)
     if not tokens_ok():
         raise RuntimeError("UXT_INTERNAL_TOKEN 與 UXT_BACKEND_TOKEN 都要設定、至少 32 個字元，而且不可以相同；link-test-only- 開頭的測試值只能在 LLM_MOCK=1 時使用")
     import uvicorn
@@ -294,6 +458,6 @@ def serve() -> Optional[Any]:
     except OSError as e:
         sock.close()
         raise RuntimeError(f"內測 AI 步驟要用的 {host}:{port} 不能使用，可能已被別的程式佔用：{e.strerror or e}") from None
-    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning", limit_concurrency=64))
     threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True, name="agent-steps").start()
     return server

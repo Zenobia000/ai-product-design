@@ -58,6 +58,11 @@
       "AcceptanceReport": {
         "additionalProperties": false,
         "properties": {
+          "audit_error": {
+            "default": "",
+            "title": "Audit Error",
+            "type": "string"
+          },
           "cause_counts": {
             "additionalProperties": {
               "type": "integer"
@@ -912,6 +917,12 @@
             },
             "title": "Blocked Connections",
             "type": "array"
+          },
+          "blocked_connections_truncated": {
+            "default": false,
+            "description": "清單不完整：還有其他連線被擋下、沒有列出",
+            "title": "Blocked Connections Truncated",
+            "type": "boolean"
           },
           "evidence_ids": {
             "default": [],
@@ -5443,6 +5454,18 @@
             "title": "Affected Persona Ids",
             "type": "array"
           },
+          "environment_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "這個問題的操作期間有圖片或其他外部連線被測試環境擋下時的提醒，由程式加；不影響嚴重度",
+            "title": "Environment Note"
+          },
           "evidence_ids": {
             "items": {
               "type": "string"
@@ -5986,6 +6009,32 @@
           }
         },
         "title": "LookupTopic",
+        "type": "object"
+      },
+      "LostFix": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "text",
+          "version"
+        ],
+        "title": "LostFix",
         "type": "object"
       },
       "MessageMeta": {
@@ -8196,7 +8245,7 @@
                 "type": "null"
               }
             ],
-            "description": "這一步上一次成功的實際花費；沒有紀錄是 null",
+            "description": "這一步上一次成功的實際花費，和實測過的金額取較大的；沒有紀錄是 null",
             "title": "Estimated Cost Usd"
           },
           "remaining_usd": {
@@ -8368,6 +8417,13 @@
             },
             "title": "Evidence",
             "type": "array"
+          },
+          "evidence_missing": {
+            "default": 0,
+            "description": "執行器列出、但沒有收進來的截圖張數；不在 evidence 裡，整理問題時也沒有看到",
+            "minimum": 0.0,
+            "title": "Evidence Missing",
+            "type": "integer"
           },
           "is_synthetic": {
             "const": true,
@@ -8683,6 +8739,15 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "lost_fixes": {
+            "default": [],
+            "description": "先前修好、但這次改版重新產生頁面時沒有保留的修正；不是這次要求的項目，所以不在 not_done。可能又壞了，建議重測",
+            "items": {
+              "$ref": "#/components/schemas/LostFix"
+            },
+            "title": "Lost Fixes",
+            "type": "array"
           },
           "not_done": {
             "default": [],
@@ -10256,6 +10321,11 @@
       "TrialNotes": {
         "additionalProperties": false,
         "properties": {
+          "audit_note": {
+            "default": "",
+            "title": "Audit Note",
+            "type": "string"
+          },
           "auto_fixed": {
             "default": [],
             "items": {
@@ -10307,6 +10377,14 @@
               "type": "string"
             },
             "title": "Lookup Not Found",
+            "type": "array"
+          },
+          "lost_fixes": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LostFix"
+            },
+            "title": "Lost Fixes",
             "type": "array"
           },
           "not_implemented": {
@@ -10785,7 +10863,7 @@
             "type": "integer"
           },
           "cost_unknown": {
-            "description": "有幾次請求沒收到完整回覆、實際費用不明；cost_usd 已用最壞金額暫計",
+            "description": "這次呼叫有幾次請求沒收到回覆、費用不明；cost_usd 已用最壞金額暫計",
             "title": "Cost Unknown",
             "type": "integer"
           },
@@ -15173,6 +15251,74 @@
           }
         },
         "summary": "Get Report",
+        "tags": [
+          "testing"
+        ]
+      }
+    },
+    "/api/projects/{pid}/testing/runs/{rid}/report.html": {
+      "get": {
+        "description": "AI 模擬測試報告。內容和 /report 同一份；沒有指令碼、沒有外連，不含花費與內部編號。",
+        "operationId": "download_report_api_projects__pid__testing_runs__rid__report_html_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "rid",
+            "required": true,
+            "schema": {
+              "title": "Rid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {}
+            },
+            "description": "可離線開啟的單一 HTML 報告（下載）"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "project_not_found、not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "run_not_finished"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Report",
         "tags": [
           "testing"
         ]

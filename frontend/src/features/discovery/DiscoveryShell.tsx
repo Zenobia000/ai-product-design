@@ -155,27 +155,33 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
   );
 }
 
+/** 要改設定才過得去的失敗：換選擇沒有用，改好後要能從同一步接著做。金鑰與型號設定是後端啟動時讀的，要重開。 */
+const SETUP = ["auth", "billing", "quota", "spend_limit", "price_unknown", "model_setting"];
+const NEEDS_RESTART = ["auth", "price_unknown", "model_setting"];
+
 function Failed({ p }: { p: Project }) {
   const retry = useRetry(p.id);
   const closed = useClosed(p.id);
   const kind = p.failure?.kind ?? p.error_kind;
-  const retryable = p.failure ? p.failure.retryable !== false : kind !== "quota" && kind !== "billing";
+  const setup = SETUP.includes(kind ?? "");
+  const retryable = setup || p.failure?.retryable !== false;
   // 拒答：重試多半還是被拒。需求釐清沒有前一步可撤回，帶著原文字另開專案；研究則回需求確認改內容。
   const refused = kind === "refused";
   const step = p.failure?.step;
   const { pathname } = useLocation();
   // 重試多半再失敗時的出路：回上一個做過決定的步驟重做
-  const back = closed ? undefined : lastDecided(p.id, p.checkpoints);
+  const back = closed || setup ? undefined : lastDecided(p.id, p.checkpoints);
   return (
     <Notice tone="bad" title="這一步失敗了" live="alert"
       actions={!closed && (
         <>
-          {retryable && <Button small busy={retry.isPending} onClick={() => retry.mutate()}>再試一次</Button>}
+          {retryable && <Button small busy={retry.isPending} onClick={() => retry.mutate()}>{setup && kind !== "quota" ? "設定好了，再試一次" : "再試一次"}</Button>}
           {refused && step === "pm_clarify" && <LinkButton to="/" state={{ idea: p.idea }}>修改想法後另開專案</LinkButton>}
           {back && back.path !== pathname && <LinkButton to={back.path}>回上一步：{back.name}</LinkButton>}
         </>
       )}>
       <p>{knownReason(kind) ?? p.failure?.message ?? p.error ?? reasonText(kind)}</p>
+      {NEEDS_RESTART.includes(kind ?? "") && <p>改好設定後要先重新啟動系統，再按「設定好了，再試一次」。</p>}
       {refused && !back && <p>{step === "research" ? "可以重試一次；仍被拒絕時，到產品需求按「重做這一步」修改內容。" : "可以重試一次；仍被拒絕時，請修改內容。原專案會保留。"}</p>}
       {back && <p>{retryable ? "再試仍失敗時，可以" : "可以"}{back.path === pathname ? "" : `回「${back.name}」`}按「重做這一步」換個選擇；送出前會先列出影響與花費。</p>}
       {retry.isError && <p>{retry.error.message || "沒有重試成功"}</p>}

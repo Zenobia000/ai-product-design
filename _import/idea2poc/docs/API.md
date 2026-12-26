@@ -109,7 +109,7 @@ trial 把關點的 `context.trial_notes`（schema：`shared/schemas/models.py` �
 - **new_feature**：照舊走 `pm_mvp` → 選 MVP …（`state.user_feedback` 給 pm_mvp 讀）。
 - 分類失敗／逾時／預算／輸出不合格：不卡住，退回 new_feature 路徑並在對話說明（失敗的 triage 任務仍留在 tasks）。
 - `feedback_triage` 格式：`{kind, targets, summary, quote, items?:[{kind, targets, quote, maps_to, summary}]}`；有 fix 項目就 `kind=fix`（`targets`＝所有 fix 項目的聯集）。同一則回饋同時有 new_feature 項目時，這一輪只修 fix 的，並在對話列出未處理的新功能（`state.pending_new_features`）。
-- SSE 新事件 `feedback_triaged {kind, targets, summary}`；PM 會發一則說明判斷的訊息（含「撤回這個決定」提示）。測試開關：`options.fake_triage`（`fix`｜`new_feature`，預設 new_feature）、`fake_triage_targets`、`fake_revise_add_page`（模擬頁面結構變動）。
+- SSE 新事件 `feedback_triaged {kind, targets, summary}`；PM 會發一則說明判斷的訊息（並說明想要新功能時怎麼提）。測試開關：`options.fake_triage`（`fix`｜`new_feature`，預設 new_feature）、`fake_triage_targets`、`fake_revise_add_page`（模擬頁面結構變動）。
 
 ## 3. 進度推送（SSE）
 
@@ -162,7 +162,7 @@ curl -s -X POST "$B/projects/$P/checkpoints/$CID/decision?wait=true" -H 'content
 
 ## 6. 可靠性
 - **產出驗證**：Agent 回傳後先過 `shared/schemas`，再過語意檢查（`backend/app/contracts.py`：提問 ≤3 題、驗收條件不可空、競品 ≥3 且痛點有來源、MVP/風格選項不可空、finalize 必須填 chosen_style、驗收須涵蓋所有條件／fail 要有 owner／verdict 與 results 一致／round 與 poc_version 正確）。**全部通過才存檔**；不合格 → 該 task `failed`（`tasks.error_kind=validation`）、專案 `status=failed`、`error` 列出所有問題、SSE `agent_failed`（含 `problems[]`）。修好後 `POST /retry`。
-- **逾時**：每個 Agent 有時限（預設 pm 120s／uiux 300s／research、verify 600s／dev 900s；`IDEA2POC_AGENT_TIMEOUT` 全域或 `IDEA2POC_TIMEOUT_<PM_CLARIFY|PM_MVP|RESEARCH|UIUX|DEV|VERIFY>` 覆寫）。逾時 → `error_kind=timeout`，可 retry。
+- **逾時**：每個 Agent 有時限（預設 pm 420s／辯論、缺口問卷 600s／research、uiux、verify 900s／dev 1200s；`IDEA2POC_AGENT_TIMEOUT` 全域或 `IDEA2POC_TIMEOUT_<PM_CLARIFY|PM_MVP|RESEARCH|UIUX|DEV|VERIFY>` 覆寫）。逾時 → `error_kind=timeout`，可 retry。
 - **付費額度（billing）**：Claude 帳戶預付額度（credit）用完（llm.py 的 `CreditExhausted`，`error_kind="billing"`）→ `kind="billing"`，`retryable=false`，白話「Claude 帳戶的預付額度用完了，要先到 Anthropic Console 加值，重試才有用」；前端請當成「要加值」顯示，不要建議重試。**限速分類**：Agent 的錯誤若是 429／RateLimit／RESOURCE_EXHAUSTED／quota，`tasks.error_kind` 與 SSE `agent_failed.kind` 為 `rate_limit`（每分鐘限速，等一下重試即可），若是每日額度（訊息含 per day／PerDay，或 llm.py 的 `QuotaExceeded`）則為 `quota`（今天不會好，前端顯示「今日額度用完」並建議改開預錄）；服務端過載（Gemini 503，與額度無關，退避重試用完仍失敗）為 `unavailable`（前端顯示「雲端模型暫時過載，稍後重試或改開預錄」）；`IDEA2POC_TIMEOUT_SCALE` 可一次放大所有 Agent 逾時（免費額度的退避重試很慢時用）。
 - **失敗訊息**：Agent 拋的例外訊息（例如 Dev B 的 build log）原樣放進 `error` 與 `agent_failed.error`。
 - **預算**：`llm_usage` 加總 ≥ 上限就不再啟動新 Agent 任務（專案 `failed`、`error_kind=budget`、SSE `budget_exceeded {limit_usd,spent_usd,…}`）；達 80% 先推一次 `budget_warning`。上限：專案 `options.budget_usd` > 環境變數 `IDEA2POC_BUDGET_USD` > 預設 5。`GET /usage` 另回 `budget`。調高後 `POST /retry` 繼續。

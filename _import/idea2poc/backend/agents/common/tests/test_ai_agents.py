@@ -3,8 +3,11 @@ from pathlib import Path
 
 Run: cd <repo> && PYTHONPATH=. uv run --project backend pytest backend/agents/common/tests -q
 """
+import copy
 import os
 import tempfile
+
+import pytest
 
 os.environ["LLM_MOCK"] = "1"
 os.environ["IDEA2POC_AGENTS"] = "auto"
@@ -20,6 +23,13 @@ from backend.agents.pm import agent as pm_agent  # noqa: E402
 from backend.agents.pm.mock import BRIEF  # noqa: E402
 from backend.agents.pm.quality import validate_brief  # noqa: E402
 from shared.schemas import IdeaBrief  # noqa: E402
+
+
+@pytest.fixture
+def no_project(monkeypatch):
+    """A step on its own, without a project in the database: with the backend's budget provider a project nobody knows is refused."""
+    from backend.agents.common import llm
+    monkeypatch.setattr(llm, "_budget_provider", None)
 
 
 def test_registry_uses_real_nodes(monkeypatch):
@@ -124,6 +134,7 @@ def test_acceptance_program_pass_skips_vlm(monkeypatch):
     assert not [u for u in st.get("llm_usage", []) if u["tier"] == "vision"]      # no VLM call at all
 
 
+@pytest.mark.usefixtures("no_project")
 def test_acceptance_failed_assert_goes_to_vlm_not_auto_fail(monkeypatch):
     acc = _plans(monkeypatch, lambda c: {"criterion_id": c.id, "deterministic": True,
                                          "steps": [{"action": "assert_text", "value": "不存在的字"}]})
@@ -132,6 +143,7 @@ def test_acceptance_failed_assert_goes_to_vlm_not_auto_fail(monkeypatch):
     assert st["acceptance_report"]["verdict"] == "unknown"                # mock VLM = unknown
 
 
+@pytest.mark.usefixtures("no_project")
 def test_acceptance_wrong_url_goes_to_vlm(monkeypatch):
     acc = _plans(monkeypatch, lambda c: {"criterion_id": c.id, "deterministic": True,
                                          "steps": [{"action": "click", "selector": "text=刊登"}, {"action": "assert_url", "value": "#/browse"}]})
@@ -207,8 +219,38 @@ def test_acceptance_vocabulary_gap_is_unknown_not_dev(monkeypatch, tmp_path):
     (tmp_path / "poc_meta.json").write_text('{"vocabulary_gaps": [{"page": "刊登", "kind": "custom", "name": "拍照辨識", '
                                             '"acceptance_ids": ["AC-7"]}]}', "utf-8")
     st["poc_build"]["source_path"] = str(tmp_path)
+    # round 1: AC-7 belongs to a chosen feature, so the design gets one chance to replace the placeholder
+    after = acc.run(copy.deepcopy(st), None, _fake_tool())
+    first = {r["criterion_id"]: r for r in after["acceptance_report"]["results"]}["AC-7"]
+    assert (first["status"], first["owner"]) == ("fail", "uiux") and "ref_set" in first["note"]
+    # the user gives feedback: the graph starts the rounds again at 0, but AC-7 has had its chance
+    after = json.loads(json.dumps({**after, "round": 0}))
+    again = {r["criterion_id"]: r for r in acc.run(after, None, _fake_tool())["acceptance_report"]["results"]}["AC-7"]
+    assert again["status"] == "unknown" and again["owner"] is None and "設計已修改過一次" in again["note"]
+    next(c for c in after["idea_brief"]["acceptance_criteria"] if c["id"] == "AC-7")["description"] += "（改過）"      # another condition under the same number
+    other = {r["criterion_id"]: r for r in acc.run({**after, "round": 0}, None, _fake_tool())["acceptance_report"]["results"]}["AC-7"]
+    assert other["owner"] == "uiux"
+    late = {**after, "round": 1, "acceptance": {**after["acceptance"], "sent_back": {"AC-7": "以前的條件"}}}       # this text was never given back
+    late = {r["criterion_id"]: r for r in acc.run(late, None, _fake_tool())["acceptance_report"]["results"]}["AC-7"]
+    assert late["status"] == "unknown" and "設計已修改過一次" not in late["note"]
+    # once the user has seen a prototype, only a criterion added by a new choice of scope goes back; an older project has neither key
+    def seen(**more):
+        out = acc.run(copy.deepcopy({**st, "acceptance_first_run": False, "acceptance_report": {"results": []}, **more}), None, _fake_tool())
+        return out, {r["criterion_id"]: r for r in out["acceptance_report"]["results"]}["AC-7"]
+    old, r = seen()
+    assert r["status"] == "unknown" and r["owner"] is None and "原型做不到" in r["note"] and "設計已修改過一次" not in r["note"]
+    assert old["acceptance"]["sent_back"] == {} and not any("退回設計" in x for x in old["acceptance"]["log"])
+    assert seen(new_criteria=["AC-1"])[1]["status"] == "unknown"
+    out, r = seen(new_criteria=["AC-7"])
+    assert (r["status"], r["owner"]) == ("fail", "uiux")
+    assert seen(new_criteria=["AC-7"], acceptance=out["acceptance"])[1]["status"] == "unknown"      # one chance only
+    out, r = seen(acceptance_report=None)                          # scope or style chosen again from before the first prototype: the design is all new
+    assert (r["status"], r["owner"]) == ("fail", "uiux")
+    assert seen(acceptance=out["acceptance"], acceptance_report=out["acceptance_report"])[1]["status"] == "unknown"
+    st["round"] = 1                                                # still a placeholder after that: the prototype cannot do it
     rep = acc.run(st, None, _fake_tool())["acceptance_report"]
     got = {r["criterion_id"]: r for r in rep["results"]}
+    assert "原型做不到" in got["AC-7"]["note"]
     assert got["AC-7"]["status"] == "unknown" and got["AC-7"]["owner"] is None and "詞彙表缺口" in got["AC-7"]["note"]
     assert got["AC-1"]["status"] == "pass"
     # 2) without meta: known_limitations page → feature → AC
@@ -216,6 +258,7 @@ def test_acceptance_vocabulary_gap_is_unknown_not_dev(monkeypatch, tmp_path):
     for line in ("[詞彙表缺口] 頁面「找書」custom「地圖篩選」超出詞彙表，暫以文字占位呈現",              # projects built before 2026-12-25
                  codegen.gap_text("找書", "自訂元件", "地圖篩選"), codegen.gap_text("找書", "未知元件類型", "carousel")):
         st2 = _acc_state()
+        st2["round"] = 1
         st2["design_spec"] = st["design_spec"]
         st2["poc_build"]["known_limitations"] = [line]
         rep2 = acc.run(st2, None, _fake_tool())["acceptance_report"]
@@ -309,7 +352,7 @@ def test_truncated_json_retries_once_with_concise_prompt(monkeypatch):
     st = {"project_id": "trunc"}
     out = llm.complete_json([{"role": "user", "content": "design"}], tier="default", state=st, max_tokens=8000)
     assert out == {"pages": [{"name": "首頁"}, {"name": "找書"}]}
-    assert len(calls) == 2 and calls[1]["max_tokens"] == 12000
+    assert len(calls) == 2 and calls[1]["max_tokens"] == 16000
     assert "被截斷" in calls[1]["messages"][-1]["content"]
     assert calls[0]["response_format"] == {"type": "json_object"}          # Gemini uses JSON mode
 
@@ -372,6 +415,7 @@ def test_guard_blocks_real_calls_under_pytest(monkeypatch):
         llm.complete([{"role": "user", "content": "hi"}], state={"project_id": "g"})
 
 
+@pytest.mark.usefixtures("no_project")
 def test_mock_mode_never_waits_on_rpm(monkeypatch):
     from backend.agents.common import llm
     monkeypatch.setenv("LLM_RPM", "1")
@@ -821,6 +865,7 @@ def _triage_state(fb):
                                       {"name": "提醒設定", "route": "/reminders", "components": [{"type": "form"}]}]}}
 
 
+@pytest.mark.usefixtures("no_project")
 def test_triage_mock_and_contract_shape():
     from backend.agents.pm import triage
     from backend.app import contracts
@@ -1208,6 +1253,15 @@ def test_acceptance_appends_smoke_results_and_stays_contract_valid(monkeypatch):
     st = acc.run({**_acc_state(), "options": {"smoke": False}}, None, _fake_tool())
     assert not any(r["criterion_id"].startswith("SMOKE-") for r in st["acceptance_report"]["results"])
     st = acc.run(_acc_state(), None, _fake_tool(), auditor=lambda url, **kw: {"error": "node missing"})
+    assert st["acceptance_report"]["audit_error"] == "node missing"
+    empty = acc.run(_acc_state(), None, _fake_tool(), auditor=lambda url, **kw: {**_AUDIT, "controls": []})
+    assert "沒有找到" in empty["acceptance_report"]["audit_error"]            # nothing checked is not "all fine"
+    assert acc.run(empty, None, _fake_tool(), auditor=lambda url, **kw: _AUDIT)["acceptance_report"]["audit_error"] == ""      # the next round starts clean
+    part = acc.run(_acc_state(), None, _fake_tool(), auditor=lambda url, **kw: {**_AUDIT, "truncated": True})["acceptance_report"]
+    assert "一部分" in part["audit_error"] and any(r["criterion_id"].startswith("SMOKE-") for r in part["results"])
+    monkeypatch.setattr(acc, "_default_tool", lambda: None)
+    assert acc.run(_acc_state())["acceptance_report"]["audit_error"] == "截圖工具無法使用"
+    assert acc.run({**_acc_state(), "options": {"smoke": False}})["acceptance_report"]["audit_error"] == ""
     assert not any(r["criterion_id"].startswith("SMOKE-") for r in st["acceptance_report"]["results"])
     assert st["acceptance_report"]["verdict"] != "fail" and "error" in st["acceptance"]["smoke_summary"]   # report unchanged
 

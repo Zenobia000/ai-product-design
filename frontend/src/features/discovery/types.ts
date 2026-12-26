@@ -176,11 +176,15 @@ export interface UnmetCriterion { id: string; description: string; status: 'fail
 
 export interface TrialNotes {
   version: number
+  /** 這一版目前仍缺的先前修正；升級前產生的卡片沒有 */
+  lost_fixes?: { text: string | null; version: number }[]
   usable: TrialItem[]
   by_feature?: { feature: string; status: string; note: string }[]
   not_implemented: TrialItem[]
   simulated: TrialItem[]
   smoke: { works: number; total: number } | null
+  /** 功能巡檢沒有完成時給使用者看的一句話；有完成或舊卡片是空的 */
+  audit_note?: string
   feedback?: LastFeedback | null
   unmet_criteria?: UnmetCriterion[]
   /** 設計時自動修補的地方（只列白話非空的）：fixed＝系統補的，其他＝可能看得出來的小問題 */

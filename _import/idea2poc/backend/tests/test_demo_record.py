@@ -41,6 +41,20 @@ def test_rate_limit_failure_kind_and_record_resumes(monkeypatch, tmp_path):
         assert kinds == ["rate_limit"]
 
 
+def test_a_timeout_is_told_by_its_kind_and_tried_again(monkeypatch, tmp_path):
+    from backend.agents.common.llm import NoReply
+    good, calls = registry.FAKES["research"], []
+
+    def slow(state):
+        calls.append(1)
+        if len(calls) == 1:
+            raise NoReply("AI 等太久沒有回覆，沒有再送")               # no word in it that the text rules know
+        return good(state)
+    monkeypatch.setitem(registry.FAKES, "research", slow)
+    demo_record.record("大學生二手教科書交換平台", str(tmp_path / "t.i2p.zip"), say=lambda m: None, backoff=0)
+    assert len(calls) == 2
+
+
 def test_daily_quota_stops_and_keeps_project(monkeypatch, tmp_path):
     def dead(state):
         raise RuntimeError("429 RESOURCE_EXHAUSTED: Quota exceeded for GenerateRequestsPerDayPerProjectPerModel-FreeTier")
@@ -55,6 +69,19 @@ def test_daily_quota_stops_and_keeps_project(monkeypatch, tmp_path):
     out = str(tmp_path / "z.i2p.zip")
     demo_record.record("", out, say=lambda m: None, resume=pid, backoff=0)
     assert (tmp_path / "z.i2p.zip").exists()
+
+
+@pytest.mark.parametrize("kind", ["spend_limit", "billing", "price_unknown", "model_setting"])
+def test_what_waiting_cannot_fix_stops_at_once(monkeypatch, tmp_path, kind):
+    calls = []
+
+    def dead(state):
+        calls.append(1)
+        raise type("Stopped", (RuntimeError,), {"error_kind": kind})("429 rate limit")      # the text alone looks temporary
+    monkeypatch.setitem(registry.FAKES, "research", dead)
+    with pytest.raises(RuntimeError, match="沒有交付"):
+        demo_record.record("x", str(tmp_path / "y.i2p.zip"), say=lambda m: None, backoff=0)
+    assert len(calls) == 1
 
 
 def test_retry_and_message_flip_status_before_responding(monkeypatch):

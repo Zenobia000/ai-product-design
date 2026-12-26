@@ -22,9 +22,9 @@ default_env IDEA2POC_TIMEOUT_SCALE 2
 # pen.dev 的 9 步流程要有第 4～6 步（Persona 辯論／專家問卷／真人證據）和痛點挑選：預設都開；外部（環境變數或 .env）有設就照外部，設 0 可關
 default_env IDEA2POC_VALIDATION 1
 default_env IDEA2POC_PAIN_GATE 1
-# 競品分析與設計步驟預設用強模型（使用者選定）；外部有設就照外部（設 cheap 可關）。不要寫進 .env：llm.py 會讀 .env，連測試的呼叫次數都會受影響
-default_env IDEA2POC_ANALYSIS_TIER strong
-default_env IDEA2POC_DESIGN_TIER strong
+# 競品分析與設計步驟預設用平常模型（Haiku；使用者的規則：先 Haiku，需要時才 Sonnet）；外部有設就照外部（設 strong 改用 Sonnet）。不要寫進 .env：llm.py 會讀 .env，連測試的呼叫次數都會受影響
+default_env IDEA2POC_ANALYSIS_TIER cheap
+default_env IDEA2POC_DESIGN_TIER cheap
 if [ "${MODE:-replay}" = "live" ]; then default_env LLM_USE_RESERVE 1; fi
 # Demo 專用資料庫（不和開發用的 backend/data/app.db 混在一起）
 export IDEA2POC_DB="${IDEA2POC_DB:-$ROOT/backend/data/demo.db}"
@@ -43,7 +43,7 @@ if [ -n "$REJECT_ONCE" ]; then
   export ACCEPTANCE_STUB="{\"default\":\"pass\",\"fail\":{\"$AC_ID\":{\"owner\":\"$AC_OWNER\",\"rounds\":[1]}}}"
   echo "!! 展示用設定：驗收第 1 輪 $AC_ID 會被判不通過（owner=${AC_OWNER}）"
 fi
-# 設計步驟、競品分析用較強的模型（上面 default_env 預設 strong；設 cheap 就改回平常模型）。額度不夠時會自動退回平常模型並在報告加一句警告
+# 設計步驟、競品分析可以改用較強的模型（上面 default_env 預設 cheap；設 strong 就用 Sonnet，較慢也較貴）。額度不夠或等太久時會自動退回平常模型並在報告加一句警告
 #   IDEA2POC_ANALYSIS_TIER=strong   競品分析／差異化　　IDEA2POC_DESIGN_TIER=strong   設計步驟（UIUX）
 echo "== 流程：驗證步驟(4~6)=${IDEA2POC_VALIDATION} 痛點挑選=${IDEA2POC_PAIN_GATE} =="
 echo "== 較強模型：分析=${IDEA2POC_ANALYSIS_TIER:-cheap} 設計=${IDEA2POC_DESIGN_TIER:-cheap} =="

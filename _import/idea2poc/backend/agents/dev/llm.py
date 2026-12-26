@@ -58,9 +58,9 @@ def real_available() -> bool:
 
 
 def complete(prompt: str, system: str = "", *, state=None, tier: str = "default", mock_response: str | None = None,
-             max_tokens: int = 16384, timeout: float = 120, tag: str = "", **_ignored) -> str | None:
-    """One completion via the shared layer. max_tokens is generous because 'thinking' models (e.g. Gemini flash) spend
-    output tokens on reasoning before the patch JSON; a truncated patch is simply not applied (parse_patch rejects it).
+             max_tokens: int = 12000, timeout: float = 240, tag: str = "", **_ignored) -> str | None:
+    """One completion via the shared layer. max_tokens is the length of the answer (whole files); the shared layer adds the room for thinking.
+    A reply cut off twice raises OutputCut: half a file is never written.
     A refusal raises the shared ModelRefused.
      `state` (with project_id) makes the usage record land in state["llm_usage"]."""
     if not available():
@@ -74,6 +74,6 @@ def complete(prompt: str, system: str = "", *, state=None, tier: str = "default"
             return mock
         raise
     meta: dict = {}
-    text = shared.complete(msgs, tier=tier, agent="dev", state=state, max_tokens=max_tokens, mock_response=mock, timeout=timeout, tag=tag, meta=meta)
+    text = shared.complete(msgs, tier=tier, agent="dev", state=state, max_tokens=max_tokens, mock_response=mock, timeout=timeout, tag=tag, meta=meta, whole=True)
     shared.raise_if_refused(meta)             # the text of a refusal must not end up in a source file
     return text

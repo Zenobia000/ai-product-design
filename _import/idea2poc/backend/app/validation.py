@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import re
 import threading
@@ -18,7 +19,9 @@ from typing import Optional
 
 from shared.schemas.models import DEBATE_DISCLAIMER, EvidenceReport
 
-from . import db
+from . import db, failure
+
+log = logging.getLogger(__name__)
 
 MAX_BYTES = 1_000_000
 TEXT_EXT = (".txt", ".md", ".csv")
@@ -443,7 +446,8 @@ def extract(pid: str, extractor, files: Optional[list[str]] = None) -> dict:
     except db.ProjectClosed:
         raise
     except Exception as e:  # noqa: BLE001
-        err = f"{type(e).__name__}: {e}"[:300]
+        log.warning("evidence extraction failed: %s: %s", type(e).__name__, str(e)[:300])
+        err = failure.plain(e)
     with LOCK:
         r = load(pid)
         r["extract_status"], r["extract_error"] = ("error" if err else "idle"), err

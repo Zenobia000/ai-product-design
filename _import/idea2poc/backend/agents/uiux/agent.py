@@ -29,7 +29,7 @@ from . import field_rules
 from . import layout as layouts
 from . import skeleton as skeletons
 from . import invariants
-from ..common import LLMError, regen
+from ..common import LLMError, ref_sync, regen
 from . import guard
 from . import shape
 from . import lookup_rules
@@ -48,6 +48,7 @@ _MOCK_PATH = _HERE / "examples" / "demo_llm_output.json"
 COMPONENT_TYPES = {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart", "custom", "voice_input", "photo_capture",
                    "export_download", "copy_button", "ai_result", "tag_editor", "action_button", "chat_home", "threshold_alert", "reminder",
                    "ai_lookup"}
+_SYNC = re.compile(r"同步.{0,10}狀態|狀態.{0,6}同步|狀態.{0,10}(?:改為|改成|變成|變為|變回|改回|恢復)|(?:變為|變回|改回).{0,6}(?:可|已|借)")
 _ROW_ACTION_KINDS = {"set_field", "navigate", "delete", "adjust"}
 _RUNTIME_COLLECTIONS = {"cart"}  # 執行時產生，不寫進 data_model
 _MAX_CUSTOM = 2
@@ -326,6 +327,7 @@ def _visible_texts(d: "LLMDesign") -> list[str]:
         out += [pg.name] + [str(pg.copy.get(k, "")) for k in _RENDERED_COPY]
         out += _strings(pg.components)
         out += [str(ra.get("value")) for c in pg.components for ra in c.get("row_actions") or [] if ra.get("kind") == "set_field"]
+        out += [str(x["ref_set"].get("value")) for c in pg.components for x in [c, *(c.get("row_actions") or [])] if isinstance(x.get("ref_set"), dict)]
         out += [str(v) for c in pg.components if c.get("type") == "action_button"
                 for v in ((c.get("create") or {}).get("values") or {}).values() if isinstance(v, (str, int, float))]
         out += [t for c in pg.components if c.get("type") == "reminder"                  # 跳窗問句（代進每一筆）、確認／稍後的鈕和訊息
@@ -2465,6 +2467,9 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
                     p.append(f"{where} custom 元件「{c.get('name')}」要填 acceptance_ids（它支援哪幾條驗收條件；沒有對應的就寫 []）")
                 elif ac_ids and (bad := [x for x in ids if x not in ac_ids]):
                     p.append(f"{where} custom 元件 acceptance_ids {bad} 不存在（只有 {ac_ids}）")
+                if len(d.data_model) > 1 and _SYNC.search(f"{c.get('name')}；{c.get('description')}"):
+                    p.append(f"{where} custom 元件「{c.get('name')}」要做的是「做完一件事，另一筆的狀態跟著改」：這做得到，拿掉 custom，改在 form 加 ref_set、"
+                             "在歸還／取消那類 row_actions 加 ref_set（見進階用法「連動另一筆的狀態」）")
                 for col in c.get("collections") or []:
                     if col not in d.data_model and col not in _RUNTIME_COLLECTIONS:
                         p.append(f"{where} custom 元件的 collection {col!r} 不在 data_model")
@@ -2563,6 +2568,7 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
             for to in links:
                 if to and not _route_exists(to, routes):
                     p.append(f"{where} 連結 {to!r} 指到不存在的 route")
+    p += [f"頁面「{pg.get('name')}」{why}" for pg, _, why in guard.safe("ref_sync", ref_sync.problems, d.model_dump(mode="json"), default=[])]
     p += guard.safe("_voice_problems", _voice_problems, d, ac_texts or [], features or [], needs_voice, default=[])
     p += guard.safe("_photo_problems", _photo_problems, d, ac_texts or [], features or [], needs_photo, default=[])
     p += guard.safe("_navbar_problems", _navbar_problems, d, ac_texts or [], default=[])
@@ -3037,10 +3043,11 @@ def _call(messages: list[dict], state: dict, before: dict | None = None, tier: s
             state["design_model_note"] = f"{_STRONG_FAILED.get(e.error_kind, '強模型這次沒有回覆')}，設計改用輕量模型"
     if "1" in (os.getenv("UIUX_ALLOW_ESCALATE"), os.getenv("UIUX_ESCALATE")):
         return llm.complete_json(messages, model, retries=retries, escalate=True, tier="default", agent=AGENT, state=state,
-                                 max_tokens=8000, mock_response=_mock(state))
+                                 max_tokens=ANSWER_TOKENS, mock_response=_mock(state))
     return _complete_lite(llm, messages, model, retries, state)
 
 
+ANSWER_TOKENS = 12_000          # the design JSON; one of 15,000 tokens with its thinking was seen (2026-12-25)
 _REWRITE = "Your output could not be parsed or failed validation: {err}\nReturn only a corrected JSON object, with no other text."
 
 
@@ -3049,11 +3056,11 @@ def _complete_lite(llm, messages: list[dict], model: type, retries: int, state: 
     if mock is not None and not isinstance(mock, str):
         mock = json.dumps(mock, ensure_ascii=False)
     err_chars = int(os.getenv("LLM_JSON_ERROR_CHARS") or 1500)
-    msgs, max_tokens, truncation_used, attempt, last, last_data = list(messages), 8000, False, 0, None, None
+    msgs, more, attempt, last, last_data = list(messages), 1, 0, None, None
     while attempt <= retries:
         meta: dict = {}
         text = llm.complete(msgs, mock_response=mock, json_mode=True, meta=meta, tier=tier, agent=AGENT, state=state,
-                            max_tokens=max_tokens)
+                            max_tokens=ANSWER_TOKENS, more=more)
         llm.raise_if_refused(meta)                       # 拒答：不重寫、不採用附帶的 JSON（同 complete_json）
         cut = meta.get("finish_reason") in ("length", "max_tokens")
         try:
@@ -3064,8 +3071,13 @@ def _complete_lite(llm, messages: list[dict], model: type, retries: int, state: 
             return model.model_validate(data)
         except (ValueError, ValidationError) as e:
             last = e
-            if not truncation_used and (cut or _unbalanced(text)):
-                truncation_used, max_tokens = True, min(int(max_tokens * 1.5), 32000)
+            more = max(more, meta.get("more", 1))
+            if cut and more > 1:                         # 已經給過兩倍的長度：不再問第三次（同 complete_json）。之前有一份完整的就用那份
+                if last_data is None:
+                    raise llm.OutputCut("介面設計太長，加大長度上限後仍沒有寫完，沒有使用任何部分") from None
+                break
+            if more == 1 and (cut or _unbalanced(text)):
+                more = 2
                 msgs = list(messages) + [{"role": "user", "content": llm.TRUNCATED_MSG}]
                 continue
             attempt += 1
@@ -3081,7 +3093,7 @@ def _complete_lite(llm, messages: list[dict], model: type, retries: int, state: 
         except (ValueError, ValidationError) as e:       # 只有輸出的結構本身不對（欄位型別錯）才失敗
             last = e
     problems = [ln[2:] for ln in str(last).splitlines() if ln.startswith("- ")] or [str(last)[:300]]
-    err = llm.LLMError(f"介面設計（#2）連續 {attempt} 次沒通過自我檢查，請按重試。最後的問題："
+    err = llm.LLMError(f"介面設計連續 {attempt} 次沒通過自我檢查，請按重試。最後的問題："
                        + "；".join(x.split(" [type=")[0] for x in problems[:3]) + ("…" if len(problems) > 3 else ""))
     err.problems = problems
     raise err
@@ -3285,8 +3297,35 @@ def _finalize(state: dict) -> dict:
     spec["chosen_style"] = chosen
     spec.pop("changed_pages", None)              # 只換風格：不是修訂
     _publish(state, _strip_meta(spec), carry=spec.get("warnings"))
-    _say(state, f"已套用「{preset['name']}」風格，設計規格交給 #3 開發 Agent 製作 POC。" + extra)
+    _say(state, f"已套用「{preset['name']}」風格，接著製作可以試用的原型。" + extra)
     return state
+
+
+_CODE = re.compile(r"[{}\[\]`]|#\d|(?<![A-Za-z0-9_])[a-z][a-z0-9_]{2,}|[A-Za-z]+_[A-Za-z_]+|(?<![\w/])/(?=[a-z:]|\s|$)")
+_AC = re.compile(r"\bAC-\d+\b")
+
+
+def plain_changes(changes: list[str], state: dict, spec: dict) -> list[str]:
+    """改了什麼，說給使用者聽。模型寫的句子帶著規格內部的東西（JSON、欄位名、路徑、元件名）就不直接顯示：改用那條驗收條件的原文與頁名，原句留在內部說明。
+    使用者自己說過的英文字不算內部的東西。"""
+    brief = state.get("idea_brief") or {}
+    said = f"{state.get('idea') or ''} {json.dumps(brief, ensure_ascii=False)}".lower()
+    acs = {a.get("id"): str(a.get("description") or "") for a in brief.get("acceptance_criteria") or [] if isinstance(a, dict)}
+    pages = [str(p.get("name") or "") for p in spec.get("pages") or [] if isinstance(p, dict)]
+    own = {k.lower() for k in ("id", "title", "description", "type", "source", "null", "functional", "visual", "acceptance_criteria", "maps_to_feature")}
+    out = []
+    for c in (str(x).strip() for x in changes):
+        ids = list(dict.fromkeys(_AC.findall(c)))
+        text = re.sub(r"^\s*(?:AC-\d+[、,，/\s]*)+[:：]\s*", "", c)
+        inside = [m.group(0) for m in _CODE.finditer(text) if m.group(0).lower() in own or m.group(0).lower() not in said]
+        if not inside:
+            out.append(re.sub(r"[（(]\s*(?:AC-\d+[、,，\s]*)+[)）]", "", text))
+            continue
+        guard.internal(f"（修訂）{c}")
+        where = "、".join(f"「{n}」" for n in pages if n and n in c)
+        want = [f"「{acs[i]}」" for i in ids if acs.get(i)]
+        out.append((f"調整{where or '畫面'}" + (f"，讓這一條做得到：{'、'.join(want)}" if want else "")))
+    return list(dict.fromkeys(x for x in out if x))
 
 
 def _revise(state: dict) -> dict:
@@ -3305,20 +3344,21 @@ def _revise(state: dict) -> dict:
         new.pop("changed_pages", None)
         _publish(state, new, carry=spec.get("warnings"), pin=lambda s: revision.pin(before, s, set()))
         said = "、".join(dict.fromkeys(f"「{v}」" for v in sorted(typed)))
-        _say(state, f"驗收提到的 {said} 是測試時使用者自己輸入的值，設計規格本來就不用寫它，這次沒有修改規格；"
-                    "輸入後沒有出現在列表，要從程式這邊檢查。")
+        _say(state, f"驗收提到的 {said} 是測試時輸入的內容，設計本來就不用寫它，這次沒有改設計；"
+                    "輸入後沒有出現在列表，會從原型的程式檢查。")
         return state
     d = _call(prompts.revise_messages(state, before, issues), state, before=spec)
     new = _build_spec(d, keep={"style_options": spec.get("style_options"), "chosen_style": spec.get("chosen_style")}, state=state)
     area = guard.safe("revision.scope", revision.scope, before, issues, state, default=None)
     nav = guard.safe("revision.wants_nav", revision.wants_nav, issues, state, default=True)
     drop = guard.safe("revision.removable", revision.removable, before, state, default=set())
+    said = guard.safe("plain_changes", plain_changes, d.changes, state, new, default=[])          # _publish 之前：原句要進這一版的內部說明
     _publish(state, new, pin=lambda s: revision.pin(before, s, area, allow_nav=nav, remove=drop, typed=typed))
-    changes = "\n".join(f"- {c}" for c in d.changes) or "- 依驗收問題調整了頁面規格"
+    changes = "\n".join(f"- {c}" for c in said) or "- 依驗收問題調整了畫面"
     was, now = (spec.get("layout") or {}).get("archetype"), new.get("layout") or {}
     if was and now.get("archetype") and was != now["archetype"]:
         changes += f"\n- {now.get('why', '')}"
-    _say(state, "我依驗收結果修改了介面規格：\n" + changes)
+    _say(state, "我依驗收結果修改了設計：\n" + changes)
     return state
 
 

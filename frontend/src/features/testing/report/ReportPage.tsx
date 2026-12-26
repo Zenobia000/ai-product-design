@@ -9,15 +9,19 @@ import type { Schemas } from "../../../shared/api/types";
 import { Button, ConfirmDecision, DecisionCard, EmptyState, LinkButton, Notice, Select, Skeleton, StaleBanner, Tag, ClosedNotice, useClosed } from "../../../shared/ui";
 import { screenGroupNames } from "../logic/chart";
 import { actionResult, actionText, DEVICE, RESULT, SEVERITY } from "../logic/labels";
-import { BLOCKED_REASON, blockedConnections, finishedPersonas, numberIssues } from "../logic/report";
+import { BLOCKED_REASON, blockedConnections, environmentNote, finishedPersonas, numberIssues } from "../logic/report";
 import type { Report } from "../logic/types";
 import { Stage, type Spot } from "./Stage";
 import s from "./ReportPage.module.css";
+import { DownloadReport } from "./DownloadReport";
 
 const RUN_STATUS: Record<Schemas["Run"]["status"], string> = {
   pending: "準備中", running: "執行中", stopping: "停止中", paused_budget: "已暫停", stopped: "已停止", completed: "完成", failed: "失敗",
 };
 const TONE = { blocker: "bad", major: "warn", minor: "plain" } as const;
+
+/** 沒有完成的任務次數（條件不足、執行出錯也算）；沒有問題時用來判斷能不能說「沒有發現明顯卡點」。 */
+const unfinished = (report: Report) => report.results.filter((r) => r.outcome && r.outcome !== "completed").length;
 
 export function ReportPage() {
   const { pid = "", rid = "" } = useParams();
@@ -43,7 +47,9 @@ export function ReportPage() {
   const report = query.data;
   const notFinished = query.error instanceof ApiFailure && query.error.code === "run_not_finished";
   const analyzed = report?.analysis.status === "completed";
+  const lost = report ? unfinished(report) : 0;
   const noIssuesBasis = report && (report.analysis.message ? "這一輪沒有可列出的問題，有些 AI 觀察被拿掉"
+    : lost > 0 ? `沒有整理出問題，但有 ${lost} 次任務沒有完成`
     : report.completeness === "partial" ? "已跑完的部分沒有發現明顯卡點" : "這一輪內測沒有發現明顯卡點");
 
   const toProposals = () => void navigate(`/projects/${pid}/iteration/proposals?run_id=${rid}`);
@@ -61,7 +67,7 @@ export function ReportPage() {
       {notFinished && <EmptyState title="這一輪還沒結束" action={<LinkButton to={`${base}/runs/${rid}`} variant="primary">查看進度</LinkButton>} />}
       {query.isError && !notFinished && <Notice tone="warn" title="讀不到報告" live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />}
       {report && (
-        <Body report={report} plan={plan} runPath={`${base}/runs/${rid}`} round={index < 0 ? undefined : index + 1} onTestCurrent={closed ? undefined : toPlan}
+        <Body pid={pid} report={report} plan={plan} runPath={`${base}/runs/${rid}`} round={index < 0 ? undefined : index + 1} onTestCurrent={closed ? undefined : toPlan}
           roundSelect={runs && runs.length > 1 && (
             <Select label="看哪一輪" value={rid} onChange={(e) => void navigate(`${base}/runs/${e.target.value}/report`)}>
               {runs.map((r, i) => <option key={r.id} value={r.id}>第 {i + 1} 輪・{DEVICE[r.device]}・{RUN_STATUS[r.status]}</option>)}
@@ -77,12 +83,12 @@ export function ReportPage() {
   );
 }
 
-type BodyProps = { report: Report; plan: Schemas["TestPlan"] | undefined; runPath: string; round: number | undefined; roundSelect: ReactNode; onTestCurrent: (() => void) | undefined };
+type BodyProps = { pid: string; report: Report; plan: Schemas["TestPlan"] | undefined; runPath: string; round: number | undefined; roundSelect: ReactNode; onTestCurrent: (() => void) | undefined };
 
 const modelText = ({ decide, judge }: Report["results"][number]["models_used"]) =>
   [decide.length && `操作模型：${decide.join("、")}`, judge.length && `判定模型：${judge.join("、")}`].filter(Boolean).join("；");
 
-function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: BodyProps) {
+function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }: BodyProps) {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "clicks" ? "clicks" : "stuck";
   const [persona, setPersona] = useState<string>();
@@ -117,6 +123,8 @@ function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: Body
   const sameModels = models.size === 1 ? [...models][0] : undefined;
   const analyzed = report.analysis.status === "completed";
   const blocked = blockedConnections(report.results);
+  // 任一次嘗試的清單放不下，整輪合併的清單就不完整；只看後端的標示
+  const truncated = report.results.some((r) => r.blocked_connections_truncated);
   const counts = (["blocker", "major", "minor"] as const)
     .map((k) => [k, all.filter((i) => i.severity === k).length] as const)
     .filter(([, n]) => n > 0)
@@ -141,10 +149,12 @@ function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: Body
               ))}
             </div>
             <Stage group={group} name={names.get(group.screen_group_id)!} image={image} view={view} spots={spots}
-              actions={report.actions} persona={persona} personaName={personaName} selected={selected} onSelect={select} />
+              actions={report.actions} persona={persona} personaName={personaName} selected={selected} onSelect={select}
+              legend={all.some((i) => i.markers.length > 0) ? "圈越大，卡住的人設越多；圈內是問題編號。" : all.length > 0 ? "這一輪的問題沒有對應的畫面位置，請看問題清單" : null} />
           </section>
         )
   );
+  const lost = unfinished(report);
   const lists = (
     <div className={s.lists}>
       {report.analysis.status === "completed" && (
@@ -153,6 +163,7 @@ function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: Body
           {report.analysis.message && <Notice tone="warn" title="有些 AI 觀察沒有列為問題"><p>{report.analysis.message}</p></Notice>}
           {all.length === 0 && (report.analysis.message
             ? <EmptyState title="沒有可列出的問題">這不代表沒有卡點。可以看操作過程，或再測一輪</EmptyState>
+            : lost > 0 ? <EmptyState title={`沒有整理出問題，但有 ${lost} 次任務沒有完成`}>這不代表沒有卡點。可以看操作過程，或調整後再測</EmptyState>
             : <EmptyState title={report.completeness === "partial" ? "已跑完的部分沒有發現明顯卡點" : "這一輪沒有發現明顯卡點"} />)}
           <ol className={s.list}>
             {issues.map((i) => (
@@ -166,6 +177,7 @@ function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: Body
                   ・{i.affected_persona_ids.length}／{total} 位人設
                 </p>
                 <p>{i.observed_fact}</p>
+                {environmentNote(i) && <p className={s.reason}>{environmentNote(i)}</p>}
                 <details>
                   <summary>影響、可能原因與建議</summary>
                   <p>影響：{i.impact}</p>
@@ -178,7 +190,7 @@ function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: Body
           {report.observations.length > 0 && (
             <>
               <h3>待驗證觀察</h3>
-              <ul>{report.observations.map((o) => <li key={o.id}><b>{o.title}</b>：{o.description}（{o.why_unverified}；驗證方式：{o.how_to_verify}）</li>)}</ul>
+              <ul>{report.observations.map((o) => <li key={o.id}><b>{o.title}</b>：{o.description}（{o.why_unverified.replace(/。$/, "")}；驗證方式：{o.how_to_verify}）</li>)}</ul>
             </>
           )}
         </section>
@@ -198,17 +210,22 @@ function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: Body
     <>
       {analyzed && all.length > 0 && <p className={s.summary}>找到 {all.length} 個問題：{counts.join("、")}</p>}
       <p className={s.meta}>{[round && `第 ${round} 輪`, phone ? "手機尺寸（不是真手機）" : "網頁", `${finished}／${total} 位人設跑完`].filter(Boolean).join("・")}</p>
+      <DownloadReport pid={pid} runId={report.run_id} analysing={report.analysis.status === "running"} />
       {report.stale && (onTestCurrent
         ? <StaleBanner reasons={report.stale_reasons.map((r) => r.message)} rerunLabel="測目前版本" onRerun={onTestCurrent} />
         : <Notice tone="warn" title="這份結果依舊版產生">{report.stale_reasons.map((r) => <p key={r.code}>{r.message}</p>)}</Notice>)}
       {report.completeness === "partial" && <Notice tone="warn" title={`這是部分結果：${finished}／${total} 位跑完`} />}
-      {blocked.length > 0 && (
+      {!!report.evidence_missing && <Notice tone="warn" title={`有 ${report.evidence_missing} 張截圖沒有收進來`}><p>整理問題時也沒有看到這些畫面。</p></Notice>}
+      {(blocked.length > 0 || truncated) && (
         <Notice tone="info" title="部分外部內容被我們擋下">
           <p>是測試工具擋的，不一定是受測網站的問題。AI 看到的畫面可能因此少了圖片、字型或部分功能。</p>
-          <details>
-            <summary>擋下了哪些（{blocked.length}）</summary>
-            <ul>{blocked.map((b) => <li key={JSON.stringify([b.host, b.port, b.reason])} className={s.reason}>{b.host}:{b.port}・{BLOCKED_REASON[b.reason]}・{b.count} 次</li>)}</ul>
-          </details>
+          {blocked.length === 0 ? <p className={s.reason}>被擋下的連線沒有列出</p> : (
+            <details>
+              <summary>擋下了哪些（{truncated ? `只列出 ${blocked.length} 個` : blocked.length}）</summary>
+              <ul>{blocked.map((b) => <li key={JSON.stringify([b.host, b.port, b.reason])} className={s.reason}>{b.host}:{b.port}・{BLOCKED_REASON[b.reason]}・{b.count} 次</li>)}</ul>
+              {truncated && <p className={s.reason}>還有其他連線被擋下，沒有列出</p>}
+            </details>
+          )}
         </Notice>
       )}
       {!analyzed && (
@@ -253,7 +270,7 @@ function Body({ report, plan, runPath, round, roundSelect, onTestCurrent }: Body
             <li key={r.attempt_id}>
               {r.persona_name}・{r.task_name}：{RESULT[r.outcome ?? (r.status === "interrupted" ? "interrupted" : "not_run")]}
               {r.message && `（${r.message}）`}
-              {blockedConnections([r]).length > 0 && <span className={s.reason}>　有外部內容被我們擋下</span>}
+              {(blockedConnections([r]).length > 0 || r.blocked_connections_truncated) && <span className={s.reason}>　有外部內容被我們擋下</span>}
               {!sameModels && modelText(r.models_used) && <span className={s.reason}>　{modelText(r.models_used)}</span>}
             </li>
           ))}

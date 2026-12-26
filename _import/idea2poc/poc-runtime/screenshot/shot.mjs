@@ -97,6 +97,10 @@ const results = []
 // implicit first step: open the base url
 let all = steps
 if (!steps.length || steps[0].action !== 'goto') all = [{ action: 'goto', value: '' , note: 'open' }, ...steps]
+// The preview server sends the old address on to the version's own host. A later "#/route" must stay on the page we landed on:
+// going back to the old address would reload it and lose everything the prototype keeps in memory.
+let home = url
+const samePath = (a, b) => { try { return new URL(a).pathname === new URL(b).pathname } catch { return false } }
 for (let i = 0; i < all.length; i++) {
   const s = all[i]
   const r = { index: i, action: s.action, note: s.note ?? null, ok: true, error: null, screenshot: null, url: null, visible_text: null,
@@ -109,8 +113,10 @@ for (let i = 0; i < all.length; i++) {
       case 'goto': {
         // value: "" -> base url; "#/browse" -> hash route on base; "/x" or full url otherwise
         const v = s.value ?? ''
-        const target = v === '' ? url : v.startsWith('#') ? url.replace(/#.*$/, '') + v : abs(url, v)
-        await page.goto(target, { waitUntil: 'load', timeout: 15000 }); break
+        const target = v === '' ? url : v.startsWith('#') ? home.replace(/#.*$/, '') + v : abs(url, v)
+        await page.goto(target, { waitUntil: 'load', timeout: 15000 })
+        if (samePath(page.url(), url)) home = page.url()
+        break
       }
       case 'speak': {
         // value: the sentence "heard". Goes through window.__i2pSimulateSpeech = the same code as a finished real recognition (extract → auto-save).

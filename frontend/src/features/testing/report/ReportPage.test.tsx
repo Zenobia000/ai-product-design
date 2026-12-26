@@ -91,6 +91,62 @@ test("沒有這個欄位或是空的就不顯示", async () => {
   expect(screen.queryByText(/被我們擋下/)).not.toBeInTheDocument();
 });
 
+test("有截圖沒有收進來時寫出張數；都收到就不提", async () => {
+  const report = testReport("run_demo-completed");
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, evidence_missing: 12 })));
+  const { unmount } = renderApp(PATH);
+  expect(await screen.findByText("有 12 張截圖沒有收進來")).toBeInTheDocument();
+  expect(screen.getByText("整理問題時也沒有看到這些畫面。")).toBeInTheDocument();
+  unmount();
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, evidence_missing: 0 })));
+  renderApp(PATH);
+  expect(await screen.findByRole("button", { name: "1. 找不到預約入口" })).toBeInTheDocument();
+  expect(screen.queryByText(/沒有收進來/)).not.toBeInTheDocument();
+});
+
+test("清單放不下時寫只列出幾個與還有沒列出的；不靠數量猜", async () => {
+  const report = testReport("run_demo-completed");
+  const row = { host: "fonts.example", port: 443, reason: "not_allowed", count: 1 };
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, results: report.results.map((r, i) => ({ ...r, blocked_connections: [row], blocked_connections_truncated: i === 0 })) })));
+  renderApp(PATH);
+  expect(await screen.findByText("擋下了哪些（只列出 1 個）")).toBeInTheDocument();
+  expect(screen.getByText("還有其他連線被擋下，沒有列出")).toBeInTheDocument();
+});
+
+test("清單完整時維持原樣", async () => {
+  const report = testReport("run_demo-completed");
+  const row = { host: "fonts.example", port: 443, reason: "not_allowed", count: 1 };
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, results: report.results.map((r) => ({ ...r, blocked_connections: [row], blocked_connections_truncated: false })) })));
+  renderApp(PATH);
+  expect(await screen.findByText("擋下了哪些（1）")).toBeInTheDocument();
+  expect(screen.queryByText("還有其他連線被擋下，沒有列出")).not.toBeInTheDocument();
+});
+
+test("清單是空的但不完整：不放展開鈕，只寫一行", async () => {
+  const report = testReport("run_demo-completed");
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, results: report.results.map((r) => ({ ...r, blocked_connections: [], blocked_connections_truncated: true })) })));
+  renderApp(PATH);
+  expect(await screen.findByText("被擋下的連線沒有列出")).toBeInTheDocument();
+  expect(screen.queryByText(/擋下了哪些/)).not.toBeInTheDocument();
+  expect(screen.queryByText("還有其他連線被擋下，沒有列出")).not.toBeInTheDocument();
+});
+
+test("整份報告沒有任何卡點圈：不寫圈的說明，改指到問題清單", async () => {
+  const report = testReport("run_demo-completed");
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, issues: report.issues.map((i) => ({ ...i, markers: [] })) })));
+  renderApp(PATH);
+  expect(await screen.findByText("這一輪的問題沒有對應的畫面位置，請看問題清單")).toBeInTheDocument();
+  expect(screen.queryByText(/圈內是問題編號/)).not.toBeInTheDocument();
+});
+
+test("一個問題也沒有：圈的說明整句不寫", async () => {
+  const report = testReport("run_demo-completed");
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, issues: [] })));
+  renderApp(PATH);
+  expect(await screen.findByRole("img", { name: /的截圖/ })).toBeInTheDocument();
+  expect(screen.queryByText(/圈內是問題編號|沒有對應的畫面位置/)).not.toBeInTheDocument();
+});
+
 const DROPPED = "有 2 則觀察引用了不存在的畫面，沒有列為問題";
 
 test("整理完成但有項目被拿掉：清單照列，並說明原因", async () => {
@@ -112,4 +168,33 @@ test("全部被拿掉時不寫「沒有發現明顯卡點」，結案依據也�
   expect(screen.queryByText(/沒有發現明顯卡點/)).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "結案" }));
   expect(screen.getByText("這一輪沒有可列出的問題，有些 AI 觀察被拿掉")).toBeInTheDocument();
+});
+
+test("下載報告：按鈕旁提醒先看截圖，失敗時說出來", async () => {
+  server.use(http.get("*/testing/runs/:rid/report.html", () => new HttpResponse(null, { status: 500 })));
+  renderApp(PATH);
+  await userEvent.click(await screen.findByRole("button", { name: "下載報告" }));
+  expect(screen.getByText("分享前請先看過截圖，裡面可能有個人資料或內部內容")).toBeInTheDocument();
+  expect(await screen.findByText("下載失敗，請再按一次")).toBeInTheDocument();
+});
+
+test("問題有測試環境提醒時，原文顯示在該問題下", async () => {
+  const report = testReport("run_demo-completed");
+  const note = "測試時有圖片被擋下，這個問題可能是測試環境造成的，請自己打開網站確認。";
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, issues: report.issues.map((i) => ({ ...i, environment_note: note })) })));
+  renderApp(PATH);
+  expect((await screen.findAllByText(note)).length).toBe(report.issues.length);
+});
+
+test.each(["not_completed", "blocked_precondition", "execution_error"] as const)("沒有問題但結果是 %s 時，寫出沒完成的次數，不寫「沒有發現明顯卡點」", async (outcome) => {
+  const user = userEvent.setup();
+  const report = testReport("run_demo-completed");
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, analysis: { status: "completed", message: null }, issues: [], results: report.results.map((r) => ({ ...r, outcome })) })));
+  renderApp(PATH);
+  const said = `沒有整理出問題，但有 ${report.results.length} 次任務沒有完成`;
+  expect(await screen.findByText(said)).toBeInTheDocument();
+  expect(screen.getByText(/這不代表沒有卡點/)).toBeInTheDocument();
+  expect(screen.queryByText(/沒有發現明顯卡點/)).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "結案" }));
+  expect(screen.getAllByText(said).length).toBeGreaterThan(1);
 });

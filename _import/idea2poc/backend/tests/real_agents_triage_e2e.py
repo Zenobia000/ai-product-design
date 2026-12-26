@@ -18,6 +18,7 @@ def _free_port() -> int:
 
 _TMP = Path(tempfile.mkdtemp(prefix="e2e-triage-"))
 os.environ.update({
+    "IDEA2POC_PREVIEW_AUTOSTART": "1",             # conftest turns it off; acceptance has to open the real prototype
     "LLM_MOCK": "1", "IDEA2POC_AGENTS": "auto", "IDEA2POC_DB": str(_TMP / "t.db"),
     "LLM_USAGE_LOG": str(_TMP / "usage.jsonl"), "RESEARCH_CACHE_DIR": str(_TMP / "rcache"),
     "ACCEPTANCE_OUT_DIR": str(_TMP / "acceptance"), "POC_VERSIONS_DIR": str(_TMP / "versions"),
@@ -97,14 +98,17 @@ def test_inner_fix_path_skips_mvp_and_style():
         assert labels[0] == "triage" and labels[-1] == "verify" and "pm_mvp" not in labels and "design" not in labels, labels
         assert any(x in labels for x in ("fix", "build")), labels
         assert [x["kind"] for x in db.list_checkpoints(pid)] == kinds0 + ["trial"]
-        assert c.get(f"/api/projects/{pid}/artifacts/poc_build").json()["version"] > v0
+        assert c.get(f"/api/projects/{pid}/artifacts/poc_build").json()["version"] == v0 + 1      # 修正只多一版，不會再退回設計
         ft = db.list_tasks(pid)[n0]
         assert ft["status"] == "done"
         msgs = [m["content"] for m in c.get(f"/api/projects/{pid}/messages").json()]
         assert any("修正現有功能" in m for m in msgs)
         reps = [c.get(f"/api/projects/{pid}/artifacts/acceptance_report?version={a['version']}").json()
                 for a in c.get(f"/api/projects/{pid}/artifacts").json() if a["type"] == "acceptance_report"]
-        assert all(r["verdict"] != "fail" for r in reps)          # 沒有 stub、acceptance_first_run=False：不會被指定退回
+        # 沒有 stub、acceptance_first_run=False：不會被指定退回；只以文字占位的選定功能退回設計，回饋之後也不會再退一次
+        failed = [(x["criterion_id"], x["owner"], x["note"]) for r in reps for x in r["results"] if x["status"] == "fail"]
+        assert all(owner == "uiux" and "詞彙表缺口" in note for _, owner, note in failed), failed
+        assert len(failed) == len({i for i, _, _ in failed}), failed
         assert c.post(f"/api/projects/{pid}/checkpoints/{s['pending_checkpoint']['id']}/decision",
                       json={"option_ids": ["accept"]}).status_code < 300
         t0 = time.time()

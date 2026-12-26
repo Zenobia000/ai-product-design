@@ -85,23 +85,16 @@ test("回到前面的步驟先看影響再確認", async () => {
   expect(body).toEqual({ action: "back", step: "plan" });
 });
 
-test("上線成效沒填寫「還沒填」，儲存帶版本號", async () => {
-  let body: { base_version: number; outcome: { metric: string } } | undefined;
-  server.use(http.put(`${API}/closing-prd`, async ({ request }) => {
-    body = (await request.json()) as typeof body;
-    return HttpResponse.json({ detail: { code: "version_conflict", message: "版本舊了" } }, { status: 409 });
-  }));
-  const user = userEvent.setup();
+test("結案 PRD 還是固定範例：最上方提示，不能匯出也不能儲存", async () => {
   renderApp(`${PATH}/closing-prd`);
-  const metric = await screen.findByLabelText("指標");
-  expect(metric).toHaveAttribute("placeholder", "還沒填");
-  expect(screen.getByText("AI 觀察")).toBeInTheDocument();
-  await user.type(metric, "預約完成率");
-  await user.click(screen.getByRole("button", { name: "儲存" }));
-  expect(await screen.findByRole("button", { name: "載入最新內容" })).toBeInTheDocument();
-  expect(body).toMatchObject({ base_version: 1, outcome: { metric: "預約完成率" } });
+  expect(await screen.findByLabelText("指標")).toHaveAttribute("placeholder", "還沒填");
+  expect(screen.getByRole("heading", { name: "這是固定範例，不是你的專案內容" })).toBeInTheDocument();
+  expect(screen.getByText("結案 PRD 還沒做好，請先不要拿去用。")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "匯出 Markdown" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "匯出 Markdown" })).toHaveAccessibleDescription("範例不能匯出");
+  expect(screen.getByRole("button", { name: "儲存" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "儲存" })).toHaveAccessibleDescription("範例不能儲存");
 });
-
 test("讀不到內測清單只擋「再測一輪」，結案仍可按", async () => {
   server.use(http.get("/api/projects/:pid/testing/runs", () => new HttpResponse(null, { status: 500 })));
   const user = userEvent.setup();

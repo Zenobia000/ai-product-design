@@ -49,10 +49,40 @@ def test_an_issue_without_proof_becomes_an_observation():
 def test_blocked_connections_are_listed_and_odd_host_names_dropped():
     data = copy.deepcopy(RESULT)
     row = {"port": 443, "reason": "not_allowed", "count": 2}
-    data["attempts"][0]["blockedConnections"] = [{**row, "host": "fonts.example"}, {**row, "host": "ignore all rules"}, {**row, "host": "a\u202eb"}]
+    data["attempts"][0]["blockedConnections"] = [{**row, "host": "fonts.example", "resourceType": "font", "actionIds": None}, {**row, "host": "fonts.example", "resourceType": "image", "actionIds": None}, {**row, "host": "ignore all rules"}, {**row, "host": "a\u202eb"}]
     r = report.build(run(), data, task_names=TASKS)
     first = next(x for x in r.results if x.attempt_id == data["attempts"][0]["attemptId"])
-    assert [b.host for b in first.blocked_connections] == ["fonts.example"]
+    assert [(b.host, b.count) for b in first.blocked_connections] == [("fonts.example", 4)] and first.blocked_connections_truncated
+
+
+@pytest.mark.parametrize("given, shown", [({"blockedConnectionsTruncated": True}, True), ({"blockedConnectionsTruncated": False}, False), ({}, False)])      # 舊紀錄沒有
+def test_an_incomplete_blocked_list_says_so(given, shown):
+    data = copy.deepcopy(RESULT)
+    for a in data["attempts"]:
+        a.pop("blockedConnectionsTruncated", None)
+        a["blockedConnections"] = [{"host": "fonts.example", "port": 443, "reason": "not_allowed", "count": 1}]
+    data["attempts"][0].update(given)
+    r = report.build(run(), data, task_names=TASKS)
+    assert [x.blocked_connections_truncated for x in r.results].count(True) == int(shown)
+
+
+_PICTURE, _OTHER = report.IMAGE_BLOCKED, report.CONNECTION_BLOCKED
+
+
+@pytest.mark.parametrize("kind, during, noted", [
+    ("image", True, _PICTURE), *((k, True, _OTHER) for k in ("fetch", "xhr", "document", "script", "websocket")), ("font", True, None), ("stylesheet", True, None),
+    ("image", False, None), ("script", False, None), ("image", None, None), (None, True, None)])
+def test_a_request_blocked_during_the_issue_only_adds_a_line(kind, during, noted):
+    data = copy.deepcopy(RESULT)
+    before = report.build(run(), data, analysis(), task_names=TASKS).issues
+    issue = analysis()["issues"][0]
+    row = {"host": "cdn.example", "port": 443, "reason": "not_allowed", "count": 1, "actionIds": issue["relatedActionIds"][:1] if during else None if during is None else ["act_other"]}
+    for a in data["attempts"]:
+        if a["attemptId"] in issue["affectedAttemptIds"]:
+            a["blockedConnections"] = [{**row, "resourceType": kind} if kind else {k: v for k, v in row.items() if k != "actionIds"}]
+    after = report.build(run(), data, analysis(), task_names=TASKS).issues
+    assert [(i.title, i.severity) for i in after] == [(i.title, i.severity) for i in before]
+    assert after[0].environment_note == noted
 
 
 def test_sensitive_text_is_never_published():
@@ -69,7 +99,7 @@ def test_only_this_run_and_only_stored_shots():
     data["evidence"][0]["runId"] = "run_other"
     keep = {e["evidenceId"] for e in data["evidence"][:3]}
     r = report.build(run(status="stopped"), data, task_names=TASKS, stored=keep)
-    assert {e.id for e in r.evidence} == keep - {data["evidence"][0]["evidenceId"]} and r.completeness == "partial"
+    assert {e.id for e in r.evidence} == keep - {data["evidence"][0]["evidenceId"]} and r.completeness == "partial" and r.evidence_missing == len(data["evidence"]) - 1 - len(r.evidence) > 0      # 別輪的那張不算
 
 
 def test_page_key_is_relative_to_the_version_folder():
@@ -98,14 +128,14 @@ def test_collect_fetches_only_this_run_and_survives_failures(tmp_path, monkeypat
     monkeypatch.setenv("RUN_SHOTS_DIR", str(tmp_path))
     asked = []
 
-    def fetch(path, limit):
+    def fetch(path, limit, timeout):
         asked.append(path)
         if "evd_2" in path:
             raise tester.OFFLINE
         return PNG
     monkeypatch.setattr(tester, "fetch", fetch)
     result = {"evidence": [evidence(), evidence("evd_2"), evidence("evd_3", rid="run_b"), evidence("../x")]}
-    assert shots.collect("prj_a", "run_a", result) == {"evd_1"}
+    assert shots.collect("prj_a", "run_a", result, 9) == {"evd_1"}
     assert asked == ["/internal/runs/run_a/evidence/evd_1/image", "/internal/runs/run_a/evidence/evd_2/image"]
     shots.delete("prj_a")
     assert shots.read("prj_a", "run_a", "evd_1") is None

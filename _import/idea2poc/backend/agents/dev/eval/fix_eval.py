@@ -150,7 +150,7 @@ def run_checks(base_url: str, workdir: Path, shots: Path) -> dict:
     return out
 
 
-MAX_TOKENS = 16384        # dev/llm.complete default; completion_tokens at the cap means the reply was probably cut off
+MAX_TOKENS = 24000        # first request of dev/llm.complete: 12,000 for the answer and the room for thinking (llm.THINKING_ROOM); completion_tokens at the cap means the reply was probably cut off
 
 
 def split(checks: dict):

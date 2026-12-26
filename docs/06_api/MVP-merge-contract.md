@@ -102,6 +102,7 @@ tester 不再有自己的專案、人設、任務、分析、設定與金鑰功�
 | POST | `/testing/runs/{rid}/analysis` | 202；只重做問題整理，不重測 |
 | GET | `/testing/runs/{rid}/report` | 每位人設的結果、問題、點擊圖、`completeness` |
 | GET | `/testing/runs/{rid}/evidence/{eid}.png` | 截圖 |
+| GET | `/testing/runs/{rid}/report.html` | 下載單一 HTML 的 AI 測試報告（標明「AI 模擬」、沒有指令碼與外連、含截圖，上限 30 MB，放不下的寫明張數；不含花費與內部編號）；沒跑完回 `409 run_not_finished`，結案後仍可下載 |
 
 **一輪的狀態**
 
@@ -167,6 +168,7 @@ stateDiagram-v2
 - `no_change`：沒有改到任何東西，`to_version` 是空的，原因在 `error`。`unsupported_capability`＝分流判定做不到，沒有新版本；`not_applied`＝流程產生了新的版本號，但兩版產生的原始碼完全相同；只改設計或配色也算有改到。
 - 每一版的需求、設計與驗收報告取自該版 `trial` 的流程快照；從舊版改起時，內測、方案與下載不會拿到別版的規格。沒有快照的匯入專案用目前的一份。
 - `completed` 但只做到一部分：沒做到的在 `not_done`（`{text, reason}[]`），`changes` 只列有做到的。
+- 只改設計時，頁面會依新設計重新產生，先前對同一頁的程式修正可能沒有保留。這些列在 `lost_fixes`（`{text, version}[]`：當時的問題、修好它的那一版；舊版本沒有存問題時 `text` 是 null），不放進 `not_done`，因為不是這次要求的項目。只列這次改版才弄丟的；試用卡的 `trial_notes.lost_fixes` 列出這一版目前仍缺的全部。有內容時，標題不可以寫成全部完成，要建議重測。
 - 0→1 改版 `failed` 後，`/flow` 會有 `select_proposal`：再選同一案且沒改說明與出發版，從中斷處接續，是同一筆改版；否則回到出發版的 `trial` 重新開始，是新的一筆。
 - 產生方案時，問題還沒整理好或整理失敗回 `409 issues_not_ready`；`no_issues` 只表示整理完、沒有問題。
 - 自動驗收三輪沒過也會回到 `trial`：狀態是 `completed`，`acceptance_verdict=fail`，畫面要說明。
@@ -247,7 +249,7 @@ stateDiagram-v2
 - **判斷方式只有一條：`run_id` 為空的呼叫算專案上限，有 `run_id` 的算該輪上限。** 產生人設、計畫、方案與結案 PRD 沒有 `run_id`；操作決策、判定、問題整理有。
 - 上傳專案也有專案上限。產生人設或計畫時到達上限，該文件的 `job.status` 是 `paused_budget`，專案快照的 `paused` 與 0→1 同格式。調高上限一樣用 `POST /budget`。
 - 0→1 超過上限時，資料庫狀態仍是 `failed`＋`kind=budget`，不改 `graph.py`。快照另給 `paused={reason, limit_usd, spent_usd}`，前端看到它就顯示暫停，不顯示失敗。
-- **只在 `decide` 之前檢查上限**，`judge` 一律放行：操作都做完了，只差判定，此時停下會整段白做。因此可能略微超過上限。
+- **`decide` 到這一輪的上限就停；`judge` 可以再多用上限的 20%**（`UXT_JUDGE_EXTRA`，PM 2026-12-26 暫定）：操作都做完了，只差判定，此時停下會整段白做。額外的也用完就暫停，並在 `message` 說明。每次呼叫前檢查，所以最多超過一次呼叫的費用。
 
 **一輪的續跑以「一位人設」為單位。** 瀏覽器的頁面、登入與輸入內容無法跨暫停保存，同一位人設的任務又可能共用同一個瀏覽器。所以：
 
@@ -318,6 +320,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | 變數 | 設在哪裡 | 用途 |
 |---|---|---|
 | `UXT_TESTER_URL` | backend | 執行器的位址。沒設時，假 AI 用程式裡的假執行器；真 AI 一律回 `503 tester_unavailable` |
+| `UXT_JUDGE_EXTRA` | backend | 判定可以超過這一輪上限的比例，0 到 1，預設 0.2；設錯時用預設值 |
 | `UXT_STEPS_BIND`、`UXT_STEPS_PORT` | backend | agent-steps 另開的埠，預設 `127.0.0.1:8001`；只有設了 `UXT_TESTER_URL` 才開，token 沒設好 backend 不啟動 |
 | `UXT_PREVIEW_URL` | backend | 執行器看到的預覽網址樣板，必須含 `{host}`，例如 `http://{host}.localhost:4173`；原型與上傳的網站共用 |
 | `UXT_SITE_URL` | backend | 只在上傳的網站另外架時才設，格式同上 |
@@ -330,13 +333,13 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 
 現成環境：`_import/idea2poc/scripts/link/start.sh`（不呼叫模型、原型真的建置、只聽本機）；`scripts/link/run.py proto` 或 `upload` 會自己走完一圈。
 
-**目標在內部或外部（已定，待 D 線改 schema 後兩邊一起上）：** `target` 加必填的 `network`，值為 `preview`（我們自己的預覽）或 `external`。首版 backend 一律送 `preview`；tester 收到 `external` 回 `422 validation_failed`。漏送也要擋，不可以猜。
+**目標在內部或外部（backend 與 tester 必須同一批上線；只換一邊，內測就開始不了）：** `target` 加必填的 `network`，值為 `preview`（我們自己的預覽）或 `external`。首版 backend 一律送 `preview`；tester 收到 `external` 回 `422 validation_failed`。漏送也要擋，不可以猜。
 
 ### 3.1 backend → tester
 
 | 方法 | 路徑 | 說明 |
 |---|---|---|
-| POST | `/internal/runs` | 完整快照：`runId`、`target`（起始網址、允許的來源與路徑前綴）、`personas`、`tasks`、`limits`；同一 `runId` 重送回同一輪 |
+| POST | `/internal/runs` | 完整快照：`runId`、`target`（`network`、起始網址、允許的來源與路徑前綴）、`personas`、`tasks`、`limits`；同一 `runId` 重送回同一輪 |
 | GET | `/internal/runs/{runId}` | 狀態與每次嘗試的結果 |
 | GET | `/internal/runs/{runId}/result` | 報告要用的操作、證據與點擊圖；暫停或結束後可取，backend 不必從事件拼 |
 | GET | `/internal/runs/{runId}/events?after=` | SSE；backend 轉成 §2.6 的事件 |
@@ -359,6 +362,30 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 4. **資訊隔離**：`decide` 的輸入不可有成功條件、次數上限、網址與停止標籤。輸入一律用 schema 驗證，多一個欄位就拒絕。
 
 ### 3.3 防重送、重啟與停止
+
+**執行器說的話只當成請求**（它會開別人寫的網頁，要假設 token 可能外流）。backend 依開始時存下的快照檢查，每次呼叫模型前都查：
+
+| 檢查 | 不符時 |
+|---|---|
+| 專案存在、沒有結案；這一輪在執行中 | `not_found`、`run_not_active`、`budget_exceeded`（暫停中） |
+| 嘗試的人設與任務在快照裡；第一次使用後不能改掛別的人設、任務或輪次 | `not_found` |
+| 同一位人設、同一個任務最多 1 ＋「使用者按續跑的次數」次嘗試 | `not_found` |
+| `decide` 第 1 次的六項輸入、`judge` 的任務目標與成功條件，和快照完全相同 | `validation_failed` |
+| 一次嘗試最多有 `maxActions × modelTurnsPerAction ＋ extraModelTurns` 次得到回答的 `decide`（和執行器的回合上限同一個算法）；`judge` 最多 2 次。算的是有回答的次數，不是送給模型的請求次數：失敗後重送、壞回覆重問都不算，只受花費上限限制 | `turn_out_of_order`、`validation_failed` |
+| `judge` 的操作紀錄、錯誤與畫面證據的筆數；一個畫面的文字 20,000 字，其他每段文字 4,000 字 | `validation_failed` |
+| 請求大小：`decide` 16 MB、`judge` 80 MB，依實際收到的位元組數；一張截圖的 base64 最多 600 萬字元；一次嘗試的截圖副本最多「可問的次數 × 2 MB」 | `validation_failed` |
+
+截圖在確定還能花錢之後才存；沒有得到回答就刪掉。`judge` 第 2 次要更正的內容由 backend 依第 1 次的判定重算，執行器送來的 `problems` 只代表「需要更正」，不會交給模型。
+
+內容不符合契約格式也回 `validation_failed`。格式、內容與花費都在存截圖之前檢查。
+
+backend 啟動時就檢查契約檔（`TESTER_CONTRACTS`，沒設時找 `contracts/tester` 或 `_import/product_hatcher/contracts`）：有接執行器時，缺檔就不啟動並說明缺哪個；沒接執行器時只印警告，0→1 照常可用。打包 backend 時要一起帶上。
+
+停止後執行器超過 120 秒仍說還在跑，backend 就把這一輪標成已停止，讓出名額；這時拿不到結果，訊息會說這次做完的紀錄沒有收回來。
+
+backend 同時最多處理 3 個步驟請求，從開始收內容算到處理完（執行器一次只送一個，斷線會重送同一個），多的最多等 60 秒；一個請求的內容要在 30 秒內送完。backend 呼叫執行器的逾時是整個請求的總時間。收結果時，截圖張數依這一輪的人設、任務與次數上限計算，總量最多 1 GB，時間是 60 秒加每張 0.35 秒、最多 10 分鐘，超過的不收。報告的 `evidence_missing` 是列出但沒有收進來的張數，報告頁與下載檔都會寫出來。
+
+操作紀錄與畫面內容本身仍只能相信執行器。
 
 以 `(attemptId, turn)` 為鍵存在 SQLite；`judge` 用 `(attemptId, round)`。
 
@@ -428,7 +455,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 1. 每版一個主機名稱 `<專案>-v<N>.localhost`，用另一個埠，不與原型、前端、API 共用來源。只提供 GET 與 HEAD，**沒有** `/_fill`、`/_ask`、`/_tts`。
 2. 每個回應都帶上一段的標頭，另加 `frame-ancestors <前端來源>` 與 `X-Content-Type-Options: nosniff`，不送 `Access-Control-Allow-Origin`。
 3. 網址只解碼一次，解碼後再確認仍在該版本的資料夾內；`entry` 放進網址前要編碼。
-4. 前端用 `sandbox="allow-scripts allow-forms allow-same-origin"` 的 iframe 顯示：來源與前端不同，所以 `allow-same-origin` 只讓網站用自己的儲存空間，碰不到前端。不給 `allow-top-navigation` 與 `allow-popups`。
+4. 前端用 `sandbox="allow-scripts allow-forms allow-same-origin"` 的 iframe 顯示：來源與前端不同，所以 `allow-same-origin` 只讓網站用自己的儲存空間，碰不到前端。不給 `allow-top-navigation` 與 `allow-popups`。也不給 `allow-downloads`；例外是 0→1 專案（`mode` 為 `0to1`）的原型頁與改版完成頁：那是我們自己產生的原型，它有「匯出」元件，不給的話檔案不會下載；這時也給 `allow="clipboard-write"`。
 5. CSP 擋不住圖片與頁面導向送出的 GET。這些請求讀不到內容，寫入則由上表擋下，所以 **GET 端點不可改資料**。
 
 **開放預覽上傳網站的放行條件：全部完成之前，`/versions` 對上傳專案的 `preview_url` 一律回 `null`，前端不顯示預覽。**
@@ -447,7 +474,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 
 **預覽伺服器與網路**：預覽伺服器和 backend 是不同程序、不同容器，只接 `site` 網路；資料庫檔案不掛給它，版本資料夾唯讀。`control` 網路只有 backend 與 tester。compose 由 PM 寫。`/_fill`、`/_ask` 需要連 backend，所以 0→1 原型在內測時這兩項會失敗，要記成限制，不算原型的問題（**待確認**：是否改由 backend 代轉）。
 
-**被擋的連線**放在 `task-attempt` 的 `blockedConnections`（主機、埠、原因、次數），公開報告是 `results[].blocked_connections`。
+**被擋的連線**放在 `task-attempt` 的 `blockedConnections`（主機、埠、原因、次數、資源類型 `resourceType`、當時的操作 `actionIds`；後兩項可為 null，舊紀錄沒有），公開報告是 `results[].blocked_connections`。清單放不下時 `blockedConnectionsTruncated` 是 true（選填，沒有視為 false），公開報告是 `results[].blocked_connections_truncated`；backend 丟掉名稱不正常的主機時也是 true。下載的報告與問題整理的 AI 都會被告知清單不完整，但不提供沒列出的數量。
 
 - 只記主機與埠，不記路徑與查詢字串，避免把網頁內容帶進報告。
 - 主機名稱仍是受測網頁自己選的文字，可能寫成一句指令。交給模型時和網頁文字一樣當**不可信資料**，不可以放進說明；報告只當純文字顯示。
@@ -506,7 +533,6 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | 分流途中碰到專案上限時原地暫停 | 現在做不到：`triage_feedback` 會吞掉例外，改走「新功能」。要改 `graph.py` |
 | 退回 0→1 前段 | 會重跑下游並產生費用，因此要 `acknowledge_cost` |
 | 匯出整個上傳專案 | 首版不做：上傳專案匯出回 409，0→1 專案包不含內測資料 |
-| 下載單一輪的離線報告 | 使用者 2026-12-25 決定要做，排在 C6 之後。預定端點 `GET /testing/runs/{rid}/report.zip`，還沒結束回 `409 run_not_finished`；在做好之前不出現在 OpenAPI。內容沿用成果包的規則：只收這個專案、這一輪自己的截圖，檔名清理，不含金鑰與本機路徑 |
 | 真手機內測 | 做不到；`mobile` 只是手機寬度的桌面瀏覽器 |
 
 ## 6. 待確認
@@ -521,3 +547,20 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 - 待辦（和 PM 一起做，寫 compose 時）：原型的建置改在**獨立程序、獨立使用者**執行，碰不到資料庫、上傳檔與金鑰。目前建置會在解析後檢查 CSS 與 import，擋下已知寫法；之後不再逐一追新的繞法，剩下的風險由這層隔離處理。
 - 待辦：匯入專案目前沒有畫面。做這個畫面時，覆蓋同編號的專案（`force=true`）前一定要請使用者確認，並標明是否已結案；預設與自動重試都不可以帶 `force`。
 - Haiku 5.5、Sonnet 5.6 的 thinking 往返在 LiteLLM 的實際行為，由 E1 在移植前先驗證。
+
+## 7. 下一版待辦：內測收尾與執行器連線
+
+來源：2026-12-26 對 `cd90c1f`、`d48e367` 的獨立審查，結論是可以合併、沒有必改。第 1～5 項來自這次審查，第 6～8 項是同一晚做加固時記下的。八項已對照 `mvp/next`（`ed312c8`）的程式讀過，**都還沒改；除了第 7 項量過讀取時間，都沒有另外實測重現**。路徑省略 `_import/idea2poc/backend/`；行號會隨改版移動，以函式名稱為準。
+
+| # | 現況 | 建議做法 | 完成條件 |
+|---|---|---|---|
+| 1 | 執行器已結束或暫停、但回應很慢時，`_settle` 會先取結果（最多 3 次、每次 120 秒），再收截圖（最多 600 秒），合計最久約 16 分鐘（依上限推算）。這段期間不會再看有沒有按停止，全機唯一的一輪名額也一直佔著。`app/testing/runs.py` `_result`、`_settle`；`app/testing/shots.py` `collect` | `collect` 每收一張就檢查這一輪是不是「停止中」，是就不再收；`_result` 每次重試之前也檢查 | 收圖途中按停止，正在收的那一張結束後就停止並讓出名額；已收到的截圖保留，沒收到的計入 `evidence_missing` |
+| 2 | 只要 `evidence_missing` 大於 0，就說「整理問題時也沒有看到」；分析還沒跑或失敗時，這句話不成立。`app/testing/report_html.py`、`frontend/src/features/testing/report/ReportPage.tsx`；`app/testing/schemas.py` 的欄位說明也有同一句 | 沒收進來的張數照常顯示；後半句只在分析完成後顯示，改成「AI 整理時沒有看到這些圖片」。網頁與下載的報告一起改，欄位說明改了要重新產生 openapi 與 `schema.gen.ts` | 分析未開始、進行中、失敗時都沒有後半句，完成時才有；網頁與下載的報告一致 |
+| 3 | (a) 建立這一輪的請求逾時，但執行器其實已經收到：後端直接記為失敗，沒有通知執行器停止，立刻重試會被「已有一輪在進行」擋下。(b) 查詢進度一次最多等 120 秒，離線判定卻是 60 秒，所以一次很慢的查詢失敗就會被當成離線。`app/testing/runs.py` `_follow` | (a) 建立逾時時，記為失敗之前先送停止。(b) 查詢進度的逾時要明顯短於 `OFFLINE_SECONDS`，讓離線之前至少能再試一次；數值實作時再定 | (a) 執行器收到但回應逾時後，可以立刻再開一輪。(b) 單獨一次慢查詢不會讓這一輪失敗 |
+| 4 | 連線階段就逾時（主機連不到）也被說成「回應太慢」。`app/testing/tester.py` `call` 的例外處理只看是不是逾時，不分連線前後 | 還沒連上就逾時算「沒有啟動」（`OFFLINE`）；連上之後才逾時算「回應太慢」（`SLOW`）。錯誤代碼不變 | 連不到的主機說「沒有啟動」；連上後不回應說「回應太慢」 |
+| 5 | 測試缺口，都在 `tests/test_c3_runs.py`：(a) 收圖時間依張數增加（`BASE_SECONDS`＋`SHOT_SECONDS`×張數）沒有測試，現有測試只把 `MOST_SECONDS` 設成 0。(b) `test_a_tester_that_is_not_running_is_said_so` 在 `d48e367` 之前也會通過，證明不了那次修改 | (a) 補張數少、張數多、碰到上限三種情況。(b) 保留它當回歸測試，另補第 4 項的連線逾時案例 | 把對應的修改還原時，新測試會失敗 |
+| 6 | 步驟服務同時只處理 3 個請求（`AT_ONCE`）。斷線後重送的相同請求會等第一個做完、共用答案，不會多花錢；但等待時自己也佔一個位置，連續斷線重送會讓其他請求排隊，等滿 60 秒（`WAIT_SECONDS`）就被拒絕。`app/testing/agent_steps.py` `_Gate`、`_places` | 認出是相同請求、開始等答案時就讓出位置。要讀完內容才能認出，所以讀取期間仍要佔位，記憶體上限才守得住 | 同一個請求重送多次時，另一個不同的請求仍能馬上處理；大請求同時湧入時，記憶體上限不變 |
+| 7 | 執行器每給一張截圖，就把這一輪的截圖紀錄整份重讀一次，張數越多越慢：1,800 張時每張約 0.08～0.3 秒（用合成資料量的）。`_import/product_hatcher/src/server/internal/runs.ts` `evidence`、`image` | 這一輪結束後，截圖編號對應的索引只讀一次並留在記憶體；還在跑時照舊。要重建執行器映像 | 1,800 張時，取每張的時間不隨張數增加；`SHOT_SECONDS` 依新的量測重新訂 |
+| 8 | 結果超過 40 MB（`MAX_BODY`）時整份不收：測試跑完也花了錢，卻沒有報告，這一輪記為失敗。推算最大的一輪（1,240～1,840 個畫面、每頁 10,000 字）可能超過，還沒有遇過實例。`app/testing/tester.py` `call`、`app/testing/runs.py` `_result` | 先量最大的一輪實際多大，再決定分段取，或讓執行器縮短結果裡重複的頁面文字。只調高上限會增加後端記憶體用量，不建議單獨採用 | 允許設定內最大的一輪能產生報告；真的超過時，至少保留已完成的任務結果 |
+
+建議順序：3 → 1 → 4（連同 5b）→ 2 → 5a；之後是 8 → 7 → 6。第 3、1 項會讓使用者暫時不能再測；第 2、4、5 項只影響文字或測試；第 8 項後果最重，但只有很大的一輪才可能遇到；第 7、6 項只影響速度與排隊。

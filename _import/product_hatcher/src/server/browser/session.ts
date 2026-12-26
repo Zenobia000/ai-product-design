@@ -261,8 +261,8 @@ export async function createEngine(options: EngineOptions = {}) {
       if (!/^(https?|wss?):/.test(url)) return options.allow?.check({ ...request, permitted: true }) ?? true;
       const target = gate.isTarget(url), asset = publicAssets && ASSETS.has(resourceType) && ["GET", "HEAD"].includes(method) && /:(80|443)$/.test(hostPort(url));
       const sent = (options.allow?.check({ ...request, permitted: target || asset }) ?? true) && (target || asset);
-      if (sent && !target) gate.admit(url);
-      if (!sent && !target) gate.refuse(url);
+      if (sent && !target) gate.admit(url, resourceType);
+      if (!sent && !target) gate.refuse(url, resourceType);
       return sent;
     };
     const cdp = await browser.newBrowserCDPSession();
@@ -378,7 +378,7 @@ export async function createEngine(options: EngineOptions = {}) {
   return {
     tabs, view, viewport, downloads, context, opening, current, step, failure, look, dialogOpened, sampleIntervalMs, navigationTimeoutMs,
     /** 換一批可以連的來源。 */
-    allow: gate.allow, refused: gate.refused,
+    allow: gate.allow, refused: gate.refused, refusedTruncated: gate.refusedTruncated, during: gate.during,
     /** open() 最後看到的畫面。 */
     last: () => last,
     /** 最近一次 open() 沒有拿到網頁，是因為等太久。 */

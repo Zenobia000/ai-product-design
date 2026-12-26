@@ -159,6 +159,11 @@ class InThePage(Base):
         run_steps(f"http://127.0.0.1:{self.srv.port}/preview/w2/v1/", [{"action": "goto", "value": "#/"}, {"action": "wait", "value": "1200"}], Path(self.tmp.name) / "w2", step_timeout_ms=6000)
         self.assertEqual(self.starts(), 0)
 
+    def test_the_page_reads_the_warm_up_reply(self):
+        """An unread reply keeps the request open: the tester then waits out its full 5 s at every step."""
+        ui = (Path(agent.__file__).resolve().parents[3] / "poc-runtime/template/src/lib/ui.jsx").read_text(encoding="utf-8")
+        self.assertIn("JSON.stringify({ warm: lang }) }).then((r) => r.arrayBuffer())", ui)
+
     def test_the_equals_sign_is_never_read_aloud(self):
         form = [{"name": "name", "label": "藥名", "type": "text", "required": True}, {"name": "time", "label": "時間", "type": "time"}]
         spec = {"app_name": "測試", "chosen_style": {"tokens": TOK}, "pages": [{"name": "首頁", "route": "/", "purpose": "p", "maps_to_feature": "f", "components": [

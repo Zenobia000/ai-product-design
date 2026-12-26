@@ -16,7 +16,7 @@ router = APIRouter(prefix="/api/projects/{pid}/checkpoints/{cid}")
 
 
 class RegeneratePreview(BaseModel):
-    estimated_cost_usd: Optional[float] = Field(description="這一步上一次成功的實際花費；沒有紀錄是 null")
+    estimated_cost_usd: Optional[float] = Field(description="這一步上一次成功的實際花費，和實測過的金額取較大的；沒有紀錄是 null")
     remaining_usd: float
     will_mark_stale: list[str] = Field(description="這次按下去才會新標成過期的交接物；停在把關點時後面沒有新產出")
     blocked_reason: Optional[str]
@@ -24,6 +24,15 @@ class RegeneratePreview(BaseModel):
 
 class RegenerateBody(BaseModel):
     note: str = Field("", description=f"最多 {MAX_NOTE} 字")
+
+
+# 真的模型實際花過的金額（美元，2026-12-25 重新產生一次）。上一次的紀錄可能是第一次產生、比較便宜，取兩者較大的，預估才不會偏低
+MEASURED = {"research": 0.0237, "persona_debate": 0.0073}
+
+
+def _estimate(task: str, last: float) -> float:
+    from backend.agents.common import llm
+    return last if llm.is_mock() else max(last, MEASURED.get(task, 0.0))
 
 
 def _plan(pid: str, cid: str) -> tuple[dict, dict, Optional[tuple[str, str]]]:
@@ -55,7 +64,7 @@ def regenerate_preview(pid: str, cid: str):
     p, cp, blocked = _plan(pid, cid)
     task = graph.REGEN_TASK.get(cp["kind"])
     last = db.last_task_stats(pid, [task]) if task else {}
-    return {"estimated_cost_usd": last[task]["cost_usd"] if task in last else None,
+    return {"estimated_cost_usd": _estimate(task, last[task]["cost_usd"]) if task in last else None,
             "remaining_usd": budget.status(pid, p["options"])["remaining_usd"],
             "will_mark_stale": [], "blocked_reason": blocked[1] if blocked else None}
 

@@ -140,6 +140,7 @@
   {"name": "第二次判定重送證據", "contract": "C04", "base": "internal/judge-again.request.json", "patch": [{"op": "add", "path": "/screenshots", "value": []}], "expect": {"keyword": "false schema", "path": "/screenshots"}},
   {"name": "送出需要登入的任務", "contract": "C04", "base": "internal/create-run.request.json", "patch": [{"op": "replace", "path": "/tasks/0/startConditions/login", "value": "logged_in"}], "expect": {"keyword": "enum", "path": "/tasks/0/startConditions/login"}},
   {"name": "路徑前綴不是路徑", "contract": "C04", "base": "internal/create-run.request.json", "patch": [{"op": "replace", "path": "/target/pathPrefix", "value": "//other.example"}], "expect": {"keyword": "pattern", "path": "/target/pathPrefix"}},
+  {"name": "沒說明目標在內部或外部", "contract": "C04", "base": "internal/create-run.request.json", "patch": [{"op": "remove", "path": "/target/network"}], "expect": {"keyword": "required", "path": "/target"}},
   {"name": "暫停卻沒有原因", "contract": "C04", "base": "internal/run-paused.response.json", "patch": [{"op": "replace", "path": "/pause", "value": null}], "expect": {"keyword": "type", "path": "/pause"}},
   {"name": "修改失敗卻附上檔案", "contract": "C04", "base": "internal/apply-failed.response.json", "patch": [{"op": "replace", "path": "/archive", "value": "UEsFBg=="}], "expect": {"keyword": "type", "path": "/archive"}},
   {"name": "修改到資料夾外的檔案", "contract": "C04", "base": "internal/apply.request.json", "patch": [{"op": "replace", "path": "/edits/0/path", "value": "../index.html"}], "expect": {"keyword": "pattern", "path": "/edits/0/path"}},
