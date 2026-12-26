@@ -7,6 +7,7 @@ import { ApiFailure, api, post, put } from "../../shared/api/client";
 import type { Schemas } from "../../shared/api/types";
 import { Button, ConfirmDialog, EmptyState, LinkButton, Notice, Select, Skeleton, Tag, TextArea, TextField, useClosed } from "../../shared/ui";
 import { useFlow } from "../../shared/api/queries";
+import { lostFixUnverified } from "../../shared/ui/LostFixes";
 import { FinishDialog, NOTE_HINT, NOTE_LABEL, ProjectPaused, finishBody, useDoc, useRefresh } from "./common";
 import { failureText } from "./ProposalsPage";
 import s from "./iteration.module.css";
@@ -80,11 +81,13 @@ export function ClosingPage() {
   const flow = useFlow(pid).data;
   const revisions = useDoc<Schemas["Revision"][]>(pid, ["revisions"], "/iteration/revisions", !closed).data;
   const lastRevision = revisions?.at(-1);
-  const blocked = !flow || flow.actions?.includes("finish") ? null : flow.active_run_id ? "內測還在進行" : lastRevision?.status === "running" ? "改版還在進行" : "專案現在還不能結案";
-  const unverified = lastRevision ? [...(lastRevision.not_done ?? []).map((n) => `沒做到：${n.text}`), ...(lastRevision.unverified ?? [])] : [];
+  const blocked = !flow || flow.actions?.includes("finish") ? null : flow.active_run_id ? "內測還在進行，結束後才能結案" : lastRevision?.status === "running" ? "改版還在進行，完成後才能結案" : "還有步驟沒完成，完成後才能結案";
+  const made = revisions?.filter((r) => r.status === "completed").at(-1); // 失敗或沒有改動的不算，目前的版本是最後一次完成的那次做的
+  const unverified = made ? [...(made.not_done ?? []).map((n) => `沒做到：${n.text}`), ...(made.lost_fixes ?? []).map(lostFixUnverified), ...(made.unverified ?? [])] : [];
   const editions = [...(latest?.editions ?? [])].reverse();
   const viewing = old === undefined ? undefined : editions.find((e) => e.version === old);
   const [finishing, setFinishing] = useState(false);
+  const [reloads, setReloads] = useState(0); // 「載入最新內容」要換掉輸入的值；一般存檔不重建表單，「已儲存」與焦點才會留著
   // 沒產生完成時再試一次，要用同一段意見；重新整理頁面後就要自己再填
   const sent = (useLocation().state as { note?: string } | null)?.note ?? "";
   const [note, setNote] = useState(sent);
@@ -113,7 +116,7 @@ export function ClosingPage() {
   );
   const aside = job === "running" ? null : job === "paused_budget" ? <ProjectPaused pid={pid} /> : prd?.status === "ready" ? (
     <>
-      {old === undefined ? <OutcomeForm key={prd.version} pid={pid} prd={prd} /> : <OutcomeView prd={prd} />}
+      {old === undefined ? <OutcomeForm key={`${editionOf(prd)?.number}-${reloads}`} pid={pid} prd={prd} onReload={() => void refresh().then(() => setReloads((n) => n + 1))} /> : <OutcomeView prd={prd} />}
       <Button onClick={() => download(prd)}>匯出 Markdown</Button>
       {!closed && job !== "failed" && <Button blockedReason={blocked} onClick={() => setFinishing(true)}>再結案一次</Button>}
       {closed && reopenCode !== "reopen_unavailable" && <p className={s.meta}>想重新整理這份 PRD？先重新打開專案，再結案一次，結案時可以加註意見。這一份會保留。</p>}
@@ -162,7 +165,7 @@ export function ClosingPage() {
                 {r.basis && `依據：${r.basis}`}
                 {r.run_id && <>　<Link to={`/projects/${pid}/testing/runs/${r.run_id}/report`}>看內測報告</Link></>}
               </p>
-              {r.version != null && <p className={s.meta}>第 {r.version} 版</p>}
+              {r.version != null && <p className={s.meta}>產品版本：第 {r.version} 版</p>}
             </article>
           ))}
         </>
@@ -201,12 +204,12 @@ function OutcomeView({ prd }: { prd: Prd }) {
   );
 }
 
-function OutcomeForm({ pid, prd }: { pid: string; prd: Prd }) {
+function OutcomeForm({ pid, prd, onReload }: { pid: string; prd: Prd; onReload(): void }) {
   const refresh = useRefresh(pid);
   const [value, setValue] = useState<Outcome>(prd.outcome ?? EMPTY);
   const save = useMutation({
     mutationFn: () => put<Prd>(`/projects/${pid}/iteration/closing-prd`, { base_version: prd.version, outcome: value }),
-    onSuccess: () => void refresh(),
+    onSuccess: () => refresh(), // 等讀到新的版本號才算存完，接著再存才不會衝突
   });
   const conflict = save.error instanceof ApiFailure && save.error.code === "version_conflict";
   return (
@@ -221,7 +224,7 @@ function OutcomeForm({ pid, prd }: { pid: string; prd: Prd }) {
       {save.isSuccess && <p role="status">已儲存</p>}
       {save.error && (
         <Notice tone="bad" title={failureText(save.error)!} live="alert" level={3}
-          actions={conflict && <Button small onClick={() => void refresh().then(() => save.reset())}>載入最新內容</Button>}>
+          actions={conflict && <Button small onClick={onReload}>載入最新內容</Button>}>
           {conflict && <p>載入後，目前輸入的內容會被取代。</p>}
         </Notice>
       )}
