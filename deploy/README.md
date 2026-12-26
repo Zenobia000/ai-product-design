@@ -52,6 +52,7 @@ Git Bash 把 `$env:名稱 = "值"` 換成 `export 名稱=值`，金鑰用 `read 
 
 - `web`、`link` 沒有對外出口，也沒有宿主的閘道位址。示範模式只有 frontend 接得到一般網路；真的 AI 時 backend 多一個出口，preview 因為共用網路也有。
 - 執行器完全不連公開網路：受測網站的外部字型、圖片與程式檔都載不到。
+- 改啟動設定後跑 `python -m pytest deploy/test_compose.py`（只讀設定，不開容器）。
 - 執行器的健康檢查（`deploy/isolation.mjs`）每分鐘實際連一次：API、前端、產品預覽、宿主與公開網路都要連不到，只有 `backend:8001`、`backend:4174` 連得到。啟動時不對，前端就不會開；開好之後才變成不對，只會顯示 unhealthy，不會自動關閉。
 - 真的 AI 時，後端自己也會檢查內測埠的隔離（契約 §3.4.1）。preview 等的是「backend 容器已開」、不是「已健康」，後端等的是預覽的埠，所以不會互等。
 - 要重開後端用 `docker compose restart backend`，preview 會一起重開。單獨 `docker restart` 後端會讓 preview 失去網路。

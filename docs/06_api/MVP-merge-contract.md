@@ -497,7 +497,7 @@ backend 同時最多處理 3 個步驟請求，從開始收內容算到處理完
 
 **內測時執行器放行的來源：** 首版 `allowedOrigins` 只有一個值，就是受測版本自己的來源；網站自己的 API 若在別的來源，首版不支援。人設只能走到 `target.allowedOrigins`（該版本自己的來源）裡、符合 `pathPrefix` 的頁面；公開網路的子資源依上表。API、前端、原型預覽與 tester 自己的位址**一律封鎖**，即使出現在 `allowedOrigins` 也一樣；沿用既有 `gate.ts` 在連線當下檢查的作法，封鎖對象要從本機的埠改成 compose 內的主機名稱與埠（待 D 線）。
 
-### 3.4.1 內測專用預覽埠（草案，分支 mvp/preview-test-port；compose 與試用環境尚未改）
+### 3.4.1 內測專用預覽埠（compose 的設定見 `deploy/README.md`）
 
 預覽伺服器多開一個只給執行器的埠，產品使用的埠執行器連不到。
 
