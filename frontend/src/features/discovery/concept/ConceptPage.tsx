@@ -47,7 +47,7 @@ function Book({ concept }: { concept: Concept }) {
             <ul>{section.items.map((item, j) => (
               <li key={j}><b>{item.label}</b> {item.text} {item.testimonies?.length ? <Tag tone="human">{saidLabel(item)}</Tag> : <Source source={item.source} count={item.evidence_count} />}
                 {item.testimonies?.map((t) => (
-                  <blockquote key={t.id}>{stances(item).length > 1 && <b>{STANCE[t.stance ?? "none"]}</b>}「{t.quote}」<small>受訪者 {t.respondent_label}・證言 {t.id}</small></blockquote>
+                  <blockquote key={t.id}>{stances(item).length > 1 && <b>{STANCE[t.stance ?? "none"]}</b>}「{t.quote}」<small>{t.respondent_label.startsWith("受訪者") ? t.respondent_label : `受訪者 ${t.respondent_label}`}・證言 {t.id}</small></blockquote>
                 ))}
               </li>
             ))}</ul>

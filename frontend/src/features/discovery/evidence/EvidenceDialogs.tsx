@@ -31,7 +31,7 @@ export function UploadDialog({ pid, onClose }: { pid: string; onClose(): void })
         onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
       <TextField label="同意範圍（必填）" hint="例：專案內部與交付摘要" value={scope} error={tried && !scope.trim() ? "請寫受訪者同意的使用範圍" : null} onChange={(e) => setScope(e.target.value)} />
       <TextField label="審核人（選填）" value={reviewer} onChange={(e) => setReviewer(e.target.value)} />
-      <TextField label="受訪者代號（選填）" value={label} onChange={(e) => setLabel(e.target.value)} />
+      <TextField label="受訪者代號（選填）" hint="整份都是同一位受訪者才填；沒填就照逐字稿裡的稱呼分人" value={label} onChange={(e) => setLabel(e.target.value)} />
       <p>{CLOUD_NOTE}</p>
       {upload.isError && <Notice tone="bad" title={upload.error.message || "上傳失敗"} live="alert" level={3} />}
     </Dialog>

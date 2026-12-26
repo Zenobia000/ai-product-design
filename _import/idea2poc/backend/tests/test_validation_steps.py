@@ -174,6 +174,12 @@ def test_real_agents_with_llm_mock_pass_the_contract(monkeypatch, tmp_path):
     validation.add_file(pid, "t.txt", mock.SAMPLE_TRANSCRIPT, "課程作業", None, "")
     r = validation.extract(pid, ex)
     assert r["extract_status"] == "idle" and r["testimonies"] and all(t["review_status"] == "pending" and t["locator"]["line_start"] >= 1 for t in r["testimonies"])
+    # 沒填代號時照逐字稿的稱呼分人，不拿檔名當成一位；另一份的「受訪者A」是另一個人；填了代號就用填的
+    assert {t["respondent_label"] for t in r["testimonies"]} == {"受訪者A", "受訪者B", "受訪者C"}
+    other = db.create_project("x", "x", {})["id"]
+    for name, label in (("a.txt", ""), ("b.txt", ""), ("c.txt", "C01")):
+        validation.add_file(other, name, "受訪者A：我用課名找不到想要的書。\n", "課程作業", None, label)
+    assert [t["respondent_label"] for t in validation.extract(other, ex)["testimonies"]] == ["受訪者A", "受訪者A（b.txt）", "C01"]
     # 使用者核可並採納：支持的那幾則讓對應的假設變成真人確認，被反駁的不算
     from backend.app import concept
     for t in r["testimonies"]:

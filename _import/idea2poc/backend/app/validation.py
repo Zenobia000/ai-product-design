@@ -418,18 +418,24 @@ def extract(pid: str, extractor, files: Optional[list[str]] = None) -> dict:
                 r = load(pid)
                 r["testimonies"] = [t for t in r["testimonies"] if t["file_id"] != f["id"]]
                 start = _next_no(r)
-            out = extractor(pid, f, text, start, hyps) or {}
+            # 上傳時沒填代號，存的是檔名。檔名不是人：不可以蓋掉逐字稿裡的「受訪者A、受訪者B」，不然整份只算一位
+            named = f["respondent_label"] != f["name"][:40]
+            out = extractor(pid, f if named else {**f, "respondent_label": ""}, text, start, hyps) or {}
             with LOCK:
                 r = load(pid)
                 r["testimonies"] = [t for t in r["testimonies"] if t["file_id"] != f["id"]]
                 kept: set[str] = set()
+                others = {t["respondent_label"] for t in r["testimonies"]}
                 for t in out.get("testimonies") or []:
                     loc = locate(text, str(t.get("quote") or ""))
                     if not loc:
                         r["dropped"].append({"kind": "testimony", "file_id": f["id"], "text": str(t.get("quote"))[:120], "reason": "逐字稿裡找不到這段話"})
                         continue
+                    who = str(t.get("respondent_label") or f["respondent_label"])
+                    if not named and who in others:                    # 兩份逐字稿各有一位「受訪者A」：當成不同的人
+                        who = f"{who}（{f['name'][:40]}）"
                     r["testimonies"].append({"id": str(t["id"]), "quote": str(t["quote"]).strip(), "file_id": f["id"], "locator": loc,
-                                             "respondent_label": str(t.get("respondent_label") or f["respondent_label"]), "extracted_by": "ai",
+                                             "respondent_label": who, "extracted_by": "ai",
                                              "review_status": "pending", "external_ok": True if extractor is fake_extractor else None,      # 沒有人問過就是 None；能不能送出去由 closing_text.may_send 判斷，不看模型怎麼說
                                              "stance": t.get("stance") if t.get("stance") in ("support", "refute", "reserved") else None,
                                              "hypothesis_ids": [h for h in t.get("hypothesis_ids") or [] if h in {x["id"] for x in hyps}]})

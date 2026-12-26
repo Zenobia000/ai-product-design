@@ -269,7 +269,7 @@ def plain_draft(i: ai.ClosingIn) -> dict:
     wants = [{"text": f"解決「{x['title']}」", "acceptance": [x.get("recommendation") or "重新測試時不再出現這個問題"], "basis": {**basis, "issueIds": [k]}} for k, x in issues]
     wants += [{"text": c["description"], "acceptance": ["試用時可以照這句話做到"], "basis": {**basis, "criterionIds": [c["id"]]}} for c in i.product.acceptance_criteria]
     done = [c["text"] for r in included(i) for c in r.get("changes") or []] + [r["note"] for r in included(i) if not r.get("changes") and r.get("note")]
-    return {"problem": lines("想解決的問題") or i.product.summary.strip() or NONE, "problemBasis": {**basis, "issueIds": [k for k, _ in issues[:1]]}, "users": lines("目標客群") or NONE,
+    return {"problem": lines("想解決的問題") or i.product.summary.strip() or NONE, "problemBasis": {**basis, "issueIds": [k for k, _ in issues[:1]], "testimonyIds": [x["id"] for x in sent_testimonies(i)]}, "users": lines("目標客群") or NONE,
             "solution": "；".join([*done, *_can(i)]) or lines("主要功能") or "沒有改版，維持原本的內容。",
             "unverified": ["這份文件由示範用的假 AI 依專案紀錄排列，沒有呼叫模型。", *(u for r in included(i) for u in r.get("unverified") or [])],
             "requirements": wants[:12] or [{"text": f"維持「{i.product.title}」目前的功能", "acceptance": ["網站可以打開"], "basis": basis}]}

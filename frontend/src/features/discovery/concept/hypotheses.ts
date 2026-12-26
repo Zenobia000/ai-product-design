@@ -31,7 +31,7 @@ export function heardFacts(c: Concept) {
   const split = count(disputed);
   const unsure = count((i) => !has(i, "refute") && !has(i, "support"));
   return [`${all.length} 條假設`, `${count((i) => has(i, "support") && !has(i, "refute"))} 條有受訪者支持`,
-    split && `${split} 條說法不一`, against && `${against} 條只有反駁`, unsure && `${unsure} 條只有保留的說法`].filter(Boolean).join("，");
+    split && `${split} 條說法不一`, against && `${against} 條只有反駁`, unsure && `${unsure} 條沒有明確支持或反駁`].filter(Boolean).join("，");
 }
 
 /** 還沒問過真人的提醒；每條假設都有受訪者說法就不用提醒。 */
