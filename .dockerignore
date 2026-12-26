@@ -1,0 +1,15 @@
+.git
+**/.env
+**/.env.*
+**/node_modules
+**/dist
+**/__pycache__
+**/.venv*
+**/.deps
+**/data
+**/versions
+**/secrets.txt
+docs
+design
+assets
+evals

@@ -1,0 +1,156 @@
+# 一個指令開整套（示範模式：假 AI，不需要金鑰）：
+#   docker compose up -d --build        開好後到 http://127.0.0.1:8480
+#   docker compose down                 關閉，資料保留；加 -v 連資料一起刪
+# 接真的 AI 是另一個指令，見 deploy/README.md。
+name: insightdock-app
+
+x-paths: &paths        # 程式的位置只寫在這裡。*_DIR：在 repo 的位置；*_PATH：在後端映像裡的位置（相對 /srv/app）
+  BACKEND_DIR: _import/idea2poc/backend
+  SHARED_DIR: _import/idea2poc/shared
+  RUNTIME_DIR: _import/idea2poc/poc-runtime
+  RUNTIME_PATH: poc-runtime
+  TESTER_DIR: &tester-dir _import/product_hatcher
+  TESTER_PATH: product_hatcher
+  FRONTEND_DIR: frontend
+
+x-app: &app
+  image: insightdock-app-backend
+  init: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-env: &env            # 後端與預覽要一樣：同一個資料庫、同一組預覽位址，後端才檢查得出隔離有沒有做好
+  IDEA2POC_DB: /var/lib/app/data/app.db
+  UPLOADS_DIR: /var/lib/app/data/uploads
+  POC_VERSIONS_DIR: /var/lib/app/versions
+  POC_PREVIEW_PORT: "${PREVIEW_PORT:-4480}"
+  POC_PREVIEW_BIND: 172.29.91.10,127.0.0.1      # 產品用；後端自己截圖走 127.0.0.1。不可以改成 0.0.0.0
+  POC_PREVIEW_TEST_BIND: 172.29.92.10           # 執行器用，只開得到正在內測的版本
+  POC_PREVIEW_TEST_PORT: "4174"
+  IDEA2POC_SITE_PREVIEW: "1"
+  IDEA2POC_ALLOWED_HOSTS: backend,172.29.91.10
+  IDEA2POC_ALLOWED_ORIGINS: http://127.0.0.1:${APP_PORT:-8480},http://localhost:${APP_PORT:-8480}
+
+services:
+  tokens:              # 跑一次就結束：產生後端與執行器互相呼叫用的 token
+    <<: *app
+    build: &backend-build { context: ., dockerfile: deploy/backend.Dockerfile, args: *paths }
+    command: ["python", "-I", "/srv/deploy/tokens.py"]
+    network_mode: none
+    volumes: [tokens:/var/lib/app/tokens]
+
+  backend:
+    <<: *app
+    build: *backend-build
+    depends_on:
+      tokens: { condition: service_completed_successfully }
+    environment:
+      <<: *env
+      LLM_MOCK: "1"
+      UXT_FAKE_AI: scripted
+      IDEA2POC_AGENTS: auto
+      IDEA2POC_STYLE_PREVIEWS: "1"
+      IDEA2POC_PREVIEW_AUTOSTART: "0"           # 預覽是下面的服務
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+      ACCEPTANCE_OUT_DIR: /var/lib/app/data/acceptance
+      ATTACHMENTS_DIR: /var/lib/app/data/attachments
+      RESEARCH_CACHE_DIR: /var/lib/app/data/research
+      LLM_USAGE_LOG: /var/lib/app/data/llm_usage.jsonl
+      # API 只聽 web，AI 步驟只聽 link：執行器連不到 API
+      HOST: 172.29.91.10
+      PORT: "8000"
+      UXT_STEPS_BIND: 172.29.92.10
+      UXT_STEPS_PORT: "8001"
+      UXT_TESTER_URL: http://tester:4310
+      UXT_PREVIEW_URL: http://{host}.localhost:${PREVIEW_PORT:-4480}
+    volumes: ["data:/var/lib/app/data", "versions:/var/lib/app/versions", "tokens:/var/lib/app/tokens:ro"]
+    networks:
+      web: { ipv4_address: 172.29.91.10 }
+      link: { ipv4_address: 172.29.92.10 }
+    shm_size: 512m
+    mem_limit: 3g
+    cpus: 2
+    healthcheck:
+      test: ["CMD", "python", "/srv/deploy/health.py"]
+      interval: 30s
+      timeout: 15s
+      start_period: 120s
+      start_interval: 3s
+
+  # 原型與上傳網站。和後端共用網路、不共用程序：後端先開、等預覽的埠出現才算啟動，兩邊不會互等；這裡拿不到金鑰與 token
+  preview:
+    <<: *app
+    command: ["python", "-m", "backend.app.site_preview"]
+    depends_on:
+      backend: { condition: service_started, restart: true }
+    network_mode: service:backend
+    environment:
+      <<: *env
+      IDEA2POC_API: http://172.29.91.10:8000
+      TTS_ENGINE: browser
+    volumes: ["data:/var/lib/app/data", "versions:/var/lib/app/versions"]
+    mem_limit: 512m
+
+  tester:
+    image: insightdock-app-tester
+    build: { context: *tester-dir, target: runtime }
+    depends_on:
+      tokens: { condition: service_completed_successfully }
+      backend: { condition: service_started }
+    entrypoint: ["tini", "--", "sh", "-c", 'export UXT_INTERNAL_TOKEN="$$(cat /run/tokens/internal)" UXT_BACKEND_TOKEN="$$(cat /run/tokens/backend)"; exec node src/server/main.ts']
+    environment:       # 不給任何模型金鑰
+      UXT_HOST: 0.0.0.0
+      UXT_ALLOWED_HOSTS: tester
+      UXT_BACKEND_URL: http://backend:8001
+      UXT_PREVIEW_UPSTREAM: backend:4174
+      UXT_PUBLIC_ASSETS: "0"                    # 受測頁面完全不讀公開網路；這個網路本來也沒有出口
+      MUST_REACH: backend:8001,backend:4174
+      MUST_NOT_REACH: "backend:8000,backend:${PREVIEW_PORT:-4480},172.29.91.10:8000,172.29.91.10:${PREVIEW_PORT:-4480},172.29.91.20:8080,172.29.91.20:8081,172.29.90.20:8080,172.29.90.20:8081,\
+        host.docker.internal:${APP_PORT:-8480},host.docker.internal:${PREVIEW_PORT:-4480},172.29.92.1:${APP_PORT:-8480},172.29.92.1:${PREVIEW_PORT:-4480},1.1.1.1:443"
+    volumes: ["tester:/var/lib/tester/data", "tokens:/run/tokens:ro", "./deploy/isolation.mjs:/opt/isolation.mjs:ro"]
+    networks: [link]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 1g
+    mem_limit: 2g
+    cpus: 2
+    healthcheck:
+      test: ["CMD", "node", "/opt/isolation.mjs"]
+      interval: 60s
+      timeout: 15s
+      start_period: 180s
+      start_interval: 5s
+
+  frontend:            # 唯一對本機開埠的服務。執行器的隔離不對就不會開
+    image: insightdock-app-frontend
+    build: { context: ., dockerfile: deploy/frontend.Dockerfile, args: *paths }
+    depends_on:
+      backend: { condition: service_healthy }
+      tester: { condition: service_healthy }
+    environment:
+      PREVIEW_PORT: "${PREVIEW_PORT:-4480}"
+      NGINX_ENVSUBST_FILTER: ^PREVIEW_PORT$$
+    ports: ["127.0.0.1:${APP_PORT:-8480}:8080", "127.0.0.1:${PREVIEW_PORT:-4480}:8081"]
+    networks:
+      front: { ipv4_address: 172.29.90.20 }
+      web: { ipv4_address: 172.29.91.20 }
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+
+networks:
+  front:               # 只有前端：開埠到本機要用一般網路
+    ipam: { config: [{ subnet: 172.29.90.0/24 }] }
+  web: &closed         # 前端 → 後端與預覽。isolated：連宿主的閘道位址都不給（Docker Engine 28 以上）
+    internal: true
+    driver_opts: { com.docker.network.bridge.gateway_mode_ipv4: isolated }
+    ipam: { config: [{ subnet: 172.29.91.0/24 }] }
+  link:                # 後端 ↔ 執行器
+    <<: *closed
+    ipam: { config: [{ subnet: 172.29.92.0/24 }] }
+
+volumes:
+  data:
+  versions:
+  tester:
+  tokens:

@@ -1,0 +1,18 @@
+# 接真的 AI，會花錢。和 compose.yaml 一起用，缺一項就不啟動；資料和示範模式分開。用法見 deploy/README.md。
+name: insightdock-app-real
+
+services:
+  backend:             # 金鑰只給這個服務
+    environment:
+      LLM_MOCK: "0"
+      UXT_FAKE_AI: ""
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:?沒有設定金鑰}"
+      IDEA2POC_BUDGET_USD: "${IDEA2POC_BUDGET_USD:?沒有設定 0→1 每個專案的花費上限（美元）}"
+      UXT_RUN_BUDGET_USD: "${UXT_RUN_BUDGET_USD:?沒有設定 1→100 每輪內測的花費上限（美元）}"
+      LLM_MODEL_STRONG: anthropic/claude-sonnet-5-6
+      LLM_MAX_RETRIES: "1"
+    networks:
+      out: {}          # 呼叫模型與查資料要用；示範模式沒有這個出口
+
+networks:
+  out: {}

@@ -1,0 +1,72 @@
+# 一個指令開整套
+
+需要 Docker Desktop（Docker Engine 28 以上），可用記憶體 4.5 GB 以上。在 repo 根目錄執行。第一次要建映像、下載套件，會比較久。
+
+## 示範模式（預設）
+
+假 AI，不需要金鑰、不花錢，0→1 與 1→100 都走得完。
+
+```bash
+docker compose up -d --build     # 開；結束時沒有錯誤就是好了 → http://127.0.0.1:8480
+docker compose down              # 關，資料保留，下次接著用
+docker compose down -v           # 關，而且刪除所有資料（不能復原）
+```
+
+- 1→100 可以上傳 `_import/idea2poc/scripts/link/book-site` 壓成的 zip。
+- 假 AI 只會操作內附的示範內容（「書換書」原型與這個示範網站）；別的題目請用真的 AI。
+- 埠被佔用時：設 `APP_PORT`、`PREVIEW_PORT` 再開（預設 8480、4480），關閉時不用設。
+
+## 真的 AI（會花錢）
+
+三個值都要有，缺一個就不啟動。金鑰只放在目前的終端機，不要寫進 repo。
+
+PowerShell：
+
+```powershell
+$env:ANTHROPIC_API_KEY = Read-Host "金鑰"      # 貼上後按 Enter
+$env:IDEA2POC_BUDGET_USD = "1.2"               # 0→1 每個專案的上限（美元）
+$env:UXT_RUN_BUDGET_USD = "0.8"                # 1→100 每輪內測的上限（判定結果最多再多兩成）
+docker compose -f compose.yaml -f compose.real.yaml up -d --build
+docker compose -p insightdock-app-real down    # 關；不需要那三個值
+```
+
+Git Bash 把 `$env:名稱 = "值"` 換成 `export 名稱=值`，金鑰用 `read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY`。
+
+- 資料和示範模式分開（`insightdock-app-real_*`），兩種模式不能同時開，先關掉一個。
+- `docker compose config` 與 `docker inspect` 會顯示金鑰，不要貼給別人。
+- 關閉前先在畫面上停止進行中的工作：中斷的請求已經花錢，帳不一定記得到。
+
+## 開不起來時
+
+看 `docker compose ps -a` 哪個服務不是 healthy，再看它的紀錄：`docker compose logs backend`、`docker inspect --format "{{json .State.Health}}" <容器>`。
+
+## 服務與網路
+
+| 服務 | 網路 | 本機埠 | 拿得到的東西 |
+|---|---|---|---|
+| frontend（nginx） | front、web | 127.0.0.1:8480（網頁與 `/api`）、127.0.0.1:4480（產品預覽） | 靜態檔 |
+| backend | web（API 8000）、link（AI 步驟 8001）；真的 AI 時多一個 out | 無 | 資料、token、金鑰 |
+| preview | 和 backend 共用 | 無 | 資料；沒有金鑰與 token |
+| tester（執行器） | link | 無 | 自己的資料、token；沒有金鑰 |
+| tokens | 無 | 無 | 跑一次就結束，產生兩個 token |
+
+- `web`、`link` 沒有對外出口，也沒有宿主的閘道位址。示範模式只有 frontend 接得到一般網路；真的 AI 時 backend 多一個出口，preview 因為共用網路也有。
+- 執行器完全不連公開網路：受測網站的外部字型、圖片與程式檔都載不到。
+- 執行器的健康檢查（`deploy/isolation.mjs`）每分鐘實際連一次：API、前端、產品預覽、宿主與公開網路都要連不到，只有 `backend:8001`、`backend:4174` 連得到。啟動時不對，前端就不會開；開好之後才變成不對，只會顯示 unhealthy，不會自動關閉。
+- 真的 AI 時，後端自己也會檢查內測埠的隔離（契約 §3.4.1）。preview 等的是「backend 容器已開」、不是「已健康」，後端等的是預覽的埠，所以不會互等。
+- 要重開後端用 `docker compose restart backend`，preview 會一起重開。單獨 `docker restart` 後端會讓 preview 失去網路。
+- token 第一次啟動時產生，放在 `tokens` volume；要換就先關掉再 `docker volume rm insightdock-app_tokens`。
+
+## 改程式位置
+
+只改 `compose.yaml` 最上面的 `x-paths`。`*_DIR` 是在 repo 的位置，`*_PATH` 是在後端映像裡的位置；Dockerfile 沒有預設值。
+
+## 版本固定
+
+- 基底映像都有 digest；Python 照 `requirements.lock`，原型建置套件照 `template-lock.json`，其餘照各資料夾的 `package-lock.json`。apt 套件沒有固定版本。
+- `backend/pyproject.toml` 或 `poc-runtime/template/package.json` 改了相依套件時，兩個 lock 要一起更新。
+
+## 已知限制
+
+- 建置原型（`vite build`）和後端是同一個使用者，讀得到資料與後端程序的環境變數，真的 AI 時包含金鑰。
+- 正在內測的版本，被攻破的執行器讀得到；同時測兩個專案時兩個都看得到。
