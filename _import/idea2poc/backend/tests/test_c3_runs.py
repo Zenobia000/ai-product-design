@@ -1042,3 +1042,21 @@ def test_the_tester_port_is_open_only_while_a_run_is_active(client, pid, slow):
         time.sleep(0.02)
     assert registered() == []
     assert test_grants.ai_calls(run["id"]) == {}
+
+
+def test_the_tester_port_is_renewed_right_after_a_slow_start(client, pid, monkeypatch):
+    """執行器收下這一輪花了多久都要算進去，不然登記會先到期。"""
+    seen, real, admit = [], tester.call, runs._admit
+
+    def call(method, path, *a, **k):
+        seen.append(f"{method} {path.count('/')}")
+        if method == "POST" and path == "/internal/runs":
+            time.sleep(0.4)
+        return real(method, path, *a, **k)
+    monkeypatch.setattr(tester, "call", call)
+    monkeypatch.setattr(runs, "_admit", lambda r: seen.append("admit") or admit(r))
+    monkeypatch.setattr(runs, "ADMIT_SECONDS", 0.3)
+    ready(client, pid)
+    seen.clear()
+    until(client, begin(client, pid), lambda r: r["status"] in runs.ENDED)
+    assert seen[seen.index("admit"):][:4] == ["admit", "POST 2", "admit", "GET 3"]

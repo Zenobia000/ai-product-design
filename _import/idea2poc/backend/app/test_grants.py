@@ -1,7 +1,7 @@
 """內測預覽的登記：哪些版本現在開給 AI 測試者看，以及頁面有沒有真的要用 AI。
 
 一次使用登記一筆（owner＝一輪內測或一次觀察），同一版可以同時有多筆。到期時間在使用中持續延長；
-後端當掉沒刪時，幾分鐘後自己失效。AI 呼叫只記路徑與次數，不記內容。
+後端當掉沒刪時，幾分鐘後自己失效。AI 呼叫只記路徑，不記內容與次數。
 """
 from __future__ import annotations
 
@@ -29,9 +29,12 @@ def renew(owner: str) -> None:
         c.execute("UPDATE test_grants SET expires_at=? WHERE owner=?", (time.time() + TTL_S, owner))
 
 
-def release(owner: str) -> None:
+def release(owner: str, forget: bool = False) -> None:
+    """forget：連 AI 呼叫的紀錄一起刪（沒有報告會用到時）。"""
     with db.conn() as c:
         c.execute("DELETE FROM test_grants WHERE owner=?", (owner,))
+        if forget:
+            c.execute("DELETE FROM test_ai_calls WHERE owner=?", (owner,))
 
 
 def allow(label: str) -> bool:
@@ -40,13 +43,18 @@ def allow(label: str) -> bool:
 
 
 def record(label: str, route: str) -> None:
-    """同一版同時有兩個使用者時分不出是誰叫的，兩邊都記。"""
-    with db.conn() as c:
-        c.execute("INSERT INTO test_ai_calls(owner, route, calls) SELECT owner, ?, 1 FROM test_grants WHERE label=? AND expires_at>? "
-                  "ON CONFLICT(owner, route) DO UPDATE SET calls=calls+1", (route, label.lower(), time.time()))
+    """同一版同時有兩個使用者時分不出是誰叫的，兩邊都記。只記有沒有叫過：每次都寫的話，頁面猛送請求會卡住別的寫入。"""
+    now = time.time()
+    with db.conn() as c:                                      # 先讀，讀不會擋住別人寫；每次都看資料庫，後來才登記的也記得到
+        if not c.execute("SELECT 1 FROM test_grants g WHERE label=? AND expires_at>? AND NOT EXISTS "
+                         "(SELECT 1 FROM test_ai_calls a WHERE a.owner=g.owner AND a.route=?)", (label.lower(), now, route)).fetchone():
+            return
+        c.execute("INSERT OR IGNORE INTO test_ai_calls(owner, route, calls) SELECT owner, ?, 1 FROM test_grants WHERE label=? AND expires_at>?",
+                  (route, label.lower(), now))
 
 
 def ai_calls(owner: str) -> dict[str, int]:
+    """叫過的路徑；值固定是 1，不是次數。"""
     with db.conn() as c:
         return {r["route"]: r["calls"] for r in c.execute("SELECT route, calls FROM test_ai_calls WHERE owner=?", (owner,))}
 
@@ -66,4 +74,4 @@ def held(owner: str, label: str, every_s: float = TTL_S / 3):
         yield
     finally:
         done.set()
-        release(owner)
+        release(owner, forget=True)

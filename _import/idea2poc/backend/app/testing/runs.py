@@ -267,6 +267,7 @@ def _watch(rid: str, first: Optional[str]) -> None:
 
 def _follow(rid: str, first: Optional[str]) -> None:
     r = store.get_run(rid)
+    admitted_at = time.monotonic()                  # 從登記的時候算起：執行器收下這一輪可能就要兩分鐘
     _admit(r)                                       # 一定要在叫執行器開始之前
     try:
         if first == "create":
@@ -280,12 +281,11 @@ def _follow(rid: str, first: Optional[str]) -> None:
             return
         return _fail(rid, *(INTERRUPTED.values() if e.code == "not_found" else (e.code, e.message)))
     told_stop, stop_since, seen_at, sent_at, sent = False, None, time.monotonic(), 0.0, None
-    admitted_at = time.monotonic()
     while True:
         # 放在讀狀態之前：放在讀與判斷之間，這段時間按的停止會晚一圈才看到
         if time.monotonic() - admitted_at >= ADMIT_SECONDS:
-            _admit(r)
             admitted_at = time.monotonic()
+            _admit(r)
         r = store.get_run(rid)
         if not r or r["status"] not in store.ACTIVE:
             return
