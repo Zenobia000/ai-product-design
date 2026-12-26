@@ -274,9 +274,10 @@ def apply(pages: list[dict], data: dict, nav: list[dict], layout: dict, ac_texts
             main.setdefault("section", "最近紀錄")
     elif arch == "dashboard":
         made = [c for c in comps if c.get("type") in ("kpi", "chart")] or _kpi_chart(col, rows, _names(pages, col))
-        if made:
-            made[0]["lead"] = True
-        lead += made + [c for c in comps if c.get("type") == "threshold_alert"]
+        timers = [c for c in comps if c.get("type") == "timer"]             # 要動手做的事排在數字前面
+        if timers or made:
+            (timers or made)[0]["lead"] = True
+        lead += timers + [c for c in comps if c.get("type") == "group_summary"] + made + [c for c in comps if c.get("type") == "threshold_alert"]
         if main is not None:
             main.update(variant="compact", limit=5)
             main["section"] = "最近紀錄"

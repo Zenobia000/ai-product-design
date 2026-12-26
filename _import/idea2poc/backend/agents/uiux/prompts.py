@@ -104,11 +104,25 @@ COMPONENT_VOCAB = """\
 - select 同義詞：form 的 select 欄位可加 "keywords":{"餐飲":["牛肉麵","滷肉飯"]}（2～8 字、使用者用說的會講的名詞；常用詞系統內建，會先檢查）。
 - 門檻提醒（點子要「超過預算提醒」這類）：{"type":"threshold_alert","label":"支出合計","collection":"records","sum":"amount","where":{"type":"支出"},
    "limit":{"collection":"budgets","field":"amount"}(或數字),"over_text":"已超支（超過 {over} 元）","under_text":"還剩 {left} 元"}，依資料即時算。
+- 計時（按開始、看到經過時間、按結束記下花了多久）：{"type":"timer","title":"讀書計時","collection":"sessions","field":"minutes","unit":"seconds|minutes|hours",
+   "fields":[{"name":"book","label":"書名","type":"select","required":true,"options_from":{"collection":"books","field":"title"}(或 "options":["…"])}],
+   "date_field":"date"(選填，自動填今天),"values":{"title":"{book}"}(選填：固定值或範本),"start_label":"開始計時","stop_label":"結束","success_text":"已記下 {elapsed}"}
+  要使用者按開始與結束來量時間的需求一律用它，不要用 custom，也不要改成自己填分鐘數。按結束會在 collection 新增一筆，耗時寫進 field：
+  field 是示範資料裡已有的純數字欄位，單位寫在 unit。fields 是開始前要先選的東西，name 是同一個集合的欄位。換頁會繼續計時，重新整理會歸零（畫面會寫明）。
+  計時以外的資料（收入、頁數、組數）用另一個 form 登記。倒數計時、背景鬧鐘做不到，不要用它代替。
+- 依群組彙總比較（各家店、各本書、各類別誰比較多，或每小時多少）：{"type":"group_summary","title":"各書閱讀效率","group_by":"book","group_label":"書名",
+   "columns":[{"key":"pages","label":"頁數","collection":"logs","agg":"sum|count|avg","field":"pages","where":{"status":"完成"}(選填)},
+              {"key":"mins","label":"分鐘","collection":"sessions","agg":"sum","field":"minutes"},
+              {"key":"rate","label":"每小時頁數","ratio":{"num":"pages","den":"mins","scale":60},"prefix":"NT$ "(選填),"suffix":" 頁"(選填)}],
+   "sort":"rate","order":"desc","empty_text":"還沒有紀錄","no_ratio_text":"尚無資料"}
+  從一或兩個集合按同一欄分組，算加總、筆數、平均，以及兩欄相除的比值，依目前資料即時算，使用者可以點欄名排序。要比較、排行、算「每小時／每次多少」時用它，
+  不要用 custom，也不要把算好的數字寫死在 text 或示範資料裡。scale 換算單位：耗時記分鐘、要算每小時就是 60，記秒是 3600，記小時是 1。
+  兩個集合的分組值要用同樣的字（同一本書在兩邊寫法一樣）；分組欄位名稱不同時，那一欄另寫 "group_by"。新增紀錄的 form 和 timer 都要有分組那一欄。
 - 列表列動作：list／card_grid 加 "row_actions":[{"label":"…","kind":"set_field|navigate|delete|adjust","when":{"field":"status","equals":"…"}(選填),
    "confirm":"確定要…嗎？"(選填，刪除與兌換建議給),"message":"成功提示","error":"失敗提示"}]
   set_field：{"field","value"} 改這一列（例：接受預約 → status=已確認）；navigate：{"to"}；delete：移除這一列；
   adjust：{"target":"<集合>","target_id":1,"field":"points","delta_field":"cost"} 把 target 那列的 field 減去這列的 delta_field（不足會顯示 error；例：點數兌換）。
-- 客製元件（最後手段）：上面的元件（含 row_actions、cart、options、image_field、ref_collection）真的做不到某個驗收或頁面要的功能時，才用
+- 客製元件（最後手段）：上面的元件（含 timer、group_summary、row_actions、cart、options、image_field、ref_collection）真的做不到某個驗收或頁面要的功能時，才用
   {"type":"custom","name":"看得出需求的短名稱（例：月曆選日期）","description":"要做什麼，含輸入與輸出","acceptance_ids":["AC-1"],"collections":["…"](選填)}；
   #3 會把它畫成「此功能尚未實作」的占位並記成「詞彙表缺口」，所以能變通就不要用（例：日期篩選改用單值欄位＋filter、狀態切換改用 row_actions set_field、借出後另一筆狀態要跟著改用 ref_set）。
   每份 spec 最多 2 個，acceptance_ids 必填（填它支援的驗收條件 id；只是頁面功能、沒有對應驗收條件就寫 []）。不要自創其他 type。

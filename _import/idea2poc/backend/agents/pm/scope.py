@@ -48,6 +48,8 @@ FEATURES: list[tuple[re.Pattern, tuple[str, ...]]] = [
     (re.compile(r"搜尋|查詢|查找|找"), ("search",)),
     (re.compile(r"篩選|分類|排序"), ("filter",)),
     (re.compile(r"標籤"), ("tag_editor",)),
+    (re.compile(r"(?<!倒數)計時"), ("timer",)),
+    (re.compile(r"比較|排行|彙總"), ("group_summary",)),
     (re.compile(r"新增|刊登|建立|填寫|登記|預約|設定|編輯|修改|輸入|提醒|鬧鐘|記錄|報名|申請|留言|評論|評分|儲存|存到|加入"), ("form",)),
     (re.compile(r"匯出|下載|備份|Markdown|PDF|CSV", re.I), ("export_download",)),
     (re.compile(r"複製|分享"), ("copy_button",)),
@@ -56,7 +58,7 @@ FEATURES: list[tuple[re.Pattern, tuple[str, ...]]] = [
     (re.compile(r"語音|麥克風|口述"), ("voice_input",)),
     (re.compile(r"拍照|相機|掃描|辨識|拍攝"), ("photo_capture",)),
     (re.compile(r"購物車|下單|結帳|訂購|購買|付款"), ("cart",)),
-    (re.compile(r"配對|媒合|交換|兌換|比較|預覽"), ("form", "list")),
+    (re.compile(r"配對|媒合|交換|兌換|預覽"), ("form", "list")),
     (re.compile(r"彈出|視窗|彈窗|頁面|畫面"), ("detail",)),
 ]
 

@@ -22,6 +22,8 @@ import json
 import re
 from types import SimpleNamespace as NS
 
+from . import work_tools
+
 _GAP = re.compile(r"設計規格沒有：(.+?)(?:\s*→|（程式判定歸屬）|$)")
 _Q = re.compile(r"「([^「」]{1,40})」")
 _NOTE_ROUTE = re.compile(r"^\s*(/[^\s｜|（(]*)")
@@ -29,7 +31,7 @@ _PAREN_ROUTE = re.compile(r"[（(](/[^\s）)，,；;]*)[)）]")
 _NAV_ASK = re.compile(r"導覽列|導航|選單|分頁標籤|底部標籤|側邊欄|nav", re.I)
 _REMOVE = r"(?:刪掉|刪除|拿掉|移除|去掉|不要)"
 _LINK_KEYS = ("to", "success_to")
-_WRITERS = {"form", "voice_input", "photo_capture", "chat_home"}
+_WRITERS = {"timer", "form", "voice_input", "photo_capture", "chat_home"}
 _SHOWS = {"list", "card_grid", "detail", "table", "chart", "kpi", "calendar", "timeline", "threshold_alert", "chat_home", "cart"}
 _FILL = {"fill", "type", "press_sequentially"}
 
@@ -236,7 +238,7 @@ def _reaches_list(spec: dict, route: str | None) -> bool | None:
     for col, to in writes:
         dest = _route_of(str(to), routes) if to else None
         where = [pg] + [p for p in pages if dest is not None and p.get("route") == dest]
-        if any(isinstance(c, dict) and c.get("collection") == col and c.get("type") in _SHOWS
+        if any(isinstance(c, dict) and (c.get("collection") == col and c.get("type") in _SHOWS or c.get("type") == "group_summary" and col in work_tools.collections(c))
                for p in where for c in p.get("components") or []):
             return True
     return False

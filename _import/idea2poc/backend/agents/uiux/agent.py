@@ -34,7 +34,7 @@ from . import guard
 from . import shape
 from . import lookup_rules
 from . import plain
-from . import revision
+from . import revision, work_tools
 from . import prompts, style_tweak
 from .styles import ELDER_IDS, ELDER_PRESETS, ELDER_RECOMMENDED, STYLE_IDS, STYLE_PRESETS, get_preset, look
 from .styles import metrics as style_metrics
@@ -47,7 +47,7 @@ _MOCK_PATH = _HERE / "examples" / "demo_llm_output.json"
 
 COMPONENT_TYPES = {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart", "custom", "voice_input", "photo_capture",
                    "export_download", "copy_button", "ai_result", "tag_editor", "action_button", "chat_home", "threshold_alert", "reminder",
-                   "ai_lookup"}
+                   "ai_lookup", "timer", "group_summary"}
 _SYNC = re.compile(r"同步.{0,10}狀態|狀態.{0,6}同步|狀態.{0,10}(?:改為|改成|變成|變為|變回|改回|恢復)|(?:變為|變回|改回).{0,6}(?:可|已|借)")
 _ROW_ACTION_KINDS = {"set_field", "navigate", "delete", "adjust"}
 _RUNTIME_COLLECTIONS = {"cart"}  # 執行時產生，不寫進 data_model
@@ -247,6 +247,8 @@ def _written_fields(d: "LLMDesign", col: str) -> set[str]:
                     out |= {"ref_id", "ref_title"}
             if c.get("type") == "action_button" and (c.get("create") or {}).get("collection") == col:
                 out |= set(((c.get("create") or {}).get("values") or {}).keys())
+            if c.get("type") == "timer" and c.get("collection") == col:
+                out |= work_tools.writes(c)
             if c.get("type") == "ai_result" and c.get("save_to") == col:
                 out |= set((c.get("save_fields") or {"input": "input", "output": "result"}).values())
             for a in c.get("actions") or []:
@@ -272,7 +274,7 @@ _DISPLAY_KEYS = {"label", "text", "title", "subtitle", "placeholder", "submit_la
                  "sample_text", "success_text", "retry_label", "retry_text", "status_text", "result_text", "hint", "caption",
                  "back_label", "capture_label", "retry_status", "shutter_label", "retake_label", "file_label",
                  "button_label", "save_label", "add_label", "default_reply", "fail_text",
-                 "over_text", "under_text", "initial_note"}                       # threshold_alert 依資料顯示的狀態字（PM 12/23：超支提醒由它產生）
+                 "over_text", "under_text", "initial_note", "start_label", "stop_label", "group_label", "empty_text", "no_ratio_text"}                       # threshold_alert 依資料顯示的狀態字（PM 12/23：超支提醒由它產生）
 
 
 def _strings(x, keys=_DISPLAY_KEYS) -> list[str]:
@@ -364,6 +366,8 @@ def _clickable_labels(d: "LLMDesign", pages: list | None = None) -> list[str]:
                 out.append(c.get("label") or "複製")
             elif t == "action_button":
                 out.append(c.get("label", ""))
+            elif t in work_tools.TYPES:
+                out += work_tools.labels(c)
             elif t == "reminder":
                 out += [str(c.get("test_label") or "測試提醒")] + [str((c.get(k) or {}).get("label") or "") for k in ("confirm", "snooze") if isinstance(c.get(k), dict)]
             elif t == "ai_result":
@@ -846,7 +850,7 @@ _ACTIONS = [
     ("拍照／辨識", re.compile(r"拍照|拍攝|掃描|辨識|上傳照片"), {"photo_capture"}),
     ("語音", re.compile(r"語音|錄音|口述"), {"voice_input", "speak"}),          # 「AI語音朗讀」頁：會念出來也算做到
     ("標籤", re.compile(r"標籤"), {"tag_editor", "filter", "form", "row_actions"}),
-    ("新增／填寫", re.compile(r"新增|建立|刊登|填寫|登記|預約|輸入"), {"form", "voice_input", "photo_capture", "create", "action_button"}),
+    ("新增／填寫", re.compile(r"新增|建立|刊登|填寫|登記|預約|輸入"), {"form", "voice_input", "photo_capture", "create", "action_button", "timer"}),
     ("編輯／設定", re.compile(r"編輯|修改|設定|更新"), {"form", "row_actions", "tag_editor"}),
     ("搜尋／查詢", re.compile(r"搜尋|查詢|篩選"), {"search", "filter", "form"}),
 ]
@@ -1309,7 +1313,7 @@ _TAIGI = re.compile(r"台語|臺語|閩南語|河洛話")
 _LOW_VISION = re.compile(r"視障|視力(?:不好|退化|差|不佳|受損)|看不清|弱視|盲人|眼睛不好")
 _HANDS_BUSY = re.compile(r"雙手(?:不便|不方便|沒空|忙)|手不方便|手不便|騎車|開車|煮飯|做菜|下廚|做飯")
 _FUNCTIONAL = {"form", "ai_result", "list", "card_grid", "search", "filter", "voice_input", "photo_capture", "action_button",
-               "tag_editor", "export_download", "copy_button", "detail", "cart", "custom", "chat_home"}
+               "tag_editor", "export_download", "copy_button", "detail", "cart", "custom", "chat_home", "timer", "group_summary"}
 
 
 def _is_elder_user(u: str) -> bool:
@@ -1815,7 +1819,8 @@ _CARD_TARGET = re.compile(r"卡片|欄位|徽章|膠囊|badge|meta|日期")
 _NEEDS_TYPE = [(re.compile(r"搜尋"), ("search",), "搜尋框"), (re.compile(r"篩選|下拉"), ("filter", "tag_editor"), "篩選"),
                (re.compile(r"匯出|下載"), ("export_download",), "匯出"), (re.compile(r"複製"), ("copy_button",), "複製"),
                (re.compile(r"新增標籤|加標籤|加上標籤"), ("tag_editor",), "標籤編輯"),
-               (re.compile(r"麥克風|語音輸入"), ("voice_input", "ai_result", "chat_home"), "麥克風"), (re.compile(r"拍照|相機"), ("photo_capture",), "拍照")]
+               (re.compile(r"麥克風|語音輸入"), ("voice_input", "ai_result", "chat_home"), "麥克風"), (re.compile(r"拍照|相機"), ("photo_capture",), "拍照"),
+               (re.compile(r"(?<!倒數)計時"), ("timer",), "計時"), (re.compile(r"比較|排行|彙總"), ("group_summary",), "分組比較")]
 
 
 def keep_passing(state: dict) -> list[dict]:
@@ -1937,6 +1942,8 @@ _FB_TYPES = [
     (re.compile(r"標籤"), {"tag_editor"}),
     (re.compile(r"搜尋|篩選"), {"search", "filter"}),
     (re.compile(r"表單"), {"form"}),
+    (re.compile(r"(?<!倒數)計時"), {"timer"}),
+    (re.compile(r"比較|排行|彙總"), {"group_summary"}),
 ]
 
 
@@ -2383,7 +2390,10 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
             for c in pg.components:
                 if c.get("type") == "chat_home":
                     c.pop("greeting_nan", None)
+    guard.safe("work_tools.fix", work_tools.fix, d.pages, d.data_model)
     if lenient:
+        for what in guard.safe("work_tools.salvage", work_tools.salvage, d.pages, d.data_model, _MAX_CUSTOM, default=[]):
+            guard.fixed(f"「{what}」指定的資料對不上，已修正或標成缺口", f"「{what}」原本要用的資料對不上，系統修正了；修不了的會寫明還沒做")
         guard.safe("_salvage", _salvage, d, home or {}, features, ai_talk or {}, ctx or {})
         for x, say in guard.safe("_ac_coverage_fix", _ac_coverage_fix, d, ac_ids or [], ac_texts or [], default=[]):   # PM 12/21：AC 的字本地補上
             guard.fixed(x, say)
@@ -2470,6 +2480,8 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
                 if len(d.data_model) > 1 and _SYNC.search(f"{c.get('name')}；{c.get('description')}"):
                     p.append(f"{where} custom 元件「{c.get('name')}」要做的是「做完一件事，另一筆的狀態跟著改」：這做得到，拿掉 custom，改在 form 加 ref_set、"
                              "在歸還／取消那類 row_actions 加 ref_set（見進階用法「連動另一筆的狀態」）")
+                if not lenient and (use := work_tools.not_a_gap(c)):
+                    p.append(f"{where} custom 元件「{c.get('name')}」有現成的元件可用：拿掉 custom，改用 {use}（寫法見元件清單）")
                 for col in c.get("collections") or []:
                     if col not in d.data_model and col not in _RUNTIME_COLLECTIONS:
                         p.append(f"{where} custom 元件的 collection {col!r} 不在 data_model")
@@ -2489,6 +2501,8 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
                     p.append(f"{where} navbar 的 back 只能是 true、\"標籤\" 或 {{\"label\":\"返回\",\"to\":\"/\"}}")
             if t in ("export_download", "copy_button", "ai_result", "tag_editor", "action_button"):
                 p += _tool_problems(d, pg, c, where)
+            if t in work_tools.TYPES:
+                p += [f"{where} {t} 的 {x}" for x in work_tools.check(c, d.pages, d.data_model)]
             if t == "voice_input":
                 names = {f.get("name") for x in pg.components if x.get("type") == "form" for f in x.get("fields") or []}
                 if c.get("target") not in names:
@@ -2692,7 +2706,7 @@ def _elder_rationales(trigger: str) -> dict[str, str]:
 
 
 # ---------------------------------------------------------------- 主要任務與關鍵畫面（程式算，不用模型；SPEC 9.1）
-_ACTION_TYPES = {"form", "action_button", "photo_capture", "voice_input", "ai_result", "cart", "tag_editor", "export_download", "copy_button"}
+_ACTION_TYPES = {"form", "action_button", "photo_capture", "voice_input", "ai_result", "cart", "tag_editor", "export_download", "copy_button", "timer"}
 
 
 def _resolve(to: str, routes: list[str]) -> str | None:
