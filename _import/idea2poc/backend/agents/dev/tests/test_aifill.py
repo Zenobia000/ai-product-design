@@ -222,6 +222,10 @@ console.log(JSON.stringify(A.fillUrl()));""")
         self.assertIsNone(self.url("{location: {protocol: 'http:'}, navigator: {webdriver: true}}"))
         self.assertEqual(self.url("{location: {protocol: 'http:'}, navigator: {webdriver: true}, __I2P_FILL__: true}"), "/_fill")
 
+    def test_the_ai_testers_page_calls_like_a_persons(self):
+        win = "{location: {protocol: 'http:'}, navigator: {webdriver: true}}; globalThis.document = {querySelector: (q) => q.includes('insightdock-ai-test') ? {} : null}"
+        self.assertEqual(self.url(win), "/_fill")
+
     def test_project_id_and_page_ride_along(self):
         r = run(f"""globalThis.window = {{location: {{protocol: 'http:', pathname: '/preview/prj_abc123/v2/', hash: '#/add?x=1'}}, navigator: {{}}}};
 const A = await import({json.dumps((LIB / 'aifill.js').as_uri())});

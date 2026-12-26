@@ -67,7 +67,7 @@ def blocked_connections(attempts: list[dict]) -> list[dict]:
         {"attemptId": a["attemptId"], "incomplete": True} for a in attempts if a["attemptId"] in cut]
 
 
-def inputs(*, project_brief: str, personas: list[dict], tasks: list[dict], result: dict) -> dict:
+def inputs(*, project_brief: str, personas: list[dict], tasks: list[dict], result: dict, preview_ai: Optional[dict] = None) -> dict:
     out = {
         "project_brief": project_brief,
         "personas_and_strategies": [_pick(p, "personaId", "name", "goal", "productFamiliarity", "operationExperience", "explorationPatience", "strategy") for p in personas],
@@ -86,6 +86,7 @@ def inputs(*, project_brief: str, personas: list[dict], tasks: list[dict], resul
         if wrong:
             raise ValueError(f"分析輸入 {name} 不符合契約：{wrong[0]}")
     out["blocked_connections"] = blocked_connections(result["attempts"])
+    out["preview_ai"] = preview_ai or {"off": False, "calls": {}}
     return out
 
 
@@ -445,12 +446,13 @@ def accept(draft: Any, result: dict) -> Checked:
 
 
 def analyze_run(*, project_brief: str, personas: list[dict], tasks: list[dict], result: dict, read_png: Callable[[str], Optional[bytes]],
-                state: Optional[dict] = None) -> dict:
+                state: Optional[dict] = None, preview_ai: Optional[dict] = None) -> dict:
     """personas / tasks: as sent to the tester. result: its runResult. read_png(evidence id): None when the file is gone (the text is still used).
     Asked of Sonnet only (routes.py): when it is not available this raises, and the user can run the analysis again. models = what really answered.
+    preview_ai: {off, calls}, whether the AI inside the prototype was off during this run.
     state should carry the run id, so the cost counts towards the run's cap. → {issues, observations, dropped, notes, message, prompt_version, models, cost_usd}."""
     version, _, template = prompt(PROMPT)
-    content: list[dict] = [{"type": "text", "text": fill(template, neutral_hosts(inputs(project_brief=project_brief, personas=personas, tasks=tasks, result=result)))}]
+    content: list[dict] = [{"type": "text", "text": fill(template, neutral_hosts(inputs(project_brief=project_brief, personas=personas, tasks=tasks, result=result, preview_ai=preview_ai)))}]
     size = 0
     for e in relevant_screens(result):
         png = read_png(e["evidenceId"])

@@ -123,6 +123,12 @@ class JudgeOut(Out):
     retry_count: int = Field(0, ge=0)
 
 
+class PreviewAi(M):
+    """內測時原型裡的 AI（/_ask、/_fill、/_tts）。"""
+    off: bool = False
+    calls: dict[str, int] = Field({}, description="頁面呼叫過的路徑，值固定是 1，不是次數；舊範本做的原型不呼叫就直接顯示示範回答，所以空的不代表沒受影響")
+
+
 class AnalyzeIn(M):
     product: Product
     personas: list[TestPersona]
@@ -132,6 +138,7 @@ class AnalyzeIn(M):
     evidence: list[dict] = Field(description="evidence.schema.json")
     device: Device
     load_image: LoadImage = Field(description="用證據編號拿截圖；沒有就回 None")
+    preview_ai: PreviewAi = PreviewAi()
 
 
 class AnalyzeOut(Out):

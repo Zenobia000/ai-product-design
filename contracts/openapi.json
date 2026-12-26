@@ -8446,6 +8446,12 @@
             "title": "Observations",
             "type": "array"
           },
+          "preview_ai_called": {
+            "default": false,
+            "description": "受測的原型有用到 AI 的地方，而內測時 AI 是關的；分不出來也是 true，上傳的網站是 false",
+            "title": "Preview Ai Called",
+            "type": "boolean"
+          },
           "results": {
             "items": {
               "$ref": "#/components/schemas/AttemptResult"

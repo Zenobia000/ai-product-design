@@ -7,7 +7,7 @@ import { FRAME, useLayout, useVariant } from './layout.jsx'
 import { CalendarView, MapView, Timeline } from './views.jsx'
 export { Kpi, Chart } from './views.jsx'
 import { reply } from './extract.js'
-import { understand, askFirst, AI_BUSY_TEXT, askUrl, askAi, askWhy, isOfflineFile, SEARCH_NOTICE, SEARCH_NOTICE_NAN } from './aifill.js'
+import { understand, askFirst, AI_BUSY_TEXT, askUrl, askAi, askWhy, isOfflineFile, isScriptedRun, SEARCH_NOTICE, SEARCH_NOTICE_NAN } from './aifill.js'
 
 /* ---------- Page shell: supports ?state=empty|loading|error for state preview ---------- */
 const PageCtx = createContext({ query: '', setQuery() {}, filters: {}, setFilter() {}, forced: null })
@@ -379,11 +379,11 @@ function FeedActions() {
 }
 
 /** feed / calendar pages: the form is folded into one button (「發一則…」／「＋ 新增」) and opens when pressed or when voice / chat fills it.
- *  Automated runs (navigator.webdriver) and ?composer=open start expanded so tests can reach the fields; ?composer=closed forces it shut. */
+ *  Scripted runs (acceptance, not the AI tester) and ?composer=open start expanded so tests can reach the fields; ?composer=closed forces it shut. */
 export function Composer({ label = '＋ 新增', children }) {
   const [sp] = useSearchParams()
   const forced = sp.get('composer')
-  const auto = typeof navigator !== 'undefined' && navigator.webdriver
+  const auto = isScriptedRun()
   const [open, setOpen] = useState(forced === 'open' || (forced !== 'closed' && !!auto))
   useEffect(() => { const on = () => setOpen(true); window.addEventListener('poc:form-touched', on); return () => window.removeEventListener('poc:form-touched', on) }, [])
   return (
@@ -400,7 +400,7 @@ export function Composer({ label = '＋ 新增', children }) {
 export function Drawer({ label = '＋ 新增', children }) {
   const [sp] = useSearchParams()
   const forced = sp.get('drawer')
-  const auto = typeof navigator !== 'undefined' && navigator.webdriver
+  const auto = isScriptedRun()
   const inline = !!auto && forced !== 'sheet'          // automated runs: an open drawer is an ordinary section at the end of the page — a floating sheet + dimmed backdrop would cover (and block clicks on) every other control
   const [open, setOpen] = useState(forced === 'open' || (forced !== 'closed' && !!auto))
   useEffect(() => { const on = () => setOpen(true); window.addEventListener('poc:form-touched', on); return () => window.removeEventListener('poc:form-touched', on) }, [])

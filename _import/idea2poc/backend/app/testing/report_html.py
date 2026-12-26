@@ -35,7 +35,7 @@ _BLOCKED = {"not_allowed": "不在可連線的範圍", "internal_address": "內�
 _STYLE = """
 body{font-family:system-ui,"Noto Sans TC","Microsoft JhengHei",sans-serif;line-height:1.7;color:#222;background:#fff;max-width:960px;margin:0 auto;padding:24px}@media screen and (min-width:1600px){body{font-size:18px;max-width:1100px}}
 h1,h3,figcaption{overflow-wrap:anywhere}h1{font-size:1.6rem}h2{font-size:1.25rem;border-bottom:1px solid #ddd;margin-top:32px;padding-bottom:4px}h3{font-size:1.05rem;margin-bottom:4px}
-.flag{background:#fff2cc;border-left:4px solid #8a5a00;padding:8px 12px}.warn{border-left:4px solid #8a5a00;padding:4px 12px}
+.flag{background:#fff2cc;border-left:4px solid #8a5a00;padding:8px 12px}.warn{border-left:4px solid #8a5a00;padding:4px 12px}.info{background:#eef4fb;border-left:4px solid #2b5f8a;padding:4px 12px}
 .meta{color:#666;font-size:.9rem}.card{border:1px solid #ddd;border-radius:8px;padding:4px 16px;margin:12px 0;break-inside:avoid}
 p,li,td,summary{overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:4px 8px;text-align:left;vertical-align:top}
 figure{margin:16px 0;break-inside:avoid}figure.phone{max-width:320px}.screen{position:relative}.screen img{display:block;width:100%;height:auto;border:1px solid #ccc}
@@ -164,6 +164,8 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
         add(f'<p class="warn">有 {report.evidence_missing} 張截圖沒有收進來，整理問題時也沒有看到。</p>')
     if missing:
         add(f'<p class="warn">有 {missing} 張截圖沒有放進這個檔案（超過大小上限或讀不到），請在系統裡看。</p>')
+    if report.preview_ai_called:
+        add('<div class="info"><b>這一輪內測沒有連 AI</b><p>原型裡用到 AI 的地方，不會有 AI 真的回答，可能顯示示範回答、提示訊息或空白。和這些地方有關的問題，可能是測試環境造成的，請自己打開原型確認。</p></div>')
 
     add("<h2>問題清單</h2>")
     if report.analysis.status != "completed":

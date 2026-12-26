@@ -14,13 +14,18 @@ const kind = (f) => (f.type === 'select' || f.type === 'option' || (Array.isArra
 /** 同源的 /_fill（預覽伺服器轉給後端的 /api/poc/fill；比照 /_tts，不把後端位址寫進產出的程式）。
  *  直接開 dist 檔（file:）沒有預覽伺服器 → null，改走規則。自動化瀏覽器（navigator.webdriver）預設也是 null，
  *  只有頁面明確指定（window.__I2P_FILL__ = true 或網址字串，測試用）才會呼叫：矩陣和驗收預設走規則，不花額度。 */
+/** 內測專用埠送出的頁面才有這個標示（pocrt/preview.py）：給 AI 測試者看的畫面要和使用者看到的一樣。 */
+const underAiTest = () => typeof document !== 'undefined' && !!document.querySelector?.('meta[name="insightdock-ai-test"]')
+/** 驗收與巡檢用的自動化瀏覽器：表單直接攤開、不呼叫 AI。AI 測試者不算。 */
+export const isScriptedRun = () => typeof window !== 'undefined' && !!window.navigator?.webdriver && !underAiTest()
+
 export function fillUrl() {
   const g = typeof window !== 'undefined' ? window : undefined
   if (g?.location?.protocol === 'file:') return null
   const set = g?.__I2P_FILL__
   if (typeof set === 'string' && set) return set
   if (set === true) return '/_fill'
-  if (set === false || g?.navigator?.webdriver) return null
+  if (set === false || isScriptedRun()) return null
   return '/_fill'
 }
 /** 直接雙擊開的離線版（單檔 HTML）：沒有後端，AI 填欄位和語音合成都用不了，畫面要老實說。 */
@@ -223,7 +228,7 @@ export function askUrl() {
   const set = g?.__I2P_ASK__
   if (typeof set === 'string' && set) return set
   if (set === true) return '/_ask'
-  if (set === false || g?.navigator?.webdriver) return null
+  if (set === false || isScriptedRun()) return null
   return '/_ask'
 }
 /** 送出問題。回傳後端整包回答（source "ai"），或 {source:'off', reason}（reason 是白話）。問題內容不寫進任何 log。 */

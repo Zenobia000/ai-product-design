@@ -1,11 +1,71 @@
 # 專案結構指南 - InsightDock
 
-> **版本:** v0.4 | **更新:** 2026-12-21 | **狀態:** demo 結構定案草稿（v0.4：範圍擴大後 22 個模組、LangGraph＋Celery、通知、core/links、ASR；標 ○ 者為規劃，程式未實作）；骨架、CORE-1~2、PostgreSQL 版持久層與種子載入已落地（T23、T29、T39），其餘模組見各自切片
+> **版本:** v0.5 | **更新:** 2026-12-26 | **狀態:** demo 結構定案草稿（v0.4：範圍擴大後 22 個模組、LangGraph＋Celery、通知、core/links、ASR；標 ○ 者為規劃，程式未實作）；骨架、CORE-1~2、PostgreSQL 版持久層與種子載入已落地（T23、T29、T39），其餘模組見各自切片
 >
 > 依據：[ADR-009 demo 技術棧](./04_adr/ADR-009-demo-tech-stack.md)（使用者 2026-12-21 核准）、[ADR-004 附錄 A 欄位清單](./04_adr/ADR-004-data-contract-and-evidence-lineage.md)、[SRS 索引](./18_srs/README.md)（模組代號與上下游）、[05 架構](./05_architecture_and_design_document.md)。
 > 語域：L3 工程語言。
 >
 > **範圍：** 本文是**本輪 demo** 的程式碼結構，模組依 [SRS 索引](./18_srs/README.md) 的 22 個模組（D-005 範圍擴大）；模組邊界以 [05 §9.1](./05_architecture_and_design_document.md) 為準（已收斂）。LangGraph 與 Celery＋Redis 已在 demo 採用（ADR-002、006 已接受，ADR-009 §7）；Supabase 與容器沙箱仍延後。
+
+---
+
+## MVP 融合後的結構（2026-12-26）
+
+依據 [ADR-017](./04_adr/ADR-017-mvp-merge-architecture.md)。**先看「現況」**：「目標」是計畫中的搬移，尚未執行。
+
+### 現況（實際目錄）
+
+```plaintext
+repo/
+├── frontend/                    # 唯一前端（React、Vite、TypeScript）
+│   ├── src/app/                 #   路由、外殼
+│   ├── src/features/            #   start、discovery（0→1）、testing（內測）、iteration（改版、結案）
+│   ├── src/shared/、src/mocks/  #   共用元件與 API client；開發用假回應
+│   └── e2e/、e2e-real/          #   瀏覽器測試
+├── _import/                     # 匯入的兩個專案，仍是原來的目錄結構
+│   ├── idea2poc/
+│   │   ├── backend/app/         #   唯一對外 API（含 testing/、iteration/、routers/）
+│   │   ├── backend/agents/      #   全部 AI：common pm research persona testing uiux dev
+│   │   ├── backend/tests/
+│   │   ├── poc-runtime/         #   原型模板、建置、預覽
+│   │   ├── shared/              #   共用 schema
+│   │   └── frontend/            #   匯入時帶入的舊畫面；新前端不使用（去留待確認）
+│   └── product_hatcher/         #   執行器（Node）
+│       ├── src/server/          #   瀏覽器操作、次數與時間上限、測試證據
+│       ├── contracts/           #   後端與執行器之間的 JSON Schema
+│       ├── tests/
+│       └── Dockerfile
+├── contracts/openapi.json       # 公開 API（由後端匯出）
+├── configs/、evals/、design/、docs/
+└── THIRD-PARTY-NOTICES.md       # 匯入程式的來源與授權
+```
+
+- 原本的 `backend/`、根目錄的舊 `frontend/` 與 `docker-compose.yml` 已移除，封存在 tag `archive/insightdock-demo-2026-12-25`。
+- 容器組合（compose）部署在另一個分支，尚未併入。
+- 後端讀取執行器的契約檔（`_import/product_hatcher/contracts/`），打包部署時兩邊要一起帶。
+
+### 目標（計畫，尚未搬移）
+
+```plaintext
+repo/
+├── frontend/
+├── backend/
+│   ├── app/{routers,flow,testing,iteration,storage}/
+│   ├── agents/{common,pm,research,persona,testing,revision,uiux,dev}/
+│   └── tests/
+├── services/
+│   ├── tester/                  # 執行器：無 AI
+│   └── prototype-runtime/       # 原型模板、建置、預覽
+├── contracts/                   # openapi.json、執行器的 JSON Schema、共用 schema
+├── docs/、design/、evals/、configs/
+└── docker-compose.yml           # frontend、backend、tester
+```
+
+搬移完成後本節要再更新一次。
+
+---
+
+> **以下是融合前（v0.4，2026-12-21）的 demo 結構**，描述的是已封存的程式，保留供查閱；目錄、相依規則與 CI 都不適用於現在的程式。
 
 ---
 

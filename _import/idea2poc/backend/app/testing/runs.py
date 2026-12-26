@@ -5,11 +5,12 @@
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from typing import Optional
 
-from .. import budget, db, events, lifecycle, runner
+from .. import budget, db, events, lifecycle, runner, test_grants, trial_notes
 from ..routers.common import fail
 from . import agent_steps, ai, documents, report, shots, store, tester
 from .schemas import (VIEWPORTS, Analysis, PersonaProgress, PersonaSet, Report, Run, RunCreate, RunFinished, RunPaused, RunProgress, RunProgressEvent, TestPersona, TestPlan, TestTask)
@@ -114,8 +115,16 @@ def _send(rid: str) -> None:
 
 
 # ---------------------------------------------------------------- 開始、停止、續跑
+def default_budget() -> float:
+    """每輪內測預設的花費上限：網頁開始前顯示並送出的就是它。接真金鑰的環境用 UXT_RUN_BUDGET_USD 調低。"""
+    own = os.environ.get("UXT_RUN_BUDGET_USD")
+    # 設錯就在這裡停下，不改用較高的預設值
+    return RunCreate(persona_version=1, plan_version=1, **({"budget_usd": own} if own else {})).budget_usd
+
+
 def start(p: dict, body: RunCreate) -> Run:
     pid = p["id"]
+    budget_usd = body.budget_usd if "budget_usd" in body.model_fields_set else default_budget()
     people, plan = documents.read(pid, "personas"), documents.read(pid, "plan")
     for sent, doc in ((body.persona_version, people), (body.plan_version, plan)):
         if sent != doc.version:
@@ -137,7 +146,7 @@ def start(p: dict, body: RunCreate) -> Run:
         raise fail(e.code if e.code in ("tester_unavailable", "upload_preview_missing") else "tester_unavailable", e.message) from None
     try:
         with _watching:
-            r = store.create_run(pid, rid=rid, device=body.device, target_version=version, persona_version=people.version, plan_version=plan.version, budget_usd=body.budget_usd, snapshot=snap, progress={})
+            r = store.create_run(pid, rid=rid, device=body.device, target_version=version, persona_version=people.version, plan_version=plan.version, budget_usd=budget_usd, snapshot=snap, progress={})
             _spawn(rid, "create")
     except store.Conflict as e:
         raise fail(e.code, **e.extra) from None
@@ -219,6 +228,30 @@ def _fail(rid: str, code: str, message: str) -> None:
     _end(rid, store.UNFINISHED, status="failed", reason_code=code, message=message)
 
 
+ADMIT_SECONDS = 30.0                                  # 遠小於登記的有效時間
+
+
+def _admit(r: dict) -> None:
+    """開放受測版本給內測埠。進行中定時呼叫：到期時間一直往後延，後端重啟後也會接上。"""
+    try:
+        url = ((r["snapshot"].get("request") or {}).get("target") or {}).get("startUrl")
+        if url:
+            test_grants.grant(r["id"], tester.preview_label(url))
+    except Exception:  # noqa: BLE001      登記不了，執行器會開不到頁面；不可以讓看著這一輪的執行緒跟著停掉
+        log.exception("內測埠的登記沒有寫入：%s", r["id"])
+
+
+def _withdraw(rid: str) -> None:
+    """不在跑了（結束、暫停、出錯）就收回。和續跑共用一把鎖：已經續跑的不可以被上一條執行緒收掉。"""
+    try:
+        with _watching:
+            r = store.get_run(rid)
+            if not r or r["status"] not in store.ACTIVE:
+                test_grants.release(rid)
+    except Exception:  # noqa: BLE001      收不掉也會自己到期
+        log.exception("內測埠的登記沒有收回：%s", rid)
+
+
 def _watch(rid: str, first: Optional[str]) -> None:
     try:
         _follow(rid, first)
@@ -228,10 +261,14 @@ def _watch(rid: str, first: Optional[str]) -> None:
             _quietly("POST", f"/internal/runs/{rid}/stop")
         finally:
             _give_up(rid)
+    finally:
+        _withdraw(rid)
 
 
 def _follow(rid: str, first: Optional[str]) -> None:
     r = store.get_run(rid)
+    admitted_at = time.monotonic()                  # 從登記的時候算起：執行器收下這一輪可能就要兩分鐘
+    _admit(r)                                       # 一定要在叫執行器開始之前
     try:
         if first == "create":
             tester.call("POST", "/internal/runs", r["snapshot"]["request"])
@@ -245,6 +282,10 @@ def _follow(rid: str, first: Optional[str]) -> None:
         return _fail(rid, *(INTERRUPTED.values() if e.code == "not_found" else (e.code, e.message)))
     told_stop, stop_since, seen_at, sent_at, sent = False, None, time.monotonic(), 0.0, None
     while True:
+        # 放在讀狀態之前：放在讀與判斷之間，這段時間按的停止會晚一圈才看到
+        if time.monotonic() - admitted_at >= ADMIT_SECONDS:
+            admitted_at = time.monotonic()
+            _admit(r)
         r = store.get_run(rid)
         if not r or r["status"] not in store.ACTIVE:
             return
@@ -410,7 +451,8 @@ def _analyze(r: dict) -> None:
         out = runner.within(ANALYZE_SECONDS, ai.call, "analyze", r["project_id"], ai.AnalyzeIn(
             product=ai.Product(**snap["product"]), personas=PersonaSet(version=1, status="draft", personas=snap["personas"]).personas, tasks=TestPlan(version=1, status="draft", tasks=snap["tasks"]).tasks,
             attempts=seen["attempts"], actions=seen["actions"], evidence=seen["evidence"], device=r["device"],
-            load_image=lambda eid: ai.Image(id=eid, data=png) if eid in own and (png := shots.read(r["project_id"], rid, eid)) else None), rid)
+            load_image=lambda eid: ai.Image(id=eid, data=png) if eid in own and (png := shots.read(r["project_id"], rid, eid)) else None,
+            preview_ai=ai.PreviewAi(off=snap["product"]["source"] == "prototype", calls=test_grants.ai_calls(rid))), rid)      # 內測埠一律回「沒開」；上傳的網站沒有這三條路徑
         store.move_run(rid, ENDED, report={"analysis": out.analysis, "prompt_version": out.prompt_version}, analysis={"status": "completed", "message": out.message or None, "models_used": out.models})
     except Exception as e:  # noqa: BLE001
         documents.log_failure("整理問題失敗", rid)
@@ -428,7 +470,7 @@ def full_report(r: dict) -> Report:
     if seen["chart"] is None:                          # 執行器沒有交出結果：只有空的報告
         seen["chart"] = {"metric": "agent_click_density", "filter": {"personaIds": [], "taskIds": []}, "groups": [], "totals": {"clickCount": 0, "personaCount": 0, "taskCount": 0}}
     return report.build(public(r), seen, (r["report"] or {}).get("analysis"), task_names={t["id"]: t["name"] for t in snap["tasks"]}, path_prefix=snap["request"]["target"]["pathPrefix"],
-                        models_used=store.models_used(r["id"]), stored=shots.stored(pid, r["id"], seen))
+                        models_used=store.models_used(r["id"]), stored=shots.stored(pid, r["id"], seen), preview_ai_called=bool(test_grants.ai_calls(r["id"])) or (snap["product"]["source"] == "prototype" and trial_notes.uses_ai(pid, r["target_version"])))
 
 
 # ---------------------------------------------------------------- 重啟後核對

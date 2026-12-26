@@ -16,7 +16,7 @@ from ..discovery_schemas import ProjectSnapshot, documents
 from ..iteration.schemas import (BackTarget, BudgetBody, BudgetState, Flow, Impact, ImpactItem, UploadedVersion,
                                  UploadFileIn, UploadLimits, UploadProject, UploadVersion, Version)
 from ..iteration import changes
-from ..testing import documents as testing_docs, store
+from ..testing import documents as testing_docs, runs, store
 from .common import CODES, READ, errors, fail, need, need_write, require_live
 
 
@@ -39,7 +39,6 @@ class LimitedBody(APIRoute):
 router = APIRouter(prefix="/api", tags=["projects"])
 upload_router = APIRouter(prefix="/api", tags=["projects"], route_class=LimitedBody)
 UPLOAD_ERRORS = ("length_required", "external_not_allowed", "upload_too_large", "upload_bad_format", "upload_no_entry_html", "upload_unsafe_path", "upload_too_many_files", "upload_busy", "storage_full")
-RUN_BUDGET_USD = 5.0
 
 
 def paused_state(p: dict, failed: Optional[dict]) -> Optional[dict]:
@@ -220,4 +219,4 @@ def get_flow(pid: str, stub: Optional[Literal["testing", "ready", "running", "pa
         back += [BackTarget(step="checkpoint", label=c["question"], checkpoint_id=c["id"], needs_cost_ack=True)
                  for c in db.list_checkpoints(pid) if c["status"] == "decided" and not c["superseded"]]
     return Flow(phase=phase, last_event_id=db.last_event_id(pid), current_version=uploads.latest(pid) or None if snap["mode"] == "1to100" else (db.current_artifact(pid, "poc_build") or {}).get("version"),
-                default_run_budget_usd=RUN_BUDGET_USD, active_run_id=active, paused_run_id=paused, blockers=[{"code": c, "message": CODES[c][1]} for c in blockers], actions=actions, back_targets=back, history=lifecycle.history(pid))
+                default_run_budget_usd=runs.default_budget(), active_run_id=active, paused_run_id=paused, blockers=[{"code": c, "message": CODES[c][1]} for c in blockers], actions=actions, back_targets=back, history=lifecycle.history(pid))

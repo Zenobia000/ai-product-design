@@ -3,11 +3,11 @@
 The host name decides what a page may touch: a version host serves that version only and speaks for that project only.
 The old address on 127.0.0.1 redirects there. An uploaded website (no /preview/ path) is answered by the `site` hook on the same port."""
 from __future__ import annotations
-import os, re, sys, threading, urllib.error, urllib.request
+import json, os, re, sys, threading, urllib.error, urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
-from .paths import PREVIEW_BIND, PREVIEW_HOST, PREVIEW_PORT, VERSIONS_DIR, preview_origin
+from .paths import PREVIEW_HOST, PREVIEW_PORT, VERSIONS_DIR, preview_binds, preview_origin
 from .ttsd import DynamicTts
 from .fillproxy import FillProxy, MAX_BODY
 from .askproxy import AskProxy, MAX_BODY as ASK_MAX
@@ -27,7 +27,8 @@ def host_ok(host: str) -> bool:
 
 
 # Sent on every answer, so a new process only reuses a listener that runs this same kind of server (not an older one left behind).
-MARKER, VERSION = "X-Insightdock-Preview", "2"
+# The port for the AI tester says so itself: it must never be mistaken for the product's port, or the other way round.
+MARKER, VERSION, TEST_VERSION = "X-Insightdock-Preview", "2", "2-test"
 
 
 def frame_ancestors() -> str:
@@ -40,6 +41,30 @@ def frame_ancestors() -> str:
 class _Server(ThreadingHTTPServer):
     # On Windows SO_REUSEADDR lets two processes listen on one port and either may answer.
     allow_reuse_address = sys.platform != "win32"
+
+
+class _TestServer(_Server):
+    """The tester's port: a page under test may open as many connections as it likes, so the number answered at once is limited."""
+    most = 32
+
+    def __init__(self, *a):
+        self.places = threading.BoundedSemaphore(self.most)
+        super().__init__(*a)
+
+    def process_request(self, request, client_address):
+        if not self.places.acquire(blocking=False):
+            return self.shutdown_request(request)                    # closed at once, no thread and no answer
+        try:
+            super().process_request(request, client_address)
+        except BaseException:                                        # no thread was started to give the place back
+            self.places.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.places.release()
 
 
 _ROUTE = re.compile(r"^/preview/([A-Za-z0-9_.-]+)/(v\d+)(/.*)?$")
@@ -67,8 +92,19 @@ def owner(root: Path, label: str) -> tuple[str, str] | None:
     return next(((p.name, version) for p in root.iterdir() if p.name.lower() == head and (p / version / "dist").is_dir()), None)
 
 
-def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | None = None, ask: AskProxy | None = None, site=None):
-    """site(host, path) -> (status, body, content type, headers) answers for uploaded websites; None = there are none."""
+# 內測埠上的三條 AI 路徑：不呼叫後端，回頁面本來就看得懂的「沒開」（語音和沒有引擎時一樣回 200，避免主控台錯誤）。
+_OFF_REASON = "內測時不連 AI，顯示示範回答"
+# 內測埠送出的原型首頁多這一行：範本看到它，就給 AI 測試者和使用者一樣的畫面（表單維持收起來）。上傳的網站不加。
+TEST_MARK = b'<meta name="insightdock-ai-test" content="1" />'
+_TEST_OFF = {"/_ask": {"source": "off", "reason": _OFF_REASON},
+             "/_fill": {"values": {}, "records": [], "missing": [], "heard": "", "source": "off", "reason": _OFF_REASON},
+             "/_tts": {"ok": False, "fallback": "browser", "why": _OFF_REASON}}
+
+
+def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | None = None, ask: AskProxy | None = None, site=None, test=None):
+    """site(host, path) -> (status, body, content type, headers) answers for uploaded websites; None = there are none.
+    test (the port the AI tester uses): test.allow(label) says whether that version is being tested right now, test.record(label, route)
+    notes that a page asked for AI. Such a server serves GET/HEAD of registered versions only and never calls the backend."""
     class H(SimpleHTTPRequestHandler):
         site_headers: dict | None = None
         timeout = 30                                                  # a silent connection does not keep its thread
@@ -110,12 +146,26 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
             self.refuse()
             return True
 
+        def not_under_test(self) -> bool:
+            """True = already answered. Unregistered is 404; a registry that cannot be read is our fault, 503, and nothing is served."""
+            if test is None:
+                return False
+            label = host_label(self.headers.get("Host") or "")
+            try:
+                if label and test.allow(label):
+                    return False
+                self.refuse(404)
+            except Exception as e:
+                print(f"test preview: cannot read the registry: {type(e).__name__}: {e}", file=sys.stderr)
+                self.refuse(503)
+            return True
+
         def is_site(self, label: str) -> bool:
             return bool(label) and site is not None and owner(root, label) is None
 
         def do_GET(self):
             self.site_headers = None
-            if self.refused():
+            if self.refused() or self.not_under_test():
                 return
             if self.headers.get("Service-Worker") is not None:       # a service worker would keep serving old content
                 return self.refuse()
@@ -135,6 +185,10 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
                 return self.reply(404)
             if not m.group(3):                                        # /preview/p/v1  -> add trailing slash
                 return self.reply(301, Location=path + "/")
+            if test is not None:
+                page = Path(self.translate_path(self.path))
+                if page.name == "index.html" and page.is_file():
+                    return self.reply(200, page.read_bytes().replace(b"<head>", b"<head>" + TEST_MARK, 1), "text/html; charset=utf-8")
             return super().do_HEAD() if self.command == "HEAD" else super().do_GET()
 
         do_HEAD = do_GET
@@ -150,7 +204,7 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
         def do_POST(self):
             # POST /_tts {text, lang} -> audio/wav | 503 {fallback}; see pocrt/ttsd.py. Nothing else accepts POST.
             self.site_headers = None
-            if self.refused(post=True):
+            if self.refused(post=True) or self.not_under_test():
                 return
             route = self.path.split("?", 1)[0]
             label = host_label(self.headers.get("Host") or "")
@@ -159,6 +213,15 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
             mine = owner(root, label) if label else None
             if label and not mine:
                 return self.refuse(404)
+            if test is not None:
+                if route not in _TEST_OFF:
+                    return self.refuse(405, Allow="GET, HEAD")
+                try:
+                    test.record(label, route)                         # path and count only, never the content
+                except Exception as e:
+                    print(f"test preview: AI call not recorded: {type(e).__name__}: {e}", file=sys.stderr)
+                self.close_connection = True                          # the request body is not read
+                return self.reply(200, json.dumps(_TEST_OFF[route], ensure_ascii=False).encode(), "application/json; charset=utf-8")
             if route in ("/_fill", "/_ask") and not mine:             # the old address cannot say which project is asking
                 return self.refuse()
             if route == "/_fill" and fill is not None:                # POST /_fill -> backend POST /api/poc/fill (see pocrt/fillproxy.py); always 200, source "off" when it cannot be answered
@@ -212,6 +275,8 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
 
         def do_OPTIONS(self):
             self.site_headers = None
+            if test is not None:
+                return self.do_PUT()
             if self.refused():
                 return
             if self.is_site(host_label(self.headers.get("Host") or "")):
@@ -219,7 +284,7 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
             self.reply(204)
 
         def end_headers(self):
-            self.send_header(MARKER, VERSION)
+            self.send_header(MARKER, VERSION if test is None else TEST_VERSION)
             if self.site_headers is not None:
                 for k, v in self.site_headers.items():
                     self.send_header(k, v)
@@ -239,8 +304,8 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
 
 
 class PreviewServer:
-    def __init__(self, root: Path | None = None, host=PREVIEW_BIND, port=PREVIEW_PORT, tts_cache: Path | None = None, fill_backend: str | None = None, site=None):
-        self.root, self.host, self.port, self.site = Path(root or VERSIONS_DIR), host, port, site
+    def __init__(self, root: Path | None = None, host: str | None = None, port=PREVIEW_PORT, tts_cache: Path | None = None, fill_backend: str | None = None, site=None, test=None):
+        self.root, self.host, self.port, self.site, self.test = Path(root or VERSIONS_DIR), host or preview_binds()[0], port, site, test
         # The project comes from the host name; this check keeps a proxy from forwarding for a project that has no build.
         known = lambda pid: isinstance(pid, str) and bool(re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", pid)) and any((self.root / pid).glob("v*/dist"))      # noqa: E731
         self.fill, self.ask = FillProxy(fill_backend, known), AskProxy(fill_backend, known)
@@ -251,7 +316,7 @@ class PreviewServer:
 
     def start(self, background=True):
         self.root.mkdir(parents=True, exist_ok=True)
-        self.httpd = _Server((self.host, self.port), make_handler(self.root, self.tts, self.fill, self.ask, self.site))
+        self.httpd = (_Server if self.test is None else _TestServer)((self.host, self.port), make_handler(self.root, self.tts, self.fill, self.ask, self.site, self.test))
         self.port = self.httpd.server_address[1]          # real port when started with port=0
         if background:
             threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
@@ -265,15 +330,15 @@ class PreviewServer:
         self.tts.close()
 
 
-def _listening(host, port):
+def _listening(host, port, version=VERSION):
     """The answer headers of a preview server of this version listening there; None = there is none."""
-    try:
-        headers = urllib.request.urlopen(f"http://{host}:{port}/preview/_/v0/", timeout=1).headers
+    try:                             # never through a proxy: the address may be one of this machine's other networks
+        headers = urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://{host}:{port}/preview/_/v0/", timeout=1).headers
     except urllib.error.HTTPError as e:
         headers = e.headers          # it answered (404)
     except Exception:
         return None
-    return headers if headers.get(MARKER) == VERSION else None
+    return headers if headers.get(MARKER) == version else None
 
 
 def _alive(host, port) -> bool:
@@ -290,17 +355,21 @@ def ensure_preview_server(root: Path | None = None, port: int | None = None, sit
     where = "IDEA2POC_ALLOWED_ORIGINS" if os.environ.get("IDEA2POC_ALLOWED_ORIGINS") else "IDEA2POC_ALLOWED_ORIGINS not set, using the default"
     print(f"prototype preview on :{port}: only these front ends may embed it ({where}): {frame_ancestors().removeprefix('frame-ancestors ')}. "
           "A page at any other address shows a blank preview.", file=sys.stderr)
-    there = _listening(PREVIEW_HOST, port)
-    if there is not None and frame_ancestors() not in (there.get("Content-Security-Policy") or ""):
-        print(f"WARNING: a preview server is already running on :{port} with a different IDEA2POC_ALLOWED_ORIGINS; stop it and start the backend again.", file=sys.stderr)
-    if there is None:
-        try:
-            PreviewServer(root, port=port, site=site).start()
-        except OSError as e:          # something else holds the port: say so, the backend still starts
-            print(f"preview server not started on :{port}: {e}", file=sys.stderr)
+    for host in preview_binds():
+        there = _listening(PREVIEW_HOST if host == "0.0.0.0" else host, port)
+        if there is not None and frame_ancestors() not in (there.get("Content-Security-Policy") or ""):
+            print(f"WARNING: a preview server is already running on {host}:{port} with a different IDEA2POC_ALLOWED_ORIGINS; stop it and start the backend again.", file=sys.stderr)
+        if there is None:
+            try:
+                PreviewServer(root, host=host, port=port, site=site).start()
+            except OSError as e:      # something else holds the port: say so, the backend still starts
+                print(f"preview server not started on {host}:{port}: {e}", file=sys.stderr)
     return f"http://{PREVIEW_HOST}:{port}"
 
 
 if __name__ == "__main__":
-    print(f"serving {VERSIONS_DIR} on http://<project>-<vN>.localhost:{PREVIEW_PORT}/preview/<project>/<vN>/ (listening on {PREVIEW_BIND})")
-    PreviewServer().start(background=False)
+    print(f"serving {VERSIONS_DIR} on http://<project>-<vN>.localhost:{PREVIEW_PORT}/preview/<project>/<vN>/ (listening on {', '.join(preview_binds())})")
+    *more, last = preview_binds()
+    for h in more:
+        PreviewServer(host=h).start()
+    PreviewServer(host=last).start(background=False)

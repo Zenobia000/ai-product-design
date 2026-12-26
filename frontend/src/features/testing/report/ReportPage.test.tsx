@@ -89,6 +89,7 @@ test("沒有這個欄位或是空的就不顯示", async () => {
   renderApp(PATH);
   expect(await screen.findByRole("button", { name: "1. 找不到預約入口" })).toBeInTheDocument();
   expect(screen.queryByText(/被我們擋下/)).not.toBeInTheDocument();
+  expect(screen.queryByText("這一輪內測沒有連 AI")).not.toBeInTheDocument();
 });
 
 test("有截圖沒有收進來時寫出張數；都收到就不提", async () => {
@@ -197,4 +198,10 @@ test.each(["not_completed", "blocked_precondition", "execution_error"] as const)
   expect(screen.queryByText(/沒有發現明顯卡點/)).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "結案" }));
   expect(screen.getAllByText(said).length).toBeGreaterThan(1);
+});
+
+test("受測頁面叫過 AI 才註明內測沒有連 AI", async () => {
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...testReport("run_demo-completed"), preview_ai_called: true })));
+  renderApp(PATH);
+  expect(await screen.findByRole("heading", { name: "這一輪內測沒有連 AI" })).toBeInTheDocument();
 });

@@ -197,6 +197,18 @@ def test_a_result_that_cannot_be_fetched_is_not_called_completed(client, quick, 
 
 
 # ---------------------------------------------------------------- 上限：暫停與續跑
+def test_the_operator_can_lower_the_cap_of_every_run(client, pid, monkeypatch):
+    ready(client, pid)
+    assert until(client, begin(client, pid), done)["budget_usd"] == 5
+    monkeypatch.setenv("UXT_RUN_BUDGET_USD", "0.8")
+    assert client.get(f"/api/projects/{pid}/flow").json()["default_run_budget_usd"] == 0.8    # 網頁顯示並送出的值
+    assert until(client, begin(client, pid), done)["budget_usd"] == 0.8                       # 沒帶上限（網頁就是這樣）
+    assert until(client, begin(client, pid, budget_usd=2), done)["budget_usd"] == 2           # 明講的照明講的
+    r = client.post(f"/api/projects/{pid}/iteration/next", json={"action": "retest"})
+    assert r.status_code == 202 and r.json()["run"]["budget_usd"] == 0.8, r.text              # 再測一輪也一樣
+    until(client, f"/api/projects/{pid}/testing/runs/{r.json()['run']['id']}", done)
+
+
 def test_budget_pauses_and_resuming_redoes_only_the_interrupted_persona(client, pid, monkeypatch):
     ready(client, pid)
     spend(monkeypatch)                                           # 每位人設兩次 decide＝2 美元
@@ -1007,3 +1019,74 @@ def test_a_run_deleted_during_a_step_cannot_spend_any_more(client, pid, steps, m
                 h.before(0.01)
         finally:
             h.done()
+
+
+@pytest.mark.parametrize("source, off", [("prototype", True), ("upload", False)])
+def test_the_analysis_is_told_the_prototypes_ai_was_off(client, pid, monkeypatch, source, off):
+    from backend.app import test_grants
+    given, real = [], fake_ai.analyze
+    monkeypatch.setattr(fake_ai, "analyze", lambda i: given.append(i.preview_ai) or real(i))
+    ready(client, pid)
+    url = begin(client, pid)
+    r = until(client, url, done)
+    row = store.get_run(r["id"])
+    test_grants.grant(r["id"], "calls-v1")
+    test_grants.record("calls-v1", "/_ask")
+    runs._analyze({**row, "snapshot": {**row["snapshot"], "product": {**row["snapshot"]["product"], "source": source}}})
+    assert given[-1].model_dump() == {"off": off, "calls": {"/_ask": 1}}
+
+
+@pytest.mark.parametrize("page, told", [("<AiResult label='x' />", True), ("import { AiResult } from 'x'\n<ListView />", False), (None, True)])
+def test_the_report_says_ai_was_off_when_the_prototype_uses_ai(client, pid, monkeypatch, tmp_path, page, told):
+    from backend.app import trial_notes
+    ready(client, pid)
+    url = begin(client, pid)
+    r = until(client, url, done)
+    if page:
+        (tmp_path / "poc" / "src" / "generated" / "pages").mkdir(parents=True)
+        (tmp_path / "poc" / "src" / "generated" / "pages" / "Home.jsx").write_text(page, encoding="utf-8")
+    monkeypatch.setattr(trial_notes, "_poc_dir", lambda *a: tmp_path / "poc" if page else None)
+    row = store.get_run(r["id"])
+    for source, want in (("prototype", told), ("upload", False)):
+        assert runs.full_report({**row, "snapshot": {**row["snapshot"], "product": {**row["snapshot"]["product"], "source": source}}}).preview_ai_called is want
+
+
+def test_the_tester_port_is_open_only_while_a_run_is_active(client, pid, slow):
+    from backend.app import test_grants
+
+    def registered():
+        with db.conn() as c:
+            return [(r["owner"], r["label"]) for r in c.execute("SELECT owner, label FROM test_grants")]
+
+    ready(client, pid)
+    url = begin(client, pid)
+    run = until(client, url, lambda r: r["status"] == "running")
+    end = time.time() + 10
+    while not registered() and time.time() < end:
+        time.sleep(0.02)
+    assert [o for o, _ in registered()] == [run["id"]]
+    client.post(f"{url}/stop")
+    slow.set()
+    until(client, url, lambda r: r["status"] in runs.ENDED)
+    while registered() and time.time() < end + 10:
+        time.sleep(0.02)
+    assert registered() == []
+    assert test_grants.ai_calls(run["id"]) == {}
+
+
+def test_the_tester_port_is_renewed_right_after_a_slow_start(client, pid, monkeypatch):
+    """執行器收下這一輪花了多久都要算進去，不然登記會先到期。"""
+    seen, real, admit = [], tester.call, runs._admit
+
+    def call(method, path, *a, **k):
+        seen.append(f"{method} {path.count('/')}")
+        if method == "POST" and path == "/internal/runs":
+            time.sleep(0.4)
+        return real(method, path, *a, **k)
+    monkeypatch.setattr(tester, "call", call)
+    monkeypatch.setattr(runs, "_admit", lambda r: seen.append("admit") or admit(r))
+    monkeypatch.setattr(runs, "ADMIT_SECONDS", 0.3)
+    ready(client, pid)
+    seen.clear()
+    until(client, begin(client, pid), lambda r: r["status"] in runs.ENDED)
+    assert seen[seen.index("admit"):][:4] == ["admit", "POST 2", "admit", "GET 3"]
