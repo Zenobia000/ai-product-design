@@ -443,6 +443,8 @@ class DebateQuestion(Base):
     pro_turns: int = 0                       # 程式從 turns 算
     con_turns: int = 0
     common_ground: list[str] = []
+    pro_concern: str = ""                    # 主持人小結：主張 pro 的人在意什麼，一句；沒有人主張那一邊或整理不出來就是空字串
+    con_concern: str = ""
     one_sided: bool = False                  # 辯論一面倒：最後一輪沒有任何 con 或 neutral 的發言；程式判斷
     one_sided_note: Optional[str] = None
 
