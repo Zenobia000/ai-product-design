@@ -115,16 +115,16 @@ def _send(rid: str) -> None:
 
 
 # ---------------------------------------------------------------- 開始、停止、續跑
-def _budget(body: RunCreate) -> float:
-    """這一輪的花費上限。請求沒帶時用 UXT_RUN_BUDGET_USD（接真金鑰的環境用來調低），再來才是契約的預設值。"""
-    if "budget_usd" in body.model_fields_set or not (own := os.environ.get("UXT_RUN_BUDGET_USD")):
-        return body.budget_usd
-    return RunCreate.model_validate({**body.model_dump(), "budget_usd": own}).budget_usd      # 設錯就在這裡停下，不改用較高的預設值
+def default_budget() -> float:
+    """每輪內測預設的花費上限：網頁開始前顯示並送出的就是它。接真金鑰的環境用 UXT_RUN_BUDGET_USD 調低。"""
+    own = os.environ.get("UXT_RUN_BUDGET_USD")
+    # 設錯就在這裡停下，不改用較高的預設值
+    return RunCreate(persona_version=1, plan_version=1, **({"budget_usd": own} if own else {})).budget_usd
 
 
 def start(p: dict, body: RunCreate) -> Run:
     pid = p["id"]
-    budget_usd = _budget(body)
+    budget_usd = body.budget_usd if "budget_usd" in body.model_fields_set else default_budget()
     people, plan = documents.read(pid, "personas"), documents.read(pid, "plan")
     for sent, doc in ((body.persona_version, people), (body.plan_version, plan)):
         if sent != doc.version:
