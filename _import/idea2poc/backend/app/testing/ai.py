@@ -126,7 +126,7 @@ class JudgeOut(Out):
 class PreviewAi(M):
     """內測時原型裡的 AI（/_ask、/_fill、/_tts）。"""
     off: bool = False
-    calls: dict[str, int] = Field({}, description="頁面呼叫過的路徑，值固定是 1，不是次數；自動化瀏覽器通常不呼叫就直接顯示示範回答，所以空的不代表沒受影響")
+    calls: dict[str, int] = Field({}, description="頁面呼叫過的路徑，值固定是 1，不是次數；舊範本做的原型不呼叫就直接顯示示範回答，所以空的不代表沒受影響")
 
 
 class AnalyzeIn(M):

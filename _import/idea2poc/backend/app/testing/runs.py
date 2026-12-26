@@ -10,7 +10,7 @@ import threading
 import time
 from typing import Optional
 
-from .. import budget, db, events, lifecycle, runner, test_grants
+from .. import budget, db, events, lifecycle, runner, test_grants, trial_notes
 from ..routers.common import fail
 from . import agent_steps, ai, documents, report, shots, store, tester
 from .schemas import (VIEWPORTS, Analysis, PersonaProgress, PersonaSet, Report, Run, RunCreate, RunFinished, RunPaused, RunProgress, RunProgressEvent, TestPersona, TestPlan, TestTask)
@@ -452,7 +452,7 @@ def _analyze(r: dict) -> None:
             product=ai.Product(**snap["product"]), personas=PersonaSet(version=1, status="draft", personas=snap["personas"]).personas, tasks=TestPlan(version=1, status="draft", tasks=snap["tasks"]).tasks,
             attempts=seen["attempts"], actions=seen["actions"], evidence=seen["evidence"], device=r["device"],
             load_image=lambda eid: ai.Image(id=eid, data=png) if eid in own and (png := shots.read(r["project_id"], rid, eid)) else None,
-            preview_ai=ai.PreviewAi(off=snap["product"]["source"] == "prototype", calls=test_grants.ai_calls(rid))), rid)      # 原型在自動化瀏覽器裡一律不連 AI，內測埠也回「沒開」；上傳的網站沒有這三條路徑
+            preview_ai=ai.PreviewAi(off=snap["product"]["source"] == "prototype", calls=test_grants.ai_calls(rid))), rid)      # 內測埠一律回「沒開」；上傳的網站沒有這三條路徑
         store.move_run(rid, ENDED, report={"analysis": out.analysis, "prompt_version": out.prompt_version}, analysis={"status": "completed", "message": out.message or None, "models_used": out.models})
     except Exception as e:  # noqa: BLE001
         documents.log_failure("整理問題失敗", rid)
@@ -470,7 +470,7 @@ def full_report(r: dict) -> Report:
     if seen["chart"] is None:                          # 執行器沒有交出結果：只有空的報告
         seen["chart"] = {"metric": "agent_click_density", "filter": {"personaIds": [], "taskIds": []}, "groups": [], "totals": {"clickCount": 0, "personaCount": 0, "taskCount": 0}}
     return report.build(public(r), seen, (r["report"] or {}).get("analysis"), task_names={t["id"]: t["name"] for t in snap["tasks"]}, path_prefix=snap["request"]["target"]["pathPrefix"],
-                        models_used=store.models_used(r["id"]), stored=shots.stored(pid, r["id"], seen), preview_ai_called=bool(test_grants.ai_calls(r["id"])))
+                        models_used=store.models_used(r["id"]), stored=shots.stored(pid, r["id"], seen), preview_ai_called=bool(test_grants.ai_calls(r["id"])) or (snap["product"]["source"] == "prototype" and trial_notes.uses_ai(pid, r["target_version"])))
 
 
 # ---------------------------------------------------------------- 重啟後核對

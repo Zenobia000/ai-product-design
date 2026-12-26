@@ -149,6 +149,33 @@ class Subtitle(unittest.TestCase):
             srv.stop(); tmp.cleanup()
 
 
+class AiTester(unittest.TestCase):
+    """The tester's port shows what a person sees: forms folded, opened by pressing. Acceptance (the other port) keeps them open."""
+    def test_forms_are_folded_only_on_the_testers_port_and_can_be_used(self):
+        class Everything:
+            allow = staticmethod(lambda label: True)
+            record = staticmethod(lambda label, route: None)
+        tmp = tempfile.TemporaryDirectory()
+        store = VersionStore(Path(tmp.name))
+        ours, theirs = PreviewServer(Path(tmp.name), port=0).start(), PreviewServer(Path(tmp.name), port=0, test=Everything).start()
+        fold = {"composer": ("feed", "[data-testid=composer-open]"), "drawer": ("catalog", "[data-testid=drawer-fab]")}
+        try:
+            for kind, (arch, button) in fold.items():
+                sp = spec(arch)
+                if kind == "drawer":
+                    sp["pages"][0]["components"][1]["placement"] = "drawer"
+                agent.build_poc(sp, project_id=kind, store=store, serve=False)
+                field = "form input[name=title]"
+                use = [{"action": "assert_count", "selector": f"{field}:visible", "value": "0"}, {"action": "click", "selector": button}]
+                for srv, first in ((theirs, use), (ours, [{"action": "assert_count", "selector": f"{button}:visible", "value": "0"}])):
+                    r = run_steps(f"http://{kind}-v1.localhost:{srv.port}/preview/{kind}/v1/", [{"action": "goto", "value": "#/"}] + first + [
+                        {"action": "fill", "selector": field, "value": "新的一筆"}, {"action": "click", "selector": "role=button[name=儲存]"},
+                        {"action": "assert_text", "value": "新的一筆"}], Path(tmp.name) / f"{kind}-{srv.port}", step_timeout_ms=5000)
+                    self.assertEqual([(kind, srv is theirs, s["action"], s["error"]) for s in r["steps"] if not s["ok"]], [])
+        finally:
+            ours.stop(); theirs.stop(); tmp.cleanup()
+
+
 class ChatDrawerAndBrand(unittest.TestCase):
     def test_chat_first_offers_the_drawer_as_a_chip_and_brand_is_not_repeated(self):
         tmp = tempfile.TemporaryDirectory()
