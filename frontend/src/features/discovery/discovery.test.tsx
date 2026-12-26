@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -53,6 +53,67 @@ describe("P08 真人證據", () => {
     const adopt = await screen.findByRole("button", { name: "採納結論" });
     expect(adopt).toBeDisabled();
     expect(adopt).toHaveAccessibleDescription("還沒有已核可的證言，不能採納");
+  });
+  it("沒有歸到結論的證言列在最後，一樣可以核可", async () => {
+    let sent: unknown;
+    server.use(http.post("/api/projects/:pid/real-evidence/testimonies/:tid/review", async ({ params, request }) => { sent = [params.tid, await request.json()]; return HttpResponse.json({}); }));
+    renderApp("/projects/demo-evidence/discovery/evidence?view=report");
+    const loose = await screen.findByRole("region", { name: "沒有歸到結論的證言" });
+    expect(within(loose).getByRole("heading")).toHaveTextContent("沒有歸到結論的證言（1 則）");
+    expect(loose).toHaveTextContent("請逐則核可或退回。還有 1 則待你複核。");
+    expect(loose).toHaveTextContent("反駁");
+    expect(loose).not.toHaveTextContent("我通常隔天就忘了花多少");
+    await userEvent.click(within(loose).getByRole("button", { name: "核可" }));
+    await waitFor(() => expect(sent).toEqual(["t2", { review_status: "verified" }]));
+  });
+  const evidence = (rows: [string, string][], ids?: string[]) => http.get("/api/projects/:pid/real-evidence", () => HttpResponse.json({
+    files: [], counts: { files: 1, respondents: 0, verified: 0, pending: 0 }, empty: false,
+    testimonies: rows.map(([id, review_status]) => ({ id, quote: `原話 ${id}`, file_id: "f1", locator: { line_start: 1, line_end: 1 }, respondent_label: "A", extracted_by: "ai", review_status, hypothesis_ids: [] })),
+    findings: ids ? [{ id: "n1", statement: "嫌麻煩", stance: "support", testimony_ids: ids, respondent_count: 0, status: "unverified" }] : [],
+  }));
+  const report = "/projects/demo-evidence/discovery/evidence?view=report";
+  it("都歸到結論就不出現", async () => {
+    server.use(evidence([["t1", "pending"]], ["t1"]));
+    renderApp(report);
+    expect(await screen.findByText("「原話 t1」")).toBeInTheDocument();
+    expect(screen.queryByText(/沒有歸到結論|已退回的證言|沒有整理出結論/)).not.toBeInTheDocument();
+  });
+  it("一條結論都沒有時，說明只寫一次；都核可了就不再催", async () => {
+    server.use(evidence([["t1", "verified"]]));
+    renderApp(report);
+    const loose = await screen.findByRole("region", { name: "沒有歸到結論的證言" });
+    expect(loose).toHaveTextContent("AI 沒有整理出結論。「原話 t1」");
+    expect(screen.queryByText("還沒有整理出結論。")).not.toBeInTheDocument();
+  });
+  it("退回後移到最後一段，原本那段說明去了哪裡並接住焦點；再核可放到沒有歸到結論", async () => {
+    let state = evidence([["t1", "pending"], ["t2", "pending"]], ["t1", "t2"]);
+    server.use(
+      http.get("/api/projects/:pid/real-evidence", (info) => state.run({ request: info.request, requestId: info.requestId }).then((x) => x?.response)),
+      http.post("/api/projects/:pid/real-evidence/testimonies/:tid/review", async ({ request }) => {
+        const { review_status } = (await request.json()) as { review_status: string };
+        state = evidence([["t1", review_status], ["t2", "pending"]], ["t2"]);
+        return HttpResponse.json({});
+      }),
+    );
+    renderApp(report);
+    const finding = await screen.findByRole("region", { name: "嫌麻煩" });
+    await userEvent.click(within(finding).getAllByRole("button", { name: "退回" })[0]!);
+    const said = await within(finding).findByRole("status");
+    expect(said).toHaveTextContent("已退回，移到最下面的「已退回的證言」。");
+    expect(said.parentElement).toHaveFocus();
+    const rejected = screen.getByRole("region", { name: "已退回的證言" });
+    expect(rejected).toHaveTextContent("原話 t1");
+    await userEvent.click(within(rejected).getByRole("button", { name: "核可" }));
+    const back = await screen.findByText("已核可，放到「沒有歸到結論的證言」。");
+    expect(back.closest("[tabindex]")).toHaveFocus();
+    expect(screen.queryByRole("region", { name: "已退回的證言" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "沒有歸到結論的證言" })).toHaveTextContent("原話 t1");
+  });
+  it("核可或退回失敗時說沒有收到結果", async () => {
+    server.use(http.post("/api/projects/:pid/real-evidence/testimonies/:tid/review", () => HttpResponse.json({}, { status: 500 })));
+    renderApp(report);
+    await userEvent.click((await screen.findAllByRole("button", { name: "退回" }))[0]!);
+    expect(await screen.findByText("沒有收到結果，請先重新讀取")).toBeInTheDocument();
   });
 });
 

@@ -169,9 +169,26 @@ def test_real_agents_with_llm_mock_pass_the_contract(monkeypatch, tmp_path):
     assert real
     db.init_db()
     pid = db.create_project("x", "x", {})["id"]
+    db.save_artifact(pid, "idea_brief", {"title": "t", "one_liner": "o"}, "pm")
+    db.save_artifact(pid, "persona_debate", {k: v for k, v in ok.items() if k != "created_at"}, "research")
     validation.add_file(pid, "t.txt", mock.SAMPLE_TRANSCRIPT, "課程作業", None, "")
     r = validation.extract(pid, ex)
     assert r["extract_status"] == "idle" and r["testimonies"] and all(t["review_status"] == "pending" and t["locator"]["line_start"] >= 1 for t in r["testimonies"])
+    # 沒填代號時照逐字稿的稱呼分人，不拿檔名當成一位；另一份的「受訪者A」是另一個人；填了代號就用填的
+    assert {t["respondent_label"] for t in r["testimonies"]} == {"受訪者A", "受訪者B", "受訪者C"}
+    other = db.create_project("x", "x", {})["id"]
+    for name, label in (("a.txt", ""), ("b.txt", ""), ("c.txt", "C01")):
+        validation.add_file(other, name, "受訪者A：我用課名找不到想要的書。\n", "課程作業", None, label)
+    assert [t["respondent_label"] for t in validation.extract(other, ex)["testimonies"]] == ["受訪者A", "受訪者A（b.txt）", "C01"]
+    # 使用者核可並採納：支持的那幾則讓對應的假設變成真人確認，被反駁的不算
+    from backend.app import concept
+    for t in r["testimonies"]:
+        validation.review(pid, t["id"], "verified")
+    monkeypatch.setattr(db, "list_checkpoints", lambda _: [{"kind": "evidence", "status": "decided", "user_decision": {"option_ids": ["adopt"]}}])
+    k = concept.build(pid)
+    hyps = next(x["items"] for x in k["sections"] if x["id"] == "hypotheses")
+    assert hyps[0]["source"] == "human_verified" and hyps[0]["testimonies"] and k["stats"]["human_verified"] >= 1
+    assert hyps[3]["source"] == "ai_simulated" and any("反駁" in u["text"] and hyps[3]["text"] in u["text"] for u in k["unverified"])
 
 
 @pytest.mark.pain_gate
@@ -207,4 +224,5 @@ def test_every_gate_on_flow_reaches_delivery(monkeypatch):
         assert s["status"] == "delivered", (kinds, s["status"])
         assert kinds == ["confirm_brief", "select_pain", "debate_decide", "expert_decide", "evidence", "select_mvp", "select_style", "trial"]
         k = c.get(f"/api/projects/{pid}/concept").json()
-        assert not any(u["reason"] == "no_human_evidence" for u in k["unverified"]) or True
+        said = [u["text"] for u in k["unverified"] if u["reason"] == "no_human_evidence"]
+        assert said == ["有 1 則已核可的證言，沒有對應到任何假設"] and k["stats"]["human_verified"] == 0      # 示範擷取不標假設：照實寫，不湊數

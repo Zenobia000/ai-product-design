@@ -124,7 +124,7 @@ def test_the_budget_pauses_closing_and_raising_it_finishes(client, monkeypatch):
 
 def test_every_testimony_reaches_the_step_that_filters_and_counts(client, monkeypatch):      # noqa: F811
     p = drive(client, until="trial")["id"]
-    said = [{"id": "T1", "quote": "可以", "review_status": "verified", "external_ok": True}, {"id": "T2", "quote": "不可以外送", "review_status": "verified"}]
+    said = [{"id": "T1", "quote": "可以", "review_status": "verified", "external_ok": True}, {"id": "T2", "quote": "不可以外送", "review_status": "verified", "external_ok": False}]
     monkeypatch.setattr(validation, "load", lambda pid: {"testimonies": said})
     seen, real = [], fake_ai.closing_prd
     monkeypatch.setattr(fake_ai, "closing_prd", lambda i: seen.append(i) or real(i))
@@ -133,6 +133,8 @@ def test_every_testimony_reaches_the_step_that_filters_and_counts(client, monkey
     assert [t["id"] for t in seen[0].human_testimonies] == ["T1", "T2"]
     left = next(x["body"] for x in prd(client, p)["sections"] if x["title"] == "還沒驗證的事")
     assert "有 1 則真人證言沒有納入" in left
+    problem = next(x["body"] for x in prd(client, p)["sections"] if x["title"] == "要解決的問題")
+    assert "1 位受訪者提到（使用者核可的證言）" in problem
 
 
 def test_every_round_is_in_it_and_only_this_project(client, pid):      # noqa: F811

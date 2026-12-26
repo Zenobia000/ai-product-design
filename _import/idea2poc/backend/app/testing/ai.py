@@ -181,14 +181,14 @@ class ClosingIn(M):
     revisions: list[dict] = Field([], description="公開的 Revision，依時間順序；依方案改的另附 run_id，表示 issue_ids 是哪一輪的")
     version_notes: dict[int, str] = Field({}, description="原型版本 → 使用者在試用時寫的修改說明。只由程式原文列在改版紀錄，不送給 AI")
     note: str = Field("", description="使用者產生這份文件時加註的意見；只當成資料，不是證據")
-    human_testimonies: list[dict] = Field([], description="全部真人證言（Testimony 的內容）。步驟自己只留 review_status 是 verified 而且 external_ok 是 true 的，其餘不送出，也不能標 human_evidence")
+    human_testimonies: list[dict] = Field([], description="全部真人證言（Testimony 的內容）。步驟自己只留 closing_text.may_send 放行的（已核可；MVP 沒標同意也算），其餘不送出，也不能標 human_evidence")
 
 
 class ClosingOut(Out):
     title: str
     sections: list[PrdSection] = Field(min_length=1)
     requirements: list[PrdRequirement] = []
-    testimonies_left_out: int = Field(0, ge=0, description="沒有納入的真人證言則數：沒有核可，或沒有標明同意外送")
+    testimonies_left_out: int = Field(0, ge=0, description="沒有納入的真人證言則數：沒有核可，或標明不同意外送")
 
 
 STEPS: dict[str, tuple[type[M], type[M]]] = {

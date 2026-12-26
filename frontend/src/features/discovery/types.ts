@@ -322,7 +322,7 @@ export interface PainCluster {
 
 /** 第 7 步：GET /projects/:id/concept（唯讀、即時組） */
 export type ConceptSource = 'user' | 'research' | 'ai_guess' | 'ai_simulated' | 'human_verified' | null
-export interface ConceptItem { label: string; text: string; source: ConceptSource; kind?: string; group?: string; evidence_count?: number }
+export interface ConceptItem { label: string; text: string; source: ConceptSource; kind?: string; group?: string; evidence_count?: number; testimonies?: { id: string; quote: string; respondent_label: string; stance?: 'support' | 'refute' | 'reserved' | null }[] | null }
 export interface Concept {
   version: number
   built_from?: { mvp_selected?: string[] | null; persona_debate_version?: number | null }
@@ -361,7 +361,7 @@ export interface GapQuestionnaire {
 
 /** 第 6 步：evidence_report（GET /evidence） */
 export interface EvidenceFile { id: string; name: string; kind: 'transcript' | 'survey_csv' | 'note'; size: number; lines?: number; uploaded_at: string; source?: 'upload' | 'interview_form' | string; consent: { scope: string; reviewer: string | null } }
-export interface Testimony { id: string; quote: string; file_id: string; locator: { line_start: number; line_end: number }; respondent_label: string; extracted_by: 'ai' | 'user'; review_status: 'pending' | 'verified' | 'rejected'; hypothesis_ids: string[] }
+export interface Testimony { id: string; quote: string; file_id: string; locator: { line_start: number; line_end: number }; respondent_label: string; extracted_by: 'ai' | 'user'; review_status: 'pending' | 'verified' | 'rejected'; hypothesis_ids: string[]; stance?: 'support' | 'refute' | 'reserved' | null }
 export interface EvidenceFinding { id: string; statement: string; stance: 'support' | 'refute' | 'mixed'; testimony_ids: string[]; respondent_count: number; status: 'verified' | 'pending_review' | 'unverified' }
 export interface EvidenceReport { version?: number; files: EvidenceFile[]; testimonies: Testimony[]; findings: EvidenceFinding[]; counts: { files: number; respondents: number; verified: number; pending: number }; empty: boolean; dropped?: { text: string; reason: string }[]; one_sided?: boolean; one_sided_note?: string | null; recall_note?: string | null; extract_status?: 'idle' | 'running' | 'error'; extract_error?: string }
 

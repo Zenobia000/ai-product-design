@@ -41,6 +41,8 @@ const gates: Record<string, ReturnType<typeof gate>> = {
   "demo-evidence": gate("cp-evidence", "evidence", "有真人資料嗎？", [{ id: "adopt", label: "採納" }, { id: "skip", label: "略過" }]),
 };
 gates["demo-concept"] = gate("cp-mvp", "select_mvp", "請勾選第一版功能", [{ id: "m1", label: "拍照記帳", description: "拍收據自動填金額", recommended: true }, { id: "m2", label: "每週摘要" }]);
+gates["demo-evidence-raw"] = { ...gates["demo-evidence"]!, id: "cp-evidence-raw" };
+gates["demo-heard"] = { ...gates["demo-concept"]!, id: "cp-heard" };
 gates["demo-asked"] = gate("cp-asked", "select_mvp", "請勾選第一版功能", [{ id: "m1", label: "拍照記帳", recommended: true }, { id: "mvp-new-1", label: "「匯出報表」", recommended: true }]);
 gates["demo-style"] = gate("cp-style", "select_style", "請選定介面風格", [{ id: "a", label: "清爽", preview: { bg: "#ffffff", primary: "#2f6f5e", ink: "#111111" } }, { id: "b", label: "溫暖", preview: { bg: "#fff8f0", primary: "#a0581f", ink: "#221100" } }, { id: "c", label: "沉穩", preview: { bg: "#f4f6fa", primary: "#2a3f6f", ink: "#10141f" } }]);
 gates["demo-style"] = { ...gates["demo-style"]!, context: { style_previews: Object.fromEntries([["a", "#2f6f5e"], ["b", "#a0581f"], ["c", "#2a3f6f"]].map(([id, color]) => [id, { screens: ["首頁", "新增", "摘要"].map((name) => ({ name, image_url: shot(color!, name) })), metrics: { body_px: 16, contrast: 7.1 } }])) } } as ReturnType<typeof gate>;
@@ -72,9 +74,11 @@ const artifacts: Record<string, object> = {
 };
 
 const evidenceReport = {
-  empty: false, counts: { files: 1, respondents: 1, verified: 0, pending: 1 },
+  empty: false, counts: { files: 1, respondents: 1, verified: 0, pending: 2 },
   files: [{ id: "f1", name: "訪談1.txt", kind: "transcript", size: 120, uploaded_at: AT, consent: { scope: "專案內部", reviewer: null } }],
-  testimonies: [{ id: "t1", quote: "我通常隔天就忘了花多少", file_id: "f1", locator: { line_start: 3, line_end: 3 }, respondent_label: "受訪者 A", extracted_by: "ai", review_status: "pending", hypothesis_ids: ["h1"] }],
+  testimonies: [{ id: "t1", quote: "我通常隔天就忘了花多少", file_id: "f1", locator: { line_start: 3, line_end: 3 }, respondent_label: "受訪者 A", extracted_by: "ai", review_status: "pending", hypothesis_ids: ["h1"], stance: "support" },
+    { id: "t2", quote: "我其實用試算表就夠了，不太想再裝一個", file_id: "f1", locator: { line_start: 7, line_end: 7 }, respondent_label: "受訪者 A", extracted_by: "ai", review_status: "pending", hypothesis_ids: [], stance: "refute" },
+    { id: "t3", quote: "你們的表單可以再短一點", file_id: "f1", locator: { line_start: 9, line_end: 9 }, respondent_label: "受訪者 A", extracted_by: "ai", review_status: "rejected", hypothesis_ids: [], stance: "reserved" }],
   findings: [{ id: "n1", statement: "當下沒記就會忘記", stance: "support", testimony_ids: ["t1"], respondent_count: 1, status: "pending_review" }],
 };
 
@@ -83,14 +87,41 @@ const concept = {
   sections: [{ id: "one_liner", title: "一句話", status: "ready", items: [{ label: "產品", text: "拍照就記好帳", source: "research", evidence_count: 2 }] }],
   unverified: [{ text: "付費意願是 AI 先假設的", reason: "ai_guess" }],
 };
+/** demo-evidence：有結論、沒歸到結論、已退回各一則；demo-evidence-raw：完全沒有結論。核可與退回會記住，重新整理就還原。 */
+const evidenceStore = new Map<string, typeof evidenceReport>();
+const evidenceOf = (pid: string) => {
+  if (!evidenceStore.has(pid)) evidenceStore.set(pid, { ...structuredClone(evidenceReport), ...(pid === "demo-evidence-raw" && { findings: [] }) });
+  return evidenceStore.get(pid)!;
+};
+/** 受訪者怎麼說假設：只有支持、只有反駁、說法不一、還沒有說法各一條（demo-heard）；沒有假設看 demo-concept。 */
+const said = (id: string, respondent_label: string, stance: string, quote: string) => ({ id, respondent_label, stance, quote });
+const heardConcept = {
+  ...concept, stats: { items: 8, research: 3, human_verified: 1, hypotheses: 4 },
+  sections: [...concept.sections, { id: "hypotheses", title: "要驗證的假設", status: "partial", items: [
+    { label: "假設 1", text: "當下沒記，之後就會忘記", source: "human_verified", evidence_count: 2, testimonies: [said("T1", "A01", "support", "我通常晚上才想到要記，可是早餐買了什麼、中午跟同事分攤了多少錢，那時候已經完全想不起來了，最後就乾脆整天都不記。"), said("T2", "B02", "support", "結帳的時候不記就沒了")] },
+    { label: "假設 2", text: "願意每天花三分鐘記帳", source: "ai_simulated", testimonies: [said("T3", "A01", "refute", "三分鐘太久了，我不會每天做")] },
+    { label: "假設 3", text: "看到分類圖表就會調整花費", source: "ai_simulated", testimonies: [said("T4", "A01", "support", "看到飲料花那麼多會少買"), said("T5", "B02", "refute", "看了也不會改")] },
+    { label: "假設 4", text: "願意讓家人看到帳目", source: "ai_simulated" },
+  ] }],
+  unverified: [...concept.unverified, { text: "假設「願意每天花三分鐘記帳」：1 位受訪者反駁，還沒有人支持", reason: "no_human_evidence" }, { text: "假設「看到分類圖表就會調整花費」：1 位受訪者支持、1 位反駁，說法不一", reason: "no_human_evidence" }, { text: "有 2 則已核可的證言，沒有對應到任何假設", reason: "no_human_evidence" }],
+};
 const poc = { version: 1, preview_url: "/demo-prototype.html", features_implemented: ["拍照記帳"], known_limitations: ["辨識只是示意"] };
 
 export const discoveryHandlers = [
-  http.get("/api/projects/:pid/concept", () => HttpResponse.json(concept)),
+  http.get("/api/projects/:pid/concept", ({ params }) => HttpResponse.json(params.pid === "demo-heard" ? heardConcept : concept)),
   http.get("/api/projects/:pid/poc/controls", () => HttpResponse.json({ available: true, controls: [{ page: "首頁", label: "新增支出" }, { page: "首頁", label: "新增支出" }] })),
   http.get("/api/projects/:pid/artifacts/:type", ({ params }) => HttpResponse.json(params.type !== "poc_build" ? (artifacts[params.type as string] ?? {})
       : params.pid === "demo-lost-trial" ? { ...poc, version: 3 } : poc)),
-  http.get("/api/projects/:pid/real-evidence", () => HttpResponse.json(evidenceReport)),
+  http.get("/api/projects/:pid/real-evidence", ({ params }) => HttpResponse.json(evidenceOf(String(params.pid)))),
+  http.post("/api/projects/:pid/real-evidence/testimonies/:tid/review", async ({ params, request }) => {
+    const { review_status } = (await request.json()) as { review_status: string };
+    const r = evidenceOf(String(params.pid));
+    r.testimonies.filter((x) => x.id === params.tid).forEach((x) => { x.review_status = review_status; });
+    // 和後端一樣：退回就從結論拿掉，再核可不會放回去
+    if (review_status === "rejected") r.findings.forEach((f) => { f.testimony_ids = f.testimony_ids.filter((x) => x !== params.tid); });
+    r.counts = { ...r.counts, verified: r.testimonies.filter((x) => x.review_status === "verified").length, pending: r.testimonies.filter((x) => x.review_status === "pending").length };
+    return HttpResponse.json(r);
+  }),
   http.get("/api/projects/:pid/interview", () => HttpResponse.json({ title: "訪談", hypotheses: [], questions: [{ id: "s1", text: "你通常什麼時候記帳？" }], consent_suggestions: ["專案內部"], sessions: [] })),
   http.get("/api/projects/:pid", ({ params }) => {
     const snapshot = snapshots[params.pid as string];
