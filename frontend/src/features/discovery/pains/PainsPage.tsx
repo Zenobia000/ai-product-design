@@ -10,6 +10,7 @@ import { DiscoveryShell } from "../DiscoveryShell";
 import { writeError, pendingOf, useDecide } from "../data";
 import { usePicks, useRegen } from "../Regenerate";
 import type { Checkpoint, PainCluster, Project } from "../types";
+import { warningsFor } from "../warnings";
 import s from "./PainsPage.module.css";
 
 const SOURCES = ["爬蟲", "搜尋", "AI推測"] as const;
@@ -183,7 +184,7 @@ export function PainsPage() {
     >
       {(p) => {
         const clusters = clustersOf(p);
-        const warnings = (p.artifacts.research_report?.warnings ?? []).filter((x) => x.trim());
+        const warnings = warningsFor(p.artifacts.research_report, "pains");
         const searching = p.stages.some((x) => x.id === "research" && x.status === "running");
         return (
           <>

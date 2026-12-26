@@ -9,7 +9,8 @@ import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
 import { writeError, pendingOf, useDecide } from "../data";
 import { download, useArtifact } from "../report";
-import type { Checkpoint, GapQuestionnaire, MatrixCell } from "../types";
+import type { Checkpoint, GapQuestionnaire, MatrixCell, ResearchReport } from "../types";
+import { warningsFor } from "../warnings";
 import s from "./GapPage.module.css";
 
 const CELL: Record<MatrixCell, string> = { has: "✓ 有", partial: "◐ 部分", none: "— 沒有", unknown: "未知" };
@@ -111,6 +112,8 @@ function Gaps({ g }: { g: GapQuestionnaire }) {
 export function GapPage() {
   const { pid = "" } = useParams();
   const gap = useArtifact<GapQuestionnaire>(pid, "gap_questionnaire");
+  const research = useArtifact<ResearchReport>(pid, "research_report");
+  const warnings = warningsFor(research.data, "competitors");
   return (
     <DiscoveryShell title="競品缺口與專家問卷" checkpointKind="expert_decide" artifacts={["gap_questionnaire"]}
       card={(p) => {
@@ -121,7 +124,13 @@ export function GapPage() {
       {() => {
         if (gap.isPending) return <Skeleton label="正在整理競品與缺口" />;
         if (gap.isError) return <Notice tone="warn" title="讀不到缺口分析" live="alert" />;
-        return gap.data ? <Gaps g={gap.data} /> : <EmptyState title="還沒有缺口分析">辯論後決定要驗證的假設，就會整理出來。</EmptyState>;
+        if (!gap.data) return <EmptyState title="還沒有缺口分析">辯論後決定要驗證的假設，就會整理出來。</EmptyState>;
+        return (
+          <>
+            {warnings.length > 0 && <Notice tone="warn" title="競品資料的提醒"><ul>{warnings.map((w) => <li key={w}>{w}</li>)}</ul></Notice>}
+            <Gaps g={gap.data} />
+          </>
+        );
       }}
     </DiscoveryShell>
   );
