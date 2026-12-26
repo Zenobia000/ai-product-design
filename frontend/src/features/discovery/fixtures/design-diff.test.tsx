@@ -42,11 +42,11 @@ describe("設計稿差異（第二批）", () => {
 describe("入口卡與立場變化（D7、D19）", () => {
   it("P06 入口卡數第 1 題最後一則發言的立場", async () => {
     renderApp("/projects/real-debate_decide/discovery/debate");
-    expect(await screen.findByText(/6 位模擬人設中，4 位選「只做同校面交」、1 位選「也要能寄送」、1 位中立$/)).toBeInTheDocument();
+    expect(await screen.findByText(/6 位模擬人設中，4 位選「只做同校面交」、1 位選「也要能寄送」、1 位沒有選邊$/)).toBeInTheDocument();
   });
   it("P06 報告的最後一行和入口卡算法一致，不寫正反方", async () => {
     renderApp("/projects/real-debate_decide/discovery/debate?view=report");
-    expect(await screen.findByText("最後：6 人中，4 人傾向「只做同校面交」、1 人傾向「也要能寄送」、1 人還沒決定")).toBeInTheDocument();
+    expect(await screen.findByText("最後：6 人中，4 人傾向「只做同校面交」、1 人傾向「也要能寄送」、1 人沒有選邊")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/正方|反方|支持方/);
   });
   it("P08 入口卡取已驗證、受訪者最多的結論", async () => {
