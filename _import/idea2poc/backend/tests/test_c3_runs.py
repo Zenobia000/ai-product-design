@@ -197,6 +197,18 @@ def test_a_result_that_cannot_be_fetched_is_not_called_completed(client, quick, 
 
 
 # ---------------------------------------------------------------- 上限：暫停與續跑
+def test_the_operator_can_lower_the_cap_of_every_run(client, pid, monkeypatch):
+    ready(client, pid)
+    assert until(client, begin(client, pid), done)["budget_usd"] == 5
+    monkeypatch.setenv("UXT_RUN_BUDGET_USD", "0.8")
+    assert client.get(f"/api/projects/{pid}/flow").json()["default_run_budget_usd"] == 0.8    # 網頁顯示並送出的值
+    assert until(client, begin(client, pid), done)["budget_usd"] == 0.8                       # 沒帶上限（網頁就是這樣）
+    assert until(client, begin(client, pid, budget_usd=2), done)["budget_usd"] == 2           # 明講的照明講的
+    r = client.post(f"/api/projects/{pid}/iteration/next", json={"action": "retest"})
+    assert r.status_code == 202 and r.json()["run"]["budget_usd"] == 0.8, r.text              # 再測一輪也一樣
+    until(client, f"/api/projects/{pid}/testing/runs/{r.json()['run']['id']}", done)
+
+
 def test_budget_pauses_and_resuming_redoes_only_the_interrupted_persona(client, pid, monkeypatch):
     ready(client, pid)
     spend(monkeypatch)                                           # 每位人設兩次 decide＝2 美元
@@ -1045,3 +1057,21 @@ def test_the_tester_port_is_open_only_while_a_run_is_active(client, pid, slow):
         time.sleep(0.02)
     assert registered() == []
     assert test_grants.ai_calls(run["id"]) == {}
+
+
+def test_the_tester_port_is_renewed_right_after_a_slow_start(client, pid, monkeypatch):
+    """執行器收下這一輪花了多久都要算進去，不然登記會先到期。"""
+    seen, real, admit = [], tester.call, runs._admit
+
+    def call(method, path, *a, **k):
+        seen.append(f"{method} {path.count('/')}")
+        if method == "POST" and path == "/internal/runs":
+            time.sleep(0.4)
+        return real(method, path, *a, **k)
+    monkeypatch.setattr(tester, "call", call)
+    monkeypatch.setattr(runs, "_admit", lambda r: seen.append("admit") or admit(r))
+    monkeypatch.setattr(runs, "ADMIT_SECONDS", 0.3)
+    ready(client, pid)
+    seen.clear()
+    until(client, begin(client, pid), lambda r: r["status"] in runs.ENDED)
+    assert seen[seen.index("admit"):][:4] == ["admit", "POST 2", "admit", "GET 3"]

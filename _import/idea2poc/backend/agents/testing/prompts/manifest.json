@@ -35,7 +35,7 @@
       "id": "issue-analysis",
       "version": "2.4.4",
       "file": "issue-analysis.v2.4.md",
-      "sha256": "f1a4bec2a8e7a781d626a7c25391f1566f09f8108b8c7280636d1186eea13f51",
+      "sha256": "f0c19b6dc7654f36acbcd0a49efb407dfa456f20cc56235211092f80b0090357",
       "from": "1→100 issue-analysis 2.3.0，加上已知限制、被擋下的連線與內測時關掉的 AI",
       "inputs": [
         "project_brief",

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from typing import Optional
@@ -114,8 +115,16 @@ def _send(rid: str) -> None:
 
 
 # ---------------------------------------------------------------- 開始、停止、續跑
+def default_budget() -> float:
+    """每輪內測預設的花費上限：網頁開始前顯示並送出的就是它。接真金鑰的環境用 UXT_RUN_BUDGET_USD 調低。"""
+    own = os.environ.get("UXT_RUN_BUDGET_USD")
+    # 設錯就在這裡停下，不改用較高的預設值
+    return RunCreate(persona_version=1, plan_version=1, **({"budget_usd": own} if own else {})).budget_usd
+
+
 def start(p: dict, body: RunCreate) -> Run:
     pid = p["id"]
+    budget_usd = body.budget_usd if "budget_usd" in body.model_fields_set else default_budget()
     people, plan = documents.read(pid, "personas"), documents.read(pid, "plan")
     for sent, doc in ((body.persona_version, people), (body.plan_version, plan)):
         if sent != doc.version:
@@ -137,7 +146,7 @@ def start(p: dict, body: RunCreate) -> Run:
         raise fail(e.code if e.code in ("tester_unavailable", "upload_preview_missing") else "tester_unavailable", e.message) from None
     try:
         with _watching:
-            r = store.create_run(pid, rid=rid, device=body.device, target_version=version, persona_version=people.version, plan_version=plan.version, budget_usd=body.budget_usd, snapshot=snap, progress={})
+            r = store.create_run(pid, rid=rid, device=body.device, target_version=version, persona_version=people.version, plan_version=plan.version, budget_usd=budget_usd, snapshot=snap, progress={})
             _spawn(rid, "create")
     except store.Conflict as e:
         raise fail(e.code, **e.extra) from None
@@ -258,6 +267,7 @@ def _watch(rid: str, first: Optional[str]) -> None:
 
 def _follow(rid: str, first: Optional[str]) -> None:
     r = store.get_run(rid)
+    admitted_at = time.monotonic()                  # 從登記的時候算起：執行器收下這一輪可能就要兩分鐘
     _admit(r)                                       # 一定要在叫執行器開始之前
     try:
         if first == "create":
@@ -271,12 +281,11 @@ def _follow(rid: str, first: Optional[str]) -> None:
             return
         return _fail(rid, *(INTERRUPTED.values() if e.code == "not_found" else (e.code, e.message)))
     told_stop, stop_since, seen_at, sent_at, sent = False, None, time.monotonic(), 0.0, None
-    admitted_at = time.monotonic()
     while True:
         # 放在讀狀態之前：放在讀與判斷之間，這段時間按的停止會晚一圈才看到
         if time.monotonic() - admitted_at >= ADMIT_SECONDS:
-            _admit(r)
             admitted_at = time.monotonic()
+            _admit(r)
         r = store.get_run(rid)
         if not r or r["status"] not in store.ACTIVE:
             return

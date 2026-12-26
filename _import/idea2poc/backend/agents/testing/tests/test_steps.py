@@ -119,7 +119,7 @@ def test_analyze_gives_the_contract_form_on_sonnet_only(claude):  # noqa: F811
 
 def test_the_model_is_told_whether_the_prototypes_ai_was_off(claude):  # noqa: F811
     nothing = {"issues": [], "observations": []}
-    for given, told in (({}, {"off": False, "calls": {}}), ({"preview_ai": ai.PreviewAi(off=True, calls={"/_ask": 2})}, {"off": True, "calls": {"/_ask": 2}})):
+    for given, told in (({}, {"off": False, "calls": {}}), ({"preview_ai": ai.PreviewAi(off=True, calls={"/_ask": 1})}, {"off": True, "calls": {"/_ask": 1}})):
         claude.script += [says(nothing)]
         ai.call("analyze", "p1", analyze_in(**given), "run_1")
         body = claude.sent[-1]
