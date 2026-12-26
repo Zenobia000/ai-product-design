@@ -108,3 +108,25 @@ def test_a_comparison_can_be_rehearsed_and_costs_nothing_without_pay(monkeypatch
 
 def test_a_long_opinion_is_cut_and_still_the_authors_words():
     assert agent._said({"quote": "很長" * 30, "complaint": "整理"}) == f"「{'很長' * 20}…」" and agent._said({"quote": "短\n句", "complaint": "整理"}) == "「短 句」"
+
+
+def test_every_note_says_which_page_it_belongs_to(monkeypatch):
+    _, ctx, _ = run(monkeypatch, [{"summary": "甲", "members": [1, 2], "covers": []}], {"g0-1"}, off_topic=[3])
+    assert len(ctx.warnings) == 3 and {ctx.warning_kinds[w] for w in ctx.warnings} == {"pains"}
+    monkeypatch.setenv(agent.ANALYSIS_ENV, "strong")
+    monkeypatch.setattr(agent, "can_use", lambda tier: False)
+    agent._analysis(ctx, "差異化分析", lambda tier, retries: {})
+    assert ctx.warning_kinds[ctx.warnings[-1]] == "differentiators"
+
+
+def test_the_contract_sorts_its_own_notes_and_drops_what_does_not_fit():
+    from backend.app import contracts
+    s = {"idea_brief": {"must_have": ["甲"], "pain_points": ["乙"]}, "research_report": {"warnings": ["舊的", "痛點句"], "warning_kinds": {"痛點句": "pains", "不在": "pains", "舊的": "other"}}}
+    contracts.degrade("research", None, s, 0)
+    r = s["research_report"]
+    assert "舊的" in r["warnings"] and "舊的" not in r["warning_kinds"] and set(r["warning_kinds"]) < set(r["warnings"]) and r["warning_kinds"]["痛點句"] == "pains"
+    assert sorted(r["warning_kinds"].values()) == ["competitors", "differentiators", "pains", "pains"]
+    for odd in (None, [], "x"):
+        s = {"research_report": {"warnings": ["a"], "warning_kinds": odd}}
+        contracts.degrade_research(s)
+        assert "a" not in s["research_report"]["warning_kinds"]

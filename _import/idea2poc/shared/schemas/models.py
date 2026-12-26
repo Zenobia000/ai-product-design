@@ -145,6 +145,7 @@ class ResearchReport(ArtifactBase):
     mvp_suggestions: list[MvpSuggestion] = []
     differentiators: list[Differentiator] = []   # 差異化重點（競品分析卡用）；沒有就是空陣列並在 warnings 說明，不失敗
     warnings: list[str] = []                 # 降級交出的原因（白話一句一條；研究 Agent 或契約 degrade 補，研究卡照實顯示）；沒有＝完整
+    warning_kinds: dict[str, Literal["pains", "competitors", "differentiators"]] = {}   # 哪一句 warnings 屬於哪一頁（鍵＝warnings 的原句）；沒列到的（含舊報告）沒有分類，顯示在痛點頁
 
 
 # ---------------------------------------------------------------- DesignSpec  (#2 → #3、#1)
