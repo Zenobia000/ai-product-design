@@ -29,3 +29,25 @@ it("競品與差異化的提醒在競品那頁", async () => {
   expect(screen.queryByText("痛點只找到很少的引用")).not.toBeInTheDocument();
   expect(screen.queryByText("有一個來源讀不到")).not.toBeInTheDocument();
 });
+
+const atConcept = async (choice: string[]) => {
+  serve();
+  const gates = real.gates.select_mvp.checkpoints.filter((c) => c.kind !== "debate_decide");
+  const debate = { ...gates[0], id: "cp-debate", kind: "debate_decide", status: "decided", superseded: false, user_decision: { option_ids: choice, text: "" } };
+  server.use(http.get("/api/projects/:pid/checkpoints", () => HttpResponse.json([debate, ...gates])));
+  renderApp("/projects/real-select_mvp/discovery/concept");
+  await screen.findByRole("button", { name: "開啟報告" });
+};
+
+it("略過競品頁時，概念書上方放競品資料的提醒", async () => {
+  await atConcept(["skip"]);
+  expect(await screen.findByText("這次只找到 1 家競品")).toBeInTheDocument();
+  expect(screen.getByText("沒有整理出差異化重點")).toBeInTheDocument();
+  expect(screen.queryByText("痛點只找到很少的引用")).not.toBeInTheDocument();
+});
+
+it("走過競品頁的，概念書不重複顯示", async () => {
+  await atConcept(["H1"]);
+  expect(screen.queryByText("競品資料的提醒")).not.toBeInTheDocument();
+  expect(screen.queryByText("這次只找到 1 家競品")).not.toBeInTheDocument();
+});

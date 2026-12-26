@@ -17,6 +17,7 @@ import { DiscoveryShell } from "../DiscoveryShell";
 import { writeError, decidedOf, decisionText, pendingOf, useDecide } from "../data";
 import { useReportView } from "../report";
 import type { Checkpoint, Concept, ConceptSource } from "../types";
+import { CompetitorWarnings } from "../warnings";
 import s from "./ConceptPage.module.css";
 
 function Source({ source, count }: { source: ConceptSource; count?: number | undefined }) {
@@ -117,8 +118,11 @@ export function ConceptPage() {
         if (concept.isPending) return <Skeleton label="正在整理概念書" />;
         if (concept.isError) return <Notice tone="warn" title="讀不到概念書" live="alert" />;
         if (!c) return <EmptyState title="還沒有概念書">研究完成後，研究大師（AI）會整理成概念書。</EmptyState>;
+        // 這一輪在辯論頁選了略過：使用者沒看過競品頁（舊一輪的缺口分析可能還在，所以看決定，不看有沒有缺口分析）
+        const skippedGap = decidedOf(p, "debate_decide")?.user_decision?.option_ids.includes("skip");
         return (
           <>
+            {skippedGap && <CompetitorWarnings report={p.artifacts.research_report} />}
             <EntryCard title="產品概念書" summary={filled(c)} facts={facts(c)} conclusion={c.sections.find((x) => x.id === "one_liner")?.items[0]?.text} onOpen={view.show} />
             {!hasHumanEvidence(c) && <p><Tag tone="warn">尚未用真人驗證</Tag></p>}
             {view.open && (
