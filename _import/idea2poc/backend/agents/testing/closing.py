@@ -33,7 +33,7 @@ def claims(text: str, ours: str) -> bool:
 def _ours(i: ai.ClosingIn) -> str:
     """Not the user's note: an opinion about the document is no source."""
     return "\n".join([i.product.title, i.product.summary, *(c["description"] for c in i.product.acceptance_criteria), *(x for v in (i.features or {}).values() for x in v),
-                      *(t["quote"] for t in i.human_testimonies if closing_text.may_send(t))])
+                      *(t["quote"] for t in closing_text.sent_testimonies(i))])
 
 
 def accept(draft: Any, known: dict, ours: str = "") -> Checked:
@@ -72,7 +72,7 @@ def generate_closing(i: ai.ClosingIn, *, project_brief: str, state: Optional[dic
              "notDone": [x["text"] for x in r.get("not_done") or []], "unverified": r.get("unverified") or []} for r in closing_text.sent_revisions(i)]
     text = fill(template, {"project_brief": project_brief, "acceptance_criteria": [{"id": c["id"], "description": c["description"]} for c in i.product.acceptance_criteria],
                            "features": i.features, "revisions": made, "runs": _rounds(i), "user_note": i.note.strip() or None,
-                           "human_testimonies": [{"id": t["id"], "quote": t["quote"]} for t in i.human_testimonies if closing_text.may_send(t)]})
+                           "human_testimonies": closing_text.sent_testimonies(i)})
     asked = ask(PROMPT, [{"type": "text", "text": text}], SCHEMA, lambda d: accept(d, known, _ours(i)), agent=AGENT, state=state, mock=_MOCK)
     return closing_text.build(i, asked.value, models=asked.models, prompt_version=f"{PROMPT}-{version}")
 

@@ -239,6 +239,17 @@ def test_many_rounds_send_the_latest_and_say_so(claude, monkeypatch):  # noqa: F
     assert "AI 整理敘述與需求時沒有看第 1 到" in body(out, "還沒驗證") and "ROUND-1-MARK" in body(out, "內測結果")
 
 
+def test_many_testimonies_send_the_latest_and_say_so(claude, monkeypatch):  # noqa: F811
+    from backend.app.iteration import closing_text
+    monkeypatch.setattr(closing_text, "SEND_CHARS", 2000)
+    many = [{**SAID, "id": f"tst_{n}", "quote": f"SAID-{n}-MARK" + "字" * 900} for n in range(1, 6)] + [{**SAID, "id": "tst_9", "quote": "SECRET-MARK", "external_ok": None}]
+    wrong = prd(req(testimonyIds=["tst_1"]))
+    out = close(claude, wrong, wrong, wrong, human_testimonies=many)
+    text, said = sent_text(claude.sent[0]), body(out, "還沒驗證")
+    assert "SAID-5-MARK" in text and "SAID-1-MARK" not in text and "SECRET-MARK" not in text and out.requirements[0].source == "ai_inference"
+    assert "沒有看較早的 3 則" in said and "有 1 則真人證言沒有納入" in said
+
+
 def test_mock_mode_answers_every_new_step(monkeypatch, claude):  # noqa: F811
     monkeypatch.setenv("LLM_MOCK", "1")
     page = [{"path": "index.html", "content": "<title>館</title>"}]
