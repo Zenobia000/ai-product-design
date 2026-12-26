@@ -62,7 +62,7 @@ describe("入口卡與立場變化（D7、D19）", () => {
     renderApp("/projects/real-select_mvp/discovery/concept");
     const c = real.gates.select_mvp.concept;
     expect(await screen.findByText(`有研究依據 ${c.stats.research}／${c.stats.items} 項`)).toBeInTheDocument();
-    expect(screen.getByText("真人確認 0 項")).toBeInTheDocument();
+    expect(screen.getByText("還沒有列出要驗證的假設")).toBeInTheDocument();
     expect(screen.getByText(`還沒驗證 ${c.unverified.length} 處`)).toBeInTheDocument();
     expect(screen.queryByText(/段有內容・/)).not.toBeInTheDocument();
   });

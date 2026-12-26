@@ -266,12 +266,13 @@ ZIP 的 README「試用前請知道」最上方也有「還沒通過的驗收條
 {"version":1,"project_id":"prj_…",
  "built_from":{"brief_version":1,"research_version":1,"mvp_selected":["刊登書籍"]|null,"persona_debate_version":null,"evidence_version":null},
  "five_w1h":[{"key":"who|when|where|what|why|how","text":str|null,"source":…}],
- "sections":[{"id":"one_liner|audience|value|feasibility|roadmap|mvp|risks","title":"…","status":"ready|partial|unverified|not_generated",
-              "items":[{"label","text","source":"user|research|ai_guess|ai_simulated|human_verified|null","kind?","group?"}]}],
+ "sections":[{"id":"one_liner|audience|value|feasibility|roadmap|mvp|risks|hypotheses","title":"…","status":"ready|partial|unverified|not_generated",
+              "items":[{"label","text","source":"user|research|ai_guess|ai_simulated|human_verified|null","kind?","group?","evidence_count?","testimonies?":[{"id","quote","respondent_label","stance"}]}]}],
  "unverified":[{"text","reason":"ai_guess|no_human_evidence|open_question|simulated"}],
- "stats":{"items":n,"user":n,"research":n,"ai_guess":n,"ai_simulated":n,"human_verified":n,"unknown_source":n}}
+ "stats":{"items":n,"user":n,"research":n,"ai_guess":n,"ai_simulated":n,"human_verified":n,"unknown_source":n,"hypotheses":n}}
 ```
-- `sections` 固定 7 段、固定順序（設計取捨清單不產生）；`feasibility`、`risks` 本專案**不產生**（要多一次模型呼叫）→ `status:"not_generated"`、`items:[]`，前端畫「這一段這次沒有產生」。`audience` 沒有 persona_debate 時只有 target_users 文字（`partial`）；有的話多 personas，`source:"ai_simulated"`（畫面要標「AI 模擬，不是真人」）。
+- 有辯論假設時，最後多一段 `hypotheses`，一條假設一項：預設 `ai_simulated`；使用者採納真人資料，而且有已核可的支持證言、沒有已核可的反駁，才是 `human_verified`（`evidence_count`＝支持的受訪者數；畫面寫「N 位受訪者支持」，`testimonies`＝說到這條假設的已核可證言，支持與反駁都列）。反駁、保留與對不到假設的已核可證言寫在 `unverified`。假設不算進 `stats.items`，另記 `stats.hypotheses`（總數）與 `stats.human_verified`（有受訪者支持的）。
+- 其他 `sections` 固定 7 段、固定順序（設計取捨清單不產生）；`feasibility`、`risks` 本專案**不產生**（要多一次模型呼叫）→ `status:"not_generated"`、`items:[]`，前端畫「這一段這次沒有產生」。`audience` 沒有 persona_debate 時只有 target_users 文字（`partial`）；有的話多 personas，`source:"ai_simulated"`（畫面要標「AI 模擬，不是真人」）。
 - `five_w1h` 的 `text:null`（需求書沒有 when／where）＝「還沒驗證」，不得填預設字。`source:null`＝不知道來源，不貼標籤。
 - item 的 `kind`／`group`：`value` 段 `kind:"statement"|"highlight"`；`mvp` 段 `kind:"do"|"dont"|"ac"`（做什麼／明確不做／驗收條件）；`roadmap` 段 `group:"must"|"should"|"could"`（＝`mvp_suggestions.priority`）。還沒選 MVP 時 `mvp` 段是研究報告的建議（`text:"研究報告建議（還沒選）"`、`status:"partial"`）。
 - `unverified`＝「還沒驗證的地方」：AI 先假設的欄位／假設、沒有真實引用的痛點、`open_questions`、模擬的內容、以及（沒有真人資料時一定有一筆）`no_human_evidence`。

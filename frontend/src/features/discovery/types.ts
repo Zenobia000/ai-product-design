@@ -320,7 +320,7 @@ export interface PainCluster {
 
 /** 第 7 步：GET /projects/:id/concept（唯讀、即時組） */
 export type ConceptSource = 'user' | 'research' | 'ai_guess' | 'ai_simulated' | 'human_verified' | null
-export interface ConceptItem { label: string; text: string; source: ConceptSource; kind?: string; group?: string; evidence_count?: number }
+export interface ConceptItem { label: string; text: string; source: ConceptSource; kind?: string; group?: string; evidence_count?: number; testimonies?: { id: string; quote: string; respondent_label: string; stance?: 'support' | 'refute' | 'reserved' | null }[] | null }
 export interface Concept {
   version: number
   built_from?: { mvp_selected?: string[] | null; persona_debate_version?: number | null }

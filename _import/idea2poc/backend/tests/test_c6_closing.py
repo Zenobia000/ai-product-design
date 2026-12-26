@@ -124,7 +124,7 @@ def test_the_budget_pauses_closing_and_raising_it_finishes(client, monkeypatch):
 
 def test_every_testimony_reaches_the_step_that_filters_and_counts(client, monkeypatch):      # noqa: F811
     p = drive(client, until="trial")["id"]
-    said = [{"id": "T1", "quote": "可以", "review_status": "verified", "external_ok": True}, {"id": "T2", "quote": "不可以外送", "review_status": "verified"}]
+    said = [{"id": "T1", "quote": "可以", "review_status": "verified", "external_ok": True}, {"id": "T2", "quote": "不可以外送", "review_status": "verified", "external_ok": False}]
     monkeypatch.setattr(validation, "load", lambda pid: {"testimonies": said})
     seen, real = [], fake_ai.closing_prd
     monkeypatch.setattr(fake_ai, "closing_prd", lambda i: seen.append(i) or real(i))

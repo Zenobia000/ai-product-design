@@ -17,6 +17,7 @@ OUTCOME = {"completed": "完成", "not_completed": "沒有完成"}
 SEVERITY = {"blocker": "阻斷", "major": "重大阻礙", "minor": "輕微困擾"}
 KINDS = ("issueIds", "attemptIds", "testimonyIds", "criterionIds")
 SEND_CHARS = 60_000                 # 內測結果、改版紀錄與真人證言各自最多送出的字數；超過就只送最近的（假設值，還沒用真 AI 量過）
+STANCE = {"support": "支持", "refute": "反駁", "reserved": "有保留"}      # 擷取時標的、使用者核可過的立場（對那條假設，不是對這項需求）
 _DEVICE = {"mobile": "手機"}
 
 
@@ -24,11 +25,15 @@ class Proof(NamedTuple):
     label: str                      # 給人看的來源
     evidence: list[str]
     run_id: Optional[str] = None
+    who: str = ""                   # 真人證言才有：受訪者。label 是立場，寫出來時才數人頭
 
 
 def may_send(testimony: dict) -> bool:
-    """真人說的話，要使用者核可、而且標明同意，才能送出去。缺欄位就是不行。"""
-    return testimony.get("review_status") == "verified" and testimony.get("external_ok") is True
+    """真人說的話能不能送到雲端 AI。只在這裡判斷。
+
+    只限 MVP：資料全是虛構的，不另外問同意（使用者 2026-12-25 決定），所以核可過就能送，沒有標明的舊資料也一樣；明確標了不同意的仍不送。
+    正式環境用真實資料前（D-006），把最後的條件改回 `is True`。"""
+    return testimony.get("review_status") == "verified" and testimony.get("external_ok") in (None, True)
 
 
 def _at(run: dict) -> str:
@@ -70,7 +75,8 @@ def index(i: ai.ClosingIn) -> dict[str, dict[str, Proof]]:
             out["issueIds"][f"R{r['round']}-P{n}"] = Proof(f"{_at(r)}的問題「{x['title']}」", x.get("evidence_ids") or [], r["run_id"])
         for n, x in enumerate(_valid(r), 1):
             out["attemptIds"][f"R{r['round']}-A{n}"] = Proof(f"{_at(r)}：模擬使用者{OUTCOME[x['outcome']]}任務「{x.get('task_name') or ''}」", x.get("evidence_ids") or [], r["run_id"])
-    out["testimonyIds"] = {t["id"]: Proof("使用者核可的真人證言", [t["id"]]) for t in sent_testimonies(i)}
+    said = {t["id"]: t for t in i.human_testimonies}
+    out["testimonyIds"] = {t["id"]: Proof(STANCE.get(said[t["id"]].get("stance"), "提到"), [t["id"]], who=said[t["id"]].get("respondent_label") or t["id"]) for t in sent_testimonies(i)}
     out["criterionIds"] = {c["id"]: Proof(f"概念書的驗收條件「{c['description']}」", []) for c in i.product.acceptance_criteria}
     return out
 
@@ -84,7 +90,12 @@ def _proofs(basis: dict, known: dict[str, dict[str, Proof]], *kinds: str) -> lis
 
 
 def _labels(proofs: Iterable[Proof]) -> list[str]:
-    return list(dict.fromkeys(p.label for p in proofs))
+    """真人證言寫「N 位受訪者支持」：人數由程式數，不寫成「真人確認」。"""
+    proofs, people = list(proofs), {}
+    for p in proofs:
+        if p.who:
+            people.setdefault(p.label, set()).add(p.who)
+    return list(dict.fromkeys(f"{len(people[p.label])} 位受訪者{p.label}（使用者核可的證言）" if p.who else p.label for p in proofs))
 
 
 def requirement(n: int, r: dict, i: ai.ClosingIn, known: dict[str, dict[str, Proof]]) -> PrdRequirement:
@@ -215,7 +226,7 @@ def _unverified(items: list[str], i: ai.ClosingIn, left_out: int) -> str:
     if unseen := sum(may_send(t) for t in i.human_testimonies) - len(sent_testimonies(i)):
         said.append(f"真人證言太多，AI 整理時沒有看較早的 {unseen} 則。")
     if left_out:
-        said.append(f"有 {left_out} 則真人證言沒有納入：還沒核可、沒有通過審核，或沒有標明同意送到雲端 AI。")
+        said.append(f"有 {left_out} 則真人證言沒有納入：還沒核可、沒有通過審核，或標明不同意送到雲端 AI。")
     if not people:
         said.append("這份文件沒有引用任何真人證言。" if left_out else "還沒有真人測試或真人證言。")
     elif i.runs:

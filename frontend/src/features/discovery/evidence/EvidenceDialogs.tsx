@@ -7,7 +7,7 @@ import { Notice } from "../../../shared/ui/Notice";
 import { Skeleton } from "../../../shared/ui/States";
 import { useEvidenceActions, useInterview } from "./evidence";
 
-const CLOUD_NOTE = "內容會送到雲端模型整理。示範版請勿輸入真實個資。";
+const CLOUD_NOTE = "內容會送到雲端 AI 整理。這個版本只能用虛構資料，請勿輸入真實個資。";
 
 export function UploadDialog({ pid, onClose }: { pid: string; onClose(): void }) {
   const { upload } = useEvidenceActions(pid);

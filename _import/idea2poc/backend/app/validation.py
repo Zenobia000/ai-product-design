@@ -430,7 +430,7 @@ def extract(pid: str, extractor, files: Optional[list[str]] = None) -> dict:
                         continue
                     r["testimonies"].append({"id": str(t["id"]), "quote": str(t["quote"]).strip(), "file_id": f["id"], "locator": loc,
                                              "respondent_label": str(t.get("respondent_label") or f["respondent_label"]), "extracted_by": "ai",
-                                             "review_status": "pending", "external_ok": True if extractor is fake_extractor else None,      # 只有示範資料當作同意；不看模型怎麼說
+                                             "review_status": "pending", "external_ok": True if extractor is fake_extractor else None,      # 沒有人問過就是 None；能不能送出去由 closing_text.may_send 判斷，不看模型怎麼說
                                              "stance": t.get("stance") if t.get("stance") in ("support", "refute", "reserved") else None,
                                              "hypothesis_ids": [h for h in t.get("hypothesis_ids") or [] if h in {x["id"] for x in hyps}]})
                     kept.add(str(t["id"]))
