@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
+from .sandbox import _clean_env
 from .tts_text import prepare
 
 HERE = Path(__file__).resolve().parent
@@ -95,7 +96,7 @@ class VitsEngine:
 
     def _run(self, args: list[str], items, deadline, on_line):
         cmd = [self.python, str(CLI), "--engine", self.lang, *args]
-        p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=_clean_env())
         p.stdin.write(json.dumps([{"id": i, "text": t} for i, t in items]))
         p.stdin.close()
         while deadline - time.time() > 0:
@@ -208,7 +209,7 @@ class GuaHangEngine:
         if self.cache:
             cmd += ["--cache", self.cache]
         try:
-            p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=_clean_env())
             p.stdin.write(json.dumps([{"id": i, "text": x} for i, x in items]))
             p.stdin.close()
             while deadline - time.time() > 0:
@@ -256,7 +257,7 @@ class CmdNanEngine:
         out_dir.mkdir(parents=True, exist_ok=True)
         res: dict[str, str | None] = {i: "沒有合成" for i, _ in items}
         try:
-            p = subprocess.Popen(shlex.split(self.cmd.replace("{out}", str(out_dir))), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            p = subprocess.Popen(shlex.split(self.cmd.replace("{out}", str(out_dir))), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=_clean_env())
             p.stdin.write(json.dumps([{"id": i, "text": t} for i, t in items]))
             p.stdin.close()
             while deadline - time.time() > 0:

@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64, hashlib, html, json, mimetypes, re, subprocess
 from pathlib import Path
 from urllib.parse import unquote
+from .sandbox import _clean_env
 from .versions import VersionStore, VersionInfo
 
 _SCREENSHOT_DIR = Path(__file__).resolve().parent.parent / "screenshot"
@@ -147,7 +148,7 @@ def _pages(info: VersionInfo) -> list[dict]:
 
 
 def _shoot(html_path: Path, pages: list[dict]) -> list[dict]:
-    p = subprocess.run(["node", str(_SCREENSHOT_DIR / "pages.mjs")], cwd=_SCREENSHOT_DIR, capture_output=True, text=True, timeout=180,
+    p = subprocess.run(["node", str(_SCREENSHOT_DIR / "pages.mjs")], cwd=_SCREENSHOT_DIR, capture_output=True, text=True, timeout=180, env=_clean_env(),
                        input=json.dumps({"url": html_path.resolve().as_uri(), "pages": pages, "width": PAGE_WIDTH}))
     if p.returncode != 0:
         raise RuntimeError("截圖失敗：" + (p.stderr or p.stdout)[-400:])
