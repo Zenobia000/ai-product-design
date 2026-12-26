@@ -117,6 +117,16 @@ def test_analyze_gives_the_contract_form_on_sonnet_only(claude):  # noqa: F811
     assert len(blocked) == 21 and blocked[-1] == {"attemptId": i.attempts[0]["attemptId"], "incomplete": True}          # our own cut is told too
 
 
+def test_the_model_is_told_whether_the_prototypes_ai_was_off(claude):  # noqa: F811
+    nothing = {"issues": [], "observations": []}
+    for given, told in (({}, {"off": False, "calls": {}}), ({"preview_ai": ai.PreviewAi(off=True, calls={"/_ask": 2})}, {"off": True, "calls": {"/_ask": 2}})):
+        claude.script += [says(nothing)]
+        ai.call("analyze", "p1", analyze_in(**given), "run_1")
+        body = claude.sent[-1]
+        assert json.loads(sent_text(body).split("內測環境的設定，JSON）：\n")[1].split("\n")[0]) == told
+        assert "`off` 是 true 時" in json.dumps(body, ensure_ascii=False)
+
+
 def test_the_model_is_told_when_the_tester_left_places_out(claude):  # noqa: F811
     i = analyze_in()
     i.attempts[0]["blockedConnections"], i.attempts[0]["blockedConnectionsTruncated"] = [{"host": "a.example.com", "port": 443, "reason": "not_allowed", "count": 1}], True

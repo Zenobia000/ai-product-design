@@ -1009,6 +1009,21 @@ def test_a_run_deleted_during_a_step_cannot_spend_any_more(client, pid, steps, m
             h.done()
 
 
+@pytest.mark.parametrize("source, off", [("prototype", True), ("upload", False)])
+def test_the_analysis_is_told_the_prototypes_ai_was_off(client, pid, monkeypatch, source, off):
+    from backend.app import test_grants
+    given, real = [], fake_ai.analyze
+    monkeypatch.setattr(fake_ai, "analyze", lambda i: given.append(i.preview_ai) or real(i))
+    ready(client, pid)
+    url = begin(client, pid)
+    r = until(client, url, done)
+    row = store.get_run(r["id"])
+    test_grants.grant(r["id"], "calls-v1")
+    test_grants.record("calls-v1", "/_ask")
+    runs._analyze({**row, "snapshot": {**row["snapshot"], "product": {**row["snapshot"]["product"], "source": source}}})
+    assert given[-1].model_dump() == {"off": off, "calls": {"/_ask": 1}}
+
+
 def test_the_tester_port_is_open_only_while_a_run_is_active(client, pid, slow):
     from backend.app import test_grants
 

@@ -98,7 +98,7 @@ def judge(i: ai.JudgeIn) -> ai.JudgeOut:
 def analyze(i: ai.AnalyzeIn) -> ai.AnalyzeOut:
     r = analysis.analyze_run(project_brief=_brief(i.product), personas=[strategy.persona_in(p.model_dump(), with_id=True) for p in i.personas],
                              tasks=[strategy.task_in(t.model_dump()) for t in i.tasks], result={"attempts": i.attempts, "actions": i.actions, "evidence": i.evidence},
-                             read_png=lambda e: _data(i.load_image(e)), state=_state())
+                             read_png=lambda e: _data(i.load_image(e)), state=_state(), preview_ai=i.preview_ai.model_dump())
     # the numbers are the caller's to give
     found = {"issues": [{k: v for k, v in x.items() if k != "issueId"} for x in r["issues"]],
              "observations": [{k: v for k, v in x.items() if k != "observationId"} for x in r["observations"]]}
