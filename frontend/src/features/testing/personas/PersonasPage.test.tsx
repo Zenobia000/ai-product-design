@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { expect, test } from "vitest";
 import { renderApp } from "../../../test/renderApp";
 import { server } from "../../../test/server";
+import { closingPrd } from "../../iteration/fixtures";
 import { flow, personaSet, testPlan } from "../fixtures";
 
 const PATH = "/projects/demo-upload/testing/personas";
@@ -103,6 +104,25 @@ test("產生時到上限顯示已暫停，不給產生按鈕", async () => {
   renderApp(PATH);
   expect(await screen.findByLabelText("新的上限（US$）")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "產生人設" })).not.toBeInTheDocument();
+});
+
+test("停在上限的是結案時：寫明調高後會結案，並且可以放棄", async () => {
+  let cancelled = false;
+  server.use(
+    http.get(`${API}/personas`, () => HttpResponse.json({ ...personaSet("draft"), job: { status: "paused_budget" } })),
+    http.get("/api/projects/:pid", () => HttpResponse.json({
+      id: "demo-upload", title: "範例專案乙", mode: "1to100", phase: "testing", stages: [], updated_at: "2026-12-24T09:00:00Z",
+      paused: { reason: "budget_exceeded", limit_usd: 3, spent_usd: 3.1 },
+    })),
+    http.get("/api/projects/:pid/iteration/closing-prd", () => HttpResponse.json({ ...closingPrd, status: "none", version: 0, job: { status: cancelled ? "idle" : "paused_budget" } })),
+    http.post("/api/projects/:pid/iteration/closing-prd/cancel", () => { cancelled = true; return HttpResponse.json({ ...closingPrd, status: "none", version: 0 }); }),
+  );
+  const user = userEvent.setup();
+  renderApp(PATH);
+  expect(await screen.findByText("調高上限後會接著產生 PRD 並結案。")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "放棄這次結案" }));
+  await waitFor(() => expect(screen.queryByText("調高上限後會接著產生 PRD 並結案。")).not.toBeInTheDocument());
+  expect(cancelled).toBe(true);
 });
 
 test("計畫過期時按鈕寫明是沿用", async () => {

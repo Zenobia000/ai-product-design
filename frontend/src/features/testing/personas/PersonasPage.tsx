@@ -3,9 +3,9 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ProjectShell } from "../../../app/ProjectShell";
 import { ApiFailure } from "../../../shared/api/client";
-import { useProject } from "../../../shared/api/queries";
-import { BudgetPausedCard, Button, ConfirmDialog, DecisionCard, EmptyState, LinkButton, Notice, ProgressCard, RegenerateDialog, Skeleton, Tag, reasonText, ClosedNotice, useClosed } from "../../../shared/ui";
+import { Button, ConfirmDialog, DecisionCard, EmptyState, LinkButton, Notice, ProgressCard, RegenerateDialog, Skeleton, Tag, reasonText, ClosedNotice, useClosed } from "../../../shared/ui";
 import { usd } from "../../../shared/time";
+import { ProjectPaused } from "../../iteration/common";
 import { groundedLabel, LEVEL, strategyText } from "../logic/labels";
 import { blankPersona, PersonaDialog } from "./PersonaDialog";
 import { blankTask, TaskDialog } from "./TaskDialog";
@@ -229,26 +229,12 @@ function Decision({ t, onStarted }: { t: ReturnType<typeof useTesting>; onStarte
   const personas = t.personas.data;
   const plan = t.plan.data;
   const flow = t.flow.data;
-  const project = useProject(pid).data;
-  const [stayed, setStayed] = useState(false);
   const [picked, setDevice] = useState<"desktop" | "mobile">();
   if (!personas || !plan || !flow) return null;
   const device = picked ?? t.lastDevice ?? "desktop";
 
-  // 產生時花費到上限：暫停卡取代決定卡。
-  if (personas.job?.status === "paused_budget" || plan.job?.status === "paused_budget") {
-    const amounts = project?.paused;
-    if (amounts && !stayed) {
-      return <BudgetPausedCard scope="project" spentUsd={amounts.spent_usd} limitUsd={amounts.limit_usd} onStay={() => setStayed(true)}
-        onRaise={(limit) => t.raiseBudget.mutateAsync(limit).then(() => {})} />;
-    }
-    return (
-      <Notice tone="warn" title="已暫停：花費到上限了"
-        actions={amounts ? <Button small onClick={() => setStayed(false)}>調高上限並繼續</Button> : <Button small onClick={t.reload}>重新讀取金額</Button>}>
-        <p>目前的結果都已保存。</p>
-      </Notice>
-    );
-  }
+  // 產生時花費到上限：暫停卡取代決定卡。停下的也可能是結案，共用卡會寫明並讓人放棄。
+  if (personas.job?.status === "paused_budget" || plan.job?.status === "paused_budget") return <ProjectPaused pid={pid} />;
 
   const active = flow.active_run_id ?? flow.paused_run_id;
   if (active) {

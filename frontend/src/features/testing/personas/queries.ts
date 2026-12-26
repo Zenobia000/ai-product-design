@@ -58,13 +58,9 @@ export function useTesting(pid: string) {
       return post<Schemas["Run"]>(`${base}/testing/runs`, body);
     },
   });
-  const raiseBudget = useMutation({
-    mutationFn: (limit_usd: number) => post<Schemas["BudgetState"]>(`${base}/budget`, { limit_usd }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: projectKey(pid) }),
-  });
   const reload = () => {
     for (const m of [savePersonas, savePlan, confirmPersonas, startRun]) m.reset();
     void client.invalidateQueries({ queryKey: projectKey(pid) });
   };
-  return { lastDevice: runs.data?.at(-1)?.device, personas, plan, flow, raiseBudget, generate, savePersonas, savePlan, confirmPersonas, startRun, reload };
+  return { lastDevice: runs.data?.at(-1)?.device, personas, plan, flow, generate, savePersonas, savePlan, confirmPersonas, startRun, reload };
 }

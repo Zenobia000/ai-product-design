@@ -27,13 +27,19 @@ _TERMS = re.compile(r"注意力|視線|(?:提高|提升|降低|影響|預測|增
 _T, _V, _THING = r"(?:轉換率|滿意度|注意力)", r"(?:提高|提升|降低|增加|減少|改善|上升|下降|變好)", r"(?:建議|功能|方法|工具|教學|技巧|問卷|文案)"
 _ABOUT = rf"(?!{_THING}|的[^，。；與和]{{0,4}}{_THING})"
 _RESULT = re.compile(rf"(?:第\s*\d+\s*版|這一?版|新版|最終版本|改版後|修改後|調整後|已經?|成功|明顯|大幅)[^。；\n]{{0,20}}(?:{_V}[^，。；]{{0,8}}{_T}{_ABOUT}|{_T}[^，。；]{{0,8}}{_V}{_ABOUT})"
-                     rf"|{_V}了[^，。；]{{0,8}}{_T}|{_T}[^，。；]{{0,8}}{_V}了|{_T}[^，。；]{{0,10}}(?:\d|[一二兩三四五六七八九]成)")
+                     rf"|{_V}了[^，。；]{{0,8}}{_T}|{_T}[^，。；]{{0,8}}{_V}了|{_T}[^，。；]{{0,10}}(?:\d|[一二兩三四五六七八九]成)"
+                     rf"|{_T}[^，。；]{{0,8}}(?:翻倍|倍增){_ABOUT}|(?:\d|[一二兩三四五六七八九]成)[^，。；]{{0,6}}{_T}的?{_V}{_ABOUT}")
+# "Clearly raised conversion" is a result even when what follows is a feature ("the feature that clearly raised conversion is sharing").
+_DONE = re.compile(rf"(?:已經?|成功|明顯|大幅)地?{_V}[^，。；]{{0,8}}{_T}")
+_ACHIEVED = re.compile(r"(?:達成|達到|實現|做到)了?\s*$")
 
 
-def claims(text: str, ours: str) -> bool:
+def claims(text: str, ours: str, *, quoting: bool = True) -> bool:
     """ours: what the project itself says. Its own subject (attention, conversion) may be named; a number or a statement about people only word for word; a result never,
-    unless it is the project's own words in quotation marks."""
-    if _RESULT.search(re.sub(r"「([^」]*)」", lambda m: "「」" if m[1] in ours else m[0], text)):
+    unless it quotes the project's own words (quoting) and does not say they were achieved. Quotation marks around anything else change nothing."""
+    cited = lambda m: quoting and m[1] in ours and _RESULT.search(m[1]) and not _ACHIEVED.search(m.string[:m.start()])
+    unquoted = re.sub(r"「([^」]*)」", lambda m: "「」" if cited(m) else m[1], text)
+    if _RESULT.search(unquoted) or _DONE.search(unquoted):
         return True
     text = re.sub(r"「[^」]*」", "「」", text)
     return any(m[0] not in ours for p in _CLAIMS for m in p.finditer(text)) or any((m[1] or m[0]) not in ours for m in _TERMS.finditer(text))
@@ -61,7 +67,7 @@ def accept(draft: Any, known: dict, ours: str = "", criteria: tuple[str, ...] = 
     for where, basis in [("problem", draft["problemBasis"]), *((f"第 {n} 項需求", r["basis"]) for n, r in enumerate(draft["requirements"], 1))]:
         if odd := closing_text.unknown(basis, known):
             soft.append(f"{where}引用了不存在的編號：{'、'.join(odd)[:200]}")
-    if any(claims(t, ours) for t in (draft["problem"], draft["users"], draft["solution"], *(t for r in draft["requirements"] for t in (r["text"], *r["acceptance"]) if t.strip() not in criteria))):      # unverified says what is not known
+    if claims(draft["solution"], ours, quoting=False) or any(claims(t, ours) for t in (draft["problem"], draft["users"], *(t for r in draft["requirements"] for t in (r["text"], *r["acceptance"]) if t.strip() not in criteria))):      # solution says what was built: nothing to quote there. unverified says what is not known
         problems.append("文字推論了真人的比例、注意力、感受、時間或轉換率，或把轉換率、滿意度、注意力寫成已經改變的結果，請拿掉")
     return Checked(problems=problems + soft) if problems else Checked(draft, soft)      # a made-up number never becomes a source: closing_text drops it
 
