@@ -18,7 +18,7 @@ from typing import Any, Optional
 
 from shared.schemas import FeatureStatus, FeedbackStep, LastFeedback, SmokeSummary, TrialItem, TrialNotes, UnmetCriterion
 
-from backend.agents.common import ref_sync
+from backend.agents.common import place, ref_sync
 
 from . import bundle, db
 
@@ -380,7 +380,7 @@ def build(pid: str, poc: Optional[dict], brief: Optional[dict], design: Optional
             not_impl.append(TrialItem(id=f"smoke-{s['id'].split('-', 1)[1]}", name=s["label"], source=s["outcome"],
                                       detail=s["detail"] or BAD_OUTCOME[s["outcome"]]))
     sim_names: set[str] = set()
-    for line in (brief or {}).get("constraints", []) or []:
+    for line in place.constraints(brief):
         if str(line).startswith(SIM_PREFIX):
             body = str(line)[len(SIM_PREFIX):]
             name, _, detail = body.partition("：")
