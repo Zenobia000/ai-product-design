@@ -13,9 +13,9 @@ from .versions import VersionInfo, index_html, src_ok
 
 # 子程序只拿得到這些：金鑰與內部 token 不在裡面。開任何子程序（node、Chromium、語音引擎）都要用 _clean_env()。
 # 要多傳一個變數前先想：會開 AI 做出來的頁面的程序拿得到它。
-_ENV_KEEP = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "SHELL",
+_ENV_KEEP = ("PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "SHELL",
              "PLAYWRIGHT_BROWSERS_PATH",                                   # 少了它，映像裡的 Chromium 找不到
-             "LD_LIBRARY_PATH", "XDG_CACHE_HOME", "FONTCONFIG_PATH",       # 瀏覽器與語音引擎找函式庫、字型、快取
+             "LD_LIBRARY_PATH", "XDG_CACHE_HOME", "FONTCONFIG_PATH", "FONTCONFIG_FILE",       # 瀏覽器與語音引擎找函式庫、字型、快取
              "OMP_NUM_THREADS", "CUDA_VISIBLE_DEVICES", "HF_HOME", "HF_HUB_OFFLINE",            # 語音模型
              "SYSTEMROOT", "COMSPEC", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA")   # Windows 上 node 要的
 

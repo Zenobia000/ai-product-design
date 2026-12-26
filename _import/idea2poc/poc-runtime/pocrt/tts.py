@@ -15,6 +15,7 @@ Models: Mandarin = MediaTek-Research/Breeze2-VITS-onnx (distilled from BreezyVoi
         guahang = Ryanjelly/gua-hang-taigi-tts (pinned in scripts/guahang.lock.json; reads Taiwanese Han directly, 24 kHz; weights CC BY-SA 4.0). An engine exposes name, plan(items, deadline) ->
         {id: {"key", "skip"}} and synthesize(items=[(cache name, text_nan)], out_dir, deadline) -> {name: None | error}; POJ conversion lives
         inside the MMS engine only. "cmd" runs any external command (TTS_NAN_CMD, e.g. an engine that reads Taiwanese Han directly).
+        That command gets a scrubbed environment (sandbox._ENV_KEEP): pass its settings on the command line, it sees no other variables.
         Demo / non-commercial use only. manifest.json = {"zh": {text: url}, "nan": {text_nan: url}}."""
 from __future__ import annotations
 
