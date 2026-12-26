@@ -78,7 +78,7 @@ async function enumerate(page) {
     let gid = -1
     if (g && g.tagName !== 'MAIN' && !g.classList.contains('arch-body') && g !== document.body && g.id !== 'root') { if (!g.hasAttribute('data-audit-g')) g.setAttribute('data-audit-g', String(document.querySelectorAll('[data-audit-g]').length)); gid = Number(g.getAttribute('data-audit-g')) }
     const b = el.getBoundingClientRect(), cs = getComputedStyle(el)
-    const visible = b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && !el.disabled
+    const visible = b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && !el.disabled && el.getAttribute('aria-disabled') !== 'true'
     const tag = el.tagName.toLowerCase(), type = el.getAttribute('type') || ''
     const field = ['input', 'textarea', 'select'].includes(tag) && !['button', 'submit', 'reset', 'image'].includes(type)
     if (!el.hasAttribute('data-audit-id')) el.setAttribute('data-audit-id', String((window.__auditSeq = (window.__auditSeq || 0) + 1)))

@@ -6,6 +6,7 @@ import { useStore } from './store.jsx'
 import { FRAME, useLayout, useVariant } from './layout.jsx'
 import { CalendarView, MapView, Timeline } from './views.jsx'
 export { Kpi, Chart } from './views.jsx'
+import { durationText } from './worktools.js'
 import { reply } from './extract.js'
 import { understand, askFirst, AI_BUSY_TEXT, askUrl, askAi, askWhy, isOfflineFile, isScriptedRun, SEARCH_NOTICE, SEARCH_NOTICE_NAN } from './aifill.js'
 
@@ -514,6 +515,7 @@ export function metaValue(m, row, list) {
     if (l == null || r == null) return null
     return l >= r ? (m.compare.if_ge ?? '額滿') : (m.compare.else ?? '可報名')
   }
+  if (m.duration) return durationText(row[m.field], m.duration) ?? row[m.field]            // a time a timer wrote, in words
   return row[m.field]
 }
 const metaKey = (m) => m.field || m.label

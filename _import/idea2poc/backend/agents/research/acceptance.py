@@ -40,7 +40,8 @@ from shared.schemas import AcceptanceReport, CriterionResult, IdeaBrief
 
 from ..common import complete_json, is_mock, progress_handler
 from ..common.amounts import amount_parts, parts_in
-from . import coverage, locators, ownership, smoke
+from ..uiux import work_tools
+from . import coverage, locators, ownership, required_fields, smoke
 
 AGENT = "research"
 SPEAK_ACTION = coverage.SPEAK      # simulated speech step agreed with Dev B (shot.mjs → window.__i2pSimulateSpeech; also ?speech=)
@@ -156,6 +157,13 @@ selector 寫法：text=刊登｜role=button[name=刊登]｜role=textbox[name=書
      同頁有顯示那個集合的狀態欄時，也可以斷言那筆的狀態變成 confirm.value。
      要測稍後提醒：click reminder-snooze（視窗關掉）→ {"action":"wait","value":"〈snooze.seconds＋1〉000"} → assert_visible testid=reminder-dialog。
    - action_button（一鍵動作）：testid=action-btn（名稱＝label），點了立刻新增一筆並顯示 success_text，不用填任何欄位。
+   - timer（計時）：外層 testid=timer。先把 fields 的選項選好（select[name=…]／input[name=…]，在 [data-testid=timer] 裡），click testid=timer-start，
+     {"action":"wait","value":"1200"}，click testid=timer-stop，就會在 collection 新增一筆。必填沒選時按開始只會出現提示，不會開始。
+     不要等更久，也不要斷言確切的時間或耗時（每次不同）：斷言 testid=timer-status 看得到、同頁列表多一筆，或 group_summary 的數字有變。
+     經過時間在 testid=timer-elapsed。結束鈕在還沒開始時不能按（aria-disabled），不要先按它。
+   - group_summary（分組比較表）：外層 testid=group-summary，每組一列 [data-testid=summary-row][data-group="組名"]，每格 [data-key="欄的 key"]，
+     欄名可以點來排序（testid=summary-sort-〈key〉）。數字由資料即時算：先 goto 這一頁看一次，去登記或計時一筆，再回來看同一組的數字有沒有變；
+     回來要點導覽列的連結（role=link[name=…]），不要用 goto（重新載入會清掉剛新增的資料）。不要只看一眼就判通過。
    - 有 confirm 的 row_actions（例如刪除）：點了只會先跳出確認框（data-testid=confirm-dialog，按鈕「返回」「確定」），
      下一步一定要 click [data-testid=confirm-dialog] button:has-text("確定") 才會真的執行，再斷言結果。
    - navbar：返回鍵 testid=nav-back（名稱＝back.label，預設「返回」），頁面標題 testid=nav-title。
@@ -307,7 +315,7 @@ def _pick_shots(run: dict) -> list[str]:
 
 # ------------------------------------------------------------------ main flow
 def plan_steps(brief: IdeaBrief, spec: Optional[dict], build: dict, state: dict, page_info: str = "",
-               prior: Optional[dict] = None, only: Optional[set] = None, feedback: str = "") -> dict[str, dict]:
+               prior: Optional[dict] = None, only: Optional[set] = None, feedback: str = "", replaced: Optional[dict] = None) -> dict[str, dict]:
     """page_info: what the real pages show (locators.inventory_txt); prior: last round's plans for these criteria (page changed);
     only: plan just these criterion ids."""
     crit = [c.model_dump() for c in brief.acceptance_criteria if not only or c.id in only]
@@ -322,7 +330,9 @@ def plan_steps(brief: IdeaBrief, spec: Optional[dict], build: dict, state: dict,
     user = (f"## 驗收條件\n{json.dumps(crit, ensure_ascii=False)}\n\n"
             + (f"## 實際畫面（程式先探測過；選取器的名稱以這裡為準）\n{page_info}\n\n" if page_info else "")
             + f"## DesignSpec\n{_spec_context(spec)}\n\n## POC 原始碼\n{_source_context(build)}{prior_txt}"
-            + (f"\n\n## 上一版計畫的問題（這次一定要補上）\n{feedback}" if feedback else ""))
+            + (f"\n\n## 上一版計畫的問題（這次一定要補上）\n{feedback}" if feedback else "")
+            + ("\n\n## 這幾條原本是占位、剛換成真的功能：步驟要先看過那一頁，再實際操作（新增一筆、按開始與結束…），最後回到那一頁看結果有沒有變；用導覽列回去，不要重新載入\n"
+               + "\n".join(f"- {k}：{g.get('route')}（{g.get('name')}）" for k, g in replaced.items() if not only or k in only) if replaced else ""))
     mock = {"plans": [{"criterion_id": c["id"], "steps": [{"action": "screenshot"}], "expect": c["description"]} for c in crit]}
     out = complete_json([{"role": "system", "content": PLAN_SYSTEM}, {"role": "user", "content": user}],
                         tier="default", agent=AGENT, state=state, max_tokens=8000, mock_response=mock)
@@ -1053,6 +1063,60 @@ def vocabulary_gaps(build: dict, spec: Optional[dict], brief: IdeaBrief) -> dict
     return out
 
 
+def filled_gaps(build: dict, spec: Optional[dict], brief: IdeaBrief) -> dict[str, dict]:
+    """{criterion_id: gap} for placeholders a fix has replaced since (poc_meta.json filled_gaps, dev/fixer.py). live False: only taken
+    away or painted over with fixed text. live True: it can be tried now, which is not yet a pass (unproven)."""
+    try:
+        found = json.loads((Path(build.get("source_path") or "") / "poc_meta.json").read_text("utf-8")).get("filled_gaps") or []
+    except (OSError, json.JSONDecodeError):
+        return {}
+    page_feat = {p.get("name"): p.get("maps_to_feature") for p in (spec or {}).get("pages", [])}
+    out: dict[str, dict] = {}
+    for g in found:
+        feat = page_feat.get(g.get("page"))
+        for cid in g.get("acceptance_ids") or [c.id for c in brief.acceptance_criteria if feat and c.maps_to_feature == feat]:
+            if cid not in out or not g.get("live"):
+                out[cid] = g
+    return out
+
+
+_OPERATES = ("click", "fill", "select", SPEAK_ACTION)
+
+
+def unproven(gap: dict, tool_steps: list[dict], res: dict) -> Optional[dict]:
+    """A criterion about a replaced placeholder may pass only when the run operated the prototype and the page of the replacement
+    answered. → the verdict to give instead, or None. Nothing operated, or never seen before and after → unknown (plan again);
+    seen before and after and exactly the same → fail."""
+    where = f"{gap.get('route') or '/'}｜F｜「{gap.get('name')}」原本是占位，要實際操作過才能通過｜"
+    off = 0 if (tool_steps and tool_steps[0].get("action") == "goto") else 1
+    rs = res.get("steps") or []
+    ran = [i + off for i, st in enumerate(tool_steps) if st.get("action") in _OPERATES and i + off < len(rs) and rs[i + off].get("ok")]
+    kind = {i + off: st.get("action") for i, st in enumerate(tool_steps)}
+    moved = {k for k in ran if kind[k] == "click" and k and _hash_route(rs[k].get("url") or "") != _hash_route(rs[k - 1].get("url") or "")}
+    if not any(kind[k] != "click" for k in ran):
+        ran = [k for k in ran if k not in moved]         # only walking around is not operating
+    if not ran:
+        return {"status": "unknown", "owner": None, "note": where + "這次的步驟沒有操作任何東西"}
+    pat = re.compile("^" + re.sub(r":\w+", "[^/]+", re.escape(gap.get("route") or "/").replace("\\:", ":")) + "$")
+    numbers = bool(work_tools.not_a_gap(gap))           # what was asked for is a figure: only lines with figures count
+
+    def look(s: dict) -> list[str]:
+        lines = [x.strip() for x in str(s.get("visible_text") or "").splitlines() if x.strip()]
+        return [x for x in lines if re.search(r"\d", x)] if numbers else lines
+    seen = [(i, look(s)) for i, s in enumerate(rs) if s.get("visible_text") and pat.match(_hash_route(s.get("url") or ""))]
+    before = [t for i, t in seen if i < ran[0]]
+    # the numbers may be on another page than the one operated first: then the first look there is the state before the last operations
+    before = before or [t for i, t in seen[:1] if any(k > i for k in ran)]
+    after = [t for i, t in seen if i >= ran[0]]
+    if not before or not after or seen[-1][0] < ran[0]:
+        return {"status": "unknown", "owner": None, "note": where + "這次沒有在操作前後都看過這一頁，無法確定結果是操作產生的"}
+    if all(t == before[0] for t in after):
+        if not any(kind[k] == "click" for k in ran):      # typed or chosen, nothing sent
+            return {"status": "unknown", "owner": None, "note": where + "這次只填了欄位，沒有送出，看不出結果會不會變"}
+        return {"status": "fail", "owner": "dev", "note": where + "操作前後這一頁的內容完全一樣，沒有跟著資料變（程式判定）"}
+    return None
+
+
 def _stub_cfg(state: dict) -> Optional[dict]:
     """Test stub: project options.acceptance_stub or env ACCEPTANCE_STUB (JSON). Format:
       {"default": "pass",                                    # status for criteria not listed (pass|unknown)
@@ -1166,6 +1230,12 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
             and (state.get("acceptance_first_run", True) is not False or not state.get("acceptance_report") or c.id in new_ids)
 
     gaps = vocabulary_gaps(build, spec, brief)
+    replaced = {} if stub else {k: g for k, g in filled_gaps(build, spec, brief).items() if k in crits}
+    gaps = {k: v for k, v in gaps.items() if k not in replaced or replaced[k].get("live")}      # painted over is a failed fix, not a limit
+    told = {"replaced": replaced} if replaced else {}
+    if replaced:
+        acc["filled_gaps"] = replaced
+        log(f"有 {len(replaced)} 條條件的占位已被修正換掉，要實際操作過才算通過")
     if gaps:
         acc["vocabulary_gaps"] = gaps
         log(f"有 {len(gaps)} 條條件碰到詞彙表缺口（自訂元件以文字占位）{'；還沒退過的選定功能會退回設計改一次' if any(may_send_back(crits[i]) for i in gaps if i in crits) else '，標為原型做不到'}")
@@ -1214,7 +1284,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         acc["inventory_routes"] = sorted(inv)
         log(f"規劃 {len(to_plan)} 條驗收條件的操作步驟（先探測了 {len(inv)} 個頁面的實際畫面）")
         new = plan_steps(brief, spec, build, state, page_info=locators.inventory_txt(inv),
-                         prior={cid: prev_plans[cid] for cid in to_plan if cid in prev_plans}, only=set(to_plan))
+                         prior={cid: prev_plans[cid] for cid in to_plan if cid in prev_plans}, only=set(to_plan), **told)
         plans.update({cid: p for cid, p in new.items() if cid in to_plan})
 
         def by_code(cid: str, plan: dict) -> dict:
@@ -1259,7 +1329,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
             fb = "\n".join(f"- {k}：漏了 {'、'.join(v)}" for k, v in cov_gaps.items())
             try:
                 again = plan_steps(brief, spec, build, state, page_info=locators.inventory_txt(inv),
-                                   prior={k: plans[k] for k in cov_gaps}, only=set(cov_gaps), feedback=fb)
+                                   prior={k: plans[k] for k in cov_gaps}, only=set(cov_gaps), feedback=fb, **told)
             except Exception:
                 again = {}
             for k in cov_gaps:
@@ -1307,6 +1377,9 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         steps, confirms = locators.add_confirm_steps(steps, spec)
         if confirms:
             plan = {**plan, "steps": steps, "auto_confirm": confirms}
+        steps, typed = required_fields.complete(c.description, steps, spec)       # a form refuses to submit with a required field empty
+        if typed:
+            plan = {**plan, "steps": steps, "required_fills": typed}
         steps, sel_fixes = locators.prepare(steps, inv_for_prepare)
         bad_sel = [st for st in steps if st.get("unusable")]
         if bad_sel:                                        # never guess a generic selector: no verdict on a step we cannot aim
@@ -1391,6 +1464,10 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
             v = {"status": "fail", "owner": "dev",
                  "note": f"{route}｜{'F' if c.type == 'functional' else 'V4'}｜點擊「{d['label']}」後應有反應｜"
                          f"點擊後網址、畫面文字與 DOM 都沒有變化，按鈕沒有作用（程式判定{'，改用文字點擊重試' if d['probe'] else ''}）"}
+        elif cid in replaced and not replaced[cid].get("live"):
+            g = replaced[cid]
+            v = {"status": "fail", "owner": "dev",
+                 "note": f"{g.get('route') or '/'}｜F｜「{g.get('name')}」要能實際操作｜占位拿掉了，但換上的是固定的文字或數字，沒有功能（程式判定）"}
         elif cid in gaps and may_send_back(c):      # a chosen feature left as a placeholder: the design gets one chance to build it
             sent_back[cid] = c.description               # the round restarts at 1 after every feedback, this does not
             v = {"status": "fail", "owner": "uiux",
@@ -1427,7 +1504,10 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         if unbacked:                                       # passing by meaning, but nothing of it is on any screen (PM 12/22)
             status, cause = "unknown", "tool"
             note += f"｜判讀說通過，但畫面上完全沒有「{'」「'.join(unbacked)}」或其中的字；語意相同可以，什麼都沒有不行，不判通過"
-        if status == "fail" and how in ("vlm", "program", "cache") and not (missing or dead or (c.maps_to_feature and c.maps_to_feature in degraded)):
+        if status == "pass" and cid in replaced and (no := unproven(replaced[cid], steps, res)):
+            status, owner, note = no["status"], no["owner"], no["note"]
+            cause = "tool" if status == "unknown" else None
+        if status == "fail" and how in ("vlm", "program", "cache") and cid not in replaced and not (missing or dead or (c.maps_to_feature and c.maps_to_feature in degraded)):
             d = ownership.decide(c.description, {"steps": steps}, res, {**v, "owner": owner}, spec,
                                  locators._route_at(steps, len(steps)) if steps else "/", plan.get("missing_actions"))
             if d:
@@ -1460,8 +1540,9 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         if flip:                                           # shown to people only: the verdict and the routing stay as judged
             acc.setdefault("verdict_flips", []).append(cid)
         evidence = (_pick_shots(res) or shots)[-1]
+        filled = required_fields.filled_note(plan.get("required_fills") or [], steps, res)
         return CriterionResult(criterion_id=cid, status=status, evidence_screenshot=evidence, cause=None if status == "pass" else cause,
-                               owner=owner if status == "fail" else None, note=note[:400 - len(flip)] + flip)
+                               owner=owner if status == "fail" else None, note=note[:400 - len(flip) - len(filled)] + filled + flip)
 
     _label = {"pass": "通過", "fail": "未通過", "unknown": "無法判定"}
     results = []

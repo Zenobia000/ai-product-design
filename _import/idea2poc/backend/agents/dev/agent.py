@@ -17,6 +17,7 @@ if str(_RT) not in sys.path:
 
 from pocrt import VersionStore, build_workspace, ensure_preview_server   # noqa: E402
 from pocrt.preview import preview_url                                       # noqa: E402
+from pocrt.paths import TEMPLATE                                           # noqa: E402
 from pocrt.versions import index_html                                      # noqa: E402
 from pocrt import tts                                                       # noqa: E402
 from . import codegen, fixer, llm                                                  # noqa: E402
@@ -267,6 +268,9 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
         speech = _add_speech(info, spec, speech_notes)
     else:
         speech = base_meta.get("speech") or {}
+        for lib in ("worktools.js", "worktools.jsx"):            # a version made before these existed: the fix may use them
+            if not (info.path / "src/lib" / lib).exists():
+                (info.path / "src/lib" / lib).write_bytes((TEMPLATE / "src/lib" / lib).read_bytes())
 
     patch_files, raw_reply, attempts, ok, res, fix_summary, rejections = [], None, [], False, None, "", []
     if issues and llm.available():
@@ -323,6 +327,15 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
             kept = {}
             ok, res = _build_loop(info, store, spec, files, log, notes, state=state, clock=clock)
 
+    # the spec still says "placeholder"; the source of this version decides. One that works now can be tried and has to be accepted by
+    # operating it; one that was only removed or painted over is still not done.
+    filled = fixer.filled_gaps(info.path, files, spec.get("pages") or [], gaps) if ok else []
+    for g in filled:
+        if g["live"]:
+            gaps = [x for x in gaps if not (x["page"] == g["page"] and x["name"] == g["name"])]
+            line = codegen.gap_text(g["page"], g["kind"], g["name"])
+            if not any(codegen.gap_text(x["page"], x["kind"], x["name"]) == line for x in gaps):
+                warnings = [w for w in warnings if w != line]
     failed_step = None
     if not ok:
         failed_step = ("依賴檢查未通過（不得新增 npm 套件，不會重試）" if res.fatal
@@ -351,7 +364,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
         "source_path": str(info.path), "features_implemented": features if ok else [],
         "known_limitations": limits, "build_log": "\n".join(log)[-8000:],
         "created_by": "dev", "failed_step": failed_step, "spec_sha": sha, "gen_sha": gen_sha, "internal_warnings": internal,
-        "vocabulary_gaps": gaps, "fix_patch_files": patch_files, "fix_summary": fix_summary,
+        "vocabulary_gaps": gaps, "filled_gaps": filled, "fix_patch_files": patch_files, "fix_summary": fix_summary,
         "fix_history": history + ([{"version": info.version, "files": patch_files, "summary": fix_summary, "issues": _asked(issues)}] if patch_files else []),
         "speech": speech, "fix_lost": lost, "fix_rejections": rejections, "fix_attempts": attempts, "fix_escalated": any(x["tier"] == "strong" and x["outcome"] != "skipped（Flash 沒有一般額度或未設定）" for x in attempts), "fix_llm_reply": (raw_reply or "")[:30000],
     }

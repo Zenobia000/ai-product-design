@@ -230,6 +230,17 @@ PYTHONPATH=. python3 -m unittest backend.agents.dev.tests.test_fix_flow backend.
 - **`kpi`**：`{items:[{label, collection, agg:count|sum|avg|net, field, where, by/plus/minus(net), prefix, suffix, tone}]}`。字串數字會轉成數字，金額類平均四捨五入成整數，數字帶千分位，一律標示「示範資料」。沒有 `label` 的項目不會畫。
 - **`chart`**：`{kind:donut|bar|line, title, collection, group_by, agg, field, where}`，純 SVG／CSS。`group_by` 是 ISO 日期時依日期排序最多 14 根；其他欄依值分組，最多 8 塊（其餘併「其他」）。標示「示範資料」。
 - **`threshold_alert`**：`{label, collection, sum, where, limit:數字|{collection,field}, over_text, under_text, tone_over, tone_under}`，變數 `{total}`／`{limit}`／`{over}`／`{left}`，即時重算。
+- **`timer`**（`src/lib/worktools.jsx`）：`{title, collection, field, unit:seconds|minutes|hours, fields:[{name,label,type:select|text|number,required,options|options_from:{collection,field}}], date_field, values, start_label, stop_label, success_text}`。按開始計時，按結束在 `collection` 新增一筆，耗時寫進 `field`。
+  - 時間＝現在減開始時刻，不累加，所以分頁放到背景也不會少算。秒取整數、分鐘 2 位小數、小時 4 位小數；會變成 0 的才記成最小的一格。
+  - 換到別頁會繼續計時；重新整理會歸零，這次不留紀錄（其他資料也一樣重置），元件下方寫明。每個 timer 的狀態各自獨立。
+  - 進行中不能改已選的欄位。開始、結束是兩顆位置固定的按鈕，不能按的那顆標 `aria-disabled`，連按兩下只算一次。每秒更新的數字不會唸出來，只有開始和結束會。
+  - 清單與卡片的 meta 若是計時寫入的欄位，顯示成「1 秒」「30 分」，名稱不帶單位；存的數值不變（產碼時加 `duration`）。
+  - `values` 可用 `{欄位}`、`{elapsed}`、`{now}`、`{today}`。
+- **`group_summary`**（同檔，計算在 `worktools.js`）：`{title, group_by, group_label, columns:[{key,label,collection,agg:sum|count|avg,field,where,group_by,prefix,suffix} | {key,label,ratio:{num,den,scale},prefix,suffix}], sort, order, empty_text, no_ratio_text}`。最多兩個集合。
+  - 只出現在一個集合的分組也會列出；分組值前後空白不計；不是數字的值略過。這一組完全沒有紀錄、或沒有一筆讀得出數字時，加總、平均、比值顯示「尚無資料」，不寫 0（會被讀成最差）；有紀錄但都不符合 `where` 才是 0，筆數一律寫數字。比值缺分母（或分母是 0）顯示 `no_ratio_text`，缺分子顯示「尚無資料」。算不出來的不論怎麼排都在最後。沒有分組時顯示 `empty_text`。
+  - 表格上方寫明依哪一欄、由高到低或低到高；表格比框寬時多一句「左右滑動看其他欄」。不標「最好」。
+  - 欄多時表格在自己的框裡左右捲動，不會撐寬頁面。
+- 這兩個元件的欄位由 #2 的 `backend/agents/uiux/work_tools.py` 檢查與修正。
 - **chat_home／voice_input 欄位**：`takes_rest`、`item_keywords`、`derive:{from,map,default,editable}`（editable:false 為唯讀欄位並一律跟隨來源；derive 帶出的值也會進確認句的變數）。
 - **主題個性 token**（`chosen_style.tokens`，皆選填）：`card_style`（outline／flat／raised／bold）、`density`（compact／cozy／roomy）、`header`（bar／solid／glass／minimal／centered）、`button_shape`（rounded／pill／square），再加 `font_heading`、`shadow`、`font_weight_heading`。沒寫 `card_style`／`button_shape` 時，會從 `radius`（≤4px 粗框方鈕、≥18px 膠囊鈕）和 `shadow`（有陰影則卡片無框線）推導。不認得的值只警告。
 - 沒有新的 layout 欄位。測試：`test_skeletons.py`、`test_ledger.py`。

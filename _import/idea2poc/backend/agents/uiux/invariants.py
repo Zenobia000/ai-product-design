@@ -38,12 +38,12 @@ from types import SimpleNamespace as NS
 
 from . import layout as layouts
 from . import skeleton as sk
-from . import styles
+from . import styles, work_tools
 
 # Dev B 模板實際支援的元件（backend/agents/dev/codegen.py render_component）
 SUPPORTED = {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart",
              "custom", "voice_input", "photo_capture", "export_download", "copy_button", "ai_result", "tag_editor", "action_button",
-             "chat_home", "threshold_alert", "kpi", "chart", "ai_lookup", "stat_cards", "reminder"}
+             "chat_home", "threshold_alert", "kpi", "chart", "ai_lookup", "stat_cards", "reminder", "timer", "group_summary"}
 # Dev B layout.jsx 的 VARIANTS（比 #2 自己會用的多：map、calendar 也收）
 DEV_VARIANTS = {"card_grid": {"grid", "list", "compact", "feed", "map", "calendar"}, "list": {"plain", "timeline", "compact", "calendar", "map"},
                 "hero": {"banner", "split", "minimal"}, "form": {"card", "stepped"}}
@@ -88,6 +88,8 @@ def _known_fields(spec, col):
         if c.get("type") == "form" and c.get("collection") == col:
             keys |= {_fname(f) for f in c.get("fields") or [] if isinstance(f, dict)}
             keys |= set((c.get("derive") or {}).keys()) | {"status", "ref_id", "ref_title"}
+        elif c.get("type") == "timer" and c.get("collection") == col:
+            keys |= work_tools.writes(c)
     return keys
 
 
@@ -176,6 +178,8 @@ def a2(spec, ctx, fix):
             for f in fs:
                 if not _fname(f) or not str(f.get("label") or "").strip():
                     out.append(f"{where}：欄位缺 name 或 label（{f}）"[:120])
+        if t in work_tools.TYPES:                       # 集合、欄位、單位、選項一起看
+            out += [f"{where}：{x}" for x in work_tools.check(c, spec.get("pages"), data)]
         if t == "kpi":
             items = [i for i in c.get("items") or [] if isinstance(i, dict)]
             if not items or any(not i.get("label") for i in items):
@@ -289,6 +293,7 @@ def a6(spec, ctx, fix):
     out = []
     shown = {c.get("collection") for _, c in _comps(spec) if c.get("type") in ("card_grid", "list", "tag_editor", "chart")}
     shown |= {i.get("collection") for _, c in _comps(spec) if c.get("type") == "kpi" for i in c.get("items") or [] if isinstance(i, dict)}
+    shown |= {x for _, c in _comps(spec) if c.get("type") == "group_summary" for x in work_tools.collections(c)}
     # 請模型重寫的（PM 12/21 健身：只有 1 筆示範資料，KPI「合計 850、平均 850、筆數 1」沒有意義）：列表只有 1 筆。
     # 門檻提醒的上限集合（預算設定）本來就只有 1 筆，不算；2 筆的列表只記 warnings（長輩 2 位、鬧鐘 2 個這類本來就少的，
     # 真實輸出很常見，不值得為此多花一次模型呼叫）。
