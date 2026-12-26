@@ -14,6 +14,8 @@ from __future__ import annotations
 import re
 from typing import Optional
 
+from ..common import place
+
 SCOPE_TAG = "[範圍]"            # issues from scope_issues(): one lite repair, never a reason to escalate to the strong model
 
 # (mechanism, regex, simulating component or None, what to do instead)
@@ -59,14 +61,15 @@ FEATURES: list[tuple[re.Pattern, tuple[str, ...]]] = [
 ]
 
 
-def mechanisms(text: str) -> list[tuple[str, Optional[str], str]]:
-    """[(mechanism, simulating component or None, what to do instead)] named in text."""
-    return [(name, comp, hint) for name, pat, comp, hint in MECHANISMS if pat.search(text or "")]
+def mechanisms(text: str, *around: str) -> list[tuple[str, Optional[str], str]]:
+    """[(mechanism, simulating component or None, what to do instead)] named in text. around: the rest of the brief, to tell a real map from a game level."""
+    return [(name, comp, hint) for name, pat, comp, hint in MECHANISMS
+            if pat.search(text or "") and (name != "地圖／定位" or place.positioned(text, *around))]
 
 
-def blocked(text: str) -> list[tuple[str, str]]:
+def blocked(text: str, *around: str) -> list[tuple[str, str]]:
     """Mechanisms in text that NO component can provide: [(mechanism, what to do instead)]."""
-    return [(name, hint) for name, comp, hint in mechanisms(text) if comp is None]
+    return [(name, hint) for name, comp, hint in mechanisms(text, *around) if comp is None]
 
 
 def components_for(feature: str) -> list[str]:
@@ -86,13 +89,13 @@ def _action_part(desc: str) -> str:
 def scope_issues(brief) -> list[str]:
     """Hard rule (tagged SCOPE_TAG): a must_have, or the action an AC asks the user to do, relies on a mechanism no component can
     provide (prj_a7a41c5c15: must_have「右鍵選單分析文字」, AC-1「點擊右鍵選單的「AI 重點分析」」 → a fake right-click page)."""
-    out = []
+    out, around = [], [brief.title, brief.one_liner, *brief.must_have]
     for f in brief.must_have:
-        for name, hint in blocked(f):
+        for name, hint in blocked(f, *around):
             out.append(f"{SCOPE_TAG} must_have「{f}」要靠{name}，前端 POC 做不到：{hint}；"
                        f"改名時，對應驗收條件的 maps_to_feature 也要一起改")
     for a in brief.acceptance_criteria:
-        for name, hint in blocked(_action_part(a.description)):
+        for name, hint in blocked(_action_part(a.description), *around):
             out.append(f"{SCOPE_TAG} {a.id} 要使用者操作{name}，POC 是一般網頁做不到：改寫成網頁上真的點得到的操作（{hint}）")
     return list(dict.fromkeys(out))
 

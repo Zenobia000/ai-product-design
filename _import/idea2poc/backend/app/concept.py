@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Optional
 
+from backend.agents.common import place
+
 from . import db
 
 
@@ -114,7 +116,7 @@ def build(pid: str, regenerated: Optional[list[dict]] = None) -> Optional[dict]:
         unverified.append({"text": q, "reason": "open_question"})
     if debate:
         unverified.append({"text": "Persona 辯論是 AI 模擬的，不是真人說的", "reason": "simulated"})
-    for c in brief.get("constraints") or []:
+    for c in place.constraints(brief):
         if str(c).startswith("POC 以模擬方式呈現："):
             unverified.append({"text": str(c)[len("POC 以模擬方式呈現："):], "reason": "simulated"})
     if not human:

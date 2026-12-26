@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import re
 
+from ..common import place
+
 # #2 UIUX (agents/uiux agent.needs_voice) matches the strings 「以模擬方式呈現」 + 「語音輸入」 in brief.constraints to force a
 # voice_input component: keep both, or tell UIUX before changing them (guarded by test_simulated_voice_line_contract).
 # Likewise UIUX's needs_ai_talk matches lines starting 「POC 以模擬方式呈現：AI 對話」 (one ai_result with voice + speak, never split
@@ -80,7 +82,7 @@ def detect(*texts: str) -> list[tuple[str, str]]:
     blob = "\n".join(t for t in texts if t)
     out = []
     for name, pat, how in CAPABILITIES:
-        if not re.search(pat, blob, re.I):
+        if not re.search(pat, blob, re.I) or (name == "定位／地圖" and not place.positioned(*texts)):      # a game level or a mind map is not a place
             continue
         if name == "外部系統資料":
             sy = "、".join(systems(blob)) or "外部系統"
