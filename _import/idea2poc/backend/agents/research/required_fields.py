@@ -20,15 +20,21 @@ DEMO = {"text": "示範資料", "textarea": "示範說明", "number": "1", "date
 _PER_STEP = 2                                     # FormView's stepped variant shows two fields at a time
 _ABOUT_EMPTY = re.compile(r"必填|未填|沒填|沒有填|不填|漏填|空白|留空|缺少|不完整|請填寫|請輸入|請選擇|"
                           r"(?:不會|無法|不能|不可)[^，。；]{0,4}(?:送出|儲存|新增|建立|登記)")
-_RESULT_FROM = re.compile(r"後[，,、]?|顯示|出現|看到")
+# 「輸入 A 後按儲存」 is still the action; 「…後，列表出現」 starts the result
+_RESULT_FROM = re.compile(r"後(?![，,、]?\s*(?:再|並)?(?:按|點|輸入|填|選))|顯示|出現|看到")
 _NEXT = re.compile(r"form-next|下一步")
 _QUOTE = re.compile(r"「([^「」]{1,40})」")
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 
 
-def _action_part(description: str) -> str:
-    m = _RESULT_FROM.search(description or "")
-    return (description or "")[:m.start()] if m else (description or "")
+def _action_part(description: str, labels: list[str]) -> str:
+    """Up to where the expected result begins. The same characters inside a field's own name (運動後體重, 顯示名稱) do not count."""
+    text = description or ""
+    names = [m.span() for label in labels if label for m in re.finditer(re.escape(label), text)]
+    for m in _RESULT_FROM.finditer(text):
+        if not any(a <= m.start() < b for a, b in names):
+            return text[:m.start()]
+    return text
 
 
 def _fits(value: str, field: dict) -> bool:
@@ -74,7 +80,6 @@ def complete(description: str, steps: list[dict], spec: Optional[dict]) -> tuple
     matching 下一步 in a stepped form). added: [{field, value, from_criterion}] in the order the steps were inserted."""
     if _ABOUT_EMPTY.search(description or ""):
         return steps, []
-    action = _action_part(description)
     out = [dict(st) for st in steps or [] if isinstance(st, dict)]
     added: list[dict] = []
     i = 0
@@ -91,6 +96,7 @@ def complete(description: str, steps: list[dict], spec: Optional[dict]) -> tuple
             continue
         out[i]["required_done"] = True
         fields = [f for f in hit.get("fields") or [] if isinstance(f, dict)]
+        action = _action_part(description, [str(f.get("label") or "") for f in fields])
         stepped = len(fields) > 2 and (hit.get("variant") or (((spec or {}).get("layout") or {}).get("variants") or {}).get("form")) == "stepped"
         scope = f'form[data-form="{hit["collection"]}"]' if hit.get("collection") else 'form[data-component="form"]'
         for k, field in enumerate(fields):

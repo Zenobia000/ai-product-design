@@ -34,6 +34,19 @@ def test_the_expected_result_is_never_typed():
     assert added["數量"] == ("1", False)
 
 
+@pytest.mark.parametrize("description, want", [
+    ("在體重頁輸入運動前體重「60」、運動後體重「59」後按「儲存」，列表出現一筆變化 -1 的紀錄", ("59", True)),
+    ("輸入運動前體重 60 後輸入運動後體重 59，再按「儲存」後列表多一筆", ("59", True)),
+    ("輸入運動前體重「60」後按「儲存」，畫面顯示運動後體重 59", ("1", False)),          # only in the result: never typed
+])
+def test_a_field_name_with_after_in_it_does_not_end_the_action(description, want):
+    form = {"type": "form", "collection": "weights", "submit_label": "儲存",
+            "fields": [{"name": "before", "label": "運動前體重", "type": "number", "required": True},
+                       {"name": "after", "label": "運動後體重", "type": "number", "required": True}]}
+    _, added = _added(description, {"pages": [{"route": "/", "components": [form]}]})
+    assert added["運動前體重"] == ("60", True) and added["運動後體重"] == want
+
+
 @pytest.mark.parametrize("description", ["只輸入品項後按「儲存」，顯示「請填寫數量」", "數量留空後按「儲存」，清單沒有新增", "沒有選分類時按「儲存」無法送出"])
 def test_a_criterion_about_the_form_refusing_is_left_alone(description):
     assert _added(description)[1] == {}
