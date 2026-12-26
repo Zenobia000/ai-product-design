@@ -9,6 +9,7 @@ os.environ["IDEA2POC_API"] = "http://127.0.0.1:9"      # never the real backend 
 sys.path.insert(0, str(ROOT / "poc-runtime"))
 from backend.agents.dev import agent, codegen
 from pocrt import VersionStore, PreviewServer
+from pocrt.sandbox import _clean_env
 from pocrt.screenshot import run_steps
 from fake_fill_api import FakeFillApi
 
@@ -30,6 +31,12 @@ EXTREME = [
     {"id": 3, "title": "😀😀😀 emoji 標題 🎉", "sub": "副標", "tag": "分類甲", "amount": 99999999, "note": LONG, "when": "2026-12-09", "place": "x", "tags": ["only"], "status": "進行中"},
 ]
 CATS = ["分類甲", "類別乙", "第三類很長的名稱用來測試", "D"]
+
+
+def run_detector(payload: dict):
+    """stress.mjs 開的是 AI 做出來的頁面，環境不帶金鑰。"""
+    return subprocess.run(["node", str(ROOT / "poc-runtime/screenshot/stress.mjs")], input=json.dumps(payload), capture_output=True, text=True,
+                          cwd=ROOT / "poc-runtime/screenshot", timeout=240, env=_clean_env())
 
 
 def rows_for(kind):
@@ -104,7 +111,7 @@ def run(out, combos, vps, data, tag=None, specs_dir=None):
             payload = {"url": f"http://127.0.0.1:{srv.port}/preview/{pid}/v1/", "routes": [(p.get("route") or "/").replace(":id", "1") for p in spec["pages"]] if specs_dir else ["/", "/list", "/new", "/ai", "/item/1"], "viewports": vps, "out_dir": str(out / "shots"), "brand": spec.get("app_name") or "", "tag": f"{arch}_{nav}_{style}_{data}"}
             failed = False
             for extra in ({}, {"real": True, "viewports": [[390, 700]], "tag": payload["tag"] + "_real"}):      # 2nd pass: a person's browser (no automation switch), short screen
-                p = subprocess.run(["node", str(ROOT / "poc-runtime/screenshot/stress.mjs")], input=json.dumps({**payload, **extra}), capture_output=True, text=True, cwd=ROOT / "poc-runtime/screenshot", timeout=240)
+                p = run_detector({**payload, **extra})
                 if p.returncode:
                     rows.append({"combo": (arch, nav, style), "vp": None, "route": "-", "defects": [{"type": "detector_failed", "detail": p.stderr[-200:], "where": ""}], "shot": None}); failed = True; break
                 for r in json.loads(p.stdout)["results"]:

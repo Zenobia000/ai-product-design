@@ -15,6 +15,7 @@ Page issues start with a code: fake_feature_page (a navigation link led here for
 from __future__ import annotations
 import json, re, subprocess, sys
 from pathlib import Path
+from .sandbox import _clean_env
 
 _DIR = Path(__file__).resolve().parents[1] / "screenshot"
 _ROUTE = re.compile(r'<Route\s+path=(?:"|\')([^"\']+)(?:"|\')')
@@ -60,7 +61,7 @@ def audit_poc(url: str, routes: list[dict] | None = None, source: Path | str | N
             routes = routes_from_spec(spec) if spec else routes_from_source(source) if source else [{"pattern": "/", "visit": "/"}]
         payload = {"url": url, "routes": routes, "time_limit_ms": int(time_limit * 1000), "max_controls": max_controls, "no_default_lang": default_lang is None}
         p = subprocess.run(["node", str(_DIR / "audit.mjs")], input=json.dumps(payload), capture_output=True, text=True,
-                           timeout=time_limit + 60, cwd=_DIR)
+                           timeout=time_limit + 60, cwd=_DIR, env=_clean_env())
         if p.returncode != 0:
             return failed((p.stderr or p.stdout)[-1500:] or f"audit.mjs exit {p.returncode}")
         return json.loads(p.stdout)

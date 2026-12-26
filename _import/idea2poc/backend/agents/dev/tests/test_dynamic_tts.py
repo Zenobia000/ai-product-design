@@ -6,7 +6,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "poc-runtime"))
 from backend.agents.dev import agent
-from pocrt import VersionStore, PreviewServer, tts, ttsd
+from pocrt import VersionStore, PreviewServer, sandbox, tts, ttsd
 from pocrt.screenshot import run_steps
 
 FAKE = Path(__file__).resolve().parent / "fake_tts_serve.py"
@@ -19,7 +19,8 @@ class Base(unittest.TestCase):
         self.log = Path(self.tmp.name) / "engine.log"
         self.env = mock.patch.dict(os.environ, {"FAKE_TTS_LOG": str(self.log), "TTS_ENGINE": "vits", "TTS_NAN_ENGINE": ""})
         self.env.start()
-        self.patches = [mock.patch.object(tts, "CLI", FAKE), mock.patch.object(tts, "GUAHANG_CLI", FAKE),
+        self.patches = [mock.patch.object(sandbox, "_ENV_KEEP", sandbox._ENV_KEEP + ("FAKE_TTS_LOG",)),     # 子程序環境是清過的，假引擎要知道紀錄寫哪
+                        mock.patch.object(tts, "CLI", FAKE), mock.patch.object(tts, "GUAHANG_CLI", FAKE),
                         mock.patch.object(tts, "detect", lambda lang="zh": {"ok": True, "python": sys.executable, "model": "x"}),
                         mock.patch.object(tts, "_guahang_paths", lambda: (sys.executable, "x"))]
         for p in self.patches:
