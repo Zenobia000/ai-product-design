@@ -49,7 +49,7 @@ function conclusion(d: PersonaDebate) {
   const { pro, con, neutral } = tally(speakers(d, q), "last");
   const total = pro.length + con.length + neutral.length;
   if (!total) return undefined;
-  const parts = [pro.length && `${pro.length} 位選「${q.pro_label}」`, con.length && `${con.length} 位選「${q.con_label}」`, neutral.length && `${neutral.length} 位中立`].filter(Boolean);
+  const parts = [pro.length && `${pro.length} 位選「${q.pro_label}」`, con.length && `${con.length} 位選「${q.con_label}」`, neutral.length && `${neutral.length} 位沒有選邊`].filter(Boolean);
   const more = d.questions.length > 1 ? `，另有 ${d.questions.length - 1} 題` : "";
   return `${q.text}${total} 位模擬人設中，${parts.join("、")}${more}`;
 }
@@ -58,7 +58,10 @@ function conclusion(d: PersonaDebate) {
 function outcome(q: Question, all: Speaker[]) {
   const { pro, con, neutral } = tally(all, "last");
   if (!all.length) return undefined;
-  const parts = [pro.length && `${pro.length} 人傾向「${q.pro_label}」`, con.length && `${con.length} 人傾向「${q.con_label}」`, neutral.length && `${neutral.length} 人還沒決定`].filter(Boolean);
+  const sides = [[pro.length, `傾向「${q.pro_label}」`], [con.length, `傾向「${q.con_label}」`], [neutral.length, "沒有選邊"]] as const;
+  const unanimous = sides.find(([n]) => n === all.length);
+  if (unanimous) return `最後：${all.length} 人都${unanimous[1]}`;
+  const parts = sides.flatMap(([n, what]) => (n ? [`${n} 人${what}`] : []));
   const tie = pro.length > 0 && pro.length === con.length ? "，兩邊一樣多" : "";
   return `最後：${all.length} 人中，${parts.join("、")}${tie}`;
 }
@@ -75,7 +78,7 @@ function PersonaCard({ q, x }: { q: Question; x: Speaker }) {
   const changed = first.stance !== last.stance ? turningPoint(turns) : undefined;
   const rest = turns.filter((t) => t !== first && t !== changed);
   const age = persona.age !== null ? `${persona.age} 歲` : "";
-  const side = last.stance === "neutral" ? "改為還沒決定" : `改為傾向「${last.stance === "pro" ? q.pro_label : q.con_label}」`;
+  const side = last.stance === "neutral" ? "改為沒有選邊" : `改為傾向「${last.stance === "pro" ? q.pro_label : q.con_label}」`;
   return (
     <article className={s.card} aria-label={persona.name}>
       <p>
@@ -91,14 +94,14 @@ function PersonaCard({ q, x }: { q: Question; x: Speaker }) {
           <p><b>後來改變想法</b>　{side}</p>
           <blockquote>「{changed.text}」</blockquote>
         </div>
-      ) : turns.length > 1 && <small>想法沒變</small>}
+      ) : turns.length > 1 && <small>立場沒變</small>}
       {rest.length > 0 && (
         <details className={s.more}>
           <summary>看{persona.name}的其他發言（{rest.length} 則）</summary>
           <ul>{rest.map((t) => <li key={t.round}><small>第 {t.round} 輪</small>「{t.text}」</li>)}</ul>
         </details>
       )}
-      <small>{persona.grounded_in.length ? `依據公開貼文 ${persona.grounded_in.length} 則` : "沒有引用原文"}</small>
+      <small>{persona.grounded_in.length ? `依據公開貼文 ${persona.grounded_in.length} 則` : "沒有對應的公開貼文"}</small>
     </article>
   );
 }
@@ -126,21 +129,18 @@ function WholeDebate({ q, personas }: { q: Question; personas: Persona[] }) {
 function QuestionReport({ d, q, index }: { d: PersonaDebate; q: Question; index: number }) {
   const all = speakers(d, q);
   const start = tally(all, "first");
-  const agreed = q.common_ground.join("；");
   const concerns = [[q.pro_label, q.pro_concern], [q.con_label, q.con_concern]]   // AI 寫的；舊報告沒有這兩欄
     .flatMap(([label, text]) => (text ? [`主張「${label}」的人在意：${text}`] : []));
-  const agreedInSummary = !concerns.length && agreed !== "";
   const last = outcome(q, all);
   const cards = (list: Speaker[]) => list.map((x) => <PersonaCard key={x.persona.id} q={q} x={x} />);
   return (
     <section className={s.question} aria-label={`第 ${index + 1} 題`}>
       <h3>第 {index + 1} 題：{q.text}</h3>
-      {(concerns.length > 0 || agreed || last) && (
+      {(concerns.length > 0 || last) && (
         <div className={s.summary} role="group" aria-label="小結">
           <p><Tag tone="ai">AI 推測</Tag></p>
-          {concerns.map((line) => <p key={line}>{line}</p>)}
-          {agreedInSummary && <p>兩邊都同意：{agreed}</p>}
           {last && <p><b>{last}</b></p>}
+          {concerns.map((line) => <p key={line}>{line}</p>)}
         </div>
       )}
       {q.one_sided && q.one_sided_note && <Notice tone="warn" title={q.one_sided_note} level={3} />}
@@ -154,11 +154,16 @@ function QuestionReport({ d, q, index }: { d: PersonaDebate; q: Question; index:
       </div>
       {start.neutral.length > 0 && (
         <div className={s.camp}>
-          <h4>一開始還沒決定（{start.neutral.length} 人）</h4>
+          <h4>一開始沒有選邊（{start.neutral.length} 人）</h4>
           {cards(start.neutral)}
         </div>
       )}
-      {!agreedInSummary && agreed && <p>兩邊都同意：{agreed}</p>}
+      {q.common_ground.length > 0 && (
+        <div className={s.camp}>
+          <h4>AI 整理的共識</h4>
+          <ul>{q.common_ground.map((line) => <li key={line}>{line}</li>)}</ul>
+        </div>
+      )}
       <WholeDebate q={q} personas={d.personas} />
     </section>
   );
