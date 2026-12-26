@@ -534,7 +534,7 @@ class Testimony(Base):
     review_status: Literal["pending", "verified", "rejected"] = "pending"
     stance: Optional[Literal["support", "refute", "reserved"]] = None   # 模型標的這句話屬於哪一邊（審核時顯示，由人確認）
     hypothesis_ids: list[str] = []
-    external_ok: Optional[bool] = None       # 受訪者同意把原話送到雲端 AI 寫結案 PRD；沒有值一律當作不同意
+    external_ok: Optional[bool] = None       # 受訪者是否同意把原話送到雲端 AI 寫結案 PRD；沒有值＝沒問過，能不能送由 closing_text.may_send 判斷
 
 
 class Finding(Base):

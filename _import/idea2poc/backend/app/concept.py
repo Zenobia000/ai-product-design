@@ -38,6 +38,48 @@ def _pending_regenerated(pid: str) -> list[dict]:
     return last["options"] if redoing or (last["status"] == "pending" and not last.get("superseded")) else []
 
 
+SAID = {"support": "支持", "refute": "反駁", "reserved": "有保留", None: "提到"}
+
+
+def _adopted(pid: str) -> bool:
+    """使用者在真人證據頁選了「採納」。略過就不算，即使已經核可過證言（畫面承諾略過會標「尚未用真人驗證」）。"""
+    cps = [c for c in db.list_checkpoints(pid) if c["kind"] == "evidence" and c["status"] == "decided" and not c.get("superseded")]
+    return bool(cps) and (cps[-1].get("user_decision") or {}).get("option_ids") == ["adopt"]
+
+
+def _hypotheses(debate: dict, evidence: Optional[dict]) -> tuple[list[dict], list[str]]:
+    """辯論留下的假設，一條一項：(items, 要寫進「還沒驗證」的話)。evidence 只在使用者採納後才給。
+    證言只靠擷取時標的 hypothesis_ids 連到假設，不用文字比對硬湊。人核可、支持、而且沒有人反駁，才標 human_verified；一位受訪者也算，所以對外只說「N 位受訪者支持」，不說已確認。"""
+    hyps = [h for h in debate.get("hypotheses") or [] if h.get("text")]
+    uploaded = {f["id"]: f.get("uploaded_at") or "" for f in (evidence or {}).get("files") or []}
+    ids, made = {h["id"] for h in hyps}, debate.get("created_at") or ""
+    said = [t for t in (evidence or {}).get("testimonies") or [] if t.get("review_status") == "verified"]
+
+    def about(t: dict) -> set[str]:
+        """這則證言說的是哪幾條假設。假設的編號每次辯論都從頭編，比這次辯論更早的資料指的不是這幾條。"""
+        at = uploaded.get(t.get("file_id")) or ""
+        return set() if at and made and at < made else ids & set(t.get("hypothesis_ids") or [])
+
+    items, notes = [], []
+    for n, h in enumerate(hyps, 1):
+        mine = [t for t in said if h["id"] in about(t)]
+        by = {k: [t for t in mine if t.get("stance") == k] for k in SAID}
+        people = {k: len({t["respondent_label"] for t in v}) for k, v in by.items() if v}
+        item = {"label": f"假設 {n}", "text": h["text"], "source": "ai_simulated"}
+        if mine:
+            item["testimonies"] = [{"id": t["id"], "quote": t["quote"], "respondent_label": t["respondent_label"], "stance": k} for k, v in by.items() for t in v]
+        if by["support"] and not by["refute"]:
+            item |= {"source": "human_verified", "evidence_count": people["support"]}
+        if set(people) - {"support"}:
+            (first, count), *rest = people.items()
+            said_so = "、".join([f"{count} 位受訪者{SAID[first]}", *(f"{c} 位{SAID[k]}" for k, c in rest)])
+            notes.append(f"假設「{h['text']}」：{said_so}{'' if item['source'] == 'human_verified' else '，說法不一' if by['support'] else '，還沒有人支持'}")
+        items.append(item)
+    if loose := sum(not about(t) for t in said):
+        notes.append(f"有 {loose} 則已核可的證言，沒有對應到任何假設")
+    return items, notes
+
+
 def build(pid: str, regenerated: Optional[list[dict]] = None) -> Optional[dict]:
     """regenerated：重新產生後的候選功能（[{label, recommended}]）；不給就看停著的把關點。"""
     brief = db.get_artifact(pid, "idea_brief")
@@ -50,7 +92,9 @@ def build(pid: str, regenerated: Optional[list[dict]] = None) -> Optional[dict]:
     sugg = rr.get("mvp_suggestions") or []
     comps = rr.get("competitors") or []
     pains = rr.get("pain_points") or []
-    human = bool(evidence) and bool((evidence.get("counts") or {}).get("verified"))
+    adopted = evidence if evidence and _adopted(pid) else None
+    human = any(t.get("review_status") == "verified" for t in (adopted or {}).get("testimonies") or [])
+    hyp_items, hyp_notes = _hypotheses(debate or {}, adopted)
 
     users = [u for u in brief.get("target_users") or [] if u]
     pain_txt = [p for p in brief.get("pain_points") or [] if p]
@@ -101,6 +145,9 @@ def build(pid: str, regenerated: Optional[list[dict]] = None) -> Optional[dict]:
         mvp_items.append({"label": ac.get("id", ""), "text": ac.get("description", ""), "kind": "ac", "source": None})
     sections.append({"id": "mvp", "title": "MVP 範圍與驗收", "status": "ready" if chosen else ("partial" if mvp_items else "unverified"), "items": mvp_items})
     sections.append({"id": "risks", "title": "人機協作與風險控管", "status": "not_generated", "items": []})
+    if hyp_items:
+        done = sum(i["source"] == "human_verified" for i in hyp_items)
+        sections.append({"id": "hypotheses", "title": "要驗證的假設", "status": "ready" if done == len(hyp_items) else "partial" if done else "unverified", "items": hyp_items})
 
     unverified = []
     for field, label in (("target_users", "目標客群"), ("pain_points", "想解決的問題"), ("must_have", "必要功能"), ("constraints", "限制")):
@@ -119,11 +166,13 @@ def build(pid: str, regenerated: Optional[list[dict]] = None) -> Optional[dict]:
     for c in place.constraints(brief):
         if str(c).startswith("POC 以模擬方式呈現："):
             unverified.append({"text": str(c)[len("POC 以模擬方式呈現："):], "reason": "simulated"})
+    unverified += [{"text": x, "reason": "no_human_evidence"} for x in hyp_notes]
     if not human:
-        unverified.append({"text": "目前沒有任何真人資料驗證這份概念書（沒有上傳訪談或問卷回覆）", "reason": "no_human_evidence"})
+        unverified.append({"text": "目前沒有任何真人資料驗證這份概念書（沒有採納已核可的訪談或問卷回覆）", "reason": "no_human_evidence"})
 
-    items = [i for s in sections for i in s["items"]]
-    stats = {"items": len(items), **{k: sum(1 for i in items if i.get("source") == k) for k in ("user", "research", "ai_guess", "ai_simulated", "human_verified")},
+    items = [i for s in sections if s["id"] != "hypotheses" for i in s["items"]]      # 假設另外計數，不讓「有研究依據 x／y 項」的 y 變大
+    stats = {"items": len(items), **{k: sum(1 for i in items if i.get("source") == k) for k in ("user", "research", "ai_guess", "ai_simulated")},
+             "hypotheses": len(hyp_items), "human_verified": sum(1 for i in hyp_items if i["source"] == "human_verified"),
              "unknown_source": sum(1 for i in items if i.get("source") is None)}
     return {"version": 1, "project_id": pid,
             "built_from": {"brief_version": brief.get("version"), "research_version": rr.get("version"),

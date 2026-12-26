@@ -230,7 +230,7 @@ ZIP 的 README「試用前請知道」最上方也有「還沒通過的驗收條
 - `GET /api/projects/{id}/questionnaire.md`（`text/markdown`）、`GET /api/projects/{id}/interview-outline.md`：可複製／下載的題目，開頭註明「AI 草擬、不會寄出」。還沒有缺口分析 → 404。
 - **真人資料**（路徑是 `/real-evidence`，因為 `/evidence/…` 已經是驗收截圖；回放模式的寫入一律 403）：
   - `GET /api/projects/{id}/real-evidence` → `EvidenceReport{files[], testimonies[], findings[], counts{files,respondents,verified,pending}, empty, dropped, extract_status:"idle"|"running"|"error", extract_error}`；沒有資料時 `empty:true`（200，不是 404）。`counts`、`respondent_count`、`status` 全由程式算（驗證過的證言數、不同受訪者數）。
-  - `POST /api/projects/{id}/real-evidence/files`，**JSON** `{name, text, consent_scope, reviewer?, respondent_label?}`（沒有用 multipart：前端把檔案讀成文字送出）。只收 `.txt/.md/.csv`、≤ 1 MB（413）；音訊／影片／圖片／PDF／docx 回 **415**「請先轉成逐字稿文字檔」；`consent_scope` 必填（422）。回 `EvidenceFile`。
+  - `POST /api/projects/{id}/real-evidence/files`，**JSON** `{name, text, consent_scope, reviewer?, respondent_label?}`（`respondent_label` 沒填時存檔名，擷取時改用逐字稿裡的稱呼分人，兩份檔的同名稱呼算不同人）（沒有用 multipart：前端把檔案讀成文字送出）。只收 `.txt/.md/.csv`、≤ 1 MB（413）；音訊／影片／圖片／PDF／docx 回 **415**「請先轉成逐字稿文字檔」；`consent_scope` 必填（422）。回 `EvidenceFile`。
   - **訪談頁**（第 6 步「進行訪談」；題目就是 `/interview-outline.md` 那一份，沒有缺口分析 → 404）：
     - `GET /api/projects/{id}/interview` → `{title, hypotheses:[{text, needs}], questions:[{id:"q1", text, helps_with}], consent_suggestions:[…], sessions:[{file_id, respondent_label, at, answered, total}], evidence_url, counts}`。`consent_suggestions` 只是預填用的建議字，使用者要自己確認同意範圍。
     - `POST /api/projects/{id}/interview/sessions`，JSON `{respondent_label, consent_scope, reviewer?, answers:[{question_id, answer, input:"text"|"voice"}], notes?}`。回 `EvidenceFile`（`source:"interview_form"`，檔名 `interview-<代號>.txt`），之後擷取、審核流程和上傳的檔完全一樣（`POST …/extract`、`…/testimonies/{tid}/review`；擷取會花模型呼叫，由使用者按，後端不自動觸發）。先驗證再寫檔，不合格什麼都不留：代號必填且 ≤40 字、`consent_scope` 必填、至少一題有回答、題號要存在且不重複、`input` 只能 text／voice（422）；逐字稿 >1 MB 回 413。空白回答不收。沒有後端草稿（前端自己暫存）。
@@ -266,12 +266,13 @@ ZIP 的 README「試用前請知道」最上方也有「還沒通過的驗收條
 {"version":1,"project_id":"prj_…",
  "built_from":{"brief_version":1,"research_version":1,"mvp_selected":["刊登書籍"]|null,"persona_debate_version":null,"evidence_version":null},
  "five_w1h":[{"key":"who|when|where|what|why|how","text":str|null,"source":…}],
- "sections":[{"id":"one_liner|audience|value|feasibility|roadmap|mvp|risks","title":"…","status":"ready|partial|unverified|not_generated",
-              "items":[{"label","text","source":"user|research|ai_guess|ai_simulated|human_verified|null","kind?","group?"}]}],
+ "sections":[{"id":"one_liner|audience|value|feasibility|roadmap|mvp|risks|hypotheses","title":"…","status":"ready|partial|unverified|not_generated",
+              "items":[{"label","text","source":"user|research|ai_guess|ai_simulated|human_verified|null","kind?","group?","evidence_count?","testimonies?":[{"id","quote","respondent_label","stance"}]}]}],
  "unverified":[{"text","reason":"ai_guess|no_human_evidence|open_question|simulated"}],
- "stats":{"items":n,"user":n,"research":n,"ai_guess":n,"ai_simulated":n,"human_verified":n,"unknown_source":n}}
+ "stats":{"items":n,"user":n,"research":n,"ai_guess":n,"ai_simulated":n,"human_verified":n,"unknown_source":n,"hypotheses":n}}
 ```
-- `sections` 固定 7 段、固定順序（設計取捨清單不產生）；`feasibility`、`risks` 本專案**不產生**（要多一次模型呼叫）→ `status:"not_generated"`、`items:[]`，前端畫「這一段這次沒有產生」。`audience` 沒有 persona_debate 時只有 target_users 文字（`partial`）；有的話多 personas，`source:"ai_simulated"`（畫面要標「AI 模擬，不是真人」）。
+- 有辯論假設時，最後多一段 `hypotheses`，一條假設一項：預設 `ai_simulated`；使用者採納真人資料，而且有已核可的支持證言、沒有已核可的反駁，才是 `human_verified`（`evidence_count`＝支持的受訪者數；畫面寫「N 位受訪者支持」，`testimonies`＝說到這條假設的已核可證言，支持與反駁都列）。反駁、保留與對不到假設的已核可證言寫在 `unverified`。假設不算進 `stats.items`，另記 `stats.hypotheses`（總數）與 `stats.human_verified`（有受訪者支持的）。
+- 其他 `sections` 固定 7 段、固定順序（設計取捨清單不產生）；`feasibility`、`risks` 本專案**不產生**（要多一次模型呼叫）→ `status:"not_generated"`、`items:[]`，前端畫「這一段這次沒有產生」。`audience` 沒有 persona_debate 時只有 target_users 文字（`partial`）；有的話多 personas，`source:"ai_simulated"`（畫面要標「AI 模擬，不是真人」）。
 - `five_w1h` 的 `text:null`（需求書沒有 when／where）＝「還沒驗證」，不得填預設字。`source:null`＝不知道來源，不貼標籤。
 - item 的 `kind`／`group`：`value` 段 `kind:"statement"|"highlight"`；`mvp` 段 `kind:"do"|"dont"|"ac"`（做什麼／明確不做／驗收條件）；`roadmap` 段 `group:"must"|"should"|"could"`（＝`mvp_suggestions.priority`）。還沒選 MVP 時 `mvp` 段是研究報告的建議（`text:"研究報告建議（還沒選）"`、`status:"partial"`）。
 - `unverified`＝「還沒驗證的地方」：AI 先假設的欄位／假設、沒有真實引用的痛點、`open_questions`、模擬的內容、以及（沒有真人資料時一定有一筆）`no_human_evidence`。

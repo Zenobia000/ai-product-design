@@ -2298,7 +2298,10 @@ export interface components {
         };
         /** ConceptItem */
         ConceptItem: {
-            /** Evidence Count */
+            /**
+             * Evidence Count
+             * @description human_verified：支持這條假設的受訪者人數
+             */
             evidence_count?: number | null;
             /** Group */
             group?: string | null;
@@ -2308,6 +2311,11 @@ export interface components {
             label: string;
             /** Source */
             source: ("user" | "research" | "ai_guess" | "ai_simulated" | "human_verified") | null;
+            /**
+             * Testimonies
+             * @description 只有假設才有：使用者核可並採納、說到這條假設的證言，支持與反駁都列
+             */
+            testimonies?: components["schemas"]["ConceptTestimony"][] | null;
             /** Text */
             text: string;
         };
@@ -2331,8 +2339,17 @@ export interface components {
             ai_guess: number;
             /** Ai Simulated */
             ai_simulated: number;
-            /** Human Verified */
+            /**
+             * Human Verified
+             * @description 有受訪者支持的假設數；不算在 items 裡
+             */
             human_verified: number;
+            /**
+             * Hypotheses
+             * @description 要驗證的假設數；不算在 items 裡
+             * @default 0
+             */
+            hypotheses: number;
             /** Items */
             items: number;
             /** Research */
@@ -2341,6 +2358,20 @@ export interface components {
             unknown_source: number;
             /** User */
             user: number;
+        };
+        /** ConceptTestimony */
+        ConceptTestimony: {
+            /** Id */
+            id: string;
+            /** Quote */
+            quote: string;
+            /** Respondent Label */
+            respondent_label: string;
+            /**
+             * Stance
+             * @description 對這條假設的立場；null＝沒標明
+             */
+            stance?: ("support" | "refute" | "reserved") | null;
         };
         /** ConceptUnverified */
         ConceptUnverified: {

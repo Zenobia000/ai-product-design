@@ -2626,6 +2626,7 @@
                 "type": "null"
               }
             ],
+            "description": "human_verified：支持這條假設的受訪者人數",
             "title": "Evidence Count"
           },
           "group": {
@@ -2678,6 +2679,21 @@
               }
             ],
             "title": "Source"
+          },
+          "testimonies": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ConceptTestimony"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "只有假設才有：使用者核可並採納、說到這條假設的證言，支持與反駁都列",
+            "title": "Testimonies"
           },
           "text": {
             "title": "Text",
@@ -2742,7 +2758,14 @@
             "type": "integer"
           },
           "human_verified": {
+            "description": "有受訪者支持的假設數；不算在 items 裡",
             "title": "Human Verified",
+            "type": "integer"
+          },
+          "hypotheses": {
+            "default": 0,
+            "description": "要驗證的假設數；不算在 items 裡",
+            "title": "Hypotheses",
             "type": "integer"
           },
           "items": {
@@ -2772,6 +2795,47 @@
           "unknown_source"
         ],
         "title": "ConceptStats",
+        "type": "object"
+      },
+      "ConceptTestimony": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "respondent_label": {
+            "title": "Respondent Label",
+            "type": "string"
+          },
+          "stance": {
+            "anyOf": [
+              {
+                "enum": [
+                  "support",
+                  "refute",
+                  "reserved"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "對這條假設的立場；null＝沒標明",
+            "title": "Stance"
+          }
+        },
+        "required": [
+          "id",
+          "quote",
+          "respondent_label"
+        ],
+        "title": "ConceptTestimony",
         "type": "object"
       },
       "ConceptUnverified": {

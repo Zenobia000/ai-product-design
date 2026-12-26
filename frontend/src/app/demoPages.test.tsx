@@ -7,7 +7,7 @@ import { routes } from "./routes";
 
 // 清單從路由表產生，新增頁面不用改這裡
 const PATHS = routes[0]!.children!.map((r) => r.path!).filter((p) => p.startsWith("/projects/:pid"));
-const DISCOVERY_ONLY = ["demo-concept", "demo-style", "demo-prototype", "demo-debate", "demo-gap", "demo-evidence"];
+const DISCOVERY_ONLY = ["demo-concept", "demo-heard", "demo-style", "demo-prototype", "demo-debate", "demo-gap", "demo-evidence", "demo-evidence-raw"];
 const IDS = [...mockProjects.map((p) => p.id), ...DISCOVERY_ONLY];
 
 test.each(IDS)("%s 的每一頁都打得開", { timeout: 60_000 }, async (pid) => {

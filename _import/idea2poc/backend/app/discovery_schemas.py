@@ -432,13 +432,21 @@ class ConceptFact(Body):
     source: Optional[Source]
 
 
+class ConceptTestimony(Body):
+    id: str
+    quote: str
+    respondent_label: str
+    stance: Optional[Literal["support", "refute", "reserved"]] = Field(None, description="對這條假設的立場；null＝沒標明")
+
+
 class ConceptItem(Body):
     label: str
     text: str
     source: Optional[Source]
     kind: Optional[Literal["statement", "highlight", "do", "dont", "ac"]] = None
     group: Optional[str] = None
-    evidence_count: Optional[int] = None
+    evidence_count: Optional[int] = Field(None, description="human_verified：支持這條假設的受訪者人數")
+    testimonies: Optional[list[ConceptTestimony]] = Field(None, description="只有假設才有：使用者核可並採納、說到這條假設的證言，支持與反駁都列")
 
 
 class ConceptSection(Body):
@@ -459,8 +467,9 @@ class ConceptStats(Body):
     research: int
     ai_guess: int
     ai_simulated: int
-    human_verified: int
+    human_verified: int = Field(description="有受訪者支持的假設數；不算在 items 裡")
     unknown_source: int
+    hypotheses: int = Field(0, description="要驗證的假設數；不算在 items 裡")
 
 
 class Concept(Body):

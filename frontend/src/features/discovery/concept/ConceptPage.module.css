@@ -2,3 +2,5 @@
 .book section { padding: var(--pv-space-16); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-card); }
 .book h3 { display: flex; align-items: center; gap: var(--pv-space-8); }
 .book ul { display: grid; gap: var(--pv-space-8); margin: 0; padding-left: var(--pv-space-20); }
+.book blockquote { margin: var(--pv-space-8) 0 0; padding-left: var(--pv-space-12); border-left: 2px solid var(--pv-border-card); overflow-wrap: anywhere; }
+.book blockquote small { display: block; }

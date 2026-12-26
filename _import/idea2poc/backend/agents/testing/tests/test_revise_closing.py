@@ -132,13 +132,27 @@ def body(out, title):
 SAID = {"id": "tst_1", "quote": "我找不到", "review_status": "verified", "external_ok": True}
 
 
-@pytest.mark.parametrize("change", [{"review_status": "pending"}, {"review_status": "rejected"}, {"review_status": None}, {"external_ok": None}, {"external_ok": False}, {"external_ok": "true"}, "no fields"])
-def test_only_approved_and_agreed_words_are_sent(claude, change):  # noqa: F811
+@pytest.mark.parametrize("change", [{"review_status": "pending"}, {"review_status": "rejected"}, {"review_status": None}, {"external_ok": False}, {"external_ok": "true"}, "no fields"])
+def test_only_approved_words_are_sent_and_never_a_refused_one(claude, change):  # noqa: F811
     other = {"id": "tst_2", "quote": "SECRET-MARK"} if change == "no fields" else {**SAID, "id": "tst_2", "quote": "SECRET-MARK", **change}
     wrong = prd(req(testimonyIds=["tst_2"]), req(testimonyIds=["tst_1"]))
     out = close(claude, wrong, wrong, wrong, human_testimonies=[SAID, other])
     assert "SECRET-MARK" not in json.dumps(claude.sent, ensure_ascii=False) and "我找不到" in sent_text(claude.sent[0])
     assert [r.source for r in out.requirements] == ["ai_inference", "human_evidence"] and out.testimonies_left_out == 1 and "有 1 則真人證言沒有納入" in body(out, "還沒驗證")
+
+
+@pytest.mark.parametrize("said", [{**SAID, "external_ok": None}, {k: v for k, v in SAID.items() if k != "external_ok"}])
+def test_approved_words_count_in_the_mvp_even_when_nobody_was_asked(claude, said):  # noqa: F811
+    """MVP 只用虛構資料，不另外問同意；舊資料沒有這一欄也一樣。正式環境改 closing_text.may_send。"""
+    out = close(claude, prd(req(testimonyIds=["tst_1"])), human_testimonies=[said])
+    assert "我找不到" in sent_text(claude.sent[0]) and out.requirements[0].source == "human_evidence" and out.testimonies_left_out == 0
+
+
+def test_the_basis_counts_people_and_never_says_confirmed(claude):  # noqa: F811
+    said = [{**SAID, "id": f"tst_{n}", "stance": stance, "respondent_label": who} for n, (who, stance) in enumerate([("A01", "support"), ("A01", "support"), ("B02", "support"), ("C03", "refute"), ("D04", None)], 1)]
+    out = close(claude, prd(req(testimonyIds=["tst_1", "tst_2", "tst_3"]), req(testimonyIds=["tst_1", "tst_4", "tst_5"])), human_testimonies=said)
+    assert [r.basis for r in out.requirements] == ["2 位受訪者支持（使用者核可的證言）", "1 位受訪者支持（使用者核可的證言）；1 位受訪者反駁（使用者核可的證言）；1 位受訪者提到（使用者核可的證言）"]
+    assert "A01" not in sent_text(claude.sent[0])
 
 
 def test_the_program_decides_the_source_and_writes_the_numbers(claude):  # noqa: F811
@@ -301,7 +315,7 @@ def test_many_rounds_send_the_latest_and_say_so(claude, monkeypatch):  # noqa: F
 def test_many_testimonies_send_the_latest_and_say_so(claude, monkeypatch):  # noqa: F811
     from backend.app.iteration import closing_text
     monkeypatch.setattr(closing_text, "SEND_CHARS", 2000)
-    many = [{**SAID, "id": f"tst_{n}", "quote": f"SAID-{n}-MARK" + "字" * 900} for n in range(1, 6)] + [{**SAID, "id": "tst_9", "quote": "SECRET-MARK", "external_ok": None}]
+    many = [{**SAID, "id": f"tst_{n}", "quote": f"SAID-{n}-MARK" + "字" * 900} for n in range(1, 6)] + [{**SAID, "id": "tst_9", "quote": "SECRET-MARK", "external_ok": False}]
     wrong = prd(req(testimonyIds=["tst_1"]))
     out = close(claude, wrong, wrong, wrong, human_testimonies=many)
     text, said = sent_text(claude.sent[0]), body(out, "還沒驗證")

@@ -1,5 +1,5 @@
 /** P08 真人證據。移植自 next/EvidenceStep.tsx。第二層：結論與證言逐則核可。 */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { useClosed } from "../../../shared/ui/Closed";
 import { Button } from "../../../shared/ui/Button";
@@ -12,12 +12,13 @@ import { Tag } from "../../../shared/ui/Tag";
 import { DiscoveryShell } from "../DiscoveryShell";
 import { writeError, decidedOf, decisionText, pendingOf, useDecide } from "../data";
 import { useReportView } from "../report";
-import type { Checkpoint, EvidenceFile, EvidenceReport } from "../types";
+import type { Checkpoint, EvidenceFile, EvidenceReport, Testimony } from "../types";
 import { InterviewDialog, UploadDialog } from "./EvidenceDialogs";
 import { useEvidence, useEvidenceActions } from "./evidence";
 import s from "./EvidencePage.module.css";
 
 const STANCE = { support: "支持", refute: "反駁", mixed: "兩面" } as const;
+const SAID = { support: "支持", refute: "反駁", reserved: "有保留" } as const;
 const FINDING = { verified: "已驗證", pending_review: "待複核", unverified: "還沒驗證" } as const;
 
 const summary = (e: EvidenceReport) => `${e.counts.files} 份資料・${e.testimonies.length} 則證言・${e.counts.pending} 則待複核`;
@@ -29,13 +30,67 @@ function conclusion(e: EvidenceReport) {
   return e.findings.length ? `${e.findings.length} 條結論都還沒驗證` : undefined;
 }
 
+type Review = (t: Testimony, status: "verified" | "rejected") => void;
+
+function Quote({ report, t, stance = false, busy, onReview }: { report: EvidenceReport; t: Testimony; stance?: boolean; busy: boolean; onReview?: Review | undefined }) {
+  const file = report.files.find((x) => x.id === t.file_id);
+  return (
+    <blockquote>
+      <p>「{t.quote}」</p>
+      <small>{t.respondent_label}・{file?.name ?? "檔案已刪除"} 第 {t.locator.line_start}–{t.locator.line_end} 行・同意範圍：{file?.consent.scope ?? "—"}</small>
+      <div className={s.review}>
+        {stance && t.stance && <Tag tone="plain">{SAID[t.stance]}</Tag>}
+        <Tag tone={t.review_status === "verified" ? "ok" : t.review_status === "rejected" ? "bad" : "warn"}>
+          {t.review_status === "verified" ? "已核可" : t.review_status === "rejected" ? "已退回" : "待你複核"}
+        </Tag>
+        {onReview && t.review_status !== "verified" && <Button small busy={busy} onClick={() => onReview(t, "verified")}>核可</Button>}
+        {onReview && t.review_status !== "rejected" && <Button small busy={busy} onClick={() => onReview(t, "rejected")}>退回</Button>}
+      </div>
+    </blockquote>
+  );
+}
+
+/** 按下後那則證言會移到別段，原本的按鈕不見了：說明去了哪裡，並接住鍵盤焦點。 */
+function Moved({ children }: { children: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.focus(), []);
+  return <div ref={box} tabIndex={-1}><Notice tone="info" title={children} live="status" level={3} /></div>;
+}
+
+const LOOSE = "loose";
+const REJECTED = "rejected";
+
 function Findings({ pid, report }: { pid: string; report: EvidenceReport }) {
   const { review } = useEvidenceActions(pid);
   const closed = useClosed(pid);
+  const [moved, setMoved] = useState<{ from: string; n: number; text: string } | null>(null);
+  const rejected = report.testimonies.filter((t) => t.review_status === "rejected");
+  const loose = report.testimonies.filter((t) => t.review_status !== "rejected" && !report.findings.some((f) => f.testimony_ids.includes(t.id)));
+  const waiting = loose.filter((t) => t.review_status === "pending").length;
+  const shown = [...report.findings.map((f) => f.id), ...(loose.length ? [LOOSE] : []), ...(rejected.length ? [REJECTED] : [])];
+
+  const quotes = (from: string, rows: Testimony[]) => {
+    const onReview: Review = (t, status) => {
+      setMoved(null);
+      review.mutate({ id: t.id, status }, {
+        onSuccess: () => {
+          if (status === "rejected") setMoved({ from, n: Date.now(), text: "已退回，移到最下面的「已退回的證言」。" });
+          else if (from === REJECTED) setMoved({ from, n: Date.now(), text: "已核可，放到「沒有歸到結論的證言」。" });
+        },
+      });
+    };
+    return (
+      <>
+        {note(from)}
+        {rows.map((t) => <Quote key={t.id} report={report} t={t} stance={from === LOOSE || from === REJECTED} busy={review.isPending} onReview={closed ? undefined : onReview} />)}
+      </>
+    );
+  };
+  const note = (from: string) => moved?.from === from && <Moved key={moved.n}>{moved.text}</Moved>;
   return (
     <div className={s.findings}>
       {report.one_sided_note && <Notice tone="warn" title={report.one_sided_note} level={3} />}
-      {report.findings.length === 0 && <p>還沒有整理出結論。</p>}
+      {report.findings.length === 0 && loose.length === 0 && <p>還沒有整理出結論。</p>}
       {report.findings.map((f) => (
         <section key={f.id} className={s.finding} aria-label={f.statement}>
           <h3>{f.statement}</h3>
@@ -43,24 +98,27 @@ function Findings({ pid, report }: { pid: string; report: EvidenceReport }) {
             {f.respondent_count > 0 ? <Tag tone="human">真人 {f.respondent_count} 位</Tag> : <Tag tone="plain">沒有證言</Tag>}{" "}
             <Tag tone={f.status === "verified" ? "ok" : "warn"}>{FINDING[f.status]}</Tag> {STANCE[f.stance]}
           </p>
-          {report.testimonies.filter((t) => f.testimony_ids.includes(t.id)).map((t) => {
-            const file = report.files.find((x) => x.id === t.file_id);
-            return (
-              <blockquote key={t.id}>
-                <p>「{t.quote}」</p>
-                <small>{t.respondent_label}・{file?.name ?? "檔案已刪除"} 第 {t.locator.line_start}–{t.locator.line_end} 行・同意範圍：{file?.consent.scope ?? "—"}</small>
-                <div className={s.review}>
-                  <Tag tone={t.review_status === "verified" ? "ok" : t.review_status === "rejected" ? "bad" : "warn"}>
-                    {t.review_status === "verified" ? "已核可" : t.review_status === "rejected" ? "已退回" : "待你複核"}
-                  </Tag>
-                  {!closed && t.review_status !== "verified" && <Button small busy={review.isPending} onClick={() => review.mutate({ id: t.id, status: "verified" })}>核可</Button>}
-                  {!closed && t.review_status !== "rejected" && <Button small busy={review.isPending} onClick={() => review.mutate({ id: t.id, status: "rejected" })}>退回</Button>}
-                </div>
-              </blockquote>
-            );
-          })}
+          {quotes(f.id, report.testimonies.filter((t) => f.testimony_ids.includes(t.id)))}
         </section>
       ))}
+      {moved && !shown.includes(moved.from) && note(moved.from)}
+      {loose.length > 0 && (
+        <section className={s.finding} aria-label="沒有歸到結論的證言">
+          <h3>沒有歸到結論的證言（{loose.length} 則）</h3>
+          <p>
+            {report.findings.length ? "AI 沒有把這些話歸到上面的結論" : "AI 沒有整理出結論"}
+            {waiting > 0 ? `${report.findings.length ? "，" : "。"}請逐則核可或退回。還有 ${waiting} 則待你複核。` : "。"}
+          </p>
+          {quotes(LOOSE, loose)}
+        </section>
+      )}
+      {rejected.length > 0 && (
+        <section className={s.finding} aria-label="已退回的證言">
+          <h3>已退回的證言（{rejected.length} 則）</h3>
+          <p>這些話不會算進結論和概念書。退回錯了，可以再按「核可」，會放到「沒有歸到結論的證言」。</p>
+          {quotes(REJECTED, rejected)}
+        </section>
+      )}
       {review.isError && <Notice tone="bad" title="沒有收到結果，請先重新讀取" live="alert" level={3} />}
     </div>
   );
