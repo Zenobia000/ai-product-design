@@ -451,7 +451,8 @@ def _analyze(r: dict) -> None:
         out = runner.within(ANALYZE_SECONDS, ai.call, "analyze", r["project_id"], ai.AnalyzeIn(
             product=ai.Product(**snap["product"]), personas=PersonaSet(version=1, status="draft", personas=snap["personas"]).personas, tasks=TestPlan(version=1, status="draft", tasks=snap["tasks"]).tasks,
             attempts=seen["attempts"], actions=seen["actions"], evidence=seen["evidence"], device=r["device"],
-            load_image=lambda eid: ai.Image(id=eid, data=png) if eid in own and (png := shots.read(r["project_id"], rid, eid)) else None), rid)
+            load_image=lambda eid: ai.Image(id=eid, data=png) if eid in own and (png := shots.read(r["project_id"], rid, eid)) else None,
+            preview_ai=ai.PreviewAi(off=snap["product"]["source"] == "prototype", calls=test_grants.ai_calls(rid))), rid)      # 原型在自動化瀏覽器裡一律不連 AI，內測埠也回「沒開」；上傳的網站沒有這三條路徑
         store.move_run(rid, ENDED, report={"analysis": out.analysis, "prompt_version": out.prompt_version}, analysis={"status": "completed", "message": out.message or None, "models_used": out.models})
     except Exception as e:  # noqa: BLE001
         documents.log_failure("整理問題失敗", rid)

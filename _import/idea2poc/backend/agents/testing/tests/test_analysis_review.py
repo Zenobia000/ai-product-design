@@ -169,7 +169,7 @@ def test_only_the_inputs_of_the_contract_are_sent():
     record = copy.deepcopy(FULL)
     record["actions"][0]["phase"] = record["evidence"][0]["phase"] = "preparation"
     out = an.inputs(**given(record))
-    assert set(out) == {i["name"] for i in step["inputs"]} | {"blocked_connections"}
+    assert set(out) == {i["name"] for i in step["inputs"]} | {"blocked_connections", "preview_ai"}
     assert record["actions"][0]["actionId"] not in {a["actionId"] for a in out["action_logs"]}
     assert record["evidence"][0]["evidenceId"] not in {e["evidenceId"] for e in out["evidence"]}
     text = json.dumps(out, ensure_ascii=False)
