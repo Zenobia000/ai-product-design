@@ -5076,6 +5076,13 @@ export interface components {
              */
             version: number;
             /**
+             * Warning Kinds
+             * @default {}
+             */
+            warning_kinds: {
+                [key: string]: "pains" | "competitors" | "differentiators";
+            };
+            /**
              * Warnings
              * @default []
              */

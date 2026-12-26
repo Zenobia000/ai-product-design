@@ -39,17 +39,23 @@ def degrade_research(s: dict) -> None:
     if not isinstance(r, dict):
         return
     w = [x for x in (r.get("warnings") or []) if isinstance(x, str)]
+    kinds = {k: v for k, v in (r.get("warning_kinds") if isinstance(r.get("warning_kinds"), dict) else {}).items() if k in w and v in ("pains", "competitors", "differentiators")}
+
+    def add(text: str, kind: str = "") -> None:
+        w.append(text)
+        if kind:
+            kinds[text] = kind
     comps = r.get("competitors")
     n = len(comps) if isinstance(comps, list) else 0
     if n < 3 and not any("競品" in x or "可比較" in x for x in w):
-        w.append("這次沒有找到競品" if n == 0 else f"這次只找到 {n} 家競品（目標 3 家以上），競品比較可能不完整")
+        add("這次沒有找到競品" if n == 0 else f"這次只找到 {n} 家競品（目標 3 家以上），競品比較可能不完整", "competitors")
     if not r.get("mvp_suggestions"):
         feats = [f.strip() for f in ((s.get("idea_brief") or {}).get("must_have") or []) if isinstance(f, str) and f.strip()]
         if feats:
             r["mvp_suggestions"] = [{"id": f"mvp-{i}", "title": f, "rationale": "研究沒有產出 MVP 建議，這是需求書列的必要功能", "priority": "must",
                                      "pain_refs": [], "source": "brief_features"} for i, f in enumerate(feats[:8], 1)]
             if not any("MVP" in x for x in w):
-                w.append("研究沒有產出 MVP 建議，這裡改用需求書的必要功能當選項")
+                add("研究沒有產出 MVP 建議，這裡改用需求書的必要功能當選項")
     raw = r.get("differentiators")
     diffs = [d for d in raw if isinstance(d, dict) and str(d.get("feature") or "").strip()] if isinstance(raw, list) else []
     for i, d in enumerate(diffs, 1):
@@ -59,7 +65,7 @@ def degrade_research(s: dict) -> None:
             d["unsupported"] = True                                       # 沒有佐證就照實標，不補 AI 推測冒充
     r["differentiators"] = diffs
     if not diffs and not any("差異化" in x for x in w):
-        w.append("這次沒有整理出差異化重點，只能列出各家現有做法的優缺點")
+        add("這次沒有整理出差異化重點，只能列出各家現有做法的優缺點", "differentiators")
     ids = {d["id"] for d in diffs}
     for m in r.get("mvp_suggestions") or []:
         if isinstance(m, dict):
@@ -71,6 +77,7 @@ def degrade_research(s: dict) -> None:
             elif ref and not m.get("source"):
                 m["source"] = "differentiator"
     r["warnings"] = list(dict.fromkeys(w))
+    r["warning_kinds"] = kinds
 
 
 _NO_PAIN_NOTE = "研究沒有找到佐證，以下是需求摘要裡的痛點（未經研究驗證）"
@@ -108,6 +115,7 @@ def degrade(key: str, task: str | None, s: dict, prev_round: int) -> None:
                 if bp:
                     r["pain_points"] = [{"summary": x, "frequency": 1, "evidence": [], "unsupported": True} for x in bp]
                     _w(r, "warnings", _NO_PAIN_NOTE)
+                    r["warning_kinds"][_NO_PAIN_NOTE] = "pains"
             for p in r.get("pain_points") or []:
                 if isinstance(p, dict) and not p.get("evidence"):
                     p["unsupported"] = True                               # 沒有佐證就是沒有；不補 AI推測 冒充證據
