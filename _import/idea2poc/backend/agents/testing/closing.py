@@ -2,12 +2,12 @@
 and says what was not tested."""
 from __future__ import annotations
 
+import re
 from typing import Any, Optional
 
 from backend.app.iteration import closing_text
 from backend.app.testing import ai
 
-from .analysis import overclaims
 from .asking import Checked, ask, fill, prompt
 from .revise import _TEXT, _list, _obj, shape_errors
 
@@ -17,7 +17,26 @@ SCHEMA = _obj(problem=_TEXT, problemBasis=_BASIS, users=_TEXT, solution=_TEXT, u
               requirements=_list(_obj(text=_TEXT, acceptance=_list(_TEXT), basis=_BASIS)))
 
 
-def accept(draft: Any, known: dict) -> Checked:
+# Conclusions a simulated test cannot give. Not the report's rules (analysis.overclaims): a PRD also describes the product, which may well be about attention or sales.
+_CLAIMS = [re.compile(p) for p in (
+    r"\d\s*[%％]\s*的?\s*(真實|實際)?(使用者|用戶|真人|訪客|人)", r"([\d一二兩三四五六七八九十半]\s*成|分之[一二三四五六七八九十]+)\s*的?(使用者|用戶|真人|訪客)",
+    r"(使用者|用戶|真人|人們)(都|也)?(沒有|沒|不會|未)注意到", r"真人(平均|大約|約|通常|會(?!不會)|也會|需要|感到|覺得)")]
+_TERMS = re.compile(r"注意力|視線|(?:提高|提升|降低|影響|預測|增加|減少)[^，。；]{0,6}(轉換率|滿意度)")
+
+
+def claims(text: str, ours: str) -> bool:
+    """ours: what the project itself says. Its own subject (attention, conversion) may be named; a number or a statement about people only word for word."""
+    text = re.sub(r"「[^」]*」", "「」", text)
+    return any(m[0] not in ours for p in _CLAIMS for m in p.finditer(text)) or any((m[1] or m[0]) not in ours for m in _TERMS.finditer(text))
+
+
+def _ours(i: ai.ClosingIn) -> str:
+    """Not the user's note: an opinion about the document is no source."""
+    return "\n".join([i.product.title, i.product.summary, *(c["description"] for c in i.product.acceptance_criteria), *(x for v in (i.features or {}).values() for x in v),
+                      *(t["quote"] for t in i.human_testimonies if closing_text.may_send(t))])
+
+
+def accept(draft: Any, known: dict, ours: str = "") -> Checked:
     wrong = shape_errors(SCHEMA, draft)
     if wrong:
         return Checked(problems=wrong)
@@ -32,7 +51,7 @@ def accept(draft: Any, known: dict) -> Checked:
     for where, basis in [("problem", draft["problemBasis"]), *((f"第 {n} 項需求", r["basis"]) for n, r in enumerate(draft["requirements"], 1))]:
         if odd := closing_text.unknown(basis, known):
             soft.append(f"{where}引用了不存在的編號：{'、'.join(odd)[:200]}")
-    if overclaims(draft["problem"], draft["users"], draft["solution"], *draft["unverified"], *(t for r in draft["requirements"] for t in (r["text"], *r["acceptance"]))):
+    if any(claims(t, ours) for t in (draft["problem"], draft["users"], draft["solution"], *(t for r in draft["requirements"] for t in (r["text"], *r["acceptance"])))):      # unverified says what is not known
         problems.append("文字推論了真人的比例、注意力、感受、時間或轉換率，請拿掉")
     return Checked(problems=problems + soft) if problems else Checked(draft, soft)      # a made-up number never becomes a source: closing_text drops it
 
@@ -42,7 +61,7 @@ def _rounds(i: ai.ClosingIn) -> list[dict]:
     return [{"round": r["round"], "targetVersion": r["target_version"],
              "attempts": [{"id": f"R{r['round']}-A{n}", "task": x.get("task_name"), "outcome": closing_text.OUTCOME[x["outcome"]]}
                           for n, x in enumerate((x for x in r.get("results") or [] if x.get("outcome") in closing_text.OUTCOME), 1)],
-             "issues": [{"id": f"R{r['round']}-P{n}", **{k: x.get(k) for k in ("severity", "title", "observed_fact", "impact")}} for n, x in enumerate(r.get("issues") or [], 1)]} for r in i.runs]
+             "issues": [{"id": f"R{r['round']}-P{n}", **{k: x.get(k) for k in ("severity", "title", "observed_fact", "impact")}} for n, x in enumerate(r.get("issues") or [], 1)]} for r in closing_text.sent_runs(i)]
 
 
 def generate_closing(i: ai.ClosingIn, *, project_brief: str, state: Optional[dict] = None) -> ai.ClosingOut:
@@ -50,11 +69,11 @@ def generate_closing(i: ai.ClosingIn, *, project_brief: str, state: Optional[dic
     version, _, template = prompt(PROMPT)
     known = closing_text.index(i)
     made = [{"fromVersion": r["base_version"], "toVersion": r.get("to_version"), "userNote": r.get("note"), "changes": [c["text"] for c in r.get("changes") or []],
-             "notDone": [x["text"] for x in r.get("not_done") or []], "unverified": r.get("unverified") or []} for r in closing_text.completed(i)]
+             "notDone": [x["text"] for x in r.get("not_done") or []], "unverified": r.get("unverified") or []} for r in closing_text.sent_revisions(i)]
     text = fill(template, {"project_brief": project_brief, "acceptance_criteria": [{"id": c["id"], "description": c["description"]} for c in i.product.acceptance_criteria],
                            "features": i.features, "revisions": made, "runs": _rounds(i), "user_note": i.note.strip() or None,
                            "human_testimonies": [{"id": t["id"], "quote": t["quote"]} for t in i.human_testimonies if closing_text.may_send(t)]})
-    asked = ask(PROMPT, [{"type": "text", "text": text}], SCHEMA, lambda d: accept(d, known), agent=AGENT, state=state, mock=_MOCK)
+    asked = ask(PROMPT, [{"type": "text", "text": text}], SCHEMA, lambda d: accept(d, known, _ours(i)), agent=AGENT, state=state, mock=_MOCK)
     return closing_text.build(i, asked.value, models=asked.models, prompt_version=f"{PROMPT}-{version}")
 
 

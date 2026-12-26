@@ -207,6 +207,19 @@ test("再結案一次送出失敗時，填好的意見還在", async () => {
   expect(await box.findByRole("alert")).toBeInTheDocument();
   expect(box.getByLabelText(/想加註的意見/)).toHaveValue("寫短一點");
 });
+test("到上限停下時可以放棄這次結案", async () => {
+  let stopped = false;
+  server.use(
+    http.get(`${API}/closing-prd`, () => HttpResponse.json({ ...closingPrd, status: "none", version: 0, job: { status: stopped ? "idle" : "paused_budget" } })),
+    http.post(`${API}/closing-prd/cancel`, () => { stopped = true; return HttpResponse.json({ ...closingPrd, status: "none", version: 0 }); }),
+  );
+  const user = userEvent.setup();
+  const { router } = renderApp(`${PATH}/closing-prd`);
+  expect(await screen.findByText("調高上限後會接著產生 PRD 並結案。")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "放棄這次結案" }));
+  expect(await screen.findByText("已放棄這次結案，專案還沒結案")).toBeInTheDocument();
+  await waitFor(() => expect(router.state.location.pathname).toBe(`${PATH}/revisions/2`));
+});
 test("匯出的內容帶著來源、依據與過期標示", () => {
   const text = toMarkdown({ ...closingPrd, stale: true, stale_reasons: [{ code: "project_reopened", message: "專案重新打開了" }] });
   expect(text).toContain("> 依舊版產生：專案重新打開了");

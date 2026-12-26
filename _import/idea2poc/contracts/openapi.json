@@ -12985,6 +12985,79 @@
         ]
       }
     },
+    "/api/projects/{pid}/iteration/closing-prd/cancel": {
+      "post": {
+        "description": "放棄因花費上限停下的結案，專案照常可以改。沒有停下的結案時，只回目前的內容。",
+        "operationId": "cancel_closing_api_projects__pid__iteration_closing_prd_cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosingPrd"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "replay_mode"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "project_not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "project_closed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Closing",
+        "tags": [
+          "iteration"
+        ]
+      }
+    },
     "/api/projects/{pid}/iteration/next": {
       "post": {
         "description": "再測、再改、回到前面某一步、結案。",

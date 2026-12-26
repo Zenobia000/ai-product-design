@@ -22,7 +22,7 @@ CONTRACT = {  # 契約第 2 節的新端點
         ("post", "runs/{rid}/analysis"), ("get", "runs/{rid}/report"), ("get", "runs/{rid}/evidence/{eid}.png"), ("get", "runs/{rid}/report.html")]},
     *{(m, f"/api/projects/{{pid}}/iteration/{p}") for m, p in [
         ("get", "proposals"), ("post", "proposals"), ("post", "proposals/{proposal_id}/select"), ("get", "revisions"), ("get", "revisions/{revision_id}/{name}.png"),
-        ("post", "next"), ("post", "reopen"), ("get", "closing-prd"), ("put", "closing-prd")]},
+        ("post", "next"), ("post", "reopen"), ("get", "closing-prd"), ("put", "closing-prd"), ("post", "closing-prd/cancel")]},
 }
 FILE = {"name": "site.html", "data": "PGgxPmhpPC9oMT4="}
 UPLOAD = {"name": "圖書館", "description": "預約座位的網站", "external_ok": True, "file": FILE}

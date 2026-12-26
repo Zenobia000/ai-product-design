@@ -4,11 +4,13 @@
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import threading
 from typing import Optional
 
-from .. import db, events, lifecycle, runner, trial_notes, validation, versions
+from .. import budget, db, events, lifecycle, runner, trial_notes, validation, versions
 from ..routers.common import CODES, fail
 from ..testing import ai, documents, runs, store, tester
 from ..testing.schemas import Job, StaleReason
@@ -47,12 +49,29 @@ def finish(p: dict, orch, note: str = "") -> None:
     pid = p["id"]
     if code := _blocked(p):
         raise fail(code)
-    changes._affordable(p)
-    trial = changes._trial(p) if p["mode"] != "1to100" else None
-    job, new = store.start_job(pid, KIND, {"final_version": tester.current_version(p), "checkpoint_id": trial and trial["id"], "note": note})
-    if new:
+    job, new = store.start_job(pid, KIND, {"final_version": tester.current_version(p), "note": note, "record": _record(p), "documents": _documents(pid)})
+    if new and budget.status(pid, p["options"])["exceeded"]:      # 記成暫停而不是拒絕：畫面才有地方調高上限，意見也留著
+        store.fail_job(pid, KIND, job["token"], *documents.explain(budget.BudgetExceeded("到上限")))
+        changes.notify(pid, KIND, str(_version(pid)), "paused_budget")
+    elif new:
         changes.notify(pid, KIND, str(_version(pid)), "running")
         threading.Thread(target=_work, args=(p, job, orch), daemon=True, name=f"closing-{pid}").start()
+
+
+def _record(p: dict) -> dict:
+    """PRD 依據的紀錄現在是什麼樣子。產生期間或暫停之後變了，就不能照原本的意思結案。"""
+    pid, trial = p["id"], changes._trial(p) if p["mode"] != "1to100" else None
+    said = validation.load(pid)["testimonies"] if p["mode"] != "1to100" else []
+    def mark(x) -> str:
+        return hashlib.sha256(json.dumps(x, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    return {"upstream": _upstream(p), "checkpoint_id": trial and trial["id"], "revisions": [[r["id"], r["status"]] for r in store.list_revisions(pid)],
+            "reports": [[r["id"], r["status"], mark([r["analysis"], r["report"]])] for r in store.list_runs(pid)],           # 問題重新整理過也算
+            "testimonies": mark([[t.get("id"), t.get("quote"), t.get("review_status"), t.get("external_ok")] for t in said])}
+
+
+def _documents(pid: str) -> dict:
+    """人設、計畫與方案的版本：不寫進 PRD，但暫停之後又做了這些，表示使用者已經去做別的事。"""
+    return {k: (store.get_doc(pid, k) or {}).get("version", 0) for k in ("personas", "plan", "proposals")}
 
 
 # ---------------------------------------------------------------- 產生
@@ -76,7 +95,8 @@ def _revisions(pid: str) -> list[dict]:
 
 
 def _upstream(p: dict) -> list[dict]:
-    return [*({"kind": "run", "ref": r["id"]} for r in store.list_runs(p["id"]) if r["status"] in runs.ENDED), {"kind": "prototype", "ref": str(tester.current_version(p))}]
+    """包含因上限暫停的一輪：它之後被停止，不算又測了一輪。"""
+    return [*({"kind": "run", "ref": r["id"]} for r in store.list_runs(p["id"])), {"kind": "prototype", "ref": str(tester.current_version(p))}]
 
 
 def _generate(p: dict, version: int, note: str) -> tuple[dict, list[dict]]:
@@ -99,8 +119,7 @@ def _work(p: dict, job: dict, orch) -> None:
     try:
         data, based_on = runner.within(changes.STEP_SECONDS, _generate, p, want["final_version"], want["note"])
         now = db.get_project(pid)
-        trial = now and now["mode"] != "1to100" and changes._trial(now)
-        if not now or lifecycle.is_closed(now) or _blocked(now) or _upstream(now) != based_on or (trial and trial["id"] != want["checkpoint_id"]):
+        if not now or lifecycle.is_closed(now) or _blocked(now) or _record(now) != want["record"]:
             store.fail_job(pid, KIND, job["token"], "failed", CHANGED)
         elif store.finish_job(pid, KIND, job["token"], "ready", data, based_on):
             _close(now, orch)
@@ -129,12 +148,21 @@ def resume_paused(p: dict, orch) -> bool:
     j = store.get_job(p["id"], KIND)
     if not j or j["status"] != "paused_budget":
         return False
-    if code := _blocked(p):          # 暫停期間又在測或改版：不接著結案，也不要一直顯示暫停
-        store.drop_paused_job(p["id"], KIND, {"code": code, "message": f"沒有接著結案：{CODES[code][1]}"})
+    code, others = _blocked(p), [store.get_job(p["id"], k) for k in ("personas", "plan", "proposals")]
+    moved = j["input"].get("record") != _record(p) or j["input"].get("documents") != _documents(p["id"]) or any(x and x["status"] in ("running", "paused_budget") for x in others)
+    if code or moved:                # 暫停之後去做了別的事：調高上限是為了那件事，不能順便把專案結掉
+        store.drop_paused_job(p["id"], KIND, {"code": code or "project_changed", "message": f"沒有接著結案：{CODES[code][1] if code else '暫停之後你又做了別的事。要結案請再按一次'}"})
         changes.notify(p["id"], KIND, str(_version(p["id"])), "failed")
         return False
     finish(p, orch, j["input"]["note"])
     return True
+
+
+def cancel(p: dict) -> ClosingPrd:
+    """放棄因上限停下的結案；沒有停下的就什麼都不做。"""
+    if store.drop_paused_job(p["id"], KIND, None):
+        changes.notify(p["id"], KIND, str(_version(p["id"])), "cancelled")
+    return read(p)
 
 
 # ---------------------------------------------------------------- 讀取與人填的成效

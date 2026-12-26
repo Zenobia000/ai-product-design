@@ -8,7 +8,7 @@ from backend.app.testing import ai, fake_ai, store
 from backend.tests.test_c1_documents import ready
 from backend.tests.test_c3_runs import begin, done, quick, until  # noqa: F401
 from backend.tests.test_c5_changes import wait
-from backend.tests.test_mvp_contract import client, code, drive, pid  # noqa: F401
+from backend.tests.test_mvp_contract import UPLOAD, client, code, drive, pid  # noqa: F401
 
 
 def finish(c, pid):
@@ -90,13 +90,20 @@ def test_pressing_twice_makes_one_prd_and_a_change_meanwhile_keeps_it_open(clien
     assert client.get(f"/api/projects/{p}").json()["status"] != "delivered"
 
 
-def test_closing_waits_for_a_run_and_for_the_budget(client):      # noqa: F811
+def test_closing_waits_for_a_run(client):      # noqa: F811
     p = drive(client, until="trial")["id"]
-    r = store.create_run(p, device="desktop", target_version=1, persona_version=1, plan_version=1, budget_usd=1, snapshot={"personas": [], "tasks": []}, progress={})
+    store.create_run(p, device="desktop", target_version=1, persona_version=1, plan_version=1, budget_usd=1, snapshot={"personas": [], "tasks": []}, progress={})
     assert code(finish(client, p)) == "run_active" and "finish" not in client.get(f"/api/projects/{p}/flow").json()["actions"]
-    store.move_run(r["id"], ("pending",), status="stopped", ended_at=db.now())
-    db.add_usage(p, "x", "m", cost_usd=99)
-    assert code(finish(client, p)) == "budget_exceeded"
+
+
+def test_closing_with_nothing_left_to_spend_pauses_and_can_go_on(client):      # noqa: F811
+    p = drive(client, until="trial")["id"]
+    db.add_usage(p, "x", "m", cost_usd=20)
+    assert client.post(f"/api/projects/{p}/iteration/next", json={"action": "finish", "note": "NOTE-MARK"}).status_code == 202
+    assert prd(client, p)["job"]["status"] == "paused_budget" and client.get(f"/api/projects/{p}").json()["paused"]      # 到上限才按：有暫停卡可以調高
+    raised(client, p)
+    closed(client, p)
+    assert "NOTE-MARK" in str(prd(client, p)["sections"])
 
 
 def test_the_budget_pauses_closing_and_raising_it_finishes(client, monkeypatch):      # noqa: F811
@@ -153,9 +160,105 @@ def test_a_run_after_reopening_marks_the_old_prd(client, pid):      # noqa: F811
     assert [x["code"] for x in prd(client, pid)["stale_reasons"]] == ["upstream_changed", "project_reopened"]
 
 
-def test_a_paused_closing_is_dropped_when_something_else_runs(client, pid):      # noqa: F811
-    job, _ = store.start_job(pid, "closing_prd", {"final_version": 1, "checkpoint_id": None, "note": ""})
-    store.fail_job(pid, "closing_prd", job["token"], "paused_budget", {"code": "budget_exceeded", "message": "x"})
+def paused(c, pid, monkeypatch):
+    """按結案，產生途中到上限停下。"""
+    limit, real = budget.status(pid)["limit_usd"], ai.call
+
+    def call(step, p, inp, *a):
+        if step == "closing_prd":
+            db.add_usage(p, "x", "m", cost_usd=limit + 1)
+        return real(step, p, inp, *a)
+    monkeypatch.setattr(ai, "call", call)
+    assert finish(c, pid).status_code == 202
+    assert prd(c, pid)["job"]["status"] == "paused_budget"
+    monkeypatch.setattr(ai, "call", real)
+
+
+def raised(c, pid):
+    assert c.post(f"/api/projects/{pid}/budget", json={"limit_usd": budget.spent(pid) + 5}).status_code == 200
+
+
+def stays_open(c, pid, reason="project_changed"):
+    d = prd(c, pid)
+    assert (d["status"], d["job"]["status"], d["job"]["error"]["code"]) == ("none", "failed", reason)
+    s = c.get(f"/api/projects/{pid}").json()
+    assert s["status"] != "delivered" and s["paused"] is None
+
+
+def test_a_round_finished_after_the_pause_keeps_the_project_open(client, pid, monkeypatch):      # noqa: F811
+    ready(client, pid)
+    until(client, begin(client, pid), done)
+    paused(client, pid, monkeypatch)
+    until(client, begin(client, pid), done)
+    raised(client, pid)
+    stays_open(client, pid)
+
+
+def test_a_new_version_after_the_pause_keeps_the_project_open(client, pid, monkeypatch):      # noqa: F811
+    paused(client, pid, monkeypatch)
+    assert client.post(f"/api/projects/{pid}/uploads", json={"external_ok": True, "file": UPLOAD["file"]}).status_code < 300
+    raised(client, pid)
+    stays_open(client, pid)
+
+
+@pytest.mark.parametrize("kind", ["personas", "plan", "proposals"])
+def test_other_work_picked_up_at_the_same_time_wins(client, pid, monkeypatch, kind):      # noqa: F811
+    paused(client, pid, monkeypatch)
+    store.start_job(pid, kind, {"note": ""})
+    raised(client, pid)
+    stays_open(client, pid)
+    assert store.get_job(pid, kind)["status"] == "running"
+
+
+def test_proposals_paused_by_the_same_limit_are_not_thrown_away(client, pid, monkeypatch):      # noqa: F811
+    ready(client, pid)
+    rid = until(client, begin(client, pid), done)["id"]
+    paused(client, pid, monkeypatch)
+    job, _ = store.start_job(pid, "proposals", {"run_id": rid, "base_version": 1, "note": ""})
+    store.fail_job(pid, "proposals", job["token"], "paused_budget", {"code": "budget_exceeded", "message": "x"})
+    raised(client, pid)
+    wait(lambda: client.get(f"/api/projects/{pid}/iteration/proposals").json(), lambda d: d["status"] == "ready")
+    stays_open(client, pid)
+
+
+def test_a_paused_closing_is_dropped_while_a_round_runs(client, pid, monkeypatch):      # noqa: F811
+    paused(client, pid, monkeypatch)
     store.create_run(pid, device="desktop", target_version=1, persona_version=1, plan_version=1, budget_usd=1, snapshot={"personas": [], "tasks": []}, progress={})
-    client.post(f"/api/projects/{pid}/budget", json={"limit_usd": 90})
-    assert prd(client, pid)["job"]["error"]["code"] == "run_active" and client.get(f"/api/projects/{pid}").json()["paused"] is None
+    raised(client, pid)
+    stays_open(client, pid, "run_active")
+
+
+def test_giving_up_a_paused_closing(client, pid, monkeypatch):      # noqa: F811
+    url = f"/api/projects/{pid}/iteration/closing-prd/cancel"
+    assert client.post(url).json()["status"] == "none"                     # 沒有停下的，什麼都不做
+    paused(client, pid, monkeypatch)
+    d = client.post(url).json()
+    assert d["job"] == {"status": "idle", "error": None} and client.get(f"/api/projects/{pid}").json()["paused"] is None
+    raised(client, pid)
+    assert prd(client, pid)["status"] == "none" and client.get(f"/api/projects/{pid}").json()["status"] != "delivered"
+
+
+def test_stopping_a_paused_round_after_closing_does_not_make_the_prd_old(client, pid):      # noqa: F811
+    ready(client, pid)
+    rid = until(client, begin(client, pid), done)["id"]
+    store.move_run(rid, ("completed",), status="paused_budget")
+    finish(client, pid)
+    closed(client, pid)
+    d = prd(client, pid)
+    assert "沒有包含它的結果" in str(d["sections"]) and not d["stale"]
+    store.move_run(rid, ("paused_budget",), status="stopped")
+    assert not prd(client, pid)["stale"]
+
+
+def test_problems_sorted_out_again_meanwhile_keep_it_open(client, pid, monkeypatch):      # noqa: F811
+    ready(client, pid)
+    rid = until(client, begin(client, pid), done)["id"]
+    real = fake_ai.closing_prd
+
+    def meanwhile(i):
+        r = store.get_run(rid)
+        store.move_run(rid, ("completed",), report={**(r["report"] or {}), "again": True})
+        return real(i)
+    monkeypatch.setattr(fake_ai, "closing_prd", meanwhile)
+    finish(client, pid)
+    stays_open(client, pid)
