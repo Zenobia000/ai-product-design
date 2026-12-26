@@ -16,7 +16,7 @@ NONE = "沒有資料"
 OUTCOME = {"completed": "完成", "not_completed": "沒有完成"}
 SEVERITY = {"blocker": "阻斷", "major": "重大阻礙", "minor": "輕微困擾"}
 KINDS = ("issueIds", "attemptIds", "testimonyIds", "criterionIds")
-SEND_CHARS = 60_000                 # 內測結果與改版紀錄各自最多送出的字數；超過就只送最近的（假設值，還沒用真 AI 量過）
+SEND_CHARS = 60_000                 # 內測結果、改版紀錄與真人證言各自最多送出的字數；超過就只送最近的（假設值，還沒用真 AI 量過）
 _DEVICE = {"mobile": "手機"}
 
 
@@ -57,6 +57,11 @@ def sent_runs(i: ai.ClosingIn) -> list[dict]:
                      "issues": [{k: x.get(k) for k in ("id", "severity", "title", "observed_fact", "impact", "recommendation", "evidence_ids")} for x in r.get("issues") or []]} for r in i.runs])
 
 
+def sent_testimonies(i: ai.ClosingIn) -> list[dict]:
+    """可以外送的證言，只留編號與原話。"""
+    return _recent([{"id": t["id"], "quote": t["quote"]} for t in i.human_testimonies if may_send(t)])
+
+
 def index(i: ai.ClosingIn) -> dict[str, dict[str, Proof]]:
     """basis 的欄位 → 編號 → 依據。"""
     out: dict[str, dict[str, Proof]] = {k: {} for k in KINDS}
@@ -65,7 +70,7 @@ def index(i: ai.ClosingIn) -> dict[str, dict[str, Proof]]:
             out["issueIds"][f"R{r['round']}-P{n}"] = Proof(f"{_at(r)}的問題「{x['title']}」", x.get("evidence_ids") or [], r["run_id"])
         for n, x in enumerate(_valid(r), 1):
             out["attemptIds"][f"R{r['round']}-A{n}"] = Proof(f"{_at(r)}：模擬使用者{OUTCOME[x['outcome']]}任務「{x.get('task_name') or ''}」", x.get("evidence_ids") or [], r["run_id"])
-    out["testimonyIds"] = {t["id"]: Proof("使用者核可的真人證言", [t["id"]]) for t in i.human_testimonies if may_send(t)}
+    out["testimonyIds"] = {t["id"]: Proof("使用者核可的真人證言", [t["id"]]) for t in sent_testimonies(i)}
     out["criterionIds"] = {c["id"]: Proof(f"概念書的驗收條件「{c['description']}」", []) for c in i.product.acceptance_criteria}
     return out
 
@@ -178,6 +183,8 @@ def _unverified(items: list[str], i: ai.ClosingIn, left_out: int) -> str:
         said.append(f"內測輪數太多，AI 整理敘述與需求時沒有看第 {skipped[0]}{f' 到 {skipped[-1]}' if len(skipped) > 1 else ''} 輪；這幾輪只列在「內測結果」。")
     if older:
         said.append(f"改版次數太多，AI 整理敘述時沒有看最早的 {older} 次；這幾次只列在「改版紀錄」。")
+    if unseen := sum(may_send(t) for t in i.human_testimonies) - len(sent_testimonies(i)):
+        said.append(f"真人證言太多，AI 整理時沒有看較早的 {unseen} 則。")
     if left_out:
         said.append(f"有 {left_out} 則真人證言沒有納入：還沒核可、沒有通過審核，或沒有標明同意送到雲端 AI。")
     if not people:

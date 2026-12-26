@@ -172,7 +172,7 @@ stateDiagram-v2
 - 過期原因：`project_reopened`（重新打開了）、`upstream_changed`（之後又改版或再測過，或存好了但沒有結案）、`newer_version`（看的是較早的一份）。
 - 產生期間專案有變動就不結案，`job.error.code=project_changed`。到上限是 `paused_budget`，調高上限後接著做完並結案；暫停之後又測過、改版、重新整理問題、做過人設／計畫／方案，或這些工作正在跑，就不接著結案（`job` 變成 `failed`，寫明原因）；也可以用 `cancel` 放棄。
 - 「最終版本做了什麼」只算最終版本真的包含的改版：從最終版本沿 `to_version` → `base_version` 往回找。改選另一案、重新上傳或退回重做之前的改版仍列在改版紀錄，標「沒有包含在最終版本」。
-- 內測結果與改版紀錄送給 AI 的長度各有上限（`SEND_CHARS`），超過時只送最近的，並寫在「還沒驗證的事」；程式寫的段落仍列出全部。
+- 內測結果、改版紀錄與真人證言送給 AI 的長度各有上限（`SEND_CHARS`），超過時只送最近的，並寫在「還沒驗證的事」；程式寫的段落仍列出全部。
 
 **改版的狀態**：`running`、`needs_decision`、`completed`、`no_change`、`paused_budget`、`failed`。後五種來自 0→1 的實際行為：
 
