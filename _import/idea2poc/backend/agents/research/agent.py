@@ -391,51 +391,107 @@ def _keep_input(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> None:
         ctx.log(f"分群輸入沒有存下來：{type(e).__name__}")
 
 
+def _nums(raw: Any, known: Any) -> list[int]:
+    return list(dict.fromkeys(n for n in as_list(raw) if isinstance(n, int) and not isinstance(n, bool) and n in known))
+
+
+_SAID = r"(?=(?:都|也)?(?:提到|說|表示|指出|反映|抱怨|顯示|談到|講到))"
+_LIST = r"#?\d+(?:\s*[、,，和與及]\s*#?\d+)*"
+_NUMBERS = re.compile(rf"\s*[（(]\s*(?:編號|抱怨|意見|第)?\s*(?P<a>{_LIST})\s*號?\s*[）)]|(?:編號|抱怨|意見|第)\s*(?P<b>{_LIST})\s*[號則]?\s*(?:的?(?:抱怨|意見|留言|貼文))?|(?<![\dA-Za-z.])(?P<c>{_LIST})\s*號?\s*{_SAID}")
+
+
+def _no_numbers(text: Any, by_n: dict[int, dict]) -> str:
+    """The numbers of the opinions are ours, not the reader's: put the words of the opinion there, or nothing. A count (「有 5 則提到」) and any other number stay."""
+    def put(m: re.Match) -> str:
+        ns = [int(x) for x in re.findall(r"\d+", m["a"] or m["b"] or m["c"])]
+        if not all(n in by_n for n in ns) or (m["c"] and re.search(r"[有共約]\s*$", m.string[:m.start()])):
+            return m[0]
+        return "" if m["a"] else "、".join(f"「{by_n[n]['complaint']}」" for n in ns[:2])
+    return _NUMBERS.sub(put, text).strip() if isinstance(text, str) else ""
+
+
+def _supported(pairs: dict[str, tuple[str, str]], ctx: _Ctx) -> set[str] | None:
+    """Pair id → (claim, quote): the ids whose quote holds the claim up. One cheap call for all. An id without an answer does not count; no usable answer at all → None."""
+    if not pairs:
+        return set()
+    asked = "\n".join(json.dumps({"id": k, "說法": claim, "原文": quote}, ensure_ascii=False) for k, (claim, quote) in pairs.items())
+    try:
+        out = complete_json([{"role": "system", "content": prompts.SUPPORT_SYSTEM}, {"role": "user", "content": asked}], tier="cheap", agent=AGENT, state=ctx.state,
+                            max_tokens=4000, effort="low", mock_response={"checks": [{"id": k, "ok": True} for k in pairs]})
+    except LLMError as e:
+        if not (type(e) is LLMError or isinstance(e, (StepDeadline, ConnectionFailed))):      # quota / budget / overload keep their own kind
+            raise
+        ctx.log(f"引用核對沒有完成：{type(e).__name__}")
+        return None
+    said = {c["id"]: c.get("ok") for c in dicts(as_dict(out).get("checks")) if isinstance(c.get("id"), str) and c["id"] in pairs}
+    return {k for k, ok in said.items() if ok is True} if said else None
+
+
 def cluster(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> list[PainPoint]:
     _keep_input(complaints, brief, ctx)
-    listing = "\n".join(f"{c['n']}. {c['complaint']}（{c['platform']}）" for c in complaints) or "（沒有蒐集到資料）"
-    user = f"需求摘要中使用者自述的痛點：{json.dumps(brief.pain_points, ensure_ascii=False)}\n\n蒐集到的抱怨：\n{listing}" + regen.block(ctx.state)
+    # the quote goes along: the one-line version is a model's paraphrase, and two different needs can read the same there (2026-12-26 real run)
+    listing = "\n".join(f"{c['n']}. {c['complaint']}（{c['platform']}）原文：「{c['quote']}」" for c in complaints) or "（沒有蒐集到資料）"
+    own = {i: x.strip() for i, x in enumerate(brief.pain_points, 1) if x.strip()}
+    user = (f"使用者自述的痛點（covers 用這裡的編號）：\n{chr(10).join(f'{i}. {x}' for i, x in own.items()) or '（沒有）'}\n\n蒐集到的抱怨：\n{listing}" + regen.block(ctx.state))
     out = complete_json([{"role": "system", "content": prompts.CLUSTER_SYSTEM.format(product=_product(brief)) + regen.rule(ctx.state)},
                          {"role": "user", "content": user}],
                         tier="default", agent=AGENT, state=ctx.state, max_tokens=3000, effort=cluster_effort(), mock_response=mock.CLUSTER)
     by_n = {c["n"]: c for c in complaints}
     used: set[int] = set()
-    pains: list[PainPoint] = []
+    groups: list[dict] = []
     out = as_dict(out)                                     # not an object → no clusters (falls back to the user's pain points)
     for cl in dicts(out.get("clusters")):
-        members = [by_n[m] for m in as_list(cl.get("members")) if isinstance(m, int) and not isinstance(m, bool) and m in by_n
-                   and m not in used]
-        if not members:
+        members, summary = [n for n in _nums(cl.get("members"), by_n) if n not in used], _no_numbers(cl.get("summary"), by_n)
+        if not members or not summary:
             continue
-        used.update(m["n"] for m in members)
+        used.update(members)
+        groups.append({"summary": summary, "guess": _no_numbers(cl.get("guess"), by_n), "members": members, "covers": _nums(cl.get("covers"), own)})
+    pairs = {f"g{g}-{n}": (x["summary"], by_n[n]["quote"]) for g, x in enumerate(groups) for n in x["members"]}
+    pairs |= {f"u{i}-{n}": (own[i], by_n[n]["quote"]) for x in groups for i in x["covers"] for n in x["members"]}
+    ok = _supported(pairs, ctx)
+    unchecked = ok is None
+    if unchecked:
+        ok = set(pairs)
+    pains, bare, weak, covered = [], [], [], set()
+    for g, x in enumerate(groups):
+        held = [n for n in x["members"] if f"g{g}-{n}" in ok]
+        weak += [n for n in x["members"] if n not in held]
+        covered |= {i for i in x["covers"] if any(f"u{i}-{n}" in ok for n in held)}
+        if not held:
+            if not x["covers"]:                            # one of the user's own pain points is listed below in the user's words
+                bare.append(PainPoint(summary=x["summary"], frequency=0, evidence=[], unsupported=True, rationale="AI 推測：找到的意見撐不住這個說法"))
+            continue
         # one piece of evidence per source; frequency = number of distinct sources
         per_url: dict[str, dict] = {}
-        for m in members:
-            per_url.setdefault(m["url"], m)
+        for n in held:
+            per_url.setdefault(by_n[n]["url"], by_n[n])
         ev = [Evidence(url=m["url"], quote=m["quote"], source_type=m["source_type"])
               for m in sorted(per_url.values(), key=lambda m: m["source_type"] != "爬蟲")[:MAX_EVIDENCE_PER_PAIN]]
-        pains.append(PainPoint(summary=str(cl.get("summary", "")).strip(), frequency=len(per_url), evidence=ev))
+        pains.append(PainPoint(summary=x["summary"], frequency=len(per_url), evidence=ev, rationale=f"AI 推測：{x['guess']}" if x["guess"] else ""))
     pains.sort(key=lambda p: -p.frequency)
-    off = {n for n in as_list(out.get("off_topic")) if isinstance(n, int) and not isinstance(n, bool) and n in by_n} - used
+    off = set(_nums(out.get("off_topic"), by_n)) - used
     rest = len(by_n) - len(used) - len(off)
+    eg = lambda ns: "、".join(f"「{by_n[n]['complaint']}」" for n in sorted(ns)[:3])                # noqa: E731
     if off:                                                # said, never dropped in silence
-        eg = "、".join(f"「{by_n[n]['complaint']}」" for n in sorted(off)[:3])
-        _warn(ctx, f"找到的 {len(by_n)} 則意見裡，有 {len(off)} 則和這個產品無關，沒有列入痛點，例如：{eg}")
+        _warn(ctx, f"找到的 {len(by_n)} 則意見裡，有 {len(off)} 則和這個產品無關，沒有列入痛點，例如：{eg(off)}")
     if rest:
         _warn(ctx, f"另有 {rest} 則意見沒有歸進任何痛點" if off else f"找到的 {len(by_n)} 則意見裡，有 {rest} 則沒有歸進任何痛點")
-    ctx.rs["stats"].update({"complaints_off_topic": len(off), "complaints_unplaced": rest})
+    if unchecked:
+        _warn(ctx, "引用沒有核對完成，請自己看原文是不是撐得住痛點")
+    if weak:
+        _warn(ctx, f"有 {len(weak)} 則意見核對原文後撐不住痛點，沒有算進引用，例如：{eg(weak)}")
+    ctx.rs["stats"].update({"complaints_off_topic": len(off), "complaints_unplaced": rest, "complaints_not_supporting": len(weak)})
+    guessed = []
     for ai in dicts(out.get("ai_inferred"))[:3]:          # the model's own guesses: no evidence, said plainly (never AI推測 evidence)
-        summary = ai["summary"].strip() if isinstance(ai.get("summary"), str) else ""
-        if not summary:
-            continue
-        pain = PainPoint(summary=summary, frequency=0, evidence=[], unsupported=True)
-        reason = ai["reason"].strip() if isinstance(ai.get("reason"), str) else ""
-        if reason and "rationale" in PainPoint.model_fields:   # the architect's field (extra="forbid": only once it exists)
-            pain.rationale = f"AI 推測：{reason}"
-        pains.append(pain)
-    if not pains and regen.note(ctx.state):
+        summary, reason = _no_numbers(ai.get("summary"), by_n), _no_numbers(ai.get("reason"), by_n)
+        if summary and summary not in own.values():
+            guessed.append(PainPoint(summary=summary, frequency=0, evidence=[], unsupported=True, rationale=f"AI 推測：{reason}" if reason else ""))
+    if not (pains or bare or guessed) and regen.note(ctx.state):
         raise LLMError("重新產生時沒有整理出任何痛點")
-    if not pains:   # nothing found: left empty, the contract falls back to the brief's pain points (unsupported) and says so
+    if pains or bare or guessed:                           # what the user came with never disappears in silence
+        pains += [PainPoint(summary=x, frequency=0, evidence=[], unsupported=True, rationale="這是需求摘要裡列的痛點，這次沒有找到佐證") for i, x in own.items() if i not in covered]
+        pains += [*bare, *guessed]
+    else:            # nothing found: left empty, the contract falls back to the brief's pain points (unsupported) and says so
         ctx.log("沒有找到任何痛點，交給契約改用需求摘要裡的痛點（標「沒有找到佐證」）")
     ctx.log(f"痛點分群完成：{len(pains)} 個（有來源 {sum(not p.unsupported for p in pains)}、沒有找到佐證 {sum(p.unsupported for p in pains)}）")
     return pains

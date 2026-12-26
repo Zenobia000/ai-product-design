@@ -105,6 +105,8 @@ export interface ResearchReport extends ArtifactBase {
     frequency: number
     /** true＝沒有找到佐證（降級交出） */
     unsupported?: boolean
+    /** AI 延伸的推測，或沒有佐證的原因；由程式開頭標明 */
+    rationale?: string
     evidence: { url: string | null; quote: string; source_type: '爬蟲' | '搜尋' | 'AI推測' }[]
   }[]
   competitors: {
@@ -313,6 +315,7 @@ export interface PainCluster {
   quotes: { quote: string; url: string | null; source_type: string }[]
   /** true＝沒有找到佐證 */
   unsupported?: boolean
+  rationale?: string | null
 }
 
 /** 第 7 步：GET /projects/:id/concept（唯讀、即時組） */

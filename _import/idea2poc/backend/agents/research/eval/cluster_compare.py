@@ -1,7 +1,7 @@
 """Pain-point clustering at low and at medium effort, on the very same opinions. Without --pay nothing is sent.
 
   python -m backend.agents.research.eval.cluster_compare <dump.json>                              the numbered list, to mark the off-topic ones by hand first
-  python -m backend.agents.research.eval.cluster_compare <dump.json> --pay --off-topic marks.json   one PAID call per effort, side by side
+  python -m backend.agents.research.eval.cluster_compare <dump.json> --pay --off-topic marks.json   PAID calls per effort: grouping, then the check of the quotes
 
 <dump.json> is written by a run with IDEA2POC_CLUSTER_DUMP=<dir>. marks.json: a list of numbers, e.g. [3, 7]."""
 from __future__ import annotations
@@ -24,8 +24,10 @@ def one(data: dict, effort: str) -> dict:
     ask = agent.complete_json
 
     def spy(*a, **k):
-        seen["out"] = ask(*a, **k)
-        return seen["out"]
+        out = ask(*a, **k)
+        if a[0][0]["content"] != agent.prompts.SUPPORT_SYSTEM:      # the check of the quotes is a call of its own
+            seen["out"] = out
+        return out
     state = {"regenerate_note": data.get("note") or ""}
     old = {k: os.environ.get(k) for k in ("IDEA2POC_CLUSTER_EFFORT", "IDEA2POC_CLUSTER_DUMP")}
     os.environ["IDEA2POC_CLUSTER_EFFORT"] = effort
@@ -59,7 +61,7 @@ def score(r: dict, off_topic: set[int]) -> dict:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("dump", type=Path)
-    p.add_argument("--pay", action="store_true", help="really ask the model: two paid calls")
+    p.add_argument("--pay", action="store_true", help="really ask the model: per effort one call, and one to check the quotes")
     p.add_argument("--off-topic", type=Path, help="JSON list of the numbers a person marked as off-topic")
     a = p.parse_args(argv)
     data = json.loads(a.dump.read_text("utf-8"))

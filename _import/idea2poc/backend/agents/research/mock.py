@@ -63,10 +63,10 @@ def extract_for(indices: list[int]) -> dict:
 
 CLUSTER = {
     "clusters": [
-        {"summary": "找不到特定課程的二手書", "members": [3, 5]},
-        {"summary": "新課本太貴、只用一學期很浪費", "members": [1, 2]},
-        {"summary": "書況與是否已售出的資訊不即時", "members": [4]},
-        {"summary": "面交約時間麻煩、容易被放鳥", "members": [6]},
+        {"summary": "找不到特定課程的二手書", "members": [3, 5], "covers": [2]},
+        {"summary": "新課本太貴、只用一學期很浪費", "members": [1, 2], "covers": [1]},
+        {"summary": "書況與是否已售出的資訊不即時", "members": [4], "covers": []},
+        {"summary": "面交約時間麻煩、容易被放鳥", "members": [6], "covers": [3]},
     ],
     "ai_inferred": [{"summary": "不確定二手價合理範圍", "reason": "二手書沒有公開行情，買賣雙方常需來回議價"}],
 }

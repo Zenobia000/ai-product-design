@@ -43,7 +43,7 @@ def test_what_is_left_out_is_said(monkeypatch, brief):
     monkeypatch.setattr(agent, "complete_json", lambda *a, **k: {"clusters": [{"summary": "借了沒還", "members": [1]}], "off_topic": [1, 2, 3, 4, "x", True, 99]})
     ctx = agent._Ctx({"project_id": "p1"}, None)
     pains = agent.cluster(items, brief, ctx)
-    assert [p.summary for p in pains] == ["借了沒還"]
+    assert [(p.summary, p.unsupported) for p in pains] == [("借了沒還", False), ("借出去忘了還", True)]      # the user's own: nothing was said to answer it
     assert "5 則" in ctx.warnings[0] and "3 則和這個產品無關" in ctx.warnings[0] and "「押金被扣」" in ctx.warnings[0] and "1 則" in ctx.warnings[1]
     assert "off_topic" in prompts.CLUSTER_SYSTEM.format(product="x")
 
@@ -61,13 +61,13 @@ def test_two_efforts_are_compared_on_the_same_kept_input(monkeypatch, brief, tmp
     monkeypatch.setenv("IDEA2POC_CLUSTER_DUMP", str(tmp_path))
     agent.cluster(items, brief, agent._Ctx({"project_id": "p1"}, None))
     dump, = tmp_path.glob("cluster-*.json")
-    assert asked == ["low"]                                             # low until the comparison says otherwise
-    assert cc.main([str(dump)]) == 0 and asked == ["low"]                 # without --pay nothing is asked
+    assert asked == ["low", "low"]                                      # grouping, then the check of the quotes; low until the comparison says otherwise
+    assert cc.main([str(dump)]) == 0 and asked == ["low", "low"]          # without --pay nothing is asked
     (tmp_path / "marks.json").write_text("[2]", "utf-8")
     capsys.readouterr()
     cc.main([str(dump), "--pay", "--off-topic", str(tmp_path / "marks.json")])
     out = capsys.readouterr().out
-    assert asked == ["low", "low", "medium"] and "離題卻留下 [2]　切題卻排除或沒歸群 [3]　合計錯 2" in out and "離題卻留下 []　切題卻排除或沒歸群 [3]　合計錯 1" in out
+    assert asked == ["low", "low", "low", "low", "medium", "low"] and "離題卻留下 [2]　切題卻排除或沒歸群 [3]　合計錯 2" in out and "離題卻留下 []　切題卻排除或沒歸群 [3]　合計錯 1" in out
     assert len(list(tmp_path.glob("cluster-*.json"))) == 1
 
 
@@ -84,6 +84,11 @@ def test_the_paid_script_takes_one_value_and_never_shows_it(monkeypatch, tmp_pat
     assert "made-up-value" not in " ".join(cmd) and cmd[cmd.index("ANTHROPIC_API_KEY") - 1] == "-e" and "made-up-value" not in capsys.readouterr().out
     monkeypatch.setattr(run_paid, "key_of", lambda p: pytest.fail("the rehearsal opened the key file"))
     run_paid.main([str(tmp_path / "d.json"), str(tmp_path / "m.json"), "--fake", "--key-file", str(env)])
+    run_paid.main(["--pains", "--fake", "--repeat", "2"])
+    assert "backend.agents.research.eval.pain_compare" in ran[2][0] and ran[2][0][-1] == "2" and "ANTHROPIC_API_KEY" not in ran[2][0]
+    for wrong in ([], ["--pains", "a.json", "b.json"], ["a.json"]):
+        with pytest.raises(SystemExit):
+            run_paid.main([*wrong, "--fake"])
     assert "ANTHROPIC_API_KEY" not in ran[1][0] and "ANTHROPIC_API_KEY" not in ran[1][1] and "none" in ran[1][0]
 
 

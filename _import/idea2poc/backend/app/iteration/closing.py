@@ -179,7 +179,7 @@ def resume_paused(p: dict, orch) -> bool:
         store.drop_paused_job(pid, KIND, why)
         changes.notify(pid, KIND, str(_version(pid)), "failed")
         return False
-    left = {"code": "project_changed", "message": "你選擇了結案，所以沒有接著做。需要的話請再按一次"}
+    left = {"code": "project_changed", "message": "你選擇了結案，所以這一項沒有接著做。需要的話可以再做一次。"}
     for kind in _waiting(pid):
         if store.drop_paused_job(pid, kind, left):
             changes.notify(pid, kind, str((store.get_doc(pid, kind) or {}).get("version", 0)), "failed") if kind == "proposals" else documents.notify(pid, kind)
