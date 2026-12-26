@@ -337,6 +337,8 @@ export interface PersonaDebate {
     turns: { round: number; persona_id: string; stance: 'pro' | 'con' | 'neutral'; text: string }[]
     stance_before: Record<string, number>; stance_after: Record<string, number>
     pro_turns: number; con_turns: number; common_ground: string[]
+    one_sided?: boolean; one_sided_note?: string | null
+    pro_concern?: string; con_concern?: string
   }[]
   hypotheses: { id: string; text: string; from_persona_id: string; question_id: string; needs: 'interview' | 'questionnaire' | 'evidence'; status: string }[]
 }

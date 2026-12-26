@@ -1,0 +1,251 @@
+{
+ "disclaimer": "以下是 AI 模擬",
+ "personas": [
+  {
+   "id": "P1",
+   "name": "小芸",
+   "role": "大一新生",
+   "age": 18,
+   "background": "第一次買大學用書，不知道去哪找二手",
+   "grounded_in": [
+    {
+     "pain_index": 2,
+     "quote": "光課本就花了快五千",
+     "url": null
+    }
+   ]
+  },
+  {
+   "id": "P2",
+   "name": "阿哲",
+   "role": "大三賣書的人",
+   "age": 21,
+   "background": "每學期在臉書社團賣舊課本",
+   "grounded_in": [
+    {
+     "pain_index": 3,
+     "quote": "常常已經賣掉了沒改標題",
+     "url": null
+    }
+   ]
+  },
+  {
+   "id": "P3",
+   "name": "佩君",
+   "role": "系學會幹部",
+   "age": 20,
+   "background": "幫系上整理學長姐的用書清單",
+   "grounded_in": [
+    {
+     "pain_index": 1,
+     "quote": "用課名搜根本搜不到",
+     "url": null
+    }
+   ]
+  },
+  {
+   "id": "P4",
+   "name": "志明",
+   "role": "拍賣 App 老用戶",
+   "age": 22,
+   "background": "習慣在綜合拍賣買二手東西",
+   "grounded_in": [
+    {
+     "pain_index": 4,
+     "quote": "約好面交結果對方沒出現",
+     "url": null
+    }
+   ]
+  },
+  {
+   "id": "P5",
+   "name": "雅婷",
+   "role": "研究生助教",
+   "age": 25,
+   "background": "知道哪些課每年換版本",
+   "grounded_in": []
+  },
+  {
+   "id": "P6",
+   "name": "怡安",
+   "role": "存疑的學生",
+   "age": 19,
+   "background": "覺得電子書和影印就夠了",
+   "grounded_in": []
+  }
+ ],
+ "questions": [
+  {
+   "id": "D1",
+   "text": "要不要只開放同校學生面交，不做寄送？",
+   "pro_label": "只做同校面交",
+   "con_label": "也要能寄送",
+   "turns": [
+    {
+     "round": 1,
+     "persona_id": "P1",
+     "stance": "pro",
+     "text": "同校面交最省錢，運費對一本二手課本來說太貴了。"
+    },
+    {
+     "round": 1,
+     "persona_id": "P2",
+     "stance": "con",
+     "text": "我畢業後就不在學校了，不能寄的話書就賣不掉。"
+    },
+    {
+     "round": 1,
+     "persona_id": "P3",
+     "stance": "pro",
+     "text": "同校的書單最準，系學會也可以幫忙集中面交。"
+    },
+    {
+     "round": 1,
+     "persona_id": "P4",
+     "stance": "con",
+     "text": "面交常被放鳥，寄送反而比較確定。"
+    },
+    {
+     "round": 1,
+     "persona_id": "P5",
+     "stance": "neutral",
+     "text": "要看課程，有些書全台都在用，有些只有本校。"
+    },
+    {
+     "round": 1,
+     "persona_id": "P6",
+     "stance": "con",
+     "text": "如果只限同校，可能根本找不到想要的書。"
+    },
+    {
+     "round": 2,
+     "persona_id": "P1",
+     "stance": "pro",
+     "text": "被放鳥的問題可以用預約和提醒改善，不一定要寄送。"
+    },
+    {
+     "round": 2,
+     "persona_id": "P2",
+     "stance": "neutral",
+     "text": "如果有固定面交點，我可以回學校一次賣完。"
+    },
+    {
+     "round": 2,
+     "persona_id": "P3",
+     "stance": "pro",
+     "text": "可以在系館設面交時段，大家一起來。"
+    },
+    {
+     "round": 2,
+     "persona_id": "P4",
+     "stance": "con",
+     "text": "預約也擋不住臨時不來的人，還是需要寄送當備案。"
+    },
+    {
+     "round": 2,
+     "persona_id": "P5",
+     "stance": "pro",
+     "text": "先做同校，資料少的課再開放跨校比較穩。"
+    },
+    {
+     "round": 2,
+     "persona_id": "P6",
+     "stance": "neutral",
+     "text": "如果同校找不到時會提醒我其他管道，我可以接受。"
+    },
+    {
+     "round": 3,
+     "persona_id": "P1",
+     "stance": "pro",
+     "text": "第一版先做同校面交，把預約做好。"
+    },
+    {
+     "round": 3,
+     "persona_id": "P2",
+     "stance": "pro",
+     "text": "有固定時段的話，我願意只做面交。"
+    },
+    {
+     "round": 3,
+     "persona_id": "P3",
+     "stance": "pro",
+     "text": "同意，先證明同校有足夠的書。"
+    },
+    {
+     "round": 3,
+     "persona_id": "P4",
+     "stance": "neutral",
+     "text": "可以先試，但要看放鳥的情況有沒有改善。"
+    },
+    {
+     "round": 3,
+     "persona_id": "P5",
+     "stance": "pro",
+     "text": "先同校，之後再評估寄送。"
+    },
+    {
+     "round": 3,
+     "persona_id": "P6",
+     "stance": "con",
+     "text": "我還是擔心冷門課的書太少。"
+    }
+   ],
+   "stance_before": {
+    "P1": 60,
+    "P2": -50,
+    "P3": 55,
+    "P4": -60,
+    "P5": 0,
+    "P6": -40
+   },
+   "stance_after": {
+    "P1": 70,
+    "P2": 30,
+    "P3": 65,
+    "P4": -10,
+    "P5": 40,
+    "P6": -30
+   },
+   "common_ground": [
+    "面交要有預約和提醒",
+    "冷門課的書可能不夠，要另外處理"
+   ],
+   "pro_turns": 9,
+   "con_turns": 5
+  }
+ ],
+ "hypotheses": [
+  {
+   "id": "H1",
+   "text": "同校學生願意為了省錢改用面交，不需要寄送",
+   "from_persona_id": "P1",
+   "question_id": "D1",
+   "needs": "interview",
+   "status": "open"
+  },
+  {
+   "id": "H2",
+   "text": "固定面交時段能減少被放鳥",
+   "from_persona_id": "P4",
+   "question_id": "D1",
+   "needs": "interview",
+   "status": "open"
+  },
+  {
+   "id": "H3",
+   "text": "同校的二手書數量足夠覆蓋大部分必修課",
+   "from_persona_id": "P6",
+   "question_id": "D1",
+   "needs": "evidence",
+   "status": "open"
+  },
+  {
+   "id": "H4",
+   "text": "賣家畢業後仍願意回學校面交",
+   "from_persona_id": "P2",
+   "question_id": "D1",
+   "needs": "questionnaire",
+   "status": "open"
+  }
+ ]
+}
