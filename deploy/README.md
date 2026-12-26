@@ -32,6 +32,7 @@ docker compose -p insightdock-app-real down    # 關；不需要那三個值
 
 Git Bash 把 `$env:名稱 = "值"` 換成 `export 名稱=值`，金鑰用 `read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY`。
 
+- **用一把專門的金鑰**，在 Anthropic 主控台給它設低額度，測完就撤銷。上面兩個上限只管產品自己的用量，金鑰外流時擋不住別人用。
 - 資料和示範模式分開（`insightdock-app-real_*`），兩種模式不能同時開，先關掉一個。
 - `docker compose config` 與 `docker inspect` 會顯示金鑰，不要貼給別人。
 - 關閉前先在畫面上停止進行中的工作：中斷的請求已經花錢，帳不一定記得到。
