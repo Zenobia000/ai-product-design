@@ -257,7 +257,10 @@ def test_a_file_uploaded_later_holds_none_of_the_earlier_changes(claude):  # noq
     ("這一版讓轉換率變好", "讓轉換率變好", True), ("滿意度達到九成", "提高滿意度", True), ("寫著「新版提升了轉換率」", "提升轉換率", True),
     # 提到主題、做相關的功能、引用專案自己的話，都可以
     ("最終版本加入提升轉換率的建議", "提供提升轉換率的建議", False), ("新版可以填提高滿意度的簡短問卷", "提高滿意度", False), ("這是給想提升轉換率的小店家用的工具", "幫小店家提升轉換率", False),
-    ("使用者說「轉換率提升了 5%」", "轉換率提升了 5%", False)])
+    ("使用者說「轉換率提升了 5%」", "轉換率提升了 5%", False),
+    ("改版後明顯提升轉換率的功能是一鍵分享", "提升轉換率", True), ("「轉換率」提升了 20%", "提升轉換率", True), ("第 3 版達成「轉換率提升 20%」", "提升轉換率", True),
+    ("第 3 版達成「轉換率提升 20%」", "轉換率提升 20%", True), ("新版的轉換率翻倍", "提升轉換率", True), ("帶來 20% 的轉換率提升", "提升轉換率", True),
+    ("已加入提升轉換率的建議", "提供提升轉換率的建議", False), ("可以查看「轉換率」報表", "轉換率報表", False), ("幫小店家提升轉換率的活動頁產生器", "幫小店家提升轉換率", False)])
 def test_the_products_own_subject_may_be_named_but_not_a_finding_about_people(text, summary, wrong):
     from backend.agents.testing import closing
     assert closing.claims(text, summary) is wrong
@@ -269,6 +272,15 @@ def test_the_users_own_criterion_may_be_repeated_as_a_requirement():
     draft = prd({**req(), "text": goal, "acceptance": [goal]})
     assert closing.accept(draft, {}, goal, (goal,)).value and not closing.accept(draft, {}, goal).value
     assert not closing.accept({**draft, "solution": goal}, {}, goal, (goal,)).value
+
+
+def test_the_solution_may_not_even_quote_a_result():
+    from backend.agents.testing import closing
+    said = "轉換率提升了 5%"
+    draft = {"problem": f"使用者說「{said}」", "problemBasis": closing._NO, "users": "示意", "solution": "示意", "unverified": [],
+             "requirements": [{"text": "示意需求", "acceptance": ["示意驗收條件"], "basis": closing._NO}]}
+    assert closing.accept(draft, {}, said).value
+    assert not closing.accept({**draft, "solution": f"使用者說「{said}」"}, {}, said).value
 
 
 def test_what_is_not_known_may_be_said_in_any_words(claude):  # noqa: F811
