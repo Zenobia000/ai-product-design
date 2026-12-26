@@ -1,7 +1,7 @@
 """試用前告訴使用者：可以試用／尚未實作／以模擬方式呈現三份清單＋巡檢可用率（shared.schemas.TrialNotes）。
 
 純函式、不呼叫模型。資料來源（缺的來源就當沒有）：
-  ① usable        poc_build.features_implemented，扣掉下面 ②③ 已列出的名稱
+  ① usable        poc_build.features_implemented，扣掉下面 ②③ 已列出的名稱；核心部分只有占位的功能也扣掉，只做了一部分的在 detail 寫明缺哪一部分
   ② not_implemented  POC 版本目錄 poc_meta.json 的 vocabulary_gaps（kind=custom 標 custom_gap，其餘 vocabulary_gap）、
                      驗收報告 SMOKE-n 條目中 outcome 為 no_effect／error／dead_link 的
   ③ simulated     idea_brief.constraints 裡「POC 以模擬方式呈現：」開頭的行；design_spec 裡 voice_input／photo_capture／ai_result 元件
@@ -118,7 +118,7 @@ _RANK = {"no_screen": 0, "screen_only": 1, "demo_data": 2, "works": 3}
 
 
 def by_feature(features: list[str], pages: list[dict], usable_names: list[str], not_impl_names: set[str], sim_names: set[str],
-               controls: Optional[list[dict]]) -> list[FeatureStatus]:
+               controls: Optional[list[dict]], partial: Optional[dict[str, tuple[bool, list[str]]]] = None) -> list[FeatureStatus]:
     """每個 MVP 功能一列：對應畫面（design_spec.pages[].maps_to_feature）＋狀態。同一功能多種狀況取最差。0 次 LLM。"""
     bad = ("no_effect", "error", "dead_link")
     out: list[FeatureStatus] = []
@@ -141,13 +141,71 @@ def by_feature(features: list[str], pages: list[dict], usable_names: list[str], 
                 cands.append(("screen_only", "這一頁有按鈕按了沒反應或出錯：" + "、".join(str(c.get("label") or "") for c in broken[:3])))
             elif not mine_c:
                 cands.append(("screen_only", "這個功能的畫面上沒有可以操作的地方"))
-        if f not in usable_names and not cands:
+        core, parts = next((v for k, v in (partial or {}).items() if _page_matches(f, k)), (False, []))
+        missing = "、".join(f"「{x}」" for x in parts)
+        if core:
+            cands.insert(0, ("screen_only", f"{missing}還沒做，目前不能試用"))
+        if not any(_page_matches(f, u) for u in usable_names) and not cands:
             cands.append(("screen_only", "目前只有畫面，還不能操作"))
+        rest = f"；{missing}這一部分還沒做" if parts and not core else ""
         if not cands:
-            out.append(FeatureStatus(feature=f, pages=names, routes=routes, status="works", note="可以操作", checked=checked))
+            out.append(FeatureStatus(feature=f, pages=names, routes=routes, status="works", note="可以操作" + rest, checked=checked))
             continue
         st, note = min(cands, key=lambda c: _RANK[c[0]])
+        note += rest
         out.append(FeatureStatus(feature=f, pages=names, routes=routes, status=st, note=note, checked=checked))
+    return out
+
+
+# 畫面上「做得了事或看得到資料」的元件；一個功能的畫面上一個都沒有，就只剩占位
+_WORKING = frozenset("form card_grid list detail cart search filter voice_input photo_capture export_download copy_button ai_result tag_editor "
+                     "action_button reminder chat_home threshold_alert kpi chart ai_lookup timer group_summary".split())
+
+
+def placeholders(poc: dict, brief: Optional[dict], design: Optional[dict], gaps: list[dict], features: list[str]) -> dict[str, tuple[bool, list[str]]]:
+    """哪些功能有占位的部分：{功能名稱: (核心是不是只有占位, [沒做的部分])}。
+    缺口名稱和功能名稱通常不同，依序用驗收條件（acceptance_ids）、所在頁面（maps_to_feature）、名稱對到功能。
+    判不出是不是核心時當成核心：寧可少列一個可以試用，也不要說做好了。"""
+    pages = [p for p in (design or {}).get("pages") or [] if isinstance(p, dict)]
+    criteria = {c.get("id"): c for c in (brief or {}).get("acceptance_criteria") or [] if isinstance(c, dict)}
+    of_feature: dict[str, set[str]] = {}
+    for cid, c in criteria.items():
+        of_feature.setdefault(_norm(c.get("maps_to_feature") or ""), set()).add(cid)
+    out: dict[str, tuple[bool, list[str]]] = {}
+
+    def add(f: str, core: bool, part: str) -> None:
+        was_core, parts = out.get(f, (False, []))
+        out[f] = (was_core or core, parts + [part] if part not in parts else parts)
+
+    covered: dict[str, set[str]] = {}
+    for g in gaps:
+        ids = [str(i) for i in g.get("acceptance_ids") or []]
+        name = str(g.get("name") or "").strip()
+        asked = g.get("kind") == "capability"                 # 使用者另外要求、做不到的事：功能本身做好的部分還在
+        m = _GAP_NAME.match(name)
+        part = (criteria.get(m[1], {}).get("description") if m else name) or "一項功能"
+        if asked:
+            part = str(g.get("description") or name).removeprefix("沒做到：").split("（POC 沒有")[0]
+        named = [str(criteria.get(i, {}).get("maps_to_feature") or "") for i in ids]
+        named += [str(p.get("maps_to_feature") or "") for p in pages if g.get("page") and p.get("name") == g.get("page")]
+        for f in features:
+            same_name = bool(name) and not m and _page_matches(f, name)
+            if not same_name and not any(_page_matches(f, n) for n in named if n):
+                continue
+            mine = [p for p in pages if _page_matches(f, p.get("maps_to_feature") or "")]
+            working = any(isinstance(c, dict) and c.get("type") in _WORKING for p in mine for c in p.get("components") or [])
+            covered.setdefault(f, set()).update(ids)
+            all_ids = of_feature.get(_norm(f)) or set()
+            add(f, same_name or (not asked and (not working or bool(all_ids and all_ids <= covered[f]))), part)
+    try:
+        from backend.agents.research.acceptance import degraded_features
+        broken = degraded_features(poc, design)               # 整頁產生失敗、換成占位頁的
+    except Exception:
+        broken = {}
+    for feat, page in broken.items():
+        for f in features:
+            if _page_matches(f, feat):
+                add(f, True, f"「{page}」這一頁")
     return out
 
 
@@ -360,7 +418,8 @@ def build(pid: str, poc: Optional[dict], brief: Optional[dict], design: Optional
     not_impl: list[TrialItem] = []
     simulated: list[TrialItem] = []
     seen_gap: set[str] = set()
-    for i, g in enumerate(_meta_gaps(pid, poc or {}), 1):
+    gaps = _meta_gaps(pid, poc or {})
+    for i, g in enumerate(gaps, 1):
         name = (g.get("name") or g.get("page") or "").strip()
         if not name or name in seen_gap:
             continue
@@ -433,14 +492,24 @@ def build(pid: str, poc: Optional[dict], brief: Optional[dict], design: Optional
     fb, unmet = feedback_info(feedback_log or [], (design or {}).get("pages") or [])
     gap_quotes = [i.name.split("：", 1)[-1].rstrip("…") for i in unmet if i.id.startswith("unmet-place")]
     usable_names = [f for f in usable_names if not any(similar(f, q) for q in gap_quotes)]     # 這個要求沒做到，就不能同時列成「可以試用」
-    usable = [TrialItem(id=f"feat-{i}", name=f, source="feature") for i, f in enumerate(usable_names, 1)]
+    feats = [m.get("title") or m.get("label") or "" for m in (mvp or []) if isinstance(m, dict) and not m.get("user_note")] or list((brief or {}).get("must_have") or [])
+    built = [f for f in (poc or {}).get("features_implemented") or []]
+    partial = placeholders(poc or {}, brief, design, gaps, list(dict.fromkeys(built + [f for f in feats if f])))
+    for f in built:
+        core, parts = partial.get(f, (False, []))
+        if core and not any(_page_matches(f, i.name) for i in not_impl):
+            not_impl.append(TrialItem(id=f"gap-feat-{len(not_impl) + 1}", name=f, source="vocabulary_gap",
+                                      detail="、".join(f"「{x}」" for x in parts) + "還沒做，目前不能試用"))
+    usable_names = [f for f in usable_names if not partial.get(f, (False, []))[0]]
+    usable = [TrialItem(id=f"feat-{i}", name=f, source="feature",
+                        detail="只做了一部分：" + "、".join(f"「{x}」" for x in partial[f][1]) + "還沒做" if f in partial else "")
+              for i, f in enumerate(usable_names, 1)]
     not_impl.extend(unmet)
     ctl = [s for s in smoke if s["outcome"] != "fake_page"]      # fake_page＝頁面層級問題，不是控制項，不計入 works/total（與 Dev B 的 usable/total 一致）
     summary = SmokeSummary(works=sum(1 for s in ctl if s["outcome"] == "works"), total=len(ctl)) if ctl else None
-    feats = [m.get("title") or m.get("label") or "" for m in (mvp or []) if isinstance(m, dict) and not m.get("user_note")] or list((brief or {}).get("must_have") or [])
     controls, _ = meta_audit(pid, poc or {})
     feat_rows = by_feature([f for f in feats if f], (design or {}).get("pages") or [], [u.name for u in usable],
-                           {i.name for i in not_impl}, {i.name for i in simulated}, controls)
+                           {i.name for i in not_impl}, {i.name for i in simulated}, controls, partial)
     looked_up, lk_missing = lookup_items(design, lookup_data)
     for it in looked_up:
         if it.source == "lookup_empty":

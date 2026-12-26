@@ -434,3 +434,68 @@ def test_an_audit_that_did_not_finish_is_said_in_the_notes_and_the_report():
     assert "只檢查了一部分" in n["audit_note"] and n["smoke"]["total"] == 1 and "只檢查了一部分" in deliverable.notes_md(n)
     md = deliverable.acceptance_md(part, None, {})
     assert md.count("只檢查了一部分") == 2 and "沒有完成" not in md
+
+
+# ---------------------------------------------------------------- 占位的功能不可以同時列在「可以試用」
+def _built(tmp_path, gaps, features, design, brief, known=()):
+    _meta(tmp_path, "p1", gaps)
+    poc = {"version": 1, "preview_url": "http://127.0.0.1:4173/preview/p1/v1/", "source_path": "", "features_implemented": features,
+           "known_limitations": list(known)}
+    n = trial_notes.build("p1", poc, brief, design, None)
+    TrialNotes(**n)
+    return n, {i["name"]: i for i in n["usable"]}, {r["feature"]: r for r in n["by_feature"]}
+
+
+def _page(name, feature, *types):
+    return {"name": name, "route": f"/{name}", "maps_to_feature": feature, "components": [{"type": t} for t in ("navbar", *types)]}
+
+
+def test_a_feature_that_is_only_a_placeholder_is_not_offered_for_trial(tmp_path):
+    """缺口名稱和功能名稱不同：靠缺口所在的頁面對到功能。"""
+    n, usable, rows = _built(tmp_path, [{"page": "澆水", "kind": "自訂元件", "name": "倒數器", "acceptance_ids": []}], ["盆栽清單", "澆水計時"],
+                             {"pages": [_page("清單", "盆栽清單", "list"), _page("澆水", "澆水計時", "custom", "button")]},
+                             {"must_have": ["盆栽清單", "澆水計時"]})
+    assert list(usable) == ["盆栽清單"]
+    assert rows["澆水計時"]["status"] == "screen_only" and "倒數器" in rows["澆水計時"]["note"]
+    assert rows["盆栽清單"]["status"] == "works"
+    assert "倒數器" in {i["name"] for i in n["not_implemented"]}
+
+
+def test_a_partly_built_feature_says_which_part_is_missing(tmp_path):
+    brief = {"must_have": ["借書紀錄"], "acceptance_criteria": [{"id": "AC-1", "description": "a", "maps_to_feature": "借書紀錄"},
+                                                             {"id": "AC-2", "description": "b", "maps_to_feature": "借書紀錄"}]}
+    _, usable, rows = _built(tmp_path, [{"page": "借書", "kind": "自訂元件", "name": "到期統計圖", "acceptance_ids": ["AC-2"]}], ["借書紀錄"],
+                             {"pages": [_page("借書", "借書紀錄", "form", "list", "custom")]}, brief)
+    assert usable["借書紀錄"]["detail"] == "只做了一部分：「到期統計圖」還沒做"
+    assert rows["借書紀錄"]["status"] == "works" and "到期統計圖" in rows["借書紀錄"]["note"]
+
+
+def test_when_the_placeholder_covers_every_criterion_or_is_the_feature_itself_it_is_not_offered(tmp_path):
+    brief = {"must_have": ["分組比較", "拍照辨識"], "acceptance_criteria": [{"id": "AC-1", "description": "各組平均", "maps_to_feature": "分組比較"}]}
+    design = {"pages": [_page("比較", "分組比較", "list", "custom"), _page("辨識", "拍照辨識", "form", "custom")]}
+    gaps = [{"page": "", "kind": "自訂元件", "name": "驗收條件 AC-1 的缺口", "acceptance_ids": ["AC-1"]},
+            {"page": "辨識", "kind": "自訂元件", "name": "拍照辨識", "acceptance_ids": []}]
+    n, usable, rows = _built(tmp_path, gaps, ["分組比較", "拍照辨識"], design, brief)
+    assert not usable and {r["status"] for r in rows.values()} == {"screen_only"}
+    assert "各組平均" in rows["分組比較"]["note"] and "AC-1" not in rows["分組比較"]["note"]
+    assert "分組比較" in {i["name"] for i in n["not_implemented"]}
+
+
+def test_a_stubbed_page_is_not_offered_for_trial(tmp_path):
+    n, usable, rows = _built(tmp_path, [], ["記帳"], {"pages": [_page("帳本", "記帳", "form", "list")]}, {"must_have": ["記帳"]},
+                             known=["第 2 次修正：src/generated/pages/Page0.jsx 無法 build，改用占位頁（頁面「帳本」功能降級）"])
+    assert not usable and rows["記帳"]["status"] == "screen_only"
+    assert not any("jsx" in i["detail"] for i in n["not_implemented"])
+
+
+def test_the_download_readme_shows_limits_in_plain_words():
+    from backend.app.deliverable import plain_limits
+    said = plain_limits(["POC 為前端＋假資料：資料存在瀏覽器記憶體，重新整理會重置",
+                         "第 1 次修正：LLM 修改 src/generated/pages/Page1.jsx",
+                         "第 2 次修正：src/generated/pages/Page0.jsx 無法 build，改用占位頁（頁面「帳本」功能降級）",
+                         "LLM 修正未套用（default：回覆無法套用：CopyGuardError: src/generated/pages/Page2.jsx）",
+                         "依驗收問題（AC-3）修改 1 個檔案（default）：改了 Page2.jsx",
+                         "token card_style 只收 ['bold']，收到 'x'，已略過",
+                         "「清單」的「倒數器」這一版還沒做，畫面上先用文字說明代替"])
+    assert said == ["POC 為前端＋假資料：資料存在瀏覽器記憶體，重新整理會重置", "「帳本」這一頁自動產生失敗，目前是占位頁",
+                    "有一次自動修改沒有套用成功，當時要改的問題可能還在", "依驗收結果自動修改過程式", "「清單」的「倒數器」這一版還沒做，畫面上先用文字說明代替"]

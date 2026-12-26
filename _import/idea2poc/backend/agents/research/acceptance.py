@@ -41,7 +41,7 @@ from shared.schemas import AcceptanceReport, CriterionResult, IdeaBrief
 from ..common import complete_json, is_mock, progress_handler
 from ..common.amounts import amount_parts, parts_in
 from ..uiux import work_tools
-from . import coverage, locators, ownership, smoke
+from . import coverage, locators, ownership, required_fields, smoke
 
 AGENT = "research"
 SPEAK_ACTION = coverage.SPEAK      # simulated speech step agreed with Dev B (shot.mjs → window.__i2pSimulateSpeech; also ?speech=)
@@ -1377,6 +1377,9 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         steps, confirms = locators.add_confirm_steps(steps, spec)
         if confirms:
             plan = {**plan, "steps": steps, "auto_confirm": confirms}
+        steps, typed = required_fields.complete(c.description, steps, spec)       # a form refuses to submit with a required field empty
+        if typed:
+            plan = {**plan, "steps": steps, "required_fills": typed}
         steps, sel_fixes = locators.prepare(steps, inv_for_prepare)
         bad_sel = [st for st in steps if st.get("unusable")]
         if bad_sel:                                        # never guess a generic selector: no verdict on a step we cannot aim
@@ -1537,8 +1540,9 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         if flip:                                           # shown to people only: the verdict and the routing stay as judged
             acc.setdefault("verdict_flips", []).append(cid)
         evidence = (_pick_shots(res) or shots)[-1]
+        filled = required_fields.filled_note(plan.get("required_fills") or [], steps, res)
         return CriterionResult(criterion_id=cid, status=status, evidence_screenshot=evidence, cause=None if status == "pass" else cause,
-                               owner=owner if status == "fail" else None, note=note[:400 - len(flip)] + flip)
+                               owner=owner if status == "fail" else None, note=note[:400 - len(flip) - len(filled)] + filled + flip)
 
     _label = {"pass": "通過", "fail": "未通過", "unknown": "無法判定"}
     results = []
