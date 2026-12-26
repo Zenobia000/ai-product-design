@@ -143,10 +143,13 @@ services:
     mem_limit: 128m
 
 networks:
+  # 三個都關掉 IPv6：Docker 預設開著時會多一個位址，執行器會被判成多接網路，也多一條通往宿主的路
   front:               # 只有前端：開埠到本機要用一般網路
+    enable_ipv6: false
     ipam: { config: [{ subnet: 172.29.90.0/24 }] }
   web: &closed         # 前端 → 後端與預覽。isolated：連宿主的閘道位址都不給（Docker Engine 28 以上）
     internal: true
+    enable_ipv6: false
     driver_opts: { com.docker.network.bridge.gateway_mode_ipv4: isolated }
     ipam: { config: [{ subnet: 172.29.91.0/24 }] }
   link:                # 後端 ↔ 執行器

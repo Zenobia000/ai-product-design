@@ -5,7 +5,12 @@
 import net from "node:net";
 import { networkInterfaces } from "node:os";
 
-const list = (name) => (process.env[name] ?? "").split(",").filter(Boolean);
+const blank = ["MUST_REACH", "MUST_NOT_REACH", "ONLY_NETWORK"].filter((name) => !process.env[name]?.replaceAll(",", "").trim());
+if (blank.length) {                     // 沒有清單就等於沒有檢查，不可以當成正常
+  console.log(`隔離不對：沒有設定 ${blank.join("、")}`);
+  process.exit(1);
+}
+const list = (name) => (process.env[name] ?? "").split(",").map((a) => a.trim()).filter(Boolean);
 // open：連上；refused：對方拒絕，但走得到；其他（沒有路、名稱查不到、沒有回應）：走不到
 const reach = (address) => new Promise((done) => {
   const at = address.lastIndexOf(":"), s = net.connect({ host: address.slice(0, at), port: Number(address.slice(at + 1)) });
@@ -19,7 +24,7 @@ const mustNot = async (address) => {
   return how === "open" || how === "refused" ? `${how === "open" ? "連得到不該連的" : "走得到不該到的（沒有程式在聽）"} ${address}` : null;
 };
 const addresses = Object.values(networkInterfaces()).flat().filter((a) => !a.internal && !a.address.startsWith("fe80:")).map((a) => a.address);
-const extra = process.env.ONLY_NETWORK ? addresses.filter((a) => !a.startsWith(process.env.ONLY_NETWORK)) : [];
+const extra = addresses.filter((a) => !a.startsWith(process.env.ONLY_NETWORK.trim()));
 const alive = fetch("http://127.0.0.1:4310/health").then((r) => (r.ok ? null : `執行器回應 ${r.status}`), () => "執行器沒有回應");
 const bad = (await Promise.all([alive, ...list("MUST_REACH").map(must), ...list("MUST_REFUSE").map(mustRefuse), ...list("MUST_NOT_REACH").map(mustNot)])).filter(Boolean);
 if (extra.length) bad.push(`多接了網路 ${extra.join("、")}`);

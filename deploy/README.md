@@ -20,19 +20,36 @@ docker compose down -v           # 關，而且刪除所有資料（不能復原
 
 三個值都要有，缺一個就不啟動。金鑰只放在目前的終端機，不要寫進 repo。
 
-PowerShell：
+下面是 PowerShell，分三段做，不要整段一起貼。
+
+**一、輸入金鑰。** 第一行要單獨執行，貼上金鑰、按 Enter 之後，才執行第二行：
 
 ```powershell
-$s = Read-Host "金鑰" -AsSecureString            # 貼上後按 Enter，畫面只會顯示星號
-$env:ANTHROPIC_API_KEY = [Net.NetworkCredential]::new("", $s).Password
-$env:IDEA2POC_BUDGET_USD = "1.2"               # 0→1 每個專案的上限（美元）
-$env:UXT_RUN_BUDGET_USD = "0.8"                # 1→100 每輪內測的上限（判定結果最多再多兩成）
-docker compose -f compose.yaml -f compose.real.yaml up -d --build
-Remove-Item Env:ANTHROPIC_API_KEY; Remove-Variable s      # 開好就移除，容器裡已經有了
-docker compose -p insightdock-app-real down    # 關；不需要那三個值
+$s = Read-Host "金鑰" -AsSecureString
 ```
 
-Git Bash 把 `$env:名稱 = "值"` 換成 `export 名稱=值`，金鑰用 `read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY`，開好後 `unset ANTHROPIC_API_KEY`。
+```powershell
+$env:ANTHROPIC_API_KEY = [Net.NetworkCredential]::new("", $s).Password
+```
+
+畫面只會顯示星號。只出現一個星號時，代表沒有貼成功，改用滑鼠右鍵貼上。
+
+**二、開啟。** 兩個上限可以改：
+
+```powershell
+$env:IDEA2POC_BUDGET_USD = "1.2"      # 0→1 每個專案的上限（美元）
+$env:UXT_RUN_BUDGET_USD = "0.8"       # 1→100 每輪內測的上限（判定結果最多再多兩成）
+docker compose -f compose.yaml -f compose.real.yaml up -d --build
+Remove-Item Env:ANTHROPIC_API_KEY; Remove-Variable s      # 容器裡已經有了，終端機不用留
+```
+
+**三、用完再關閉。** 不需要上面那三個值：
+
+```powershell
+docker compose -p insightdock-app-real down
+```
+
+Git Bash：第一段改成單獨執行 `read -rs ANTHROPIC_API_KEY`，再 `export ANTHROPIC_API_KEY`；第二段的 `$env:名稱 = "值"` 改成 `export 名稱=值`，開好後 `unset ANTHROPIC_API_KEY`；第三段相同。
 
 - **用一把專門的金鑰**，在 Anthropic 主控台給它設低額度，測完就撤銷。上面兩個上限只管產品自己的用量，金鑰外流時擋不住別人用。
 - **只打 `docker compose down` 關不掉真的 AI**，那是關示範模式。要用上面帶 `-p insightdock-app-real` 的指令，再用 `docker compose ls` 確認清單裡沒有它。
@@ -45,6 +62,14 @@ Git Bash 把 `$env:名稱 = "值"` 換成 `export 名稱=值`，金鑰用 `read 
 真的 AI 啟動失敗時，**帶著金鑰的後端可能還在執行**：看完紀錄後先執行 `docker compose -p insightdock-app-real down`，再重試。下面的指令看真的 AI 時都要加 `-p insightdock-app-real`。
 
 看 `docker compose ps -a` 哪個服務不是 healthy，再看它的紀錄：`docker compose logs backend`、`docker inspect --format "{{json .State.Health}}" <容器>`。
+
+### 網段衝突
+
+出現 `Pool overlaps with other one on this address space`，或公司網路、VPN 剛好用到 `172.29.90`～`172.29.92`：
+
+1. 先關掉（示範 `docker compose down`；真的 AI 用 `-p insightdock-app-real`）。示範與真的 AI 用同一組網段，另一種還開著也會出現這個錯誤。
+2. 在 `compose.yaml` 把所有 `172.29.9` 一次換成沒有人用的，例如 `172.31.9`。位址只寫在這個檔案，但有很多處（後端與預覽的位址、執行器的檢查清單、最下面的網段），要全部一起換；漏掉的話，後端開不起來或隔離檢查不會過。
+3. 執行 `docker compose config -q` 確認格式，再重新開。
 
 ## 服務與網路
 

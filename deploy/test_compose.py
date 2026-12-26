@@ -76,7 +76,9 @@ def test_the_isolation_check_lists_every_product_address():
 
 
 def isolation(**env):
+    env = {"MUST_REACH": "127.0.0.1:1", "MUST_NOT_REACH": "203.0.113.1:1", "ONLY_NETWORK": "10.", **env}
     out = subprocess.run(["node", str(ROOT / "deploy" / "isolation.mjs")], env={**os.environ, **env}, capture_output=True)
+    assert out.returncode == 1            # 這裡沒有執行器，永遠不會是正常的
     return out.stdout.decode()
 
 
@@ -93,3 +95,14 @@ def test_a_refused_connection_means_the_network_is_open():
 
 def test_another_network_is_noticed_even_if_nothing_answers_there():
     assert "多接了網路" in isolation(ONLY_NETWORK="203.0.113.")
+
+
+@pytest.mark.parametrize("name", ["MUST_REACH", "MUST_NOT_REACH", "ONLY_NETWORK"])
+def test_an_empty_list_is_not_a_pass(name):
+    for empty in ("", " ", " , "):
+        assert f"沒有設定 {name}" in isolation(**{name: empty})
+
+
+def test_no_network_has_ipv6():
+    nets = json.loads(config().stdout)["networks"]
+    assert set(nets) == {"front", "web", "link"} and all(n["enable_ipv6"] is False for n in nets.values())
