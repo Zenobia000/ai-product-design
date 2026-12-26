@@ -99,6 +99,63 @@ test("結案 PRD 是這個專案的內容：看得到來源，可以匯出，也
   await user.click(screen.getByRole("button", { name: "儲存" }));
   await waitFor(() => expect(saved).toMatchObject({ base_version: 1, outcome: { metric: "預約完成率" } }));
 });
+test("連存兩次成效都看得到「已儲存」，第二次不會版本衝突", async () => {
+  let now = closingPrd;
+  const sent: number[] = [];
+  server.use(
+    http.get(`${API}/closing-prd`, () => HttpResponse.json(now)),
+    http.put(`${API}/closing-prd`, async ({ request }) => {
+      const body = (await request.json()) as { base_version: number; outcome: NonNullable<typeof now.outcome> };
+      sent.push(body.base_version);
+      if (body.base_version !== now.version) return HttpResponse.json({ detail: { code: "version_conflict", message: "x" } }, { status: 409 });
+      const version = now.version + 1;
+      now = { ...now, version, outcome: body.outcome, editions: [{ ...now.editions![0]!, version }] };
+      return HttpResponse.json(now);
+    }),
+  );
+  const user = userEvent.setup();
+  renderApp(`${PATH}/closing-prd`);
+  await user.type(await screen.findByLabelText("指標"), "預約");
+  await user.click(screen.getByRole("button", { name: "儲存" }));
+  expect(await screen.findByText("已儲存")).toBeInTheDocument();
+  await user.type(screen.getByLabelText("指標"), "完成率");
+  expect(screen.queryByText("已儲存")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "儲存" }));
+  expect(await screen.findByText("已儲存")).toBeInTheDocument();
+  expect(sent).toEqual([1, 2]);
+  expect(screen.getByLabelText("指標")).toHaveValue("預約完成率");
+});
+test("成效版本衝突時，載入最新內容會換掉輸入的值", async () => {
+  let now = closingPrd;
+  server.use(
+    http.get(`${API}/closing-prd`, () => HttpResponse.json(now)),
+    http.put(`${API}/closing-prd`, () => {
+      now = { ...now, version: 2, editions: [{ ...now.editions![0]!, version: 2 }], outcome: { metric: "別處填的", period: "", before: "", after: "", notes: "", released_on: null } };
+      return HttpResponse.json({ detail: { code: "version_conflict", message: "內容已經有新版本" } }, { status: 409 });
+    }),
+  );
+  const user = userEvent.setup();
+  renderApp(`${PATH}/closing-prd`);
+  await user.type(await screen.findByLabelText("指標"), "我填的");
+  await user.click(screen.getByRole("button", { name: "儲存" }));
+  await user.click(await screen.findByRole("button", { name: "載入最新內容" }));
+  await waitFor(() => expect(screen.getByLabelText("指標")).toHaveValue("別處填的"));
+});
+test("再結案一次：未驗證的事取最後一次完成的改版，不是失敗的那次", async () => {
+  server.use(
+    http.get("/api/projects/:pid/flow", () => HttpResponse.json({ ...flow, current_version: 2, actions: ["finish"] })),
+    http.get(`${API}/revisions`, () => HttpResponse.json([{ ...revision(), not_done: [{ text: "加上通知信", reason: "x" }], lost_fixes: [{ version: 1, text: "入口不見了" }] }, { ...revision("failed"), id: "rev_demo-2", unverified: [] }])),
+  );
+  const user = userEvent.setup();
+  renderApp(`${PATH}/closing-prd`);
+  const again = await screen.findByRole("button", { name: "再結案一次" });
+  await waitFor(() => expect(again).toBeEnabled());
+  await user.click(again);
+  const box = within(screen.getByRole("dialog"));
+  expect(await box.findByText("沒做到：加上通知信")).toBeInTheDocument();
+  expect(box.getByText(/入口不見了/)).toBeInTheDocument();
+  expect(box.getByText("真人是否看得到按鈕")).toBeInTheDocument();
+});
 test("可以切換看舊的一份：標依舊版產生，成效只能看；填寫時間與當時的版本都寫出來", async () => {
   const outcome = { metric: "預約完成率", period: "", before: "", after: "", notes: "", released_on: null };
   const now = { ...closingPrd, version: 3, editions: [{ number: 1, version: 2, generated_at: "2026-12-20T04:00:00Z" }, { number: 2, version: 3, generated_at: "2026-12-26T04:00:00Z" }], outcome, outcome_filled_at: "2026-12-20T04:00:00Z", outcome_version: 1 };
