@@ -109,9 +109,9 @@
     },
     {
       "id": "closing-prd",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "file": "closing-prd.v1.md",
-      "sha256": "e7f72a02df6c922670e30246b6200cbd3f9271e89b7b9a8577398205095b0951",
+      "sha256": "e12bd006d980586d39f2894511422f1c043c28b63e133d4795a04eac53b56477",
       "from": "新寫",
       "inputs": [
         "project_brief",

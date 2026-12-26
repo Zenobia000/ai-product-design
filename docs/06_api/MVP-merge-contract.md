@@ -149,6 +149,7 @@ stateDiagram-v2
 | GET | `/iteration/proposals` | 最新一組，`?version=` 看舊的；`editable=false` 時方案照常回傳，另附 `reason_code` 與 `reason`，`select` 回 `409 not_editable` |
 | POST | `/iteration/proposals/{id}/select` | 202；選填 `base_version`、`note`。改版後可再選另一案，舊組的方案也可選 |
 | GET | `/iteration/revisions` | 每次改版：從哪一版、到哪一版、來源方案、改了什麼、前後截圖、狀態 |
+| POST | `/iteration/closing-prd/cancel` | 放棄因花費上限停下的結案；沒有停下的就只回目前內容 |
 | POST | `/iteration/next` | 202；`action` 見下 |
 | POST | `/iteration/reopen` | 202；重新打開結案 |
 | GET／PUT | `/iteration/closing-prd` | 結案 PRD，`?version=` 看舊的（找不到回 `404 not_found`）；PUT 只存人填的 `outcome`，還沒有 PRD 時回 `404 not_found` |
@@ -160,7 +161,7 @@ stateDiagram-v2
 | `retest` | 選填 `target_version`、`device` | 沿用目前確認的人設與計畫開新的一輪，規則同 `POST /testing/runs` |
 | `revise` | `run_id`，選填 `base_version`、`note` | 同 `POST /iteration/proposals` |
 | `back` | `step`；`step=checkpoint` 時另帶 `checkpoint_id` 與 `acknowledge_cost=true` | 回到人設、計畫、方案，或 0→1 的任一把關點 |
-| `finish` | 選填 `note` | 產生結案 PRD，成功後才結案；`note` 是使用者對這份文件的意見。一輪在跑回 `run_active`，問題還在整理回 `run_not_finished`，改版中回 `revision_running`，到上限回 `budget_exceeded` |
+| `finish` | 選填 `note` | 產生結案 PRD，成功後才結案；`note` 是使用者對這份文件的意見。一輪在跑回 `run_active`，問題還在整理回 `run_not_finished`，改版中回 `revision_running`；花費已到上限時照樣回 202，`job` 直接是 `paused_budget`，調高上限後接著做 |
 
 **結案 PRD 的內容**（`app/iteration/closing.py`、`closing_text.py`）
 
@@ -169,7 +170,9 @@ stateDiagram-v2
 - `outcome` 由人填，不交給 AI，原樣帶到新版；`outcome_filled_at` 是填寫時間，`outcome_version` 是填的時候那份 PRD 寫的產品版本，帶到新版時兩個都不變。
 - 重做：已結案要先 `POST /iteration/reopen`，再 `finish`。每次都是新的一份，舊的保留，列在 `editions`（`number`、`version`、`generated_at`）。存成效會多一個 `version`，但仍是同一份。
 - 過期原因：`project_reopened`（重新打開了）、`upstream_changed`（之後又改版或再測過，或存好了但沒有結案）、`newer_version`（看的是較早的一份）。
-- 產生期間專案有變動就不結案，`job.error.code=project_changed`。到上限是 `paused_budget`，調高上限後接著做完並結案；暫停期間又開始測或改版，就不接著結案。
+- 產生期間專案有變動就不結案，`job.error.code=project_changed`。到上限是 `paused_budget`，調高上限後接著做完並結案；暫停之後又測過、改版、重新整理問題、做過人設／計畫／方案，或這些工作正在跑，就不接著結案（`job` 變成 `failed`，寫明原因）；也可以用 `cancel` 放棄。
+- 「最終版本做了什麼」只算最終版本真的包含的改版：從最終版本沿 `to_version` → `base_version` 往回找。改選另一案、重新上傳或退回重做之前的改版仍列在改版紀錄，標「沒有包含在最終版本」。
+- 內測結果與改版紀錄送給 AI 的長度各有上限（`SEND_CHARS`），超過時只送最近的，並寫在「還沒驗證的事」；程式寫的段落仍列出全部。
 
 **改版的狀態**：`running`、`needs_decision`、`completed`、`no_change`、`paused_budget`、`failed`。後五種來自 0→1 的實際行為：
 

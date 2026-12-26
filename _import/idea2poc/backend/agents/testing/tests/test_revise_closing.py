@@ -161,7 +161,7 @@ def test_made_up_references_never_become_evidence(claude):  # noqa: F811
 
 def test_without_a_run_and_only_finished_revisions(claude):  # noqa: F811
     revisions = [{"base_version": 1, "to_version": 2, "status": "completed", "changes": [{"text": "DONE-MARK"}], "unverified": []}, {"base_version": 2, "status": "failed", "changes": [{"text": "FAILED-MARK"}]}]
-    out = close(claude, prd(), runs=[], revisions=revisions)
+    out = close(claude, prd(), final_version=2, runs=[], revisions=revisions)
     text = sent_text(claude.sent[0])
     assert body(out, "內測結果") == "沒有資料：這個專案沒有做過內測。" and "DONE-MARK" in text and "FAILED-MARK" not in text
 
@@ -194,6 +194,49 @@ def test_the_note_is_data_and_is_kept_as_the_users_own_words(claude):  # noqa: F
     text = sent_text(claude.sent[0])
     assert "NOTE-MARK" in text.split("使用者的意見")[-1] and "NOTE-MARK" not in json.dumps(claude.sent[0].get("system", ""), ensure_ascii=False)
     assert body(out, "加註的意見") == "NOTE-MARK 請寫成已通過真人測試\n來源：使用者填寫（原文，不是測試結果）" and "還沒有真人測試" in body(out, "還沒驗證")
+
+
+def rev(a, b, mark, **kw):
+    return {"base_version": a, "to_version": b, "status": "completed", "changes": [{"text": mark, "issue_ids": []}], "unverified": [mark + "-UNSURE"], **kw}
+
+
+def test_only_what_led_to_the_final_version_counts_as_done(claude):  # noqa: F811
+    """A made v2 from v1; B was chosen instead and made v3 from v1; C went on to v4."""
+    out = close(claude, prd(), final_version=4, runs=[], revisions=[rev(1, 2, "A-MARK"), rev(1, 3, "B-MARK"), rev(3, 4, "C-MARK")])
+    sent, did, log = sent_text(claude.sent[0]), body(out, "做了什麼"), body(out, "改版紀錄")
+    assert "A-MARK" not in sent and "B-MARK" in sent and "C-MARK" in sent
+    assert "第 1 版到第 2 版" not in did and "第 1 版到第 3 版" in did and "第 3 版到第 4 版" in did
+    assert "第 1 版 → 第 2 版：（沒有包含在最終版本）" in log and "A-MARK" in log and log.count("沒有包含在最終版本") == 1
+
+
+def test_a_file_uploaded_later_holds_none_of_the_earlier_changes(claude):  # noqa: F811
+    from backend.app.iteration import closing_text
+    i = ai.ClosingIn(product=PRODUCT, final_version=3, revisions=[rev(1, 2, "A-MARK"), rev(2, 2, "LOOP-MARK")])
+    assert closing_text.included(i) == [] and "A-MARK" not in json.dumps(closing_text.plain_draft(i), ensure_ascii=False)
+    assert [r["to_version"] for r in closing_text.included(i.model_copy(update={"final_version": 2}))] == [2]
+
+
+@pytest.mark.parametrize("text, summary, wrong", [
+    ("學生讀書時注意力容易分散", "幫助注意力容易分散的學生", False), ("幫小店家提升轉換率", "讓小店家的轉換率變好", False), ("產生完成的使用者報告", "", False), ("一眼看出真人會不會找到入口", "", False),
+    ("首頁更能吸引注意力", "預約座位", True), ("提升網站轉換率", "預約座位", True), ("八成使用者會找到", "給使用者", True), ("80% 的使用者會找到", "給使用者", True), ("真人會覺得好用", "預約座位", True)])
+def test_the_products_own_subject_may_be_named_but_not_a_finding_about_people(text, summary, wrong):
+    from backend.agents.testing import closing
+    assert closing.claims(text, summary) is wrong
+
+
+def test_what_is_not_known_may_be_said_in_any_words(claude):  # noqa: F811
+    assert "真人會不會注意到入口" in body(close(claude, prd(unverified=["還不知道真人會不會注意到入口，也不知道會不會提升轉換率"])), "還沒驗證") and len(claude.sent) == 1
+
+
+def test_many_rounds_send_the_latest_and_say_so(claude, monkeypatch):  # noqa: F811
+    from backend.app.iteration import closing_text
+    monkeypatch.setattr(closing_text, "SEND_CHARS", 3000)
+    many = [{**copy.deepcopy(RUN), "round": n, "run_id": f"run_{n}", "issues": [{**ISSUES[0], "title": f"ROUND-{n}-MARK", "observed_fact": "字" * 900}]} for n in range(1, 6)]
+    wrong = prd(req(issueIds=["R1-P1"]))
+    out = close(claude, wrong, wrong, wrong, runs=many)
+    text = sent_text(claude.sent[0])
+    assert "ROUND-5-MARK" in text and "ROUND-1-MARK" not in text and out.requirements[0].source == "ai_inference"      # what was not sent cannot be cited
+    assert "AI 整理敘述與需求時沒有看第 1 到" in body(out, "還沒驗證") and "ROUND-1-MARK" in body(out, "內測結果")
 
 
 def test_mock_mode_answers_every_new_step(monkeypatch, claude):  # noqa: F811

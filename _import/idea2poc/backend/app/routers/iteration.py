@@ -130,6 +130,12 @@ def get_closing_prd(pid: str, version: Optional[int] = VERSION, stub: Optional[L
     return stubs.closing_prd(stub) if stub else closing.read(p, version)
 
 
+@router.post("/closing-prd/cancel", response_model=ClosingPrd, responses=errors(*WRITE))
+def cancel_closing(pid: str):
+    """放棄因花費上限停下的結案，專案照常可以改。沒有停下的結案時，只回目前的內容。"""
+    return closing.cancel(need_write(pid))
+
+
 @router.put("/closing-prd", response_model=ClosingPrd, responses=errors("project_not_found", "replay_mode", "not_found", "version_conflict"))
 def put_closing_prd(pid: str, body: ClosingPrdPut):
     """結案後也能填：上線成效本來就是結案之後才有。"""
