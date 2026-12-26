@@ -60,11 +60,16 @@ const showQuoted = async (urls: string[][]) => {
 
 it("P05 不同痛點引到同一串討論時在總數那行提醒；只有一個來源網站也列出", async () => {
   await showQuoted([["https://forum.example.com/t/1#a", "https://forum.example.com/t/1#b"], ["https://forum.example.com/t/1"], ["https://forum.example.com/t/2"]]);
-  expect(screen.getByText("4 則引用整理成 3 個痛點；其中 3 則來自同一串討論")).toBeInTheDocument();
+  expect(screen.getByText("4 則引用整理成 3 個痛點，引用中有 3 則來自同一串討論。")).toBeInTheDocument();
   expect(within(screen.getByRole("list", { name: "引用來源" })).getByText("forum.example.com 4 則")).toBeInTheDocument();
 });
 
 it("P05 同一串討論只出現在一個痛點裡不提醒", async () => {
   await showQuoted([["https://forum.example.com/t/1#a", "https://forum.example.com/t/1#b"], ["https://forum.example.com/t/2"]]);
   expect(screen.getByText("3 則引用整理成 2 個痛點")).toBeInTheDocument();
+});
+
+it("P05 多串時加總，沒有佐證的另起一句", async () => {
+  await showQuoted([["https://forum.example.com/t/1", "https://forum.example.com/t/2"], ["https://forum.example.com/t/1", "https://forum.example.com/t/2", "https://forum.example.com/t/2#c"], []]);
+  expect(screen.getByText("5 則引用整理成 2 個痛點，引用中有 5 則集中在 2 串討論。另有 1 個痛點沒有找到佐證。")).toBeInTheDocument();
 });

@@ -85,9 +85,14 @@ function Clusters({ clusters }: { clusters: PainCluster[] }) {
   const showQuotes = !current.unsupported && current.quotes.length > 0;
   const sources = sourcesOf(clusters);
   const shared = sharedThreads(clusters);
+  const fromShared = shared.reduce((a, b) => a + b, 0);
+  // 有同一串的提醒時分成兩句：「其中」接在「沒有找到佐證」後面會被看成在說那幾個
+  const headline = `${total} 則引用整理成 ${withQuotes} 個痛點` + (shared.length
+    ? `，引用中有 ${fromShared} 則${shared.length > 1 ? `集中在 ${shared.length} 串討論` : "來自同一串討論"}。${without > 0 ? `另有 ${without} 個痛點沒有找到佐證。` : ""}`
+    : without > 0 ? `，另有 ${without} 個沒有找到佐證` : "");
   return (
     <>
-      {total > 0 && <p>{total} 則引用整理成 {withQuotes} 個痛點{without > 0 && `，另有 ${without} 個沒有找到佐證`}{shared.length > 0 && `；其中 ${shared.map((n) => `${n} 則`).join("、")}${shared.length > 1 ? "分別" : ""}來自同一串討論`}</p>}
+      {total > 0 && <p>{headline}</p>}
       {sources.length > 0 && <ul className={s.sources} aria-label="引用來源">{sources.map(([name, n]) => <li key={name}><Tag tone="plain">{name} {n} 則</Tag></li>)}</ul>}
       <p className={s.note}>依引用則數排列，則數不代表聲量。分群是 AI 整理的。</p>
       <div className={s.split}>
