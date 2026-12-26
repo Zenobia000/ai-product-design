@@ -1,6 +1,7 @@
 """啟動設定的檢查（只讀設定，不開容器）：python -m pytest deploy/test_compose.py。需要 docker compose。"""
 import json
 import os
+import socket
 import subprocess
 from pathlib import Path
 
@@ -59,3 +60,36 @@ def test_wrong_values_are_refused_before_the_backend_starts():
     assert problems(REAL) == []
     for name, bad in [("ANTHROPIC_API_KEY", 'x "y"' + "x" * 20), ("IDEA2POC_BUDGET_USD", "0"), ("UXT_RUN_BUDGET_USD", "abc"), ("UXT_RUN_BUDGET_USD", "-1")]:
         assert name in "".join(problems({**REAL, name: bad}))
+
+
+def test_the_isolation_check_lists_every_product_address():
+    s = services()
+    t, b, f = s["tester"]["environment"], s["backend"]["environment"], s["frontend"]
+    out = set(t["MUST_NOT_REACH"].split(","))
+    ports = ["8080", "8081"]
+    assert {f"{b['HOST']}:{p}" for p in (b["PORT"], b["POC_PREVIEW_PORT"])} <= out
+    assert {f"{n['ipv4_address']}:{p}" for n in f["networks"].values() for p in ports} <= out
+    assert {f"host.docker.internal:{p['published']}" for p in f["ports"]} <= out
+    assert s["tester"]["networks"]["link"]["ipv4_address"].startswith(t["ONLY_NETWORK"])
+    # 後端先健康，連不到才有意義；前端最後開
+    assert s["tester"]["depends_on"]["backend"]["condition"] == s["frontend"]["depends_on"]["tester"]["condition"] == "service_healthy"
+
+
+def isolation(**env):
+    out = subprocess.run(["node", str(ROOT / "deploy" / "isolation.mjs")], env={**os.environ, **env}, capture_output=True)
+    return out.stdout.decode()
+
+
+def test_a_refused_connection_means_the_network_is_open():
+    with socket.create_server(("127.0.0.1", 0)) as s:
+        listening = f"127.0.0.1:{s.getsockname()[1]}"
+        assert f"連得到不該連的 {listening}" in isolation(MUST_NOT_REACH=listening)
+        assert f"連得到不該連的 {listening}" in isolation(MUST_REFUSE=listening)
+        assert listening not in isolation(MUST_REACH=listening)
+    # 前端還沒開時就是這樣：以前會當成「連不到」而通過
+    assert f"走得到不該到的（沒有程式在聽） {listening}" in isolation(MUST_NOT_REACH=listening)
+    assert listening not in isolation(MUST_REFUSE=listening)
+
+
+def test_another_network_is_noticed_even_if_nothing_answers_there():
+    assert "多接了網路" in isolation(ONLY_NETWORK="203.0.113.")

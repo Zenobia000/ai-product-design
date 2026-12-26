@@ -13,3 +13,9 @@ docs
 design
 assets
 evals
+**/*.env
+**/agents/**/logs
+**/*.db
+**/.cache
+**/out
+**/recordings

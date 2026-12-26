@@ -89,14 +89,15 @@ services:
       IDEA2POC_API: http://172.29.91.10:8000
       TTS_ENGINE: browser
     volumes: ["data:/var/lib/app/data", "versions:/var/lib/app/versions"]
-    mem_limit: 512m
+    mem_limit: 1g                               # 內測埠最多同時 32 個請求，單一檔案最大 25 MB
+    restart: on-failure
 
   tester:
     image: insightdock-app-tester
     build: { context: *tester-dir, target: runtime }
     depends_on:
       tokens: { condition: service_completed_successfully }
-      backend: { condition: service_started }
+      backend: { condition: service_healthy }   # API 與預覽都開好才檢查隔離；太早的話，連不到只是因為還沒開
     entrypoint: ["tini", "--", "sh", "-c", 'export UXT_INTERNAL_TOKEN="$$(cat /run/tokens/internal)" UXT_BACKEND_TOKEN="$$(cat /run/tokens/backend)"; exec node src/server/main.ts']
     environment:       # 不給任何模型金鑰
       UXT_HOST: 0.0.0.0
@@ -105,10 +106,13 @@ services:
       UXT_PREVIEW_UPSTREAM: backend:4174
       UXT_PUBLIC_ASSETS: "0"                    # 受測頁面完全不讀公開網路；這個網路本來也沒有出口
       MUST_REACH: backend:8001,backend:4174
-      MUST_NOT_REACH: "backend:8000,backend:${PREVIEW_PORT:-4480},172.29.91.10:8000,172.29.91.10:${PREVIEW_PORT:-4480},172.29.91.20:8080,172.29.91.20:8081,172.29.90.20:8080,172.29.90.20:8081,\
+      ONLY_NETWORK: 172.29.92.                  # 只能有這個網段的位址
+      MUST_REFUSE: backend:8000,backend:${PREVIEW_PORT:-4480}      # 同一台後端，但沒有在這個網路上聽
+      MUST_NOT_REACH: "172.29.91.10:8000,172.29.91.10:${PREVIEW_PORT:-4480},172.29.91.20:8080,172.29.91.20:8081,172.29.90.20:8080,172.29.90.20:8081,\
         host.docker.internal:${APP_PORT:-8480},host.docker.internal:${PREVIEW_PORT:-4480},172.29.92.1:${APP_PORT:-8480},172.29.92.1:${PREVIEW_PORT:-4480},1.1.1.1:443"
     volumes: ["tester:/var/lib/tester/data", "tokens:/run/tokens:ro", "./deploy/isolation.mjs:/opt/isolation.mjs:ro"]
-    networks: [link]
+    networks:
+      link: { ipv4_address: 172.29.92.20 }      # 要固定：自動分配可能拿到 .1，檢查宿主閘道時就變成連到自己
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     shm_size: 1g
