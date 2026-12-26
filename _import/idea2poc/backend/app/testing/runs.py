@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from typing import Optional
@@ -114,8 +115,16 @@ def _send(rid: str) -> None:
 
 
 # ---------------------------------------------------------------- 開始、停止、續跑
+def _budget(body: RunCreate) -> float:
+    """這一輪的花費上限。請求沒帶時用 UXT_RUN_BUDGET_USD（接真金鑰的環境用來調低），再來才是契約的預設值。"""
+    if "budget_usd" in body.model_fields_set or not (own := os.environ.get("UXT_RUN_BUDGET_USD")):
+        return body.budget_usd
+    return RunCreate.model_validate({**body.model_dump(), "budget_usd": own}).budget_usd      # 設錯就在這裡停下，不改用較高的預設值
+
+
 def start(p: dict, body: RunCreate) -> Run:
     pid = p["id"]
+    budget_usd = _budget(body)
     people, plan = documents.read(pid, "personas"), documents.read(pid, "plan")
     for sent, doc in ((body.persona_version, people), (body.plan_version, plan)):
         if sent != doc.version:
@@ -137,7 +146,7 @@ def start(p: dict, body: RunCreate) -> Run:
         raise fail(e.code if e.code in ("tester_unavailable", "upload_preview_missing") else "tester_unavailable", e.message) from None
     try:
         with _watching:
-            r = store.create_run(pid, rid=rid, device=body.device, target_version=version, persona_version=people.version, plan_version=plan.version, budget_usd=body.budget_usd, snapshot=snap, progress={})
+            r = store.create_run(pid, rid=rid, device=body.device, target_version=version, persona_version=people.version, plan_version=plan.version, budget_usd=budget_usd, snapshot=snap, progress={})
             _spawn(rid, "create")
     except store.Conflict as e:
         raise fail(e.code, **e.extra) from None

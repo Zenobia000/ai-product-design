@@ -197,6 +197,17 @@ def test_a_result_that_cannot_be_fetched_is_not_called_completed(client, quick, 
 
 
 # ---------------------------------------------------------------- 上限：暫停與續跑
+def test_the_operator_can_lower_the_cap_of_every_run(client, pid, monkeypatch):
+    ready(client, pid)
+    assert until(client, begin(client, pid), done)["budget_usd"] == 5
+    monkeypatch.setenv("UXT_RUN_BUDGET_USD", "0.8")
+    assert until(client, begin(client, pid), done)["budget_usd"] == 0.8                       # 沒帶上限（網頁就是這樣）
+    assert until(client, begin(client, pid, budget_usd=2), done)["budget_usd"] == 2           # 明講的照明講的
+    r = client.post(f"/api/projects/{pid}/iteration/next", json={"action": "retest"})
+    assert r.status_code == 202 and r.json()["run"]["budget_usd"] == 0.8, r.text              # 再測一輪也一樣
+    until(client, f"/api/projects/{pid}/testing/runs/{r.json()['run']['id']}", done)
+
+
 def test_budget_pauses_and_resuming_redoes_only_the_interrupted_persona(client, pid, monkeypatch):
     ready(client, pid)
     spend(monkeypatch)                                           # 每位人設兩次 decide＝2 美元

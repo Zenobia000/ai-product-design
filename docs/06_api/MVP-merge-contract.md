@@ -320,6 +320,7 @@ tester 只在 compose 內部網路，不對外開埠。backend 的 `/internal/*`
 | 變數 | 設在哪裡 | 用途 |
 |---|---|---|
 | `UXT_TESTER_URL` | backend | 執行器的位址。沒設時，假 AI 用程式裡的假執行器；真 AI 一律回 `503 tester_unavailable` |
+| `UXT_RUN_BUDGET_USD` | backend | 每一輪內測的花費上限（美元）；請求有帶 `budget_usd` 時以請求為準，都沒有才用 5。網頁目前不帶，所以接真金鑰的環境一定要設。設錯時不能開始內測 |
 | `UXT_JUDGE_EXTRA` | backend | 判定可以超過這一輪上限的比例，0 到 1，預設 0.2；設錯時用預設值 |
 | `UXT_STEPS_BIND`、`UXT_STEPS_PORT` | backend | agent-steps 另開的埠，預設 `127.0.0.1:8001`；只有設了 `UXT_TESTER_URL` 才開，token 沒設好 backend 不啟動 |
 | `UXT_PREVIEW_URL` | backend | 執行器看到的預覽網址樣板，必須含 `{host}`，例如 `http://{host}.localhost:4173`；原型與上傳的網站共用 |
