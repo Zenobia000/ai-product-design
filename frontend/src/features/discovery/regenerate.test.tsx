@@ -55,7 +55,7 @@ describe("重新產生", () => {
   });
 
   it("失敗時說明舊結果沒動，再試一次帶入上次的說明", async () => {
-    server.use(checkpoints({ attempt: 2, regen_failure: { kind: "refused", note: "換一批" } }), preview({ estimated_cost_usd: 0.5, will_mark_stale: ["概念書"] }));
+    server.use(checkpoints({ attempt: 2, regen_failure: { kind: "refused", note: "換一批" } }), preview({ estimated_cost_usd: 0.5, will_mark_stale: ["design_spec"] }));
     open();
     expect(await screen.findByText("AI 不處理這個說明，請換個說法")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /採納/ })).toBeInTheDocument();
@@ -63,7 +63,7 @@ describe("重新產生", () => {
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByLabelText(/^要怎麼改？/)).toHaveValue("換一批");
     expect(await dialog.findByText("會花費 AI 額度，預估 US$0.50")).toBeInTheDocument();
-    expect(dialog.getByText("這些結果會標成「依舊版產生」：概念書")).toBeInTheDocument();
+    expect(dialog.getByText("這些結果會標成「依舊版產生」：設計方案")).toBeInTheDocument();
   });
 
   it("程式錯誤不寫成模型失敗", async () => {

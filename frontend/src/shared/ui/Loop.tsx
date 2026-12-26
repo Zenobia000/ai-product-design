@@ -7,8 +7,10 @@ import { TextArea, TextField } from "./Field";
 import { Notice } from "./Notice";
 import { Skeleton } from "./States";
 import { usd } from "../time";
+import s from "./Loop.module.css";
+import { resultName } from "./names";
 
-export type ReopenPreview = { rerun: { label: string; pastCostUsd?: number | undefined }[]; stale: string[]; estimatedUsd?: number | undefined; remainingUsd?: number | undefined; blockedReason?: string | undefined };
+export type ReopenPreview = { rerun: { label: string; pastCostUsd?: number | undefined }[]; stale: { kind: string; version?: number | null | undefined }[]; estimatedUsd?: number | undefined; remainingUsd?: number | undefined; blockedReason?: string | undefined };
 export type ReopenDialogProps = { step: string; current: string; preview: ReopenPreview | "loading" | "error"; onConfirm(reason?: string): Promise<void>; onClose(): void; onRetry?(): void };
 
 export function ReopenDialog({ step, current, preview, onConfirm, onClose, onRetry }: ReopenDialogProps) {
@@ -16,6 +18,7 @@ export function ReopenDialog({ step, current, preview, onConfirm, onClose, onRet
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const data = typeof preview === "object" ? preview : null;
+  const stale = [...new Set(data?.stale.map((x) => resultName(x.kind) + (x.version ? `（v${x.version}）` : "")))];
   const submit = () => { setBusy(true); setFailed(false); onConfirm(reason.trim() || undefined).then(onClose, () => { setBusy(false); setFailed(true); }); };
   const overBudget = data?.estimatedUsd !== undefined && data.remainingUsd !== undefined && data.estimatedUsd > data.remainingUsd;
   return (
@@ -29,10 +32,14 @@ export function ReopenDialog({ step, current, preview, onConfirm, onClose, onRet
       {preview === "error" && <Notice tone="bad" title="讀不到重做的影響" live="alert" actions={onRetry && <Button small onClick={onRetry}>再試一次</Button>} level={3} />}
       {data && (
         <>
-          <h3>會標成舊版的結果</h3>
-          {data.stale.length ? <ul>{data.stale.map((x) => <li key={x}>{x}</li>)}</ul> : <p>沒有。</p>}
-          <h3>會重跑的工作</h3>
-          {data.rerun.length ? <ul>{data.rerun.map((x) => <li key={x.label}>{x.label}{x.pastCostUsd !== undefined && `（上次花費 ${usd(x.pastCostUsd)}）`}</li>)}</ul> : <p>不會自動重跑。</p>}
+          <section className={s.group}>
+            <h3>會標成舊版的結果</h3>
+            {stale.length ? <ul>{stale.map((x) => <li key={x}>{x}</li>)}</ul> : <p>沒有。</p>}
+          </section>
+          <section className={s.group}>
+            <h3>會重跑的工作</h3>
+            {data.rerun.length ? <ul>{data.rerun.map((x) => <li key={x.label}>{x.label}{x.pastCostUsd !== undefined && `（上次花費 ${usd(x.pastCostUsd)}）`}</li>)}</ul> : <p>不會自動重跑。</p>}
+          </section>
           <p>{data.estimatedUsd === undefined ? "沒有過去的花費可以參考" : `預估花費 ${usd(data.estimatedUsd)}`}</p>
           {overBudget && <Notice tone="warn" title="可能會在途中暫停">預估超過剩餘額度。</Notice>}
           <TextArea label="原因（選填）" value={reason} onChange={(e) => setReason(e.target.value)} />

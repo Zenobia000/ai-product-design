@@ -141,7 +141,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
   );
 
   const preview: ReopenPreview | "loading" | "error" = impact.isError ? "error" : !impact.data ? "loading" : {
-    stale: (impact.data.will_stale ?? []).map((i) => (i.version ? `${i.label}（v${i.version}）` : i.label)),
+    stale: (impact.data.will_stale ?? []).map((i) => ({ kind: i.item, version: i.version })),
     rerun: (impact.data.reruns ?? []).map((label) => ({ label })),
     estimatedUsd: impact.data.estimated_cost_usd ?? undefined,
     blockedReason: impact.data.blocked?.message,
