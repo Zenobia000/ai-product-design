@@ -9,6 +9,12 @@ export function elapsedValue(ms, unit) {
   return Math.max(10 ** -digits, Number((ms / size).toFixed(digits)))
 }
 
+/** A stored value back as words (「1 秒」, 「1 小時 5 分」): 0.03 in a field of minutes says nothing to a reader. null = not a number. */
+export function durationText(v, unit) {
+  const n = numberOf(v)
+  return n === null || n < 0 ? null : spoken(Math.round((n * (UNITS[unit] || UNITS.minutes)[0]) / 1000) * 1000)
+}
+
 const parts = (ms) => { const s = Math.floor(ms / 1000); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60] }
 export const clock = (ms) => parts(ms).map((n) => String(n).padStart(2, '0')).join(':')
 export function spoken(ms) {
@@ -26,7 +32,9 @@ export function numberOf(x) {
 const matches = (r, where) => Object.entries(where || {}).every(([k, x]) => String(r[k] ?? '').trim() === String(x).trim())
 const groupOf = (r, field) => { const v = r[field]; return v == null || typeof v === 'object' ? '' : String(v).trim() }
 
-/** → [{name, cells:{key: number|null}}]. A group found in any of the collections is a line; null = there is nothing to compute it from. */
+/** → [{name, cells:{key: number|null}}]. A group found in any of the collections is a line.
+ *  null = there is nothing to compute it from: no record of this group, or none with a number. That is not 0, which would read as the worst.
+ *  0 = there are records and they add up to 0, or none of them meets `where`. */
 export function summarize(columns, groupBy, rowsOf) {
   const plain = columns.filter((c) => !c.ratio)
   const groups = new Map()
@@ -34,10 +42,11 @@ export function summarize(columns, groupBy, rowsOf) {
   plain.forEach((c) => rowsOf(c.collection).forEach((r) => { const n = inGroup(c)(r); if (n && !groups.has(n)) groups.set(n, {}) }))
   groups.forEach((cells, name) => {
     plain.forEach((c) => {
-      const rows = rowsOf(c.collection).filter((r) => inGroup(c)(r) === name && matches(r, c.where))
+      const mine = rowsOf(c.collection).filter((r) => inGroup(c)(r) === name)
+      const rows = mine.filter((r) => matches(r, c.where))
       const xs = rows.map((r) => numberOf(r[c.field])).filter((x) => x !== null)
       const sum = xs.reduce((a, b) => a + b, 0)
-      cells[c.key] = c.agg === 'count' ? rows.length : c.agg === 'avg' ? (xs.length ? sum / xs.length : null) : sum
+      cells[c.key] = c.agg === 'count' ? rows.length : xs.length ? (c.agg === 'avg' ? sum / xs.length : sum) : c.agg !== 'avg' && mine.length && !rows.length ? 0 : null
     })
     columns.filter((c) => c.ratio).forEach((c) => {
       const num = cells[c.ratio.num], den = cells[c.ratio.den]

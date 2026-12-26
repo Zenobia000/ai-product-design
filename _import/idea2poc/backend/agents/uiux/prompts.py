@@ -114,7 +114,7 @@ COMPONENT_VOCAB = """\
    "columns":[{"key":"pages","label":"頁數","collection":"logs","agg":"sum|count|avg","field":"pages","where":{"status":"完成"}(選填)},
               {"key":"mins","label":"分鐘","collection":"sessions","agg":"sum","field":"minutes"},
               {"key":"rate","label":"每小時頁數","ratio":{"num":"pages","den":"mins","scale":60},"prefix":"NT$ "(選填),"suffix":" 頁"(選填)}],
-   "sort":"rate","order":"desc","empty_text":"還沒有紀錄","no_ratio_text":"尚無資料"}
+   "sort":"rate","order":"desc","empty_text":"還沒有紀錄","no_ratio_text":"尚無時間"(缺分母時顯示的字)}
   從一或兩個集合按同一欄分組，算加總、筆數、平均，以及兩欄相除的比值，依目前資料即時算，使用者可以點欄名排序。要比較、排行、算「每小時／每次多少」時用它，
   不要用 custom，也不要把算好的數字寫死在 text 或示範資料裡。scale 換算單位：耗時記分鐘、要算每小時就是 60，記秒是 3600，記小時是 1。
   兩個集合的分組值要用同樣的字（同一本書在兩邊寫法一樣）；分組欄位名稱不同時，那一欄另寫 "group_by"。新增紀錄的 form 和 timer 都要有分組那一欄。

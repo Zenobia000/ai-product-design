@@ -98,14 +98,15 @@ await page.locator('select[name=book]').selectOption('山裡的郵局')
 await t('timer-start').click()
 out.locked = await page.locator('select[name=book]').isDisabled()
 await page.clock.fastForward('10:30')
-out.shown = await t('timer-elapsed').innerText()
+out.shown = await t('timer-elapsed').innerText(); out.saying = await t('timer-status').innerText()
 await t('timer-stop').click()
 out.said = await t('timer-status').innerText(); out.after = await rows(); out.text = await page.locator('main').innerText()
 """)
         self.assertEqual((o["asked"], o["stillIdle"], o["locked"], o["shown"]), ("請先填書名", "idle", True, "00:10:30"))
         self.assertEqual(o["said"], "山裡的郵局：已記下 10 分 30 秒")
         self.assertEqual(o["after"], o["before"] + 1)
-        self.assertIn("10.5", o["text"])
+        self.assertEqual(o["saying"], "計時中：山裡的郵局")
+        self.assertIn("耗時 10 分 30 秒", o["text"]); self.assertIn("耗時 30 分", o["text"]); self.assertNotIn("10.5", o["text"])
 
     def test_a_double_click_counts_once(self):
         o = self.browse("""
@@ -164,15 +165,16 @@ out.state = await t('timer').getAttribute('data-state'); out.said = await t('tim
     def test_two_collections_are_joined_and_nothing_is_lost(self):
         o = self.browse("""
 await page.goto(url + '#/speed')
-out.rows = await table()
-await t('summary-sort-rate').click(); out.up = (await table()).map((r) => r[0])
-await t('summary-sort-group').click(); out.byName = await page.locator('th[aria-sort=ascending]').innerText()
+out.rows = await table(); out.order = await t('summary-order').innerText()
+await t('summary-sort-rate').click(); out.order2 = await t('summary-order').innerText(); out.up = (await table()).map((r) => r[0])
+await t('summary-sort-group').click(); out.order3 = await t('summary-order').innerText(); out.byName = await page.locator('th[aria-sort=ascending]').innerText()
 await go('讀書'); await page.locator('select[name=book]').selectOption('山裡的郵局'); await t('timer-start').click(); await page.waitForTimeout(1300); await t('timer-stop').click()
 await go('效率'); out.live = await table()
 await page.goto(url + '#/speed?state=empty'); out.empty = await t('summary-empty').innerText()
 """)
-        self.assertEqual(o["rows"], [["海邊的燈塔", "40", "30", "80"], ["只有時間", "0", "20", "0"], ["山裡的郵局", "1,200", "0", "尚無時間"]])
-        self.assertEqual(o["up"], ["只有時間", "海邊的燈塔", "山裡的郵局"])                 # what cannot be computed stays last both ways
+        self.assertEqual({r[0]: r[1:] for r in o["rows"]}, {"海邊的燈塔": ["40", "30", "80"], "只有時間": ["尚無資料", "20", "尚無資料"], "山裡的郵局": ["1,200", "尚無資料", "尚無時間"]})
+        self.assertEqual((o["rows"][0][0], o["up"][0]), ("海邊的燈塔", "海邊的燈塔"))                 # what cannot be computed stays last both ways
+        self.assertEqual((o["order"], o["order2"], o["order3"]), tuple(f"依「{x}排列，按欄名可以換排序" for x in ("每小時頁數」由高到低", "每小時頁數」由低到高", "書名」")))
         self.assertIn("書名", o["byName"])
         self.assertEqual(o["live"][0][0], "山裡的郵局")
         self.assertNotIn("NaN", json.dumps(o)); self.assertNotIn("Infinity", json.dumps(o)); self.assertNotIn("∞", json.dumps(o))
@@ -187,13 +189,39 @@ await page.goto(url + '#/speed?state=empty'); out.empty = await t('summary-empty
 await page.setViewportSize({ width: 390, height: 844 })
 const wide = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 await page.goto(url + '#/shops'); await t('summary-row').first().waitFor()
-out.shops = await wide(); out.scrolls = await page.$eval('[data-testid=group-summary] [role=region]', (e) => e.scrollWidth > e.clientWidth); out.rows = await table()
+out.shops = await wide(); out.scrolls = await page.$eval('[data-testid=group-summary] [role=region]', (e) => e.scrollWidth > e.clientWidth); out.rows = await table(); out.order = await t('summary-order').innerText()
 await page.goto(url + '#/train'); await t('timer').waitFor(); out.timer = await wide()
 out.tall = await t('timer-start').evaluate((e) => e.getBoundingClientRect().height)
 """)
         self.assertEqual((o["shops"], o["scrolls"], o["timer"]), (0, True, 0))
         self.assertGreaterEqual(o["tall"], 44)
+        self.assertIn("左右滑動看其他欄", o["order"])
         self.assertEqual([r[1] for r in o["rows"]], ["4.5", "尚無資料"])
+
+
+class Numbers(unittest.TestCase):
+    """worktools.js alone."""
+    def node(self, expr):
+        r = subprocess.run(["node", "--input-type=module", "-e", f"import * as w from '{(ROOT / 'poc-runtime/template/src/lib/worktools.js').as_uri()}'; console.log(JSON.stringify({expr}))"],
+                           capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def cell(self, rows, **c):
+        cols = [{"key": "a", "collection": "x", "agg": "sum", "field": "n", **c}, {"key": "seen", "collection": "y", "agg": "count"}]
+        data = {"x": rows, "y": [{"g": "甲"}]}
+        return self.node(f"w.summarize({json.dumps(cols)}, 'g', (k) => ({json.dumps(data)})[k])[0].cells.a")
+
+    def test_no_data_is_not_zero(self):
+        for agg in ("sum", "avg"):
+            self.assertIsNone(self.cell([], agg=agg)); self.assertIsNone(self.cell([{"g": "甲", "n": "忘了"}], agg=agg))
+        self.assertEqual(self.cell([{"g": "甲", "n": 0}]), 0)
+        self.assertEqual(self.cell([{"g": "甲", "n": 5, "k": "一"}], where={"k": "二"}), 0)
+        self.assertEqual(self.cell([], agg="count"), 0)
+
+    def test_a_stored_time_reads_as_words(self):
+        got = self.node("[[0.02,'minutes'],[0.03,'minutes'],[30,'minutes'],[65,'minutes'],[0.0003,'hours'],[1.5,'hours'],[12,'seconds'],['x','minutes']].map(([v,u]) => w.durationText(v,u))")
+        self.assertEqual(got, ["1 秒", "2 秒", "30 分", "1 小時 5 分", "1 秒", "1 小時 30 分", "12 秒", None])
 
 
 class OldSpecs(unittest.TestCase):

@@ -136,12 +136,33 @@ def _meta(m) -> str:
         if not isinstance(x, dict):
             continue
         item = {"field": x.get("field") or "", "label": x.get("label", ""), "prefix": x.get("prefix", "")}
+        if x.get("duration"):
+            item["duration"] = x["duration"]
         for k in ("count_of", "compare"):               # derived values (see README 「衍生欄位」)
             if isinstance(x.get(k), dict):
                 item[k] = x[k]
         if item["field"] or "count_of" in item or "compare" in item:
             out.append(item)
     return js(out)
+
+
+_UNIT_ONLY = re.compile(r"^(?:分鐘數?|分|小時數?|時數|秒數?|秒鐘)$")
+_UNIT_TAIL = re.compile(r"\s*[（(](?:分鐘?|小時|秒鐘?|時)[）)]\s*$")
+
+
+def _durations(metas, col: str, spec: dict):
+    """A list value that a timer writes is shown in words (「1 秒」), so its label must not name a unit. The stored number stays as it is."""
+    units = {c.get("field"): c.get("unit") or "minutes" for p in spec.get("pages") or [] for c in p.get("components") or []
+             if isinstance(c, dict) and c.get("type") == "timer" and c.get("collection") == col}
+    if not units:
+        return metas
+    out = []
+    for m in metas or []:
+        if isinstance(m, dict) and m.get("field") in units:
+            label = _UNIT_TAIL.sub("", str(m.get("label") or "")).strip()
+            m = {**m, "duration": units[m["field"]], "label": "耗時" if not label or _UNIT_ONLY.match(label) else label}
+        out.append(m)
+    return out
 
 
 def _field_info(spec: dict) -> dict:
@@ -310,7 +331,7 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
     if t in ("card_grid", "list"):
         comp = "CardGrid" if t == "card_grid" else "ListView"
         props = (f'collection={js(col)} titleField={js(c.get("title_field", "title"))} '
-                 f'subtitleField={at(c.get("subtitle_field"))} metaFields={{{_meta(c.get("meta"))}}} info={{{js(_field_info(spec))}}} '
+                 f'subtitleField={at(c.get("subtitle_field"))} metaFields={{{_meta(_durations(c.get("meta"), col, spec))}}} info={{{js(_field_info(spec))}}} '
                  f'to={at(c.get("to"))} emptyText={{{empty}}} rowActions={{{js(c.get("row_actions") or [])}}} variant={at(c.get("variant"))}')
         if t == "card_grid":
             props += f' badgeField={at(c.get("badge_field"))} imageField={at(c.get("image_field"))}'
