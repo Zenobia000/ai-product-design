@@ -1029,6 +1029,8 @@ def test_the_analysis_is_told_the_prototypes_ai_was_off(client, pid, monkeypatch
     ready(client, pid)
     url = begin(client, pid)
     r = until(client, url, done)
+    for t in [t for t in threading.enumerate() if t.name == f"run-{r['id']}"]:
+        t.join(20)                                        # 這一輪結束後才收回登記；不等的話會收掉下面這一筆
     row = store.get_run(r["id"])
     test_grants.grant(r["id"], "calls-v1")
     test_grants.record("calls-v1", "/_ask")

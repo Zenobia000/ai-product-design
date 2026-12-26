@@ -30,7 +30,8 @@ export function ProjectShell({ title, actions, aside, saved, cardFirst, children
   const query = useProject(pid);
   const connection = useProjectEvents(pid);
   const flow = useFlow(pid).data;
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
+  const notice = (state as { notice?: string } | null)?.notice; // 上一頁做完的事，換頁後說一聲
   const project = query.data;
 
   if (query.error instanceof ApiFailure && query.error.status === 404) return <NotFoundPage />;
@@ -51,6 +52,7 @@ export function ProjectShell({ title, actions, aside, saved, cardFirst, children
         {actions}
       </div>
       <CardJump />
+      {notice && project?.phase !== "closed" && <Notice tone="info" title={notice} live="status" />}
       {query.isError && (
         <Notice tone="warn" title="讀不到專案" live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />
       )}

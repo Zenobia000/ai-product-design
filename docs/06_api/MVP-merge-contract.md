@@ -149,9 +149,10 @@ stateDiagram-v2
 | GET | `/iteration/proposals` | 最新一組，`?version=` 看舊的；`editable=false` 時方案照常回傳，另附 `reason_code` 與 `reason`，`select` 回 `409 not_editable` |
 | POST | `/iteration/proposals/{id}/select` | 202；選填 `base_version`、`note`。改版後可再選另一案，舊組的方案也可選 |
 | GET | `/iteration/revisions` | 每次改版：從哪一版、到哪一版、來源方案、改了什麼、前後截圖、狀態 |
+| POST | `/iteration/closing-prd/cancel` | 放棄因花費上限停下的結案；沒有停下的就只回目前內容 |
 | POST | `/iteration/next` | 202；`action` 見下 |
 | POST | `/iteration/reopen` | 202；重新打開結案 |
-| GET／PUT | `/iteration/closing-prd` | 結案 PRD；PUT 只存人填的 `outcome` |
+| GET／PUT | `/iteration/closing-prd` | 結案 PRD，`?version=` 看舊的（找不到回 `404 not_found`）；PUT 只存人填的 `outcome`，還沒有 PRD 時回 `404 not_found` |
 
 `next` 的四種動作：
 
@@ -160,7 +161,19 @@ stateDiagram-v2
 | `retest` | 選填 `target_version`、`device` | 沿用目前確認的人設與計畫開新的一輪，規則同 `POST /testing/runs` |
 | `revise` | `run_id`，選填 `base_version`、`note` | 同 `POST /iteration/proposals` |
 | `back` | `step`；`step=checkpoint` 時另帶 `checkpoint_id` 與 `acknowledge_cost=true` | 回到人設、計畫、方案，或 0→1 的任一把關點 |
-| `finish` | 無 | 產生結案 PRD，成功後才結案 |
+| `finish` | 選填 `note` | 產生結案 PRD，成功後才結案；`note` 是使用者對這份文件的意見。一輪在跑回 `run_active`，問題還在整理回 `run_not_finished`，改版中回 `revision_running`；花費已到上限時照樣回 202，`job` 直接是 `paused_budget`，調高上限後接著做 |
+
+**結案 PRD 的內容**（`app/iteration/closing.py`、`closing_text.py`）
+
+- 只用這個專案的資料：概念書或上傳時填的說明、原型功能、每一輪內測報告、改版紀錄、已核可而且同意外送的真人證言。沒有的寫「沒有資料」。
+- AI 只寫敘述。數字、每段最後一行的「來源：」、每項需求的 `basis`（哪一輪、哪一版、哪個問題）都由程式寫；AI 引用不存在的編號會被拿掉。內測結果固定寫明是 AI 模擬的使用者，不是真人。
+- `outcome` 由人填，不交給 AI，原樣帶到新版；`outcome_filled_at` 是填寫時間，`outcome_version` 是填的時候那份 PRD 寫的產品版本，帶到新版時兩個都不變。
+- 重做：已結案要先 `POST /iteration/reopen`，再 `finish`。每次都是新的一份，舊的保留，列在 `editions`（`number`、`version`、`generated_at`）。存成效會多一個 `version`，但仍是同一份。
+- 過期原因：`project_reopened`（重新打開了）、`upstream_changed`（之後又改版或再測過，或存好了但沒有結案）、`newer_version`（看的是較早的一份）。
+- 產生期間專案有變動就不結案，`job.error.code=project_changed`。到上限是 `paused_budget`，調高上限後接著做完並結案；暫停之後又測過、改版、重新整理問題、做過人設／計畫／方案，或這些工作正在跑，就不接著結案（`job` 變成 `failed`，寫明原因）；也可以用 `cancel` 放棄。
+- 按結案之前就因上限停著的人設、計畫、方案或改版，調高上限後不接續（標成 `failed`，寫明原因），只接續結案。暫停的結案已經不會接續時，讀取時 `job` 就是 `failed`。
+- 「最終版本做了什麼」只算最終版本真的包含的改版（中間沒改到內容、但多了一版的那次會經過，不算做了什麼）：從最終版本沿 `to_version` → `base_version` 往回找。改選另一案、重新上傳或退回重做之前的改版仍列在改版紀錄，標「沒有包含在最終版本」。
+- 內測結果、改版紀錄與真人證言送給 AI 的長度各有上限（`SEND_CHARS`），超過時只送最近的，並寫在「還沒驗證的事」；程式寫的段落仍列出全部。
 
 **改版的狀態**：`running`、`needs_decision`、`completed`、`no_change`、`paused_budget`、`failed`。後五種來自 0→1 的實際行為：
 
@@ -497,7 +510,7 @@ backend 同時最多處理 3 個步驟請求，從開始收內容算到處理完
 
 **內測時執行器放行的來源：** 首版 `allowedOrigins` 只有一個值，就是受測版本自己的來源；網站自己的 API 若在別的來源，首版不支援。人設只能走到 `target.allowedOrigins`（該版本自己的來源）裡、符合 `pathPrefix` 的頁面；公開網路的子資源依上表。API、前端、原型預覽與 tester 自己的位址**一律封鎖**，即使出現在 `allowedOrigins` 也一樣；沿用既有 `gate.ts` 在連線當下檢查的作法，封鎖對象要從本機的埠改成 compose 內的主機名稱與埠（待 D 線）。
 
-### 3.4.1 內測專用預覽埠（草案，分支 mvp/preview-test-port；compose 與試用環境尚未改）
+### 3.4.1 內測專用預覽埠（compose 的設定見 `deploy/README.md`）
 
 預覽伺服器多開一個只給執行器的埠，產品使用的埠執行器連不到。
 
@@ -586,7 +599,7 @@ AI 呼叫紀錄（`test_ai_calls`）：只記 owner 與路徑，不記內容與�
 
 ## 7. 下一版待辦：內測收尾與執行器連線
 
-來源：2026-12-26 對 `cd90c1f`、`d48e367` 的獨立審查，結論是可以合併、沒有必改。第 1～5 項來自這次審查，第 6～8 項是同一晚做加固時記下的。八項已對照 `mvp/next`（`ed312c8`）的程式讀過，**都還沒改；除了第 7 項量過讀取時間，都沒有另外實測重現**。路徑省略 `_import/idea2poc/backend/`；行號會隨改版移動，以函式名稱為準。
+來源：2026-12-26 對 `cd90c1f`、`d48e367` 的獨立審查，結論是可以合併、沒有必改。第 1～5 項來自這次審查，第 6～8 項是同一晚做加固時記下的，第 9 項是做一鍵啟動時記下的。前八項已對照 `mvp/next`（`ed312c8`）的程式讀過，**都還沒改；除了第 7 項量過讀取時間，都沒有另外實測重現**。路徑省略 `_import/idea2poc/backend/`；行號會隨改版移動，以函式名稱為準。
 
 | # | 現況 | 建議做法 | 完成條件 |
 |---|---|---|---|
@@ -598,5 +611,6 @@ AI 呼叫紀錄（`test_ai_calls`）：只記 owner 與路徑，不記內容與�
 | 6 | 步驟服務同時只處理 3 個請求（`AT_ONCE`）。斷線後重送的相同請求會等第一個做完、共用答案，不會多花錢；但等待時自己也佔一個位置，連續斷線重送會讓其他請求排隊，等滿 60 秒（`WAIT_SECONDS`）就被拒絕。`app/testing/agent_steps.py` `_Gate`、`_places` | 認出是相同請求、開始等答案時就讓出位置。要讀完內容才能認出，所以讀取期間仍要佔位，記憶體上限才守得住 | 同一個請求重送多次時，另一個不同的請求仍能馬上處理；大請求同時湧入時，記憶體上限不變 |
 | 7 | 執行器每給一張截圖，就把這一輪的截圖紀錄整份重讀一次，張數越多越慢：1,800 張時每張約 0.08～0.3 秒（用合成資料量的）。`_import/product_hatcher/src/server/internal/runs.ts` `evidence`、`image` | 這一輪結束後，截圖編號對應的索引只讀一次並留在記憶體；還在跑時照舊。要重建執行器映像 | 1,800 張時，取每張的時間不隨張數增加；`SHOT_SECONDS` 依新的量測重新訂 |
 | 8 | 結果超過 40 MB（`MAX_BODY`）時整份不收：測試跑完也花了錢，卻沒有報告，這一輪記為失敗。推算最大的一輪（1,240～1,840 個畫面、每頁 10,000 字）可能超過，還沒有遇過實例。`app/testing/tester.py` `call`、`app/testing/runs.py` `_result` | 先量最大的一輪實際多大，再決定分段取，或讓執行器縮短結果裡重複的頁面文字。只調高上限會增加後端記憶體用量，不建議單獨採用 | 允許設定內最大的一輪能產生報告；真的超過時，至少保留已完成的任務結果 |
+| 9 | 建置原型、截圖與驗收都和後端同一個 Linux 使用者。`mvp/clean-child-env` 讓子程序不繼承金鑰之後，同一個使用者仍讀得到 `/proc/<後端>/environ` 裡的金鑰，也讀得到資料庫與上傳檔。要先突破才用得到：`vite build` 只打包、不執行原型原始碼，檔案與 import 都有檢查；較大的入口是截圖與驗收，Chromium 會真的執行 AI 寫的頁面，Playwright 預設不開瀏覽器沙箱。讀程式的判斷，沒有實測 | 新增獨立的 `builder` 容器：沒有金鑰、沒有對外網路、不掛資料庫，只掛原型版本資料夾；建置、截圖、驗收都送過去做。需要一個內部介面，截圖要開的預覽也要接過去。不在同一個容器換使用者：那要拿掉 `no-new-privileges` 與 `cap_drop`。**接真實資料之前要完成**；MVP 用假資料、只在本機，先接受 | 從 `builder` 讀不到金鑰、資料庫與上傳檔，也連不到公開網路；0→1 的建置、截圖、驗收結果和搬移前相同 |
 
-建議順序：3 → 1 → 4（連同 5b）→ 2 → 5a；之後是 8 → 7 → 6。第 3、1 項會讓使用者暫時不能再測；第 2、4、5 項只影響文字或測試；第 8 項後果最重，但只有很大的一輪才可能遇到；第 7、6 項只影響速度與排隊。
+建議順序：3 → 1 → 4（連同 5b）→ 2 → 5a；之後是 8 → 7 → 6。第 3、1 項會讓使用者暫時不能再測；第 2、4、5 項只影響文字或測試；第 8 項後果最重，但只有很大的一輪才可能遇到；第 7、6 項只影響速度與排隊。第 9 項是獨立的一件工作，不排在上面的順序裡。

@@ -6,13 +6,14 @@ import { ProjectShell } from "../../../app/ProjectShell";
 import { ApiFailure, api, post } from "../../../shared/api/client";
 import { projectKey } from "../../../shared/api/queries";
 import type { Schemas } from "../../../shared/api/types";
-import { Button, ConfirmDecision, DecisionCard, EmptyState, LinkButton, Notice, Select, Skeleton, StaleBanner, Tag, ClosedNotice, useClosed } from "../../../shared/ui";
+import { Button, DecisionCard, EmptyState, LinkButton, Notice, Select, Skeleton, StaleBanner, Tag, ClosedNotice, useClosed } from "../../../shared/ui";
 import { screenGroupNames } from "../logic/chart";
 import { actionResult, actionText, DEVICE, RESULT, SEVERITY } from "../logic/labels";
 import { BLOCKED_REASON, blockedConnections, environmentNote, finishedPersonas, numberIssues } from "../logic/report";
 import type { Report } from "../logic/types";
 import { Stage, type Spot } from "./Stage";
 import s from "./ReportPage.module.css";
+import { FinishDialog, finishBody } from "../../iteration/common";
 import { DownloadReport } from "./DownloadReport";
 
 const RUN_STATUS: Record<Schemas["Run"]["status"], string> = {
@@ -40,9 +41,8 @@ export function ReportPage() {
     enabled: Boolean(run),
   }).data;
   const finish = useMutation({
-    mutationFn: () => post<Schemas["NextResult"]>(`/projects/${pid}/iteration/next`, { action: "finish" }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: projectKey(pid) }).then(() => navigate(`/projects/${pid}/iteration/closing-prd`)),
-    onError: () => setFinishing(false),
+    mutationFn: (note: string) => post<Schemas["NextResult"]>(`/projects/${pid}/iteration/next`, finishBody(note)),
+    onSuccess: (_, note) => void client.invalidateQueries({ queryKey: projectKey(pid) }).then(() => navigate(`/projects/${pid}/iteration/closing-prd`, { state: { note } })),
   });
   const report = query.data;
   const notFinished = query.error instanceof ApiFailure && query.error.code === "run_not_finished";
@@ -75,9 +75,9 @@ export function ReportPage() {
           )} />
       )}
       {finishing && (
-        <ConfirmDecision title="結案並產生 PRD？" confirm="結案" busy={finish.isPending}
-          basis={[noIssuesBasis!]} unverified={["真人使用時是否有內測沒發現的問題"]} next="產生結案 PRD。之後仍可重新打開。"
-          onConfirm={() => finish.mutate()} onClose={() => setFinishing(false)} />
+        <FinishDialog busy={finish.isPending} error={finish.error ? (finish.error instanceof ApiFailure ? finish.error.message : "沒有收到結果，請先重新讀取") : undefined}
+          basis={[noIssuesBasis!]} unverified={["真人使用時是否有內測沒發現的問題"]}
+          onConfirm={(note) => finish.mutate(note)} onClose={() => { finish.reset(); setFinishing(false); }} />
       )}
     </ProjectShell>
   );

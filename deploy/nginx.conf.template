@@ -1,0 +1,32 @@
+# ${PREVIEW_PORT} 由映像啟動時代入；其餘的 $ 是 nginx 自己的變數
+server {
+  listen 8080;
+  root /usr/share/nginx/html;
+  client_max_body_size 40m;
+  add_header Content-Security-Policy "frame-ancestors 'self'" always;
+  add_header X-Content-Type-Options nosniff always;
+
+  location /api/ {
+    resolver 127.0.0.11 valid=10s;         # 用變數轉送，backend 重開後位址才會重新查
+    set $backend http://backend:8000;
+    proxy_pass $backend;
+    proxy_set_header Host $http_host;      # backend 用它和 Origin 檢查來源
+    proxy_buffering off;
+    proxy_read_timeout 1200s;
+  }
+  location /assets/ { try_files $uri =404; }      # 缺檔要回 404，不能回首頁
+  location / { try_files $uri /index.html; }
+}
+
+# 產品預覽：每個版本一個主機名稱，要原樣帶過去；標頭也由預覽程序決定
+server {
+  listen 8081;
+  client_max_body_size 40m;
+  location / {
+    resolver 127.0.0.11 valid=10s;
+    set $preview http://backend:${PREVIEW_PORT};
+    proxy_pass $preview;
+    proxy_set_header Host $http_host;
+    proxy_read_timeout 300s;
+  }
+}

@@ -109,16 +109,18 @@
     },
     {
       "id": "closing-prd",
-      "version": "1.0.0",
+      "version": "1.1.2",
       "file": "closing-prd.v1.md",
-      "sha256": "b3663a817757cc3333f5222842e2714ebb81cd7621442ce231e60ac47d6f879c",
+      "sha256": "8a5b4da5d30eacce9c4a64b1597175cab1657b21844300080efa8f65c32458ea",
       "from": "新寫",
       "inputs": [
         "project_brief",
         "acceptance_criteria",
         "revisions",
-        "last_run",
-        "human_testimonies"
+        "features",
+        "runs",
+        "human_testimonies",
+        "user_note"
       ]
     }
   ]

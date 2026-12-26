@@ -6,10 +6,10 @@ import { ProjectShell } from "../../app/ProjectShell";
 import { post } from "../../shared/api/client";
 import { useFlow, useProject } from "../../shared/api/queries";
 import type { Schemas } from "../../shared/api/types";
-import { Button, ConfirmDecision, DecisionCard, Notice, LinkButton, ReopenDialog, Select, Skeleton, TextArea, type ReopenPreview, ClosedNotice, useClosed } from "../../shared/ui";
+import { Button, DecisionCard, Notice, LinkButton, ReopenDialog, Select, Skeleton, TextArea, type ReopenPreview, ClosedNotice, useClosed } from "../../shared/ui";
 import { LostFixes, lostFixUnverified } from "../../shared/ui/LostFixes";
 import { FileBar, PrototypeFrame, VersionSelect } from "../../shared/ui/Prototype";
-import { gatePath, useDoc, useRefresh, type Revision } from "./common";
+import { FinishDialog, finishBody, gatePath, useDoc, useRefresh, type Revision } from "./common";
 import { failureText } from "./ProposalsPage";
 import { DEVICE } from "../testing/logic/labels";
 import { PrototypeLink } from "../testing/PrototypeLink";
@@ -73,7 +73,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
 
   const send = useMutation({
     mutationFn: (body: object) => post<Schemas["NextResult"]>(`${base}/iteration/next`, body),
-    onError: () => { setFinishing(false); void refresh(); },
+    onError: () => void refresh(),
   });
   const select = useMutation({
     mutationFn: () => post<Schemas["Revision"]>(`${base}/iteration/proposals/${other!.id}/select`, {}),
@@ -223,10 +223,9 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
           }} />
       )}
       {finishing && (
-        <ConfirmDecision title="結案並產生 PRD？" confirm="結案" busy={send.isPending}
+        <FinishDialog busy={send.isPending} error={failureText(send.error)}
           basis={direct ? [`要求改：${revision.note}`] : (revision.changes ?? []).map((c) => `要求改：${c.text}`)} unverified={[...notDone.map((n) => `沒做到：${n.text}`), ...lost.map(lostFixUnverified), ...(revision.unverified ?? [])]}
-          next="產生結案 PRD。之後仍可重新打開。"
-          onConfirm={() => go({ action: "finish" }, () => `${base}/iteration/closing-prd`)} onClose={() => setFinishing(false)} />
+          onConfirm={(text) => send.mutate(finishBody(text), { onSuccess: () => void refresh().then(() => navigate(`${base}/iteration/closing-prd`, { state: { note: text } })) })} onClose={() => { send.reset(); setFinishing(false); }} />
       )}
     </ProjectShell>
   );

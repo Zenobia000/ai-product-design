@@ -26,6 +26,7 @@ import urllib.parse
 from pathlib import Path
 
 from . import tts as T
+from .sandbox import _clean_env
 
 MAX_TEXT = 300
 IDLE_SECONDS = float(os.environ.get("TTS_IDLE_SECONDS", "900"))
@@ -70,7 +71,7 @@ class _Warm:
         self._stop()
         self.q = queue.Queue()
         try:
-            self.p = subprocess.Popen(self.cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+            self.p = subprocess.Popen(self.cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1, env=_clean_env())
         except Exception as e:  # noqa: BLE001
             return f"引擎無法啟動：{str(e)[:80]}"
         threading.Thread(target=self._pump, args=(self.p, self.q), daemon=True).start()

@@ -42,12 +42,12 @@ describe("設計稿差異（第二批）", () => {
 describe("入口卡與立場變化（D7、D19）", () => {
   it("P06 入口卡數第 1 題最後一則發言的立場", async () => {
     renderApp("/projects/real-debate_decide/discovery/debate");
-    expect(await screen.findByText(/6 位模擬人設中，4 位選「只做同校面交」、1 位選「也要能寄送」、1 位中立$/)).toBeInTheDocument();
+    expect(await screen.findByText(/6 位模擬人設中，4 位選「只做同校面交」、1 位選「也要能寄送」、1 位沒有選邊$/)).toBeInTheDocument();
   });
-  it("P06 立場變化和正反方分組一致", async () => {
+  it("P06 報告的最後一行和入口卡算法一致，不寫正反方", async () => {
     renderApp("/projects/real-debate_decide/discovery/debate?view=report");
-    expect(await screen.findByText("立場變化：阿哲從反方移到正方；志明從反方移到中立；雅婷從中立移到正方", { exact: false })).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/怡安從|從反對|從支持/);
+    expect(await screen.findByText("最後：6 人中，4 人傾向「只做同校面交」、1 人傾向「也要能寄送」、1 人沒有選邊")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/正方|反方|支持方/);
   });
   it("P08 入口卡取已驗證、受訪者最多的結論", async () => {
     const finding = (id: string, status: string, respondent_count: number, statement: string) => ({ id, statement, stance: "refute", testimony_ids: [], respondent_count, status });
@@ -149,6 +149,32 @@ describe("右欄指路與 P11", () => {
     expect(screen.queryByRole("button", { name: "需要修改" })).not.toBeInTheDocument();
     await userEvent.click(go);
     expect(router.state.location.pathname).toBe("/projects/real-trial/iteration/proposals");
+  });
+  it("停在花費上限的是結案時，原型頁的暫停卡先說會結案，也可以放棄", async () => {
+    let job = "paused_budget";
+    const prd = () => HttpResponse.json({ version: 0, status: "none", job: { status: job } });
+    server.use(
+      http.get("/api/projects/:pid", () => HttpResponse.json({ ...trial, id: "real-trial", phase: "iteration", paused: job === "idle" ? null : { reason: "budget_exceeded", limit_usd: 1, spent_usd: 1.2 } })),
+      http.get("/api/projects/:pid/iteration/closing-prd", prd),
+      http.post("/api/projects/:pid/iteration/closing-prd/cancel", () => { job = "idle"; return prd(); }),
+    );
+    const { router } = renderApp("/projects/real-trial/discovery/prototype");
+    expect(await screen.findByText("調高上限後會接著產生 PRD 並結案。")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "調高上限並繼續" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "放棄這次結案" }));
+    expect(await screen.findByText("已放棄這次結案，專案還沒結案")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "放棄這次結案" })).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/projects/real-trial/discovery/prototype");
+  });
+  it("停下的不是結案時，暫停卡不提結案", async () => {
+    server.use(
+      http.get("/api/projects/:pid", () => HttpResponse.json({ ...trial, id: "real-trial", phase: "iteration", paused: { reason: "budget_exceeded", limit_usd: 1, spent_usd: 1.2 } })),
+      http.get("/api/projects/:pid/iteration/closing-prd", () => HttpResponse.json({ version: 0, status: "none", job: { status: "idle" } })),
+    );
+    renderApp("/projects/real-trial/discovery/prototype");
+    expect(await screen.findByRole("button", { name: "調高上限並繼續" })).toBeInTheDocument();
+    expect(screen.queryByText(/接著產生 PRD/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "放棄這次結案" })).not.toBeInTheDocument();
   });
   it("進了改版階段但還沒有報告可依：仍可在原型頁直接寫", async () => {
     server.use(

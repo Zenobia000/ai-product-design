@@ -2087,6 +2087,32 @@
         "title": "ClickChart",
         "type": "object"
       },
+      "ClosingEdition": {
+        "additionalProperties": false,
+        "description": "每結案產生一次算一份；存成效會多一個 version，但仍是同一份。",
+        "properties": {
+          "generated_at": {
+            "title": "Generated At",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "version": {
+            "description": "這一份最新的內容，用 ?version= 讀",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "version",
+          "generated_at"
+        ],
+        "title": "ClosingEdition",
+        "type": "object"
+      },
       "ClosingOutcome": {
         "additionalProperties": false,
         "description": "上線成效：由人填寫，AI 不產生。",
@@ -2144,6 +2170,15 @@
             "title": "Based On",
             "type": "array"
           },
+          "editions": {
+            "default": [],
+            "description": "產生過的每一份，舊的在前",
+            "items": {
+              "$ref": "#/components/schemas/ClosingEdition"
+            },
+            "title": "Editions",
+            "type": "array"
+          },
           "job": {
             "$ref": "#/components/schemas/Job",
             "default": {
@@ -2159,6 +2194,30 @@
                 "type": "null"
               }
             ]
+          },
+          "outcome_filled_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "成效是什麼時候填的；帶到新版時不變",
+            "title": "Outcome Filled At"
+          },
+          "outcome_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "填成效時，那份 PRD 寫的是產品第幾版",
+            "title": "Outcome Version"
           },
           "requirements": {
             "default": [],
@@ -6292,6 +6351,20 @@
             "const": "finish",
             "title": "Action",
             "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "產生結案 PRD 時加註的意見",
+            "title": "Note"
           }
         },
         "required": [
@@ -7550,6 +7623,12 @@
             },
             "title": "Acceptance",
             "type": "array"
+          },
+          "basis": {
+            "default": "",
+            "description": "依據哪一輪、哪一版、哪個問題；由程式寫，不是 AI 寫的",
+            "title": "Basis",
+            "type": "string"
           },
           "evidence_ids": {
             "default": [],
@@ -12766,6 +12845,25 @@
               "title": "Pid",
               "type": "string"
             }
+          },
+          {
+            "description": "看舊版；不填＝最新版",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "看舊版；不填＝最新版",
+              "title": "Version"
+            }
           }
         ],
         "responses": {
@@ -12787,7 +12885,7 @@
                 }
               }
             },
-            "description": "project_not_found"
+            "description": "project_not_found、not_found"
           },
           "422": {
             "content": {
@@ -12858,7 +12956,7 @@
                 }
               }
             },
-            "description": "project_not_found"
+            "description": "project_not_found、not_found"
           },
           "409": {
             "content": {
@@ -12887,9 +12985,82 @@
         ]
       }
     },
+    "/api/projects/{pid}/iteration/closing-prd/cancel": {
+      "post": {
+        "description": "放棄因花費上限停下的結案，專案照常可以改。沒有停下的結案時，只回目前的內容。",
+        "operationId": "cancel_closing_api_projects__pid__iteration_closing_prd_cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosingPrd"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "replay_mode"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "project_not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "project_closed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Closing",
+        "tags": [
+          "iteration"
+        ]
+      }
+    },
     "/api/projects/{pid}/iteration/next": {
       "post": {
-        "description": "再測、再改、回到前面某一步、結案。",
+        "description": "再測、再改、回到前面某一步、結案。budget_exceeded 只有 revise 會回；finish 到上限時照樣回 202，工作直接是 paused_budget。",
         "operationId": "next_step_api_projects__pid__iteration_next_post",
         "parameters": [
           {
@@ -12981,7 +13152,7 @@
                 }
               }
             },
-            "description": "project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused、upload_preview_missing、run_not_finished、no_issues、issues_not_ready、base_version_unavailable、revision_running、trial_not_waiting"
+            "description": "project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused、upload_preview_missing、run_not_finished、no_issues、issues_not_ready、base_version_unavailable、revision_running、trial_not_waiting、budget_exceeded"
           },
           "422": {
             "content": {

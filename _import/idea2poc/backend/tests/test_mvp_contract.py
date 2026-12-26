@@ -22,7 +22,7 @@ CONTRACT = {  # 契約第 2 節的新端點
         ("post", "runs/{rid}/analysis"), ("get", "runs/{rid}/report"), ("get", "runs/{rid}/evidence/{eid}.png"), ("get", "runs/{rid}/report.html")]},
     *{(m, f"/api/projects/{{pid}}/iteration/{p}") for m, p in [
         ("get", "proposals"), ("post", "proposals"), ("post", "proposals/{proposal_id}/select"), ("get", "revisions"), ("get", "revisions/{revision_id}/{name}.png"),
-        ("post", "next"), ("post", "reopen"), ("get", "closing-prd"), ("put", "closing-prd")]},
+        ("post", "next"), ("post", "reopen"), ("get", "closing-prd"), ("put", "closing-prd"), ("post", "closing-prd/cancel")]},
 }
 FILE = {"name": "site.html", "data": "PGgxPmhpPC9oMT4="}
 UPLOAD = {"name": "圖書館", "description": "預約座位的網站", "external_ok": True, "file": FILE}
@@ -373,9 +373,10 @@ def test_impact_preview(client, pid):
 
 def test_closing_and_reopen(client, pid):
     base = f"/api/projects/{pid}/iteration"
-    assert client.get(f"{base}/closing-prd").json()["outcome"] is None
-    r = client.put(f"{base}/closing-prd", json={"base_version": 1, "outcome": {"released_on": "2027-01-05", "metric": "預約完成率"}}).json()
-    assert r["version"] == 2 and r["outcome"]["metric"] == "預約完成率"
+    d = client.get(f"{base}/closing-prd").json()
+    assert d["status"] == "none" and d["outcome"] is None
+    assert code(client.put(f"{base}/closing-prd", json={"base_version": 1, "outcome": {}}), 404) == "not_found"
+    assert code(client.get(f"{base}/closing-prd?version=1"), 404) == "not_found"
     assert code(client.post(f"{base}/reopen")) == "project_not_closed"
 
 

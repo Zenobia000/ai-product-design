@@ -11,6 +11,7 @@ Failed step -> ok=false + error, run CONTINUES. First step is an implicit goto(b
 from __future__ import annotations
 import json, subprocess
 from pathlib import Path
+from .sandbox import _clean_env
 
 _DIR = Path(__file__).resolve().parent.parent / "screenshot"
 
@@ -28,7 +29,7 @@ def run_steps(url: str, steps: list[dict], out_dir: str, viewport=(1280, 800), t
     if step_timeout_ms:
         payload["step_timeout_ms"] = step_timeout_ms
     p = subprocess.run(["node", str(_DIR / "shot.mjs")], input=json.dumps(payload), capture_output=True,
-                       text=True, timeout=timeout, cwd=_DIR)
+                       text=True, timeout=timeout, cwd=_DIR, env=_clean_env())
     if p.returncode != 0:
         return {"ok": False, "steps": [], "console_errors": [], "error": (p.stderr or p.stdout)[-1500:]}
     return json.loads(p.stdout)

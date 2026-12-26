@@ -54,6 +54,7 @@ AFTER_CLOSE: dict[tuple[str, str], tuple[Rule, str]] = {      # 每個非 GET �
     ("POST", f"{_P}/iteration/proposals/{{proposal_id}}/select"): ("block", "會開始改版，產生新版本與模型費用"),
     ("POST", f"{_P}/iteration/next"): ("block", "會再測、改版、退回或再次結案"),
     ("POST", f"{_P}/iteration/reopen"): ("allow", "解除結案的唯一方式；不呼叫模型"),
+    ("POST", f"{_P}/iteration/closing-prd/cancel"): ("block", "結案後沒有停下的結案可以放棄"),
     ("PUT", f"{_P}/iteration/closing-prd"): ("allow", "上線成效在結案之後才會有；只存人填的內容"),
 }
 

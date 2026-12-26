@@ -3,8 +3,12 @@ from __future__ import annotations
 
 import logging
 import subprocess
+import sys
 from functools import lru_cache
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "poc-runtime"))
+from pocrt.sandbox import _clean_env     # noqa: E402
 
 log = logging.getLogger(__name__)
 DIR = Path(__file__).resolve().parents[2] / "poc-runtime" / "screenshot"
@@ -16,7 +20,7 @@ _PROBE = "import { existsSync } from 'node:fs'; import { chromium } from 'playwr
 def screenshot() -> dict:
     """{ok, reason}。每個行程只查一次；裝好套件後要重啟後端。"""
     try:
-        p = subprocess.run(["node", "--input-type=module", "-e", _PROBE], cwd=DIR, capture_output=True, timeout=20)
+        p = subprocess.run(["node", "--input-type=module", "-e", _PROBE], cwd=DIR, capture_output=True, timeout=20, env=_clean_env())
         reason = {0: None, 3: "沒有安裝 Chromium"}.get(p.returncode, "沒有安裝 playwright 套件")
     except FileNotFoundError:
         reason = "找不到 node"

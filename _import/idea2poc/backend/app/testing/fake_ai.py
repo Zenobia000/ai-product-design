@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 
-from ..iteration import stubs as iteration_stubs
+from ..iteration import closing_text, stubs as iteration_stubs
 from . import ai, stubs
 
 
@@ -66,7 +66,5 @@ def edits(i: ai.EditsIn) -> ai.EditsOut:
 
 
 def closing_prd(i: ai.ClosingIn) -> ai.ClosingOut:
-    d = iteration_stubs.closing_prd()
-    run = (i.run or {}).get("run_id")
-    return ai.ClosingOut(models=["fake"], title=i.product.title, sections=d.sections,
-                         requirements=[r.model_copy(update={"version": i.final_version, "run_id": run, "evidence_ids": [], "source": "ai_test" if run else "ai_inference"}) for r in d.requirements])
+    """只用這個專案的資料，不放虛構的內容。"""
+    return closing_text.build(i, closing_text.plain_draft(i), models=["fake"])

@@ -1,4 +1,4 @@
-"""改版與結案端點（契約 §2.4）。方案與改版是真的；結案 PRD 目前回固定假資料（C6）。
+"""改版與結案端點（契約 §2.4）。都是真的；做法在 iteration/changes.py 與 iteration/closing.py。
 
 前端要直接看各種狀態時：方案加 ?_stub=none|generating|ready|not_editable；改版加 ?_stub=1；結案 PRD 加 ?_stub=none|generating|ready|stale。
 """
@@ -10,7 +10,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Body, Query, Request, Response
 
 from .. import db, lifecycle
-from ..iteration import changes, site_edit, stubs
+from ..iteration import changes, closing, site_edit, stubs
 from ..iteration.schemas import (ClosingPrd, ClosingPrdPut, NextBody, NextResult, ProposalCreate, ProposalSelect,
                                  ProposalSet, ReopenBody, Revision)
 from ..testing.stubs import RUN_STATES
@@ -89,9 +89,9 @@ def revision_image(pid: str, revision_id: str, name: str):
     return Response(f.read_bytes(), media_type="image/png")
 
 
-@router.post("/next", status_code=202, response_model=NextResult, responses=errors(*dict.fromkeys((*START, *PROPOSE, "trial_not_waiting"))))
+@router.post("/next", status_code=202, response_model=NextResult, responses=errors(*dict.fromkeys((*START, *PROPOSE, "trial_not_waiting", "budget_exceeded"))))
 def next_step(pid: str, request: Request, body: NextBody = Body()):
-    """再測、再改、回到前面某一步、結案。"""
+    """再測、再改、回到前面某一步、結案。budget_exceeded 只有 revise 會回；finish 到上限時照樣回 202，工作直接是 paused_budget。"""
     p = need_write(pid)
     if body.action == "retest":
         return NextResult(action="retest", phase="testing", run=runs.retest(p, body.budget_usd if "budget_usd" in body.model_fields_set else None, body.target_version, body.device))
@@ -99,7 +99,7 @@ def next_step(pid: str, request: Request, body: NextBody = Body()):
         _propose(pid, body, request.app.state.orch)
         return NextResult(action="revise", phase="iteration")
     if body.action == "finish":
-        _updated(pid, "closing_prd", "0", "running")
+        closing.finish(p, request.app.state.orch, body.note or "")
         return NextResult(action="finish", phase="iteration")      # PRD 產生成功後才會變成 closed
     if body.step == "checkpoint":
         from .. import main
@@ -124,18 +124,19 @@ def reopen_project(pid: str, request: Request, body: Optional[ReopenBody] = None
     return NextResult(action="back", phase=phase)
 
 
-@router.get("/closing-prd", response_model=ClosingPrd, responses=READ)
-def get_closing_prd(pid: str, stub: Optional[Literal["none", "generating", "ready", "stale"]] = Query(None, alias="_stub", include_in_schema=False)):
-    need(pid)
-    return stubs.closing_prd(stub or ("stale" if any(h["action"] == "reopened" for h in lifecycle.history(pid)[-1:]) else "ready"))
+@router.get("/closing-prd", response_model=ClosingPrd, responses=errors("project_not_found", "not_found"))
+def get_closing_prd(pid: str, version: Optional[int] = VERSION, stub: Optional[Literal["none", "generating", "ready", "stale"]] = Query(None, alias="_stub", include_in_schema=False)):
+    p = need(pid)
+    return stubs.closing_prd(stub) if stub else closing.read(p, version)
 
 
-@router.put("/closing-prd", response_model=ClosingPrd, responses=errors("project_not_found", "replay_mode", "version_conflict"))
+@router.post("/closing-prd/cancel", response_model=ClosingPrd, responses=errors(*WRITE))
+def cancel_closing(pid: str):
+    """放棄因花費上限停下的結案，專案照常可以改。沒有停下的結案時，只回目前的內容。"""
+    return closing.cancel(need_write(pid))
+
+
+@router.put("/closing-prd", response_model=ClosingPrd, responses=errors("project_not_found", "replay_mode", "not_found", "version_conflict"))
 def put_closing_prd(pid: str, body: ClosingPrdPut):
     """結案後也能填：上線成效本來就是結案之後才有。"""
-    need_write(pid)
-    if body.base_version != 1:
-        raise fail("version_conflict", current_version=1)
-    d = stubs.closing_prd().model_copy(update={"version": 2, "outcome": body.outcome})
-    _updated(pid, "closing_prd", "2", "ready")
-    return d
+    return closing.put_outcome(need_write(pid), body.base_version, body.outcome)

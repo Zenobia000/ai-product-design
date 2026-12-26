@@ -26,15 +26,22 @@ function clustersOf(p: Project): PainCluster[] {
       const key = SOURCES.includes(e.source_type) ? e.source_type : "AI推測";
       by_source[key] = (by_source[key] ?? 0) + 1;
     }
-    return { id: `pain-${i + 1}`, summary: x.summary, evidence_count: x.evidence.length, by_source, quotes: x.evidence, unsupported: Boolean(x.unsupported) };
+    return { id: `pain-${i + 1}`, summary: x.summary, evidence_count: x.evidence.length, by_source, quotes: x.evidence, unsupported: Boolean(x.unsupported), rationale: x.rationale ?? null };
   });
 }
 
 const onlyAi = (c: PainCluster) => (c.by_source["爬蟲"] ?? 0) + (c.by_source["搜尋"] ?? 0) === 0;
 const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url.slice(0, 30); } };
 
+/** 沒有佐證的要分得出是誰提的：後端用 rationale 的開頭區分；舊資料沒有 rationale。 */
+function noSupport(c: PainCluster) {
+  if (c.rationale?.startsWith("AI 推測")) return "AI 推測・沒有找到佐證";
+  if (c.rationale?.startsWith("這是需求摘要裡列的痛點")) return "需求裡列的・沒有找到佐證";
+  return "沒有找到佐證";
+}
+
 function CountTag({ c }: { c: PainCluster }) {
-  if (c.unsupported) return <Tag tone="warn">沒有找到佐證</Tag>;
+  if (c.unsupported) return <Tag tone="warn">{noSupport(c)}</Tag>;
   if (onlyAi(c)) return <Tag tone="ai">AI 推測</Tag>;
   return <Tag tone="plain">{c.evidence_count} 則引用</Tag>;
 }
@@ -57,10 +64,13 @@ function Clusters({ clusters }: { clusters: PainCluster[] }) {
   const quoted = (c: PainCluster) => (c.unsupported || onlyAi(c) ? 0 : c.evidence_count);
   const total = clusters.reduce((sum, c) => sum + quoted(c), 0);
   const most = Math.max(...clusters.map(quoted));
+  const withQuotes = clusters.filter((c) => quoted(c) > 0).length;
+  const without = clusters.length - withQuotes;
+  const showQuotes = !current.unsupported && current.quotes.length > 0;
   const sources = sourcesOf(clusters);
   return (
     <>
-      {total > 0 && <p>{total} 則引用整理成 {clusters.length} 群</p>}
+      {total > 0 && <p>{total} 則引用整理成 {withQuotes} 個痛點{without > 0 && `，另有 ${without} 個沒有找到佐證`}</p>}
       {sources.length > 1 && <ul className={s.sources} aria-label="引用來源">{sources.map(([name, n]) => <li key={name}><Tag tone="plain">{name} {n} 則</Tag></li>)}</ul>}
       <p className={s.note}>依引用則數排列，則數不代表聲量。分群是 AI 整理的。</p>
       <div className={s.split}>
@@ -73,15 +83,15 @@ function Clusters({ clusters }: { clusters: PainCluster[] }) {
                   <b>{c.summary}</b>
                   {!c.unsupported && c.quotes[0] && <span className={s.quote}>「{c.quotes[0].quote}」</span>}
                   {most >= BAR_FROM && <span className={s.bar} aria-hidden="true"><span style={{ width: `${(quoted(c) / most) * 100}%` }} /></span>}
+                  <span><CountTag c={c} /></span>
                 </span>
-                <CountTag c={c} />
               </button>
             </li>
           ))}
         </ul>
         <section className={s.detail} aria-label="原文引用">
           <h2>{current.summary}</h2>
-          {current.unsupported && <p>研究沒有找到支持這一群的外部資料，只是 AI 的推測。</p>}
+          {current.rationale ? !showQuotes && <p className={s.note}>{current.rationale}</p> : current.unsupported && <p>研究沒有找到支持這一群的外部資料。</p>}
           {!current.unsupported && current.quotes.length === 0 && <p>這一群沒有引用。</p>}
           {!current.unsupported && current.quotes.map((q, i) => (
             <blockquote key={i}>
@@ -91,6 +101,7 @@ function Clusters({ clusters }: { clusters: PainCluster[] }) {
               </footer>
             </blockquote>
           ))}
+          {showQuotes && current.rationale && <p className={s.note}><Tag tone="ai">AI 推測</Tag> {current.rationale.replace(/^AI 推測[：:]\s*/, "")}</p>}
         </section>
       </div>
     </>
@@ -108,7 +119,7 @@ function Select({ pid, checkpoint, clusters, draft }: { pid: string; checkpoint:
   const describe = (id: string, fallback: string | null | undefined) => {
     const c = clusters.find((x) => x.id === id);
     if (!c) return fallback;
-    return c.unsupported ? "沒有找到佐證" : onlyAi(c) ? "AI 推測" : `${c.evidence_count} 則引用`;
+    return c.unsupported ? noSupport(c) : onlyAi(c) ? "AI 推測" : `${c.evidence_count} 則引用`;
   };
   return (
     <DecisionCard kind="decide" title={checkpoint.question || "用哪些痛點往下做產品？"}

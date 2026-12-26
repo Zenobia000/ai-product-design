@@ -150,7 +150,7 @@ async function expectClosed(page: Page) {
 test("結案要再次確認；結案後不能修改；重新打開後可以繼續", async ({ page }) => {
   await finish(page);
   await expect(title(page)).toHaveText("結案 PRD 與上線成效");
-  const run = await page.getByRole("link", { name: "看依據的內測" }).first().getAttribute("href", { timeout: WAIT });
+  const run = await page.getByRole("link", { name: "看內測報告" }).first().getAttribute("href", { timeout: WAIT });
   for (const path of [`${P}/testing/personas`, run!, `${P}/iteration/proposals`]) {
     await test.step(`結案後 ${path}`, async () => {
       await page.goto(path);

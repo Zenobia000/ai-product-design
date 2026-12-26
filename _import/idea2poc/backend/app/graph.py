@@ -413,7 +413,7 @@ def pain_cards(s: dict) -> list[dict]:
 
 def _source_desc(card: dict) -> str:
     if not card["evidence_count"]:
-        return "沒有找到佐證（AI 推測，未經研究驗證）"
+        return "沒有找到佐證" + ("（AI 推測，未經研究驗證）" if card["rationale"].startswith("AI 推測") else "")
     parts = "、".join(f"{k}{n}" for k, n in card["by_source"].items() if n)
     return f"{card['evidence_count']} 則引用：{parts}"
 
