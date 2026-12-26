@@ -147,6 +147,31 @@ def lookup_block(n: dict) -> str:
     return "\n**真實資料（建置時從網路查的，有出處；不是模擬）**\n\n" + "\n".join(lines) + "\n"
 
 
+# poc_build.known_limitations 有一部分是寫給開發與驗收程式看的（錯誤名稱、檔名、欄位名）；原文留在紀錄，給人看的文件只放白話
+_PAGE_STUB = re.compile(r"改用占位頁（頁面「([^」]+)」功能降級）")
+_PLAIN_LIMIT = (
+    (re.compile(r"^LLM 修正|修正全部失敗"), "有一次自動修改沒有套用成功，當時要改的問題可能還在"),
+    (re.compile(r"^依驗收問題（"), "依驗收結果自動修改過程式"),
+    (re.compile(r"^沿用的修正|先前版本的 LLM 修正沒有保留"), "重新產生頁面時，先前的某些修正沒有保留"),
+    (re.compile(r"owner=dev 的驗收問題"), "有些驗收問題這次沒有自動處理"),
+    (re.compile(r"^頁面「([^」]+)」篩選欄位"), r"頁面「\1」的篩選目前沒有作用"),
+)
+_INTERNAL = re.compile(r"[A-Za-z]+Error\b|src/|\.(?:jsx?|tsx?|json|css)\b|\b[a-z]+_[a-z_]+\b|LLM|owner=|\bbuild\b|\blayout\.|\btoken\b|^第 \d+ 次修正")
+
+
+def plain_limits(lines: list) -> list[str]:
+    out: list[str] = []
+    for line in (str(x).strip() for x in lines or []):
+        stub = _PAGE_STUB.search(line)
+        said = f"「{stub[1]}」這一頁自動產生失敗，目前是占位頁" if stub else next(
+            (m.expand(text) for pattern, text in _PLAIN_LIMIT if (m := pattern.search(line))), None)
+        if said is None and not _INTERNAL.search(line):
+            said = line
+        if said and said not in out:
+            out.append(said)
+    return out
+
+
 def readme_md(p: dict, poc: dict, vdir: str, has_dist: bool, acc: Optional[dict], brief: Optional[dict], notes: Optional[dict] = None) -> str:
     verdict = (f"v{acc['poc_version']} 第 {acc['round']} 輪驗收：{VERDICT_TEXT.get(acc['verdict'], acc['verdict'])}"
                f"（{sum(r['status'] == 'pass' for r in acc['results'] if not r['criterion_id'].startswith('SMOKE-'))}/{sum(not r['criterion_id'].startswith('SMOKE-') for r in acc['results'])} 項驗收條件通過）。{verdict_note(acc)}") if acc else "尚無驗收報告"
@@ -162,7 +187,7 @@ def readme_md(p: dict, poc: dict, vdir: str, has_dist: bool, acc: Optional[dict]
             "- 例如 AI 對話首頁的確認句是依你輸入的內容組成的，沒辦法事先錄好，所以在這份離線包裡**不會出聲**（文字照常顯示）。\n\n"
             "想改程式碼：`cd poc && npm install && npx vite`（開發模式）；`npx vite build` 重新產生 dist。\n"
             ) if has_dist else ("## 怎麼打開 POC\n\n這份成果包沒有已建置的 dist，請在 `poc/` 裡執行：`npm install && npx vite`。\n")
-    limits = _bullets(poc.get("known_limitations", []), "（無）")
+    limits = _bullets(plain_limits(poc.get("known_limitations", [])), "（無）")
     return (f"# {title}\n\n這是「Idea → POC」多 Agent 工具為你的點子產出的完整成果包。\n\n"
             f"- 專案：{p['id']}\n- POC 版本：v{poc.get('version', '?')}（目錄 `poc/`，來源 {vdir}）\n- 驗收：{verdict}\n"
             f"- 打包時間：{datetime.now().strftime('%Y-%m-%d %H:%M')}\n\n{notes_md(notes) + chr(10) if notes else ''}{dist}\n"

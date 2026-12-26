@@ -107,9 +107,14 @@ for (let i = 0; i < all.length; i++) {
     viewport: null, scroll_width: null, client_width: null }
   try {
     const sel = s.selector
+    if (s.only_if_empty) {     // a required field the plan left out: type it only when it is on screen and still empty
+      const field = locate(s.frame ? page.frameLocator(s.frame) : page, sel)
+      const empty = await field.waitFor({ state: 'visible', timeout: 1500 }).then(async () => (await field.inputValue()) === '', () => false)
+      if (!empty) r.skipped = true
+    }
     const root = s.frame ? page.frameLocator(s.frame) : page      // optional: CSS selector of an <iframe> the step targets
     if (s.viewport) await page.setViewportSize({ width: s.viewport[0], height: s.viewport[1] })
-    switch (s.action) {
+    switch (r.skipped ? 'screenshot' : s.action) {
       case 'goto': {
         // value: "" -> base url; "#/browse" -> hash route on base; "/x" or full url otherwise
         const v = s.value ?? ''
