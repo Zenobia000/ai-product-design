@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { ProjectShell } from "../../app/ProjectShell";
 import { ApiFailure, api, post, put } from "../../shared/api/client";
 import type { Schemas } from "../../shared/api/types";
-import { Button, ConfirmDialog, EmptyState, LinkButton, Notice, Select, Skeleton, Tag, TextArea, TextField, useClosed } from "../../shared/ui";
+import { Button, CLOSING_GIVEN_UP, ConfirmDialog, EmptyState, LinkButton, Notice, Select, Skeleton, Tag, TextArea, TextField, useClosed } from "../../shared/ui";
 import { useFlow } from "../../shared/api/queries";
 import { lostFixUnverified } from "../../shared/ui/LostFixes";
 import { FinishDialog, NOTE_HINT, NOTE_LABEL, ProjectPaused, finishBody, useDoc, useRefresh } from "./common";
@@ -26,6 +26,7 @@ function filledText(prd: Prd): string {
 }
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("zh-TW");
+const at = (iso: string) => `${day(iso)} ${new Date(iso).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
 /** 這是第幾份：每結案產生一次算一份，存成效不算。 */
 const editionOf = (prd: Prd) => prd.editions?.find((e) => e.version >= prd.version);
 
@@ -67,6 +68,16 @@ async function afterReopen(pid: string, phase: Schemas["NextResult"]["phase"], t
   return run ? `${base}/testing/runs/${run.id}/report` : base;
 }
 
+/** 做出目前版本的那一次改版；失敗或另一案的不算。最後一次沒改到內容（版本號仍會加一）時，要看它是從哪一版出發的。 */
+function madeBy(revisions: Schemas["Revision"][] | undefined, current: number | null | undefined) {
+  let version = current;
+  for (const r of [...(revisions ?? [])].reverse()) {
+    if (r.status === "no_change" && r.error?.code === "not_applied") version = r.base_version;
+    else if (r.status === "completed" && r.to_version === version) return r;
+  }
+  return undefined;
+}
+
 export function ClosingPage() {
   const { pid = "" } = useParams();
   const navigate = useNavigate();
@@ -82,7 +93,7 @@ export function ClosingPage() {
   const revisions = useDoc<Schemas["Revision"][]>(pid, ["revisions"], "/iteration/revisions", !closed).data;
   const lastRevision = revisions?.at(-1);
   const blocked = !flow || flow.actions?.includes("finish") ? null : flow.active_run_id ? "內測還在進行，結束後才能結案" : lastRevision?.status === "running" ? "改版還在進行，完成後才能結案" : "還有步驟沒完成，完成後才能結案";
-  const made = revisions?.filter((r) => r.status === "completed" && r.to_version === flow?.current_version).at(-1); // 做出目前版本的那一次；失敗、沒有改動或另一案的都不算
+  const made = madeBy(revisions, flow?.current_version);
   const unverified = made ? [...(made.not_done ?? []).map((n) => `沒做到：${n.text}`), ...(made.lost_fixes ?? []).map(lostFixUnverified), ...(made.unverified ?? [])] : [];
   const editions = [...(latest?.editions ?? [])].reverse();
   const viewing = old === undefined ? undefined : editions.find((e) => e.version === old);
@@ -93,7 +104,10 @@ export function ClosingPage() {
   const [note, setNote] = useState(sent);
   const [reopening, setReopening] = useState(false);
   const [reason, setReason] = useState("");
+  const here = useLocation().pathname;
   const retry = useMutation({
+    // 換掉換頁帶來的狀態：先前「已放棄這次結案」的提示要拿掉，意見留著
+    onMutate: (text: string) => navigate(here, { replace: true, state: { note: text } }),
     mutationFn: (text: string) => post(`/projects/${pid}/iteration/next`, finishBody(text)),
     onSuccess: (_, text) => { setNote(text); setOld(undefined); setFinishing(false); },
     onSettled: () => void refresh(),
@@ -104,12 +118,9 @@ export function ClosingPage() {
     // 連按兩次會回 project_not_closed：重新讀取即可
     onError: () => { setReopening(false); void refresh(); },
   });
-  const cancel = useMutation({ mutationFn: () => post<Prd>(`/projects/${pid}/iteration/closing-prd/cancel`),
-    onSuccess: async (left) => {
-      await refresh();
-      void navigate(left.status === "ready" ? `/projects/${pid}/iteration/closing-prd` : await afterReopen(pid, "iteration", undefined), { state: { notice: "已放棄這次結案，專案還沒結案" } });
-    },
-  });
+  const givenUp = async (left: Prd) => {
+    void navigate(left.status === "ready" ? `/projects/${pid}/iteration/closing-prd` : await afterReopen(pid, "iteration", undefined), { state: CLOSING_GIVEN_UP });
+  };
   const picking = useRef<HTMLDivElement>(null);
   const reopenCode = reopen.error instanceof ApiFailure ? reopen.error.code : undefined;
 
@@ -123,11 +134,7 @@ export function ClosingPage() {
   );
   const aside = job === "running" ? null : job === "paused_budget" ? (
     <>
-      <ProjectPaused pid={pid} />
-      <p className={s.meta}>調高上限後會接著產生 PRD 並結案。</p>
-      <p className={s.meta}>不想現在結案？放棄後專案維持未結案，可以繼續內測或改版。這次填的意見不會保留，已花的費用不會退回。</p>
-      <Button busy={cancel.isPending} onClick={() => cancel.mutate()}>{cancel.isPending ? "處理中" : "放棄這次結案"}</Button>
-      {cancel.error && <Notice tone="bad" title="沒有放棄成功，請再按一次" live="alert" />}
+      <ProjectPaused pid={pid} onGivenUp={givenUp} />
       {prd?.status === "ready" && <><OutcomeView prd={prd} hint={null} /><Button onClick={() => download(prd)}>匯出 Markdown</Button></>}
     </>
   ) : prd?.status === "ready" ? (
@@ -142,7 +149,7 @@ export function ClosingPage() {
 
   const picker = editions.length > 1 && (
     <div ref={picking}><Select label="看哪一份 PRD" value={String(old ?? editions[0]!.version)} onChange={(e) => { const v = Number(e.target.value); setOld(v === editions[0]!.version ? undefined : v); }}>
-      {editions.map((e, i) => <option key={e.number} value={e.version}>第 {e.number} 份・{day(e.generated_at)}{i === 0 && "（最新）"}</option>)}
+      {editions.map((e, i) => <option key={e.number} value={e.version}>第 {e.number} 份・{at(e.generated_at)}{i === 0 && "（最新）"}</option>)}
     </Select></div>
   );
   return (

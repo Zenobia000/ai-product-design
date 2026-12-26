@@ -343,6 +343,7 @@ def test_a_new_version_without_any_change_is_not_called_completed(client):
     choose(client, pid, proposed(client, pid, rid)["proposals"][0]["id"])
     r = last(client, pid, "completed", "no_change")
     assert (r["status"], r["to_version"], r["error"]["code"]) == ("no_change", None, "not_applied") and "沒有成功改到" in r["error"]["message"]
+    assert store.get_revision(r["id"])["data"]["made_version"] > r["base_version"] and "made_version" not in r      # 結案時往回找改版要經過這一版
 
 
 def test_what_was_left_out_is_listed_and_not_counted_as_done(client, monkeypatch):

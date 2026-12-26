@@ -100,6 +100,8 @@ def requirement(n: int, r: dict, i: ai.ClosingIn, known: dict[str, dict[str, Pro
 
 # ---------------------------------------------------------------- 各段內容
 def _with_source(body: str, *sources: str) -> str:
+    if body.strip().rstrip("。") == NONE:           # 沒有資料就沒有來源
+        return f"{NONE}。"
     return f"{body}\n來源：{'；'.join(dict.fromkeys(sources))}"
 
 
@@ -120,9 +122,10 @@ def completed(i: ai.ClosingIn) -> list[dict]:
 
 def included(i: ai.ClosingIn) -> list[dict]:
     """最終版本真的包含的改版：從最終版本沿著「從哪一版改來」往回找。改選另一案、重新上傳或退回重做之後，之前的改版就不在裡面。"""
-    by, out, v = {r["to_version"]: r for r in completed(i)}, [], i.final_version
+    by, out, v = {r["to_version"] or r.get("made_version"): r for r in i.revisions if r.get("status") == "completed" or r.get("made_version")}, [], i.final_version
     while (r := by.pop(v, None)) is not None:            # 用過就拿掉，紀錄有問題也不會繞圈
-        out.append(r)
+        if r["status"] == "completed":                   # 沒改到內容的那次也會多一版：經過它繼續往回找，但不算做了什麼
+            out.append(r)
         v = r["base_version"]
     return out[::-1]
 
@@ -131,10 +134,36 @@ def sent_revisions(i: ai.ClosingIn) -> list[dict]:
     return _recent(included(i))
 
 
+def _unrecorded(i: ai.ClosingIn) -> list[str]:
+    """0→1 原型階段改出來的版本：沒有改版紀錄，但不能說沒有改過。沒有說明的連在一起寫。"""
+    known, lines, bare = {r.get("to_version") or r.get("made_version") for r in i.revisions}, [], []
+
+    def flush() -> None:
+        if bare:
+            lines.append(f"{'、'.join(f'第 {v} 版' for v in bare)}：在開發原型時修改，這裡沒有逐項紀錄。")
+            bare.clear()
+    for v in range(2, i.final_version + 1):
+        if v in known:
+            flush()
+        elif said := " ".join(i.version_notes.get(v, "").split()):
+            flush()
+            lines.append(f"第 {v} 版：在開發原型時修改。使用者寫的說明：「{said}」")
+        else:
+            bare.append(v)
+    flush()
+    return lines
+
+
 def _revisions(i: ai.ClosingIn) -> str:
     kept = [r["to_version"] for r in included(i)]
     lines, titles = [], {(r["run_id"], x["id"]): f"{_at(r)}的問題「{x['title']}」" for r in i.runs for x in r.get("issues") or []}
-    for r in completed(i):
+    if i.product.source != "upload":
+        lines += _unrecorded(i)
+    for r in i.revisions:
+        if r.get("status") != "completed":
+            if r.get("made_version"):
+                lines.append(f"第 {r['made_version']} 版：沒有改到內容，和第 {r['base_version']} 版相同。")
+            continue
         lines.append(f"第 {r['base_version']} 版 → 第 {r['to_version']} 版：" + ("" if r["to_version"] in kept else "（沒有包含在最終版本）"))
         if r.get("source") == "direct" or not r.get("changes"):
             lines.append(f"- 使用者要求的修改：{r.get('note') or NONE}")
@@ -214,6 +243,12 @@ def build(i: ai.ClosingIn, draft: dict, **paid: Any) -> ai.ClosingOut:
                          requirements=[requirement(n, r, i, known) for n, r in enumerate(draft["requirements"], 1)], **paid)
 
 
+def _can(i: ai.ClosingIn) -> list[str]:
+    """有功能清單就只說清單裡的；概念書的主要功能不一定都做了。"""
+    f = i.features or {}
+    return [f"{label}：{_names(f[k])}" for k, label in (("usable", "可以試用"), ("simulated", "以模擬方式呈現")) if f.get(k)]
+
+
 def plain_draft(i: ai.ClosingIn) -> dict:
     """假 AI 用：不呼叫模型，只把專案自己的資料照順序排好。"""
     def lines(label: str) -> str:
@@ -221,9 +256,9 @@ def plain_draft(i: ai.ClosingIn) -> dict:
     issues = [(f"R{r['round']}-P{n}", x) for r in sent_runs(i) for n, x in enumerate(r.get("issues") or [], 1)]
     basis = dict.fromkeys(KINDS, [])
     wants = [{"text": f"解決「{x['title']}」", "acceptance": [x.get("recommendation") or "重新測試時不再出現這個問題"], "basis": {**basis, "issueIds": [k]}} for k, x in issues]
-    wants += [{"text": c["description"], "acceptance": [c["description"]], "basis": {**basis, "criterionIds": [c["id"]]}} for c in i.product.acceptance_criteria]
+    wants += [{"text": c["description"], "acceptance": ["試用時可以照這句話做到"], "basis": {**basis, "criterionIds": [c["id"]]}} for c in i.product.acceptance_criteria]
     done = [c["text"] for r in included(i) for c in r.get("changes") or []] + [r["note"] for r in included(i) if not r.get("changes") and r.get("note")]
     return {"problem": lines("想解決的問題") or i.product.summary.strip() or NONE, "problemBasis": {**basis, "issueIds": [k for k, _ in issues[:1]]}, "users": lines("目標客群") or NONE,
-            "solution": "；".join(done) or lines("主要功能") or "沒有改版，維持原本的內容。",
+            "solution": "；".join([*done, *_can(i)]) or lines("主要功能") or "沒有改版，維持原本的內容。",
             "unverified": ["這份文件由示範用的假 AI 依專案紀錄排列，沒有呼叫模型。", *(u for r in included(i) for u in r.get("unverified") or [])],
             "requirements": wants[:12] or [{"text": f"維持「{i.product.title}」目前的功能", "acceptance": ["網站可以打開"], "basis": basis}]}

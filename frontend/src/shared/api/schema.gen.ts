@@ -578,7 +578,7 @@ export interface paths {
         put?: never;
         /**
          * Next Step
-         * @description 再測、再改、回到前面某一步、結案。
+         * @description 再測、再改、回到前面某一步、結案。budget_exceeded 只有 revise 會回；finish 到上限時照樣回 202，工作直接是 paused_budget。
          */
         post: operations["next_step_api_projects__pid__iteration_next_post"];
         delete?: never;

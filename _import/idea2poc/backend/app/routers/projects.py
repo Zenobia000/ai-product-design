@@ -132,7 +132,7 @@ def raise_budget(pid: str, body: BudgetBody, request: Request):
     paused, stopped = paused_state(p, failed) is not None, (failed or {}).get("kind") == "budget"
     db.update_project(pid, options={**(p["options"] or {}), "budget_usd": body.limit_usd})
     now = db.get_project(pid)
-    resumed = any([testing_docs.resume_paused(now), changes.resume_paused(now), closing.resume_paused(now, request.app.state.orch)])      # 因上限停下的人設、計畫、方案或結案 PRD
+    resumed = closing.resume_paused(now, request.app.state.orch) or any([testing_docs.resume_paused(now), changes.resume_paused(now)])      # 先看結案：要接著結案，就不接續其他停著的人設、計畫、方案或改版
     if stopped and p["mode"] != "1to100":          # 上傳專案沒有 LangGraph 流程；重新開始產生工作由 C 線接
         request.app.state.orch.retry(pid)          # LangGraph 從停下的節點接續，前面的結果不重做
     return BudgetState(**budget.status(pid), resumed=paused or resumed)

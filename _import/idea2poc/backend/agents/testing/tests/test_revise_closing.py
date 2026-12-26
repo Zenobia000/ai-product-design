@@ -209,6 +209,39 @@ def test_only_what_led_to_the_final_version_counts_as_done(claude):  # noqa: F81
     assert "第 1 版 → 第 2 版：（沒有包含在最終版本）" in log and "A-MARK" in log and log.count("沒有包含在最終版本") == 1
 
 
+@pytest.mark.parametrize("final, more", [(3, []), (4, [("completed", 3, 4, None)])])
+def test_a_version_without_any_change_does_not_hide_the_earlier_ones(claude, final, more):  # noqa: F811
+    noop = {**rev(2, None, "NOOP-MARK"), "status": "no_change", "made_version": 3}
+    out = close(claude, prd(), final_version=final, runs=[], revisions=[rev(1, 2, "A-MARK"), noop, *(rev(b, t, "C-MARK") for _, b, t, _ in more)])
+    text, did = sent_text(claude.sent[0]), body(out, "做了什麼")
+    assert "A-MARK" in text and "NOOP-MARK" not in text and "沒有包含在最終版本" not in body(out, "改版紀錄")
+    assert "第 1 版到第 2 版" in did and "第 2 版到第" not in did and ("第 3 版到第 4 版" in did) == bool(more)
+
+
+def test_versions_made_before_testing_are_not_called_no_changes(claude):  # noqa: F811
+    log = lambda **kw: body(close(claude, prd(), runs=[], **kw), "改版紀錄")  # noqa: E731
+    assert log(final_version=1, revisions=[]).startswith("沒有資料")
+    said = log(final_version=4, revisions=[], version_notes={3: "書名要能搜尋\n而且快一點"})
+    assert "第 2 版：在開發原型時修改，這裡沒有逐項紀錄。" in said and "第 3 版：在開發原型時修改。使用者寫的說明：「書名要能搜尋 而且快一點」" in said and "第 4 版：" in said
+    assert "第 2 版、第 3 版：在開發原型時修改" in log(final_version=3, revisions=[])
+    noop = {**rev(2, None, "NOOP-MARK"), "status": "no_change", "made_version": 3}
+    said = log(final_version=3, revisions=[rev(1, 2, "A-MARK"), noop])
+    assert "第 3 版：沒有改到內容，和第 2 版相同。" in said and "在開發原型時" not in said
+    assert "書名" not in sent_text(claude.sent[1])
+
+
+def test_the_plain_draft_only_claims_what_can_be_tried():
+    from backend.app.iteration import closing_text
+    product = PRODUCT.model_copy(update={"summary": "主要功能：刊登書籍；搜尋；配對"})
+    i = ai.ClosingIn(product=product, final_version=1, features={"usable": ["搜尋"], "simulated": ["寄信"], "not_implemented": ["配對"]})
+    did = closing_text.plain_draft(i)["solution"]
+    assert "搜尋" in did and "模擬" in did and "寄信" in did and "刊登書籍" not in did and "配對" not in did
+
+
+def test_no_source_is_named_for_what_is_not_there(claude):  # noqa: F811
+    assert body(close(claude, prd(users="沒有資料")), "給誰用") == "沒有資料。"
+
+
 def test_a_file_uploaded_later_holds_none_of_the_earlier_changes(claude):  # noqa: F811
     from backend.app.iteration import closing_text
     i = ai.ClosingIn(product=PRODUCT, final_version=3, revisions=[rev(1, 2, "A-MARK"), rev(2, 2, "LOOP-MARK")])
@@ -218,10 +251,24 @@ def test_a_file_uploaded_later_holds_none_of_the_earlier_changes(claude):  # noq
 
 @pytest.mark.parametrize("text, summary, wrong", [
     ("學生讀書時注意力容易分散", "幫助注意力容易分散的學生", False), ("幫小店家提升轉換率", "讓小店家的轉換率變好", False), ("產生完成的使用者報告", "", False), ("一眼看出真人會不會找到入口", "", False),
-    ("首頁更能吸引注意力", "預約座位", True), ("提升網站轉換率", "預約座位", True), ("八成使用者會找到", "給使用者", True), ("80% 的使用者會找到", "給使用者", True), ("真人會覺得好用", "預約座位", True)])
+    ("首頁更能吸引注意力", "預約座位", True), ("提升網站轉換率", "預約座位", True), ("八成使用者會找到", "給使用者", True), ("80% 的使用者會找到", "給使用者", True), ("真人會覺得好用", "預約座位", True),
+    # 不管專案怎麼介紹自己，寫成結果就擋
+    ("第 3 版提升了轉換率", "幫小店家提升轉換率", True), ("新版的轉換率提升了 20%", "提升轉換率", True), ("改版後滿意度明顯上升", "提高滿意度", True), ("已成功改善注意力", "改善注意力", True),
+    ("這一版讓轉換率變好", "讓轉換率變好", True), ("滿意度達到九成", "提高滿意度", True), ("寫著「新版提升了轉換率」", "提升轉換率", True),
+    # 提到主題、做相關的功能、引用專案自己的話，都可以
+    ("最終版本加入提升轉換率的建議", "提供提升轉換率的建議", False), ("新版可以填提高滿意度的簡短問卷", "提高滿意度", False), ("這是給想提升轉換率的小店家用的工具", "幫小店家提升轉換率", False),
+    ("使用者說「轉換率提升了 5%」", "轉換率提升了 5%", False)])
 def test_the_products_own_subject_may_be_named_but_not_a_finding_about_people(text, summary, wrong):
     from backend.agents.testing import closing
     assert closing.claims(text, summary) is wrong
+
+
+def test_the_users_own_criterion_may_be_repeated_as_a_requirement():
+    from backend.agents.testing import closing
+    goal = "轉換率達到 5%"
+    draft = prd({**req(), "text": goal, "acceptance": [goal]})
+    assert closing.accept(draft, {}, goal, (goal,)).value and not closing.accept(draft, {}, goal).value
+    assert not closing.accept({**draft, "solution": goal}, {}, goal, (goal,)).value
 
 
 def test_what_is_not_known_may_be_said_in_any_words(claude):  # noqa: F811

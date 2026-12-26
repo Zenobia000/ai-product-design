@@ -164,7 +164,7 @@ test("可以切換看舊的一份：標依舊版產生，成效只能看；填�
   const user = userEvent.setup();
   renderApp(`${PATH}/closing-prd`);
   expect(await screen.findByText("2026/12/20 填寫，當時是第 1 版")).toBeInTheDocument();
-  await user.selectOptions(screen.getByRole("combobox", { name: "看哪一份 PRD" }), "第 1 份・2026/12/20");
+  await user.selectOptions(screen.getByRole("combobox", { name: "看哪一份 PRD" }), (await screen.findByRole("option", { name: /^第 1 份・2026\/12\/20 \d\d:\d\d$/ })) as HTMLOptionElement);
   expect(await screen.findByRole("heading", { name: "舊的一份" })).toBeInTheDocument();
   expect(screen.getByText("你在看第 1 份，不是最新的")).toBeInTheDocument();
   expect(screen.queryByText("依舊版產生")).not.toBeInTheDocument();
@@ -195,7 +195,7 @@ test("結案時沒有產生 PRD 的舊專案，可以直接重新打開", async 
 test("再結案一次送出失敗時，填好的意見還在", async () => {
   server.use(
     http.get("/api/projects/:pid/flow", () => HttpResponse.json({ ...flow, current_version: 3, actions: ["finish"] })),
-    http.post(`${API}/next`, () => HttpResponse.json({ detail: { code: "budget_exceeded", message: "花費到上限" } }, { status: 409 })),
+    http.post(`${API}/next`, () => HttpResponse.json({ detail: { code: "run_active", message: "內測還在進行" } }, { status: 409 })),
   );
   const user = userEvent.setup();
   renderApp(`${PATH}/closing-prd`);
@@ -206,6 +206,24 @@ test("再結案一次送出失敗時，填好的意見還在", async () => {
   await user.click(box.getByRole("button", { name: "結案" }));
   expect(await box.findByRole("alert")).toBeInTheDocument();
   expect(box.getByLabelText(/想加註的意見/)).toHaveValue("寫短一點");
+});
+test("放棄後的提示，再送出結案就拿掉；沒改到內容的版本不會讓未驗證清單變空", async () => {
+  server.use(
+    http.get("/api/projects/:pid/flow", () => HttpResponse.json({ ...flow, current_version: 3, actions: ["finish"] })),
+    http.get(`${API}/revisions`, () => HttpResponse.json([revision(), { ...revision("no_change"), id: "rev_demo-2", base_version: 2, to_version: null, unverified: [], error: { code: "not_applied", message: "x" } }])),
+    http.post(`${API}/next`, () => HttpResponse.json({ action: "finish", phase: "iteration" }, { status: 202 })),
+  );
+  const user = userEvent.setup();
+  const { router } = renderApp(`${PATH}/closing-prd`);
+  await screen.findByRole("button", { name: "再結案一次" });
+  await router.navigate(`${PATH}/closing-prd`, { state: { notice: "已放棄這次結案，專案還沒結案" } });
+  expect(await screen.findByText("已放棄這次結案，專案還沒結案")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "再結案一次" })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: "再結案一次" }));
+  const box = within(screen.getByRole("dialog"));
+  expect(await box.findByText("真人是否看得到按鈕")).toBeInTheDocument();
+  await user.click(box.getByRole("button", { name: "結案" }));
+  await waitFor(() => expect(screen.queryByText("已放棄這次結案，專案還沒結案")).not.toBeInTheDocument());
 });
 test("到上限停下時可以放棄這次結案", async () => {
   let stopped = false;
