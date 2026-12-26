@@ -7,19 +7,27 @@
 """
 from __future__ import annotations
 
+import ipaddress
+import logging
 import os
 import re
+import socket
 import sys
+import time
 from pathlib import Path
+from threading import Thread
 from typing import Optional
 from urllib.parse import quote, unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "poc-runtime"))
-from pocrt.paths import preview_origin                      # noqa: E402
+from pocrt import preview as pocrt_preview                  # noqa: E402
+from pocrt.paths import preview_binds, preview_origin       # noqa: E402
 from pocrt.preview import PreviewServer, ensure_preview_server, host_label  # noqa: E402
 
 from . import db, test_grants, uploads
 from .origin import allowed_origins
+
+log = logging.getLogger(__name__)
 
 TYPES = {
     ".html": "text/html", ".htm": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript",
@@ -99,23 +107,96 @@ def server(**options) -> PreviewServer:
     return PreviewServer(site=respond, **options)
 
 
-def test_server() -> Optional[PreviewServer]:
-    """內測專用埠：只給執行器，只開得到登記中的版本。沒設 POC_PREVIEW_TEST_PORT 就沒有。"""
-    port = os.environ.get("POC_PREVIEW_TEST_PORT")
+def _ips(host: str) -> set:
+    try:
+        return {ipaddress.ip_address(a[4][0].split("%")[0]) for a in socket.getaddrinfo(host, None)}
+    except (OSError, ValueError):
+        return set()
+
+
+def _test_address() -> Optional[tuple[str, int]]:
+    """內測專用埠的（位址, 埠）；沒設回 None，設錯就報錯。"""
+    port, host = os.environ.get("POC_PREVIEW_TEST_PORT", "").strip(), os.environ.get("POC_PREVIEW_TEST_BIND", "").strip()
     if not port:
         return None
+    if not port.isascii() or not port.isdigit() or not 0 < int(port) < 65536:
+        raise RuntimeError("POC_PREVIEW_TEST_PORT 要是 1 到 65535 的數字")
     # 一定要指定位址：和產品用的埠分在不同網路，綁全部位址就白分了。
-    host = os.environ.get("POC_PREVIEW_TEST_BIND", "")
-    if host in ("", "0.0.0.0", "::"):
-        raise RuntimeError("POC_PREVIEW_TEST_BIND 要指定執行器那個網路上的位址")
-    return server(host=host, port=int(port), test=test_grants)
+    ips = _ips(host) if host else set()
+    if not ips or any(ip.is_unspecified for ip in ips):
+        raise RuntimeError("POC_PREVIEW_TEST_BIND 要指定執行器那個網路上的位址，不可以空著或用 0.0.0.0")
+    return host, int(port)
+
+
+def test_server() -> Optional[PreviewServer]:
+    """內測專用埠：只給執行器，只開得到登記中的版本。沒設 POC_PREVIEW_TEST_PORT 就沒有。"""
+    at = _test_address()
+    return server(host=at[0], port=at[1], test=test_grants) if at else None
+
+
+WAIT_SECONDS = 60.0                                   # 預覽是獨立程序時會和後端同時啟動，要等它開好
+
+
+def _connects(host: str, port: int) -> bool:
+    try:
+        with socket.create_connection((host, port), 2):
+            return True
+    except OSError:
+        return False
+
+
+def test_port_problem(wait: float) -> Optional[str]:
+    """內測的隔離少了什麼（白話）；都對回 None。除了看設定，也實際連連看：預覽可能是另一個程序，設定不一定和後端相同。"""
+    try:
+        at = _test_address()
+    except RuntimeError as e:
+        return str(e)
+    if not at:
+        return "沒有設定內測專用的預覽埠：請設 POC_PREVIEW_TEST_PORT 與 POC_PREVIEW_TEST_BIND"
+    host, port = at
+    mine = _ips(host)
+    for bind in preview_binds():
+        ips = _ips(bind)
+        if any(ip.is_unspecified for ip in ips):
+            return f"產品預覽聽所有位址（POC_PREVIEW_BIND={bind}），執行器也連得到：請改成只列產品要用的位址"
+        if ips & mine or any(ip.is_loopback for ip in ips) and any(ip.is_loopback for ip in mine):
+            return f"產品預覽（POC_PREVIEW_BIND 的 {bind}）和內測埠（POC_PREVIEW_TEST_BIND={host}）在同一個位址，執行器也連得到產品預覽：請分在不同網路的位址"
+    end = time.monotonic() + wait
+    while pocrt_preview._listening(host, port, pocrt_preview.TEST_VERSION) is None:
+        if time.monotonic() >= end:
+            return f"內測專用的預覽埠 {host}:{port} 開不到，或被別的程式佔用：請確認預覽程序已啟動，設定也和後端相同"
+        time.sleep(0.5)
+    product = pocrt_preview.PREVIEW_PORT
+    if port != product and _connects(host, product):
+        return f"從執行器的網路連得到產品預覽（{host}:{product}）：請檢查預覽程序的 POC_PREVIEW_BIND"
+    return None
+
+
+def _check_test_port(wait: float) -> None:
+    """接了執行器又用真的 AI：內測的隔離沒有做好就不啟動。示範模式只警告，不擋也不等。"""
+    from .testing import ai
+    has_tester = bool(os.environ.get("UXT_TESTER_URL"))
+    if has_tester and not ai.mocked():
+        if why := test_port_problem(wait):
+            raise RuntimeError(f"用真的 AI 內測之前，要先把執行器和產品預覽隔開。{why}")
+    elif has_tester or os.environ.get("POC_PREVIEW_TEST_PORT"):
+        def warn() -> None:
+            if why := test_port_problem(wait):
+                log.warning("內測的隔離沒有做好，只能用在示範。%s", why)
+        Thread(target=warn, daemon=True, name="test-port-check").start()
 
 
 def ensure(port: Optional[int] = None) -> None:
     """後端啟動時呼叫：重啟後不必等做新原型，舊版本就打得開。"""
     ensure_preview_server(port=port, site=respond)
-    if os.environ.get("IDEA2POC_PREVIEW_AUTOSTART") != "0" and (t := test_server()):
-        t.start()
+    here = os.environ.get("IDEA2POC_PREVIEW_AUTOSTART") != "0"
+    if here:
+        try:                                                    # 已經有同類的在聽就沿用；開不起來由下面的檢查說明
+            if (at := _test_address()) and pocrt_preview._listening(*at, pocrt_preview.TEST_VERSION) is None:
+                test_server().start()
+        except (OSError, RuntimeError) as e:
+            log.warning("內測專用的預覽埠沒有開：%s", e)
+    _check_test_port(3.0 if here else WAIT_SECONDS)
 
 
 if __name__ == "__main__":
@@ -124,10 +205,9 @@ if __name__ == "__main__":
         load_dotenv(find_dotenv(usecwd=True))
     except ImportError:
         pass
-    if t := test_server():
-        t.start()
-    # 可以用逗號列多個位址（例如對外那個網路＋127.0.0.1，後端的截圖要用後者）
-    *more, last = [h.strip() for h in os.environ.get("POC_PREVIEW_BIND", "127.0.0.1").split(",") if h.strip()]
-    for host in more:
-        server(host=host).start()
-    server(host=last).start(background=False)
+    # 可以用逗號列多個位址（例如對外那個網路＋127.0.0.1，後端的截圖要用後者）。
+    # 內測埠最後開：後端看到它開好，就知道產品用的都開好了，可以檢查執行器連不連得到。
+    *more, last = [server(host=h) for h in preview_binds()] + [s for s in [test_server()] if s]
+    for s in more:
+        s.start()
+    last.start(background=False)
