@@ -16,7 +16,7 @@ export function useReportView() {
 }
 
 /** 交接物的最新版；還沒產生回 null。 */
-export const useArtifact = <T>(pid: string, kind: "persona_debate" | "gap_questionnaire") =>
+export const useArtifact = <T>(pid: string, kind: "persona_debate" | "gap_questionnaire" | "research_report") =>
   useQuery({
     queryKey: [...projectKey(pid), "artifact", kind],
     queryFn: async () => {

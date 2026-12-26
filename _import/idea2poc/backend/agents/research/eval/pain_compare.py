@@ -104,7 +104,7 @@ def one(arm: str, case: dict) -> dict:
         failed = [x for x in ctx.rs["log"] if "分析失敗" in x]
         pains = (grouped_before if arm == "before" else agent.cluster)(complaints, brief, ctx)
     use = state.get("llm_usage") or []
-    return {"pains": pains, "bad": score(pains, case), "notes": [*failed, *(w for w in ctx.warnings if "沒有核對完成" in w)], "cost": sum(u.get("cost_usd") or 0 for u in use),
+    return {"pains": pains, "bad": score(pains, case), "notes": [*failed, *(w for w in ctx.warnings if "沒有核對完引用" in w)], "cost": sum(u.get("cost_usd") or 0 for u in use),
             "calls": len(use), "tokens": (sum(u.get("prompt_tokens") or 0 for u in use), sum(u.get("completion_tokens") or 0 for u in use))}
 
 

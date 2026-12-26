@@ -145,6 +145,7 @@ class ResearchReport(ArtifactBase):
     mvp_suggestions: list[MvpSuggestion] = []
     differentiators: list[Differentiator] = []   # 差異化重點（競品分析卡用）；沒有就是空陣列並在 warnings 說明，不失敗
     warnings: list[str] = []                 # 降級交出的原因（白話一句一條；研究 Agent 或契約 degrade 補，研究卡照實顯示）；沒有＝完整
+    warning_kinds: dict[str, Literal["pains", "competitors", "differentiators"]] = {}   # 哪一句 warnings 屬於哪一頁（鍵＝warnings 的原句）；沒列到的（含舊報告）沒有分類，顯示在痛點頁
 
 
 # ---------------------------------------------------------------- DesignSpec  (#2 → #3、#1)
@@ -443,6 +444,8 @@ class DebateQuestion(Base):
     pro_turns: int = 0                       # 程式從 turns 算
     con_turns: int = 0
     common_ground: list[str] = []
+    pro_concern: str = ""                    # 主持人小結：主張 pro 的人在意什麼，一句；沒有人主張那一邊或整理不出來就是空字串
+    con_concern: str = ""
     one_sided: bool = False                  # 辯論一面倒：最後一輪沒有任何 con 或 neutral 的發言；程式判斷
     one_sided_note: Optional[str] = None
 

@@ -143,8 +143,11 @@ def _n_items(last: Any, key: str) -> int:
     return len(as_list(as_dict(last).get(key)))
 
 
-def _warn(ctx: "_Ctx", text: str) -> None:
+def _warn(ctx: "_Ctx", text: str, kind: str = "") -> None:
+    """kind: the page it belongs to, pains / competitors / differentiators; "" = none of them."""
     ctx.warnings.append(text)
+    if kind:
+        ctx.warning_kinds[text] = kind
     ctx.log(text)
 
 
@@ -191,7 +194,7 @@ def _run_analysis(ctx: "_Ctx", what: str, call: Callable[[str, int], Any]) -> An
             return call("strong", 1)
         except (QuotaExceeded, ModelUnavailable, RateLimited, StepDeadline) as e:
             why = _STRONG_FAILED.get(e.error_kind, "強模型這次沒有回覆")
-    _warn(ctx, f"{why}，{what}改用輕量模型")
+    _warn(ctx, f"{why}，{what}改用輕量模型", "differentiators" if what == "差異化分析" else "competitors")
     return call("default", 2)
 
 
@@ -202,6 +205,7 @@ class _Ctx:
         self.on_progress = on_progress
         self.t0 = time.perf_counter()
         self.warnings: list[str] = []          # plain sentences for research_report.warnings (when the schema has the field)
+        self.warning_kinds: dict[str, str] = {}
 
     def log(self, msg: str) -> None:
         line = f"[{time.perf_counter() - self.t0:5.1f}s] {msg}"
@@ -400,13 +404,19 @@ _LIST = r"#?\d+(?:\s*[、,，和與及]\s*#?\d+)*"
 _NUMBERS = re.compile(rf"\s*[（(]\s*(?:編號|抱怨|意見|第)?\s*(?P<a>{_LIST})\s*號?\s*[）)]|(?:編號|抱怨|意見|第)\s*(?P<b>{_LIST})\s*[號則]?\s*(?:的?(?:抱怨|意見|留言|貼文))?|(?<![\dA-Za-z.])(?P<c>{_LIST})\s*號?\s*{_SAID}")
 
 
+def _said(c: dict) -> str:
+    """The author's own words between 「」, never our paraphrase: that would read as a quote."""
+    q = " ".join(str(c["quote"]).split())
+    return f"「{q[:40]}{'…' if len(q) > 40 else ''}」"
+
+
 def _no_numbers(text: Any, by_n: dict[int, dict]) -> str:
     """The numbers of the opinions are ours, not the reader's: put the words of the opinion there, or nothing. A count (「有 5 則提到」) and any other number stay."""
     def put(m: re.Match) -> str:
         ns = [int(x) for x in re.findall(r"\d+", m["a"] or m["b"] or m["c"])]
         if not all(n in by_n for n in ns) or (m["c"] and re.search(r"[有共約]\s*$", m.string[:m.start()])):
             return m[0]
-        return "" if m["a"] else "、".join(f"「{by_n[n]['complaint']}」" for n in ns[:2])
+        return "" if m["a"] else "、".join(_said(by_n[n]) for n in ns[:2])
     return _NUMBERS.sub(put, text).strip() if isinstance(text, str) else ""
 
 
@@ -459,7 +469,7 @@ def cluster(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> list[PainPoi
         covered |= {i for i in x["covers"] if any(f"u{i}-{n}" in ok for n in held)}
         if not held:
             if not x["covers"]:                            # one of the user's own pain points is listed below in the user's words
-                bare.append(PainPoint(summary=x["summary"], frequency=0, evidence=[], unsupported=True, rationale="AI 推測：找到的意見撐不住這個說法"))
+                bare.append(PainPoint(summary=x["summary"], frequency=0, evidence=[], unsupported=True, rationale="AI 推測：找到的意見和這個說法對不上"))
             continue
         # one piece of evidence per source; frequency = number of distinct sources
         per_url: dict[str, dict] = {}
@@ -471,15 +481,15 @@ def cluster(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> list[PainPoi
     pains.sort(key=lambda p: -p.frequency)
     off = set(_nums(out.get("off_topic"), by_n)) - used
     rest = len(by_n) - len(used) - len(off)
-    eg = lambda ns: "、".join(f"「{by_n[n]['complaint']}」" for n in sorted(ns)[:3])                # noqa: E731
+    eg = lambda ns: "、".join(_said(by_n[n]) for n in sorted(ns)[:3])                # noqa: E731
     if off:                                                # said, never dropped in silence
-        _warn(ctx, f"找到的 {len(by_n)} 則意見裡，有 {len(off)} 則和這個產品無關，沒有列入痛點，例如：{eg(off)}")
+        _warn(ctx, f"找到的 {len(by_n)} 則意見裡，有 {len(off)} 則和這個產品無關，沒有列入痛點，例如：{eg(off)}", "pains")
     if rest:
-        _warn(ctx, f"另有 {rest} 則意見沒有歸進任何痛點" if off else f"找到的 {len(by_n)} 則意見裡，有 {rest} 則沒有歸進任何痛點")
+        _warn(ctx, f"另有 {rest} 則意見沒有歸進任何痛點" if off else f"找到的 {len(by_n)} 則意見裡，有 {rest} 則沒有歸進任何痛點", "pains")
     if unchecked:
-        _warn(ctx, "引用沒有核對完成，請自己看原文是不是撐得住痛點")
+        _warn(ctx, "這次沒有核對完引用。採納前，請點「看原文」確認說的是同一件事。", "pains")
     if weak:
-        _warn(ctx, f"有 {len(weak)} 則意見核對原文後撐不住痛點，沒有算進引用，例如：{eg(weak)}")
+        _warn(ctx, f"有 {len(weak)} 則意見的原文和痛點說的不是同一件事，沒有算進引用，例如：{eg(weak)}", "pains")
     ctx.rs["stats"].update({"complaints_off_topic": len(off), "complaints_unplaced": rest, "complaints_not_supporting": len(weak)})
     guessed = []
     for ai in dicts(out.get("ai_inferred"))[:3]:          # the model's own guesses: no evidence, said plainly (never AI推測 evidence)
@@ -489,7 +499,7 @@ def cluster(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> list[PainPoi
     if not (pains or bare or guessed) and regen.note(ctx.state):
         raise LLMError("重新產生時沒有整理出任何痛點")
     if pains or bare or guessed:                           # what the user came with never disappears in silence
-        pains += [PainPoint(summary=x, frequency=0, evidence=[], unsupported=True, rationale="這是需求摘要裡列的痛點，這次沒有找到佐證") for i, x in own.items() if i not in covered]
+        pains += [PainPoint(summary=x, frequency=0, evidence=[], unsupported=True, rationale="這是需求摘要裡列的痛點，這次沒有找到佐證。不代表問題不存在，可以用問卷或訪談確認。") for i, x in own.items() if i not in covered]
         pains += [*bare, *guessed]
     else:            # nothing found: left empty, the contract falls back to the brief's pain points (unsupported) and says so
         ctx.log("沒有找到任何痛點，交給契約改用需求摘要裡的痛點（標「沒有找到佐證」）")
@@ -528,10 +538,10 @@ def competitors(apps: list[dict], comp_docs: list[Document], complaints: list[di
             raise
         out = {"competitors": found}
         if late:
-            _warn(ctx, f"AI 後來沒有回覆，競品比較只用先前已經找到的 {len(found)} 家")
+            _warn(ctx, f"AI 後來沒有回覆，競品比較只用先前已經找到的 {len(found)} 家", "competitors")
         bad = _n_items(seen.get("last"), "competitors") - len(out["competitors"])
         if bad:
-            _warn(ctx, f"競品比較的回覆裡有 {bad} 家資料格式不對，已略過")
+            _warn(ctx, f"競品比較的回覆裡有 {bad} 家資料格式不對，已略過", "competitors")
     known_urls = {a["url"] for a in apps if a.get("url")} | {d.url for d in comp_docs} | attachments.citable_urls(ctx.state)
     result = []
     for c in out.get("competitors", [])[:6]:
@@ -548,7 +558,7 @@ def competitors(apps: list[dict], comp_docs: list[Document], complaints: list[di
             continue
     ctx.log(f"競品比較完成：{len(result)} 家（有來源 {sum(1 for c in result if c.url)}）")
     if len(result) < 3:                                # handed over as it is, never filled up (PM 2026-12-21); the card shows this line
-        _warn(ctx, f"這次只找到 {len(result)} 家可比較的產品" if result else "沒有找到可比較的產品")
+        _warn(ctx, f"這次只找到 {len(result)} 家可比較的產品" if result else "沒有找到可比較的產品", "competitors")
     return result
 
 
@@ -595,7 +605,7 @@ def synthesize(brief: IdeaBrief, pains: list[PainPoint], comps: list[Competitor]
         if regen.note(ctx.state) or not (late or type(e) is LLMError):
             raise
         if late:
-            _warn(ctx, "AI 沒有回覆，差異化重點與功能建議沒有整理完；痛點與競品照常保留")
+            _warn(ctx, "AI 沒有回覆，差異化重點與功能建議沒有整理完；痛點與競品照常保留", "differentiators")
         last = seen.get("last")
         last = last[0] if isinstance(last, list) and last else last
         out = {"opportunities": texts(as_dict(last).get("opportunities")), "mvp_suggestions": _usable(last, "mvp_suggestions", _MvpDraft),
@@ -609,9 +619,9 @@ def synthesize(brief: IdeaBrief, pains: list[PainPoint], comps: list[Competitor]
     for n in notes:
         ctx.log(f"差異化重點：{n}")
     if not diffs:
-        _warn(ctx, "這次沒有整理出和 AI 自動化有關的差異化重點" + ("（模型給的都不合格）" if notes else ""))
+        _warn(ctx, "這次沒有整理出和 AI 自動化有關的差異化重點" + ("（模型給的都不合格）" if notes else ""), "differentiators")
     elif len(diffs) < 3:
-        _warn(ctx, f"這次只整理出 {len(diffs)} 條和 AI 自動化有關的差異化重點")
+        _warn(ctx, f"這次只整理出 {len(diffs)} 條和 AI 自動化有關的差異化重點", "differentiators")
     ctx.log(f"差異化重點 {len(diffs)} 條（有佐證 {sum(not d.unsupported for d in diffs)}）")
     mvps, raw_refs = [], []
     for i, m in enumerate(out.get("mvp_suggestions", [])[:8], 1):
@@ -668,6 +678,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None) -> dict:
                             pain_points=pains, competitors=comps, opportunities=opps, mvp_suggestions=mvps, differentiators=diffs)
     if ctx.warnings and "warnings" in ResearchReport.model_fields:   # the architect's field (extra="forbid": only once it exists)
         report.warnings = list(dict.fromkeys(ctx.warnings))
+        report.warning_kinds = dict(ctx.warning_kinds)
     ctx.rs["stats"]["warnings"] = list(dict.fromkeys(ctx.warnings))
     ctx.rs["stats"].update({"docs": len(pain_docs), "apps": len(apps), "competitors": len(comps),
                             "pain_points": len(pains), "issues": check_report(report)})

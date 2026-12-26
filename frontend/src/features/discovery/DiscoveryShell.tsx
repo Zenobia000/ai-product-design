@@ -76,7 +76,7 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
 
   const shown = preview.data && {
     rerun: preview.data.rerun_stages.map((x) => ({ label: x.label, pastCostUsd: x.past_cost_usd })),
-    stale: preview.data.will_mark_stale,
+    stale: preview.data.will_mark_stale.map((kind) => ({ kind })),
     estimatedUsd: preview.data.estimated_cost_usd,
     remainingUsd: preview.data.budget.remaining_usd,
     blockedReason: preview.data.blocked_reason ?? undefined,

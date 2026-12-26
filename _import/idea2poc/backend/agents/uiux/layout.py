@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import re
 
+from ..common import place
+
 ARCHETYPES = ("catalog", "chat_first", "dashboard", "feed", "wizard", "map_list", "calendar")
 NAVS = ("top", "bottom_tabs", "sidebar", "none")
 VARIANTS = {"card_grid": ("grid", "list", "compact", "feed"), "list": ("plain", "timeline", "compact", "calendar"),
@@ -43,8 +45,7 @@ KEYWORDS = {
     "dashboard": r"記帳|花費|開銷|支出|收入|預算|統計|報表|圖表|趨勢|數據|總覽|進度|達成|目標|血壓|血糖|體重|步數|睡眠|營收|庫存|"
                  r"業績|成績|分數|排行|儀表|(?:記錄|紀錄).{0,4}(?:變化|趨勢)|每[日天週月].{0,4}(?:紀錄|記錄|量)",
     "wizard": r"申請|報名|填寫|問卷|步驟|一步一步|逐步|引導|評估|測驗|檢測|篩檢|開戶|履歷|填表|估價|試算|報價",
-    "map_list": r"地圖|附近|周邊|鄰近|定位|地點|路線|導航|距離|店家|景點|據點|停車|充電站|站點|攤位|哪裡有|在哪|"
-                r"找.{0,4}(?:店|餐廳|診所|藥局|廁所)",
+    "map_list": f"{place.NEAR}|{place.VAGUE}",             # 有歧義的詞要有現實位置的線索才算（place.clue）
     "calendar": r"行事曆|日曆|月曆|排程|排班|預約|行程|課表|提醒|吃藥時間|服藥|用藥|回診|鬧鐘|時段|倒數|每天幾點|準時|定時|約時間",
 }
 _KW = {k: re.compile(v, re.I) for k, v in KEYWORDS.items()}
@@ -55,8 +56,16 @@ SOURCES = {"feedback": (5, "你說"), "main_feature": (4, "功能"), "feature": 
 _HOME_CHAT = 6                      # 首頁就是 AI 對話（核心是聊天、回饋指定、或要用 chat_home）→ 一定是對話優先
 _ASKED = 20                         # 使用者明講要哪種版面（「改成地圖」「要像行事曆」）→ 照他說的
 _ASK = re.compile(r"(?:改成|換成|改用|做成|變成|要像|像是|希望是|希望有|要有|加上|用)[^，。；,;]{0,6}?"
-                  r"(地圖|行事曆|日曆|月曆|儀表板|總覽|圖表|動態牆|動態|社群|對話|聊天|步驟|精靈|一步一步|目錄|型錄|卡片)")
-_ASK_TO = {"地圖": "map_list", "行事曆": "calendar", "日曆": "calendar", "月曆": "calendar", "儀表板": "dashboard",
+                  r"(行事曆|日曆|月曆|儀表板|總覽|圖表|動態牆|動態|社群|對話|聊天|步驟|精靈|一步一步|目錄|型錄|卡片)")
+# 「改成地圖」是要版面；「改成每張地圖的收益」「加上地圖名稱」不是
+_ASK_MAP = re.compile(r"(改成|換成|改用|做成|變成|要像|像是|希望是|希望有|要有|加上|用)(?:像|有|是|一個|個|真的|互動|大|Google|\s)*地圖"
+                      r"(?=清單|版面|模式|檢視|畫面|呈現|顯示|樣式|的樣子|那樣|首頁|好|吧|比較|[，。；,;、！!？?\s」]|$)", re.I)
+_STRONG_ASK = {"改成", "換成", "改用", "做成", "變成", "要像"}
+_NO = r"(?:不要|不用|不想要?|不需要?|不必|不該|不是|別|拿掉|移除|去掉|取消|刪掉|刪除)"
+_NO_MAP = re.compile(_NO + r"(?:再|做成|改成|換成|變成|改用)*(?:(?!只|改成|換成|改用|而是|做成|要有)[^，。；,;！？!?\n]){0,10}?地圖(?!上的|裡的)"
+                     r"|地圖(?:清單|版面|元件|都|先|請|也)*(?:拿掉|移除|去掉|取消|刪掉|刪除|不要|不用)")
+_BEFORE_NO = re.compile(r"[特個差分級類]$")               # 特別、個別、差別…的「別」不是否定
+_ASK_TO = {"行事曆": "calendar", "日曆": "calendar", "月曆": "calendar", "儀表板": "dashboard",
            "總覽": "dashboard", "圖表": "dashboard", "動態牆": "feed", "動態": "feed", "社群": "feed", "對話": "chat_first",
            "聊天": "chat_first", "步驟": "wizard", "精靈": "wizard", "一步一步": "wizard", "目錄": "catalog", "型錄": "catalog",
            "卡片": "catalog"}
@@ -78,6 +87,28 @@ def _hit(kw: re.Pattern, t: str) -> bool:
     return any(not _NEG.search(t[max(0, m.start() - 3):m.start()]) for m in kw.finditer(t))
 
 
+def map_wish(texts: list[str]) -> str:
+    """使用者的話要不要地圖：ask／no／空字串（沒提）；後說的算。"""
+    wish = ""
+    for t in place.own_words(texts):
+        no = any(not (m.group(0).startswith("別") and _BEFORE_NO.search(t[:m.start()])) for m in _NO_MAP.finditer(t))
+        ask = any(not _NEG.search(t[max(0, m.start() - 3):m.start()]) and (m.group(1) in _STRONG_ASK or place.real([t])) for m in _ASK_MAP.finditer(t))
+        wish = "ask" if ask else "no" if no else wish
+    return wish
+
+
+def asks_layout(text: str) -> bool:
+    """這句話有沒有指定版面（重新產生時的說明；之後修訂設計還要記得）。"""
+    return bool(map_wish([text])) or any(not _NEG.search(text[max(0, m.start() - 3):m.start()]) for m in _ASK.finditer(text))
+
+
+def real_place(parts: dict[str, list[str]]) -> bool:
+    """點子裡有沒有現實位置的線索；回饋裡否定的說法（「不要找附近的」）不算。"""
+    said = [x for k, v in parts.items() if k != "feedback" for x in v or []]
+    said += [c for t in parts.get("feedback") or [] for c in re.split(r"[，。；,;、！!？?\n]", str(t)) if not re.search(_NO, c)]
+    return place.real(said)
+
+
 def score(parts: dict[str, list[str]], home_chat: str = "") -> dict[str, dict]:
     """{archetype: {"score": n, "evidence": [(權重, 出處, 原文)…]}}；同一段文字對同一種版面只算一次。
     回饋裡明講要哪種版面（_ASK）→ 那種版面加 _ASKED（壓過需求書的線索）。"""
@@ -88,15 +119,20 @@ def score(parts: dict[str, list[str]], home_chat: str = "") -> dict[str, dict]:
         if (label, quote) not in [e[1:] for e in out[a]["evidence"]]:
             out[a]["evidence"].append((w, label, quote))
 
+    wish, world = map_wish(parts.get("feedback") or []), real_place(parts)
     for src, texts in parts.items():
         w, label = SOURCES[src]
         for t in texts:
             t = str(t or "").strip()
-            if not t:
+            if not t or place.SIM in t:                                 # 系統自己寫的模擬說明不是使用者的需求
                 continue
             asked = {_ASK_TO[m.group(1)] for m in _ASK.finditer(t)
                      if not _NEG.search(t[max(0, m.start() - 3):m.start()])} if src == "feedback" else set()
+            if src == "feedback" and wish == "ask" and map_wish([t]) == "ask":
+                asked.add("map_list")
             for a, kw in _KW.items():
+                if a == "map_list" and a not in asked and (wish == "no" or not place.clue(t, world)):
+                    continue
                 if a in asked:
                     add(a, _ASKED, label, _clip(t))
                 elif _hit(kw, t):
@@ -125,7 +161,7 @@ def _ev(sc: dict, a: str, n: int = 2) -> str:
     return "、".join(g[0] + "".join(f"「{q}」" for q in g[1:]) for g in groups)
 
 
-def _nav(archetype: str, n: int, elder: str, users: list[str]) -> tuple[str, str]:
+def _nav(archetype: str, n: int, elder: str, users: list[str], world: bool = True) -> tuple[str, str]:
     admin = next((u for u in users if _ADMIN.search(u)), "")
     if archetype == "chat_first":
         if n <= 1:
@@ -144,7 +180,7 @@ def _nav(archetype: str, n: int, elder: str, users: list[str]) -> tuple[str, str
     if archetype in ("feed", "calendar", "map_list", "dashboard") and n >= 2:
         why = {"feed": "像社群 App，在手機上滑動態，用拇指點底部分頁最順手",
                "calendar": "每天會打開好幾次看今天要做什麼，底部分頁一按就到",
-               "map_list": "常在外面邊走邊用，單手點底部分頁最方便",
+               "map_list": "常在外面邊走邊用，單手點底部分頁最方便" if world else f"{n} 個主要頁面，手機上用拇指點底部分頁最順手",
                "dashboard": f"{n} 個主要頁面，手機上用拇指點底部分頁最順手"}[archetype]
         return "bottom_tabs", why
     return "top", "像一般網站，上方導覽列大家最熟悉"
@@ -179,21 +215,23 @@ def pick(parts: dict[str, list[str]], pages: list[dict], nav: list[dict], *, hom
     ranked = _rank(sc)
     if home_chat:                     # 首頁就是 AI 對話：版面一定是對話優先，其他線索寫成「也考慮過」
         ranked = ["chat_first"] + [a for a in ranked if a != "chat_first"]
-    top = ranked[0]
+    top, world = ranked[0], real_place(parts)
+    role = ROLE if world else {**ROLE, "map_list": "內容放在示意地圖上，旁邊搭配清單"}      # 沒有現實位置的線索就不說「找附近的地點」
+    core = CORE if world else {**CORE, "map_list": "用地圖看內容"}
     if sc[top]["score"] <= 0:
         top = DEFAULT
-        why = f"點子沒有特別指向哪種版面，用最通用的「{NAME[top]}」：{ROLE[top]}。"
+        why = f"點子沒有特別指向哪種版面，用最通用的「{NAME[top]}」：{role[top]}。"
     else:
-        why = f"版面用「{NAME[top]}」：{_ev(sc, top)}，{ROLE[top]}。"
+        why = f"版面用「{NAME[top]}」：{_ev(sc, top)}，{role[top]}。"
         second = next((a for a in ranked[1:] if sc[a]["score"] > 0), None)
         if second and home_chat and sc[second]["score"] > sc[top]["score"] - _HOME_CHAT:
             why += f"也考慮過「{NAME[second]}」（{_ev(sc, second, 1)}），但首頁就是跟 AI 對話，所以以{NAME[top]}為主。"
         elif second and any(e[0] == _ASKED for e in sc[top]["evidence"]):
             why += f"也考慮過「{NAME[second]}」（{_ev(sc, second, 1)}），但你說要改成這樣，所以以{NAME[top]}為主。"
         elif second and sc[second]["score"] * 2 >= sc[top]["score"]:
-            why += f"也考慮過「{NAME[second]}」（{_ev(sc, second, 1)}），但這個點子主要是{CORE[top]}，所以以{NAME[top]}為主。"
+            why += f"也考慮過「{NAME[second]}」（{_ev(sc, second, 1)}），但這個點子主要是{core[top]}，所以以{NAME[top]}為主。"
     n = len([x for x in nav or [] if isinstance(x, dict)])
-    nv, nav_why = _nav(top, n, elder, users or [])
+    nv, nav_why = _nav(top, n, elder, users or [], world)
     why += f"導覽用「{NAV_NAME[nv]}」：{nav_why}。"
     types = {c.get("type") for pg in pages for c in pg.get("components") or [] if isinstance(c, dict)}
     return {"archetype": top, "nav": nv, "variants": _variants(top, types, elder, has_date), "why": why}

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from ..common import regen
+from ..common import place, regen
 from .styles import presets_for_prompt
 
 COMPONENT_VOCAB = """\
@@ -237,6 +237,8 @@ def _brief_block(state: dict) -> str:
     rr = state.get("research_report") or {}
     keep = {k: brief.get(k) for k in ("title", "one_liner", "target_users", "pain_points", "must_have",
                                         "nice_to_have", "constraints", "acceptance_criteria") if brief.get(k)}
+    if "constraints" in keep:
+        keep["constraints"] = place.constraints(brief, str(state.get("idea") or ""))
     comps = [{"name": c.get("name"), "strengths": c.get("strengths", [])[:3], "weaknesses": c.get("weaknesses", [])[:3]}
              for c in (rr.get("competitors") or [])[:4]]
     pains = [p.get("summary") for p in (rr.get("pain_points") or [])[:6] if isinstance(p, dict)]

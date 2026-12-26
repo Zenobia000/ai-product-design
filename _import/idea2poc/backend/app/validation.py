@@ -96,7 +96,7 @@ def fake_debate(s: dict) -> dict:
          "turns": [{"round": 1, "persona_id": "p1", "stance": "pro", "text": "對我來說這是最麻煩的地方。"},
                    {"round": 1, "persona_id": personas[-1]["id"], "stance": "con", "text": "我比較在意別的，不確定會不會用。"}],
          "stance_before": {"p1": 40, personas[-1]["id"]: -20}, "stance_after": {"p1": 50, personas[-1]["id"]: 0},
-         "common_ground": ["兩邊都希望操作簡單"]}
+         "pro_concern": "先把最困擾的事解決", "con_concern": "怕多一個工具更麻煩", "common_ground": ["兩邊都希望操作簡單"]}
     s["persona_debate"] = {"personas": personas, "questions": [q],
                            "hypotheses": [{"id": "hyp-1", "text": "目標客群真的願意為這個痛點改變現在的做法", "from_persona_id": "p1", "question_id": "dq1", "needs": "interview"},
                                           {"id": "hyp-2", "text": "價格不是主要的阻力", "from_persona_id": personas[-1]["id"], "question_id": "dq1", "needs": "questionnaire"}]}

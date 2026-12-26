@@ -46,3 +46,30 @@ it("P05 清單和決定卡分得出需求裡列的、AI 推測的與舊資料；
     expect(screen.getByRole("checkbox", { name: new RegExp(summary) })).toHaveAccessibleName(`${summary} ${label}`);   // 決定卡的說明在同一個 label 裡
   }
 });
+
+const showQuoted = async (urls: string[][]) => {
+  const cp = real.gates.select_pain.checkpoints.find((c) => c.kind === "select_pain")!;
+  const pain_points = urls.map((list, i) => ({
+    id: `pain-${i + 1}`, summary: `痛點${i + 1}`, evidence_count: list.length, by_source: { 搜尋: list.length }, unsupported: false,
+    quotes: list.map((url, n) => ({ quote: `引文${i}-${n}`, url, source_type: "搜尋" })),
+  }));
+  server.use(http.get("/api/projects/:pid/checkpoints", () => HttpResponse.json([{ ...cp, context: { ...cp.context, pain_points } }])));
+  renderApp("/projects/real-select_pain/discovery/pains");
+  await screen.findByRole("list", { name: "痛點群" });
+};
+
+it("P05 不同痛點引到同一串討論時在總數那行提醒；只有一個來源網站也列出", async () => {
+  await showQuoted([["https://forum.example.com/t/1#a", "https://forum.example.com/t/1#b"], ["https://forum.example.com/t/1"], ["https://forum.example.com/t/2"]]);
+  expect(screen.getByText("4 則引用整理成 3 個痛點，引用中有 3 則來自同一串討論。")).toBeInTheDocument();
+  expect(within(screen.getByRole("list", { name: "引用來源" })).getByText("forum.example.com 4 則")).toBeInTheDocument();
+});
+
+it("P05 同一串討論只出現在一個痛點裡不提醒", async () => {
+  await showQuoted([["https://forum.example.com/t/1#a", "https://forum.example.com/t/1#b"], ["https://forum.example.com/t/2"]]);
+  expect(screen.getByText("3 則引用整理成 2 個痛點")).toBeInTheDocument();
+});
+
+it("P05 多串時加總，沒有佐證的另起一句", async () => {
+  await showQuoted([["https://forum.example.com/t/1", "https://forum.example.com/t/2"], ["https://forum.example.com/t/1", "https://forum.example.com/t/2", "https://forum.example.com/t/2#c"], []]);
+  expect(screen.getByText("5 則引用整理成 2 個痛點，引用中有 5 則集中在 2 串討論。另有 1 個痛點沒有找到佐證。")).toBeInTheDocument();
+});

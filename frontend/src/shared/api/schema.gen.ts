@@ -2409,6 +2409,11 @@ export interface components {
              */
             common_ground: string[];
             /**
+             * Con Concern
+             * @default
+             */
+            con_concern: string;
+            /**
              * Con Label
              * @default 反對
              */
@@ -2427,6 +2432,11 @@ export interface components {
             one_sided: boolean;
             /** One Sided Note */
             one_sided_note?: string | null;
+            /**
+             * Pro Concern
+             * @default
+             */
+            pro_concern: string;
             /**
              * Pro Label
              * @default 支持
@@ -5065,6 +5075,13 @@ export interface components {
              * @default 1
              */
             version: number;
+            /**
+             * Warning Kinds
+             * @default {}
+             */
+            warning_kinds: {
+                [key: string]: "pains" | "competitors" | "differentiators";
+            };
             /**
              * Warnings
              * @default []

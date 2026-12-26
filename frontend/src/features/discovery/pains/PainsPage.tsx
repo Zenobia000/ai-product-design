@@ -10,6 +10,7 @@ import { DiscoveryShell } from "../DiscoveryShell";
 import { writeError, pendingOf, useDecide } from "../data";
 import { usePicks, useRegen } from "../Regenerate";
 import type { Checkpoint, PainCluster, Project } from "../types";
+import { warningsFor } from "../warnings";
 import s from "./PainsPage.module.css";
 
 const SOURCES = ["爬蟲", "搜尋", "AI推測"] as const;
@@ -55,6 +56,22 @@ function sourcesOf(clusters: PainCluster[]): [string, number][] {
   return [...count].sort((a, b) => b[1] - a[1]);
 }
 
+/** 不同痛點引到同一串討論（網址去掉 # 之後相同）時，各串有幾則引用；看起來是好幾個來源，其實是同一群人在同一處講的。 */
+function sharedThreads(clusters: PainCluster[]): number[] {
+  const threads = new Map<string, { quotes: number; pains: Set<string> }>();
+  for (const c of clusters.filter((x) => !x.unsupported)) {
+    for (const q of c.quotes) {
+      if (!q.url) continue;
+      const key = q.url.split("#")[0]!;
+      const thread = threads.get(key) ?? { quotes: 0, pains: new Set<string>() };
+      thread.quotes += 1;
+      thread.pains.add(c.id);
+      threads.set(key, thread);
+    }
+  }
+  return [...threads.values()].filter((t) => t.pains.size > 1).map((t) => t.quotes).sort((a, b) => b - a);
+}
+
 /** 長條只在最多的一群有這麼多則時才畫：1～2 則畫出來會把 2 比 1 看成兩倍聲量。 */
 const BAR_FROM = 5;
 
@@ -68,10 +85,16 @@ function Clusters({ clusters }: { clusters: PainCluster[] }) {
   const without = clusters.length - withQuotes;
   const showQuotes = !current.unsupported && current.quotes.length > 0;
   const sources = sourcesOf(clusters);
+  const shared = sharedThreads(clusters);
+  const fromShared = shared.reduce((a, b) => a + b, 0);
+  // 有同一串的提醒時分成兩句：「其中」接在「沒有找到佐證」後面會被看成在說那幾個
+  const headline = `${total} 則引用整理成 ${withQuotes} 個痛點` + (shared.length
+    ? `，引用中有 ${fromShared} 則${shared.length > 1 ? `集中在 ${shared.length} 串討論` : "來自同一串討論"}。${without > 0 ? `另有 ${without} 個痛點沒有找到佐證。` : ""}`
+    : without > 0 ? `，另有 ${without} 個沒有找到佐證` : "");
   return (
     <>
-      {total > 0 && <p>{total} 則引用整理成 {withQuotes} 個痛點{without > 0 && `，另有 ${without} 個沒有找到佐證`}</p>}
-      {sources.length > 1 && <ul className={s.sources} aria-label="引用來源">{sources.map(([name, n]) => <li key={name}><Tag tone="plain">{name} {n} 則</Tag></li>)}</ul>}
+      {total > 0 && <p>{headline}</p>}
+      {sources.length > 0 && <ul className={s.sources} aria-label="引用來源">{sources.map(([name, n]) => <li key={name}><Tag tone="plain">{name} {n} 則</Tag></li>)}</ul>}
       <p className={s.note}>依引用則數排列，則數不代表聲量。分群是 AI 整理的。</p>
       <div className={s.split}>
         <ul className={s.list} aria-label="痛點群">
@@ -161,7 +184,7 @@ export function PainsPage() {
     >
       {(p) => {
         const clusters = clustersOf(p);
-        const warnings = (p.artifacts.research_report?.warnings ?? []).filter((x) => x.trim());
+        const warnings = warningsFor(p.artifacts.research_report, "pains");
         const searching = p.stages.some((x) => x.id === "research" && x.status === "running");
         return (
           <>

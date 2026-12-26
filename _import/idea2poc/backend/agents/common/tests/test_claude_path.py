@@ -151,7 +151,7 @@ def test_analysis_set_to_sonnet_uses_haiku_after_a_timeout(claude, monkeypatch):
     from backend.agents.research import agent as research
     monkeypatch.setenv("IDEA2POC_ANALYSIS_TIER", "strong")
     calls, _, _ = claude({S: [_waited(S)] * 3, H: [_resp("ok")]})
-    monkeypatch.setattr(research, "_warn", lambda ctx, msg: None)
+    monkeypatch.setattr(research, "_warn", lambda ctx, msg, about: None)
     ctx = NS(state={"project_id": "c2"}, log=lambda m: None)
     assert research._analysis(ctx, "競品分析", lambda tier, n: llm.complete(HI, tier=tier, state=ctx.state)) == "ok" and _models(calls) == [S, H]
 
@@ -160,12 +160,12 @@ def test_research_analysis_falls_back_to_haiku_when_sonnet_is_overloaded(claude,
     from backend.agents.research import agent as research
     monkeypatch.setenv("IDEA2POC_ANALYSIS_TIER", "strong")
     calls, _, _ = claude({S: [_e529()] * 3, H: [_resp('{"ok": 1}')]})
-    warned: list[str] = []
-    monkeypatch.setattr(research, "_warn", lambda ctx, msg: warned.append(msg))
+    warned: list[tuple[str, str]] = []
+    monkeypatch.setattr(research, "_warn", lambda ctx, msg, about: warned.append((msg, about)))
     ctx = NS(state={"project_id": "c2"}, log=lambda m: None)
     out = research._analysis(ctx, "競品分析", lambda tier, n: llm.complete(HI, tier=tier, state=ctx.state))
     assert out == '{"ok": 1}' and _models(calls) == [S, S, S, H]
-    assert warned and "改用輕量模型" in warned[0]
+    assert "改用輕量模型" in warned[0][0] and warned[0][1] == "competitors"
 
 
 # ---------------------------------------------------------------- 2. 529 is an overload

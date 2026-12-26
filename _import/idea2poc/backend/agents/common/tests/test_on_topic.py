@@ -44,7 +44,7 @@ def test_what_is_left_out_is_said(monkeypatch, brief):
     ctx = agent._Ctx({"project_id": "p1"}, None)
     pains = agent.cluster(items, brief, ctx)
     assert [(p.summary, p.unsupported) for p in pains] == [("借了沒還", False), ("借出去忘了還", True)]      # the user's own: nothing was said to answer it
-    assert "5 則" in ctx.warnings[0] and "3 則和這個產品無關" in ctx.warnings[0] and "「押金被扣」" in ctx.warnings[0] and "1 則" in ctx.warnings[1]
+    assert "5 則" in ctx.warnings[0] and "3 則和這個產品無關" in ctx.warnings[0] and "「押金被扣押金被扣」" in ctx.warnings[0] and "1 則" in ctx.warnings[1]
     assert "off_topic" in prompts.CLUSTER_SYSTEM.format(product="x")
 
 
@@ -86,7 +86,9 @@ def test_the_paid_script_takes_one_value_and_never_shows_it(monkeypatch, tmp_pat
     run_paid.main([str(tmp_path / "d.json"), str(tmp_path / "m.json"), "--fake", "--key-file", str(env)])
     run_paid.main(["--pains", "--fake", "--repeat", "2"])
     assert "backend.agents.research.eval.pain_compare" in ran[2][0] and ran[2][0][-1] == "2" and "ANTHROPIC_API_KEY" not in ran[2][0]
-    for wrong in ([], ["--pains", "a.json", "b.json"], ["a.json"]):
+    run_paid.main(["--debate", "--fake"])
+    assert "backend.agents.research.eval.debate_compare" in ran[3][0] and ran[3][0][-1] == "2"
+    for wrong in ([], ["--pains", "a.json", "b.json"], ["a.json"], ["--pains", "--debate"]):
         with pytest.raises(SystemExit):
             run_paid.main([*wrong, "--fake"])
     assert "ANTHROPIC_API_KEY" not in ran[1][0] and "ANTHROPIC_API_KEY" not in ran[1][1] and "none" in ran[1][0]

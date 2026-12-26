@@ -100,6 +100,8 @@ export interface ResearchReport extends ArtifactBase {
   keywords: string[]
   /** 降級交出的原因（白話一句一條）；沒有＝完整 */
   warnings?: string[]
+  /** warnings 裡的原句 → 和哪一類有關；查不到（含舊報告）＝沒有分類 */
+  warning_kinds?: Record<string, "pains" | "competitors" | "differentiators">
   pain_points: {
     summary: string
     frequency: number

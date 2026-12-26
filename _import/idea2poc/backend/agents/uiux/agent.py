@@ -2835,17 +2835,34 @@ def _has_date(pages: list[dict], data: dict | None) -> bool:
     return any(_DATE_KEY.search(str(k)) or (isinstance(v, str) and _DATE_VAL.search(v)) for r in rows for k, v in r.items())
 
 
+def _layout_parts(st: dict) -> dict[str, list[str]]:
+    """挑版面看的文字。feedback＝使用者明講的：之前重新產生時指定過的版面、這次重新產生的說明、試用回饋（後說的算）。"""
+    b = st.get("idea_brief") or {}
+    feats = prompts.features(st)
+    said = [str(st.get("layout_note") or ""), regen.note(st), *_feedback_text(st).split("\n")]
+    return {"feedback": list(dict.fromkeys(x for x in said if x.strip())),
+            "main_feature": feats[:1], "feature": feats[1:],
+            "idea": [str(st.get("idea") or ""), str(b.get("title") or ""), str(b.get("one_liner") or "")],
+            "pain": [str(x) for x in b.get("pain_points") or []],
+            "constraint": [str(x) for x in b.get("constraints") or []]}
+
+
+def _drop_map(state: dict | None, pages: list[dict], layout: dict) -> None:
+    """版面不是地圖，而且使用者說不要、或點子沒有現實位置的線索 → 模型自己放的地圖元件改回清單。"""
+    parts = _layout_parts(state or {})
+    if layout.get("archetype") == "map_list" or (layouts.real_place(parts) and layouts.map_wish(parts["feedback"]) != "no"):
+        return
+    for c in (c for pg in pages for c in pg.get("components") or [] if isinstance(c, dict) and c.get("variant") == "map"):
+        c.pop("variant")
+        c.pop("place_field", None)
+
+
 def pick_layout(state: dict | None, pages: list[dict], nav: list[dict], data: dict | None = None) -> dict:
     """design_spec.layout（回饋 12/20 第 2 點）：依點子挑版面原型、導覽方式、元件變體，附理由。規則判斷，見 layout.py。"""
     st = state or {}
     b = st.get("idea_brief") or {}
-    feats = prompts.features(st)
     users = [str(u) for u in b.get("target_users") or []]
-    parts = {"feedback": [x for x in _feedback_text(st).split("\n") if x.strip()],
-             "main_feature": feats[:1], "feature": feats[1:],
-             "idea": [str(st.get("idea") or ""), str(b.get("title") or ""), str(b.get("one_liner") or "")],
-             "pain": [str(x) for x in b.get("pain_points") or []],
-             "constraint": [str(x) for x in b.get("constraints") or []]}
+    parts = _layout_parts(st)
     elder = next((u for u in users if _is_elder_user(u)), "") or ("長輩" if elder_reason(st) else "")   # PM 12/20：照顧長輩、跟長輩對話也算
     return layouts.pick(parts, pages, nav, home_chat=_home_chat_why(st, pages), elder=elder, users=users,
                         has_date=_has_date(pages, data))
@@ -2883,6 +2900,7 @@ def _build_spec(d: LLMDesign, keep: dict | None = None, state: dict | None = Non
     }
     acs = [str(c.get("description") or "") for c in ((state or {}).get("idea_brief") or {}).get("acceptance_criteria") or []
            if isinstance(c, dict)]
+    guard.safe("_drop_map", _drop_map, state, pages, spec["layout"])
     if spec["layout"]:
         guard.safe("skeleton.apply", skeletons.apply, pages, data, nav, spec["layout"], acs)   # PM 12/20：每種版面的首頁骨架不同（catalog 不動）
     guard.safe("skeleton.subtitles", skeletons.subtitles, pages, acs)                         # PM 12/20：副標用 copy.subtitle，purpose 不顯示
@@ -3241,6 +3259,8 @@ def _design(state: dict) -> dict:
     note = f"\n{state['design_model_note']}。" if state.get("design_model_note") else ""
     msg = (summary or f"我設計了 {len(d.pages)} 個頁面。") + note + sys_notes + lay + f"\n請從 3 套風格中選一套（我建議「{rec}」）。"
     _publish(state, spec, msg)
+    if guard.safe("asks_layout", layouts.asks_layout, regen.note(state), default=False):
+        state["layout_note"] = regen.note(state)            # 說明用過就會被拿掉；之後修訂設計時版面不可以變回去
     _say(state, msg)
     return state
 

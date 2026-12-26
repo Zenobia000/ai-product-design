@@ -2,6 +2,7 @@
  * 重新產生這一步（mvp-screens.md §2.5；API 見 docs/06_api/MVP-regenerate-steps.md）。
  * 只有後端在把關點 context 給了 attempt 才出現按鈕：還沒支援的後端不會看到任何東西。
  */
+import { resultName } from "../../shared/ui/names";
 import { createContext, useContext, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, post } from "../../shared/api/client";
@@ -88,7 +89,7 @@ export function RegenDialog({ pid, gate, initialNote, onClose }: { pid: string; 
             <li>{step.redo}，完成後再請你決定</li>
             <li>決定卡上已勾選的項目會清空</li>
             <li>這次的結果會保留，畫面上目前還不能查看</li>
-            {p.will_mark_stale.length > 0 && <li>這些結果會標成「依舊版產生」：{p.will_mark_stale.join("、")}</li>}
+            {p.will_mark_stale.length > 0 && <li>這些結果會標成「依舊版產生」：{[...new Set(p.will_mark_stale.map(resultName))].join("、")}</li>}
           </ul>
           <p>會花費 AI 額度，{cost == null ? "沒有過去的花費可以參考" : cost < 0.01 ? "預估不到 US$0.01" : `預估 ${usd(cost)}`}</p>
           {cost != null && p.remaining_usd != null && cost > p.remaining_usd && <Notice tone="warn" title={`剩餘額度 ${usd(p.remaining_usd)}，可能會在途中暫停`} level={3} />}
