@@ -2055,6 +2055,21 @@ export interface components {
             totals: components["schemas"]["ChartTotals"];
         };
         /**
+         * ClosingEdition
+         * @description 每結案產生一次算一份；存成效會多一個 version，但仍是同一份。
+         */
+        ClosingEdition: {
+            /** Generated At */
+            generated_at: string;
+            /** Number */
+            number: number;
+            /**
+             * Version
+             * @description 這一份最新的內容，用 ?version= 讀
+             */
+            version: number;
+        };
+        /**
          * ClosingOutcome
          * @description 上線成效：由人填寫，AI 不產生。
          */
@@ -2096,12 +2111,28 @@ export interface components {
              */
             based_on: components["schemas"]["Upstream"][];
             /**
+             * Editions
+             * @description 產生過的每一份，舊的在前
+             * @default []
+             */
+            editions: components["schemas"]["ClosingEdition"][];
+            /**
              * @default {
              *       "status": "idle"
              *     }
              */
             job: components["schemas"]["Job"];
             outcome?: components["schemas"]["ClosingOutcome"] | null;
+            /**
+             * Outcome Filled At
+             * @description 成效是什麼時候填的；帶到新版時不變
+             */
+            outcome_filled_at?: string | null;
+            /**
+             * Outcome Version
+             * @description 填成效時，那份 PRD 寫的是產品第幾版
+             */
+            outcome_version?: number | null;
             /**
              * Requirements
              * @default []
@@ -4001,6 +4032,11 @@ export interface components {
              * @constant
              */
             action: "finish";
+            /**
+             * Note
+             * @description 產生結案 PRD 時加註的意見
+             */
+            note?: string | null;
         };
         /** NextResult */
         NextResult: {
@@ -4547,6 +4583,12 @@ export interface components {
              * @default []
              */
             acceptance: string[];
+            /**
+             * Basis
+             * @description 依據哪一輪、哪一版、哪個問題；由程式寫，不是 AI 寫的
+             * @default
+             */
+            basis: string;
             /**
              * Evidence Ids
              * @default []
@@ -7184,7 +7226,10 @@ export interface operations {
     };
     get_closing_prd_api_projects__pid__iteration_closing_prd_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 看舊版；不填＝最新版 */
+                version?: number | null;
+            };
             header?: never;
             path: {
                 pid: string;
@@ -7202,7 +7247,7 @@ export interface operations {
                     "application/json": components["schemas"]["ClosingPrd"];
                 };
             };
-            /** @description project_not_found */
+            /** @description project_not_found、not_found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7255,7 +7300,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description project_not_found */
+            /** @description project_not_found、not_found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7326,7 +7371,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused、upload_preview_missing、run_not_finished、no_issues、issues_not_ready、base_version_unavailable、revision_running、trial_not_waiting */
+            /** @description project_closed、version_conflict、personas_not_confirmed、personas_stale、plan_not_confirmed、plan_stale、prototype_not_ready、login_not_supported、run_active、run_paused、upload_preview_missing、run_not_finished、no_issues、issues_not_ready、base_version_unavailable、revision_running、trial_not_waiting、budget_exceeded */
             409: {
                 headers: {
                     [name: string]: unknown;

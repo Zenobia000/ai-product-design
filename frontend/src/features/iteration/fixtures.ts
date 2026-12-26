@@ -39,6 +39,6 @@ export const uploadVersions = (list: Schemas["Version"][]) => list.map((v) => ({
 
 export const closingPrd: Schemas["ClosingPrd"] = {
   status: "ready", version: 1, title: "範例專案結案 PRD", target_version: 2, run_id: "run_demo-completed", based_on: [], stale: false, stale_reasons: [],
-  job: { status: "idle" }, outcome: null, sections: [{ title: "目標", body: "讓使用者在首頁就能開始預約。" }],
-  requirements: [{ id: "req_demo-1", text: "首頁有預約入口", acceptance: ["第一屏看得到「預約座位」按鈕"], source: "ai_test", evidence_ids: ["evd_demo-1"], run_id: "run_demo-completed", version: 2 }],
+  job: { status: "idle" }, outcome: null, editions: [{ number: 1, version: 1, generated_at: AT }], sections: [{ title: "目標", body: "讓使用者在首頁就能開始預約。\n來源：上傳時填的說明" }],
+  requirements: [{ id: "req_demo-1", text: "首頁有預約入口", acceptance: ["第一屏看得到「預約座位」按鈕"], source: "ai_test", evidence_ids: ["evd_demo-1"], run_id: "run_demo-completed", basis: "第 1 輪內測（第 1 版）的問題「找不到預約入口」", version: 2 }],
 };

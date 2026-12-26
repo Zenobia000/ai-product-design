@@ -149,17 +149,26 @@ def product(p: dict, version: Optional[int] = None) -> ai.Product:
     pid = p["id"]
     version = version or tester.current_version(p)
     poc, then = (db.get_artifact(pid, "poc_build", version) if version else None) or {}, versions.materials(pid, version)
-    brief, design, acc = then["idea_brief"], then["design_spec"], then["acceptance_report"]
+    brief = then["idea_brief"]
     lines = [f"{label}：{'；'.join(map(str, v)) if isinstance(v, list) else v}" for label, v in (
         ("一句話", brief.get("one_liner")), ("目標客群", brief.get("target_users")), ("想解決的問題", brief.get("pain_points")), ("主要功能", brief.get("must_have"))) if v]
-    try:
-        n = trial_notes.build(pid, poc, brief, design, acc)
-        limits = [x["name"] for k in ("not_implemented", "simulated") for x in n.get(k) or []]
-    except Exception:  # noqa: BLE001       說明做不出來不影響產生人設
-        log.exception("整理原型限制失敗：%s", pid)
-        limits = [str(x) for x in poc.get("known_limitations") or []]
+    n = features(p, version)
+    limits = [str(x) for x in poc.get("known_limitations") or []] if n is None else [*n["not_implemented"], *n["simulated"]]
     return ai.Product(title=brief.get("title") or p["title"], summary="\n".join(lines) or p["idea"] or p["title"], source="prototype",
                       acceptance_criteria=[{"id": a["id"], "description": a["description"]} for a in brief.get("acceptance_criteria") or []], known_limits=limits)
+
+
+def features(p: dict, version: int) -> Optional[dict[str, list[str]]]:
+    """這一版原型的功能名稱；上傳的網站沒有，整理不出來也是 None。"""
+    if p["mode"] == "1to100":
+        return None
+    pid, then = p["id"], versions.materials(p["id"], version)
+    try:
+        n = trial_notes.build(pid, (db.get_artifact(pid, "poc_build", version) if version else None) or {}, then["idea_brief"], then["design_spec"], then["acceptance_report"])
+        return {k: [x["name"] for x in n.get(k) or []] for k in ("usable", "simulated", "not_implemented")}
+    except Exception:  # noqa: BLE001       說明做不出來不影響產生人設
+        log.exception("整理原型功能失敗：%s", pid)
+        return None
 
 
 def _look(p: dict, step: str) -> tuple[dict, Optional[ai.Image], bool]:

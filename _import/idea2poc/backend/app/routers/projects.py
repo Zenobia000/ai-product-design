@@ -15,7 +15,7 @@ from .. import phase as phase_mod
 from ..discovery_schemas import ProjectSnapshot, documents
 from ..iteration.schemas import (BackTarget, BudgetBody, BudgetState, Flow, Impact, ImpactItem, UploadedVersion,
                                  UploadFileIn, UploadLimits, UploadProject, UploadVersion, Version)
-from ..iteration import changes
+from ..iteration import changes, closing
 from ..testing import documents as testing_docs, runs, store
 from .common import CODES, READ, errors, fail, need, need_write, require_live
 
@@ -132,7 +132,7 @@ def raise_budget(pid: str, body: BudgetBody, request: Request):
     paused, stopped = paused_state(p, failed) is not None, (failed or {}).get("kind") == "budget"
     db.update_project(pid, options={**(p["options"] or {}), "budget_usd": body.limit_usd})
     now = db.get_project(pid)
-    resumed = any([testing_docs.resume_paused(now), changes.resume_paused(now)])      # 因上限停下的人設、計畫或方案
+    resumed = any([testing_docs.resume_paused(now), changes.resume_paused(now), closing.resume_paused(now, request.app.state.orch)])      # 因上限停下的人設、計畫、方案或結案 PRD
     if stopped and p["mode"] != "1to100":          # 上傳專案沒有 LangGraph 流程；重新開始產生工作由 C 線接
         request.app.state.orch.retry(pid)          # LangGraph 從停下的節點接續，前面的結果不重做
     return BudgetState(**budget.status(pid), resumed=paused or resumed)
@@ -209,7 +209,7 @@ def get_flow(pid: str, stub: Optional[Literal["testing", "ready", "running", "pa
             actions.append("start_run")
         if "start_run" in actions and store.list_runs(pid):
             actions.append("retest")
-        actions += changes.actions(p)
+        actions += changes.actions(p) + (["finish"] if closing.can_finish(p) else [])
         actions += ["resume_run", "stop_run"] if paused else ["stop_run"] if active else []
         actions += (["decide_checkpoint"] if snap["pending_checkpoint"] else []) + (["back"] if phase in ("testing", "iteration") else [])
     back = [BackTarget(step="personas", label="人設"), BackTarget(step="plan", label="測試計畫")] if "back" in actions else []

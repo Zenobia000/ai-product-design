@@ -151,7 +151,7 @@ stateDiagram-v2
 | GET | `/iteration/revisions` | 每次改版：從哪一版、到哪一版、來源方案、改了什麼、前後截圖、狀態 |
 | POST | `/iteration/next` | 202；`action` 見下 |
 | POST | `/iteration/reopen` | 202；重新打開結案 |
-| GET／PUT | `/iteration/closing-prd` | 結案 PRD；PUT 只存人填的 `outcome` |
+| GET／PUT | `/iteration/closing-prd` | 結案 PRD，`?version=` 看舊的（找不到回 `404 not_found`）；PUT 只存人填的 `outcome`，還沒有 PRD 時回 `404 not_found` |
 
 `next` 的四種動作：
 
@@ -160,7 +160,16 @@ stateDiagram-v2
 | `retest` | 選填 `target_version`、`device` | 沿用目前確認的人設與計畫開新的一輪，規則同 `POST /testing/runs` |
 | `revise` | `run_id`，選填 `base_version`、`note` | 同 `POST /iteration/proposals` |
 | `back` | `step`；`step=checkpoint` 時另帶 `checkpoint_id` 與 `acknowledge_cost=true` | 回到人設、計畫、方案，或 0→1 的任一把關點 |
-| `finish` | 無 | 產生結案 PRD，成功後才結案 |
+| `finish` | 選填 `note` | 產生結案 PRD，成功後才結案；`note` 是使用者對這份文件的意見。一輪在跑回 `run_active`，問題還在整理回 `run_not_finished`，改版中回 `revision_running`，到上限回 `budget_exceeded` |
+
+**結案 PRD 的內容**（`app/iteration/closing.py`、`closing_text.py`）
+
+- 只用這個專案的資料：概念書或上傳時填的說明、原型功能、每一輪內測報告、改版紀錄、已核可而且同意外送的真人證言。沒有的寫「沒有資料」。
+- AI 只寫敘述。數字、每段最後一行的「來源：」、每項需求的 `basis`（哪一輪、哪一版、哪個問題）都由程式寫；AI 引用不存在的編號會被拿掉。內測結果固定寫明是 AI 模擬的使用者，不是真人。
+- `outcome` 由人填，不交給 AI，原樣帶到新版；`outcome_filled_at` 是填寫時間，`outcome_version` 是填的時候那份 PRD 寫的產品版本，帶到新版時兩個都不變。
+- 重做：已結案要先 `POST /iteration/reopen`，再 `finish`。每次都是新的一份，舊的保留，列在 `editions`（`number`、`version`、`generated_at`）。存成效會多一個 `version`，但仍是同一份。
+- 過期原因：`project_reopened`（重新打開了）、`upstream_changed`（之後又改版或再測過，或存好了但沒有結案）、`newer_version`（看的是較早的一份）。
+- 產生期間專案有變動就不結案，`job.error.code=project_changed`。到上限是 `paused_budget`，調高上限後接著做完並結案；暫停期間又開始測或改版，就不接著結案。
 
 **改版的狀態**：`running`、`needs_decision`、`completed`、`no_change`、`paused_budget`、`failed`。後五種來自 0→1 的實際行為：
 

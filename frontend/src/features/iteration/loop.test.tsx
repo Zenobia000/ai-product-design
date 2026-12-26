@@ -68,9 +68,10 @@ test("方案頁結案要再次確認，確認後到結案 PRD", async () => {
   const { router } = renderApp("/projects/demo-upload/iteration/proposals");
   await user.click(await screen.findByRole("button", { name: "結案" }));
   expect(body).toBeUndefined();
+  await user.type(within(screen.getByRole("dialog")).getByLabelText(/想加註的意見/), "寫短一點");
   await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "結案" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/projects/demo-upload/iteration/closing-prd"));
-  expect(body).toEqual({ action: "finish" });
+  expect(body).toEqual({ action: "finish", note: "寫短一點" });
   expect(await screen.findByRole("heading", { name: "範例專案結案 PRD" })).toBeInTheDocument();
 });
 

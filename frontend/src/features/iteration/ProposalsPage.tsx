@@ -9,7 +9,7 @@ import { Button, Choice, ConfirmDecision, DecisionCard, Dialog, EmptyState, Link
 import { environmentNote, numberIssues } from "../testing/logic/report";
 import { uploadMessage } from "../testing/upload/errors";
 import { toBase64 } from "../testing/upload/UploadPage";
-import { ProjectPaused, useDoc, useRefresh } from "./common";
+import { FinishDialog, NOTE_LABEL, ProjectPaused, finishBody, useDoc, useRefresh } from "./common";
 import { RunActiveLink } from "../testing/RunActiveLink";
 import s from "./iteration.module.css";
 
@@ -55,9 +55,8 @@ export function ProposalsPage() {
     onError: () => { setAsking(false); void refresh(); },
   });
   const finish = useMutation({
-    mutationFn: () => post<Schemas["NextResult"]>(`/projects/${pid}/iteration/next`, { action: "finish" }),
-    onSuccess: () => void refresh().then(() => navigate(`/projects/${pid}/iteration/closing-prd`)),
-    onError: () => setFinishing(false),
+    mutationFn: (note: string) => post<Schemas["NextResult"]>(`/projects/${pid}/iteration/next`, finishBody(note)),
+    onSuccess: (_, note) => void refresh().then(() => navigate(`/projects/${pid}/iteration/closing-prd`, { state: { note } })),
   });
 
   const job = set?.job?.status;
@@ -68,7 +67,7 @@ export function ProposalsPage() {
   const baseVersion = base ?? set?.base_version ?? undefined;
   const busy = generate.isPending || select.isPending || finish.isPending;
   const error = failureText(generate.error ?? select.error ?? finish.error);
-  const noteField = { label: "想加註的意見（選填）", value: note, onChange: setNote };
+  const noteField = { label: NOTE_LABEL, value: note, onChange: setNote };
 
   const aside = !set || running ? null
     : closed ? <ClosedNotice />
@@ -160,11 +159,10 @@ export function ProposalsPage() {
           onConfirm={() => select.mutate(picked.id)} onClose={() => setAsking(false)} />
       )}
       {finishing && (
-        <ConfirmDecision title="結案並產生 PRD？" confirm="結案" busy={finish.isPending}
+        <FinishDialog busy={finish.isPending} error={failureText(finish.error)}
           basis={(set?.proposals ?? []).map((x) => `方案 ${x.label}：${x.title}（沒有套用）`)}
           unverified={(set?.proposals ?? []).flatMap((x) => x.unverified ?? [])}
-          next="產生結案 PRD。之後仍可重新打開。"
-          onConfirm={() => finish.mutate()} onClose={() => setFinishing(false)} />
+          onConfirm={(text) => finish.mutate(text)} onClose={() => { finish.reset(); setFinishing(false); }} />
       )}
       {uploading && <UploadDialog pid={pid} onClose={() => setUploading(false)} />}
     </ProjectShell>

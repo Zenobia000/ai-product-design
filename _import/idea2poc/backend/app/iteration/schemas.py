@@ -211,6 +211,7 @@ class NextBackCheckpoint(Model):
 
 class NextFinish(Model):
     action: Literal["finish"]
+    note: Optional[Text] = Field(None, description="產生結案 PRD 時加註的意見")
 
 
 # back 有兩種參數，不能只用 action 分辨，所以先分 step
@@ -247,11 +248,19 @@ class PrdRequirement(Model):
     version: Optional[int] = None
     run_id: Optional[RunId] = None
     evidence_ids: list[str] = []
+    basis: str = Field("", description="依據哪一輪、哪一版、哪個問題；由程式寫，不是 AI 寫的")
 
 
 class PrdSection(Model):
     title: str
     body: str
+
+
+class ClosingEdition(Model):
+    """每結案產生一次算一份；存成效會多一個 version，但仍是同一份。"""
+    number: int
+    version: int = Field(description="這一份最新的內容，用 ?version= 讀")
+    generated_at: str
 
 
 class ClosingPrd(Versioned):
@@ -262,6 +271,9 @@ class ClosingPrd(Versioned):
     sections: list[PrdSection] = []
     requirements: list[PrdRequirement] = []
     outcome: Optional[ClosingOutcome] = None
+    outcome_filled_at: Optional[str] = Field(None, description="成效是什麼時候填的；帶到新版時不變")
+    outcome_version: Optional[int] = Field(None, description="填成效時，那份 PRD 寫的是產品第幾版")
+    editions: list[ClosingEdition] = Field([], description="產生過的每一份，舊的在前")
 
 
 class ClosingPrdPut(Model):

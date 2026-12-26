@@ -8,3 +8,4 @@
 .pick { display: inline-block; padding: var(--pv-space-6) var(--pv-space-12); border: 1px solid var(--pv-border-strong); border-radius: var(--pv-radius-pill); font: var(--pv-type-button); cursor: pointer; }
 .file:focus-visible + .pick { box-shadow: var(--pv-focus-ring); }
 .compare { margin: 0; }
+.lines { white-space: pre-line; overflow-wrap: anywhere; }

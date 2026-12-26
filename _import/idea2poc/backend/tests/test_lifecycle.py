@@ -59,10 +59,14 @@ def test_closed_project_follows_the_table(client, closed):  # noqa: F811
     assert _state(client, closed) == before
 
 
+PRD = {"run_id": None, "target_version": 1, "title": "x", "sections": [], "requirements": [], "generated_at": "2026-01-01"}
+
+
 def test_allowed_actions_still_work_when_closed(client, closed):  # noqa: F811
     base = f"/api/projects/{closed}"
     r = store.create_run(closed, device="desktop", target_version=1, persona_version=1, plan_version=1, budget_usd=1, snapshot={"personas": [], "tasks": []}, progress={})
     assert client.post(f"{base}/testing/runs/{r['id']}/stop").json()["status"] == "stopping"
+    store.save_doc(closed, "closing_prd", 0, "ready", PRD, [])
     assert client.put(f"{base}/iteration/closing-prd", json={"base_version": 1, "outcome": {"metric": "x"}}).status_code == 200
     assert client.get(f"{base}/flow").json()["actions"] == ["reopen"]
 
@@ -77,6 +81,7 @@ def test_resending_the_accept_is_harmless_but_changing_it_is_blocked(client):  #
 
 def test_reopen_keeps_everything_and_costs_nothing(client, closed):  # noqa: F811
     base = f"/api/projects/{closed}"
+    store.save_doc(closed, "closing_prd", 0, "ready", PRD, [])
     before = _state(client, closed)
     pv = [c for c in before["/checkpoints"] if c["status"] == "decided"]
     if pv:
@@ -87,7 +92,7 @@ def test_reopen_keeps_everything_and_costs_nothing(client, closed):  # noqa: F81
     assert after[""]["phase"] == r.json()["phase"] != "closed"
     for same in ("/artifacts", "/tasks", "/usage", "/real-evidence", "/messages"):
         assert after[same] == before[same], same
-    assert client.get(f"{base}/iteration/closing-prd").json()["stale_reasons"][0]["code"] == "project_reopened"
+    assert client.get(f"{base}/iteration/closing-prd").json()["stale_reasons"][-1]["code"] == "project_reopened"
     assert code(client.post(f"{base}/iteration/reopen")) == "project_not_closed"
     if pv:
         assert after[""]["status"] == "waiting" and after[""]["pending_checkpoint"]["kind"] == "trial" and after[""]["stale_artifacts"] == []
