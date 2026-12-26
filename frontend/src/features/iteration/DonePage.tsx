@@ -62,6 +62,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
   const [target, setTarget] = useState<string>();
   const [redoing, setRedoing] = useState<Back>();
   const [finishing, setFinishing] = useState(false);
+  const [sending, setSending] = useState(false); // 送出回前一步後不再查影響
 
   const targets = flow?.back_targets ?? [];
   const chosen = targets.find((t) => keyOf(t) === target);
@@ -69,7 +70,7 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
   const bases = proposals?.selectable_base_versions ?? [];
   const oldInputs = personas?.stale || plan?.stale;
   const impact = useDoc<Schemas["Impact"]>(pid, ["impact", redoing ? keyOf(redoing) : ""],
-    `/impact?step=${redoing?.step}${redoing?.checkpoint_id ? `&checkpoint_id=${redoing.checkpoint_id}` : ""}`, Boolean(redoing));
+    `/impact?step=${redoing?.step}${redoing?.checkpoint_id ? `&checkpoint_id=${redoing.checkpoint_id}` : ""}`, Boolean(redoing) && !sending);
 
   const send = useMutation({
     mutationFn: (body: object) => post<Schemas["NextResult"]>(`${base}/iteration/next`, body),
@@ -212,12 +213,13 @@ function Done({ pid, revision, versions }: { pid: string; revision: Revision; ve
         <Notice tone="warn" title="還沒驗證"><ul>{revision.unverified.map((u) => <li key={u}>{u}</li>)}</ul></Notice>
       )}
       {redoing && (
-        <ReopenDialog step={redoing.label} current="" preview={preview} onRetry={() => void impact.refetch()} onClose={() => setRedoing(undefined)}
+        <ReopenDialog step={redoing.label} current="" preview={preview} onRetry={() => void impact.refetch()} onClose={() => { setRedoing(undefined); setSending(false); }}
           onConfirm={async (reason) => {
             const body = redoing.step === "checkpoint"
               ? { action: "back", step: "checkpoint", checkpoint_id: redoing.checkpoint_id, acknowledge_cost: true, reason: reason ?? "" }
               : { action: "back", step: redoing.step };
-            await send.mutateAsync(body);
+            setSending(true);
+            await send.mutateAsync(body).catch((e: unknown) => { setSending(false); throw e; });
             await refresh();
             void navigate(await afterBack(redoing.step, redoing.checkpoint_id));
           }} />

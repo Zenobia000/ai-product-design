@@ -67,10 +67,12 @@ test("還沒改完的版號導回改版中；改完預設再測一輪", async ()
 
 test("回到前面的步驟先看影響再確認", async () => {
   let body: unknown;
+  let late = 0; // 送出後才進來的影響查詢
+  let sent = false;
   server.use(
     http.get("/api/projects/:pid/flow", () => HttpResponse.json({ ...flow, phase: "iteration", actions: ["back"], back_targets: [{ step: "plan", label: "改測試計畫", needs_cost_ack: false }] })),
-    http.get("/api/projects/:pid/impact", () => HttpResponse.json({ step: "plan", will_stale: [{ item: "report", label: "內測報告", version: 1 }], reruns: ["再跑一輪內測"], estimated_cost_usd: 2, blocked: null })),
-    http.post(`${API}/next`, async ({ request }) => { body = await request.json(); return HttpResponse.json({ action: "back", phase: "testing", run: null }); }),
+    http.get("/api/projects/:pid/impact", () => { if (sent) late++; return HttpResponse.json({ step: "plan", will_stale: [{ item: "report", label: "內測報告", version: 1 }], reruns: ["再跑一輪內測"], estimated_cost_usd: 2, blocked: null }); }),
+    http.post(`${API}/next`, async ({ request }) => { body = await request.json(); sent = true; return HttpResponse.json({ action: "back", phase: "testing", run: null }); }),
   );
   const user = userEvent.setup();
   const { router } = renderApp(`${PATH}/revisions/2`);
@@ -84,6 +86,7 @@ test("回到前面的步驟先看影響再確認", async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe("/projects/demo-upload/testing/personas"));
   expect(await screen.findByRole("heading", { level: 2, name: "受測人設" })).toBeInTheDocument();
   expect(body).toEqual({ action: "back", step: "plan" });
+  expect(late).toBe(0);
 });
 
 test("結案 PRD 是這個專案的內容：看得到來源，可以匯出，也能存成效", async () => {
