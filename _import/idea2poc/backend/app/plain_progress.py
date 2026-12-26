@@ -1,11 +1,14 @@
-"""進度訊息原本是寫給開發看的（工具名稱、檔名、錯誤名稱、欄位名）；畫面只放白話，原文跟著同一筆事件留在紀錄。
+"""進度訊息原本是寫給開發看的（工具名稱、檔名、錯誤名稱、欄位名）；畫面只放白話，原文只寫進後端的 log（事件會送到瀏覽器，不放原文）。
 
 agent_progress 的兩個出口（graph 的 on_progress、usage 的 llm 通知）都經過 event()。認得的句子換成白話；
 認不得、又帶內部字串的，只留冒號前面看得懂的那一段，連那一段都不行就只說正在處理。
 """
 from __future__ import annotations
 
+import logging
 import re
+
+log = logging.getLogger(__name__)
 
 FALLBACK = "正在處理中"
 _SAY = tuple((re.compile(p), t) for p, t in (
@@ -41,6 +44,8 @@ def plain(message: str) -> str:
 
 
 def event(agent: str, task: str, message: str) -> dict:
-    """agent_progress 的資料：message 給畫面，有改寫時原文放 raw。"""
+    """agent_progress 的資料（會送到瀏覽器）：只有改寫後的 message；有改寫時原文寫進 log。"""
     said = plain(message)
-    return {"agent": agent, "task": task, "message": said, **({} if said == str(message) else {"raw": str(message)})}
+    if said != str(message):                 # 伺服器以 warning 等級執行，info 不會留下
+        log.warning("進度原文（%s／%s）：%s", agent, task, message)
+    return {"agent": agent, "task": task, "message": said}

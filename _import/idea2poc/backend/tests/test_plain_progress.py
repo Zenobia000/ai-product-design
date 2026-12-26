@@ -1,4 +1,4 @@
-"""Progress lines shown to the user carry no file names, error class names or tool words; the original stays with the event."""
+"""Progress lines shown to the user carry no file names, error class names or tool words; the original only goes to the server log."""
 import pytest
 
 from backend.app import plain_progress
@@ -13,9 +13,10 @@ from backend.app import plain_progress
     ("改用備援模型（CopyGuardError: src/generated/pages/Page1.jsx）", "改用備援模型"),
     ("src/generated/App.jsx LLM failed", plain_progress.FALLBACK),
 ])
-def test_internal_wording_is_replaced(raw, said):
+def test_internal_wording_is_replaced_and_only_logged(raw, said, caplog):
     assert plain_progress.plain(raw) == said
-    assert plain_progress.event("research", "t", raw) == {"agent": "research", "task": "t", "message": said, "raw": raw}
+    assert plain_progress.event("research", "t", raw) == {"agent": "research", "task": "t", "message": said}      # nothing else reaches the browser
+    assert raw in caplog.text
 
 
 @pytest.mark.parametrize("line", ["開始蒐集資料：PTT、Dcard／網路、App Store、競品搜尋", "驗收 2/5：AC-2 通過", "模型限速，等待 20 秒後重試（第 1 次）"])
