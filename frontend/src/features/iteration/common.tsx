@@ -4,7 +4,8 @@ import { useState } from "react";
 import { api, post } from "../../shared/api/client";
 import { projectKey, useProject } from "../../shared/api/queries";
 import type { Schemas } from "../../shared/api/types";
-import { BudgetPausedCard, Button, ConfirmDecision, Notice, TextArea } from "../../shared/ui";
+import { useLocation, useNavigate } from "react-router";
+import { BudgetPausedCard, Button, CLOSING_GIVEN_UP, ConfirmDecision, GiveUpClosing, Notice, Skeleton, TextArea, useClosingPaused } from "../../shared/ui";
 
 export const useDoc = <T,>(pid: string, key: (string | number)[], path: string, enabled = true) =>
   useQuery({ queryKey: [...projectKey(pid), ...key], queryFn: () => api<T>(`/projects/${pid}${path}`), enabled });
@@ -35,20 +36,26 @@ export function FinishDialog({ basis, unverified, busy, error, onConfirm, onClos
 }
 
 /** 花費到專案上限：暫停卡。金額只能從專案快照取得，沒有就只寫文字。 */
-export function ProjectPaused({ pid }: { pid: string }) {
+export function ProjectPaused({ pid, onGivenUp }: { pid: string; onGivenUp?(left: Schemas["ClosingPrd"]): void | Promise<void> }) {
   const paused = useProject(pid).data?.paused;
   const refresh = useRefresh(pid);
   const raise = useMutation({ mutationFn: (limit_usd: number) => post<Schemas["BudgetState"]>(`/projects/${pid}/budget`, { limit_usd }), onSuccess: () => void refresh() });
   const [stayed, setStayed] = useState(false);
+  const navigate = useNavigate();
+  const here = useLocation().pathname;
+  const closing = useClosingPaused(pid, true);
+  const giveUp = closing.paused && <GiveUpClosing pid={pid} onDone={onGivenUp ?? (() => navigate(here, { replace: true, state: CLOSING_GIVEN_UP }))} />;
+  if (closing.checking) return <Skeleton />;
   if (paused && !stayed) {
-    return <BudgetPausedCard scope="project" spentUsd={paused.spent_usd} limitUsd={paused.limit_usd} onStay={() => setStayed(true)}
-      onRaise={(limit) => raise.mutateAsync(limit).then(() => {})} />;
+    return <><BudgetPausedCard scope="project" {...(closing.note && { note: closing.note })} spentUsd={paused.spent_usd} limitUsd={paused.limit_usd} onStay={() => setStayed(true)}
+      onRaise={(limit) => raise.mutateAsync(limit).then(() => {})} />{giveUp}</>;
   }
   return (
-    <Notice tone="warn" title="已暫停：花費到上限了"
+    <><Notice tone="warn" title="已暫停：花費到上限了"
       actions={<Button small onClick={() => (paused ? setStayed(false) : void refresh())}>{paused ? "調高上限並繼續" : "重新讀取金額"}</Button>}>
       <p>目前的結果都已保存。</p>
-    </Notice>
+      {closing.note && <p>{closing.note}</p>}
+    </Notice>{giveUp}</>
   );
 }
 

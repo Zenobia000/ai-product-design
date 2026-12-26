@@ -190,6 +190,7 @@ def test_a_round_finished_after_the_pause_keeps_the_project_open(client, pid, mo
     until(client, begin(client, pid), done)
     paused(client, pid, monkeypatch)
     until(client, begin(client, pid), done)
+    assert prd(client, pid)["job"]["status"] == "failed"                   # 還沒調高就說清楚不會接著結案
     raised(client, pid)
     stays_open(client, pid)
 
@@ -221,11 +222,45 @@ def test_proposals_paused_by_the_same_limit_are_not_thrown_away(client, pid, mon
     stays_open(client, pid)
 
 
+def test_work_paused_before_closing_is_left_behind(client, pid, monkeypatch):      # noqa: F811
+    """方案先停在上限，使用者決定不要了，直接結案：調高上限只接著結案。"""
+    ready(client, pid)
+    rid = until(client, begin(client, pid), done)["id"]
+    job, _ = store.start_job(pid, "proposals", {"run_id": rid, "base_version": 1, "note": ""})
+    store.fail_job(pid, "proposals", job["token"], "paused_budget", {"code": "budget_exceeded", "message": "x"})
+    paused(client, pid, monkeypatch)
+    monkeypatch.setattr(fake_ai, "proposals", lambda i: pytest.fail("不該再花錢產生方案"))
+    raised(client, pid)
+    closed(client, pid)
+    left = store.get_job(pid, "proposals")
+    assert left["status"] == "failed" and "你選擇了結案" in left["error"]["message"] and client.get(f"/api/projects/{pid}").json()["paused"] is None
+
+
+def test_a_revision_paused_before_closing_is_left_behind(client, pid, monkeypatch):      # noqa: F811
+    r = store.create_revision(pid, 1, "", {"base_version": 1, "sent": True, "source": "direct", "note": "x", "changes": []})
+    store.move_revision(r["id"], ("running",), "paused_budget")
+    paused(client, pid, monkeypatch)
+    raised(client, pid)
+    closed(client, pid)
+    assert store.get_revision(r["id"])["status"] == "failed"
+
+
 def test_a_paused_closing_is_dropped_while_a_round_runs(client, pid, monkeypatch):      # noqa: F811
     paused(client, pid, monkeypatch)
     store.create_run(pid, device="desktop", target_version=1, persona_version=1, plan_version=1, budget_usd=1, snapshot={"personas": [], "tasks": []}, progress={})
     raised(client, pid)
     stays_open(client, pid, "run_active")
+
+
+def test_a_change_asked_for_before_testing_is_in_the_record(client):      # noqa: F811
+    s = drive(client, until="trial", fake_triage="fix", fake_triage_targets=["dev"])
+    p, cp = s["id"], s["pending_checkpoint"]
+    s = client.post(f"/api/projects/{p}/checkpoints/{cp['id']}/decision?wait=true", json={"option_ids": ["revise"], "text": "WISH-MARK 字放大"}).json()
+    assert s["pending_checkpoint"]["kind"] == "trial" and s["pending_checkpoint"]["context"]["poc_version"] > cp["context"]["poc_version"]
+    finish(client, p)
+    closed(client, p)
+    log = next(x["body"] for x in prd(client, p)["sections"] if x["title"] == "改版紀錄")
+    assert "使用者寫的說明：「WISH-MARK 字放大」" in log and "沒有改版紀錄" not in log
 
 
 def test_giving_up_a_paused_closing(client, pid, monkeypatch):      # noqa: F811

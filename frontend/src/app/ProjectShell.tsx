@@ -52,7 +52,7 @@ export function ProjectShell({ title, actions, aside, saved, cardFirst, children
         {actions}
       </div>
       <CardJump />
-      {notice && <Notice tone="info" title={notice} live="status" />}
+      {notice && project?.phase !== "closed" && <Notice tone="info" title={notice} live="status" />}
       {query.isError && (
         <Notice tone="warn" title="讀不到專案" live="alert" actions={<Button small onClick={() => void query.refetch()}>再試一次</Button>} />
       )}

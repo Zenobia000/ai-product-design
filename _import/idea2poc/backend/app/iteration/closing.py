@@ -49,7 +49,7 @@ def finish(p: dict, orch, note: str = "") -> None:
     pid = p["id"]
     if code := _blocked(p):
         raise fail(code)
-    job, new = store.start_job(pid, KIND, {"final_version": tester.current_version(p), "note": note, "record": _record(p), "documents": _documents(pid)})
+    job, new = store.start_job(pid, KIND, {"final_version": tester.current_version(p), "note": note, "record": _record(p), "documents": _documents(pid), "waiting": _waiting(pid)})
     if new and budget.status(pid, p["options"])["exceeded"]:      # 記成暫停而不是拒絕：畫面才有地方調高上限，意見也留著
         store.fail_job(pid, KIND, job["token"], *documents.explain(budget.BudgetExceeded("到上限")))
         changes.notify(pid, KIND, str(_version(pid)), "paused_budget")
@@ -74,6 +74,12 @@ def _documents(pid: str) -> dict:
     return {k: (store.get_doc(pid, k) or {}).get("version", 0) for k in ("personas", "plan", "proposals")}
 
 
+def _waiting(pid: str) -> dict:
+    """按結案之前就因上限停著的產生工作。"""
+    jobs = {k: store.get_job(pid, k) for k in ("personas", "plan", "proposals")}
+    return {k: j["token"] for k, j in jobs.items() if j and j["status"] == "paused_budget"}
+
+
 # ---------------------------------------------------------------- 產生
 def _rounds(pid: str) -> list[dict]:
     """第幾輪的算法和報告頁相同：每一輪都算，包含失敗的。"""
@@ -91,7 +97,17 @@ def _rounds(pid: str) -> list[dict]:
 def _revisions(pid: str) -> list[dict]:
     """方案的問題編號每一輪都從頭算，所以附上方案依據的是哪一輪。"""
     where = {x["id"]: d["data"]["run_id"] for d in store.all_docs(pid, "proposals") for x in d["data"]["proposals"]}
-    return [{**changes.public(pid, r).model_dump(mode="json"), "run_id": where.get(r["proposal_id"] or "")} for r in store.list_revisions(pid)]
+    return [{**changes.public(pid, r).model_dump(mode="json"), "run_id": where.get(r["proposal_id"] or ""), "made_version": r["data"].get("made_version")} for r in store.list_revisions(pid)]
+
+
+def _version_notes(pid: str) -> dict[int, str]:
+    """還沒進內測時，在原型頁寫說明改出來的版本不會有改版紀錄；說明留在試用那個把關點的決定裡。"""
+    out, trials = {}, [c for c in db.list_checkpoints(pid) if c["kind"] == "trial"]
+    for a, b in zip(trials, trials[1:]):
+        v, text = (b["context"] or {}).get("poc_version"), ((a["user_decision"] or {}).get("text") or "").strip()
+        if v and text and v != (a["context"] or {}).get("poc_version"):
+            out[v] = text
+    return out
 
 
 def _upstream(p: dict) -> list[dict]:
@@ -106,7 +122,7 @@ def _generate(p: dict, version: int, note: str) -> tuple[dict, list[dict]]:
         added = {c["id"] for c in versions.materials(pid, version)["idea_brief"].get("acceptance_criteria") or [] if c.get("source") == "feedback"}
         product.acceptance_criteria = [c for c in product.acceptance_criteria if c["id"] not in added]
     out = ai.call(KIND, pid, ai.ClosingIn(
-        product=product, final_version=version, features=documents.features(p, version), runs=rounds, revisions=_revisions(pid), note=note,
+        product=product, final_version=version, features=documents.features(p, version), runs=rounds, revisions=_revisions(pid), version_notes=_version_notes(pid), note=note,
         human_testimonies=[] if p["mode"] == "1to100" else validation.load(pid)["testimonies"]))      # 全部交給步驟，由它只留核可而且同意外送的
     before = (store.get_doc(pid, KIND) or {}).get("data") or {}
     last = next((r["run_id"] for r in reversed(rounds) if r["results"]), None)
@@ -144,16 +160,32 @@ def _close(p: dict, orch) -> None:
     orch.resume(pid, {**decision, "images": []})
 
 
+def _dropped(p: dict, j: dict) -> Optional[dict]:
+    """暫停的結案不能接續的原因；可以就是 None。暫停之後去做了別的事，調高上限就是為了那件事，不能順便把專案結掉。"""
+    pid, want, code = p["id"], j["input"], _blocked(p)
+    busy = any((x := store.get_job(pid, k)) and x["status"] == "running" for k in ("personas", "plan", "proposals"))
+    later = _waiting(pid).items() - (want.get("waiting") or {}).items()
+    if not code and not busy and not later and want.get("record") == _record(p) and want.get("documents") == _documents(pid):
+        return None
+    return {"code": code or "project_changed", "message": f"沒有接著結案：{CODES[code][1] if code else '暫停之後你又測過或改過。確認內容後，要結案請按「再試一次」。'}"}
+
+
 def resume_paused(p: dict, orch) -> bool:
-    j = store.get_job(p["id"], KIND)
+    """接著結案就回 True，這時其他停著的工作不要接續：專案要結掉了，不該再花錢。"""
+    pid, j = p["id"], store.get_job(p["id"], KIND)
     if not j or j["status"] != "paused_budget":
         return False
-    code, others = _blocked(p), [store.get_job(p["id"], k) for k in ("personas", "plan", "proposals")]
-    moved = j["input"].get("record") != _record(p) or j["input"].get("documents") != _documents(p["id"]) or any(x and x["status"] in ("running", "paused_budget") for x in others)
-    if code or moved:                # 暫停之後去做了別的事：調高上限是為了那件事，不能順便把專案結掉
-        store.drop_paused_job(p["id"], KIND, {"code": code or "project_changed", "message": f"沒有接著結案：{CODES[code][1] if code else '暫停之後你又做了別的事。要結案請再按一次'}"})
-        changes.notify(p["id"], KIND, str(_version(p["id"])), "failed")
+    if why := _dropped(p, j):
+        store.drop_paused_job(pid, KIND, why)
+        changes.notify(pid, KIND, str(_version(pid)), "failed")
         return False
+    left = {"code": "project_changed", "message": "你選擇了結案，所以沒有接著做。需要的話請再按一次"}
+    for kind in _waiting(pid):
+        if store.drop_paused_job(pid, kind, left):
+            changes.notify(pid, kind, str((store.get_doc(pid, kind) or {}).get("version", 0)), "failed") if kind == "proposals" else documents.notify(pid, kind)
+    for r in store.list_revisions(pid):
+        if r["status"] == "paused_budget" and store.move_revision(r["id"], ("paused_budget",), "failed", closed=True, error=left):
+            changes.notify(pid, "revision", r["id"], "failed")
     finish(p, orch, j["input"]["note"])
     return True
 
@@ -189,6 +221,8 @@ def read(p: dict, version: Optional[int] = None) -> ClosingPrd:
     pid = p["id"]
     j = store.get_job(pid, KIND)                 # 先讀工作再讀內容，理由同 documents.read
     job = Job(status=j["status"], error=j["error"]) if j else Job()
+    if j and j["status"] == "paused_budget" and (why := _dropped(p, j)):      # 調高上限也不會接著結案了，畫面就不要說會
+        job = Job(status="failed", error=why)
     d = store.get_doc(pid, KIND, version)
     if d is None:
         if version:

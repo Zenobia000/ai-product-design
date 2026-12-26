@@ -2,6 +2,7 @@
 export * from "./brand";
 export * from "./Button";
 export * from "./Closed";
+export * from "./ClosingPaused";
 export * from "./ConfirmDecision";
 export * from "./DecisionCard";
 export * from "./Dialog";

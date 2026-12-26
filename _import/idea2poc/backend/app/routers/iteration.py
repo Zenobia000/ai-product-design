@@ -91,7 +91,7 @@ def revision_image(pid: str, revision_id: str, name: str):
 
 @router.post("/next", status_code=202, response_model=NextResult, responses=errors(*dict.fromkeys((*START, *PROPOSE, "trial_not_waiting", "budget_exceeded"))))
 def next_step(pid: str, request: Request, body: NextBody = Body()):
-    """再測、再改、回到前面某一步、結案。"""
+    """再測、再改、回到前面某一步、結案。budget_exceeded 只有 revise 會回；finish 到上限時照樣回 202，工作直接是 paused_budget。"""
     p = need_write(pid)
     if body.action == "retest":
         return NextResult(action="retest", phase="testing", run=runs.retest(p, body.budget_usd if "budget_usd" in body.model_fields_set else None, body.target_version, body.device))

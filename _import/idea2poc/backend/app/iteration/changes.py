@@ -285,7 +285,8 @@ def _where(p: dict, r: dict) -> tuple[str, dict]:
     same = _identical(pid, base, context.get("poc_version"))
     if same or (same is None and flags and not any(flags)):      # 版本號變了，內容沒有變。只改設計時開發那一步會說沒改，所以以檔案為準
         why = next((x["what"] for x in reversed(told.get("steps") or []) if x["agent"] == "dev" and x["changed"] is False), "")
-        return "no_change", {"checkpoint_id": None, "error": {"code": "not_applied", "message": f"AI 這次沒有成功改到原型，內容和出發的版本相同。{why}"}}
+        # made_version：內部用，不給前端。版本號已經加一，之後往回找改版時才不會在這裡斷掉
+        return "no_change", {"checkpoint_id": None, "made_version": context.get("poc_version"), "error": {"code": "not_applied", "message": f"AI 這次沒有成功改到原型，內容和出發的版本相同。{why}"}}
     skipped, not_done = _left_out(pid, r, told, context)
     verdict = context.get("acceptance_verdict")
     return "completed", {"checkpoint_id": None, "error": None, "to_version": context.get("poc_version"), "skipped": skipped, "not_done": not_done,

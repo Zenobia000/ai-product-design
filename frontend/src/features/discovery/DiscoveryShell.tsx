@@ -1,12 +1,14 @@
 /** 0→1 頁面的外框：右欄是對話、一張決定卡、輸入框；標題列有「重做這一步」；花費到上限時換成暫停卡。 */
 import { useFlow } from "../../shared/api/queries";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useLocation, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { isTested, lastDecided, pendingPath } from "../../app/nav";
 import { ProjectShell } from "../../app/ProjectShell";
 import { Attachments, NO_ATTACHMENTS, hasAttachments } from "../../shared/ui/Attachments";
 import { Button, LinkButton } from "../../shared/ui/Button";
 import { ClosedNotice, useClosed } from "../../shared/ui/Closed";
+import { CLOSING_GIVEN_UP, GiveUpClosing, useClosingPaused } from "../../shared/ui/ClosingPaused";
+import { useProject } from "../../shared/api/queries";
 import { TextArea } from "../../shared/ui/Field";
 import { BudgetPausedCard, ReopenDialog } from "../../shared/ui/Loop";
 import { MicButton, appendText } from "../../shared/ui/MicButton";
@@ -60,6 +62,9 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
   const decided = !closed && p && decidedOf(p, checkpointKind);
   const working = p?.stages.find((x) => x.status === "running");
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  // 停下的可能是結案：不說清楚就調高上限，專案會被結掉
+  const closing = useClosingPaused(pid, Boolean(useProject(pid).data?.paused) && !closed);
   // 重新產生：後端給了 attempt 才有
   const step = REGEN_STEPS[checkpointKind];
   const gate = p && pendingOf(p, checkpointKind);
@@ -94,11 +99,12 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
           : hint && <p key="composer" className={s.agent}>{hint}</p>;
         const decision = closed ? <ClosedNotice key="decision" /> : (
           <Fragment key="decision">
-            {project.paused && !stayed
-              ? <BudgetPausedCard scope="project" spentUsd={project.paused.spent_usd} limitUsd={project.paused.limit_usd} onStay={() => setStayed(true)} onRaise={(n) => raise.mutateAsync(n).then(() => {})} />
+            {closing.checking ? <Skeleton /> : project.paused && !stayed
+              ? <BudgetPausedCard scope="project" {...(closing.note && { note: closing.note })} spentUsd={project.paused.spent_usd} limitUsd={project.paused.limit_usd} onStay={() => setStayed(true)} onRaise={(n) => raise.mutateAsync(n).then(() => {})} />
               : <>{regen && <RegenBudget key={`budget-${regen.id}`} p={p} gate={regen} />}{card?.(p)}</>}
             {!project.paused && <NextStep path={pendingPath(project)} label={project.pending_action?.short} here={pathname} />}
-            {project.paused && stayed && <Notice tone="warn" title="已暫停" actions={<Button small onClick={() => setStayed(false)}>調高上限並繼續</Button>} />}
+            {project.paused && stayed && <Notice tone="warn" title="已暫停" actions={<Button small onClick={() => setStayed(false)}>調高上限並繼續</Button>}>{closing.note && <p>{closing.note}</p>}</Notice>}
+            {closing.paused && <GiveUpClosing pid={pid} onDone={() => navigate(pathname, { replace: true, state: CLOSING_GIVEN_UP })} />}
           </Fragment>
         );
         const talk = (
