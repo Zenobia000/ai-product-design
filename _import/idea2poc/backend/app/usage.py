@@ -77,11 +77,11 @@ def try_register_sink() -> None:
         logging.getLogger(__name__).warning("額度帳本建立失敗：%s", e)
     try:                                   # 限速等待提示（沒有 on_progress 的節點，例如 #0）→ SSE agent_progress
         if hasattr(llm, "set_progress_sink"):
-            from . import events
+            from . import events, plain_progress
 
             def _progress(project_id: str, agent: str, message: str) -> None:
                 if project_id:
-                    events.emit(project_id, "agent_progress", {"agent": agent, "task": "llm", "message": str(message)})
+                    events.emit(project_id, "agent_progress", plain_progress.event(agent, "llm", message))
             llm.set_progress_sink(_progress)
     except Exception:
         pass
