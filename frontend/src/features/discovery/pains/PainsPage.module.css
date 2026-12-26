@@ -1,7 +1,7 @@
 .note { color: var(--pv-text-tertiary); font: var(--pv-type-caption); }
 .split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--pv-space-16); }
 .list { display: grid; align-content: start; gap: var(--pv-space-8); margin: 0; padding: 0; list-style: none; }
-.list button { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--pv-space-8); padding: var(--pv-space-12); text-align: left; border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-12); background: var(--pv-bg-surface); cursor: pointer; }
+.list button { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--pv-space-8); padding: var(--pv-space-12); text-align: left; border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-12); background: var(--pv-bg-surface); cursor: pointer; }
 .list button[aria-current="true"] { border-color: var(--pv-text-primary); background: var(--pv-bg-selected); }
 .number { color: var(--pv-text-tertiary); font: var(--pv-type-small-strong); }
 .item { display: grid; gap: var(--pv-space-6); }
