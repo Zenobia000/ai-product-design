@@ -414,11 +414,12 @@ def test_guessed_pain_points_have_no_evidence_and_say_unsupported():
     st = R.run({"project_id": "fz", "idea_brief": copy.deepcopy(BRIEF)})
     pains = st["research_report"]["pain_points"]
     guessed = [p for p in pains if p["unsupported"]]
-    assert [p["summary"] for p in guessed] == [x["summary"] for x in rmock.CLUSTER["ai_inferred"]]
+    own = [x for i, x in enumerate(BRIEF["pain_points"], 1) if not any(i in c["covers"] for c in rmock.CLUSTER["clusters"])]
+    assert [p["summary"] for p in guessed] == [*own, *(x["summary"] for x in rmock.CLUSTER["ai_inferred"])]      # the user's own first
     assert all(p["evidence"] == [] and p["frequency"] == 0 for p in guessed)
     assert not any(e["source_type"] == "AI推測" for p in pains for e in p["evidence"])       # AI reasoning is never evidence
     if "rationale" in ResearchReport.model_fields["pain_points"].annotation.__args__[0].model_fields:
-        assert guessed[0]["rationale"] == f"AI 推測：{rmock.CLUSTER['ai_inferred'][0]['reason']}"
+        assert guessed[-1]["rationale"] == f"AI 推測：{rmock.CLUSTER['ai_inferred'][0]['reason']}"
     assert all(e["url"] for p in pains if not p["unsupported"] for e in p["evidence"])
 
 

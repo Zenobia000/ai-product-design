@@ -26,7 +26,7 @@ function clustersOf(p: Project): PainCluster[] {
       const key = SOURCES.includes(e.source_type) ? e.source_type : "AI推測";
       by_source[key] = (by_source[key] ?? 0) + 1;
     }
-    return { id: `pain-${i + 1}`, summary: x.summary, evidence_count: x.evidence.length, by_source, quotes: x.evidence, unsupported: Boolean(x.unsupported) };
+    return { id: `pain-${i + 1}`, summary: x.summary, evidence_count: x.evidence.length, by_source, quotes: x.evidence, unsupported: Boolean(x.unsupported), rationale: x.rationale ?? null };
   });
 }
 
@@ -81,7 +81,7 @@ function Clusters({ clusters }: { clusters: PainCluster[] }) {
         </ul>
         <section className={s.detail} aria-label="原文引用">
           <h2>{current.summary}</h2>
-          {current.unsupported && <p>研究沒有找到支持這一群的外部資料，只是 AI 的推測。</p>}
+          {current.rationale ? <p className={s.note}>{current.rationale}</p> : current.unsupported && <p>研究沒有找到支持這一群的外部資料。</p>}
           {!current.unsupported && current.quotes.length === 0 && <p>這一群沒有引用。</p>}
           {!current.unsupported && current.quotes.map((q, i) => (
             <blockquote key={i}>
