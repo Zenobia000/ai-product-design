@@ -9,7 +9,7 @@ import type { Schemas } from "../../../shared/api/types";
 import { Button, DecisionCard, EmptyState, LinkButton, Notice, Select, Skeleton, StaleBanner, Tag, ClosedNotice, useClosed } from "../../../shared/ui";
 import { screenGroupNames } from "../logic/chart";
 import { actionResult, actionText, DEVICE, RESULT, SEVERITY } from "../logic/labels";
-import { BLOCKED_REASON, blockedConnections, environmentNote, finishedPersonas, numberIssues } from "../logic/report";
+import { BLOCKED_REASON, blockedConnections, completionSummary, doubtedCount, doubtedTitle, environmentNote, faultNote, finishedPersonas, numberIssues } from "../logic/report";
 import type { Report } from "../logic/types";
 import { Stage, type Spot } from "./Stage";
 import s from "./ReportPage.module.css";
@@ -48,8 +48,10 @@ export function ReportPage() {
   const notFinished = query.error instanceof ApiFailure && query.error.code === "run_not_finished";
   const analyzed = report?.analysis.status === "completed";
   const lost = report ? unfinished(report) : 0;
+  const doubted = report ? doubtedCount(report.results) : 0;
   const noIssuesBasis = report && (report.analysis.message ? "這一輪沒有可列出的問題，有些 AI 觀察被拿掉"
     : lost > 0 ? `沒有整理出問題，但有 ${lost} 次任務沒有完成`
+    : doubted > 0 ? `沒有整理出問題，但有 ${doubted} 次任務人設說沒有做完`
     : report.completeness === "partial" ? "已跑完的部分沒有發現明顯卡點" : "這一輪內測沒有發現明顯卡點");
 
   const toProposals = () => void navigate(`/projects/${pid}/iteration/proposals?run_id=${rid}`);
@@ -155,6 +157,7 @@ function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }:
         )
   );
   const lost = unfinished(report);
+  const doubted = doubtedCount(report.results);
   const lists = (
     <div className={s.lists}>
       {report.analysis.status === "completed" && (
@@ -164,6 +167,7 @@ function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }:
           {all.length === 0 && (report.analysis.message
             ? <EmptyState title="沒有可列出的問題">這不代表沒有卡點。可以看操作過程，或再測一輪</EmptyState>
             : lost > 0 ? <EmptyState title={`沒有整理出問題，但有 ${lost} 次任務沒有完成`}>這不代表沒有卡點。可以看操作過程，或調整後再測</EmptyState>
+            : doubted > 0 ? <EmptyState title={`沒有整理出問題，但有 ${doubted} 次任務人設說沒有做完`}>這不代表沒有卡點。請看操作紀錄確認</EmptyState>
             : <EmptyState title={report.completeness === "partial" ? "已跑完的部分沒有發現明顯卡點" : "這一輪沒有發現明顯卡點"} />)}
           <ol className={s.list}>
             {issues.map((i) => (
@@ -209,7 +213,7 @@ function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }:
   return (
     <>
       {analyzed && all.length > 0 && <p className={s.summary}>找到 {all.length} 個問題：{counts.join("、")}</p>}
-      <p className={s.meta}>{[round && `第 ${round} 輪`, phone ? "手機尺寸（不是真手機）" : "網頁", `${finished}／${total} 位人設跑完`].filter(Boolean).join("・")}</p>
+      <p className={s.meta}>{[round && `第 ${round} 輪`, phone ? "手機尺寸（不是真手機）" : "網頁", `${finished}／${total} 位人設跑完`, completionSummary(report.results)].filter(Boolean).join("・")}</p>
       <DownloadReport pid={pid} runId={report.run_id} analysing={report.analysis.status === "running"} />
       {report.stale && (onTestCurrent
         ? <StaleBanner reasons={report.stale_reasons.map((r) => r.message)} rerunLabel="測目前版本" onRerun={onTestCurrent} />
@@ -269,10 +273,12 @@ function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }:
         <ul className={s.list}>
           {report.results.filter((r) => !persona || r.persona_id === persona).map((r) => (
             <li key={r.attempt_id}>
-              {r.persona_name}・{r.task_name}：{RESULT[r.outcome ?? (r.status === "interrupted" ? "interrupted" : "not_run")]}
-              {r.message && `（${r.message}）`}
+              {r.persona_name}・{r.task_name}：{doubtedTitle(r) ?? RESULT[r.outcome ?? (r.status === "interrupted" ? "interrupted" : "not_run")]}
+              {!doubtedTitle(r) && r.message && `（${r.message}）`}
               {(blockedConnections([r]).length > 0 || r.blocked_connections_truncated) && <span className={s.reason}>　有外部內容被我們擋下</span>}
               {!sameModels && modelText(r.models_used) && <span className={s.reason}>　{modelText(r.models_used)}</span>}
+              {doubtedTitle(r) && r.message && <p className={s.reason}>{r.message}</p>}
+              {faultNote(r) && <p className={s.reason}>{faultNote(r)}</p>}
             </li>
           ))}
         </ul>
