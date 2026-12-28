@@ -194,4 +194,6 @@ def test_no_prototype_no_personas_and_the_ai_gets_real_context(client, monkeypat
     make(client, f"/api/projects/{s['id']}/testing", "personas")
     brief = db.get_artifact(s["id"], "idea_brief")
     assert seen[0].product.title == brief["title"] and [a["id"] for a in seen[0].product.acceptance_criteria] == [a["id"] for a in brief["acceptance_criteria"]]
+    rows = {k: len(v["rows"]) for k, v in db.get_artifact(s["id"], "design_spec")["data_model"].items() if v.get("rows")}
+    assert rows and seen[0].product.data_counts == rows
     assert isinstance(seen[0], ai.PersonasIn) and budget.spent(s["id"]) >= 0

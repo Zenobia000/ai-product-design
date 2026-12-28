@@ -257,6 +257,38 @@ def test_a_date_not_seen_on_the_site_is_flagged_for_the_user():
     assert unseen_dates([task], "可托育日期 12/20 12/24") == [] and unseen_dates([task], "12月24日") == []
 
 
+def _plan_task(goal, data=(), criteria=()):
+    return {"id": "tsk_1", "goal": goal, "available_data": list(data), "success_criteria": [{"description": c, "expected": None} for c in criteria]}
+
+
+@pytest.mark.parametrize("t", [_plan_task("從食譜裡挑出大約 20 道想煮的"), _plan_task("整理想煮的菜", ["要選的數量：20 道"]), _plan_task("整理想煮的菜", criteria=["看得到已挑選 20 道"])])
+def test_a_task_that_needs_more_than_the_site_has_is_sent_back(t):
+    items = plan.too_many([t], {"recipes": 12, "tags": 4}, "")
+    assert len(items) == 1 and "20 道" in items[0][0]["message"] and "12" in items[0][0]["message"] and "12" in items[0][1]
+    assert plan.too_many([t], {"recipes": 20}, "") == []
+
+
+@pytest.mark.parametrize("goal", ["挑出 3 道想煮的", "預約 20 位客人的座位", "選一個 20 分鐘內能煮好的", "把預算設成 200 元", "找 2026 年的食譜"])
+def test_other_numbers_are_not_amounts_of_data(goal):
+    assert plan.too_many([_plan_task(goal)], {"recipes": 12}, "") == []
+
+
+def test_without_the_data_the_page_itself_says_how_many_there_are():
+    t = _plan_task("挑出 20 道想煮的")
+    assert "12" in plan.too_many([t], {}, "全部食譜 共 12 道")[0][0]["message"]
+    assert plan.too_many([t], {}, "共 25 道") == [] and plan.too_many([t], {}, "已選 0 / 20 道") == []       # a target on the page is not proof either way
+    assert "20 道" in plan.unseen_amounts([t], {}, "已選 0 / 20 道")[0]["message"]
+    assert plan.unseen_amounts([t], {}, "共 25 道") == [] and plan.unseen_amounts([t], {"recipes": 30}, "") == [] and plan.unseen_amounts([_plan_task("挑出 3 道")], {}, "") == []
+
+
+def test_an_impossible_amount_is_corrected_or_shown_to_the_user(claude):  # noqa: F811
+    big, small = (tasks_draft(task(goal=f"挑出 {n} 本想借的書")) for n in (20, 5))
+    out = make_plan(claude, big, small, data_counts={"books": 12})
+    assert "挑出 5 本" in out["tasks"][0]["goal"] and "做不到" not in str(out["review_items"])
+    out = make_plan(claude, big, big, big, data_counts={"books": 12})
+    assert [ReviewItem(**i).kind for i in out["review_items"] if "做不到" in i["message"]] == ["missing_condition"]
+
+
 def test_the_host_of_the_version_under_test_has_a_neutral_name_in_the_analysis():
     given = {"url": "http://prj_0a1b2c3d4e-v12.localhost:4173/books?q=1", "visibleText": "連到 PRJ_0a1b2c3d4e-v12.localhost 與 https://shop.example/prj_x", "n": 3}
     sent = asking.neutral_hosts(given)

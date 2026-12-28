@@ -305,13 +305,25 @@ def _once(step: Literal["decide", "judge"], body: DecideBody | JudgeBody, n: int
         raise _error(e) from e
 
 
+def _keep_dropped(body: DecideBody, replies: list[dict]) -> None:
+    try:
+        store.add_dropped(body.runId, body.attemptId, "decide", body.turn, replies)
+    except Exception:  # noqa: BLE001      只供查原因：存不進去不能丟掉已經付錢的答案
+        log.exception("被丟棄的回覆沒有存下來")
+
+
 def decide(body: DecideBody) -> dict:
     def ask(r: dict, made: list[Path], room: int) -> tuple[dict, dict, list[dict], str]:
         history, model = store.history(body.attemptId)
         first = body.input.model_dump(mode="json") if body.turn == 1 else store.saved(body.attemptId, "decide", 1)["input"]
         shot = _keep(body.runId, body.attemptId, f"turn-{body.turn}", body.screenshot, made, room) if body.screenshot else None
-        out = ai.call("decide", r["project_id"], ai.DecideIn(turn=body.turn, history=history, input=first, load_image=_loader(body.runId, body.attemptId),
-                                                             tool_result=body.toolResult, screenshot=shot, model=model, device=r["device"]), body.runId, body.attemptId)
+        try:
+            out = ai.call("decide", r["project_id"], ai.DecideIn(turn=body.turn, history=history, input=first, load_image=_loader(body.runId, body.attemptId),
+                                                                 tool_result=body.toolResult, screenshot=shot, model=model, device=r["device"]), body.runId, body.attemptId)
+        except Exception as e:
+            _keep_dropped(body, getattr(e, "dropped", []))
+            raise
+        _keep_dropped(body, out.dropped)
         return ({"toolCall": out.tool_call, "modelTurns": out.model_turns, "retryCount": out.retry_count},
                 {"input": first} if body.turn == 1 else {}, out.append, out.model)
     return _once("decide", body, body.turn, ask)
