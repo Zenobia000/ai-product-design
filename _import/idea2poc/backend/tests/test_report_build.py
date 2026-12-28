@@ -66,6 +66,23 @@ def test_an_incomplete_blocked_list_says_so(given, shown):
     assert [x.blocked_connections_truncated for x in r.results].count(True) == int(shown)
 
 
+@pytest.mark.parametrize("outcome, claim, review, said", [
+    ("completed", "completed", False, None), ("completed", None, False, None), ("not_completed", "gave_up", False, None),
+    ("completed", "gave_up", True, "畫面符合所有成功條件，但人設認為自己沒有做完"), ("completed", "blocked", True, "人設回報缺少條件")])
+def test_a_met_task_the_persona_gave_up_on_needs_a_person(outcome, claim, review, said):
+    data = copy.deepcopy(RESULT)
+    data["attempts"][0].update(outcome=outcome, outcomeMessage="原本的說明", reviewReasons=[], personaReport=claim and {"claim": claim, "explanation": "x"})
+    got = next(x for x in report.build(run(), data, task_names=TASKS).results if x.attempt_id == data["attempts"][0]["attemptId"])
+    assert (got.outcome, got.persona_claim, got.needs_review) == (outcome, claim, review)      # 結果本身不變
+    assert said in got.message if said else got.message == "原本的說明"
+
+
+def test_a_record_without_the_persona_report_still_opens():
+    data = copy.deepcopy(RESULT)
+    data["attempts"][0].pop("personaReport", None)
+    assert report.build(run(), data, task_names=TASKS).results[0].persona_claim is None
+
+
 _PICTURE, _OTHER = report.IMAGE_BLOCKED, report.CONNECTION_BLOCKED
 
 
