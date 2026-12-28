@@ -1649,6 +1649,11 @@ export interface components {
             needs_review: boolean;
             /** Outcome */
             outcome?: ("completed" | "not_completed" | "blocked_precondition" | "execution_error") | null;
+            /**
+             * Persona Claim
+             * @description 人設自己怎麼說：completed 做完了、gave_up 放棄、blocked 缺少條件；沒有回報就結束（例如達到操作上限）是 null。只供對照，不決定 outcome。outcome 是 completed、這裡卻是 gave_up 或 blocked 時，needs_review 一定是 true
+             */
+            persona_claim?: ("completed" | "gave_up" | "blocked") | null;
             /** Persona Id */
             persona_id: string;
             /** Persona Name */

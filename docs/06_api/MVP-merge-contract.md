@@ -489,6 +489,12 @@ backend 同時最多處理 3 個步驟請求，從開始收內容算到處理完
 
 **預覽伺服器與網路**：預覽伺服器和 backend 是不同程序、不同容器，只接 `site` 網路；資料庫檔案不掛給它，版本資料夾唯讀。`control` 網路只有 backend 與 tester。compose 由 PM 寫。`/_fill`、`/_ask` 需要連 backend，所以 0→1 原型在內測時這兩項會失敗，要記成限制，不算原型的問題（**待確認**：是否改由 backend 代轉）。
 
+**人設自己的說法**放在公開報告的 `results[].persona_claim`（`completed`／`gave_up`／`blocked`，沒有回報時是 null），來源是 `task-attempt` 的 `personaReport.claim`。它不改變 `outcome`，完成數照 `outcome` 算。`outcome` 是 `completed`、說法卻是 `gave_up` 或 `blocked` 時：
+
+- `needs_review` 一定是 true，`message` 說明條件符合但人設沒有做完。
+- 畫面寫「條件符合，但人設放棄」（`blocked` 寫「條件符合，但人設說缺少條件」），統計寫「完成 3（其中 1 位說放棄）」。由前端從 `results` 算，不另給數字。
+- 舊的一輪沒有存這個值時是 null，照原本的方式顯示。
+
 **被擋的連線**放在 `task-attempt` 的 `blockedConnections`（主機、埠、原因、次數、資源類型 `resourceType`、當時的操作 `actionIds`；後兩項可為 null，舊紀錄沒有），公開報告是 `results[].blocked_connections`。清單放不下時 `blockedConnectionsTruncated` 是 true（選填，沒有視為 false），公開報告是 `results[].blocked_connections_truncated`；backend 丟掉名稱不正常的主機時也是 true。下載的報告與問題整理的 AI 都會被告知清單不完整，但不提供沒列出的數量。
 
 - 只記主機與埠，不記路徑與查詢字串，避免把網頁內容帶進報告。
