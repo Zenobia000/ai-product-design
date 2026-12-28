@@ -26,8 +26,8 @@ _SEVERITY = {"blocker": "阻斷", "major": "重大阻礙", "minor": "輕微困�
 _OUTCOME = {"completed": "完成", "not_completed": "未完成", "blocked_precondition": "條件不足", "execution_error": "執行錯誤",
             "interrupted": "中斷", "not_run": "未執行"}
 # 成功條件都符合，但人設說自己沒做完；用詞與畫面相同（frontend logic/report.ts）
-_DOUBTED = {"gave_up": ("條件符合，但人設放棄", "說放棄"), "blocked": ("條件符合，但人設說卡住了", "說卡住了")}
-# 一定是測試工具這邊的原因。網站連不上、任務逾時、瀏覽器當掉、內容太長、AI 只看不操作都可能是網站造成的，不在內。
+_DOUBTED = {"gave_up": ("條件符合，但人設說放棄", "說放棄"), "blocked": ("條件符合，但人設說卡住了", "說卡住了")}
+# 能確定是測試工具或 AI 服務出錯的原因。其他執行錯誤（瀏覽器當掉、內容太長、AI 只看不操作、網站連不上、逾時）也可能是網站造成的。
 _TOOL_REASONS = {"browser_tool_failed", "unsupported_interaction", "model_unavailable", "model_timeout", "model_auth_failed",
                  "model_quota_exceeded", "model_refused", "model_output_invalid", "storage_failed"}
 _DEVICE = {"desktop": "網頁 1280×800", "mobile": "手機尺寸 390×844（不是真手機）"}
@@ -161,10 +161,13 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
     if run.demo:
         add('<p class="flag">示範模式：操作與判定由固定劇本產生，不是真的 AI 測試結果。</p>')
     meta = [f"測試的版本 v{report.target_version}", _DEVICE[report.device], f"{finished}／{len(people)} 位人設跑完", _when(run.started_at or run.created_at)]
-    if unsure:
+    done = sum(r.outcome == "completed" for r in report.results)
+    if not unsure:
+        meta.append(f"完成 {done}")
+    else:
         unit = "次" if len(people) < len(report.results) else "位"
         said = "、".join(f"{n} {unit}{word}" for claim, (_, word) in _DOUBTED.items() if (n := sum(r.persona_claim == claim for r in unsure)))
-        meta.append(f"完成 {sum(r.outcome == 'completed' for r in report.results)}（其中 {said}）")
+        meta.append(f"條件符合 {done}（其中 {said}）")
     add('<p class="meta">' + "　·　".join(_e(m) for m in meta if m) + "</p>")
     if report.stale:
         add('<div class="warn"><b>這份結果依舊版產生</b>' + "".join(f"<p>{_e(r.message)}</p>" for r in report.stale_reasons) + "</div>")
@@ -208,7 +211,7 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
     for r in report.results:
         outcome = r.outcome or ("interrupted" if r.status == "interrupted" else "not_run")
         title = _DOUBTED[r.persona_claim][0] if doubted(r.outcome, r.persona_claim) else _OUTCOME.get(outcome, "原因不明")
-        fault = ["這是測試工具的問題，不是網站的問題"] if outcome == "execution_error" and r.reason_code in _TOOL_REASONS else []
+        fault = [] if outcome != "execution_error" else ["這是測試工具的問題，不是網站的問題" if r.reason_code in _TOOL_REASONS else "無法確定是網站還是測試工具造成"]
         notes = [r.message or ""] + fault + (["需要人工確認"] if r.needs_review else []) + [
             f"擋下外部連線 {b.host}:{b.port}（{_BLOCKED.get(b.reason, '被擋下')}，{b.count} 次）" for b in r.blocked_connections] + (["還有其他連線被擋下，沒有列出" if r.blocked_connections else "被擋下的連線沒有列出"] if r.blocked_connections_truncated else [])
         add(f"<tr><td>{_e(people[r.persona_id])}</td><td>{_e(tasks[r.task_id])}</td><td>{title}</td>"

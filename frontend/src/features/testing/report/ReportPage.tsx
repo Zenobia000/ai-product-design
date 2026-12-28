@@ -9,7 +9,7 @@ import type { Schemas } from "../../../shared/api/types";
 import { Button, DecisionCard, EmptyState, LinkButton, Notice, Select, Skeleton, StaleBanner, Tag, ClosedNotice, useClosed } from "../../../shared/ui";
 import { screenGroupNames } from "../logic/chart";
 import { actionResult, actionText, DEVICE, RESULT, SEVERITY } from "../logic/labels";
-import { BLOCKED_REASON, blockedConnections, doubtedCount, doubtedSummary, doubtedTitle, environmentNote, finishedPersonas, numberIssues, toolFault } from "../logic/report";
+import { BLOCKED_REASON, blockedConnections, completionSummary, doubtedCount, doubtedTitle, environmentNote, faultNote, finishedPersonas, numberIssues } from "../logic/report";
 import type { Report } from "../logic/types";
 import { Stage, type Spot } from "./Stage";
 import s from "./ReportPage.module.css";
@@ -213,7 +213,7 @@ function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }:
   return (
     <>
       {analyzed && all.length > 0 && <p className={s.summary}>找到 {all.length} 個問題：{counts.join("、")}</p>}
-      <p className={s.meta}>{[round && `第 ${round} 輪`, phone ? "手機尺寸（不是真手機）" : "網頁", `${finished}／${total} 位人設跑完`, doubtedSummary(report.results)].filter(Boolean).join("・")}</p>
+      <p className={s.meta}>{[round && `第 ${round} 輪`, phone ? "手機尺寸（不是真手機）" : "網頁", `${finished}／${total} 位人設跑完`, completionSummary(report.results)].filter(Boolean).join("・")}</p>
       <DownloadReport pid={pid} runId={report.run_id} analysing={report.analysis.status === "running"} />
       {report.stale && (onTestCurrent
         ? <StaleBanner reasons={report.stale_reasons.map((r) => r.message)} rerunLabel="測目前版本" onRerun={onTestCurrent} />
@@ -278,7 +278,7 @@ function Body({ pid, report, plan, runPath, round, roundSelect, onTestCurrent }:
               {(blockedConnections([r]).length > 0 || r.blocked_connections_truncated) && <span className={s.reason}>　有外部內容被我們擋下</span>}
               {!sameModels && modelText(r.models_used) && <span className={s.reason}>　{modelText(r.models_used)}</span>}
               {doubtedTitle(r) && r.message && <p className={s.reason}>{r.message}</p>}
-              {toolFault(r) && <p className={s.reason}>這是測試工具的問題，不是網站的問題</p>}
+              {faultNote(r) && <p className={s.reason}>{faultNote(r)}</p>}
             </li>
           ))}
         </ul>

@@ -17,7 +17,7 @@ test("標示 AI 觀察；問題寫嚴重度與幾位人設，不寫信心", asyn
   expect(screen.getByText(/首頁・1／2 位人設/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "問題 1：找不到預約入口，1 位人設卡住" })).toHaveStyle({ left: "50%", top: "30%" });
   expect(screen.getByText("找到 1 個問題：1 個重大阻礙")).toBeInTheDocument();
-  expect(await screen.findByText("第 2 輪・網頁・2／2 位人設跑完")).toBeInTheDocument();
+  expect(await screen.findByText("第 2 輪・網頁・2／2 位人設跑完・完成 2")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "建議先看" })).toBeInTheDocument();
   expect(screen.queryByText(/信心/)).not.toBeInTheDocument();
 });
@@ -214,18 +214,19 @@ const claimed = (claims: ("completed" | "gave_up" | "blocked" | null | undefined
 test("條件符合但人設放棄或卡住時不寫「完成」，統計另外註明", async () => {
   server.use(http.get(REPORT, () => HttpResponse.json(claimed(["gave_up", "blocked"]))));
   renderApp(PATH);
-  expect(await screen.findByText(/範例人設一・.*：條件符合，但人設放棄/)).toBeInTheDocument();
+  expect(await screen.findByText(/範例人設一・.*：條件符合，但人設說放棄/)).toBeInTheDocument();
   expect(screen.getByText("人設認為自己沒有做完")).toBeInTheDocument();
   expect(screen.getByText(/範例人設二・.*：條件符合，但人設說卡住了/)).toBeInTheDocument();
   expect(screen.queryByText(/：完成/)).not.toBeInTheDocument();
-  expect(screen.getByText(/完成 2（其中 1 位說放棄、1 位說卡住了）/)).toBeInTheDocument();
+  expect(screen.getByText(/條件符合 2（其中 1 位說放棄、1 位說卡住了）/)).toBeInTheDocument();
 });
 
 test.each([undefined, null, "completed"] as const)("persona_claim 是 %s 時照原本顯示", async (claim) => {
   server.use(http.get(REPORT, () => HttpResponse.json(claimed([claim, claim]))));
   renderApp(PATH);
   expect(await screen.findByText(/範例人設一・.*：完成（所有成功條件都有畫面證據）/)).toBeInTheDocument();
-  expect(screen.queryByText(/其中|人設放棄/)).not.toBeInTheDocument();
+  expect(screen.getByText(/位人設跑完・完成 2$/)).toBeInTheDocument();
+  expect(screen.queryByText(/其中|人設說/)).not.toBeInTheDocument();
 });
 
 test("沒有問題但有人設說放棄時，不寫「沒有發現明顯卡點」", async () => {
@@ -235,10 +236,11 @@ test("沒有問題但有人設說放棄時，不寫「沒有發現明顯卡點�
   expect(screen.queryByText(/沒有發現明顯卡點/)).not.toBeInTheDocument();
 });
 
-test.each([["model_output_invalid", true], ["site_unreachable", false], ["idle_turn_limit_reached", false], ["browser_crashed", false], ["model_context_exceeded", false]] as const)("執行錯誤 %s：只有工具原因才說不是網站的問題，原因保留", async (reason_code, tool) => {
+test.each([["model_output_invalid", true], ["site_unreachable", false], ["idle_turn_limit_reached", false], ["browser_crashed", false], ["model_context_exceeded", false]] as const)("執行錯誤 %s：只有工具原因才說不是網站的問題，其他寫無法確定，原因保留", async (reason_code, tool) => {
   const report = testReport("run_demo-completed");
   server.use(http.get(REPORT, () => HttpResponse.json({ ...report, results: report.results.map((r) => ({ ...r, outcome: "execution_error", reason_code, message: "原因文字" })) })));
   renderApp(PATH);
   expect((await screen.findAllByText(/：執行錯誤（原因文字）/)).length).toBe(2);
   expect(screen.queryAllByText("這是測試工具的問題，不是網站的問題")).toHaveLength(tool ? 2 : 0);
+  expect(screen.queryAllByText("無法確定是網站還是測試工具造成")).toHaveLength(tool ? 0 : 2);
 });

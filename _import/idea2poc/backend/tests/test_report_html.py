@@ -188,12 +188,12 @@ def test_a_met_task_the_persona_gave_up_on_is_not_written_as_done():
     report = stubs.report("prj_abc", "run_demo-completed").model_copy(deep=True)
     for x in report.results:
         x.outcome, x.persona_claim, x.message = "completed", "completed", "所有成功條件都有畫面證據"
-    assert "人設放棄" not in render(report) and "其中" not in render(report)      # 沒有這種情況時照原本
+    assert f"完成 {len(report.results)}<" in render(report) and "人設說" not in render(report) and "其中" not in render(report)
     report.issues, report.analysis.message = [], None
     report.results[0].persona_claim, report.results[1].persona_claim = "gave_up", "blocked"
     out = render(report)
-    assert "<td>條件符合，但人設放棄</td>" in out and "<td>條件符合，但人設說卡住了</td>" in out
-    assert f"完成 {len(report.results)}（其中 1 位說放棄、1 位說卡住了）" in out
+    assert "<td>條件符合，但人設說放棄</td>" in out and "<td>條件符合，但人設說卡住了</td>" in out
+    assert f"條件符合 {len(report.results)}（其中 1 位說放棄、1 位說卡住了）" in out
     assert "有 2 次任務人設說沒有做完" in out and "沒有發現明顯卡點" not in out
 
 
@@ -204,4 +204,4 @@ def test_only_a_fault_of_the_tester_is_said_not_to_be_the_sites():
     assert "Claude 的回覆連續無法使用<br>這是測試工具的問題，不是網站的問題" in render(report)
     for code in ("site_unreachable", "idle_turn_limit_reached", "browser_crashed", "model_context_exceeded"):
         x.reason_code = code
-        assert "不是網站的問題" not in render(report), code
+        assert "不是網站的問題" not in render(report) and "無法確定是網站還是測試工具造成" in render(report), code
