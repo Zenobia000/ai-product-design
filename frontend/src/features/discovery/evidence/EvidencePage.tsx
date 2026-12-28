@@ -154,6 +154,13 @@ export function EvidencePage() {
   const [dialog, setDialog] = useState<"upload" | "interview" | null>(null);
   const report = evidence.data;
   const closed = useClosed(pid);
+  const [notStarted, setNotStarted] = useState(false);
+  const saved = (started: boolean) => { extract.reset(); setNotStarted(!started); setDialog(null); };
+  const start = () => extract.mutate(undefined, { onSuccess: () => setNotStarted(false) });
+  // 存好了但沒開始擷取。讀得到資料就看檔案；讀不到時（例如剛斷線）記得剛才那一次，不讓人以為沒存到
+  const waiting = report?.files.filter((f) => f.extracted === false).length ?? 0;
+  const idle = report?.extract_status !== "running" && report?.extract_status !== "error";
+  const unread = !closed && idle && (waiting > 0 || (notStarted && !evidence.isSuccess));
 
   const card = (gate: Checkpoint) => {
     const verified = report?.counts.verified ?? 0;
@@ -186,8 +193,15 @@ export function EvidencePage() {
             {evidence.isError && <Notice tone="warn" title="讀不到真人資料" live="alert" actions={<Button small onClick={() => void evidence.refetch()}>再試一次</Button>} />}
             {report?.extract_status === "running" && <Notice tone="info" title="AI 正在擷取證言" live="status" />}
             {report?.extract_status === "error" && (
-              <Notice tone="bad" title="擷取失敗" live="alert" actions={!closed && <Button small busy={extract.isPending} onClick={() => extract.mutate()}>再試一次</Button>}>
+              <Notice tone="bad" title="擷取失敗" live="alert" actions={!closed && <Button small busy={extract.isPending} onClick={start}>再試一次</Button>}>
                 <p>{report.extract_error}</p>
+                {extract.isError && <p>沒有開始擷取，請再試一次。</p>}
+              </Notice>
+            )}
+            {unread && (
+              <Notice tone="warn" title={waiting ? `有 ${waiting} 份資料已存好，還沒擷取證言` : "資料已存好，還沒擷取證言"} live="status" actions={<Button small busy={extract.isPending} onClick={start}>開始擷取</Button>}>
+                <p>不用再上傳或填寫一次。</p>
+                {extract.isError && <p>沒有開始擷取，請再試一次。</p>}
               </Notice>
             )}
             {evidence.isSuccess && (!report || report.empty)
@@ -200,8 +214,8 @@ export function EvidencePage() {
               </div>
             )}
             <Files pid={p.id} files={report?.files ?? []} />
-            {dialog === "upload" && <UploadDialog pid={p.id} onClose={() => setDialog(null)} />}
-            {dialog === "interview" && <InterviewDialog pid={p.id} onClose={() => setDialog(null)} />}
+            {dialog === "upload" && <UploadDialog pid={p.id} onClose={() => setDialog(null)} onSaved={saved} />}
+            {dialog === "interview" && <InterviewDialog pid={p.id} onClose={() => setDialog(null)} onSaved={saved} />}
             {view.open && report && (
               <ReportDialog title="需求驗證結果" sub={summary(report)} onClose={view.close} aside={gate ? card(gate) : decidedOf(p, "evidence") && <p>當時的決定：{decisionText(decidedOf(p, "evidence")!)}</p>}>
                 <Findings pid={p.id} report={report} />

@@ -528,6 +528,7 @@ class EvidenceFile(Base):
     respondent_label: str = ""
     lines: int = 0                           # 原文行數（splitlines；原文檢視器的行號同一套）；舊資料為 0＝不知道
     source: Optional[Literal["upload", "interview_form"]] = None   # interview_form＝訪談頁填出來的逐字稿；None／upload＝使用者上傳的檔
+    extracted: bool = False                  # AI 已經擷取完（0 則證言也算）；舊資料沒有這一欄，有證言就當作擷取完
 
 
 class Testimony(Base):

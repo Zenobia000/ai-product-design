@@ -460,19 +460,25 @@ def extract_real_evidence(pid: str):
                 fn, _real = get_extractor()
                 tid = db.start_task(pid, "research", "evidence_extract", "research", 0)
                 usage.set_context(pid, "research", tid)
-                done = validation.extract(pid, fn)
-                db.finish_task(tid)
+                done = validation.extract(pid, fn)         # 成功或失敗都在存結果時一起放手；下面不可以再放一次，會放掉別人剛開始的下一輪
             except db.ProjectClosed:
                 raise
             except Exception as e:  # noqa: BLE001      沒接住就會永遠停在 running
                 log.warning("evidence extraction failed: %s: %s", type(e).__name__, e)
                 done = validation.fail_extract(pid, failure.plain(e))
+                if tid:
+                    db.finish_task(tid, failure.plain(e), "exception")
+                    tid = None
         except db.ProjectClosed:                # 擷取途中結案：結果不存，結案的內容不變
             if tid:
                 db.finish_task(tid, "擷取途中專案已結案，結果沒有存", "interrupted")
-            return
-        finally:
             validation.end_extract(pid)
+            return
+        except BaseException:
+            validation.end_extract(pid)
+            raise
+        if tid:
+            db.finish_task(tid)
         events.emit(pid, "artifact", {"type": "evidence_report", "version": done["version"]})      # 前端收到就重讀，成功失敗都發
     threading.Thread(target=run, daemon=True).start()
     return {"status": "running"}

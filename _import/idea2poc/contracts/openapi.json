@@ -3599,6 +3599,11 @@
             "title": "Consent",
             "type": "object"
           },
+          "extracted": {
+            "default": false,
+            "title": "Extracted",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "string"

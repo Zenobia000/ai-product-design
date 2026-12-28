@@ -19,6 +19,8 @@ export function useEvidenceActions(pid: string) {
   const client = useQueryClient();
   const options = { onSettled: () => client.invalidateQueries({ queryKey: projectKey(pid) }) };
   const base = `/projects/${pid}`;
+  /** 檔案已經存好才會走到這裡：開始擷取失敗不算整個失敗，不然使用者會再送一次，多一份重複的資料。回傳有沒有開始。 */
+  const start = () => post(`${base}/real-evidence/extract`).then(() => true, () => false);
   return {
     upload: useMutation({
       mutationFn: async (f: { file: File; consent_scope: string; reviewer: string; respondent_label: string }) => {
@@ -26,7 +28,7 @@ export function useEvidenceActions(pid: string) {
           name: f.file.name, text: await f.file.text(), consent_scope: f.consent_scope,
           ...(f.reviewer && { reviewer: f.reviewer }), ...(f.respondent_label && { respondent_label: f.respondent_label }),
         });
-        await post(`${base}/real-evidence/extract`);
+        return start();
       },
       ...options,
     }),
@@ -36,6 +38,12 @@ export function useEvidenceActions(pid: string) {
       mutationFn: ({ id, status }: { id: string; status: "verified" | "rejected" }) => post(`${base}/real-evidence/testimonies/${id}/review`, { review_status: status }),
       ...options,
     }),
-    addSession: useMutation({ mutationFn: (body: InterviewSessionBody) => post(`${base}/interview/sessions`, body), ...options }),
+    addSession: useMutation({
+      mutationFn: async (body: InterviewSessionBody) => {
+        await post(`${base}/interview/sessions`, body);
+        return start();
+      },
+      ...options,
+    }),
   };
 }

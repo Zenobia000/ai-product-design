@@ -2773,6 +2773,11 @@ export interface components {
             consent: {
                 [key: string]: unknown;
             };
+            /**
+             * Extracted
+             * @default false
+             */
+            extracted: boolean;
             /** Id */
             id: string;
             /**
