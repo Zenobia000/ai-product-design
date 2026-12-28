@@ -10,6 +10,7 @@ import json
 from typing import Any, Iterable, NamedTuple, Optional
 
 from ..testing import ai
+from ..testing.schemas import doubted
 from .schemas import PrdRequirement, PrdSection
 
 NONE = "沒有資料"
@@ -44,6 +45,25 @@ def _valid(run: dict) -> list[dict]:
     return [x for x in run.get("results") or [] if x.get("outcome") in OUTCOME]
 
 
+_CLAIM = {"gave_up": "說放棄", "blocked": "說卡住了"}      # 成功條件都符合，但人設說自己沒有做完
+
+
+def _unsure(x: dict) -> bool:
+    return doubted(x["outcome"], x.get("persona_claim"))
+
+
+def outcome_text(x: dict) -> str:
+    return f"條件符合，但人設{_CLAIM[x['persona_claim']]}" if _unsure(x) else OUTCOME[x["outcome"]]
+
+
+def _done(rows: list[dict], everyone: list[dict]) -> str:
+    """「完成 2 次」；有人設說自己沒有做完時是「條件符合 2 次（其中 1 位說放棄）」。一位人設有好幾個任務時，單位是「次」，和報告相同。"""
+    n, unsure = sum(x["outcome"] == "completed" for x in rows), [x["persona_claim"] for x in rows if _unsure(x)]
+    unit = "次" if len({x.get("persona_id") for x in everyone}) < len(everyone) else "位"
+    said = "、".join(f"{unsure.count(claim)} {unit}{word}" for claim, word in _CLAIM.items() if claim in unsure)
+    return f"條件符合 {n} 次（其中 {said}）" if said else f"完成 {n} 次"
+
+
 def _recent(rows: list[dict]) -> list[dict]:
     """最近的幾筆，總長不超過 SEND_CHARS；最近一筆一定保留。"""
     out: list[dict] = []
@@ -58,7 +78,7 @@ def _recent(rows: list[dict]) -> list[dict]:
 
 def sent_runs(i: ai.ClosingIn) -> list[dict]:
     """交給 AI 的幾輪。程式寫的「內測結果」仍列出每一輪。"""
-    return _recent([{**r, "results": [{k: x.get(k) for k in ("task_name", "outcome", "evidence_ids")} for x in r.get("results") or []],
+    return _recent([{**r, "results": [{k: x.get(k) for k in ("task_name", "outcome", "persona_claim", "evidence_ids")} for x in r.get("results") or []],
                      "issues": [{k: x.get(k) for k in ("id", "severity", "title", "observed_fact", "impact", "recommendation", "evidence_ids")} for x in r.get("issues") or []]} for r in i.runs])
 
 
@@ -74,7 +94,8 @@ def index(i: ai.ClosingIn) -> dict[str, dict[str, Proof]]:
         for n, x in enumerate(r.get("issues") or [], 1):
             out["issueIds"][f"R{r['round']}-P{n}"] = Proof(f"{_at(r)}的問題「{x['title']}」", x.get("evidence_ids") or [], r["run_id"])
         for n, x in enumerate(_valid(r), 1):
-            out["attemptIds"][f"R{r['round']}-A{n}"] = Proof(f"{_at(r)}：模擬使用者{OUTCOME[x['outcome']]}任務「{x.get('task_name') or ''}」", x.get("evidence_ids") or [], r["run_id"])
+            out["attemptIds"][f"R{r['round']}-A{n}"] = Proof(
+                f"{_at(r)}：任務「{x.get('task_name') or ''}」{outcome_text(x)}" if _unsure(x) else f"{_at(r)}：模擬使用者{OUTCOME[x['outcome']]}任務「{x.get('task_name') or ''}」", x.get("evidence_ids") or [], r["run_id"])
     said = {t["id"]: t for t in i.human_testimonies}
     out["testimonyIds"] = {t["id"]: Proof(STANCE.get(said[t["id"]].get("stance"), "提到"), [t["id"]], who=said[t["id"]].get("respondent_label") or t["id"]) for t in sent_testimonies(i)}
     out["criterionIds"] = {c["id"]: Proof(f"概念書的驗收條件「{c['description']}」", []) for c in i.product.acceptance_criteria}
@@ -196,7 +217,7 @@ def _round(r: dict) -> list[str]:
     if not every:
         return [name + ("到花費上限暫停了，這份文件沒有包含它的結果。" if r.get("status") == "paused_budget" else "沒有結果。")]
     odd = every - len(rows)
-    lines = [f"{name}共 {every} 次嘗試，完成 {sum(x['outcome'] == 'completed' for x in rows)} 次，沒有完成 {sum(x['outcome'] == 'not_completed' for x in rows)} 次"
+    lines = [f"{name}共 {every} 次嘗試，{_done(rows, r["results"])}，沒有完成 {sum(x['outcome'] == 'not_completed' for x in rows)} 次"
              + (f"，另外 {odd} 次沒有有效結果" if odd else "") + "。" + ("這一輪提早停止。" if r.get("status") == "stopped" else "")]
     lines += [f"- 問題 {n}：{x['title']}（{SEVERITY.get(x['severity'], x['severity'])}）" for n, x in enumerate(r.get("issues") or [], 1)]
     if r.get("analysis") != "completed":

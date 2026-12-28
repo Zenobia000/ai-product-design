@@ -109,6 +109,28 @@ RUN = {"round": 1, "run_id": "run_1", "target_version": 2, "device": "mobile", "
     {"attempt_id": "att_3", "task_name": "預約", "outcome": None, "evidence_ids": ["evd_8"]}]}
 
 
+def test_the_closing_document_says_who_gave_up_on_a_met_task(claude):  # noqa: F811
+    run = copy.deepcopy(RUN)
+    for n, (x, claim) in enumerate(zip(run["results"], ("gave_up", "gave_up", None)), 1):
+        x.update(persona_id=f"per_{n}", persona_claim=claim)
+    out = close(claude, prd(req(attemptIds=["R1-A1"])), runs=[run])
+    assert "共 3 次嘗試，條件符合 1 次（其中 1 位說放棄），沒有完成 1 次" in body(out, "內測結果")            # gave up and not met: only "not completed"
+    assert sent_text(claude.sent[0]).count('"outcome":"條件符合，但人設說放棄"') == 1
+    assert "條件符合，但人設說放棄" in out.requirements[0].basis and "完成" not in out.requirements[0].basis
+
+
+def test_the_unit_follows_how_many_tasks_each_persona_has():
+    def row(persona, claim):
+        return {"persona_id": persona, "outcome": "completed", "persona_claim": claim}
+    from backend.app.iteration import closing_text
+
+    def said(*rows):
+        return closing_text._done(list(rows), list(rows))
+    assert said(row("a", "gave_up"), row("a", "blocked"), row("b", "completed")) == "條件符合 3 次（其中 1 次說放棄、1 次說卡住了）"
+    assert said(row("a", "blocked"), row("b", "completed")) == "條件符合 2 次（其中 1 位說卡住了）"
+    assert said({"outcome": "completed"}, {"outcome": "not_completed"}) == "完成 1 次"      # an older record: as before
+
+
 NO = {"issueIds": [], "attemptIds": [], "testimonyIds": [], "criterionIds": []}
 
 

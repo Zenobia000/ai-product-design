@@ -68,7 +68,7 @@ def test_an_incomplete_blocked_list_says_so(given, shown):
 
 @pytest.mark.parametrize("outcome, claim, review, said", [
     ("completed", "completed", False, None), ("completed", None, False, None), ("not_completed", "gave_up", False, None),
-    ("completed", "gave_up", True, "畫面符合所有成功條件，但人設認為自己沒有做完"), ("completed", "blocked", True, "人設回報缺少條件")])
+    ("completed", "gave_up", True, "畫面符合所有成功條件，但人設認為自己沒有做完"), ("completed", "blocked", True, "人設說自己卡住了")])
 def test_a_met_task_the_persona_gave_up_on_needs_a_person(outcome, claim, review, said):
     data = copy.deepcopy(RESULT)
     data["attempts"][0].update(outcome=outcome, outcomeMessage="原本的說明", reviewReasons=[], personaReport=claim and {"claim": claim, "explanation": "x"})

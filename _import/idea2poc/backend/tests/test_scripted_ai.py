@@ -161,6 +161,15 @@ def test_judgment_quotes_the_record_or_says_no():
     assert judge("x", description="別的條件")["criteria"][0]["verdict"] == "uncertain"
 
 
+@pytest.mark.parametrize("mode", ["scripted", "fixed"])
+def test_a_plan_without_a_semantic_criterion_still_gets_a_judgment(monkeypatch, mode):
+    """只有網址或固定文字的條件時，判定步驟收到空清單；契約至少要一筆，回空的會讓執行器記成 internal_error。"""
+    monkeypatch.setenv("UXT_FAKE_AI", "scripted" if mode == "scripted" else "")
+    got = ai.call("judge", "p1", ai.JudgeIn(round=1, screenshots=[], input={"success_criteria": [], "evidence": [{"evidenceId": "evd_1", "visibleText": "x"}]})).judgment
+    assert not contracts.errors("model-outputs.schema.json#/$defs/successJudgment", got)
+    assert [(c["criterionId"], c["verdict"]) for c in got["criteria"]] == [("none", "uncertain")]
+
+
 def test_the_report_only_says_what_was_recorded():
     attempts, actions, evidence = [], [], []
     for n, p in enumerate(people(), 1):

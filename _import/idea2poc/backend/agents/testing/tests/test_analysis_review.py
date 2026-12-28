@@ -158,6 +158,18 @@ def test_the_cases_are_all_there():
     assert len(CASES) == 11
 
 
+@pytest.mark.parametrize("claim, text, told", [("gave_up", "本輪模擬 Persona 都順利完成任務", True), ("blocked", "最後成功完成任務", True), ("gave_up", "沒有順利完成任務", False),
+                                               ("gave_up", "條件符合，但 Persona 自己回報放棄", False), ("completed", "本輪模擬 Persona 都順利完成任務", False)])
+def test_a_met_task_the_persona_gave_up_on_is_not_told_as_finished_smoothly(claim, text, told):
+    record = copy.deepcopy(FULL)
+    attempt = next(a for a in record["attempts"] if a["outcome"] == "completed" and any(e["attemptId"] == a["attemptId"] and e["phase"] == "task" for e in record["evidence"]))
+    attempt["personaReport"] = {"claim": claim, "explanation": "x"}
+    shot = next(e["evidenceId"] for e in record["evidence"] if e["attemptId"] == attempt["attemptId"] and e["phase"] == "task")
+    r = review(record, [], [{**OBSERVATION, "description": text, "relatedAttemptIds": [attempt["attemptId"]], "evidenceIds": [shot]}])
+    assert any("personaClaim" in p for p in r["problems"]) == told
+    assert any("自己回報沒有做完" in o["whyUnverified"] for o in r["observations"] if o["title"] == OBSERVATION["title"]) == told
+
+
 # ---------------------------------------------------------------- what is sent
 def given(record):
     snap = record["run"]["snapshot"]
@@ -175,6 +187,9 @@ def test_only_the_inputs_of_the_contract_are_sent():
     text = json.dumps(out, ensure_ascii=False)
     for hidden in ("strategySummary", "pageTitle", "personaReport", "judgment", "sha256", "previewLimits"):
         assert hidden not in text
+    assert [a["personaClaim"] for a in out["attempt_results"]] == [(a["personaReport"] or {}).get("claim") for a in record["attempts"]]
+    del record["attempts"][0]["personaReport"]                       # an older record
+    assert an.inputs(**given(record))["attempt_results"][0]["personaClaim"] is None
     record["actions"][1]["status"] = "in_progress"
     with pytest.raises(ValueError, match="action_logs"):
         an.inputs(**given(record))
