@@ -278,7 +278,7 @@ class AttemptResult(Model):
     outcome: Optional[Outcome] = None
     reason_code: Optional[str] = None
     message: Optional[str] = None
-    persona_claim: Optional[PersonaClaim] = Field(None, description="人設自己怎麼說：completed 做完了、gave_up 放棄、blocked 缺少條件；沒有回報就結束（例如達到操作上限）是 null。"
+    persona_claim: Optional[PersonaClaim] = Field(None, description="人設自己怎麼說：completed 做完了、gave_up 放棄、blocked 缺少條件（畫面寫「人設說卡住了」，避免和 outcome 的 blocked_precondition「條件不足」混淆）；沒有回報就結束（例如達到操作上限）是 null。"
                                                   "只供對照，不決定 outcome。outcome 是 completed、這裡卻是 gave_up 或 blocked 時，needs_review 一定是 true")
     needs_review: bool = Field(False, description="這個結果需要人工確認")
     models_used: ModelsUsed
