@@ -474,6 +474,20 @@ def test_every_canned_slot_with_a_computed_claim_is_cleaned(claim, slot):
     assert got and all(g == "好的，謝謝" for g in got)
 
 
+def test_a_fixed_message_cannot_count_more_than_the_demo_data_has():
+    """The button says 「已挑出 50 道」 while there are 3 records: whatever was pressed, it is not true."""
+    def button(text):
+        sp = _spec({"type": "action_button", "label": "完成", "success_text": text, "create": {"collection": "items", "values": {"title": "a"}}})
+        sp["data_model"] = {"items": {"rows": [{"id": str(i), "title": f"第 {i} 道"} for i in range(3)]}}
+        return sp
+    sp = button("完成了，已挑出 50 道，謝謝")
+    assert any("已挑出 50 道" in m and "3 筆" in m for m in _left(sp, [], "C11"))
+    inv.run(sp, [], fix=True, only=("C11",))
+    assert sp["pages"][0]["components"][-1]["success_text"] == "完成了，謝謝"
+    for fine in ("已挑出 3 道", "已預約 8 位", "已設定 50 分鐘", "每天最多 50 道"):
+        assert _left(button(fine), [], "C11") == []
+
+
 @pytest.mark.parametrize("slot,zh,nan", [("ai_result", "示範回覆", "示範回覆"), ("form", "已儲存", None), ("action_button", "已完成", None), ("voice_input", "已記下", None)])
 def test_whole_claim_falls_back_to_a_confirmation_or_demo_label(slot, zh, nan):
     comp = {"type": slot, "label": "x", "collection": "items", "target": "title", "fields": [{"name": "title"}],

@@ -39,7 +39,9 @@ def personas(i: ai.PersonasIn) -> ai.PersonasOut:
 
 
 def plan(i: ai.PlanIn) -> ai.PlanOut:
-    r = generate_plan(project_brief=_brief(i.product), personas=[p.model_dump() for p in i.personas], start_page=i.observation, screenshot=_data(i.screenshot),
+    counts = i.product.data_counts
+    brief = _brief(i.product) + (f"\n網站現有的資料：{'、'.join(f'{k} {n} 筆' for k, n in counts.items())}。任務要的數量不能比這些多" if counts else "")
+    r = generate_plan(project_brief=brief, data_counts=counts, personas=[p.model_dump() for p in i.personas], start_page=i.observation, screenshot=_data(i.screenshot),
                       acceptance_criteria=i.product.acceptance_criteria, count=i.count, note=i.note or None, previous=[t.model_dump() for t in i.previous], state=_state())
     return ai.PlanOut(tasks=r["tasks"], review_items=r["review_items"], models=r["models"], prompt_version=r["prompt_version"])
 
@@ -84,7 +86,7 @@ def decide(i: ai.DecideIn) -> ai.DecideOut:
         viewport = (i.tool_result.get("observation") or {}).get("viewport") or viewport
     d = operate.decide(system, messages, viewport=viewport, model=i.model, state=_state())
     return ai.DecideOut(tool_call={"name": d.name, "input": d.input}, append=_with_refs(sent, i.screenshot.id if i.screenshot else None) + [{"role": "assistant", "content": d.content}],
-                        model=d.model, models=[d.model], model_turns=d.model_turns, retry_count=d.retry_count, prompt_version=_version(operate.DECIDE))
+                        model=d.model, models=[d.model], model_turns=d.model_turns, retry_count=d.retry_count, dropped=d.dropped, prompt_version=_version(operate.DECIDE))
 
 
 def judge(i: ai.JudgeIn) -> ai.JudgeOut:

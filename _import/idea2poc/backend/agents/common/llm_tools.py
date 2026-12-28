@@ -36,6 +36,7 @@ from .llm import (AuthFailed, BudgetExceeded, CreditExhausted, LLMError, ModelRe
 
 MAX_RETRY_WAIT_S = 60      # told to wait longer than this: report it instead of looking frozen (same as the Node version)
 NOT_RUN = "一次只能做一個動作，這個沒有執行。"
+EXCERPT = 500              # characters kept of a reply that was dropped
 
 
 # ------------------------------------------------------------------ failures
@@ -43,6 +44,7 @@ class OutputInvalid(LLMError):
     """The reply cannot be used: cut off at max_tokens, schema_enforcement_failed, no usable tool call. `stop_reason` says which."""
     reason = "model_output_invalid"
     stop_reason: str = ""
+    content: Any = None                 # the reply's blocks, when there was one
 
 
 class OutputCut(OutputInvalid, llm.OutputCut):
@@ -202,6 +204,7 @@ class Reply:
     usage: dict
     retries: int
     calls: list[ToolCall] = field(default_factory=list)
+    dropped: list[dict] = field(default_factory=list)       # ask_until_usable(): the replies thrown away before this one, see _dropped()
 
     @property
     def text(self) -> str:
@@ -212,6 +215,18 @@ def _raw(content: Any) -> str:
     """What may be stored: text and tool calls. Thinking blocks are left out (their signatures are only useful to the API)."""
     blocks = [b for b in content or [] if isinstance(b, dict) and b.get("type") not in ("thinking", "redacted_thinking")]
     return llm.redact(json.dumps(blocks, ensure_ascii=False)) if blocks else ""
+
+
+def _dropped(reason: str, stop_reason: str, content: Any) -> dict:
+    """What is kept of a reply nobody will see: it was billed, and without this nobody can tell later what was wrong with it."""
+    blocks = content if isinstance(content, list) else []
+    return {"reason": reason[:300], "stop_reason": stop_reason, "tool_call": any(isinstance(b, dict) and b.get("type") == "tool_use" for b in blocks),
+            "excerpt": _raw(blocks)[:EXCERPT]}               # masked first, shortened afterwards
+
+
+def can_force(model: str) -> bool:
+    """tool_choice "any": Haiku 5.5 takes it; Opus and Sonnet 5.5/5.6 answer 400."""
+    return "haiku" in model.lower()
 
 
 def _check_stop(msg: dict) -> None:
@@ -226,7 +241,7 @@ def _check_stop(msg: dict) -> None:
     else:
         what = {"max_tokens": "輸出達到 max_tokens，被截斷", "schema_enforcement_failed": "輸出不符合指定格式"}.get(stop, f"無法使用的回覆（{stop or '沒有停止原因'}）")
         err = (OutputCut if stop == "max_tokens" else OutputInvalid)(what)
-        err.stop_reason = stop
+        err.stop_reason, err.content = stop, content
     raise err
 
 
@@ -248,6 +263,7 @@ def converse(
     cache: bool = True,
     check_budget: bool = True,
     resend_timeout: bool = True,
+    force_tool: bool = False,
     mock_reply: Union[dict, Callable[[list[dict]], dict], None] = None,
 ) -> Reply:
     """One request, one usage record (retries included). Returns only end_turn / tool_use replies; everything else is raised.
@@ -259,7 +275,9 @@ def converse(
     model: pin the model of a conversation (default: the tier's model). Must be an Anthropic model.
     cache: False for a request nothing follows (judge): writing the cache costs extra and would never be read.
     check_budget: False: the budget does not stop this call. No step uses it.
-    At most one tool call per reply is asked for (disable_parallel_tool_use); tool_choice is auto because Sonnet 5.6 rejects forcing.
+    force_tool: the reply has to be a tool call (tool_choice "any"); it is then written without thinking. Ignored for models that reject it (can_force).
+        Not part of what earlier thinking is bound to, so it may differ between requests of one conversation; the cached messages are written again.
+    At most one tool call per reply is asked for (disable_parallel_tool_use); tool_choice is otherwise auto, so that Claude can think first.
     mock_reply (LLM_MOCK=1): {"content": [...], "stop_reason": ...} or a function of the messages."""
     model = model or llm.model_for(tier)
     if not model.startswith("anthropic/"):
@@ -274,7 +292,7 @@ def converse(
         request["cache_control"] = {"type": "ephemeral"}
     if tools:
         request["tools"] = tools
-        request["tool_choice"] = {"type": "auto", "disable_parallel_tool_use": True}
+        request["tool_choice"] = {"type": "any" if force_tool and can_force(model) else "auto", "disable_parallel_tool_use": True}
 
     project_id = (state or {}).get("project_id", "") or ""
     mock, t0 = llm.is_mock(), time.perf_counter()
@@ -403,10 +421,14 @@ def ask_until_usable(
     This is what the tester's "decide" needs: the replies received are its `modelTurns`.
 
     A reply cut off or off-schema, naming an unknown tool, refused by `accept`, or (with require_tool) without a tool call is dropped
-    and the same request is sent again (after a cut-off one with twice the room; cut off again raises OutputCut); `max_invalid` in a row raise OutputInvalid (same as 1→100). reply is None if max_turns ran out.
-    An LLMError raised here says how many replies and retries there were in `.turns` / `.retries`."""
+    and the same conversation is sent again; `max_invalid` in a row raise OutputInvalid (same as 1→100). reply is None if max_turns ran out.
+    What changes the second time: after a cut-off reply twice the room (cut off again raises OutputCut); after one without a tool call, a call is
+    required for the rest of this step (force_tool), because the same request got the same answer three times in a row. Nothing is added to the
+    conversation, so nothing has to be stored for later turns.
+    The replies thrown away are in `reply.dropped`; an LLMError raised here has them in `.dropped`, and replies and retries in `.turns` / `.retries`."""
     names = {t["name"] for t in tools}
     turns, retries, invalid, cost, cut = 0, 0, 0, 0.0, False
+    dropped: list[dict] = []
     try:
         while max_turns is None or turns < max_turns:
             try:
@@ -422,20 +444,25 @@ def ask_until_usable(
                     cut, kw["max_tokens"] = True, min(kw.get("max_tokens", 8000) * 2, llm.MAX_OUT)
                     kw["timeout"] = max(kw.get("timeout", 120), llm.out_timeout(kw["max_tokens"]))
                 problem = e
+                dropped.append(_dropped(str(e), e.stop_reason, e.content))
             else:
                 turns, retries, cost = turns + 1, retries + reply.retries, cost + reply.cost_usd
+                reply.dropped = dropped
                 call = reply.calls[0] if reply.calls else None
                 if call is None and not require_tool:
                     return reply, turns, retries, cost
                 if call is not None and call.name in names and isinstance(call.input, dict) and (accept is None or accept(call)):
                     return reply, turns, retries, cost
                 problem = OutputInvalid("回覆沒有工具呼叫" if call is None else f"工具呼叫不能用（{call.name}）")
+                dropped.append(_dropped(str(problem), reply.stop_reason, reply.content))
+                if call is None:
+                    kw["force_tool"] = True
             invalid += 1
             if invalid >= max_invalid:
                 raise problem
         return None, turns, retries, cost
     except LLMError as e:
-        e.turns, e.retries, e.cost_usd = turns, retries, cost
+        e.turns, e.retries, e.cost_usd, e.dropped = turns, retries, cost, dropped
         raise
 
 

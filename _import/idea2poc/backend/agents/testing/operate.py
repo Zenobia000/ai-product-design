@@ -82,6 +82,7 @@ class Decision:
     model_turns: int            # replies received, dropped ones included
     retry_count: int
     cost_usd: float
+    dropped: list[dict]         # the replies thrown away before this one: {reason, stop_reason, tool_call, excerpt}
 
 
 def start(inputs: dict) -> tuple[str, list[dict]]:
@@ -101,7 +102,7 @@ def answer(messages: list[dict], content: list[dict], tool_result: dict, screens
 
 
 def decide(system: str, messages: list[dict], *, viewport: dict, model: Optional[str] = None, max_invalid: int = MAX_INVALID, state: Optional[dict] = None) -> Decision:
-    """Does not change messages. An LLMError says what was used in .turns / .retries (modelTurns / retryCount of the error reply)."""
+    """Does not change messages. An LLMError says what was used in .turns / .retries (modelTurns / retryCount of the error reply), and the replies thrown away in .dropped."""
     step = _step(DECIDE)
     if not model or model == llm.MOCK_MODEL:
         model = route(DECIDE)[0][1]
@@ -109,7 +110,7 @@ def decide(system: str, messages: list[dict], *, viewport: dict, model: Optional
         messages, tools=tools(), accept=lambda c: usable(c.name, c.input, viewport), max_invalid=max_invalid, system=system, model=model,
         effort=step["effort"], max_tokens=step["maxTokens"], agent=AGENT, state=state, tag=DECIDE, mock_reply=_mock_decide)
     call = reply.calls[0]
-    return Decision(call.name, call.input, reply.content, reply.model, turns, retries, cost)
+    return Decision(call.name, call.input, reply.content, reply.model, turns, retries, cost, reply.dropped)
 
 
 def _mock_decide(messages: list[dict]) -> dict:
