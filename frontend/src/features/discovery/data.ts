@@ -53,11 +53,12 @@ export const useReopen = (pid: string) =>
   useWrite(pid, ({ checkpointId, reason }: { checkpointId: string; reason?: string | undefined }) =>
     post(`/projects/${pid}/checkpoints/${checkpointId}/reopen`, { acknowledge_cost: true, ...(reason && { reason }) }));
 
-export const useReopenPreview = (pid: string, checkpointId: string | null) =>
+/** 送出重做後舊把關點就失效了，再查只會 409：送出期間停用，事件觸發的重讀才不會查它。 */
+export const useReopenPreview = (pid: string, checkpointId: string | null, sending: boolean) =>
   useQuery({
     queryKey: [...projectKey(pid), "reopen", checkpointId],
     queryFn: () => api<ReopenPreview>(`/projects/${pid}/checkpoints/${checkpointId}/reopen-preview`),
-    enabled: Boolean(checkpointId),
+    enabled: Boolean(checkpointId) && !sending,
   });
 
 export function useRetry(pid: string) {

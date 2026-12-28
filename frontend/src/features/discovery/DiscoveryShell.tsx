@@ -52,7 +52,8 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
   const p = query.data;
   const [redo, setRedo] = useState<Checkpoint | null>(null);
   const [stayed, setStayed] = useState(false);
-  const preview = useReopenPreview(pid, redo?.id ?? null);
+  const [sending, setSending] = useState(false);
+  const preview = useReopenPreview(pid, redo?.id ?? null, sending);
   const reopen = useReopen(pid);
   const raise = useRaiseBudget(pid);
   // 結案後所有寫入動作整個不顯示（mvp-screens.md §1.5）
@@ -150,8 +151,8 @@ function Page({ pid, title, checkpointKind, artifacts, card, children }: Discove
           {asking && regen?.id === asking.gate && <RegenDialog pid={pid} gate={regen} initialNote={asking.note} onClose={() => setAsking(null)} />}
           {redo && (
             <ReopenDialog step={title} current={decisionText(redo)}
-              preview={preview.isError ? "error" : (shown ?? "loading")} onRetry={() => void preview.refetch()} onClose={() => setRedo(null)}
-              onConfirm={(reason) => reopen.mutateAsync({ checkpointId: redo.id, reason }).then(() => {})} />
+              preview={preview.isError ? "error" : (shown ?? "loading")} onRetry={() => void preview.refetch()} onClose={() => { setRedo(null); setSending(false); }}
+              onConfirm={(reason) => { setSending(true); return reopen.mutateAsync({ checkpointId: redo.id, reason }).then(() => {}, (e: unknown) => { setSending(false); throw e; }); }} />
           )}
         </WorkingContext.Provider>
         </FailedContext.Provider>
