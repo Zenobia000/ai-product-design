@@ -27,9 +27,9 @@ _OUTCOME = {"completed": "完成", "not_completed": "未完成", "blocked_precon
             "interrupted": "中斷", "not_run": "未執行"}
 # 成功條件都符合，但人設說自己沒做完；用詞與畫面相同（frontend logic/report.ts）
 _DOUBTED = {"gave_up": ("條件符合，但人設放棄", "說放棄"), "blocked": ("條件符合，但人設說卡住了", "說卡住了")}
-# 一定是測試工具這邊的原因。網站連不上、任務逾時可能是網站造成的，不在內。
-_TOOL_REASONS = {"browser_crashed", "browser_tool_failed", "unsupported_interaction", "model_unavailable", "model_timeout", "model_auth_failed",
-                 "model_quota_exceeded", "model_refused", "model_output_invalid", "model_context_exceeded", "idle_turn_limit_reached", "storage_failed"}
+# 一定是測試工具這邊的原因。網站連不上、任務逾時、瀏覽器當掉、內容太長、AI 只看不操作都可能是網站造成的，不在內。
+_TOOL_REASONS = {"browser_tool_failed", "unsupported_interaction", "model_unavailable", "model_timeout", "model_auth_failed",
+                 "model_quota_exceeded", "model_refused", "model_output_invalid", "storage_failed"}
 _DEVICE = {"desktop": "網頁 1280×800", "mobile": "手機尺寸 390×844（不是真手機）"}
 _STATUS = {"failed": "操作失敗", "rejected": "操作被攔下", "unknown": "已送出，但無法確認結果"}
 _PROGRESS = {"progress": "有進展", "no_progress": "沒有進展", "indeterminate": "無法確認是否有進展"}

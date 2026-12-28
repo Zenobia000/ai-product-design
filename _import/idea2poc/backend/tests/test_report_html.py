@@ -202,5 +202,6 @@ def test_only_a_fault_of_the_tester_is_said_not_to_be_the_sites():
     x = report.results[0]
     x.outcome, x.reason_code, x.message = "execution_error", "model_output_invalid", "Claude 的回覆連續無法使用"
     assert "Claude 的回覆連續無法使用<br>這是測試工具的問題，不是網站的問題" in render(report)
-    x.reason_code = "site_unreachable"
-    assert "不是網站的問題" not in render(report)
+    for code in ("site_unreachable", "idle_turn_limit_reached", "browser_crashed", "model_context_exceeded"):
+        x.reason_code = code
+        assert "不是網站的問題" not in render(report), code

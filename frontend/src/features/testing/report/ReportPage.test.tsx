@@ -235,7 +235,7 @@ test("沒有問題但有人設說放棄時，不寫「沒有發現明顯卡點�
   expect(screen.queryByText(/沒有發現明顯卡點/)).not.toBeInTheDocument();
 });
 
-test.each([["model_output_invalid", true], ["site_unreachable", false]] as const)("執行錯誤 %s：只有工具原因才說不是網站的問題，原因保留", async (reason_code, tool) => {
+test.each([["model_output_invalid", true], ["site_unreachable", false], ["idle_turn_limit_reached", false], ["browser_crashed", false], ["model_context_exceeded", false]] as const)("執行錯誤 %s：只有工具原因才說不是網站的問題，原因保留", async (reason_code, tool) => {
   const report = testReport("run_demo-completed");
   server.use(http.get(REPORT, () => HttpResponse.json({ ...report, results: report.results.map((r) => ({ ...r, outcome: "execution_error", reason_code, message: "原因文字" })) })));
   renderApp(PATH);
