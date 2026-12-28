@@ -113,7 +113,7 @@ function Confirm({ pid, checkpoint, missing }: { pid: string; checkpoint: Checkp
       {editing
         ? <TextArea label="要改什麼？" rows={3} value={text} onChange={(e) => setText(e.target.value)} />
         : <p>看過需求草稿沒問題就開始研究。</p>}
-      {missing.length > 0 && <p>還沒說：{missing.join("、")}。開始後由 AI 先假設。</p>}
+      {missing.length > 0 && <p>還沒說：{missing.join("、")}。可以先開始；想補的話按「需要修改」。</p>}
     </DecisionCard>
   );
 }
@@ -130,6 +130,7 @@ export function IntakePage() {
     >
       {(p) => {
         const waitingFirst = !p.awaiting_message && !p.artifacts.idea_brief && !p.messages.some((m) => m.draft) && !pendingOf(p, "confirm_brief");
+        const confirmed = Boolean(p.artifacts.idea_brief) && !pendingOf(p, "confirm_brief");
         const files = p.messages.flatMap((m) => [...(m.files ?? []).map((f) => f.name), ...(m.urls ?? []).map((u) => (u.ok ? u.url : `${u.url}（讀不到：${u.reason ?? "原因不明"}）`))]);
         return (
           <>
@@ -141,7 +142,7 @@ export function IntakePage() {
                   <div key={r.field} className={s.row}>
                     <dt>{r.label}</dt>
                     <dd>
-                      {r.items?.length ? <Items items={r.items} /> : (r.value ?? <span className={s.todo}>還沒說</span>)}
+                      {r.items?.length ? <Items items={r.items} /> : (r.value ?? (confirmed ? <span className={s.unset}>確認時沒有填</span> : <span className={s.todo}>還沒說</span>))}
                       {r.value && r.source === "ai_guess" && <Tag tone="ai">AI 推測</Tag>}
                       {r.value && r.source === "user" && <Tag tone="plain">你說的</Tag>}
                     </dd>

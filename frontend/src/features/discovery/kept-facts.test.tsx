@@ -43,5 +43,5 @@ it("需求確認後，假設和判定條件還在，並標明來源", async () =
   for (const a of real.artifacts.idea_brief.assumptions) expect(await draft.findByText(a.text)).toBeInTheDocument();
   const rule = draft.getByText("判定條件").parentElement!;
   expect(within(rule).getByText("AI 推測")).toBeInTheDocument();
-  expect(within(draft.getByText("商業假設").parentElement!).getByText("還沒說")).toBeInTheDocument();
+  expect(within(draft.getByText("商業假設").parentElement!).getByText("確認時沒有填")).toBeInTheDocument();
 });

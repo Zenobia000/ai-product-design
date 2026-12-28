@@ -1,5 +1,5 @@
 /** P07 競品缺口與專家問卷。移植自 next/GapStep.tsx。平台不寄信，只提供下載。 */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { Button } from "../../../shared/ui/Button";
 import { DecisionCard } from "../../../shared/ui/DecisionCard";
@@ -50,7 +50,22 @@ function Expert({ pid, checkpoint, empty }: { pid: string; checkpoint: Checkpoin
   );
 }
 
+/** 表格比外框寬時，提示可以左右滑。 */
+function useOverflow() {
+  const box = useRef<HTMLDivElement>(null);
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    const measure = () => setOver(!!box.current && box.current.scrollWidth > box.current.clientWidth + 1);
+    measure();
+    void document.fonts?.ready.then(measure);
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  return [box, over] as const;
+}
+
 function Gaps({ g }: { g: GapQuestionnaire }) {
+  const [box, over] = useOverflow();
   // 依名稱對：表格的欄位順序以 competitors 為準
   const meta = g.matrix.competitors.map((name) => g.competitor_meta?.find((c) => c.name === name) ?? { name, url: null, ai_inferred: false });
   const { features, competitors } = g.matrix;
@@ -59,12 +74,13 @@ function Gaps({ g }: { g: GapQuestionnaire }) {
   const cells = old ? features.map((_, i) => g.matrix.cells.map((row) => row[i] ?? "unknown")) : g.matrix.cells;
   return (
     <>
-      <div className={s.scroll} tabIndex={0} role="region" aria-label="競品比較表">
+      {over && <p className={s.note}>左右滑動看其他競品</p>}
+      <div ref={box} className={s.scroll} tabIndex={0} role="region" aria-label="競品比較表">
         <table className={s.matrix}>
           <thead>
             <tr>
               <th scope="col">功能</th>
-              {meta.map((c) => <th key={c.name} scope="col">{c.url && /^https?:/i.test(c.url) ? <a href={c.url} target="_blank" rel="noopener noreferrer">{c.name}</a> : c.name}{c.ai_inferred && <Tag tone="ai">AI 推測</Tag>}</th>)}
+              {meta.map((c) => <th key={c.name} scope="col">{c.url && /^https?:/i.test(c.url) ? <a href={c.url} target="_blank" rel="noopener noreferrer">{c.name}</a> : <span>{c.name}</span>}{c.ai_inferred && <Tag tone="ai">AI 推測</Tag>}</th>)}
               <th scope="col">本案概念</th>
             </tr>
           </thead>
