@@ -4835,6 +4835,14 @@
             },
             "title": "Features",
             "type": "array"
+          },
+          "ours": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OwnConcept"
+            },
+            "title": "Ours",
+            "type": "array"
           }
         },
         "title": "GapMatrix",
@@ -4935,7 +4943,8 @@
               "cell_basis": [],
               "cells": [],
               "competitors": [],
-              "features": []
+              "features": [],
+              "ours": []
             }
           },
           "opportunities": {
@@ -6695,6 +6704,32 @@
           "how_to_verify"
         ],
         "title": "Observation",
+        "type": "object"
+      },
+      "OwnConcept": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Basis",
+            "type": "array"
+          },
+          "value": {
+            "default": "undecided",
+            "enum": [
+              "has",
+              "partial",
+              "none",
+              "undecided"
+            ],
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "title": "OwnConcept",
         "type": "object"
       },
       "POCBuild": {

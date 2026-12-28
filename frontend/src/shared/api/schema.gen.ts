@@ -3320,6 +3320,11 @@ export interface components {
              * @default []
              */
             features: string[];
+            /**
+             * Ours
+             * @default []
+             */
+            ours: components["schemas"]["OwnConcept"][];
         };
         /** GapOpportunity */
         GapOpportunity: {
@@ -3387,7 +3392,8 @@ export interface components {
              *       "cell_basis": [],
              *       "cells": [],
              *       "competitors": [],
-             *       "features": []
+             *       "features": [],
+             *       "ours": []
              *     }
              */
             matrix: components["schemas"]["GapMatrix"];
@@ -4192,6 +4198,20 @@ export interface components {
             title: string;
             /** Why Unverified */
             why_unverified: string;
+        };
+        /** OwnConcept */
+        OwnConcept: {
+            /**
+             * Basis
+             * @default []
+             */
+            basis: string[];
+            /**
+             * Value
+             * @default undecided
+             * @enum {string}
+             */
+            value: "has" | "partial" | "none" | "undecided";
         };
         /** POCBuild */
         POCBuild: {
