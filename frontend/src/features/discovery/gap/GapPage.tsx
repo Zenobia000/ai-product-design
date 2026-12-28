@@ -51,7 +51,12 @@ function Expert({ pid, checkpoint, empty }: { pid: string; checkpoint: Checkpoin
 }
 
 function Gaps({ g }: { g: GapQuestionnaire }) {
-  const meta = g.matrix.competitor_meta ?? g.matrix.competitors.map((name) => ({ name, url: null, ai_inferred: false }));
+  // 依名稱對：表格的欄位順序以 competitors 為準
+  const meta = g.matrix.competitors.map((name) => g.competitor_meta?.find((c) => c.name === name) ?? { name, url: null, ai_inferred: false });
+  const { features, competitors } = g.matrix;
+  // 2026-12-28 以前存的表是一列一個競品；功能數和競品數不同時看得出來，轉成一列一個功能
+  const old = features.length !== competitors.length && g.matrix.cells.length === competitors.length;
+  const cells = old ? features.map((_, i) => g.matrix.cells.map((row) => row[i] ?? "unknown")) : g.matrix.cells;
   return (
     <>
       <div className={s.scroll} tabIndex={0} role="region" aria-label="競品比較表">
@@ -59,15 +64,15 @@ function Gaps({ g }: { g: GapQuestionnaire }) {
           <thead>
             <tr>
               <th scope="col">功能</th>
-              {meta.map((c) => <th key={c.name} scope="col">{c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer">{c.name}</a> : c.name}{c.ai_inferred && <Tag tone="ai">AI 推測</Tag>}</th>)}
+              {meta.map((c) => <th key={c.name} scope="col">{c.url && /^https?:/i.test(c.url) ? <a href={c.url} target="_blank" rel="noopener noreferrer">{c.name}</a> : c.name}{c.ai_inferred && <Tag tone="ai">AI 推測</Tag>}</th>)}
               <th scope="col">本案概念</th>
             </tr>
           </thead>
           <tbody>
-            {g.matrix.features.map((f, i) => (
+            {features.map((f, i) => (
               <tr key={f}>
                 <th scope="row">{f}</th>
-                {g.matrix.cells[i]?.map((cell, j) => <td key={j}>{CELL[cell]}</td>)}
+                {cells[i]?.map((cell, j) => <td key={j}>{CELL[cell]}</td>)}
                 <td>{g.matrix.ours?.[i] ? OURS[g.matrix.ours[i]!] : "還沒決定"}</td>
               </tr>
             ))}

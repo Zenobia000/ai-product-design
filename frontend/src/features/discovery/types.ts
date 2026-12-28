@@ -84,6 +84,8 @@ export interface IdeaBrief extends ArtifactBase {
   constraints: string[]
   acceptance_criteria: { id: string; description: string; type: 'functional' | 'visual'; maps_to_feature?: string | null }[]
   open_questions: string[]
+  /** 草稿表格多出來的幾列（現有替代方案、需求假設…），各自標來源 */
+  assumptions?: { id: string; kind: 'alternative' | 'demand' | 'business' | 'research_method' | 'decision_rule'; text: string; source: 'user' | 'ai_guess' }[]
 }
 
 export interface MvpSuggestion {
@@ -352,7 +354,8 @@ export interface PersonaDebate {
 export type MatrixCell = 'has' | 'partial' | 'none' | 'unknown'
 export interface GapQuestionnaire {
   version?: number
-  matrix: { features: string[]; competitors: string[]; cells: MatrixCell[][]; competitor_meta?: { name: string; url: string | null; ai_inferred?: boolean }[]; ours?: ('yes' | 'to_verify' | 'later' | null)[] }
+  matrix: { features: string[]; competitors: string[]; cells: MatrixCell[][]; ours?: ('yes' | 'to_verify' | 'later' | null)[] }
+  competitor_meta?: { name: string; url: string | null; ai_inferred?: boolean }[]
   opportunities: { id: string; text: string; pain_index: number | null; to_verify: string; evidence_count: number }[]
   gaps: { id: string; question: string; kind: 'info_gap' | 'ai_only' | 'evidence_sufficient'; reason: string; hypothesis_id: string | null }[]
   questions: { id: string; gap_id: string; text: string; helps_with: string }[]

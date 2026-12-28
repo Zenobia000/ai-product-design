@@ -13,6 +13,9 @@ import s from "./IntakePage.module.css";
 const SKIP = "__skip__";
 type Row = Draft["rows"][number] & { items?: string[] };
 
+/** 確認後放在 assumptions 裡的列，順序和草稿相同。 */
+const ASSUMED = [["alternative", "現有替代方案"], ["demand", "需求假設"], ["business", "商業假設"], ["research_method", "研究方法"], ["decision_rule", "判定條件"]] as const;
+
 /** 需求草稿列：確認時照把關點，問答中照最新訊息，確認後照需求書。沒有資料來源的列不畫。 */
 function rowsOf(p: Project): Row[] {
   const context = pendingOf(p, "confirm_brief")?.context as { draft?: Draft; rows?: Row[] } | undefined;
@@ -25,6 +28,10 @@ function rowsOf(p: Project): Row[] {
   return [
     row("pain_points", "想解決的問題", brief.pain_points.length ? brief.pain_points : [brief.one_liner]),
     row("target_users", "目標客群", brief.target_users),
+    ...ASSUMED.map(([kind, label]): Row => {
+      const said = brief.assumptions?.filter((a) => a.kind === kind) ?? [];
+      return { ...row(kind, label, said.map((a) => a.text)), source: said.length ? (said.every((a) => a.source === "user") ? "user" : "ai_guess") : null };
+    }),
     row("must_have", "必要功能", brief.must_have),
     row("constraints", "限制與假設", brief.constraints),
     { ...row("acceptance_criteria", "驗收條件", brief.acceptance_criteria.map((a) => a.description)), items: brief.acceptance_criteria.map((a) => a.description) },
