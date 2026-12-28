@@ -70,7 +70,7 @@ def _environment_note(action_ids: Iterable[str], blocked: dict[str, set[str]]) -
 
 
 DOUBTED = {"gave_up": "畫面符合所有成功條件，但人設認為自己沒有做完，回報放棄。請看操作紀錄確認。",
-           "blocked": "畫面符合所有成功條件，但人設回報缺少條件，沒有做完。請看操作紀錄確認。"}
+           "blocked": "畫面符合所有成功條件，但人設說自己卡住了，沒有做完。請看操作紀錄確認。"}
 
 
 def _claim(a: dict) -> Optional[str]:

@@ -75,7 +75,7 @@ def accept(draft: Any, known: dict, ours: str = "", criteria: tuple[str, ...] = 
 def _rounds(i: ai.ClosingIn) -> list[dict]:
     """The same numbers as closing_text.index: R2-P1 is problem 1 of round 2."""
     return [{"round": r["round"], "targetVersion": r["target_version"],
-             "attempts": [{"id": f"R{r['round']}-A{n}", "task": x.get("task_name"), "outcome": closing_text.OUTCOME[x["outcome"]]}
+             "attempts": [{"id": f"R{r['round']}-A{n}", "task": x.get("task_name"), "outcome": closing_text.outcome_text(x)}
                           for n, x in enumerate((x for x in r.get("results") or [] if x.get("outcome") in closing_text.OUTCOME), 1)],
              "issues": [{"id": f"R{r['round']}-P{n}", **{k: x.get(k) for k in ("severity", "title", "observed_fact", "impact")}} for n, x in enumerate(r.get("issues") or [], 1)]} for r in closing_text.sent_runs(i)]
 

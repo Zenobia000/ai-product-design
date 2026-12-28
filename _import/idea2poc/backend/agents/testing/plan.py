@@ -84,7 +84,7 @@ def accept(draft: Any, *, count: int, refs: set[str], start_text: str = "", data
     if problems:
         return Checked(problems=problems)
     # Usable, but asked again; what is still there afterwards is shown to the user.
-    weak = weak_criteria(tasks, start_text) + too_many(tasks, data_counts or {}, start_text)
+    weak = weak_criteria(tasks, start_text) + too_many(tasks, data_counts or {}, start_text) + unchecked_amounts(tasks)
     return Checked({"tasks": tasks, "review_items": items + [x for x, _ in weak]}, [x for _, x in weak])
 
 
@@ -147,6 +147,22 @@ def too_many(tasks: list[dict], data_counts: dict[str, int], start_text: str) ->
             if has is not None and want > has:
                 out.append(({"kind": "missing_condition", "task_id": t["id"], "message": f"任務要 {want} {unit}，但網站最多只有 {has} 筆資料，做不到（需要你提供：把數量改成 {has} 以下，或先讓網站有足夠的資料）"},
                             f"第 {n} 個任務：要 {want} {unit}，但網站最多只有 {has} 筆資料，做不到；把數量改成做得到的，任務目標、資料與成功條件要一致"))
+    return out
+
+
+_HAN = dict(zip(range(1, 11), "一二三四五六七八九十"))
+
+
+def unchecked_amounts(tasks: list[dict]) -> list[tuple[dict, str]]:
+    """[(review item, what the model is told)]: the goal names an amount and no criterion does, so doing part of it counts as done."""
+    out = []
+    for n, t in enumerate(tasks, 1):
+        checked = " ".join(x for c in t["success_criteria"] for x in (c["description"], c["expected"]) if x)
+        numbers = {int(x.replace(",", "")) for x in re.findall(r"\d[\d,]*", checked)}
+        for amount, unit in dict.fromkeys((int(x.replace(",", "")), u) for x, u in _AMOUNT.findall(t["goal"])):
+            if amount > 1 and amount not in numbers and not (amount in _HAN and _HAN[amount] in checked or amount == 2 and "兩" in checked):
+                out.append(({"kind": "missing_condition", "task_id": t["id"], "message": f"任務要 {amount} {unit}，但成功條件沒有核對數量，少做幾{unit}也會算完成（需要你提供：在成功條件寫出「{amount} {unit}」）"},
+                            f"第 {n} 個任務：目標要 {amount} {unit}，但沒有成功條件核對這個數量；請寫一條包含「{amount} {unit}」的成功條件"))
     return out
 
 

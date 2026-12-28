@@ -281,8 +281,24 @@ def test_without_the_data_the_page_itself_says_how_many_there_are():
     assert plan.unseen_amounts([t], {}, "共 25 道") == [] and plan.unseen_amounts([t], {"recipes": 30}, "") == [] and plan.unseen_amounts([_plan_task("挑出 3 道")], {}, "") == []
 
 
+@pytest.mark.parametrize("goal, criteria, missing", [
+    ("挑出 6 道想煮的", ["畫面顯示已挑選完成"], True), ("挑出 6 道想煮的", ["已選的有 16 道"], True), ("挑出 6 道想煮的", ["清單裡剛好有 6 道"], False), ("挑出 6 道想煮的", ["清單裡剛好有六道"], False),
+    ("挑出 1 道想煮的", ["畫面顯示已挑選完成"], False), ("找到週六的開放時間", ["看得到時間"], False)])
+def test_an_amount_in_the_goal_needs_a_criterion(goal, criteria, missing):
+    found = plan.unchecked_amounts([_plan_task(goal, criteria=criteria)])
+    assert bool(found) == missing and (not found or "6 道" in found[0][0]["message"] and "6 道" in found[0][1])
+
+
+def test_an_amount_nobody_checks_is_asked_again_then_shown(claude):  # noqa: F811
+    loose, strict = (tasks_draft(task(goal="挑出 3 本想借的書", successCriteria=[{"description": x, "check": "semantic", "expected": None}])) for x in ("畫面顯示已經挑好", "清單裡剛好有 3 本書"))
+    out = make_plan(claude, loose, strict)
+    assert "3 本" in claude.sent[1]["messages"][2]["content"] and "沒有核對數量" not in str(out["review_items"])
+    out = make_plan(claude, loose, loose, loose)
+    assert [ReviewItem(**i).kind for i in out["review_items"] if "沒有核對數量" in i["message"]] == ["missing_condition"]
+
+
 def test_an_impossible_amount_is_corrected_or_shown_to_the_user(claude):  # noqa: F811
-    big, small = (tasks_draft(task(goal=f"挑出 {n} 本想借的書")) for n in (20, 5))
+    big, small = (tasks_draft(task(goal=f"挑出 {n} 本想借的書", successCriteria=[{"description": f"清單裡剛好有 {n} 本書", "check": "semantic", "expected": None}])) for n in (20, 5))
     out = make_plan(claude, big, small, data_counts={"books": 12})
     assert "挑出 5 本" in out["tasks"][0]["goal"] and "做不到" not in str(out["review_items"])
     out = make_plan(claude, big, big, big, data_counts={"books": 12})

@@ -215,7 +215,7 @@ def test_the_replies_that_were_dropped_come_back_with_the_answer(claude):  # noq
 def test_the_planner_knows_how_much_data_the_prototype_has(claude):  # noqa: F811
     product = PRODUCT.model_copy(update={"data_counts": {"recipes": 12, "tags": 4}})
     people = [Persona(**p) for p in PERSONAS]
-    claude.script += [says(tasks_draft(task(goal="挑出 20 道想煮的食譜", availableData=[]))), says(tasks_draft(task(goal="挑出 5 道想煮的食譜", availableData=[])))]
+    claude.script += [says(tasks_draft(task(goal="挑出 20 道想煮的食譜", availableData=[]))), says(tasks_draft(task(goal="挑出 5 道想煮的食譜", availableData=[], successCriteria=[{"description": "清單裡剛好有 5 道", "check": "semantic", "expected": None}])))]
     p = ai.call("plan", "p1", ai.PlanIn(product=product, observation=OBSERVE, personas=people))
     assert "recipes 12 筆" in sent_text(claude.sent[0]) and "12" in claude.sent[1]["messages"][2]["content"] and p.tasks[0].goal.startswith("挑出 5 道")
 

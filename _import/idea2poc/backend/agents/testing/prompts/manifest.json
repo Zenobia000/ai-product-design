@@ -17,9 +17,9 @@
     },
     {
       "id": "test-plan",
-      "version": "3.2.0",
+      "version": "3.2.1",
       "file": "test-plan.v3.md",
-      "sha256": "b683566d2a9290abf47e618c9389bd16ac2a8f860d168e800fe60ce636917fc9",
+      "sha256": "299b5db337de946d90242f2ab1a1fb9242af8c16494563a42d816b9394976a00",
       "from": "1→100 task-specification 2.0.0",
       "inputs": [
         "project_brief",
@@ -33,9 +33,9 @@
     },
     {
       "id": "issue-analysis",
-      "version": "2.4.4",
+      "version": "2.4.5",
       "file": "issue-analysis.v2.4.md",
-      "sha256": "f0c19b6dc7654f36acbcd0a49efb407dfa456f20cc56235211092f80b0090357",
+      "sha256": "2649dd60afa837323f5703b9adb3ed9283426d1ca8e031821804c6d56f0489ec",
       "from": "1→100 issue-analysis 2.3.0，加上已知限制、被擋下的連線與內測時關掉的 AI",
       "inputs": [
         "project_brief",
@@ -109,9 +109,9 @@
     },
     {
       "id": "closing-prd",
-      "version": "1.1.2",
+      "version": "1.1.3",
       "file": "closing-prd.v1.md",
-      "sha256": "8a5b4da5d30eacce9c4a64b1597175cab1657b21844300080efa8f65c32458ea",
+      "sha256": "101383003baa60867300ebfa612da2a753438cae40eec4412b39ea9f63d27c7a",
       "from": "新寫",
       "inputs": [
         "project_brief",

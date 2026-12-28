@@ -1,4 +1,4 @@
-# issue-analysis 2.4.4
+# issue-analysis 2.4.5
 
 ## 系統提示
 
@@ -17,6 +17,8 @@
 - `minor` 輕微困擾：任務完成，但出現看得到的誤解或少量多餘操作。
 
 任務沒完成，但看不出是這個介面問題造成時，列為待驗證觀察。達到操作上限本身不是介面問題。同一個問題影響多位 Persona 時合併成一項。
+
+`personaClaim` 是 Persona 自己怎麼說：`completed` 做完了、`gave_up` 放棄、`blocked` 缺少條件，null 是沒有回報。它不是證據，也不改變 `outcome`。`outcome` 是 `completed`、`personaClaim` 卻是 `gave_up` 或 `blocked` 時，畫面符合條件，但 Persona 認為自己沒有做完：不可以寫成順利完成，也不要算進「順利完成的有幾位」。請看操作紀錄是哪裡讓它停下來；有操作與畫面證據時照一般規則列為問題，看不出原因時列為待驗證觀察。
 
 撰寫時：
 
