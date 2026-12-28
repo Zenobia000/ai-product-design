@@ -19,7 +19,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from shared.schemas import CheckpointDecision
 
-from . import brief_draft, budget, bundle, concept, contracts, db, events, failure, faults, files, lookup, plain_talk, runner, trial_notes, usage, validation
+from . import brief_draft, budget, bundle, concept, contracts, db, events, failure, faults, files, lookup, plain_progress, plain_talk, runner, trial_notes, usage, validation
 from .registry import AGENT_NAME, get_agent
 
 log = logging.getLogger(__name__)
@@ -97,7 +97,7 @@ def agent_node(key: str, stage: str, outputs: list[str], task: str | None = None
             if label != "triage":      # 回饋分流失敗有自己的退回機制（走原本的選 MVP），不做故障注入
                 faults.maybe_inject(pid, stage, s.get("round", 0), s.get("options"), label)
             out = runner.run_with_timeout(
-                fn, s, key, lambda msg: events.emit(pid, "agent_progress", {"agent": agent, "task": label, "message": str(msg)}))       # 逾時 → AgentTimeout
+                fn, s, key, lambda msg: events.emit(pid, "agent_progress", plain_progress.event(agent, label, msg)))       # 逾時 → AgentTimeout
             kind = "validation"
             if not isinstance(out, dict):
                 raise contracts.ContractError(key, [f"run() 必須回傳 dict（收到 {type(out).__name__}）"])

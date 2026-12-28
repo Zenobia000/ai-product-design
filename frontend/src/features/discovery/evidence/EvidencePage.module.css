@@ -2,6 +2,7 @@
 .files { display: grid; gap: var(--pv-space-8); padding: var(--pv-space-20); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-card); background: var(--pv-bg-surface); }
 .files ul { margin: 0; padding: 0; list-style: none; }
 .files li { display: flex; justify-content: space-between; align-items: center; gap: var(--pv-space-12); }
+.files li button { flex-shrink: 0; white-space: nowrap; }
 .findings { display: grid; gap: var(--pv-space-12); }
 .finding { display: grid; gap: var(--pv-space-8); padding: var(--pv-space-16); border: 1px solid var(--pv-border-card); border-radius: var(--pv-radius-card); }
 .finding blockquote { margin: 0; padding: var(--pv-space-10); border-radius: var(--pv-radius-12); background: var(--pv-bg-well); }

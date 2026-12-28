@@ -112,12 +112,9 @@ def _matrix(rr: dict) -> dict:
             if f and f not in feats:
                 feats.append(f)
     feats = feats[:8]
-    cells = []
-    for c in comps:
-        has = set(c.get("features") or [])
-        weak = " ".join(c.get("weaknesses") or [])
-        cells.append(["has" if f in has else "partial" if f and f in weak else "unknown" for f in feats])     # 模型沒提到＝unknown，不是 none
-    return {"features": feats, "competitors": [c.get("name", "") for c in comps], "cells": cells, "basis": "research_report"}
+    def cell(f: str, c: dict) -> str:                       # 模型沒提到＝unknown，不是 none
+        return "has" if f in (c.get("features") or []) else "partial" if f in " ".join(c.get("weaknesses") or []) else "unknown"
+    return {"features": feats, "competitors": [c.get("name", "") for c in comps], "cells": [[cell(f, c) for c in comps] for f in feats], "ours": [], "basis": "research_report"}
 
 
 def normalize_gap(s: dict) -> None:
@@ -126,8 +123,8 @@ def normalize_gap(s: dict) -> None:
         return
     rr = s.get("research_report") or {}
     m, comps = g.get("matrix"), [c.get("name", "") for c in rr.get("competitors") or [] if isinstance(c, dict)]
-    ok = (isinstance(m, dict) and m.get("competitors") == comps and isinstance(m.get("cells"), list) and len(m["cells"]) == len(comps)
-          and all(isinstance(r, list) and len(r) == len(m.get("features") or []) and all(c in ("has", "partial", "none", "unknown") for c in r) for r in m["cells"]))
+    ok = (isinstance(m, dict) and m.get("competitors") == comps and isinstance(m.get("cells"), list) and len(m["cells"]) == len(m.get("features") or [])
+          and all(isinstance(r, list) and len(r) == len(comps) and all(c in ("has", "partial", "none", "unknown") for c in r) for r in m["cells"]))
     g["matrix"] = {**m, "basis": "research_report"} if ok else _matrix(rr)     # Agent 已逐格查證過就用它的；形狀不對就由程式從研究報告組
     pq = _pain_quotes(rr)
     for o in g.get("opportunities") or []:
@@ -172,7 +169,11 @@ def evidence_dir(pid: str) -> Path:
 
 
 def load(pid: str) -> dict:
-    return db.get_artifact(pid, "evidence_report") or EvidenceReport(project_id=pid).model_dump(mode="json")
+    r = db.get_artifact(pid, "evidence_report") or EvidenceReport(project_id=pid).model_dump(mode="json")
+    have = {t["file_id"] for t in r["testimonies"]}
+    for f in r["files"]:                                     # 舊資料沒有這一欄：有證言就是擷取過了
+        f["extracted"] = bool(f.get("extracted")) or f["id"] in have
+    return r
 
 
 def recompute(r: dict) -> dict:
@@ -226,7 +227,7 @@ def add_file(pid: str, name: str, text: str, consent_scope: str, reviewer: Optio
     (d / fid).write_bytes(raw)
     f = {"id": fid, "name": name[:120], "kind": "survey_csv" if low.endswith(".csv") else "transcript", "size": len(raw),
          "sha256": hashlib.sha256(raw).hexdigest(), "lines": len(text.splitlines()), "uploaded_at": db.now(),
-         "consent": {"scope": consent_scope.strip(), "reviewer": (reviewer or None)}, "respondent_label": (respondent_label or "").strip() or name[:40], "source": source}
+         "consent": {"scope": consent_scope.strip(), "reviewer": (reviewer or None)}, "respondent_label": (respondent_label or "").strip() or name[:40], "source": source, "extracted": False}
     with LOCK:
         r = load(pid)
         r["files"].append(f)
@@ -320,7 +321,11 @@ def delete_file(pid: str, fid: str) -> bool:
         if not any(f["id"] == fid for f in r["files"]):
             return False
         r["files"] = [f for f in r["files"] if f["id"] != fid]
+        gone = {t["id"] for t in r["testimonies"] if t["file_id"] == fid}
         r["testimonies"] = [t for t in r["testimonies"] if t["file_id"] != fid]
+        r["findings"] = [x for x in r["findings"] if r["testimonies"] and not (x["testimony_ids"] and set(x["testimony_ids"]) <= gone)]      # 只靠這個檔案的結論一起拿掉
+        if r["extract_status"] == "error" and all(f["extracted"] for f in r["files"]):      # 沒完成的檔案刪掉了，沒有東西要再試
+            r["extract_status"], r["extract_error"] = "idle", ""
         _save(pid, r)
     try:
         (evidence_dir(pid) / fid).unlink()
@@ -391,73 +396,85 @@ def current(pid: str) -> dict:
     with LOCK:
         r = load(pid)
         if r["extract_status"] == "running" and pid not in _RUNNING:
-            r["extract_status"], r["extract_error"] = "error", "上次擷取沒有完成，結果沒有存；可以再擷取一次"
+            r["extract_status"], r["extract_error"] = "error", "上次擷取沒有完成；可以再擷取一次，只會補還沒完成的檔案"
         return r
 
 
 def fail_extract(pid: str, error: str) -> dict:
+    """記下失敗，並在同一個鎖裡放手（之後的新一輪不會被這一輪影響）。"""
     with LOCK:
         r = load(pid)
         r["extract_status"], r["extract_error"] = "error", error[:300]
-        return _save(pid, r)
+        r = _save(pid, r)
+        _RUNNING.discard(pid)
+        return r
 
 
-def extract(pid: str, extractor, files: Optional[list[str]] = None) -> dict:
-    """對已上傳檔案逐檔擷取證言（extractor(pid, file, text, start_no, hypotheses)->{testimonies, findings, dropped}；每檔約 1 次模型呼叫）。
-    不信任 extractor：每則證言的 quote 都再用 locate() 對原檔驗一次，找不到的丟棄記進 dropped、locator 由程式重填；一律 pending，等使用者逐則審核。"""
+def extract(pid: str, extractor) -> dict:
+    """對還沒擷取過的檔案逐檔擷取證言（extractor(pid, file, text, start_no, hypotheses)->{testimonies, findings, dropped}；每檔約 1 次模型呼叫）。
+    已擷取的檔案不再送，證言、結論與審核結果都不動；途中新增的檔案在同一輪處理。一個檔案失敗不擋其他檔案，下次只補沒完成的。
+    不信任 extractor：每則證言的 quote 都再用 locate() 對原檔驗一次，找不到的丟棄記進 dropped、locator 由程式重填；一律 pending，等使用者逐則審核。
+    做完時在同一個鎖裡確認沒有新檔案、存結果並放手，所以結束那一刻加的檔案不是這一輪做，就是能開始新的一輪。"""
     with LOCK:
         r = load(pid)
         r["extract_status"], r["extract_error"] = "running", ""
         _save(pid, r)
-    err = ""
-    try:
-        hyps = [{"id": h["id"], "text": h["text"]} for h in (db.get_artifact(pid, "persona_debate") or {}).get("hypotheses") or []]
-        for f in [f for f in load(pid)["files"] if not files or f["id"] in files]:
-            text = read_text(pid, f["id"]) or ""
-            with LOCK:
-                r = load(pid)
-                r["testimonies"] = [t for t in r["testimonies"] if t["file_id"] != f["id"]]
-                start = _next_no(r)
-            # 上傳時沒填代號，存的是檔名。檔名不是人：不可以蓋掉逐字稿裡的「受訪者A、受訪者B」，不然整份只算一位
-            named = f["respondent_label"] != f["name"][:40]
-            out = extractor(pid, f if named else {**f, "respondent_label": ""}, text, start, hyps) or {}
-            with LOCK:
-                r = load(pid)
-                r["testimonies"] = [t for t in r["testimonies"] if t["file_id"] != f["id"]]
-                kept: set[str] = set()
-                others = {t["respondent_label"] for t in r["testimonies"]}
-                for t in out.get("testimonies") or []:
-                    loc = locate(text, str(t.get("quote") or ""))
-                    if not loc:
-                        r["dropped"].append({"kind": "testimony", "file_id": f["id"], "text": str(t.get("quote"))[:120], "reason": "逐字稿裡找不到這段話"})
-                        continue
-                    who = str(t.get("respondent_label") or f["respondent_label"])
-                    if not named and who in others:                    # 兩份逐字稿各有一位「受訪者A」：當成不同的人
-                        who = f"{who}（{f['name'][:40]}）"
-                    r["testimonies"].append({"id": str(t["id"]), "quote": str(t["quote"]).strip(), "file_id": f["id"], "locator": loc,
-                                             "respondent_label": who, "extracted_by": "ai",
-                                             "review_status": "pending", "external_ok": True if extractor is fake_extractor else None,      # 沒有人問過就是 None；能不能送出去由 closing_text.may_send 判斷，不看模型怎麼說
-                                             "stance": t.get("stance") if t.get("stance") in ("support", "refute", "reserved") else None,
-                                             "hypothesis_ids": [h for h in t.get("hypothesis_ids") or [] if h in {x["id"] for x in hyps}]})
-                    kept.add(str(t["id"]))
-                r["dropped"] += [d for d in out.get("dropped") or [] if isinstance(d, dict)]
-                alive = {t["id"] for t in r["testimonies"]}
-                r["findings"] = [x for x in r["findings"] if any(i in alive for i in x["testimony_ids"])]      # 重新擷取後，證言都不在了的結論拿掉
-                for fi in out.get("findings") or []:
-                    ids = [i for i in fi.get("testimony_ids") or [] if i in kept]
-                    if ids and str(fi.get("statement") or "").strip():
-                        r["findings"].append({"id": "F" + uuid.uuid4().hex[:6], "statement": str(fi["statement"]),
-                                              "stance": fi.get("stance") if fi.get("stance") in ("support", "refute", "mixed") else "mixed", "testimony_ids": ids})
-                _save(pid, r)
-    except db.ProjectClosed:
-        raise
-    except Exception as e:  # noqa: BLE001
-        log.warning("evidence extraction failed: %s: %s", type(e).__name__, str(e)[:300])
-        err = failure.plain(e)
+    errors: dict[str, str] = {}                              # 這一輪失敗的檔案，不在同一輪重試
+    hyps = [{"id": h["id"], "text": h["text"]} for h in (db.get_artifact(pid, "persona_debate") or {}).get("hypotheses") or []]
+    while True:
+        with LOCK:
+            r = load(pid)
+            todo = [f for f in r["files"] if not f["extracted"]]
+            f = next((f for f in todo if f["id"] not in errors), None)
+            if f is None:
+                r["extract_status"], r["extract_error"] = ("error", f"「{todo[0]['name']}」沒有擷取完：{errors[todo[0]['id']]}"[:300]) if todo else ("idle", "")
+                r = _save(pid, r)
+                _RUNNING.discard(pid)
+                return r
+            start = _next_no(r)
+        try:
+            _extract_one(pid, extractor, f, start, hyps)
+        except db.ProjectClosed:
+            raise
+        except Exception as e:  # noqa: BLE001
+            log.warning("evidence extraction failed: %s: %s", type(e).__name__, str(e)[:300])
+            errors[f["id"]] = failure.plain(e)
+
+
+def _extract_one(pid: str, extractor, f: dict, start: int, hyps: list[dict]) -> None:
+    text = read_text(pid, f["id"]) or ""
+    # 上傳時沒填代號，存的是檔名。檔名不是人：不可以蓋掉逐字稿裡的「受訪者A、受訪者B」，不然整份只算一位
+    named = f["respondent_label"] != f["name"][:40]
+    out = extractor(pid, f if named else {**f, "respondent_label": ""}, text, start, hyps) or {}
     with LOCK:
         r = load(pid)
-        r["extract_status"], r["extract_error"] = ("error" if err else "idle"), err
-        return _save(pid, r)
+        mine = next((x for x in r["files"] if x["id"] == f["id"]), None)
+        if mine is None:                                     # 擷取途中檔案被刪掉：結果不存
+            return
+        mine["extracted"] = True
+        kept: set[str] = set()
+        others = {t["respondent_label"] for t in r["testimonies"]}
+        for t in out.get("testimonies") or []:
+            loc = locate(text, str(t.get("quote") or ""))
+            if not loc:
+                r["dropped"].append({"kind": "testimony", "file_id": f["id"], "text": str(t.get("quote"))[:120], "reason": "逐字稿裡找不到這段話"})
+                continue
+            who = str(t.get("respondent_label") or f["respondent_label"])
+            if not named and who in others:                    # 兩份逐字稿各有一位「受訪者A」：當成不同的人
+                who = f"{who}（{f['name'][:40]}）"
+            r["testimonies"].append({"id": str(t["id"]), "quote": str(t["quote"]).strip(), "file_id": f["id"], "locator": loc,
+                                     "respondent_label": who, "extracted_by": "ai",
+                                     "review_status": "pending", "external_ok": True if extractor is fake_extractor else None,      # 沒有人問過就是 None；能不能送出去由 closing_text.may_send 判斷，不看模型怎麼說
+                                     "stance": t.get("stance") if t.get("stance") in ("support", "refute", "reserved") else None,
+                                     "hypothesis_ids": [h for h in t.get("hypothesis_ids") or [] if h in {x["id"] for x in hyps}]})
+            kept.add(str(t["id"]))
+        r["dropped"] += [d for d in out.get("dropped") or [] if isinstance(d, dict)]
+        for fi in out.get("findings") or []:
+            ids = [i for i in fi.get("testimony_ids") or [] if i in kept]
+            if ids and str(fi.get("statement") or "").strip():
+                r["findings"].append({"id": "F" + uuid.uuid4().hex[:6], "statement": str(fi["statement"]),
+                                      "stance": fi.get("stance") if fi.get("stance") in ("support", "refute", "mixed") else "mixed", "testimony_ids": ids})
+        _save(pid, r)
 
 
 def review(pid: str, tid: str, status: str) -> Optional[dict]:

@@ -95,7 +95,7 @@ function Findings({ pid, report }: { pid: string; report: EvidenceReport }) {
         <section key={f.id} className={s.finding} aria-label={f.statement}>
           <h3>{f.statement}</h3>
           <p>
-            {f.respondent_count > 0 ? <Tag tone="human">真人 {f.respondent_count} 位</Tag> : <Tag tone="plain">沒有證言</Tag>}{" "}
+            {f.respondent_count > 0 ? <Tag tone="human">真人 {f.respondent_count} 位</Tag> : <Tag tone="plain">{f.testimony_ids.length > 0 ? "還沒有核可的證言" : "沒有證言"}</Tag>}{" "}
             <Tag tone={f.status === "verified" ? "ok" : "warn"}>{FINDING[f.status]}</Tag> {STANCE[f.stance]}
           </p>
           {quotes(f.id, report.testimonies.filter((t) => f.testimony_ids.includes(t.id)))}
@@ -133,7 +133,7 @@ function Files({ pid, files }: { pid: string; files: EvidenceFile[] }) {
     <section className={s.files} aria-label="已上傳檔案">
       <h2>已上傳檔案</h2>
       <ul>
-        {files.map((f) => <li key={f.id}><span>{f.name}</span>{!closed && <Button variant="quiet" small aria-label={`刪除 ${f.name}`} onClick={() => setTarget(f)}>刪除</Button>}</li>)}
+        {files.map((f) => <li key={f.id}><span>{f.name}{f.extracted === false && <> <Tag tone="warn">還沒擷取</Tag></>}</span>{!closed && <Button variant="quiet" small aria-label={`刪除 ${f.name}`} onClick={() => setTarget(f)}>刪除</Button>}</li>)}
       </ul>
       {target && (
         <ConfirmDialog title={`刪除 ${target.name}？`} confirm="刪除" busy={remove.isPending} onClose={() => setTarget(null)}
@@ -154,17 +154,30 @@ export function EvidencePage() {
   const [dialog, setDialog] = useState<"upload" | "interview" | null>(null);
   const report = evidence.data;
   const closed = useClosed(pid);
+  const [notStarted, setNotStarted] = useState(false);
+  const saved = (started: boolean) => { extract.reset(); setNotStarted(!started); setDialog(null); };
+  const start = () => extract.mutate(undefined, { onSuccess: () => setNotStarted(false) });
+  // 存好了但沒開始擷取。讀得到資料就看檔案；讀不到時（例如剛斷線）記得剛才那一次，不讓人以為沒存到
+  const waiting = report?.files.filter((f) => f.extracted === false).length ?? 0;
+  const idle = report?.extract_status !== "running" && report?.extract_status !== "error";
+  const unread = !closed && idle && (evidence.isError ? notStarted : waiting > 0);
 
   const card = (gate: Checkpoint) => {
     const verified = report?.counts.verified ?? 0;
-    const none = !report || report.testimonies.length === 0;
+    const title = evidence.isError ? "現在讀不到訪談資料，要先往下嗎？"
+      : !report?.files.length ? "沒有訪談資料，要先往下嗎？"
+      : report.testimonies.length ? "要用這份研究結論往下做嗎？"
+      : report.extract_status === "running" ? "還在擷取證言，要先往下嗎？"
+      : waiting ? "訪談資料還沒擷取完，要先往下嗎？"
+      : "訪談資料裡沒有找到證言，要先往下嗎？";
     const choose = (option: string) => decide.mutate({ checkpointId: gate.id, optionIds: [option] }, { onSuccess: view.close });
     return (
-      <DecisionCard kind="decide" title={none ? "沒有訪談資料，要先往下嗎？" : "要用這份研究結論往下做嗎？"}
+      <DecisionCard kind="decide" title={title}
         primary={{ label: "採納結論", onClick: () => choose("adopt"), blockedReason: verified ? undefined : "還沒有已核可的證言，不能採納" }}
         secondary={{ label: "略過", onClick: () => choose("skip") }}
         busy={decide.isPending} error={decide.isError ? writeError(decide.error) : undefined}
       >
+        {verified > 0 && waiting > 0 && <p>還有 {waiting} 份資料沒擷取，現在採納不會包含它們。</p>}
         <p>略過的話，概念書會標明尚未用真人驗證。</p>
       </DecisionCard>
     );
@@ -183,14 +196,21 @@ export function EvidencePage() {
           <>
             <p>這裡放你已經做過的訪談資料，不是請真人來測原型。</p>
             {evidence.isPending && <Skeleton />}
-            {evidence.isError && <Notice tone="warn" title="讀不到真人資料" live="alert" actions={<Button small onClick={() => void evidence.refetch()}>再試一次</Button>} />}
+            {evidence.isError && !unread && <Notice tone="warn" title="讀不到真人資料" live="alert" actions={<Button small onClick={() => void evidence.refetch()}>再試一次</Button>} />}
             {report?.extract_status === "running" && <Notice tone="info" title="AI 正在擷取證言" live="status" />}
             {report?.extract_status === "error" && (
-              <Notice tone="bad" title="擷取失敗" live="alert" actions={!closed && <Button small busy={extract.isPending} onClick={() => extract.mutate()}>再試一次</Button>}>
-                <p>{report.extract_error}</p>
+              <Notice tone="bad" title={waiting ? `有 ${waiting} 份資料沒有擷取完` : "擷取失敗"} live="alert" actions={!closed && <Button small busy={extract.isPending} onClick={start}>再試一次</Button>}>
+                <p>{extract.isError ? "沒有開始擷取，請再試一次。" : report.extract_error}</p>
+                {report.testimonies.length > 0 && <p>其他資料的證言都還在。</p>}
               </Notice>
             )}
-            {evidence.isSuccess && (!report || report.empty)
+            {unread && (
+              <Notice tone="warn" title={evidence.isError ? "資料已存好，還沒擷取證言，現在也讀不到最新內容" : `有 ${waiting} 份資料已存好，還沒擷取證言`} live="status" actions={<Button small busy={extract.isPending} onClick={start}>開始擷取</Button>}>
+                <p>不用再上傳或填寫一次。</p>
+                {extract.isError && <p>沒有開始擷取，請再試一次。</p>}
+              </Notice>
+            )}
+            {evidence.isError ? null : evidence.isSuccess && (!report || report.empty)
               ? <EmptyState title="還沒有真人資料">你可以上傳逐字稿，或略過；概念書會標明尚未用真人驗證。</EmptyState>
               : report && <EntryCard title="需求驗證結果" summary={summary(report)} conclusion={conclusion(report)} onOpen={view.show} />}
             {!closed && (
@@ -200,8 +220,8 @@ export function EvidencePage() {
               </div>
             )}
             <Files pid={p.id} files={report?.files ?? []} />
-            {dialog === "upload" && <UploadDialog pid={p.id} onClose={() => setDialog(null)} />}
-            {dialog === "interview" && <InterviewDialog pid={p.id} onClose={() => setDialog(null)} />}
+            {dialog === "upload" && <UploadDialog pid={p.id} onClose={() => setDialog(null)} onSaved={saved} />}
+            {dialog === "interview" && <InterviewDialog pid={p.id} onClose={() => setDialog(null)} onSaved={saved} />}
             {view.open && report && (
               <ReportDialog title="需求驗證結果" sub={summary(report)} onClose={view.close} aside={gate ? card(gate) : decidedOf(p, "evidence") && <p>當時的決定：{decisionText(decidedOf(p, "evidence")!)}</p>}>
                 <Findings pid={p.id} report={report} />

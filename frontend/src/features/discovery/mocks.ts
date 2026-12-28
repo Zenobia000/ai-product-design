@@ -65,7 +65,8 @@ const artifacts: Record<string, object> = {
     hypotheses: [{ id: "h1", text: "記帳步驟少一半就會持續記", from_persona_id: "p1", question_id: "q1", needs: "questionnaire", status: "open" }],
   },
   gap_questionnaire: {
-    matrix: { features: ["自動分類"], competitors: ["競品甲"], cells: [["partial"]], ours: ["to_verify"] },
+    matrix: { features: ["自動分類"], competitors: ["示範二手書店", "臉書二手書交流社團", "蝦皮購物", "校園二手書市集", "示範課本租借平台"], cells: [["partial", "has", "none", "unknown", "has"]], ours: ["to_verify"] },
+    competitor_meta: [{ name: "示範二手書店", url: "https://example.com/a", ai_inferred: false }, { name: "蝦皮購物", url: null, ai_inferred: true }],
     opportunities: [{ id: "o1", text: "拍照就記好", pain_index: 0, to_verify: "辨識夠不夠準", evidence_count: 2 }],
     gaps: [{ id: "g1", question: "願意拍照嗎？", kind: "info_gap", reason: "", hypothesis_id: "h1" }],
     questions: [{ id: "s1", gap_id: "g1", text: "你願意每次結帳拍一張嗎？", helps_with: "判斷要不要做拍照記帳" }],

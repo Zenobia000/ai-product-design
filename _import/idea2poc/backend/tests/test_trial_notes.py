@@ -499,3 +499,15 @@ def test_the_download_readme_shows_limits_in_plain_words():
                          "「清單」的「倒數器」這一版還沒做，畫面上先用文字說明代替"])
     assert said == ["POC 為前端＋假資料：資料存在瀏覽器記憶體，重新整理會重置", "「帳本」這一頁自動產生失敗，目前是占位頁",
                     "有一次自動修改沒有套用成功，當時要改的問題可能還在", "依驗收結果自動修改過程式", "「清單」的「倒數器」這一版還沒做，畫面上先用文字說明代替"]
+
+
+def test_a_repaired_placeholder_is_missing_until_it_was_accepted(tmp_path):
+    gap = {"page": "比較", "kind": "自訂元件", "name": "每小時比較", "acceptance_ids": ["AC-1"]}
+    line = "「比較」的「每小時比較」這一版還沒做，畫面上先用文字說明代替"
+    _meta(tmp_path, "p1", [gap])
+    path = next(tmp_path.rglob("poc_meta.json"))
+    for accepted, missing in ((None, True), (False, True), (True, False)):
+        path.write_text(json.dumps({"vocabulary_gaps": [gap], "filled_gaps": [{**gap, "live": True, "accepted": accepted}]}), "utf-8")
+        n = trial_notes.build("p1", POC, BRIEF, DESIGN, ACC)
+        assert ("每小時比較" in [i["name"] for i in n["not_implemented"]]) is missing
+        assert trial_notes.known_limits("p1", {**POC, "known_limitations": ["假資料", line]}) == ["假資料"] + [line] * missing

@@ -115,6 +115,104 @@ describe("P08 真人證據", () => {
     await userEvent.click((await screen.findAllByRole("button", { name: "退回" }))[0]!);
     expect(await screen.findByText("沒有收到結果，請先重新讀取")).toBeInTheDocument();
   });
+  /** 存檔與擷取的假後端：記下送了什麼；擷取前幾次失敗、之後讀不讀得到資料由參數決定。 */
+  function store({ failStarts = 0, unreadable = false } = {}) {
+    const sent: string[] = [];
+    let status = "idle", saved = 0;
+    const save = (what: string) => () => { sent.push(what); saved += 1; return HttpResponse.json({}); };
+    server.use(
+      http.get("/api/projects/:pid/real-evidence", () => {
+        if (unreadable && saved) return HttpResponse.json({}, { status: 500 });
+        return HttpResponse.json({
+          files: Array.from({ length: saved }, (_, i) => ({ id: `f${i}`, name: `檔案${i}.txt`, kind: "transcript", size: 1, uploaded_at: "", extracted: false, consent: { scope: "x", reviewer: null } })),
+          testimonies: [], findings: [], counts: { files: saved, respondents: 0, verified: 0, pending: 0 }, empty: !saved, extract_status: status,
+        });
+      }),
+      http.post("/api/projects/:pid/interview/sessions", save("session")),
+      http.post("/api/projects/:pid/real-evidence/files", save("file")),
+      http.post("/api/projects/:pid/real-evidence/extract", () => {
+        sent.push("extract");
+        if (failStarts-- > 0) return HttpResponse.json({}, { status: 500 });
+        status = "running";
+        return HttpResponse.json({ status: "running" }, { status: 202 });
+      }),
+    );
+    return { sent };
+  }
+  async function interview() {
+    await userEvent.click(await screen.findByRole("button", { name: "記錄一場訪談" }));
+    await userEvent.type(await screen.findByLabelText(/^受訪者代號（必填）/), "A01");
+    await userEvent.type(screen.getByLabelText(/^同意範圍（必填）/), "專案內部");
+    await userEvent.type(screen.getByLabelText(/你通常什麼時候記帳/), "晚上");
+    await userEvent.click(screen.getByRole("button", { name: "儲存這場訪談" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  }
+  const page = "/projects/demo-evidence/discovery/evidence";
+  it("訪談存檔後接著開始擷取", async () => {
+    const { sent } = store();
+    renderApp(page);
+    await interview();
+    expect(sent).toEqual(["session", "extract"]);
+    expect(await screen.findByText("AI 正在擷取證言")).toBeInTheDocument();
+    expect(screen.queryByText(/還沒擷取證言/)).not.toBeInTheDocument();
+  });
+  it("訪談存好但擷取沒開始：關掉表單、說明已存好，可以再開始，不重送訪談", async () => {
+    const { sent } = store({ failStarts: 2 });
+    renderApp(page);
+    await interview();
+    const notice = (await screen.findByText("有 1 份資料已存好，還沒擷取證言")).closest<HTMLElement>("[role=status]")!;
+    expect(notice).toHaveTextContent("不用再上傳或填寫一次。");
+    await userEvent.click(within(notice).getByRole("button", { name: "開始擷取" }));
+    expect(await screen.findByText("沒有開始擷取，請再試一次。")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "開始擷取" }));
+    expect(await screen.findByText("AI 正在擷取證言")).toBeInTheDocument();
+    expect(sent).toEqual(["session", "extract", "extract", "extract"]);
+  });
+  it("上傳逐字稿存好但擷取沒開始，也一樣", async () => {
+    const { sent } = store({ failStarts: 1 });
+    renderApp(page);
+    await userEvent.click(await screen.findByRole("button", { name: "上傳逐字稿" }));
+    const file = Object.assign(new File(["受訪者：很麻煩"], "a.txt", { type: "text/plain" }), { text: async () => "受訪者：很麻煩" });      // jsdom 沒有 File.text
+    await userEvent.upload(screen.getByLabelText(/^逐字稿檔/), file);
+    await userEvent.type(screen.getByLabelText(/^同意範圍（必填）/), "專案內部");
+    await userEvent.click(screen.getByRole("button", { name: "上傳" }));
+    expect(await screen.findByText("有 1 份資料已存好，還沒擷取證言")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(sent).toEqual(["file", "extract"]);
+  });
+  it("存好之後連資料都讀不到，仍說已存好", async () => {
+    store({ failStarts: 1, unreadable: true });
+    renderApp(page);
+    await interview();
+    expect(await screen.findByText("資料已存好，還沒擷取證言，現在也讀不到最新內容", {}, { timeout: 8000 })).toBeInTheDocument();
+    // 存檔前的舊數字和舊標題不能留著，會和「已存好」矛盾
+    expect(screen.queryByRole("button", { name: "開啟報告" })).not.toBeInTheDocument();
+    expect(screen.queryByText("讀不到真人資料")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "現在讀不到訪談資料，要先往下嗎？" })).toBeInTheDocument();
+  }, 15000);
+
+  const file = (id: string, extracted: boolean) => ({ id, name: `${id}.txt`, kind: "transcript", size: 1, uploaded_at: "", consent: { scope: "專案內部", reviewer: null }, extracted });
+  const said = { id: "T1", quote: "很麻煩", file_id: "a", locator: { line_start: 1, line_end: 1 }, respondent_label: "A01", extracted_by: "ai", review_status: "verified", hypothesis_ids: [] };
+  const show = (over: object) => {
+    server.use(http.get("/api/projects/:pid/real-evidence", () => HttpResponse.json({ files: [], testimonies: [], findings: [], counts: { files: 1, respondents: 1, verified: 0, pending: 0 }, empty: false, extract_status: "idle", ...over })));
+    renderApp(page);
+  };
+  it.each([
+    ["沒有訪談資料，要先往下嗎？", { empty: true }],
+    ["訪談資料還沒擷取完，要先往下嗎？", { files: [file("a", false)] }],
+    ["還在擷取證言，要先往下嗎？", { files: [file("a", false)], extract_status: "running" }],
+    ["訪談資料裡沒有找到證言，要先往下嗎？", { files: [file("a", true)] }],
+  ])("決定卡的標題照資料的狀態：%s", async (title, over) => {
+    show(over);
+    expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
+  });
+  it("一份成功、一份失敗：不說成全部失敗，採納前提醒沒擷取的那份", async () => {
+    show({ files: [file("a", true), file("b", false)], testimonies: [said], counts: { files: 2, respondents: 1, verified: 1, pending: 0 }, extract_status: "error", extract_error: "「b.txt」沒有擷取完" });
+    expect(await screen.findByText("有 1 份資料沒有擷取完")).toBeInTheDocument();
+    expect(screen.getByText("其他資料的證言都還在。")).toBeInTheDocument();
+    expect(screen.getByText("還有 1 份資料沒擷取，現在採納不會包含它們。")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "已上傳檔案" })).getAllByText("還沒擷取")).toHaveLength(1);
+  });
 });
 
 describe("P09 概念書", () => {

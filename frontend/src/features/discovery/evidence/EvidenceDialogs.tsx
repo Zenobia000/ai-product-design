@@ -9,7 +9,7 @@ import { useEvidenceActions, useInterview } from "./evidence";
 
 const CLOUD_NOTE = "內容會送到雲端 AI 整理。這個版本只能用虛構資料，請勿輸入真實個資。";
 
-export function UploadDialog({ pid, onClose }: { pid: string; onClose(): void }) {
+export function UploadDialog({ pid, onClose, onSaved }: { pid: string; onClose(): void; onSaved(started: boolean): void }) {
   const { upload } = useEvidenceActions(pid);
   const [file, setFile] = useState<File | null>(null);
   const [scope, setScope] = useState("");
@@ -21,7 +21,7 @@ export function UploadDialog({ pid, onClose }: { pid: string; onClose(): void })
   function submit() {
     setTried(true);
     if (fileError || !scope.trim()) return;
-    upload.mutate({ file: file!, consent_scope: scope.trim(), reviewer: reviewer.trim(), respondent_label: label.trim() }, { onSuccess: onClose });
+    upload.mutate({ file: file!, consent_scope: scope.trim(), reviewer: reviewer.trim(), respondent_label: label.trim() }, { onSuccess: onSaved });
   }
 
   return (
@@ -38,7 +38,7 @@ export function UploadDialog({ pid, onClose }: { pid: string; onClose(): void })
   );
 }
 
-export function InterviewDialog({ pid, onClose }: { pid: string; onClose(): void }) {
+export function InterviewDialog({ pid, onClose, onSaved }: { pid: string; onClose(): void; onSaved(started: boolean): void }) {
   const info = useInterview(pid, true);
   const { addSession } = useEvidenceActions(pid);
   const [label, setLabel] = useState("");
@@ -55,7 +55,7 @@ export function InterviewDialog({ pid, onClose }: { pid: string; onClose(): void
         respondent_label: label.trim(), consent_scope: scope.trim(),
         answers: (info.data?.questions ?? []).map((q) => ({ question_id: q.id, answer: answers[q.id]?.trim() ?? "", input: "text" })),
       },
-      { onSuccess: onClose },
+      { onSuccess: onSaved },
     );
   }
 

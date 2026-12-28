@@ -469,12 +469,18 @@ class PersonaDebate(ArtifactBase):
     dropped: list[dict] = []                 # 被程式擋掉的發言／假設／引述 [{kind,text,reason}]（透明檢查用）
 
 
+class OwnConcept(Base):
+    value: Literal["has", "partial", "none", "undecided"] = "undecided"
+    basis: list[str] = []                    # 機會點或假設編號，例如 O1、H2；沒有依據時 value 一定是 undecided
+
+
 class GapMatrix(Base):
     features: list[str] = []
     competitors: list[str] = []
-    cells: list[list[Literal["has", "partial", "none", "unknown"]]] = []   # [競品][功能]；模型沒提到＝unknown，不是 none
+    cells: list[list[Literal["has", "partial", "none", "unknown"]]] = []   # [功能][競品]：一列一個功能；模型沒提到＝unknown，不是 none
     basis: str = "research_report"
     cell_basis: list = []                    # 每格依據的研究原文（tooltip 用；與 cells 同形狀）
+    ours: list[OwnConcept] = []              # 本案概念，順序和 features 相同；空的＝還沒整理
 
 
 class GapOpportunity(Base):
@@ -522,6 +528,7 @@ class EvidenceFile(Base):
     respondent_label: str = ""
     lines: int = 0                           # 原文行數（splitlines；原文檢視器的行號同一套）；舊資料為 0＝不知道
     source: Optional[Literal["upload", "interview_form"]] = None   # interview_form＝訪談頁填出來的逐字稿；None／upload＝使用者上傳的檔
+    extracted: bool = False                  # AI 已經擷取完（0 則證言也算）；舊資料沒有這一欄，有證言就當作擷取完
 
 
 class Testimony(Base):

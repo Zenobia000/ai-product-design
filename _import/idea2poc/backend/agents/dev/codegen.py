@@ -30,12 +30,15 @@ def js(v) -> str:
     return json.dumps(v, ensure_ascii=False)
 
 
+_ENTITY = re.compile(r"&#?\w+;")
+
+
 def at(v) -> str:
     """JSX attribute value: strings as literals; None -> {undefined}; numbers/bools/objects -> {json}
-    (a bare number/null after '=' is invalid JSX)."""
+    (a bare number/null after '=' is invalid JSX). A quoted attribute knows no escapes and reads &amp;: such strings are {json} too."""
     if v is None:
         return "{undefined}"
-    return js(v) if isinstance(v, str) else "{" + js(v) + "}"
+    return js(v) if isinstance(v, str) and js(v) == f'"{v}"' and not _ENTITY.search(v) else "{" + js(v) + "}"
 
 
 def gap_text(page: str, kind: str, name: str) -> str:
@@ -259,12 +262,12 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
     if t == "hero":
         cta = js(c["cta"]) if c.get("cta") else "undefined"
         cta2 = js(c["secondary_cta"]) if c.get("secondary_cta") else "undefined"
-        return (f'<Hero title={js(c.get("title", spec.get("app_name", "")))} subtitle={js(c.get("subtitle", ""))} '
+        return (f'<Hero title={at(c.get("title", spec.get("app_name", "")))} subtitle={at(c.get("subtitle", ""))} '
                 f'cta={{{cta}}} secondaryCta={{{cta2}}} variant={at(c.get("variant"))} />')
     if t == "custom":
-        return f'<CustomPlaceholder name={js(c.get("name", ""))} description={js(c.get("description", ""))} />'
+        return f'<CustomPlaceholder name={at(c.get("name", ""))} description={at(c.get("description", ""))} />'
     if t == "stat_cards":
-        return (f'<StatCards collection={js(c["collection"])} labels={{{js(c.get("labels") or {})}}} categoryFields={{{js(c.get("category_fields") or [])}}} title={at(c.get("title"))} />')
+        return (f'<StatCards collection={at(c["collection"])} labels={{{js(c.get("labels") or {})}}} categoryFields={{{js(c.get("category_fields") or [])}}} title={at(c.get("title"))} />')
     if t == "chat_home":
         flds, froute = _chat_fields(c, spec, ctx.get("page"))
         save = _chat_save(c, spec, ctx.get("page"))
@@ -276,7 +279,7 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
                 greet_nan = _AUTO_GREETING[1]
         def bi(v):
             return js(v) if isinstance(v, (dict, str)) else "undefined"
-        return (f'<ChatHome greeting={js(greet)} greetingNan={at(greet_nan)} save={{{js(save) if save else "undefined"}}} placeholder={js(c.get("placeholder") or "說說看，或直接打字…")} '
+        return (f'<ChatHome greeting={at(greet)} greetingNan={at(greet_nan)} save={{{js(save) if save else "undefined"}}} placeholder={at(c.get("placeholder") or "說說看，或直接打字…")} '
                 f'samples={{{js([str(x) for x in c.get("samples") or []])}}} samplesNan={{{js([str(x) for x in c.get("samples_nan") or []])}}} fields={{{js(flds)}}} '
                 f'formRoute={at(froute)} confirm={{{bi(c.get("confirm"))}}} missing={{{bi(c.get("missing"))}}} voice={{{js(c.get("voice") is not False)}}} '
                 f'speak={{{js(c.get("speak") is not False)}}} sampleText={at(c.get("sample_text"))} full={{{js(c["full"]) if isinstance(c.get("full"), bool) else "undefined"}}} />')
@@ -285,52 +288,52 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
         has_form = any(isinstance(x, dict) and x.get("type") == "form" for x in page.get("components") or [])
         vflds = _chat_fields({"fields": c.get("fields") or []}, spec, page)[0] if has_form else []        # a form on this page: the whole sentence fills every field it names
         return (f'<VoiceInput fields={{{js(vflds)}}} save={{{js(_chat_save({"fields": c.get("fields") or [], "auto_save": c.get("auto_save"), "collection": c.get("collection")}, spec, page)) if has_form and c.get("fields") else "undefined"}}} confirm={{{js(c.get("confirm")) if isinstance(c.get("confirm"), (dict, str)) else "undefined"}}} missing={{{js(c.get("missing")) if isinstance(c.get("missing"), (dict, str)) else "undefined"}}} '
-                f'target={js(c.get("target", ""))} sampleText={js(c.get("sample_text", ""))} '
-                f'label={js(c.get("label") or "按住說話")} lang={js(c.get("lang", "zh-TW"))} '
+                f'target={at(c.get("target", ""))} sampleText={at(c.get("sample_text", ""))} '
+                f'label={at(c.get("label") or "按住說話")} lang={at(c.get("lang", "zh-TW"))} '
                 f'retryLabel={at(c.get("retry_label"))} retryStatus={at(c.get("retry_status"))} successText={at(c.get("success_text"))} />')
     if t == "photo_capture":
         fills = c.get("fills") if isinstance(c.get("fills"), dict) else {}
-        return (f'<PhotoCapture label={js(c.get("label") or "拍照辨識")} fills={{{js(fills)}}} successTo={at(c.get("success_to"))} '
-                f'successText={at(c.get("success_text"))} fileLabel={js(c.get("file_label") or "從相簿或檔案選擇照片")} '
-                f'shutterLabel={js(c.get("shutter_label") or "拍下照片")} retakeLabel={js(c.get("retake_label") or "重拍")} />')
+        return (f'<PhotoCapture label={at(c.get("label") or "拍照辨識")} fills={{{js(fills)}}} successTo={at(c.get("success_to"))} '
+                f'successText={at(c.get("success_text"))} fileLabel={at(c.get("file_label") or "從相簿或檔案選擇照片")} '
+                f'shutterLabel={at(c.get("shutter_label") or "拍下照片")} retakeLabel={at(c.get("retake_label") or "重拍")} />')
     if t == "export_download":
-        return (f'<ExportDownload collection={js(col)} fields={{{js(c.get("fields") or [])}}} format={js(c.get("format") or "md")} '
-                f'filename={at(c.get("filename"))} label={js(c.get("label") or "匯出")} title={at(c.get("title"))} successText={at(c.get("success_text"))} />')
+        return (f'<ExportDownload collection={at(col)} fields={{{js(c.get("fields") or [])}}} format={at(c.get("format") or "md")} '
+                f'filename={at(c.get("filename"))} label={at(c.get("label") or "匯出")} title={at(c.get("title"))} successText={at(c.get("success_text"))} />')
     if t == "action_button":
         cr = c.get("create") if isinstance(c.get("create"), dict) else {}
-        return (f'<ActionButton label={js(c.get("label") or "送出")} collection={at(cr.get("collection"))} values={{{js(cr.get("values") or {})}}} '
-                f'successText={js(c.get("success_text") or "已完成")} successTo={at(c.get("success_to"))} variant={js(c.get("variant") or "primary")} />')
+        return (f'<ActionButton label={at(c.get("label") or "送出")} collection={at(cr.get("collection"))} values={{{js(cr.get("values") or {})}}} '
+                f'successText={at(c.get("success_text") or "已完成")} successTo={at(c.get("success_to"))} variant={at(c.get("variant") or "primary")} />')
     if t == "reminder":
         def obj(k, empty):
             return js(c.get(k) if isinstance(c.get(k), dict) else empty)
-        return (f'<Reminder collection={js(c.get("collection") or "")} titleField={js(c.get("title_field") or "title")} timeField={js(c.get("time_field") or "time")} '
-                f'when={{{obj("when", None)}}} testLabel={js(c.get("test_label") or "測試提醒")} question={at(c.get("question"))} questionNan={at(c.get("question_nan"))} '
+        return (f'<Reminder collection={at(c.get("collection") or "")} titleField={at(c.get("title_field") or "title")} timeField={at(c.get("time_field") or "time")} '
+                f'when={{{obj("when", None)}}} testLabel={at(c.get("test_label") or "測試提醒")} question={at(c.get("question"))} questionNan={at(c.get("question_nan"))} '
                 f'confirm={{{obj("confirm", {})}}} snooze={{{obj("snooze", {})}}} log={{{obj("log", None)}}} />')
     if t == "copy_button":
-        return (f'<CopyButton label={js(c.get("label") or "複製")} text={at(c.get("text"))} collection={at(c.get("collection"))} field={at(c.get("field"))} '
-                f'target={at(c.get("target"))} successText={js(c.get("success_text") or "已複製")} failText={js(c.get("fail_text") or "無法自動複製，請手動選取下方內容")} />')
+        return (f'<CopyButton label={at(c.get("label") or "複製")} text={at(c.get("text"))} collection={at(c.get("collection"))} field={at(c.get("field"))} '
+                f'target={at(c.get("target"))} successText={at(c.get("success_text") or "已複製")} failText={at(c.get("fail_text") or "無法自動複製，請手動選取下方內容")} />')
     if t == "ai_result":
-        return (f'<AiResult label={js(c.get("label") or "輸入內容")} placeholder={js(c.get("placeholder") or "")} buttonLabel={js(c.get("button_label") or "產生 AI 回覆")} '
-                f'samples={{{js(c.get("samples") or [])}}} replies={{{js(c.get("replies") or [])}}} defaultReply={js(c.get("default_reply") or "（示範回覆）")} defaultReplyNan={at(c.get("default_reply_nan"))} '
-                f'saveTo={at(c.get("save_to"))} saveLabel={js(c.get("save_label") or "存起來")} saveFields={{{js(c.get("save_fields") or {"input": "input", "output": "result"})}}} initial={js(c.get("initial") or "")} '
+        return (f'<AiResult label={at(c.get("label") or "輸入內容")} placeholder={at(c.get("placeholder") or "")} buttonLabel={at(c.get("button_label") or "產生 AI 回覆")} '
+                f'samples={{{js(c.get("samples") or [])}}} replies={{{js(c.get("replies") or [])}}} defaultReply={at(c.get("default_reply") or "（示範回覆）")} defaultReplyNan={at(c.get("default_reply_nan"))} '
+                f'saveTo={at(c.get("save_to"))} saveLabel={at(c.get("save_label") or "存起來")} saveFields={{{js(c.get("save_fields") or {"input": "input", "output": "result"})}}} initial={at(c.get("initial") or "")} '
                 f'voice={{{js(c.get("voice") or None)}}} speak={{{js(c.get("speak") or None)}}} chat={{{js(bool(c.get("chat")))}}} mode={at(c.get("mode"))} '
                 f'initialNote={at(c.get("initial_note"))} initialNoteNan={at(c.get("initial_note_nan"))} searchNotice={{{js(c.get("search_notice") is True)}}} />')
     if t == "tag_editor":
-        return (f'<TagEditor collection={js(col)} titleField={js(c.get("title_field", "title"))} tagsField={js(c.get("tags_field", "tags"))} '
-                f'subtitleField={at(c.get("subtitle_field"))} filter={{{js(c.get("filter", True) is not False)}}} addLabel={js(c.get("add_label") or "新增標籤")} emptyText={{{empty}}} />')
+        return (f'<TagEditor collection={at(col)} titleField={at(c.get("title_field", "title"))} tagsField={at(c.get("tags_field", "tags"))} '
+                f'subtitleField={at(c.get("subtitle_field"))} filter={{{js(c.get("filter", True) is not False)}}} addLabel={at(c.get("add_label") or "新增標籤")} emptyText={{{empty}}} />')
     if t == "button":
-        return f'<LinkButton label={js(c.get("label", "前往"))} to={js(c.get("to", "/"))} variant={js(c.get("variant", "primary"))} />'
+        return f'<LinkButton label={at(c.get("label", "前往"))} to={at(c.get("to", "/"))} variant={at(c.get("variant", "primary"))} />'
     if t == "search":
-        return f'<SearchBar placeholder={js(c.get("placeholder", "搜尋…"))} buttonLabel={at(c.get("button_label"))} />'
+        return f'<SearchBar placeholder={at(c.get("placeholder", "搜尋…"))} buttonLabel={at(c.get("button_label"))} />'
     if t == "filter":
         field = c.get("field", "category")
         fcol = c.get("collection") or _collection_with(spec, field) or col
         rows = (spec.get("data_model", {}).get(fcol) or {}).get("rows", [])
         opts = [str(o) for o in (c.get("options") or [])] or _distinct(rows, field)
-        return f'<FilterBar field={js(field)} label={js(c.get("label", ""))} options={{{js(opts)}}} collection={js(fcol)} applyLabel={at(c.get("apply_label"))} />'
+        return f'<FilterBar field={at(field)} label={at(c.get("label", ""))} options={{{js(opts)}}} collection={at(fcol)} applyLabel={at(c.get("apply_label"))} />'
     if t in ("card_grid", "list"):
         comp = "CardGrid" if t == "card_grid" else "ListView"
-        props = (f'collection={js(col)} titleField={js(c.get("title_field", "title"))} '
+        props = (f'collection={at(col)} titleField={at(c.get("title_field", "title"))} '
                  f'subtitleField={at(c.get("subtitle_field"))} metaFields={{{_meta(_durations(c.get("meta"), col, spec))}}} info={{{js(_field_info(spec))}}} '
                  f'to={at(c.get("to"))} emptyText={{{empty}}} rowActions={{{js(c.get("row_actions") or [])}}} variant={at(c.get("variant"))}')
         if t == "card_grid":
@@ -342,10 +345,10 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
             props += f' limit={{{c["limit"]}}}'
         for k, jk in (("date_field", "dateField"), ("place_field", "placeField"), ("avatar_field", "avatarField"), ("body_field", "bodyField"), ("time_field", "timeField")):
             if c.get(k) and (t == "card_grid" or k in ("date_field", "place_field")):
-                props += f' {jk}={js(str(c[k]))}'
+                props += f' {jk}={at(str(c[k]))}'
         out = f'<{comp} {props} />'
         if c.get("section"):
-            out = f'<Section title={js(c["section"])}>{out}</Section>'
+            out = f'<Section title={at(c["section"])}>{out}</Section>'
         return out
     if t == "ai_lookup":
         plan = next((p for p in spec.get("lookup_plan") or [] if isinstance(p, dict) and p.get("id") == c.get("plan_id")), None) or {}
@@ -357,7 +360,7 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
         pick = c.get("name_field") or plan.get("subject_field") or next((f["name"] for f in flds if f.get("required") and f.get("type", "text") in ("text", None) and f["name"] not in topic_keys), None) \
             or next((f["name"] for f in flds if f.get("type", "text") in ("text", None) and f["name"] not in topic_keys), None) or (flds[0]["name"] if flds else "name")
         label = next((f.get("label") for f in flds if f["name"] == pick), None) or "名稱"
-        return (f'<AiLookup data={{LOOKUP}} planId={js(str(c.get("plan_id") or ""))} topics={{{js(topics)}}} nameField={js(pick)} nameLabel={js(label)} label={js(c.get("label") or "AI 查詢")} />')
+        return (f'<AiLookup data={{LOOKUP}} planId={at(str(c.get("plan_id") or ""))} topics={{{js(topics)}}} nameField={at(pick)} nameLabel={at(label)} label={at(c.get("label") or "AI 查詢")} />')
     if t == "kpi":
         items = [x for x in (c.get("items") or []) if isinstance(x, dict) and x.get("label")]
         return f'<Kpi items={{{js(items)}}} title={at(c.get("title"))} demoLabel={at(c.get("demo_label") if isinstance(c.get("demo_label"), str) and c.get("demo_label").strip() else None)} />'
@@ -372,33 +375,33 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
                 for f in c.get("fields") or [] if isinstance(f, dict) and f.get("name")]
         for f in flds:
             f.setdefault("label", f["name"])
-        return (f'<Timer id={js(ctx.get("id") or key)} title={js(c.get("title") or "計時")} collection={js(col)} field={js(c.get("field") or "minutes")} unit={js(c.get("unit") or "minutes")} '
+        return (f'<Timer id={at(ctx.get("id") or key)} title={at(c.get("title") or "計時")} collection={at(col)} field={at(c.get("field") or "minutes")} unit={at(c.get("unit") or "minutes")} '
                 f'fields={{{js(flds)}}} dateField={at(c.get("date_field"))} values={{{js(c.get("values") if isinstance(c.get("values"), dict) else {})}}} '
-                f'startLabel={js(c.get("start_label") or "開始")} stopLabel={js(c.get("stop_label") or "結束")} successText={js(c.get("success_text") or "已記下 {elapsed}")} />')
+                f'startLabel={at(c.get("start_label") or "開始")} stopLabel={at(c.get("stop_label") or "結束")} successText={at(c.get("success_text") or "已記下 {elapsed}")} />')
     if t == "group_summary":
         cols = [x for x in c.get("columns") or [] if isinstance(x, dict) and x.get("key") and x.get("label") and (x.get("collection") or isinstance(x.get("ratio"), dict))]
-        return (f'<GroupSummary title={at(c.get("title"))} groupBy={js(c.get("group_by") or "")} groupLabel={js(c.get("group_label") or "項目")} columns={{{js(cols)}}} '
-                f'sort={at(c.get("sort"))} order={js(c.get("order") or "desc")} emptyText={js(c.get("empty_text") or "還沒有可以比較的紀錄")} noRatioText={js(c.get("no_ratio_text") or "尚無資料")} />')
+        return (f'<GroupSummary title={at(c.get("title"))} groupBy={at(c.get("group_by") or "")} groupLabel={at(c.get("group_label") or "項目")} columns={{{js(cols)}}} '
+                f'sort={at(c.get("sort"))} order={at(c.get("order") or "desc")} emptyText={at(c.get("empty_text") or "還沒有可以比較的紀錄")} noRatioText={at(c.get("no_ratio_text") or "尚無資料")} />')
     if t == "threshold_alert":
         lim = c.get("limit")
         lim_js = js(lim) if isinstance(lim, (int, float, dict)) and not isinstance(lim, bool) else "undefined"
-        return (f'<ThresholdAlert label={js(c.get("label") or "合計")} title={at(c.get("title"))} collection={js(col)} sum={js(c.get("sum") or "amount")} where={{{js(c.get("where") or {})}}} '
-                f'limit={{{lim_js}}} overText={js(c.get("over_text") or "已超過 {over}")} underText={js(c.get("under_text") or "還剩 {left}")} '
-                f'toneOver={js(c.get("tone_over") or "danger")} toneUnder={js(c.get("tone_under") or "success")} />')
+        return (f'<ThresholdAlert label={at(c.get("label") or "合計")} title={at(c.get("title"))} collection={at(col)} sum={at(c.get("sum") or "amount")} where={{{js(c.get("where") or {})}}} '
+                f'limit={{{lim_js}}} overText={at(c.get("over_text") or "已超過 {over}")} underText={at(c.get("under_text") or "還剩 {left}")} '
+                f'toneOver={at(c.get("tone_over") or "danger")} toneUnder={at(c.get("tone_under") or "success")} />')
     if t == "detail":
-        return (f'<Detail collection={js(col)} titleField={js(c.get("title_field", "title"))} '
+        return (f'<Detail collection={at(col)} titleField={at(c.get("title_field", "title"))} '
                 f'fields={{{js(c.get("fields", []))}}} actions={{{js(c.get("actions", []))}}} '
                 f'recordId={at(c.get("record_id"))} imageField={at(c.get("image_field"))} '
                 f'options={{{js(c.get("options") or [])}}} quantity={{{js(bool(c.get("quantity")))}}} />')
     if t == "cart":
-        return (f'<Cart collection={js(c.get("collection", "cart"))} pickup={{{js(c.get("pickup")) if c.get("pickup") else "undefined"}}} '
+        return (f'<Cart collection={at(c.get("collection", "cart"))} pickup={{{js(c.get("pickup")) if c.get("pickup") else "undefined"}}} '
                 f'checkout={{{js(c.get("checkout") or {})}}} emptyText={{{empty}}} />')
     if t == "form":
-        return (f'<FormView collection={js(col)} fields={{{js(c.get("fields", []))}}} submitLabel={js(c.get("submit_label", "送出"))} '
-                f'successMessage={js(c.get("success_message", "已送出"))} successTo={at(c.get("success_to"))} defaultStatus={at(c.get("default_status"))} '
+        return (f'<FormView collection={at(col)} fields={{{js(c.get("fields", []))}}} submitLabel={at(c.get("submit_label", "送出"))} '
+                f'successMessage={at(c.get("success_message", "已送出"))} successTo={at(c.get("success_to"))} defaultStatus={at(c.get("default_status"))} '
                 f'refCollection={at(c.get("ref_collection"))} refLabel={at(c.get("ref_label"))} derive={{{js(c.get("derive") or {})}}} variant={at(c.get("variant"))}'
                 + (f' refSet={{{js(c["ref_set"])}}}' if c.get("ref_set") else "") + " />")
-    return f'<Text text={js(c.get("text", ""))} />'
+    return f'<Text text={at(c.get("text", ""))} />'
 
 
 def _stat_cards(comps: list[dict], spec: dict, i: int) -> dict | None:
@@ -500,9 +503,9 @@ def gen_page(i: int, page: dict, spec: dict, warnings: list[str], gaps: list | N
             continue
         jsx = render_component(c, spec, page.get("copy") or {}, f"{slug}-{n}", {"page": page, "id": f"{i}-{n}"})
         if c.get("_composer"):
-            jsx = f'<Composer label={js(c["_composer"])}>{jsx}</Composer>'
+            jsx = f'<Composer label={at(c["_composer"])}>{jsx}</Composer>'
         if c.get("placement") == "drawer":
-            jsx = f'<Drawer label={js(c.get("drawer_label") or "＋ 新增")}>{jsx}</Drawer>'
+            jsx = f'<Drawer label={at(c.get("drawer_label") or "＋ 新增")}>{jsx}</Drawer>'
         elif c.get("placement") not in (None, ""):
             warnings.append(f"placement 只收 drawer，收到 {c.get('placement')!r}，已略過")
         lead = ""
@@ -520,7 +523,7 @@ import {{ Page, Hero, LinkButton, Cart, CustomPlaceholder, VoiceInput, PhotoCapt
 
 export default function {name}() {{
   return (
-    <Page bare={{{js(bool(comps and any(x["type"] == "chat_home" for x in comps[:2])))}}} title={js(page.get("name", name))} purpose={js(page.get("purpose", ""))} feature={js(page.get("maps_to_feature", ""))} copy={{{js(page.get("copy") or {})}}}>
+    <Page bare={{{js(bool(comps and any(x["type"] == "chat_home" for x in comps[:2])))}}} title={at(page.get("name", name))} purpose={at(page.get("purpose", ""))} feature={at(page.get("maps_to_feature", ""))} copy={{{js(page.get("copy") or {})}}}>
 {chr(10).join(body)}
     </Page>
   )
@@ -534,7 +537,7 @@ def gen_stub_page(i: int, page: dict) -> str:
     return f'''import React from 'react'
 import {{ Page, Text }} from '../../lib/ui.jsx'
 export default function Page{i}() {{
-  return <Page title={js(page.get("name", f"Page{i}"))} purpose={js(page.get("purpose", ""))}><Text text="此頁面自動產生失敗，已用占位頁取代。" /></Page>
+  return <Page title={at(page.get("name", f"Page{i}"))} purpose={at(page.get("purpose", ""))}><Text text="此頁面自動產生失敗，已用占位頁取代。" /></Page>
 }}
 '''
 
@@ -794,7 +797,7 @@ def generate_full(spec: dict, lookup_data=None):
             if isinstance(c, dict) and c.get("type") == "navbar" and (bar := navbar_bar(c)):
                 bars[route] = bar
         imports.append(f"import {cname} from './pages/{cname}.jsx'")
-        routes.append(f'        <Route path={js(route)} element={{<{cname} />}} />')
+        routes.append(f'        <Route path={at(route)} element={{<{cname} />}} />')
         feat = (p.get("maps_to_feature") or "").strip()      # kept verbatim: names may themselves contain "／"
         if feat and feat not in features:
             features.append(feat)

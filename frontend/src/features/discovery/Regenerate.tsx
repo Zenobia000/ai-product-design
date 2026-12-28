@@ -68,18 +68,21 @@ export function useRegenerate(pid: string, checkpointId: string | undefined) {
 
 export function RegenDialog({ pid, gate, initialNote, onClose }: { pid: string; gate: Checkpoint; initialNote: string; onClose(): void }) {
   const step = REGEN_STEPS[gate.kind as string]!;
+  const regenerate = useRegenerate(pid, gate.id);
+  // 送出後舊把關點就失效了，再查只會 409；按下時就停用，比事件觸發的重讀早
+  const [sending, setSending] = useState(false);
   const preview = useQuery({
     queryKey: [...projectKey(pid), "regenerate", gate.id],
     queryFn: () => api<Preview>(`/projects/${pid}/checkpoints/${gate.id}/regenerate-preview`),
+    enabled: !sending,
   });
-  const regenerate = useRegenerate(pid, gate.id);
   const p = preview.data;
   const cost = p?.estimated_cost_usd;
   return (
     <RegenerateDialog title={step.button} hint={step.example} initialNote={initialNote} noteRequired maxLength={NOTE_MAX}
       busy={regenerate.isPending} error={regenerate.isError ? writeError(regenerate.error) : undefined}
       blockedReason={p ? (p.blocked_reason ?? undefined) : preview.isError ? "讀不到影響範圍" : "讀取影響範圍中"}
-      onConfirm={(note) => regenerate.mutate(note, { onSuccess: onClose })} onClose={onClose}>
+      onConfirm={(note) => { setSending(true); regenerate.mutate(note, { onSuccess: onClose, onError: () => setSending(false) }); }} onClose={onClose}>
       {preview.isError && <Notice tone="warn" title="讀不到影響範圍" level={3} actions={<Button small onClick={() => void preview.refetch()}>再試一次</Button>} />}
       {p && (
         <>
