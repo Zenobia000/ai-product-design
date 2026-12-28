@@ -56,6 +56,7 @@ describe.each(bundles)("$name", ({ bundle }) => {
       same("replayProgress", [...steps, ...steps].map((s: any, i) => ({ ...s, ambiguous: i % 5 === 4 })));
       same("returnedActionIds", own, byId);
       expect(same("deadEndCount", own, byId)).toBe(attempt.deadEndCount);
+      expect(same("triedCount", own, byId)).toBeGreaterThanOrEqual(attempt.deadEndCount);
       same("frictionLevel", same("friction", own.slice(0, 3), own, byId));
       same("friction", [], own, byId);
     }
@@ -66,7 +67,7 @@ describe.each(bundles)("$name", ({ bundle }) => {
     for (const a of attempts) {
       const derived = same("deriveOutcome", { ...a, judgmentError: a.judgmentStatus === "failed" ? a.outcomeReason : null }, reasons);
       if (derived) expect(derived.outcome).toBe(a.outcome);
-      if (a.outcome) same("deriveReviewReasons", a, 4);
+      if (a.outcome) same("deriveReviewReasons", { ...a, triedCount: a.deadEndCount }, 4);
     }
   });
 
@@ -106,8 +107,8 @@ test("任務結果：所有停止原因與判定的組合", () => {
     same("judgeStopReason", stopReason);
     for (const j of judgments) {
       const result = same("deriveOutcome", { stopReason, ...j }, reasons);
-      if (j.judgment) for (const deadEndCount of [0, 4]) for (const previewLimits of [undefined, ["site_link"]])
-        same("deriveReviewReasons", { ...result, stopReason, judgment: j.judgment, deadEndCount, previewLimits }, 4);
+      if (j.judgment) for (const triedCount of [0, 4]) for (const previewLimits of [undefined, ["site_link"]])
+        same("deriveReviewReasons", { ...result, stopReason, judgment: j.judgment, triedCount, previewLimits }, 4);
     }
   }
   for (const scheduleStatus of ["interrupted", "not_run"]) same("deriveOutcome", { scheduleStatus, stopReason: null, judgmentStatus: "not_judged", judgment: null }, reasons);
@@ -121,8 +122,33 @@ test("人設策略差異與規則文字", () => {
   for (const s of strategies) same("strategyRuleTexts", s, catalog);
 });
 
+test.each([
+  // 產品自己的原型：換頁只改 # 後面的路徑
+  ["/preview/p/v1/", "/preview/p/v1/#/", true], ["/preview/p/v1/#/browse", "/preview/p/v1/#/my", false], ["/preview/p/v1/", "/preview/p/v1/#/browse", false], ["/#/book?ref=3", "/#/book?ref=4", true], ["/#/book/1", "/#/book/2", false],
+  // 一般網站
+  ["/a", "/b", false], ["/list?page=1", "/list?page=2&sort=new", true], ["/", "/index.html", true], ["/shop/", "/shop", true], ["/faq", "/faq#shipping", true], ["/faq#a", "/faq#b", true], ["/#!/a", "/#!/b", false],
+])("是不是同一頁：%s 與 %s", (a, b, want) => {
+  expect(same("pageOf", `https://a.example${a}`) === same("pageOf", `https://a.example${b}`)).toBe(want);
+});
+
+test("試過幾處：走不通次數與看過的不同頁數 − 1 取大的；捲動與沒有畫面的操作不增加", () => {
+  const count = (urls: string[], more: object = {}) => {
+    const shots = new Map(urls.map((url, i) => [`e${i}`, { url: `https://a.example${url}`, progressSha256: `p${i}`, sha256: `s${i}` }]));
+    const actions = urls.slice(1).map((_, i) => ({ actionId: `a${i}`, kind: "click", settled: true, progressResult: "progress", sameActionKey: `k${i}`, beforeEvidenceId: `e${i}`, afterEvidenceId: `e${i + 1}`, ...more }));
+    return same("triedCount", actions, shots);
+  };
+  expect(count(["/"])).toBe(0);
+  expect(count(["/", "/a"])).toBe(1);
+  expect(count(["/", "/a", "/b", "/a", "/"])).toBe(2);
+  expect(count(["/#/a", "/#/b", "/#/c", "/#/d", "/#/e"])).toBe(4);
+  expect(count(["/", "/", "/", "/", "/", "/"], { kind: "scroll" })).toBe(0);
+  expect(count(["/list?q=a", "/list?q=b", "/list?q=c"])).toBe(0);
+  expect(count(["/", "/", "/", "/"], { progressResult: "no_progress" })).toBe(3); // 走不通次數比較大時用它
+  expect(count(["/", "/a"], { afterEvidenceId: null })).toBe(0);
+});
+
 test("放棄、摩擦門檻與座標", () => {
-  for (const deadEndCount of [1, 2, 3]) for (const rejectedSinceLastAction of [true, false]) for (const rejections of [0, 1, 2, 3]) same("acceptGiveUp", { deadEndCount, giveUpAfter: 2, rejectedSinceLastAction, rejections });
+  for (const triedCount of [1, 2, 3]) for (const rejectedSinceLastAction of [true, false]) for (const rejections of [0, 1, 2, 3]) same("acceptGiveUp", { triedCount, giveUpAfter: 2, rejectedSinceLastAction, rejections });
   for (const extraActions of [0, 1, 2, 3]) for (const maxNoProgressStreak of [0, 1, 2]) same("frictionLevel", { extraActions, maxNoProgressStreak });
   const p = { x: 160.5, y: 60 }, viewport = { width: 1280, height: 800 };
   for (const width of [320, 641, 1919]) for (const name of ["toImage", "toDisplay"]) same(name, p, viewport, { width, height: width * 0.625 });

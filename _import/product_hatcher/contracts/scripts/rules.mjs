@@ -166,7 +166,10 @@ export function bundleRules(b, c, resourceReader) {
       if (a.judgmentStatus === "failed") check(a.outcomeReason.startsWith("model_"), "R11", `${who} 的判定失敗原因必須是模型錯誤`);
       if (want?.outcome === a.outcome && (a.outcome !== "not_completed" || a.judgment)) {
         const flags = a.reviewReasons.filter((x) => x !== "citation_check_failed");
-        check(same([...flags].sort(), d.deriveReviewReasons(a, giveUpAfter).sort()), "R11", `${who} 的 reviewReasons 不正確`);
+        const list = actions.filter((x) => x.attemptId === who && x.phase === "task");
+        // 2026-12-28 以前的紀錄只看 deadEndCount，沒有計入看過的頁數；兩種算法不同時都接受，舊紀錄才能照原樣匯出。
+        const allowed = [d.triedCount(list, evidenceById), a.deadEndCount].map((triedCount) => d.deriveReviewReasons({ ...a, triedCount }, giveUpAfter).sort());
+        check(allowed.some((x) => same([...flags].sort(), x)), "R11", `${who} 的 reviewReasons 不正確`);
       }
       const claim = { persona_claimed_completed: "completed", persona_gave_up: "gave_up", persona_reported_blocked: "blocked" }[a.stopReason] ?? null;
       check((a.personaReport?.claim ?? null) === claim, "R11", `${who} 的停止原因與 Persona 回報不符`);

@@ -8,7 +8,7 @@ import type { Evidence } from "../../../src/shared/generated/evidence.schema.d.t
 import type { ModelObservation } from "../../../src/shared/generated/observation.schema.d.ts";
 
 type Role = ModelObservation["elements"][number]["role"];
-export type Screen = { text: string; elements?: [Role, string | null][]; path?: string; /** 只有像素不同。 */ pixels?: string };
+export type Screen = { text: string; elements?: [Role, string | null][]; path?: string; /** 捲到多少 px。 */ y?: number; /** 只有像素不同。 */ pixels?: string };
 export type Effect = {
   /** 操作後的畫面；不填就是沒有改變。 */
   to?: Screen;
@@ -32,7 +32,7 @@ export type Script = {
   /** 測修改版時，這個任務實際遇到的限制。 */
   limits?: ReturnType<TaskSession["previewLimits"]>;
 };
-const VIEWPORT = { width: 1280, height: 800, deviceScaleFactor: 1 } as const, SCROLL = { x: 0, y: 0 }, NO_SCROLL = { up: false, down: false, left: false, right: false };
+const VIEWPORT = { width: 1280, height: 800, deviceScaleFactor: 1 } as const, NO_SCROLL = { up: false, down: false, left: false, right: false };
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), now = () => new Date().toISOString();
 
 export function fakeBrowser(script: Script) {
@@ -44,15 +44,15 @@ export function fakeBrowser(script: Script) {
       const ids = { runId: scope.runId, personaId: scope.personaId, taskId: scope.taskId, attemptId: scope.attemptId }, evidenceById = new Map<string, Evidence>(), actions: ActionEvent[] = [];
       let screen = script.first, before!: Evidence;
       const look = (s: Screen): ModelObservation => ({
-        observationIndex: ++index, viewport: VIEWPORT, scroll: SCROLL, canScroll: NO_SCROLL, visibleText: s.text, visibleTextTruncated: false, dialog: null, openTabs: 1,
+        observationIndex: ++index, viewport: VIEWPORT, scroll: { x: 0, y: s.y ?? 0 }, canScroll: NO_SCROLL, visibleText: s.text, visibleTextTruncated: false, dialog: null, openTabs: 1,
         elements: (s.elements ?? []).map(([role, visibleLabel], i) => ({ elementId: `e${i + 1}`, role, visibleLabel, box: { x: 10, y: 10 + i * 50, width: 100, height: 40 }, enabled: true, states: [], value: null, options: null })),
       });
       async function save(s: Screen, phase: Evidence["phase"]) {
-        const observation = look(s), png = Buffer.concat([PNG, Buffer.from(s.text + (s.pixels ?? ""))]), url = origin + (s.path ?? "/");
-        const state = { pageKey: url, openLayers: [], layoutSha256: hashJson([s.text, s.elements ?? []]) }, stateKeySha256 = stateKeyHash({ state, viewport: VIEWPORT, scroll: SCROLL }), evidenceId = `evd_${randomUUID()}`;
+        const observation = look(s), { scroll } = observation, png = Buffer.concat([PNG, Buffer.from(s.text + (s.pixels ?? ""))]), url = origin + (s.path ?? "/");
+        const state = { pageKey: url, openLayers: [], layoutSha256: hashJson([s.text, s.elements ?? []]) }, stateKeySha256 = stateKeyHash({ state, viewport: VIEWPORT, scroll }), evidenceId = `evd_${randomUUID()}`;
         const evidence: Evidence = {
           schemaVersion: "1.2.0", evidenceId, ...ids, phase, kind: "screenshot", capturedAt: now(), pageTitle: "不可送給模型的標題", resourcePath: `evidence/${evidenceId}.png`, mediaType: "image/png", sha256: sha256(png), byteLength: png.length,
-          image: { width: 1280, height: 800 }, viewport: VIEWPORT, scroll: SCROLL, url, state, stateKeySha256, progressSha256: hashJson([url, s.text, s.elements ?? []]), screenGroupId: screenGroupId(stateKeySha256),
+          image: { width: 1280, height: 800 }, viewport: VIEWPORT, scroll, url, state, stateKeySha256, progressSha256: hashJson([url, scroll, s.text, s.elements ?? []]), screenGroupId: screenGroupId(stateKeySha256),
           visibleText: s.text, visibleTextTruncated: false, canScroll: NO_SCROLL, noiseRegionCount: 0, maskedRegionCount: 0,
         };
         await scope.recorder.evidence(evidence, png, observation);
