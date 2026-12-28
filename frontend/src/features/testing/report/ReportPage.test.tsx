@@ -205,3 +205,40 @@ test("受測頁面叫過 AI 才註明內測沒有連 AI", async () => {
   renderApp(PATH);
   expect(await screen.findByRole("heading", { name: "這一輪內測沒有連 AI" })).toBeInTheDocument();
 });
+
+const claimed = (claims: ("completed" | "gave_up" | "blocked" | null | undefined)[]) => {
+  const report = testReport("run_demo-completed");
+  return { ...report, results: report.results.map((r, i) => ({ ...r, outcome: "completed" as const, persona_claim: claims[i], message: claims[i] === "gave_up" ? "人設認為自己沒有做完" : "所有成功條件都有畫面證據" })) };
+};
+
+test("條件符合但人設放棄或卡住時不寫「完成」，統計另外註明", async () => {
+  server.use(http.get(REPORT, () => HttpResponse.json(claimed(["gave_up", "blocked"]))));
+  renderApp(PATH);
+  expect(await screen.findByText(/範例人設一・.*：條件符合，但人設放棄/)).toBeInTheDocument();
+  expect(screen.getByText("人設認為自己沒有做完")).toBeInTheDocument();
+  expect(screen.getByText(/範例人設二・.*：條件符合，但人設說卡住了/)).toBeInTheDocument();
+  expect(screen.queryByText(/：完成/)).not.toBeInTheDocument();
+  expect(screen.getByText(/完成 2（其中 1 位說放棄、1 位說卡住了）/)).toBeInTheDocument();
+});
+
+test.each([undefined, null, "completed"] as const)("persona_claim 是 %s 時照原本顯示", async (claim) => {
+  server.use(http.get(REPORT, () => HttpResponse.json(claimed([claim, claim]))));
+  renderApp(PATH);
+  expect(await screen.findByText(/範例人設一・.*：完成（所有成功條件都有畫面證據）/)).toBeInTheDocument();
+  expect(screen.queryByText(/其中|人設放棄/)).not.toBeInTheDocument();
+});
+
+test("沒有問題但有人設說放棄時，不寫「沒有發現明顯卡點」", async () => {
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...claimed(["gave_up", "completed"]), analysis: { status: "completed", message: null }, issues: [] })));
+  renderApp(PATH);
+  expect(await screen.findByText("沒有整理出問題，但有 1 次任務人設說沒有做完")).toBeInTheDocument();
+  expect(screen.queryByText(/沒有發現明顯卡點/)).not.toBeInTheDocument();
+});
+
+test.each([["model_output_invalid", true], ["site_unreachable", false]] as const)("執行錯誤 %s：只有工具原因才說不是網站的問題，原因保留", async (reason_code, tool) => {
+  const report = testReport("run_demo-completed");
+  server.use(http.get(REPORT, () => HttpResponse.json({ ...report, results: report.results.map((r) => ({ ...r, outcome: "execution_error", reason_code, message: "原因文字" })) })));
+  renderApp(PATH);
+  expect((await screen.findAllByText(/：執行錯誤（原因文字）/)).length).toBe(2);
+  expect(screen.queryAllByText("這是測試工具的問題，不是網站的問題")).toHaveLength(tool ? 2 : 0);
+});

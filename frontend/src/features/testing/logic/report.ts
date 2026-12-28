@@ -37,3 +37,28 @@ export function blockedConnections(results: object[]): Blocked[] {
 
 /** 後端給的測試環境提醒，原文顯示。契約併入、型別重生後直接讀 issue.environment_note。 */
 export const environmentNote = (issue: object) => (issue as { environment_note?: string | null }).environment_note;
+
+type Result = Report['results'][number]
+
+/** 成功條件都符合，但人設說自己沒做完：不能寫成「完成」。舊資料沒有 persona_claim，照原本顯示。 */
+const DOUBTED = { gave_up: ['條件符合，但人設放棄', '說放棄'], blocked: ['條件符合，但人設說卡住了', '說卡住了'] } as const
+const claimOf = (r: Pick<Result, 'outcome' | 'persona_claim'>) =>
+  r.outcome === 'completed' && (r.persona_claim === 'gave_up' || r.persona_claim === 'blocked') ? DOUBTED[r.persona_claim] : undefined
+export const doubtedTitle = (r: Pick<Result, 'outcome' | 'persona_claim'>) => claimOf(r)?.[0]
+export const doubtedCount = (results: Pick<Result, 'outcome' | 'persona_claim'>[]) => results.filter(claimOf).length
+
+/** 「完成 3（其中 1 位說放棄）」；完成數照 outcome 算。沒有這種情況時不多寫。一位人設有多個任務時單位是「次」。 */
+export function doubtedSummary(results: Pick<Result, 'persona_id' | 'outcome' | 'persona_claim'>[]): string | undefined {
+  if (!doubtedCount(results)) return undefined
+  const unit = new Set(results.map((r) => r.persona_id)).size < results.length ? '次' : '位'
+  const parts = Object.values(DOUBTED).flatMap(([title, said]) => {
+    const n = results.filter((r) => claimOf(r)?.[0] === title).length
+    return n ? [`${n} ${unit}${said}`] : []
+  })
+  return `完成 ${results.filter((r) => r.outcome === 'completed').length}（其中 ${parts.join('、')}）`
+}
+
+/** 一定是測試工具這邊的原因。網站連不上、任務逾時可能是網站造成的，不在內。 */
+const TOOL_REASONS = new Set(['browser_crashed', 'browser_tool_failed', 'unsupported_interaction', 'model_unavailable', 'model_timeout', 'model_auth_failed',
+  'model_quota_exceeded', 'model_refused', 'model_output_invalid', 'model_context_exceeded', 'idle_turn_limit_reached', 'storage_failed'])
+export const toolFault = (r: Pick<Result, 'outcome' | 'reason_code'>) => r.outcome === 'execution_error' && TOOL_REASONS.has(r.reason_code ?? '')

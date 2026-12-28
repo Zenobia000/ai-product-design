@@ -169,7 +169,7 @@ def test_no_issues_but_unfinished_tasks_is_not_called_smooth():
     r = stubs.report("prj_abc", "run_demo-completed").model_copy(update={"issues": []})
     r.analysis.message = None
     for x in r.results:
-        x.outcome = "completed"
+        x.outcome, x.persona_claim = "completed", "completed"
     assert "沒有發現明顯卡點" in render(r)
     for outcome in ("not_completed", "blocked_precondition", "execution_error"):
         r.results[0].outcome = outcome
@@ -182,3 +182,25 @@ def test_the_no_ai_note_appears_only_when_a_page_asked_for_ai():
     assert "這一輪內測沒有連 AI" not in render(r)
     out = render(r.model_copy(update={"preview_ai_called": True, "issues": []}))
     assert out.count("這一輪內測沒有連 AI") == 1 and out.index("這一輪內測沒有連 AI") < out.index("問題清單")
+
+
+def test_a_met_task_the_persona_gave_up_on_is_not_written_as_done():
+    report = stubs.report("prj_abc", "run_demo-completed").model_copy(deep=True)
+    for x in report.results:
+        x.outcome, x.persona_claim, x.message = "completed", "completed", "所有成功條件都有畫面證據"
+    assert "人設放棄" not in render(report) and "其中" not in render(report)      # 沒有這種情況時照原本
+    report.issues, report.analysis.message = [], None
+    report.results[0].persona_claim, report.results[1].persona_claim = "gave_up", "blocked"
+    out = render(report)
+    assert "<td>條件符合，但人設放棄</td>" in out and "<td>條件符合，但人設說卡住了</td>" in out
+    assert f"完成 {len(report.results)}（其中 1 位說放棄、1 位說卡住了）" in out
+    assert "有 2 次任務人設說沒有做完" in out and "沒有發現明顯卡點" not in out
+
+
+def test_only_a_fault_of_the_tester_is_said_not_to_be_the_sites():
+    report = stubs.report("prj_abc", "run_demo-completed").model_copy(deep=True)
+    x = report.results[0]
+    x.outcome, x.reason_code, x.message = "execution_error", "model_output_invalid", "Claude 的回覆連續無法使用"
+    assert "Claude 的回覆連續無法使用<br>這是測試工具的問題，不是網站的問題" in render(report)
+    x.reason_code = "site_unreachable"
+    assert "不是網站的問題" not in render(report)
