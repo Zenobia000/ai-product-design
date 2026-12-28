@@ -203,7 +203,7 @@ def judge(i: ai.JudgeIn) -> ai.JudgeOut:
         else:
             verdict, why, quote, shown = "not_met", f"到最後都沒有出現《{BOOK}》的申請紀錄。", None, last
         return {"criterionId": c["criterionId"], "verdict": verdict, "rationale": why, "quote": quote, "evidenceIds": [shown["evidenceId"]] if shown else []}
-    return ai.JudgeOut(**_paid(), judgment={"blockedReason": None, "blockedRationale": None, "blockedEvidenceIds": [], "criteria": [one(c) for c in i.input["success_criteria"]]})
+    return ai.JudgeOut(**_paid(), judgment={"blockedReason": None, "blockedRationale": None, "blockedEvidenceIds": [], "criteria": [one(c) for c in i.input["success_criteria"]] or fake_ai.NOTHING_TO_JUDGE})
 
 
 # ---------------------------------------------------------------- 整理問題

@@ -83,8 +83,23 @@ export function returnedActionIds(actions, evidenceById) {
 // 走不通次數 = 沒有進展的不同動作數 ＋ 走錯後返回的次數。
 export const deadEndCount = (actions, evidenceById) =>
   new Set(actions.filter((a) => a.progressResult === "no_progress").map((a) => a.sameActionKey)).size + returnedActionIds(actions, evidenceById).size;
-// 首次過早回報做不到會被退回；之後沒有新操作又再次回報，就接受並標示 early_give_up。
-export const acceptGiveUp = ({ deadEndCount, giveUpAfter, rejectedSinceLastAction }) => deadEndCount >= giveUpAfter || rejectedSinceLastAction;
+// 同一頁：不看查詢參數與結尾的 index.html 或斜線。# 後面以 / 開頭時是前端換頁用的路徑，算不同頁；其餘的 # 只是頁內位置。
+const trimEnd = (path) => path.replace(/\/(index\.html?)?$/i, "");
+export function pageOf(url) {
+  const { origin, pathname, hash } = new URL(url), route = trimEnd(/^#!?(\/[^?]*)/.exec(hash)?.[1] ?? "");
+  return origin + trimEnd(pathname) + (route && `#${route}`);
+}
+// 試過幾處 = 走不通次數，與「看過的不同頁數 − 1」取大的。逐頁找過都沒有，走不通次數會是 0，但不是太早放棄。
+// 只用在接受放棄與 early_give_up；deadEndCount 本身照舊。捲動與網址不變的畫面變化都不算新的一頁。
+export function triedCount(actions, evidenceById) {
+  const urls = actions.flatMap((a) => [a.beforeEvidenceId, a.afterEvidenceId]).flatMap((id) => evidenceById.get(id)?.url ?? []);
+  return Math.max(deadEndCount(actions, evidenceById), new Set(urls.map(pageOf)).size - 1);
+}
+// 過早回報做不到會被退回。退回後沒有新操作又再次回報，或這個任務已退回 MAX_GIVE_UP_REJECTIONS 次，就接受並標示 early_give_up。
+// 一直退回只會讓人設重複同樣的嘗試，最後變成次數用完或模型回覆不能用，看不出是找不到。
+export const MAX_GIVE_UP_REJECTIONS = 2;
+export const acceptGiveUp = ({ triedCount, giveUpAfter, rejectedSinceLastAction, rejections }) =>
+  triedCount >= giveUpAfter || rejectedSinceLastAction || rejections >= MAX_GIVE_UP_REJECTIONS;
 
 export const maxModelTurns = (task, limits) => task.maxActions * limits.modelTurnsPerAction + limits.extraModelTurns;
 
@@ -141,11 +156,11 @@ export function deriveOutcome({ scheduleStatus = "finished", stopReason, judgmen
 }
 // 需要人工複查的原因。citation_check_failed 只能由複核步驟寫入，這裡不計算。
 // 修改版的預覽缺少正式網站的功能時，未完成不能直接歸咎於介面。
-export function deriveReviewReasons({ outcome, stopReason, judgment, deadEndCount, previewLimits = [] }, giveUpAfter) {
+export function deriveReviewReasons({ outcome, stopReason, judgment, triedCount, previewLimits = [] }, giveUpAfter) {
   if (outcome !== "not_completed") return [];
   return [
     judgment.criteria.some((c) => c.verdict === "uncertain") && "criterion_uncertain",
-    stopReason === "persona_gave_up" && deadEndCount < giveUpAfter && "early_give_up",
+    stopReason === "persona_gave_up" && triedCount < giveUpAfter && "early_give_up",
     stopReason === "model_turn_limit_reached" && "model_turn_limit",
     stopReason === "persona_reported_blocked" && "blocked_claim_unverified",
     previewLimits.length > 0 && "preview_limited",

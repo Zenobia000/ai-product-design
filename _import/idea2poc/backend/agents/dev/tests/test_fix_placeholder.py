@@ -199,6 +199,23 @@ export default function Watch() {
         finally:
             llm.complete, llm.available, llm.strong_allowed = was
 
+    def test_a_total_that_changes_with_the_stop_is_an_answer(self):
+        self.assertIsNone(self.verdict([self.START, self.STOP], ["今日累計 5 分\n00:00:00", "今日累計 5 分\n00:00:01", "今日累計 6 分\n00:00:00"]))
+        self.assertIsNone(self.verdict([self.START, self.STOP], ["今日累計\n5\n分鐘\n00:00:00", "今日累計\n5\n分鐘\n00:00:01", "今日累計\n6\n分鐘\n00:00:00"]))
+        for a, b in (("今日累計 5 秒", "今日累計 8 秒"), ("今日累計\n00:05:00", "今日累計\n00:05:03"), ("今日累計 59 秒", "今日累計 1 分 2 秒")):      # it stood still while the clock ran
+            self.assertIsNone(self.verdict([self.START, self.LOOK, self.STOP, self.LOOK], [f"00:00:00\n{a}", f"00:00:00\n{a}", f"00:00:03\n{a}", f"00:00:00\n{b}", f"00:00:00\n{b}"]), a)
+
+    def test_a_clock_that_goes_on_is_not_a_total(self):
+        ops = [self.START, self.LOOK, self.STOP, self.LOOK]
+        for unit in ("已經過 {} 秒", "00:00:0{}", "{}\n秒", "已經過 0.{} 分", "已經過 {} 秒\n00:00:0{}"):
+            for ticks in ((0, 0, 3, 3, 5), (0, 0, 2, 3, 3), (0, 1, 3, 4, 6)):
+                self.assertEqual(self.verdict(ops, [unit.replace("{}", str(n)) for n in ticks]), "fail", (unit, ticks))
+        # stopped at once, or no other clock to compare with: it may be either
+        self.assertEqual(self.verdict([self.START, self.STOP], ["已經過 0 秒", "已經過 0 秒", "已經過 1 秒"]), "unknown")
+        # two clocks a moment apart, the stop does nothing
+        self.assertNotEqual(self.verdict([self.START, self.LOOK, self.STOP], ["00:00:00\n已經過 0 秒", "00:00:00\n已經過 0 秒", "00:00:01\n已經過 0 秒", "00:00:01\n已經過 1 秒"]), None)
+        self.assertEqual(self.verdict([self.START, self.LOOK], ["今日累計 5 分\n00:00:00", "今日累計 5 分\n00:00:01", "今日累計 5 分\n00:00:03"]), "unknown")
+
     def test_a_start_that_was_refused_is_not_known(self):
         self.assertEqual(self.verdict([self.START, self.STOP], ["書名 *\n00:00:00", "書名 *請先填書名\n00:00:00", "書名 *請先填書名\n00:00:00"]), "unknown")
 
@@ -215,6 +232,11 @@ class Proof(unittest.TestCase):
     def test_numbers_that_do_not_move_fail(self):
         self.assertEqual(self.verdict(("/compare", "燈塔 80"), ("/compare", "已新增\n燈塔 80"), ("/compare", "燈塔 80")), "fail")
         self.assertIsNone(self.verdict(("/compare", "燈塔 80"), ("/compare", "燈塔 95"), ("/compare", "燈塔 95")))
+
+    def test_a_figure_whose_label_sounds_like_a_message(self):
+        for a, b in (("已讀 120 頁", "已讀 150 頁"), ("成功率 80%", "成功率 90%"), ("已收款 NT$500", "已收款 NT$1,500"), ("已完成 3 本", "已完成 4 本")):
+            self.assertIsNone(self.verdict(("/compare", a), ("/compare", b), ("/compare", b)), a)
+            self.assertEqual(self.verdict(("/compare", a), ("/compare", "已新增 1 筆\n" + a), ("/compare", "新增成功 1 筆\n" + a)), "fail", a)
 
     def test_only_refused_or_a_clock_that_ticks_is_not_an_answer(self):
         self.assertEqual(self.verdict(("/compare", "燈塔 80\n書名 *"), ("/compare", "燈塔 80\n書名 *請先填書名"), ("/compare", "燈塔 80\n書名 *請先填書名")), "unknown")

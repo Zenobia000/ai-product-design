@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 from .schemas import (Action, ActionClick, ActionInput, ActionTarget, AttemptResult, BlockedConnection, ChartFilter,
                       ChartTotals, ClickChart, ErrorDetail, Evidence, Issue, IssueMarker, ModelsUsed, Observation,
-                      Report, Run, ScreenGroup, StaleReason)
+                      Report, Run, ScreenGroup, StaleReason, doubted)
 
 _INPUT = {"text": "text", "sensitive": "sensitive", "clearFirst": "clear_first", "key": "key", "direction": "direction",
           "amountPx": "amount_px", "optionLabel": "option_label", "destination": "destination", "response": "response"}
@@ -69,13 +69,21 @@ def _environment_note(action_ids: Iterable[str], blocked: dict[str, set[str]]) -
     return next((n for n in (CONNECTION_BLOCKED, IMAGE_BLOCKED) if n in notes), None)
 
 
+DOUBTED = {"gave_up": "畫面符合所有成功條件，但人設認為自己沒有做完，回報放棄。請看操作紀錄確認。",
+           "blocked": "畫面符合所有成功條件，但人設說自己卡住了，沒有做完。請看操作紀錄確認。"}
+
+
+def _claim(a: dict) -> Optional[str]:
+    return (a.get("personaReport") or {}).get("claim")
+
+
 def _results(attempts: list[dict], names: Mapping[str, str], tasks: Mapping[str, str], shots: dict[str, list[str]],
              models: Mapping[str, dict]) -> list[AttemptResult]:
     return [AttemptResult(
         attempt_id=a["attemptId"], persona_id=a["personaId"], persona_name=names.get(a["personaId"], a["personaId"]),
         task_id=a["taskId"], task_name=tasks.get(a["taskId"], a["taskId"]), status=a["scheduleStatus"], outcome=a["outcome"],
-        reason_code=a["outcomeReason"] or a["stopReason"] or a["scheduleReason"], message=a["outcomeMessage"],
-        needs_review=bool(a["reviewReasons"]), models_used=ModelsUsed(**models.get(a["attemptId"], {})),
+        reason_code=a["outcomeReason"] or a["stopReason"] or a["scheduleReason"], message=DOUBTED[_claim(a)] if doubted(a["outcome"], _claim(a)) else a["outcomeMessage"],
+        persona_claim=_claim(a), needs_review=bool(a["reviewReasons"]) or doubted(a["outcome"], _claim(a)), models_used=ModelsUsed(**models.get(a["attemptId"], {})),
         blocked_connections=_blocked(a.get("blockedConnections") or []), blocked_connections_truncated=_cut(a), action_count=a["actionCount"],
         evidence_ids=shots.get(a["attemptId"], [])) for a in sorted(attempts, key=lambda a: a["order"])]
 

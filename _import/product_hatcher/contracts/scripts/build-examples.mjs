@@ -126,7 +126,7 @@ function buildRun({ runId, startSec, stopAfter = null, revised = null }) {
     if (!interrupted && result.outcome !== script.outcome) throw new Error(`${attemptId} 的示意結果與規則不同`);
     const claim = { persona_claimed_completed: "completed", persona_gave_up: "gave_up", persona_reported_blocked: "blocked" }[state.stopReason];
     attempts.push({ schemaVersion: V, attemptId, runId, personaId: p.personaId, taskId: t.taskId, order, scheduleStatus: interrupted ? "interrupted" : "finished", scheduleReason: interrupted ? "user_stopped" : null,
-      ...state, ...result, outcomeMessage: script.why, reviewReasons: d.deriveReviewReasons({ ...state, ...result }, p.strategy.giveUpAfter),
+      ...state, ...result, outcomeMessage: script.why, reviewReasons: d.deriveReviewReasons({ ...state, ...result, triedCount: d.triedCount(own, shots) }, p.strategy.giveUpAfter),
       personaReport: claim ? { claim, explanation: "示意：依目前畫面回報。" } : null,
       startConditionCheck: { status: blocked ? "not_met" : "met", message: blocked ? script.why : "起始頁已開啟。", unverified: t.startConditions.requiredData, evidenceIds: [first.evidenceId] },
       actionCount: seq, preparationActionCount: 0, modelTurnCount: seq + (claim ? 1 : 0), modelRetryCount: 0, startedAt: began, endedAt: tick() });

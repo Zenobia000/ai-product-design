@@ -32,13 +32,16 @@ def decide(i: ai.DecideIn) -> ai.DecideOut:
     return ai.DecideOut(tool_call=call, append=[sent, {"role": "assistant", "content": [{"type": "tool_use", "id": f"fake-{i.turn}", **call}]}], model=i.model or "fake", models=[i.model or "fake"], model_turns=1)
 
 
+NOTHING_TO_JUDGE = [{"criterionId": "none", "verdict": "uncertain", "rationale": "沒有需要核對的條件。", "quote": None, "evidenceIds": []}]      # 計畫沒有 semantic 條件；契約至少要一筆，和 agents/testing/operate.py 相同
+
+
 def judge(i: ai.JudgeIn) -> ai.JudgeOut:
     """有畫面文字就算符合，並引用原文；沒有就是無法確認。"""
     seen = next((e for e in reversed(i.input["evidence"]) if e["visibleText"].strip()), None)
     quote = seen["visibleText"].strip().splitlines()[0][:80] if seen else None
     return ai.JudgeOut(models=["fake"], judgment={"blockedReason": None, "blockedRationale": None, "blockedEvidenceIds": [], "criteria": [
         {"criterionId": c["criterionId"], "verdict": "met" if seen else "uncertain", "rationale": "假 AI 的固定判定", "quote": quote,
-         "evidenceIds": [seen["evidenceId"]] if seen else []} for c in i.input["success_criteria"]]})
+         "evidenceIds": [seen["evidenceId"]] if seen else []} for c in i.input["success_criteria"]] or NOTHING_TO_JUDGE})
 
 
 def analyze(i: ai.AnalyzeIn) -> ai.AnalyzeOut:

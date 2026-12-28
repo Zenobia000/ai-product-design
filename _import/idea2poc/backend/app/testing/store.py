@@ -34,6 +34,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_runs_unfinished ON runs(project_id) WHERE s
 CREATE TABLE IF NOT EXISTS ai_turns(
   attempt_id TEXT NOT NULL, step TEXT NOT NULL, n INTEGER NOT NULL, run_id TEXT NOT NULL, request_sha TEXT NOT NULL,
   response TEXT NOT NULL, append TEXT NOT NULL DEFAULT '[]', model TEXT, created_at TEXT NOT NULL, PRIMARY KEY(attempt_id,step,n));
+CREATE TABLE IF NOT EXISTS dropped_replies(          -- 模型回了、付了錢，但不能用的回覆：查原因用
+  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, attempt_id TEXT NOT NULL, step TEXT NOT NULL, n INTEGER NOT NULL,
+  reason TEXT NOT NULL, stop_reason TEXT NOT NULL, tool_call INTEGER NOT NULL, excerpt TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_dropped_r ON dropped_replies(run_id);
 CREATE TABLE IF NOT EXISTS run_attempts(
   attempt_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, persona_id TEXT NOT NULL, task_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS revisions(
@@ -310,6 +314,19 @@ def save_answer(run_id: str, attempt_id: str, step: str, n: int, sha: str, respo
                   (attempt_id, step, n, run_id, sha, db._j(response), db._j(append), model, db.now()))
 
 
+def add_dropped(run_id: str, attempt_id: str, step: str, n: int, replies: list[dict]) -> None:
+    """replies：llm_tools 整理好的 {reason, stop_reason, tool_call, excerpt}，已遮蔽、已截短。"""
+    if replies:
+        with db.conn() as c:
+            c.executemany("INSERT INTO dropped_replies(run_id,attempt_id,step,n,reason,stop_reason,tool_call,excerpt,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+                          [(run_id, attempt_id, step, n, d["reason"], d["stop_reason"], int(d["tool_call"]), d["excerpt"], db.now()) for d in replies])
+
+
+def dropped_replies(run_id: str) -> list[dict]:
+    with db.conn() as c:
+        return [dict(r) for r in c.execute("SELECT * FROM dropped_replies WHERE run_id=? ORDER BY id", (run_id,))]
+
+
 def history(attempt_id: str) -> tuple[list[dict], Optional[str]]:
     """（到目前為止的對話, 第一次用的模型）。"""
     with db.conn() as c:
@@ -337,7 +354,7 @@ def delete_project(pid: str) -> None:
     with db.conn() as c:
         for t in ("test_grants", "test_ai_calls"):
             c.execute(f"DELETE FROM {t} WHERE owner IN (SELECT id FROM runs WHERE project_id=?)", (pid,))
-        for t in ("ai_turns", "run_attempts"):
+        for t in ("ai_turns", "dropped_replies", "run_attempts"):
             c.execute(f"DELETE FROM {t} WHERE run_id IN (SELECT id FROM runs WHERE project_id=?)", (pid,))
         for t in ("docs", "jobs", "runs", "revisions"):
             c.execute(f"DELETE FROM {t} WHERE project_id=?", (pid,))

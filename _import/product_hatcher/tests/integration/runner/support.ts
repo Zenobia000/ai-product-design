@@ -125,21 +125,26 @@ export async function world({ origin = "http://127.0.0.1:4173", tasks = [{}], li
   const record = async () => ({
     attempts: (await real.read(files.attempts(run.runId)))!, actions: await real.readLog(files.actions(run.runId)), evidence: await real.readLog(files.evidence(run.runId)), events: await real.readLog(files.events(run.runId)),
   });
+  /** contracts/scripts/rules.mjs 找到的所有不符。 */
+  function problems(saved: Awaited<ReturnType<typeof record>>) {
+    const found: { rule: string; message: string }[] = [];
+    const empty = { status: "not_started", issues: [], observations: [], runId: run.runId };
+    rules.bundleRules({ run, ...saved, analysis: empty, completeness: "partial", chart: { filter: { personaIds: [], taskIds: [] } }, resources: [] }, { errors: [], check: (ok: boolean, rule: string, text: string) => { if (!ok) found.push({ rule, message: text }); } });
+    return found;
+  }
   /** 檔案、事件與 contracts/scripts/rules.mjs 都一致。分組與圖表等規則不在這裡檢查。 */
   async function audit({ attempt: last }: AttemptResult) {
     await Promise.all(checks);
-    const saved = await record(), found: { rule: string; message: string }[] = [];
+    const saved = await record();
     expect(saved.attempts.find((a) => a.attemptId === last.attemptId)).toEqual(last);
     expect(saved.events).toEqual(events);
     expect(events.map((e) => e.eventSeq)).toEqual(events.map((_, i) => i + 1));
     for (const e of saved.evidence) expect(await real.readPng(files.evidenceImage(run.runId, e.evidenceId))).not.toBeNull();
-    const empty = { status: "not_started", issues: [], observations: [], runId: run.runId };
-    rules.bundleRules({ run, ...saved, analysis: empty, completeness: "partial", chart: { filter: { personaIds: [], taskIds: [] } }, resources: [] }, { errors: [], check: (ok: boolean, rule: string, text: string) => { if (!ok) found.push({ rule, message: text }); } });
-    expect(found.filter((f) => ["R01", "R06", "R07", "R08", "R09", "R10", "R11", "R16", "R17", "R18", "R23"].includes(f.rule))).toEqual([]);
+    expect(problems(saved).filter((f) => ["R01", "R06", "R07", "R08", "R09", "R10", "R11", "R16", "R17", "R18", "R23"].includes(f.rule))).toEqual([]);
     expect(JSON.stringify(saved)).not.toContain(LOGIN.password);
     return saved;
   }
-  return { run, tasks: spec.tasks, attempts, log, events, stop, storage: real, attempt, record, audit };
+  return { run, tasks: spec.tasks, attempts, log, events, stop, storage: real, attempt, record, problems, audit };
 }
 
 /** ENG-15：每次請求都只在上一次的後面增加內容，系統提示與工具不變。 */

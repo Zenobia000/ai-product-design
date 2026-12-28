@@ -1113,7 +1113,9 @@ _CLOCK = re.compile(r"\d{1,3}:\d{2}(?::\d{2})?")
 _TIME = re.compile(_CLOCK.pattern + r"|\d+(?:\.\d+)?\s*(?:秒|分鐘?|小時|sec|min|s\b)")
 # the prototype refuses what was entered: an answer, but not of the feature
 _REFUSAL = re.compile(r"(?:請先?(?:填|選|輸入)|至少(?:要|需|選|填|輸入))[^\s，。；]*|[^\s，。；*]*(?:必填|(?:不可|不能|不得)為?空|格式(?:不|錯)|無效|錯誤|失敗)[^\s，。；\d]*|\b(?:required|invalid)\b", re.I)
-_SAID_DONE = re.compile(r"^已\S|成功")
+_SAID_DONE = re.compile(r"^已(?:經)?(?:記下|記錄|紀錄|新增|加入|儲存|存|送出|完成|更新|建立)|成功(?!率|次數|數)")
+_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_TICKS = re.compile(_CLOCK.pattern + r"|\d\s*(?:秒|sec|s\b)|\.\d", re.I)      # fine enough to change by itself within a test run
 _STARTS, _STOPS = re.compile(r"開始|start", re.I), re.compile(r"結束|停止|停下|完成|儲存|記錄|stop|finish|\bend\b", re.I)
 
 
@@ -1163,8 +1165,12 @@ def unproven(gap: dict, tool_steps: list[dict], res: dict) -> Optional[dict]:
     if not before or not after or seen[-1][0] < ran[0]:
         return verdict("unknown", "這次沒有在操作前後都看過這一頁，無法確定結果是操作產生的")
 
-    def look(t: str) -> list[str]:                       # what was asked for is a figure: only lines with figures count, and not 「已記下 5 分」
-        return [x for x in _lines(t) if re.search(r"\d", x) and not _SAID_DONE.search(x)] if want else _lines(t)
+    shapes = {_NUMBER.sub("#", x) for x in _lines(before[0])}
+
+    def look(t: str) -> list[str]:
+        """What was asked for is a figure: only lines with figures count, and not a new 「已記下 5 分」. One that was there before
+        the operation (「已完成 3 本」) is a figure like any other."""
+        return [x for x in _lines(t) if re.search(r"\d", x) and (not _SAID_DONE.search(x) or _NUMBER.sub("#", x) in shapes)] if want else _lines(t)
     if all(look(t) == look(before[0]) for t in after):
         if any(set(_refused(t)) - set(_refused(before[0])) for t in after):
             return verdict("unknown", "這次只出現要補填或改正的提示，沒有真的送出")
@@ -1176,11 +1182,64 @@ def unproven(gap: dict, tool_steps: list[dict], res: dict) -> Optional[dict]:
     return None
 
 
+def _joined(text: str) -> str:
+    """A figure and its unit on two lines (big digits, a small 秒 below) read as one."""
+    return re.sub(r"(?m)^([ \t]*\d+(?:\.\d+)?)[ \t]*\n+[ \t]*(?=(?:秒|分|小時|sec|min)\S?[ \t]*$)", r"\1 ", text)
+
+
+def _time_shape(line: str) -> str:
+    return re.sub(r"#(?:\s*#)+", "#", _TIME.sub("#", line))
+
+
+def _seconds(line: str) -> float:
+    if m := _CLOCK.search(line):
+        out = 0
+        for part in m.group(0).split(":"):
+            out = out * 60 + int(part)
+        return out
+    return sum(float(n) * {"秒": 1, "s": 1, "分": 60, "m": 60, "小": 3600}[u[0].lower()] for n, u in re.findall(r"(\d+(?:\.\d+)?)\s*(秒|分|小時|sec|min|s\b)", line, re.I))
+
+
+def _total_moved(first: int, k: int, until: int, seen: list[tuple[int, str]]) -> str:
+    """Did a time on the page change with the press at step k, and only then? → "yes" | "maybe" | "no".
+    It stood still from the start (step first) up to k and again after k (until the next press). One that shows seconds may simply not have
+    ticked yet: it counts only when another clock on the page moved on by two seconds meanwhile, and stood still after k."""
+    def times(t: str) -> dict[tuple[str, int], str]:
+        out: dict[tuple[str, int], str] = {}
+        n: Counter = Counter()
+        for x in (y.strip() for y in _joined(t).splitlines()):
+            if _TIME.search(x):
+                shape = _time_shape(x)
+                out[shape, n[shape]] = x
+                n[shape] += 1
+        return out
+    at = {n: times(t) for n, t in seen}
+    running, after = [at[n] for n in sorted(at) if first <= n < k], [at[n] for n in sorted(at) if k < n < until]
+    if not running or k not in at:
+        return "no"
+    now, best = at[k], "no"
+    count = [Counter(shape for shape, _ in x) for x in (*running, now, *after)]
+    ran_on = any(abs(_seconds(running[-1][key]) - _seconds(x)) >= 2 for key, x in running[0].items() if key in running[-1])
+    still = all(x.get(key) == v for x in after for key, v in now.items() if key in x)
+    for key, value in now.items():
+        was = running[-1].get(key)
+        if was is None or was == value or len({c[key[0]] for c in count}) > 1:      # a line more or less of this kind: the places do not compare
+            continue
+        if any(x[key] != was for x in running) or any(x[key] != value for x in after):
+            continue                                     # it ticks
+        if not _TICKS.search(was + " " + value) or (ran_on and still):
+            return "yes"
+        if not _CLOCK.fullmatch(value):
+            best = "maybe"
+    return best
+
+
 def _timed(presses: list[tuple[int, str]], seen: list[tuple[int, str]], n_steps: int) -> Optional[tuple[str, str]]:
-    """A timer: the clock moves as soon as it is started, so only what appears on the page after it was stopped (a record, 「已記下…」) counts.
+    """A timer: the clock moves as soon as it is started, so only what appears on the page after it was stopped (a record, 「已記下…」)
+    counts, or a total that stood still while the clock ran and changed with the stop (_total_moved).
     presses: (step, selector) of the clicks on its page. → (status, why), or None when it did its work."""
     def said(t: str) -> Counter:
-        return Counter(_TIME.sub("#", x) for x in _lines(t))
+        return Counter(_time_shape(x) for x in _lines(_joined(t)))
 
     def new_since(i: int, k: int) -> list[str]:
         """Lines on the page from step k on that were not there at step i."""
@@ -1195,10 +1254,15 @@ def _timed(presses: list[tuple[int, str]], seen: list[tuple[int, str]], n_steps:
             return None
     elif any(re.search(r"[#\d]", x) for x in new_since(first, first + 1)):      # stopped by a button with another name, or ran out by itself
         return None
+    totals = {_total_moved(first, k, min([p for p, _ in presses if p > k], default=n_steps), seen) for k in stops or [k for k, _ in presses[1:]]}
+    if "yes" in totals:
+        return None
     if any(set(_refused(t)) - set(_refused(seen[0][1])) for n, t in seen if n >= first):
         return "unknown", "這次只出現要補填或改正的提示，計時沒有開始"
     if not stops:
         return "unknown", "這次只看到開始計時，沒有看到結束後留下結果"
+    if "maybe" in totals:
+        return "unknown", "按結束時有一個時間變了，但看不出是累計值還是時鐘自己在走"
     if seen[-1][0] < n_steps - 1:
         return "unknown", "按了結束後這一頁沒有說記下了什麼，結果可能在別頁，無法確定"
     return "fail", "按了結束以後，畫面沒有留下任何結果（程式判定）"

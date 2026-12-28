@@ -151,6 +151,59 @@ describe("放棄與缺少條件", () => {
     await w.audit(result);
   });
 
+  test("每次操作都看到新畫面：最多退回兩次，第三次放棄就接受並標示", async () => {
+    let page = 0;
+    const roam: Script = { first: HOME, act: () => ({ to: { text: `第 ${++page} 頁，什麼都沒有`, elements: [["button", "下一步"]] } }) };
+    const w = await world({ giveUpAfter: 6 }), again = [finish("gave_up"), next];
+    const ai = await claude(steps(...again, ...again, ...again, ...again, finish("gave_up")), () => verdict([])), result = await w.attempt(ai, fakeBrowser(roam).browser);
+    expect(outcomeOf(result)).toEqual(["finished", "persona_gave_up", "not_completed", "persona_gave_up", ["early_give_up"]]);
+    expect(result.attempt).toMatchObject({ actionCount: 2, deadEndCount: 0, modelTurnCount: 6, personaReport: { claim: "gave_up" } });
+    await w.audit(result);
+  });
+
+  /** 每次操作都換到劇本的下一個畫面，每做一次就想放棄。 */
+  const wander = async (giveUpAfter: 2 | 4 | 6, screens: Screen[], act: (v: Parameters<Brain>[0]) => ReturnType<typeof press> = next) => {
+    const to = screens.map((s): Screen => ({ elements: HOME.elements, ...s })), w = await world({ giveUpAfter }), ai = await claude(steps(...to.map(() => act), finish("gave_up")), () => verdict([]));
+    const result = await w.attempt(ai, fakeBrowser({ first: HOME, act: (_c, _s, n) => ({ to: to[n - 1]! }) }).browser), saved = await w.audit(result);
+    return { got: outcomeOf(result), dead: result.attempt.deadEndCount, turns: result.attempt.modelTurnCount, saved, problems: w.problems };
+  };
+  const page = (path: string, y = 0): Screen => ({ text: `${path} 的 ${y}`, path, y });
+
+  test.each<[string, Screen[]]>([
+    ["網址路徑", ["/a", "/b", "/c", "/d"].map((p) => page(p))],
+    ["原型的 # 路徑", ["/#/a", "/#/b", "/#/c", "/#/d"].map((p) => page(p))],
+  ])("逐頁看過夠多頁都沒有，一次就接受，不算太早（%s）", async (_, screens) => {
+    const r = await wander(4, screens);
+    expect(r).toMatchObject({ got: ["finished", "persona_gave_up", "not_completed", "persona_gave_up", []], dead: 0, turns: 6 });
+  });
+
+  const scroll = (): ReturnType<typeof press> => ({ name: "scroll", input: { elementId: null, direction: "down", amountPx: 600, reason: "往下找" } });
+  test.each<[string, 2 | 4 | 6, Screen[], typeof scroll | undefined]>([
+    ["同一頁一直捲動", 2, [600, 1200, 1800, 2400, 3000].map((y) => page("/", y)), scroll],
+    ["只看 2 頁", 2, [page("/a")], undefined],
+    ["只看 2 頁，每頁都捲動", 4, [page("/", 600), page("/", 1200), page("/a"), page("/a", 600), page("/a", 1200)], undefined],
+    ["只有查詢參數不同", 2, ["/?q=1", "/?q=2", "/?q=3", "/?q=4"].map((p) => page(p)), undefined],
+    ["網址不變，只有畫面換了", 2, ["一", "二", "三", "四"].map((text) => ({ text })), undefined],
+  ])("還是太早放棄，退回後才接受並標示：%s", async (_, giveUpAfter, screens, act) => {
+    const r = await wander(giveUpAfter, screens, act);
+    expect(r).toMatchObject({ got: ["finished", "persona_gave_up", "not_completed", "persona_gave_up", ["early_give_up"]], dead: 0, turns: screens.length + 3 });
+  });
+
+  test("舊紀錄：看過夠多頁但當時標了太早放棄，核對仍通過；兩種算法都說太早卻沒標，仍抓得到", async () => {
+    const check = ({ saved, problems }: Awaited<ReturnType<typeof wander>>, reviewReasons: string[]) => {
+      const copy = structuredClone(saved);
+      Object.assign(copy.attempts[0]!, { reviewReasons });
+      return problems(copy).filter((e) => e.rule === "R11").map((e) => e.message.replace(/^\S+ /, ""));
+    };
+    const wrong = ["的 reviewReasons 不正確"];
+    const many = await wander(4, ["/a", "/b", "/c", "/d"].map((p) => page(p))), few = await wander(4, [page("/a")]);
+    expect(check(many, ["early_give_up"])).toEqual([]);
+    expect(check(many, [])).toEqual([]);
+    expect(check(many, ["model_turn_limit"])).toEqual(wrong);
+    expect(check(few, ["early_give_up"])).toEqual([]);
+    expect(check(few, [])).toEqual(wrong);
+  });
+
   test("被擋下的連線寫進結果，不影響判定，也不會出現在給模型的內容", async () => {
     const refused = [{ host: "api.blocked.test", port: 443, reason: "not_allowed" as const, count: 3, resourceType: "image" as const, actionIds: ["act_1"] as [string] }];
     const w = await world(), ai = await claude(steps(next, finish("completed")), () => verdict([])), result = await w.attempt(ai, fakeBrowser({ ...stuck, refused, refusedTruncated: true }).browser);

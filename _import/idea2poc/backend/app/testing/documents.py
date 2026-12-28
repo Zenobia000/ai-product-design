@@ -155,7 +155,15 @@ def product(p: dict, version: Optional[int] = None) -> ai.Product:
     n = features(p, version)
     limits = trial_notes.known_limits(pid, poc) if n is None else [*n["not_implemented"], *n["simulated"]]
     return ai.Product(title=brief.get("title") or p["title"], summary="\n".join(lines) or p["idea"] or p["title"], source="prototype",
-                      acceptance_criteria=[{"id": a["id"], "description": a["description"]} for a in brief.get("acceptance_criteria") or []], known_limits=limits)
+                      acceptance_criteria=[{"id": a["id"], "description": a["description"]} for a in brief.get("acceptance_criteria") or []], known_limits=limits,
+                      data_counts=_data_counts(then["design_spec"]))
+
+
+def _data_counts(design: dict) -> dict[str, int]:
+    """原型一打開就有的示範資料，每一種幾筆。"""
+    model = design.get("data_model")
+    rows = {k: v.get("rows") for k, v in model.items() if isinstance(v, dict)} if isinstance(model, dict) else {}
+    return {str(k): len(v) for k, v in rows.items() if isinstance(v, list) and v}
 
 
 def features(p: dict, version: int) -> Optional[dict[str, list[str]]]:

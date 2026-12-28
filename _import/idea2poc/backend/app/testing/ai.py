@@ -54,6 +54,7 @@ class Product(M):
     source: Literal["prototype", "upload"]
     acceptance_criteria: list[dict] = Field([], description="0→1 才有：{id, description}")
     known_limits: list[str] = Field([], description="原型本來就做不到的事，不可列為問題")
+    data_counts: dict[str, int] = Field({}, description="原型每一種示範資料有幾筆；上傳的網站沒有。只給產生任務用：要挑的數量不能比網站有的多")
 
 
 # ---------------------------------------------------------------- 人設與計畫
@@ -108,6 +109,7 @@ class DecideOut(Out):
     model: str
     model_turns: int = Field(ge=1, description="含被丟棄的壞回覆")
     retry_count: int = Field(0, ge=0)
+    dropped: list[dict] = Field([], description="被丟棄的回覆：{reason, stop_reason, tool_call, excerpt}。已遮蔽、最多 500 字；只存著供查原因，不接到歷史。失敗時放在例外的 .dropped")
 
 
 class JudgeIn(M):

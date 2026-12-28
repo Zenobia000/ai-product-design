@@ -88,7 +88,7 @@ class _Run:
             body = {"toolResult": {"ok": True, "actionStatus": "succeeded", "errorCode": None, "message": "", "visibleChange": False, "observation": None}, "screenshot": self._image()}
         self._click(a, shot, call["input"].get("reason"))
         if first.index(p) == 1:
-            end = {"stopReason": "persona_gave_up", "outcome": "not_completed", "outcomeReason": "persona_gave_up", "outcomeMessage": "人設依耐心設定放棄"}
+            end = {"stopReason": "persona_gave_up", "outcome": "not_completed", "outcomeReason": "persona_gave_up", "outcomeMessage": "人設依耐心設定放棄", "personaReport": {"claim": "gave_up", "explanation": "人設依耐心設定放棄"}}
         else:
             r = agent_steps.judge(agent_steps.JudgeBody.model_validate({**ids, "round": 1, "screenshots": [{"evidenceId": shot, "image": self._image()}], "input": {
                 "task_goal": t["goal"], "start_conditions": {"status": "met", "message": "", "unverified": []}, "success_criteria": agent_steps.judge_criteria(t),
@@ -96,7 +96,8 @@ class _Run:
             met = all(c["verdict"] == "met" for c in r["judgment"]["criteria"])
             a.update(judgmentStatus="judged", judgment={**r["judgment"], "criteria": [{**c, "judgedBy": "model"} for c in r["judgment"]["criteria"]]})
             end = {"stopReason": "persona_claimed_completed", "outcome": "completed" if met else "not_completed", "outcomeReason": "success_criteria_met" if met else "success_unverified",
-                   "outcomeMessage": "所有成功條件都有畫面證據" if met else "畫面上看不出是否完成"}
+                   "outcomeMessage": "所有成功條件都有畫面證據" if met else "畫面上看不出是否完成",
+                   "personaReport": {"claim": "completed", "explanation": "人設回報完成"}}
         a.update(end, scheduleStatus="finished", endedAt=db.now())
 
     def _image(self) -> dict:

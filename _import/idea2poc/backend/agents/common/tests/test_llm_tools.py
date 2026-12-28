@@ -374,6 +374,7 @@ def test_unusable_replies_are_dropped_and_asked_again(claude):
     out, done = loop(accept=lambda c: c.input.get("elementId") != "bad", max_invalid=4)
     assert out.turns == 5 and len(done) == 1 and out.cost_usd == pytest.approx(5 * 0.000285)
     assert [b.pop("max_tokens") for b in claude.sent[:4]] == [8000, 16000, 16000, 16000]
+    assert [b.pop("tool_choice")["type"] for b in claude.sent[:4]] == ["auto", "auto", "any", "any"]     # text instead of a call: from then on a call is required
     assert claude.sent[0] == claude.sent[1] == claude.sent[2] == claude.sent[3]   # nothing unusable enters the history
     assert llm.project_cost("p1") == pytest.approx(5 * 0.000285)                 # but every one is paid for
 
@@ -461,3 +462,42 @@ def test_mock_mode_sends_nothing(claude, monkeypatch):
 def test_other_providers_are_refused(claude):
     with pytest.raises(llm.LLMError, match="only supports Claude"):
         ask(model="gemini/gemini-3.8-flash")
+
+
+# ---------------------------------------------------------------- a reply without a tool call
+def says(text, *more):
+    return ok(think(), {"type": "text", "text": text}, *more, stop="end_turn")
+
+
+def test_text_instead_of_a_call_is_asked_again_with_a_call_required(claude):
+    """The same request again gets the same answer (run of 2026-12-28: three in a row, all billed). tool_choice is not part of what thinking is bound to."""
+    claude.script += [says("我決定放棄。"), ok(use("finish_task", 2, claim="gave_up"))]
+    kw = {"system": SYSTEM, "tools": TOOLS, "state": {"project_id": "p1"}, "model": H}
+    reply, turns, *_ = lt.ask_until_usable(START, **kw)
+    assert (reply.calls[0].name, turns) == ("finish_task", 2)
+    choices = [b.pop("tool_choice") for b in claude.sent]
+    assert choices == [{"type": t, "disable_parallel_tool_use": True} for t in ("auto", "any")] and claude.sent[0] == claude.sent[1]
+    claude.script += [ok(use())]                                                  # only for this step
+    lt.ask_until_usable(START, **kw)
+    assert claude.sent[-1]["tool_choice"]["type"] == "auto"
+
+
+def test_a_model_that_refuses_forcing_is_never_sent_it(claude):
+    claude.script += [says("好的。"), ok(use())]
+    lt.ask_until_usable(START, system=SYSTEM, tools=TOOLS, state={"project_id": "p1"}, model=S)
+    assert [b["tool_choice"]["type"] for b in claude.sent] == ["auto", "auto"]
+
+
+def test_every_dropped_reply_says_why(claude):
+    key = "sk-ant-api03-abcdefghijklmnopqrstu"
+    claude.script += [says("金鑰 " + key + " " + "長" * 900), ok(use("unknown_tool")), ok(use(), stop="max_tokens"), ok(use())]
+    kw = {"system": SYSTEM, "tools": TOOLS, "state": {"project_id": "p1"}, "model": H}
+    reply, turns, *_ = lt.ask_until_usable(START, max_invalid=4, **kw)
+    assert turns == 4 and [(d["stop_reason"], d["tool_call"]) for d in reply.dropped] == [("end_turn", False), ("tool_use", True), ("max_tokens", True)]
+    first = reply.dropped[0]
+    assert "沒有工具呼叫" in first["reason"] and first["excerpt"].count("長") > 300 and len(first["excerpt"]) == 500
+    assert "abcdefghijkl" not in str(reply.dropped) and "sig-" not in str(reply.dropped) and "unknown_tool" in reply.dropped[1]["excerpt"]
+    claude.script += [says("不")] * 3
+    with pytest.raises(lt.OutputInvalid) as e:
+        lt.ask_until_usable(START, **kw)
+    assert len(e.value.dropped) == 3

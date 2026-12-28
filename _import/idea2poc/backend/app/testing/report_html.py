@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable, Mapping, Optional
 from urllib.parse import quote
 
-from .schemas import Action, Report, Run
+from .schemas import Action, Report, Run, doubted
 
 MAX_BYTES = 30_000_000
 _PNG = b"\x89PNG\r\n\x1a\n"
@@ -25,6 +25,11 @@ CHECK_NOTICE = "分享前請先看過截圖，裡面可能有個人資料或內�
 _SEVERITY = {"blocker": "阻斷", "major": "重大阻礙", "minor": "輕微困擾"}
 _OUTCOME = {"completed": "完成", "not_completed": "未完成", "blocked_precondition": "條件不足", "execution_error": "執行錯誤",
             "interrupted": "中斷", "not_run": "未執行"}
+# 成功條件都符合，但人設說自己沒做完；用詞與畫面相同（frontend logic/report.ts）
+_DOUBTED = {"gave_up": ("條件符合，但人設說放棄", "說放棄"), "blocked": ("條件符合，但人設說卡住了", "說卡住了")}
+# 能確定是測試工具或 AI 服務出錯的原因。其他執行錯誤（瀏覽器當掉、內容太長、AI 只看不操作、網站連不上、逾時）也可能是網站造成的。
+_TOOL_REASONS = {"browser_tool_failed", "unsupported_interaction", "model_unavailable", "model_timeout", "model_auth_failed",
+                 "model_quota_exceeded", "model_refused", "model_output_invalid", "storage_failed"}
 _DEVICE = {"desktop": "網頁 1280×800", "mobile": "手機尺寸 390×844（不是真手機）"}
 _STATUS = {"failed": "操作失敗", "rejected": "操作被攔下", "unknown": "已送出，但無法確認結果"}
 _PROGRESS = {"progress": "有進展", "no_progress": "沒有進展", "indeterminate": "無法確認是否有進展"}
@@ -40,6 +45,10 @@ h1,h3,figcaption{overflow-wrap:anywhere}h1{font-size:1.6rem}h2{font-size:1.25rem
 p,li,td,summary{overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:4px 8px;text-align:left;vertical-align:top}
 figure{margin:16px 0;break-inside:avoid}figure.phone{max-width:320px}.screen{position:relative}.screen img{display:block;width:100%;height:auto;border:1px solid #ccc}
 .mark{position:absolute;transform:translate(-50%,-50%);min-width:28px;height:28px;border-radius:14px;border:3px solid #c0392b;background:#fff;color:#c0392b;font-weight:700;text-align:center;line-height:22px;text-decoration:none}
+@media screen and (max-width:600px){
+.results,.results tbody,.results tr,.results td{display:block}.results thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.results tr{border:1px solid #ddd;border-radius:8px;padding:8px 12px;margin:12px 0}.results td{border:0;padding:0}
+.results td:nth-child(-n+2){display:inline}.results td:nth-child(2)::before{content:"・"}.results td:nth-child(3){font-weight:700}}
 .printflag{display:none}@media print{.printflag{display:block;position:fixed;top:0;right:0;z-index:1;background:#fff;padding:2px 6px;font-size:.75rem;color:#8a5a00}}
 """
 
@@ -134,6 +143,7 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
     issues = sorted(report.issues, key=lambda i: list(_SEVERITY).index(i.severity))
     index = {i.id: n for n, i in enumerate(issues, 1)}
     finished = sum(all(r.status == "finished" for r in report.results if r.persona_id == p) for p in people)
+    unsure = [r for r in report.results if doubted(r.outcome, r.persona_claim)]
     out: list[str] = []
     add = out.append
 
@@ -155,7 +165,14 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
     if run.demo:
         add('<p class="flag">示範模式：操作與判定由固定劇本產生，不是真的 AI 測試結果。</p>')
     meta = [f"測試的版本 v{report.target_version}", _DEVICE[report.device], f"{finished}／{len(people)} 位人設跑完", _when(run.started_at or run.created_at)]
-    add(f'<p class="meta">{"　·　".join(_e(m) for m in meta if m)}</p>')
+    done = sum(r.outcome == "completed" for r in report.results)
+    if not unsure:
+        meta.append(f"完成 {done}")
+    else:
+        unit = "次" if len(people) < len(report.results) else "位"
+        said = "、".join(f"{n} {unit}{word}" for claim, (_, word) in _DOUBTED.items() if (n := sum(r.persona_claim == claim for r in unsure)))
+        meta.append(f"條件符合 {done}（其中 {said}）")
+    add('<p class="meta">' + "　·　".join(_e(m) for m in meta if m) + "</p>")
     if report.stale:
         add('<div class="warn"><b>這份結果依舊版產生</b>' + "".join(f"<p>{_e(r.message)}</p>" for r in report.stale_reasons) + "</div>")
     if report.completeness == "partial":
@@ -177,6 +194,7 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
         if not issues:
             add("<p>沒有可列出的問題。這不代表沒有卡點。</p>" if report.analysis.message else
                 f"<p>沒有整理出問題，但有 {lost} 次任務沒有完成。這不代表沒有卡點。</p>" if lost else
+                f"<p>沒有整理出問題，但有 {len(unsure)} 次任務人設說沒有做完。這不代表沒有卡點。</p>" if unsure else
                 "<p>已跑完的部分沒有發現明顯卡點。</p>" if report.completeness == "partial" else "<p>這一輪沒有發現明顯卡點。</p>")
     for i in issues:
         add(f'<div class="card" id="issue-{index[i.id]}"><h3>{index[i.id]}. {_e(i.title)}（{_SEVERITY[i.severity]}）</h3>'
@@ -193,12 +211,14 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
             f"<li><b>{_e(o.title)}</b>：{_e(o.description)}（{_e(o.why_unverified.rstrip('。'))}；驗證方式：{_e(o.how_to_verify.rstrip('。'))}）</li>"
             for o in report.observations) + "</ul>")
 
-    add("<h2>每位人設的任務結果</h2><table><thead><tr><th>人設</th><th>任務</th><th>結果</th><th>說明</th></tr></thead>")
+    add('<h2>每位人設的任務結果</h2><table class="results"><thead><tr><th>人設</th><th>任務</th><th>結果</th><th>說明</th></tr></thead>')
     for r in report.results:
         outcome = r.outcome or ("interrupted" if r.status == "interrupted" else "not_run")
-        notes = [r.message or ""] + (["需要人工確認"] if r.needs_review else []) + [
+        title = _DOUBTED[r.persona_claim][0] if doubted(r.outcome, r.persona_claim) else _OUTCOME.get(outcome, "原因不明")
+        fault = [] if outcome != "execution_error" else ["這是測試工具的問題，不是網站的問題" if r.reason_code in _TOOL_REASONS else "無法確定是網站還是測試工具造成"]
+        notes = [r.message or ""] + fault + (["需要人工確認"] if r.needs_review else []) + [
             f"擋下外部連線 {b.host}:{b.port}（{_BLOCKED.get(b.reason, '被擋下')}，{b.count} 次）" for b in r.blocked_connections] + (["還有其他連線被擋下，沒有列出" if r.blocked_connections else "被擋下的連線沒有列出"] if r.blocked_connections_truncated else [])
-        add(f"<tr><td>{_e(people[r.persona_id])}</td><td>{_e(tasks[r.task_id])}</td><td>{_OUTCOME.get(outcome, '原因不明')}</td>"
+        add(f"<tr><td>{_e(people[r.persona_id])}</td><td>{_e(tasks[r.task_id])}</td><td>{title}</td>"
             f"<td>{'<br>'.join(_e(n) for n in notes if n)}</td></tr>")
     add("</table>")
 

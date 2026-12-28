@@ -64,7 +64,7 @@ def _task(t: dict, n: int, refs: set[str], problems: list[str]) -> dict:
             "acceptance_refs": list(dict.fromkeys(t["acceptanceRefs"])), "max_actions": MAX_ACTIONS, "no_progress_limit": NO_PROGRESS_LIMIT, "stop_boundaries": boundaries}
 
 
-def accept(draft: Any, *, count: int, refs: set[str], start_text: str = "") -> Checked:
+def accept(draft: Any, *, count: int, refs: set[str], start_text: str = "", data_counts: Optional[dict[str, int]] = None) -> Checked:
     from jsonschema import Draft202012Validator
     wrong = [f"{'/'.join(map(str, e.absolute_path))}：{e.message[:200]}" for e in Draft202012Validator(_schema()).iter_errors(draft)]
     if wrong:
@@ -84,7 +84,7 @@ def accept(draft: Any, *, count: int, refs: set[str], start_text: str = "") -> C
     if problems:
         return Checked(problems=problems)
     # Usable, but asked again; what is still there afterwards is shown to the user.
-    weak = weak_criteria(tasks, start_text)
+    weak = weak_criteria(tasks, start_text) + too_many(tasks, data_counts or {}, start_text) + unchecked_amounts(tasks)
     return Checked({"tasks": tasks, "review_items": items + [x for x, _ in weak]}, [x for _, x in weak])
 
 
@@ -121,9 +121,61 @@ def unseen_dates(tasks: list[dict], known: str) -> list[dict]:
     return items
 
 
+# "挑出 20 道", "要選的數量：20 道". People, money and time are not amounts of what the site has.
+_COUNTER = r"(?:張|筆|個(?!月|小時|星期|禮拜)|件|份|本|項|則|部|首|家|間|顆|組|支|隻|款|篇|道|集|封|堂|場|棟|台|輛|盒|包|種)"
+_AMOUNT = re.compile(rf"(?:挑|選|勾|收藏|留下|保留|下載|匯出|整理|找出|找到|瀏覽)[^，。；！？\n]{{0,12}}?(?<!\d)(\d[\d,]*)\s*({_COUNTER})")
+_TOTAL = re.compile(rf"(?:共|全部|總共|總計)\s*(?:有\s*)?(\d[\d,]*)\s*({_COUNTER})")
+MANY = 5                    # up to this many: not worth a question when the page does not say how many there are
+
+
+def _amounts(t: dict) -> list[tuple[int, str]]:
+    texts = [t["goal"], *t["available_data"], *(x for c in t["success_criteria"] for x in (c["description"], c["expected"]) if x)]
+    return list(dict.fromkeys((int(n.replace(",", "")), unit) for x in texts for n, unit in _AMOUNT.findall(x)))
+
+
+def _has(unit: str, data_counts: dict[str, int], start_text: str) -> Optional[int]:
+    """At most how many the site has: the prototype's own data, or a total the page states. None: nobody knows."""
+    return max(data_counts.values()) if data_counts else max((int(n.replace(",", "")) for n, u in _TOTAL.findall(start_text) if u == unit), default=None)
+
+
+def too_many(tasks: list[dict], data_counts: dict[str, int], start_text: str) -> list[tuple[dict, str]]:
+    """[(review item, what the model is told)]: the task wants more than there is, so every persona can only give up."""
+    out = []
+    for n, t in enumerate(tasks, 1):
+        for want, unit in _amounts(t):
+            has = _has(unit, data_counts, start_text)
+            if has is not None and want > has:
+                out.append(({"kind": "missing_condition", "task_id": t["id"], "message": f"任務要 {want} {unit}，但網站最多只有 {has} 筆資料，做不到（需要你提供：把數量改成 {has} 以下，或先讓網站有足夠的資料）"},
+                            f"第 {n} 個任務：要 {want} {unit}，但網站最多只有 {has} 筆資料，做不到；把數量改成做得到的，任務目標、資料與成功條件要一致"))
+    return out
+
+
+_HAN = dict(zip(range(1, 11), "一二三四五六七八九十"))
+
+
+def unchecked_amounts(tasks: list[dict]) -> list[tuple[dict, str]]:
+    """[(review item, what the model is told)]: the goal names an amount and no criterion does, so doing part of it counts as done."""
+    out = []
+    for n, t in enumerate(tasks, 1):
+        checked = " ".join(x for c in t["success_criteria"] for x in (c["description"], c["expected"]) if x)
+        numbers = {int(x.replace(",", "")) for x in re.findall(r"\d[\d,]*", checked)}
+        for amount, unit in dict.fromkeys((int(x.replace(",", "")), u) for x, u in _AMOUNT.findall(t["goal"])):
+            if amount > 1 and amount not in numbers and not (amount in _HAN and _HAN[amount] in checked or amount == 2 and "兩" in checked):
+                out.append(({"kind": "missing_condition", "task_id": t["id"], "message": f"任務要 {amount} {unit}，但成功條件沒有核對數量，少做幾{unit}也會算完成（需要你提供：在成功條件寫出「{amount} {unit}」）"},
+                            f"第 {n} 個任務：目標要 {amount} {unit}，但沒有成功條件核對這個數量；請寫一條包含「{amount} {unit}」的成功條件"))
+    return out
+
+
+def unseen_amounts(tasks: list[dict], data_counts: dict[str, int], start_text: str) -> list[dict]:
+    """Many are wanted and nothing says how many there are: ask the user, do not reject."""
+    return [{"kind": "missing_condition", "task_id": t["id"], "message": f"看不出網站有沒有 {want} {unit}（需要你提供：確認資料夠多，否則任務做不到）"}
+            for t in tasks for want, unit in _amounts(t) if want > MANY and _has(unit, data_counts, start_text) is None]
+
+
 def generate_plan(*, project_brief: str, personas: list[dict], start_page: dict, screenshot: Optional[bytes] = None, acceptance_criteria: Optional[list[dict]] = None,
-                  count: int = DEFAULT_TASKS, note: Optional[str] = None, previous: Optional[list[dict]] = None, state: Optional[dict] = None) -> dict:
+                  count: int = DEFAULT_TASKS, data_counts: Optional[dict[str, int]] = None, note: Optional[str] = None, previous: Optional[list[dict]] = None, state: Optional[dict] = None) -> dict:
     """personas: confirmed, public form. start_page / screenshot: tester's /internal/observe. acceptance_criteria: [{id, description}].
+    data_counts: how many records of each kind the prototype starts with; empty for a site we did not build.
     → {tasks, review_items, prompt_version, models, cost_usd}; LLMError when nothing usable came back."""
     if not 1 <= count <= MAX_TASKS:
         raise ValueError(f"任務數要是 1 到 {MAX_TASKS}")
@@ -135,10 +187,10 @@ def generate_plan(*, project_brief: str, personas: list[dict], start_page: dict,
     text = fill(template, {"project_brief": project_brief, "task_count": count, "acceptance_criteria": criteria,
                            "confirmed_personas": [strategy.persona_in(p) for p in personas], "user_note": note, "previous_tasks": [strategy.task_in(t, with_ids=False) for t in previous or []], "start_page_observation": start_page})
     asked: Asked = ask(PROMPT, ([image(screenshot)] if screenshot else []) + [{"type": "text", "text": text}], _schema(),
-                       lambda d: accept(d, count=count, refs={c["id"] for c in criteria}, start_text=start_page["visibleText"]), agent=AGENT, state=state, mock=_mock(count))
+                       lambda d: accept(d, count=count, refs={c["id"] for c in criteria}, start_text=start_page["visibleText"], data_counts=data_counts), agent=AGENT, state=state, mock=_mock(count))
     tasks = asked.value["tasks"]
     known = "\n".join([project_brief, note or "", start_page["visibleText"], *(c["description"] for c in criteria)])
-    return {"tasks": tasks, "review_items": asked.value["review_items"] + unseen_dates(tasks, known) + strategy.review_items(tasks, personas, strategy.visible_labels(start_page)),
+    return {"tasks": tasks, "review_items": asked.value["review_items"] + unseen_dates(tasks, known) + unseen_amounts(tasks, data_counts or {}, start_page["visibleText"]) + strategy.review_items(tasks, personas, strategy.visible_labels(start_page)),
             "prompt_version": f"{PROMPT}-{version}", "models": asked.models, "cost_usd": asked.cost_usd}
 
 

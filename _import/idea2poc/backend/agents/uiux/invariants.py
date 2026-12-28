@@ -947,13 +947,19 @@ _CLAIM = re.compile(
     r"|(?:本月|本週|今天|今日|這個月|這週|上個月|今年)[^，。！？；,!?;]{0,8}?(?:支出|花費|花了|收入|消費|總額|合計|總計|共)\s*[:：]?\s*\d"
     r"|(?:總計|總額|花費|支出)(?:正常|充足|足夠|還夠|安全)")
 _CLAUSE = re.compile(r"[^，。！？；,!?;]+[，。！？；,!?;]*")
+_DONE_COUNT = re.compile(r"已[^，。！？；,!?;\d]{0,8}(\d+)\s*(?:張|筆|個(?!月|小時)|件|份|本|項|則|部|首|家|間|顆|組|支|隻|款|篇|道|集|封|堂|場|棟|台|輛|盒|包|種)")
 _CLAIM_FALLBACK = {"ai_result": ("示範回覆：正式版會依你的紀錄計算。", "示範回覆：正式版會照你的紀錄算。"),
                    "form": ("已儲存", "已儲存"), "action_button": ("已完成", "已完成"), "voice_input": ("已記下", "已記下")}
 
 
-def strip_claims(text):
+def _beyond_data(clause, most):
+    """「已挑出 N 道」的 N 比任何一種示範資料都多：不管按了什麼都不會是真的。most＝最多的那一種有幾筆；沒有示範資料就不判斷。"""
+    return bool(most) and any(int(n) > most for n in _DONE_COUNT.findall(clause))
+
+
+def strip_claims(text, most=0):
     """拿掉宣稱依資料算出狀態的那一句（以逗號、句號切）；整段都是 → 空字串。"""
-    keep = [x for x in _CLAUSE.findall(str(text or "")) if not _CLAIM.search(x)]
+    keep = [x for x in _CLAUSE.findall(str(text or "")) if not _CLAIM.search(x) and not _beyond_data(x, most)]
     return re.sub(r"[，,、；;\s]+$", "", re.sub(r"^[，,、；;\s]+", "", "".join(keep))).strip()
 
 
@@ -1026,16 +1032,19 @@ def _canned_claims(spec, ctx, fix):
     """固定回覆（ai_result 的 replies／default_reply）、固定成功訊息宣稱依資料才算得出來的狀態（超支、剩幾顆、已記錄幾筆、本月花了多少）
     → 只拿掉那一句；整段都是 → 確認句（成功訊息）或「示範回覆」（AI 回覆，老實標成模板限制）。"""
     out = []
+    dm = spec.get("data_model") if isinstance(spec.get("data_model"), dict) else {}
+    most = max((len(_rows(spec, col)) for col in dm), default=0)
     for pg, c in _comps(spec):
         for h, k, nan in list(_claim_slots(c)):
-            hit = [x.strip("，。！？；,!?; ") for x in _CLAUSE.findall(h[k]) if _CLAIM.search(x)]
+            hit = [x.strip("，。！？；,!?; ") for x in _CLAUSE.findall(h[k]) if _CLAIM.search(x) or _beyond_data(x, most)]
             if not hit:
                 continue
             if fix:
-                h[k] = strip_claims(h[k]) or _CLAIM_FALLBACK[c.get("type")][1 if nan else 0]
+                h[k] = strip_claims(h[k], most) or _CLAIM_FALLBACK[c.get("type")][1 if nan else 0]
                 ctx["fixed"].append(("C11", pg.get("route"), f"頁面「{pg.get('name')}」{c.get('type')} 的固定回覆不再說「{hit[0]}」（要看資料才知道，固定的字會騙人）"))
             else:
-                out.append(f"頁面「{pg.get('name')}」{c.get('type')}.{k} 是固定的字，卻說「{hit[0]}」：這要看資料才知道（超支、剩幾個、記了幾筆）。"
+                out.append(f"頁面「{pg.get('name')}」{c.get('type')}.{k} 是固定的字，卻說「{hit[0]}」：這要看資料才知道（超支、剩幾個、記了幾筆）"
+                           + (f"，而且示範資料最多只有 {most} 筆。" if _beyond_data(hit[0], most) else "。") +
                            "固定回覆只寫確認句；依資料的狀態用 threshold_alert、數字用 kpi／chart")
     return out
 

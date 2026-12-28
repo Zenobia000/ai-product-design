@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import db
+from backend.agents.common import llm_tools
 from backend.agents.testing import contracts
 from backend.app.testing import agent_steps, ai, fake_ai, fake_tester, runs, store, tester
 from backend.tests.test_c1_documents import ready
@@ -1092,3 +1093,26 @@ def test_the_tester_port_is_renewed_right_after_a_slow_start(client, pid, monkey
     seen.clear()
     until(client, begin(client, pid), lambda r: r["status"] in runs.ENDED)
     assert seen[seen.index("admit"):][:4] == ["admit", "POST 2", "admit", "GET 3"]
+
+
+def test_dropped_replies_can_be_looked_up_and_go_with_the_project(client, pid, steps, monkeypatch):
+    one = {"reason": "回覆沒有工具呼叫", "stop_reason": "end_turn", "tool_call": False, "excerpt": "我想放棄了"}
+    real = ai.call
+
+    def call(step, *a, **k):
+        out = real(step, *a, **k)
+        return out.model_copy(update={"dropped": [one]})
+    monkeypatch.setattr(ai, "call", call)
+    assert steps("decide", turn=1, input=INPUT).status_code == 200
+
+    def fails(*a, **k):
+        e = llm_tools.OutputInvalid("回覆沒有工具呼叫")
+        e.turns, e.retries, e.dropped = 3, 0, [one] * 3
+        raise e
+    monkeypatch.setattr(ai, "call", fails)
+    r = steps("decide", turn=2, toolResult=RESULT, screenshot=None)
+    assert why(r, 502) == "model_output_invalid" and r.json()["error"]["modelTurns"] == 3
+    rows = store.dropped_replies(steps.run)
+    assert [x["n"] for x in rows] == [1, 2, 2, 2] and rows[0]["excerpt"] == "我想放棄了" and rows[0]["tool_call"] == 0 and rows[0]["attempt_id"] == "att_1"
+    store.delete_project(pid)
+    assert store.dropped_replies(steps.run) == []

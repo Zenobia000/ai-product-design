@@ -1,7 +1,7 @@
 // 一位 Persona × 一項任務：起始條件 → 登入準備 → 觀察、決定、執行 → 判定。
 // 所有限制都由這裡強制執行，不透露給模型；計數與結果的算法一律來自 src/shared/derive.ts。
 import { randomUUID } from "node:crypto";
-import { acceptGiveUp, deadEndCount, deriveOutcome, deriveReviewReasons, effectiveOrigins, maxModelTurns } from "../../shared/derive.ts";
+import { acceptGiveUp, deadEndCount, deriveOutcome, deriveReviewReasons, effectiveOrigins, maxModelTurns, triedCount } from "../../shared/derive.ts";
 import type { ExecutionErrorReason, StopReason } from "../../shared/generated/common.schema.d.ts";
 import type { ToolResult } from "../../shared/generated/observation.schema.d.ts";
 import type { Persona } from "../../shared/generated/persona-set.schema.d.ts";
@@ -102,6 +102,7 @@ export async function runTask({ plan, attemptId, log, browser: openBrowser, step
   const blockedConnections = () => (current?.refused() ?? []).map((x) => ({ ...x, host: redact(x.host) }));
   /** 每一種結束方式都要帶上，包含中途停止。 */
   const counts = () => ({ blockedConnections: blockedConnections(), blockedConnectionsTruncated: current?.refusedTruncated() ?? false, actionCount: trail.actions("task").length, preparationActionCount: trail.actions("preparation").length, deadEndCount: deadEndCount(trail.actions("task"), trail.evidenceById) });
+  const tried = () => triedCount(trail.actions("task"), trail.evidenceById);
   const interrupted = (scheduleReason: "user_stopped" | "budget_paused" = "user_stopped") => finish({ ...draft, ...counts(), scheduleStatus: "interrupted", scheduleReason, personaReport: null, endedAt: now() }, []);
 
   // ---- 起始條件 ----
@@ -159,7 +160,7 @@ export async function runTask({ plan, attemptId, log, browser: openBrowser, step
   // ---- 觀察 → 決定 → 執行 ----
   async function loop(session: TaskSession): Promise<StopReason> {
     const signal = AbortSignal.any([stop, late.signal]), turnLimit = maxModelTurns(task, limits);
-    let previous: Previous = null, seen = false, idle = 0, rejectedSinceLastAction = false;
+    let previous: Previous = null, seen = false, idle = 0, rejectedSinceLastAction = false, rejections = 0;
     for (;;) {
       checkpoint();
       const turnsLeft = turnLimit - draft.modelTurnCount;
@@ -207,11 +208,12 @@ export async function runTask({ plan, attemptId, log, browser: openBrowser, step
       } else {
         if (session.uploadAsked()) return "unsupported_interaction";
         const { claim, explanation } = decision;
-        if (claim !== "gave_up" || acceptGiveUp({ deadEndCount: counts().deadEndCount, giveUpAfter: persona.strategy.giveUpAfter, rejectedSinceLastAction })) {
+        if (claim !== "gave_up" || acceptGiveUp({ triedCount: tried(), giveUpAfter: persona.strategy.giveUpAfter, rejectedSinceLastAction, rejections })) {
           draft.personaReport = { claim, explanation: redact(explanation).slice(0, 4000) };
           return CLAIMS[claim];
         }
         rejectedSinceLastAction = true;
+        rejections++;
         idle++;
         result = { ok: false, actionStatus: null, errorCode: "give_up_not_accepted", message: NOT_YET, visibleChange: null, observation: null };
       }
@@ -263,8 +265,8 @@ export async function runTask({ plan, attemptId, log, browser: openBrowser, step
 
   const { judgmentStatus, judgment, judgmentError, citationFailed } = judged, derived = deriveOutcome({ stopReason, judgmentStatus, judgment, judgmentError }, REASONS);
   if (!derived?.outcome || !derived.outcomeReason) throw new Error("無法決定任務結果");
-  const { outcome, outcomeReason } = derived, { deadEndCount: deadEnds } = counts();
-  const reviewReasons = deriveReviewReasons({ outcome, stopReason, judgment, deadEndCount: deadEnds, previewLimits: draft.previewLimits }, persona.strategy.giveUpAfter);
+  const { outcome, outcomeReason } = derived;
+  const reviewReasons = deriveReviewReasons({ outcome, stopReason, judgment, triedCount: tried(), previewLimits: draft.previewLimits }, persona.strategy.giveUpAfter);
   return finish({
     ...draft, ...counts(), scheduleStatus: "finished", stopReason, outcome, outcomeReason, judgmentStatus, judgment, modelRetryCount: draft.modelRetryCount + judged.retryCount, endedAt: now(),
     personaReport: stopReason.startsWith("persona_") ? draft.personaReport : null,

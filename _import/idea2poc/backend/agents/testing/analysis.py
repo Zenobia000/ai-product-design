@@ -85,6 +85,8 @@ def inputs(*, project_brief: str, personas: list[dict], tasks: list[dict], resul
         wrong = contracts.errors(f"model-inputs.schema.json#/$defs/{schema}", out[name], 1)
         if wrong:
             raise ValueError(f"分析輸入 {name} 不符合契約：{wrong[0]}")
+    for row, a in zip(out["attempt_results"], result["attempts"]):      # after the check: 1→100's contract does not have it. What it said, not why: its reasons are in modelReason
+        row["personaClaim"] = (a.get("personaReport") or {}).get("claim")
     out["blocked_connections"] = blocked_connections(result["attempts"])
     out["preview_ai"] = preview_ai or {"off": False, "calls": {}}
     return out
@@ -218,6 +220,15 @@ _ABOUT_THE_TEST = re.compile(r"(可見|畫面)文字(中|不含|不包含|未包
 
 def about_the_test(title: str) -> bool:
     return bool(_ABOUT_THE_TEST.search(re.sub(r"「[^」]*」", "「」", title)))
+
+
+_SMOOTH = re.compile(r"(?<!沒有)(?<!沒)(?<!未)(?<!未能)(?<!無法)(?<!不能)(?<!不)(順利|成功|全部|都)(地)?(完成|做完|走完)")
+_SMOOTH_WRONG = "引用的任務裡有 personaClaim 是 gave_up 或 blocked 的，不能寫成順利完成；請寫成畫面符合條件、但 Persona 自己回報沒有做完"
+_GAVE_UP = "相關任務的畫面符合成功條件，但 Persona 自己回報沒有做完，需要人工確認。"
+
+
+def gave_up_on_met(attempt: dict) -> bool:
+    return attempt["outcome"] == "completed" and (attempt.get("personaReport") or {}).get("claim") in ("gave_up", "blocked")
 
 
 def _plain(text: str) -> str:
@@ -374,6 +385,9 @@ def review(draft: dict, result: dict) -> dict:
         if _loading_disproved(shown) and claims_loading(*(item[k] for k in ("title", "observedFact", "impact", "possibleCause"))):
             reject("描述把原因寫成頁面還在載入，但程式量到這些畫面都已載入完成，原因不可信。", _LOADED + "請依 page 的其他數值與截圖重寫，或改列為待驗證觀察")
 
+        if any(gave_up_on_met(a) for a in affected) and any(_SMOOTH.search(item[k]) for k in ("title", "observedFact", "impact")):
+            tell(_SMOOTH_WRONG)
+
         if not reasons:
             cause = item["possibleCause"]
             issue = {"issueId": f"iss_{len(issues) + 1:02d}", "severity": severity, **_pick(item, "title", "observedFact", "impact"), "possibleCause": cause if cause and cause.strip() else None,
@@ -418,11 +432,14 @@ def review(draft: dict, result: dict) -> dict:
             tell(_OVERCLAIM)
         if _loading_disproved([screens[i] for i in evidence_ids]) and claims_loading(item["title"], item["description"]):
             tell(_LOADED + "請重寫")
+        unsure = any(gave_up_on_met(attempts[i]) for i in attempt_ids) and any(_SMOOTH.search(item[k]) for k in ("title", "description"))
+        if unsure:
+            tell(_SMOOTH_WRONG)
         unsupported = bool(claimed or wanted) and not (attempt_ids or evidence_ids)
         if too_far or unsupported:
             dropped += 1
             unlinked += unsupported
-        elif not observe({**_pick(item, "title", "description", "whyUnverified", "howToVerify"), "relatedAttemptIds": attempt_ids, "evidenceIds": evidence_ids}):
+        elif not observe({**_pick(item, "title", "description", "whyUnverified", "howToVerify"), **({"whyUnverified": f"{item['whyUnverified']}（{_GAVE_UP}）"} if unsure else {}), "relatedAttemptIds": attempt_ids, "evidenceIds": evidence_ids}):
             tell("文字空白或過長")
             dropped += 1
     said = [(i["title"] + i["observedFact"], i["evidenceIds"]) for i in issues] + [(o["title"] + o["description"], o["evidenceIds"]) for o in observations]

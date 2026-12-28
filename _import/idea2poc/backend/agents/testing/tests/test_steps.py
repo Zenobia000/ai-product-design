@@ -203,3 +203,33 @@ def test_a_mock_answer_is_not_recorded_as_a_real_model(claude, monkeypatch):  # 
     monkeypatch.setenv("LLM_MOCK", "1")
     assert analysis.analyze_run(project_brief="b", personas=[], tasks=[], result=FULL, read_png=lambda _e: None)["models"] == ["mock"]
     assert claude.sent == [] and {r["model"] for r in claude.records} == {"mock"}
+
+
+def test_the_replies_that_were_dropped_come_back_with_the_answer(claude):  # noqa: F811
+    claude.script += [ok(think(), {"type": "text", "text": "我想放棄了。"}, stop="end_turn"), ok(LOOK)]
+    out = ai.call("decide", "p1", ai.DecideIn(turn=1, history=[], input=FIRST["input"]), "run_1", "att_1")
+    assert out.model_turns == 2 and [(d["stop_reason"], d["tool_call"]) for d in out.dropped] == [("end_turn", False)] and "我想放棄了" in out.dropped[0]["excerpt"]
+    assert "我想放棄了" not in json.dumps(out.append, ensure_ascii=False)            # not part of the conversation
+
+
+def test_the_planner_knows_how_much_data_the_prototype_has(claude):  # noqa: F811
+    product = PRODUCT.model_copy(update={"data_counts": {"recipes": 12, "tags": 4}})
+    people = [Persona(**p) for p in PERSONAS]
+    claude.script += [says(tasks_draft(task(goal="挑出 20 道想煮的食譜", availableData=[]))), says(tasks_draft(task(goal="挑出 5 道想煮的食譜", availableData=[], successCriteria=[{"description": "清單裡剛好有 5 道", "check": "semantic", "expected": None}])))]
+    p = ai.call("plan", "p1", ai.PlanIn(product=product, observation=OBSERVE, personas=people))
+    assert "recipes 12 筆" in sent_text(claude.sent[0]) and "12" in claude.sent[1]["messages"][2]["content"] and p.tasks[0].goal.startswith("挑出 5 道")
+
+
+def test_text_after_giving_up_was_refused_becomes_a_call(claude):  # noqa: F811
+    """What ended five of six people in the first long run: giving up is refused (no screen, no picture), then only text comes back."""
+    refused = {"ok": False, "actionStatus": None, "errorCode": "give_up_not_accepted", "message": "請繼續。", "visibleChange": None, "observation": None}
+    quit_ = [use("finish_task", n, claim="gave_up", explanation="清單只有 12 道") for n in (1, 2, 3)]
+    claude.script += [ok(think(1), quit_[0]), ok(think(2), quit_[1]), ok(think(3), {"type": "text", "text": "真的做不到。"}, stop="end_turn"), ok(quit_[2]), ok(think(4), LOOK)]
+    history, model = [], None
+    for turn in (1, 2, 3, 4):
+        out = ai.call("decide", "p1", ai.DecideIn(turn=turn, history=json.loads(json.dumps(history)), input=FIRST["input"], tool_result=refused if turn > 1 else None, model=model), "run_1", "att_1")
+        history, model = history + out.append, out.model
+    assert [b["tool_choice"]["type"] for b in claude.sent] == ["auto", "auto", "auto", "any", "auto"]
+    for before, after in zip(claude.sent, claude.sent[1:]):          # nothing already sent changes: earlier thinking stays valid
+        assert after["messages"][:len(before["messages"])] == before["messages"] and (after["system"], after["tools"]) == (before["system"], before["tools"])
+    assert "真的做不到" not in json.dumps(claude.sent[-1], ensure_ascii=False)
