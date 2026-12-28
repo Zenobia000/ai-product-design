@@ -421,9 +421,16 @@ export async function createTaskBrowser({ signal, viewport: wanted, blockedPorts
     }
     async function observeAfter(deadline: number, onLate: () => void): Promise<Look> {
       await step("wait", sleep(30)); // 換頁請求在操作後幾毫秒內送出
-      let arrived = await follow(deadline, onLate), look = await engine.look();
-      while (arrived && look.tab.leaving && !look.observation.dialog) { arrived = await follow(deadline, onLate); look = await engine.look(); }
-      return look;
+      for (;;) {
+        const arrived = await follow(deadline, onLate);
+        try {
+          const look = await engine.look();
+          if (!arrived || !look.tab.leaving || look.observation.dialog) return look;
+        } catch (error) {
+          // 讀畫面時才開始換頁，而網站沒有回應：讀取會一直等到這一步的時限。回去等換頁的結果，才不會把網站的問題記成工具的問題。
+          if (!arrived || !(error instanceof BrowserError) || error.code !== "browser_tool_failed" || !engine.current().leaving) throw error;
+        }
+      }
     }
     const failedPage = (tab: Tab) => tab.loadFailed || tab.page.url().startsWith("chrome-error:");
     const toolResult = (action: Pick<ActionEvent, "status" | "error" | "stateChanged"> | null, observation: ModelObservation | null, settled: boolean): ToolResult => ({
