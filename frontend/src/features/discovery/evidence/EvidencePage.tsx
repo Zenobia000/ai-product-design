@@ -95,7 +95,7 @@ function Findings({ pid, report }: { pid: string; report: EvidenceReport }) {
         <section key={f.id} className={s.finding} aria-label={f.statement}>
           <h3>{f.statement}</h3>
           <p>
-            {f.respondent_count > 0 ? <Tag tone="human">真人 {f.respondent_count} 位</Tag> : <Tag tone="plain">沒有證言</Tag>}{" "}
+            {f.respondent_count > 0 ? <Tag tone="human">真人 {f.respondent_count} 位</Tag> : <Tag tone="plain">{f.testimony_ids.length > 0 ? "還沒有核可的證言" : "沒有證言"}</Tag>}{" "}
             <Tag tone={f.status === "verified" ? "ok" : "warn"}>{FINDING[f.status]}</Tag> {STANCE[f.stance]}
           </p>
           {quotes(f.id, report.testimonies.filter((t) => f.testimony_ids.includes(t.id)))}
