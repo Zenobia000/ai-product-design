@@ -151,6 +151,16 @@ describe("放棄與缺少條件", () => {
     await w.audit(result);
   });
 
+  test("每次操作都看到新畫面：最多退回兩次，第三次放棄就接受並標示", async () => {
+    let page = 0;
+    const roam: Script = { first: HOME, act: () => ({ to: { text: `第 ${++page} 頁，什麼都沒有`, elements: [["button", "下一步"]] } }) };
+    const w = await world({ giveUpAfter: 6 }), again = [finish("gave_up"), next];
+    const ai = await claude(steps(...again, ...again, ...again, ...again, finish("gave_up")), () => verdict([])), result = await w.attempt(ai, fakeBrowser(roam).browser);
+    expect(outcomeOf(result)).toEqual(["finished", "persona_gave_up", "not_completed", "persona_gave_up", ["early_give_up"]]);
+    expect(result.attempt).toMatchObject({ actionCount: 2, deadEndCount: 0, modelTurnCount: 6, personaReport: { claim: "gave_up" } });
+    await w.audit(result);
+  });
+
   test("被擋下的連線寫進結果，不影響判定，也不會出現在給模型的內容", async () => {
     const refused = [{ host: "api.blocked.test", port: 443, reason: "not_allowed" as const, count: 3, resourceType: "image" as const, actionIds: ["act_1"] as [string] }];
     const w = await world(), ai = await claude(steps(next, finish("completed")), () => verdict([])), result = await w.attempt(ai, fakeBrowser({ ...stuck, refused, refusedTruncated: true }).browser);

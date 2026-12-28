@@ -272,7 +272,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"deadEndCount":1,"giveUpAfter":4,"rejectedSinceLastAction":false},
+    "input": {"deadEndCount":1,"giveUpAfter":4,"rejectedSinceLastAction":false,"rejections":0},
     "expected": {"accepted":false}
   },
   {
@@ -284,7 +284,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"deadEndCount":1,"giveUpAfter":4,"rejectedSinceLastAction":true},
+    "input": {"deadEndCount":1,"giveUpAfter":4,"rejectedSinceLastAction":true,"rejections":1},
     "expected": {"accepted":true}
   },
   {
@@ -406,5 +406,29 @@
     "verify_in": "T22",
     "input": {"scheduleStatus":"finished","stopReason":"persona_claimed_completed","judgmentStatus":"judged","verdicts":["met"],"blockedReason":null,"judgmentError":null,"deadEndCount":0,"giveUpAfter":4,"previewLimits":["external_request"]},
     "expected": {"outcome":"completed","outcomeReason":"success_criteria_met","reviewReasons":[]}
+  },
+  {
+    "id": "RUL-35",
+    "title": "退回一次後有新操作，仍太早放棄，再退回一次",
+    "type": "rule",
+    "rule": "give_up",
+    "scenarios": [],
+    "checks": [],
+    "tags": [],
+    "verify_in": "T13",
+    "input": {"deadEndCount":0,"giveUpAfter":4,"rejectedSinceLastAction":false,"rejections":1},
+    "expected": {"accepted":false}
+  },
+  {
+    "id": "RUL-36",
+    "title": "已退回兩次後又有新操作，仍要放棄就接受，不再退回",
+    "type": "rule",
+    "rule": "give_up",
+    "scenarios": [],
+    "checks": [],
+    "tags": [],
+    "verify_in": "T13",
+    "input": {"deadEndCount":0,"giveUpAfter":4,"rejectedSinceLastAction":false,"rejections":2},
+    "expected": {"accepted":true}
   }
 ]

@@ -122,7 +122,7 @@ test("人設策略差異與規則文字", () => {
 });
 
 test("放棄、摩擦門檻與座標", () => {
-  for (const deadEndCount of [1, 2, 3]) for (const rejectedSinceLastAction of [true, false]) same("acceptGiveUp", { deadEndCount, giveUpAfter: 2, rejectedSinceLastAction });
+  for (const deadEndCount of [1, 2, 3]) for (const rejectedSinceLastAction of [true, false]) for (const rejections of [0, 1, 2, 3]) same("acceptGiveUp", { deadEndCount, giveUpAfter: 2, rejectedSinceLastAction, rejections });
   for (const extraActions of [0, 1, 2, 3]) for (const maxNoProgressStreak of [0, 1, 2]) same("frictionLevel", { extraActions, maxNoProgressStreak });
   const p = { x: 160.5, y: 60 }, viewport = { width: 1280, height: 800 };
   for (const width of [320, 641, 1919]) for (const name of ["toImage", "toDisplay"]) same(name, p, viewport, { width, height: width * 0.625 });

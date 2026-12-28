@@ -83,8 +83,11 @@ export function returnedActionIds(actions, evidenceById) {
 // 走不通次數 = 沒有進展的不同動作數 ＋ 走錯後返回的次數。
 export const deadEndCount = (actions, evidenceById) =>
   new Set(actions.filter((a) => a.progressResult === "no_progress").map((a) => a.sameActionKey)).size + returnedActionIds(actions, evidenceById).size;
-// 首次過早回報做不到會被退回；之後沒有新操作又再次回報，就接受並標示 early_give_up。
-export const acceptGiveUp = ({ deadEndCount, giveUpAfter, rejectedSinceLastAction }) => deadEndCount >= giveUpAfter || rejectedSinceLastAction;
+// 過早回報做不到會被退回。退回後沒有新操作又再次回報，或這個任務已退回 MAX_GIVE_UP_REJECTIONS 次，就接受並標示 early_give_up。
+// 一直退回只會讓人設重複同樣的嘗試，最後變成次數用完或模型回覆不能用，看不出是找不到。
+export const MAX_GIVE_UP_REJECTIONS = 2;
+export const acceptGiveUp = ({ deadEndCount, giveUpAfter, rejectedSinceLastAction, rejections }) =>
+  deadEndCount >= giveUpAfter || rejectedSinceLastAction || rejections >= MAX_GIVE_UP_REJECTIONS;
 
 export const maxModelTurns = (task, limits) => task.maxActions * limits.modelTurnsPerAction + limits.extraModelTurns;
 
