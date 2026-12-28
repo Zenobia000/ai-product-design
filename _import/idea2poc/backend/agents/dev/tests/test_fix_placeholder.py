@@ -48,11 +48,11 @@ class Placeholder(unittest.TestCase):
             (Path(self.base["source_path"]) / "src/lib" / lib).unlink()
         b = self.fix(self.real())
         self.assertEqual((b["status"], b["fix_patch_files"], b["fix_rejections"]), ("success", [PAGE], []), b["build_log"][-800:])
-        self.assertEqual(b["vocabulary_gaps"], [])
-        self.assertFalse([x for x in b["known_limitations"] if "還沒做" in x])
+        self.assertEqual([g["name"] for g in b["vocabulary_gaps"]], [GAP["name"]])            # still said until acceptance has operated it
+        self.assertTrue([x for x in b["known_limitations"] if "還沒做" in x])
         self.assertEqual([(g["name"], g["live"], g["route"]) for g in b["filled_gaps"]], [(GAP["name"], True, "/compare")])
         again = self.fix(self.real().replace("title=\"比較\" groupBy", "title=\"比較一下\" groupBy"), base="v2")          # the round after that starts from the fixed page
-        self.assertEqual((again["vocabulary_gaps"], [g["live"] for g in again["filled_gaps"]]), ([], [True]))
+        self.assertEqual([g["live"] for g in again["filled_gaps"]], [True])
         # ... and it is a pass only when the run operated it
         srv = PreviewServer(Path(self.tmp.name), port=0).start()
         self.addCleanup(srv.stop)
@@ -67,7 +67,8 @@ class Placeholder(unittest.TestCase):
             self.assertEqual(got and got["status"], want)
 
     def test_fixed_numbers_or_nothing_in_its_place_is_still_missing(self):
-        for text in (FIXED, "", "<p>每小時頁數比較表 80 95</p>"):
+        for text in (FIXED, "", "<p>每小時頁數比較表 80 95</p>", '<Kpi items={[{label: "海邊的燈塔", value: 80}]} />', "<button onClick={() => {}}>比較</button>",
+                     "<button onClick={ ( ) => { /* 之後再做 */ } }>比較</button>", "{/* <GroupSummary /> */}<p>80</p>"):
             b = self.fix(self.src.replace(self.box, text))
             self.assertEqual((b["fix_rejections"], [g["live"] for g in b["filled_gaps"]]), ([], [False]), text)
             self.assertEqual([g["name"] for g in b["vocabulary_gaps"]], [GAP["name"]])
@@ -97,6 +98,111 @@ class Placeholder(unittest.TestCase):
         self.assertIn("src/lib/store.jsx", {k.replace("\\", "/") for k in fixer._context_files(Path(self.base["source_path"]))})
 
 
+class Live(unittest.TestCase):
+    """What came in place of the box, read from the source alone."""
+    BOX = '<CustomPlaceholder name="比較" description="" />'
+    PAGE = "<Page title=\"比較\">{}</Page>"
+
+    def live(self, was, now, parts=None):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for rel, text in {"src/generated/pages/Page0.jsx": self.PAGE.format(now), **(parts or {})}.items():
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text(text, encoding="utf-8")
+            got = fixer.filled_gaps(root, {"src/generated/pages/Page0.jsx": self.PAGE.format(was + self.BOX)}, [{"name": "比較", "route": "/"}], [{"page": "比較", "name": "比較"}])
+            return [g["live"] for g in got]
+
+    def test_one_component_for_the_list_and_the_box_together(self):
+        self.assertEqual(self.live('<ListView collection="logs" />', '<GroupSummary groupBy="book" />'), [True])
+        self.assertEqual(self.live('<ListView collection="logs" title="紀錄" />', '<ListView collection="logs" title="各書比較" /><p>80</p>'), [False])
+
+    def test_a_component_two_files_down(self):
+        page = "import Compare from '../components/Compare.jsx'\n<Compare />"
+        parts = {"src/generated/components/Compare.jsx": "import Table from './Table.jsx'\nexport default () => <Table />",
+                 "src/generated/components/Table.jsx": "export default () => <GroupSummary groupBy=\"book\" />"}
+        self.assertEqual(self.live("", page, parts), [True])
+        self.assertEqual(self.live("", page, {**parts, "src/generated/components/Table.jsx": "export default () => <p>80</p>"}), [False])
+
+    def test_figures_from_the_records_and_buttons_that_do_something_count(self):
+        for now in ('<Kpi items={[{label: "頁數", collection: "logs", agg: "sum", field: "pages"}]} />', "<Kpi items={rows} />", "<button onClick={() => setOpen(true)}>比較</button>"):
+            self.assertEqual(self.live("", now), [True], now)
+
+    def test_a_box_whose_name_holds_quotes_is_a_box(self):
+        self.assertEqual(fixer._placeholders('<CustomPlaceholder name={"讀\\"好書\\"的>比較"} description="" />'), ['讀"好書"的>比較'])
+
+
+class TimerProof(unittest.TestCase):
+    """The clock runs as soon as 開始 was pressed: it says nothing about 結束."""
+    GAP = {"name": "讀書計時器", "route": "/", "page": "讀書"}
+    START, STOP = {"action": "click", "selector": "role=button[name=開始]"}, {"action": "click", "selector": "role=button[name=結束]"}
+    LOOK = {"action": "assert_visible", "selector": "x"}
+
+    def verdict(self, ops, texts, gap=None):
+        steps = [{"action": "goto", "value": "#/"}, *ops]
+        self.assertEqual(len(steps), len(texts))
+        r = acceptance.unproven(gap or self.GAP, steps, {"steps": [{"ok": True, "url": "http://x/#/", "visible_text": t} for t in texts]})
+        return r and r["status"]
+
+    def test_started_and_never_stopped_is_not_known(self):
+        texts = ["書名 *\n00:00:00\n開始\n結束", "書名 *\n00:00:00\n計時中：燈塔", "書名 *\n00:00:01\n計時中：燈塔"]
+        self.assertEqual(self.verdict([self.START, self.LOOK], texts), "unknown")
+        self.assertEqual(self.verdict([self.START, self.LOOK], texts, {"name": "專注模式", "route": "/"}), "unknown")          # known by its clock
+        self.assertEqual(self.verdict([self.START, self.LOOK], ["已經過 0 秒", "已經過 0 秒", "已經過 2 秒"]), "unknown")
+
+    def test_a_stop_button_that_does_nothing_fails(self):
+        self.assertEqual(self.verdict([self.START, self.STOP, self.LOOK], ["00:00:00", "00:00:01\n計時中", "00:00:02\n計時中", "00:00:03\n計時中"]), "fail")
+        self.assertEqual(self.verdict([self.START, self.STOP, self.LOOK], ["00:00:00", "00:00:01\n計時中", "00:00:02", "00:00:02"]), "fail")
+
+    def test_a_record_after_the_stop_is_the_answer(self):
+        self.assertIsNone(self.verdict([self.START, self.STOP], ["00:00:00", "00:00:01\n計時中", "00:00:00\n已記下 1 秒"]))
+        self.assertIsNone(self.verdict([self.START, self.STOP], ["燈塔 5 分\n00:00:00", "燈塔 5 分\n00:00:01", "燈塔 5 分\n燈塔 1 分\n00:00:00"]))
+        self.assertIsNone(self.verdict([self.START, {"action": "click", "selector": "testid=done"}], ["00:00", "00:01\n計時中", "00:01\n這次 1 秒"]))
+
+    def test_in_a_browser(self):
+        """The shipped timer, and one a fix wrote itself whose stop button does nothing."""
+        box = {"type": "custom", "name": "讀書計時器", "description": "按開始和結束，記下讀了多久", "acceptance_ids": ["AC-3"]}
+        spec = {**copy.deepcopy(TOOLS), "app_name": "讀書本", "nav": [{"label": "讀書", "to": "/"}], "pages": [_page("讀書", "/", box)]}
+        page = "src/generated/pages/Page0.jsx"
+        ours = '<Timer id="t" title="讀書" collection="sessions" field="minutes" fields={[{name:"book",label:"書名",type:"select",required:true,options:["海邊的燈塔"]}]} />'
+        broken = """import React, { useEffect, useState } from 'react'
+export default function Watch() {
+  const [from, setFrom] = useState(null)
+  const [now, setNow] = useState(0)
+  useEffect(() => { if (from === null) return undefined; const t = setInterval(() => setNow(Date.now()), 200); return () => clearInterval(t) }, [from])
+  const s = from === null ? 0 : Math.max(0, Math.round((now - from) / 1000))
+  return <div><p>{`00:00:${String(s).padStart(2, '0')}`}</p><button onClick={() => setFrom(Date.now())}>開始</button><button onClick={() => console.log('stop')}>結束</button></div>
+}
+"""
+        pick, wait = {"action": "select", "selector": "select[name=book]", "value": "海邊的燈塔"}, {"action": "wait", "value": "1300"}
+        was = llm.complete, llm.available, llm.strong_allowed
+        llm.available, llm.strong_allowed = (lambda: True), (lambda: False)
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                store = VersionStore(Path(d))
+                src = (Path(agent.build_poc(spec, project_id="t", store=store, serve=False)["source_path"]) / page).read_text(encoding="utf-8")
+                put = lambda tag, line: src.replace(fixer.PLACEHOLDER.search(src).group(0), tag).replace("import React from 'react'\n", "import React from 'react'\n" + line + "\n")
+                srv = PreviewServer(Path(d), port=0).start()
+                self.addCleanup(srv.stop)
+                for files, runs in (([(page, put(ours, "import { Timer } from '../../lib/worktools.jsx'"))],
+                                     (([pick, self.START, wait], "unknown"), ([self.START], "unknown"), ([pick, self.START, wait, self.STOP], None))),
+                                    ([(page, put("<Watch />", "import Watch from '../components/Watch.jsx'")), ("src/generated/components/Watch.jsx", broken)],
+                                     (([self.START, wait], "unknown"), ([self.START, wait, self.STOP, wait], "fail")))):
+                    llm.complete = lambda *a, **k: json.dumps({"summary": "改好了", "files": [{"path": p, "content": c} for p, c in files]})
+                    b = agent.build_poc(spec, project_id="t", store=store, base_version="v1", acceptance_feedback=ISSUES, serve=False)
+                    self.assertEqual([g["live"] for g in b["filled_gaps"]], [True], b["build_log"][-800:])
+                    for ops, want in runs:
+                        steps = [{"action": "goto", "value": "#/"}, *ops]
+                        r = run_steps(f"http://127.0.0.1:{srv.port}/preview/t/{b['version']}/", steps, Path(d) / "shots", step_timeout_ms=4000)
+                        self.assertEqual([(s["index"], s["error"], s["url"], s["visible_text"][-300:], r["console_errors"][:2]) for s in r["steps"] if not s["ok"]], [])
+                        got = acceptance.unproven(b["filled_gaps"][0], steps, r)
+                        self.assertEqual(got and got["status"], want, (ops, [s["visible_text"][-160:] for s in r["steps"]]))
+        finally:
+            llm.complete, llm.available, llm.strong_allowed = was
+
+    def test_a_start_that_was_refused_is_not_known(self):
+        self.assertEqual(self.verdict([self.START, self.STOP], ["書名 *\n00:00:00", "書名 *請先填書名\n00:00:00", "書名 *請先填書名\n00:00:00"]), "unknown")
+
+
 class Proof(unittest.TestCase):
     GAP = {"name": "每小時比較", "route": "/compare", "page": "比較"}
 
@@ -109,6 +215,18 @@ class Proof(unittest.TestCase):
     def test_numbers_that_do_not_move_fail(self):
         self.assertEqual(self.verdict(("/compare", "燈塔 80"), ("/compare", "已新增\n燈塔 80"), ("/compare", "燈塔 80")), "fail")
         self.assertIsNone(self.verdict(("/compare", "燈塔 80"), ("/compare", "燈塔 95"), ("/compare", "燈塔 95")))
+
+    def test_only_refused_or_a_clock_that_ticks_is_not_an_answer(self):
+        self.assertEqual(self.verdict(("/compare", "燈塔 80\n書名 *"), ("/compare", "燈塔 80\n書名 *請先填書名"), ("/compare", "燈塔 80\n書名 *請先填書名")), "unknown")
+        self.assertEqual(self.verdict(("/compare", "燈塔 80\n00:00:00"), ("/compare", "燈塔 80\n00:00:00"), ("/compare", "燈塔 80\n00:00:01")), "unknown")
+        self.assertEqual(self.verdict(("/compare", "燈塔 80\n00:00:01"), ("/compare", "已記下 1 秒\n燈塔 80\n00:00:01"), ("/compare", "已記下 1 秒\n燈塔 80\n00:00:01")), "fail")
+        was, self.GAP = self.GAP, {"name": "借書登記", "route": "/compare"}            # not a figure: any answer of the page, but not 「必填」
+        try:
+            for said in ("書名 *請先填書名", "書名 *\n書名為必填", "書名 *\n書名不可為空"):
+                self.assertEqual(self.verdict(("/compare", "書名 *"), ("/compare", said), ("/compare", said)), "unknown", said)
+            self.assertIsNone(self.verdict(("/compare", "書名 *"), ("/compare", "書名 *\n燈塔"), ("/compare", "書名 *\n燈塔")))
+        finally:
+            self.GAP = was
 
     def test_seen_only_afterwards_or_only_typed_is_not_known(self):
         self.assertEqual(self.verdict(("/", "表單"), ("/", "表單"), ("/", "表單")), "unknown")

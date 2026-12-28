@@ -153,7 +153,7 @@ def product(p: dict, version: Optional[int] = None) -> ai.Product:
     lines = [f"{label}：{'；'.join(map(str, v)) if isinstance(v, list) else v}" for label, v in (
         ("一句話", brief.get("one_liner")), ("目標客群", brief.get("target_users")), ("想解決的問題", brief.get("pain_points")), ("主要功能", brief.get("must_have"))) if v]
     n = features(p, version)
-    limits = [str(x) for x in poc.get("known_limitations") or []] if n is None else [*n["not_implemented"], *n["simulated"]]
+    limits = trial_notes.known_limits(pid, poc) if n is None else [*n["not_implemented"], *n["simulated"]]
     return ai.Product(title=brief.get("title") or p["title"], summary="\n".join(lines) or p["idea"] or p["title"], source="prototype",
                       acceptance_criteria=[{"id": a["id"], "description": a["description"]} for a in brief.get("acceptance_criteria") or []], known_limits=limits)
 

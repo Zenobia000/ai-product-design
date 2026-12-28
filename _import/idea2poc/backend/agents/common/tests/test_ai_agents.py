@@ -1576,3 +1576,40 @@ def test_acceptance_a_placeholder_painted_over_fails_and_a_replaced_one_must_be_
     r = result(False)
     assert (r["status"], r["owner"]) == ("fail", "dev") and "固定的文字或數字" in r["note"]
     assert result(True)["status"] != "pass"
+
+
+def test_a_replaced_placeholder_reads_as_not_done_until_its_criteria_pass(monkeypatch, tmp_path):
+    acc = _plans(monkeypatch, lambda c: {"criterion_id": c.id, "deterministic": True, "steps": [{"action": "assert_text", "value": "找書"}, *_cover(c)]})
+    gap = {"page": "找書", "kind": "自訂元件", "name": "每小時比較", "acceptance_ids": ["AC-1"]}
+    st = _acc_state()
+    st["design_spec"] = {"pages": [{"name": "找書", "route": "/", "maps_to_feature": "依課程／書名搜尋"}]}
+    st["poc_build"]["source_path"] = str(tmp_path)
+
+    def accepted(proof, **more):
+        (tmp_path / "poc_meta.json").write_text(json.dumps({"vocabulary_gaps": [{**gap, **more}], "filled_gaps": [{**gap, "route": "/", "live": True, **more}]}), "utf-8")
+        monkeypatch.setattr(acc, "unproven", lambda *a: proof)
+        res = {r["criterion_id"]: r for r in acc.run(copy.deepcopy(st), None, _fake_tool())["acceptance_report"]["results"]}
+        return res, json.loads((tmp_path / "poc_meta.json").read_text("utf-8"))["filled_gaps"][0]["accepted"]
+    res, ok = accepted(None)
+    assert res["AC-1"]["status"] == "pass" and ok is True
+    res, ok = accepted({"status": "unknown", "owner": None, "note": "沒有操作"})
+    assert res["AC-1"]["status"] == "unknown" and ok is False
+    assert accepted(None, live=False)[1] is False
+    assert accepted(None, acceptance_ids=[])[1] is False                 # nothing tested it
+
+
+def test_a_placeholder_without_criteria_does_not_hold_the_looks_of_its_feature(tmp_path):
+    from backend.agents.research import acceptance as acc
+    from shared.schemas import IdeaBrief
+    brief = IdeaBrief.model_validate(BRIEF)
+    c = brief.acceptance_criteria
+    c[0].type, c[1].type = "functional", "visual"
+    c[0].maps_to_feature = c[1].maps_to_feature = "比較"
+    for x in c[2:]:
+        x.maps_to_feature = None
+    spec = {"pages": [{"name": "比較", "route": "/", "maps_to_feature": "比較"}]}
+    gap = {"page": "比較", "kind": "自訂元件", "name": "每小時比較", "acceptance_ids": []}
+    for live in (True, False):
+        (tmp_path / "poc_meta.json").write_text(json.dumps({"vocabulary_gaps": [gap], "filled_gaps": [{**gap, "route": "/", "live": live}]}), "utf-8")
+        assert list(acc.filled_gaps({"source_path": str(tmp_path)}, spec, brief)) == [c[0].id]
+        assert acc.vocabulary_gaps({"source_path": str(tmp_path), "known_limitations": ["「比較」的「每小時比較」這一版還沒做，畫面上先用文字說明代替"]}, spec, brief) == {}

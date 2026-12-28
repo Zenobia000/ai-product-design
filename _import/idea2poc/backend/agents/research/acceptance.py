@@ -32,6 +32,7 @@ import re
 import sys
 import time
 import unicodedata
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -1046,13 +1047,17 @@ def vocabulary_gaps(build: dict, spec: Optional[dict], brief: IdeaBrief) -> dict
         if c.maps_to_feature:
             by_feat.setdefault(c.maps_to_feature, []).append(c.id)
     gaps: list[dict] = []
+    had = False
     meta_p = Path(build.get("source_path") or "") / "poc_meta.json"
     if meta_p.exists():
         try:
             gaps = json.loads(meta_p.read_text("utf-8")).get("vocabulary_gaps") or []
+            had = bool(gaps)
         except (OSError, json.JSONDecodeError):
             gaps = []
-    if not gaps:
+    gone = {(g.get("page"), g.get("name")) for g in _filled(build)}      # no placeholder any more: judged by what came instead (filled_gaps)
+    gaps = [g for g in gaps if (g.get("page"), g.get("name")) not in gone]
+    if not had:
         gaps = [{"page": name, "name": "", "acceptance_ids": []}
                 for line in build.get("known_limitations") or [] for name in _GAP.findall(str(line))]
     for g in gaps:
@@ -1063,31 +1068,77 @@ def vocabulary_gaps(build: dict, spec: Optional[dict], brief: IdeaBrief) -> dict
     return out
 
 
-def filled_gaps(build: dict, spec: Optional[dict], brief: IdeaBrief) -> dict[str, dict]:
-    """{criterion_id: gap} for placeholders a fix has replaced since (poc_meta.json filled_gaps, dev/fixer.py). live False: only taken
-    away or painted over with fixed text. live True: it can be tried now, which is not yet a pass (unproven)."""
+def _filled(build: dict) -> list[dict]:
+    """poc_meta.json filled_gaps (dev/fixer.py): the placeholders a fix has taken out of this version, and what came instead."""
     try:
-        found = json.loads((Path(build.get("source_path") or "") / "poc_meta.json").read_text("utf-8")).get("filled_gaps") or []
+        found = json.loads((Path(build.get("source_path") or "") / "poc_meta.json").read_text("utf-8")).get("filled_gaps")
     except (OSError, json.JSONDecodeError):
-        return {}
+        return []
+    return [g for g in found or [] if isinstance(g, dict)]
+
+
+def filled_gaps(build: dict, spec: Optional[dict], brief: IdeaBrief) -> dict[str, dict]:
+    """{criterion_id: gap} for placeholders a fix has replaced since. live False: only taken away or painted over with something fixed.
+    live True: it can be tried now, which is not yet a pass (unproven). `more`: the other ones the same criterion depends on.
+    One that names no criterion is about its page's feature: the criteria on what the feature does, never those on how it looks."""
     page_feat = {p.get("name"): p.get("maps_to_feature") for p in (spec or {}).get("pages", [])}
     out: dict[str, dict] = {}
-    for g in found:
+    for g in sorted(_filled(build), key=lambda g: bool(g.get("live"))):
         feat = page_feat.get(g.get("page"))
-        for cid in g.get("acceptance_ids") or [c.id for c in brief.acceptance_criteria if feat and c.maps_to_feature == feat]:
-            if cid not in out or not g.get("live"):
-                out[cid] = g
+        for cid in g.get("acceptance_ids") or [c.id for c in brief.acceptance_criteria if feat and c.maps_to_feature == feat and c.type == "functional"]:
+            if cid in out:
+                out[cid]["more"].append(g)
+            else:
+                out[cid] = {**g, "more": []}
     return out
 
 
+def settle_gaps(build: dict, results: list[CriterionResult]) -> None:
+    """Write into poc_meta.json which replaced placeholders have been accepted: every criterion they name passed in this run. Until then
+    the user keeps reading 「這一版還沒做」 (backend/app/trial_notes.py). One that names no criterion was never tested, so it stays."""
+    status = {r.criterion_id: r.status for r in results}
+    path = Path(build.get("source_path") or "") / "poc_meta.json"
+    try:
+        meta = json.loads(path.read_text("utf-8"))
+        for g in meta.get("filled_gaps") or []:
+            ids = g.get("acceptance_ids") or []
+            g["accepted"] = bool(g.get("live") and ids and all(status.get(i) == "pass" for i in ids))
+        path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), "utf-8")
+    except (OSError, json.JSONDecodeError):
+        pass                                             # not written: it goes on reading as not done
+
+
 _OPERATES = ("click", "fill", "select", SPEAK_ACTION)
+_CLOCK = re.compile(r"\d{1,3}:\d{2}(?::\d{2})?")
+_TIME = re.compile(_CLOCK.pattern + r"|\d+(?:\.\d+)?\s*(?:秒|分鐘?|小時|sec|min|s\b)")
+# the prototype refuses what was entered: an answer, but not of the feature
+_REFUSAL = re.compile(r"(?:請先?(?:填|選|輸入)|至少(?:要|需|選|填|輸入))[^\s，。；]*|[^\s，。；*]*(?:必填|(?:不可|不能|不得)為?空|格式(?:不|錯)|無效|錯誤|失敗)[^\s，。；\d]*|\b(?:required|invalid)\b", re.I)
+_SAID_DONE = re.compile(r"^已\S|成功")
+_STARTS, _STOPS = re.compile(r"開始|start", re.I), re.compile(r"結束|停止|停下|完成|儲存|記錄|stop|finish|\bend\b", re.I)
+
+
+def _lines(text) -> list[str]:
+    """What the page says, without a clock that ticks by itself and without 「請先填…」."""
+    said = (_REFUSAL.sub("", x).strip(" \t*") for x in str(text or "").splitlines())
+    return [x for x in said if x and not _CLOCK.fullmatch(x)]
+
+
+def _refused(text) -> list[str]:
+    return sorted(m.group(0) for m in _REFUSAL.finditer(str(text or "")))
+
+
+def _clocks(text) -> list[str]:
+    return [x.strip() for x in str(text or "").splitlines() if _CLOCK.fullmatch(x.strip())]
 
 
 def unproven(gap: dict, tool_steps: list[dict], res: dict) -> Optional[dict]:
     """A criterion about a replaced placeholder may pass only when the run operated the prototype and the page of the replacement
-    answered. → the verdict to give instead, or None. Nothing operated, or never seen before and after → unknown (plan again);
-    seen before and after and exactly the same → fail."""
+    answered. → the verdict to give instead, or None. Nothing operated, only refused, or never seen before and after → unknown (plan
+    again); seen before and after and exactly the same → fail. A timer has answered when its stop button did (_timed)."""
     where = f"{gap.get('route') or '/'}｜F｜「{gap.get('name')}」原本是占位，要實際操作過才能通過｜"
+
+    def verdict(status: str, why: str) -> dict:
+        return {"status": status, "owner": "dev" if status == "fail" else None, "note": where + why}
     off = 0 if (tool_steps and tool_steps[0].get("action") == "goto") else 1
     rs = res.get("steps") or []
     ran = [i + off for i, st in enumerate(tool_steps) if st.get("action") in _OPERATES and i + off < len(rs) and rs[i + off].get("ok")]
@@ -1096,25 +1147,61 @@ def unproven(gap: dict, tool_steps: list[dict], res: dict) -> Optional[dict]:
     if not any(kind[k] != "click" for k in ran):
         ran = [k for k in ran if k not in moved]         # only walking around is not operating
     if not ran:
-        return {"status": "unknown", "owner": None, "note": where + "這次的步驟沒有操作任何東西"}
+        return verdict("unknown", "這次的步驟沒有操作任何東西")
     pat = re.compile("^" + re.sub(r":\w+", "[^/]+", re.escape(gap.get("route") or "/").replace("\\:", ":")) + "$")
-    numbers = bool(work_tools.not_a_gap(gap))           # what was asked for is a figure: only lines with figures count
-
-    def look(s: dict) -> list[str]:
-        lines = [x.strip() for x in str(s.get("visible_text") or "").splitlines() if x.strip()]
-        return [x for x in lines if re.search(r"\d", x)] if numbers else lines
-    seen = [(i, look(s)) for i, s in enumerate(rs) if s.get("visible_text") and pat.match(_hash_route(s.get("url") or ""))]
+    seen = [(i, s["visible_text"]) for i, s in enumerate(rs) if s.get("visible_text") and pat.match(_hash_route(s.get("url") or ""))]
+    want = work_tools.not_a_gap(gap)
+    if want == "timer" or (not want and len({tuple(_clocks(t)) for _, t in seen if _clocks(t)}) > 1):
+        here = {i for i, _ in seen}
+        presses = [(k, str(tool_steps[k - off].get("selector") or "")) for k in ran if kind[k] == "click" and k not in moved and k in here]
+        no = _timed(presses, seen, len(rs))
+        return verdict(*no) if no else None
     before = [t for i, t in seen if i < ran[0]]
     # the numbers may be on another page than the one operated first: then the first look there is the state before the last operations
     before = before or [t for i, t in seen[:1] if any(k > i for k in ran)]
     after = [t for i, t in seen if i >= ran[0]]
     if not before or not after or seen[-1][0] < ran[0]:
-        return {"status": "unknown", "owner": None, "note": where + "這次沒有在操作前後都看過這一頁，無法確定結果是操作產生的"}
-    if all(t == before[0] for t in after):
+        return verdict("unknown", "這次沒有在操作前後都看過這一頁，無法確定結果是操作產生的")
+
+    def look(t: str) -> list[str]:                       # what was asked for is a figure: only lines with figures count, and not 「已記下 5 分」
+        return [x for x in _lines(t) if re.search(r"\d", x) and not _SAID_DONE.search(x)] if want else _lines(t)
+    if all(look(t) == look(before[0]) for t in after):
+        if any(set(_refused(t)) - set(_refused(before[0])) for t in after):
+            return verdict("unknown", "這次只出現要補填或改正的提示，沒有真的送出")
+        if _clocks(after[-1]) != _clocks(before[0]):
+            return verdict("unknown", "這次開始計時後沒有結束，看不出結果會不會變")
         if not any(kind[k] == "click" for k in ran):      # typed or chosen, nothing sent
-            return {"status": "unknown", "owner": None, "note": where + "這次只填了欄位，沒有送出，看不出結果會不會變"}
-        return {"status": "fail", "owner": "dev", "note": where + "操作前後這一頁的內容完全一樣，沒有跟著資料變（程式判定）"}
+            return verdict("unknown", "這次只填了欄位，沒有送出，看不出結果會不會變")
+        return verdict("fail", "操作前後這一頁的內容完全一樣，沒有跟著資料變（程式判定）")
     return None
+
+
+def _timed(presses: list[tuple[int, str]], seen: list[tuple[int, str]], n_steps: int) -> Optional[tuple[str, str]]:
+    """A timer: the clock moves as soon as it is started, so only what appears on the page after it was stopped (a record, 「已記下…」) counts.
+    presses: (step, selector) of the clicks on its page. → (status, why), or None when it did its work."""
+    def said(t: str) -> Counter:
+        return Counter(_TIME.sub("#", x) for x in _lines(t))
+
+    def new_since(i: int, k: int) -> list[str]:
+        """Lines on the page from step k on that were not there at step i."""
+        was = next((said(t) for n, t in reversed(seen) if n <= i), None)
+        return [] if was is None else [x for n, t in seen if n >= k for x in said(t) - was]
+    if not presses:
+        return "unknown", "這次沒有按過這個計時器"
+    first = presses[0][0]
+    stops = [k for k, sel in presses[1:] if _STOPS.search(sel) and not _STARTS.search(sel)]
+    if stops:
+        if any(new_since(k - 1, k) for k in stops):
+            return None
+    elif any(re.search(r"[#\d]", x) for x in new_since(first, first + 1)):      # stopped by a button with another name, or ran out by itself
+        return None
+    if any(set(_refused(t)) - set(_refused(seen[0][1])) for n, t in seen if n >= first):
+        return "unknown", "這次只出現要補填或改正的提示，計時沒有開始"
+    if not stops:
+        return "unknown", "這次只看到開始計時，沒有看到結束後留下結果"
+    if seen[-1][0] < n_steps - 1:
+        return "unknown", "按了結束後這一頁沒有說記下了什麼，結果可能在別頁，無法確定"
+    return "fail", "按了結束以後，畫面沒有留下任何結果（程式判定）"
 
 
 def _stub_cfg(state: dict) -> Optional[dict]:
@@ -1231,7 +1318,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
 
     gaps = vocabulary_gaps(build, spec, brief)
     replaced = {} if stub else {k: g for k, g in filled_gaps(build, spec, brief).items() if k in crits}
-    gaps = {k: v for k, v in gaps.items() if k not in replaced or replaced[k].get("live")}      # painted over is a failed fix, not a limit
+    gaps = {k: v for k, v in gaps.items() if k not in replaced or replaced[k].get("live")}      # painted over is a failed fix, also next to another placeholder
     told = {"replaced": replaced} if replaced else {}
     if replaced:
         acc["filled_gaps"] = replaced
@@ -1467,7 +1554,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         elif cid in replaced and not replaced[cid].get("live"):
             g = replaced[cid]
             v = {"status": "fail", "owner": "dev",
-                 "note": f"{g.get('route') or '/'}｜F｜「{g.get('name')}」要能實際操作｜占位拿掉了，但換上的是固定的文字或數字，沒有功能（程式判定）"}
+                 "note": f"{g.get('route') or '/'}｜F｜「{g.get('name')}」要能實際操作｜占位拿掉了，但換上的是固定的文字或數字，或按了沒作用的按鈕，沒有功能（程式判定）"}
         elif cid in gaps and may_send_back(c):      # a chosen feature left as a placeholder: the design gets one chance to build it
             sent_back[cid] = c.description               # the round restarts at 1 after every feedback, this does not
             v = {"status": "fail", "owner": "uiux",
@@ -1504,7 +1591,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         if unbacked:                                       # passing by meaning, but nothing of it is on any screen (PM 12/22)
             status, cause = "unknown", "tool"
             note += f"｜判讀說通過，但畫面上完全沒有「{'」「'.join(unbacked)}」或其中的字；語意相同可以，什麼都沒有不行，不判通過"
-        if status == "pass" and cid in replaced and (no := unproven(replaced[cid], steps, res)):
+        if status == "pass" and cid in replaced and (no := next((x for g in (replaced[cid], *replaced[cid]["more"]) if (x := unproven(g, steps, res))), None)):
             status, owner, note = no["status"], no["owner"], no["note"]
             cause = "tool" if status == "unknown" else None
         if status == "fail" and how in ("vlm", "program", "cache") and cid not in replaced and not (missing or dead or (c.maps_to_feature and c.maps_to_feature in degraded)):
@@ -1559,6 +1646,8 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         log("修正無效：" + "、".join(f"{k}（{v['same']}）" for k, v in acc["ineffective_fixes"].items()))
     if acc["verdict_flips"]:
         log(f"{len(acc['verdict_flips'])} 條的 VLM 判讀跟上一輪相反（{'、'.join(sorted(acc['verdict_flips']))}），note 已標示，判定照這次的結果")
+    if replaced:
+        settle_gaps(build, results)
     if auditor and not stub:
         results += _smoke(state, acc, spec, build, auditor, log)
     return finish(results)

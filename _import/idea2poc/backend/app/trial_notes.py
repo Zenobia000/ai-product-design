@@ -82,14 +82,38 @@ def lost_fixes(pid: str, poc: Optional[dict], acc: Optional[dict] = None, desc: 
     return [{"text": t, "version": v} for t, v in out.values()]
 
 
-def _meta_gaps(pid: str, poc: dict) -> list[dict]:
+def _split_gaps(pid: str, poc: dict) -> tuple[list[dict], list[dict]]:
+    """(還沒做的缺口, 修正後驗收通過的缺口)。只是換掉占位、還沒通過驗收的，仍算還沒做。"""
     d = _poc_dir(pid, poc)
     if not d or not (d / "poc_meta.json").is_file():
-        return []
+        return [], []
     try:
-        return [g for g in (json.loads((d / "poc_meta.json").read_text("utf-8")).get("vocabulary_gaps") or []) if isinstance(g, dict)]
+        meta = json.loads((d / "poc_meta.json").read_text("utf-8"))
     except (OSError, json.JSONDecodeError):
-        return []
+        return [], []
+    done = {(g.get("page"), g.get("name")) for g in meta.get("filled_gaps") or [] if isinstance(g, dict) and g.get("accepted")}
+    split: tuple[list[dict], list[dict]] = ([], [])
+    for g in meta.get("vocabulary_gaps") or []:
+        if isinstance(g, dict):
+            split[(g.get("page"), g.get("name")) in done].append(g)
+    return split
+
+
+def _meta_gaps(pid: str, poc: dict) -> list[dict]:
+    return _split_gaps(pid, poc)[0]
+
+
+def known_limits(pid: str, poc: dict) -> list[str]:
+    """poc_build.known_limitations，拿掉已通過驗收的那幾句「這一版還沒做」。原型建好時寫的，那時還沒驗收。"""
+    lines = [str(x) for x in (poc or {}).get("known_limitations") or []]
+    left, done = _split_gaps(pid, poc or {})
+    if not done:
+        return lines
+    from backend.agents.dev.codegen import gap_text
+
+    def said(gaps: list[dict]) -> set[str]:
+        return {gap_text(str(g.get("page") or ""), str(g.get("kind") or ""), str(g.get("name") or "")) for g in gaps}
+    return [x for x in lines if x not in said(done) - said(left)]
 
 
 def meta_audit(pid: str, poc: dict) -> tuple[Optional[list[dict]], Optional[dict]]:
