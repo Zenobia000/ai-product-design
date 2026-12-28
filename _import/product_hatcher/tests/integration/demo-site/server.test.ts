@@ -184,7 +184,7 @@ describe("預期結果", () => {
       const judgment = judged ? { criteria: Object.values(r.criteria).map((verdict) => ({ verdict })), blockedReason: r.blockedReason } : null;
       const input = { scheduleStatus: r.scheduleStatus, stopReason: r.stopReason, judgmentStatus: judged ? "judged" : "not_judged", judgment } as unknown as Parameters<typeof deriveOutcome>[0];
       expect(deriveOutcome(input, reasons)).toEqual({ outcome: r.outcome, outcomeReason: r.outcomeReason });
-      expect(deriveReviewReasons({ outcome: r.outcome, stopReason: r.stopReason, judgment, deadEndCount: 99 } as unknown as Parameters<typeof deriveReviewReasons>[0], 1)).toEqual(r.reviewReasons);
+      expect(deriveReviewReasons({ outcome: r.outcome, stopReason: r.stopReason, judgment, triedCount: 99 } as unknown as Parameters<typeof deriveReviewReasons>[0], 1)).toEqual(r.reviewReasons);
     }
   });
 

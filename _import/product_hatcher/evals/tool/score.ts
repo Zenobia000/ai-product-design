@@ -145,7 +145,7 @@ function scoreJudgment(c: EvalCase, draft: SuccessJudgment, s: Sheet): void {
   const stopReason: StopReason = input.executor_stop_reason === "persona_ended" ? "persona_gave_up" : input.executor_stop_reason;
   const judgment = draft as unknown as NonNullable<Parameters<typeof deriveOutcome>[0]["judgment"]>; // 只用到每條的判定與原因
   const derived = deriveOutcome({ stopReason, judgmentStatus: "judged", judgment }, REASONS)!, outcome = derived.outcome;
-  const reviews = deriveReviewReasons({ outcome, stopReason, judgment, deadEndCount: 99 }, 0);
+  const reviews = deriveReviewReasons({ outcome, stopReason, judgment, triedCount: 99 }, 0);
   const verdictOf = (id: string) => draft.criteria.find((x) => x.criterionId === id)?.verdict ?? null;
   // 案例沒有要求複查，模型卻說無法確定：無法判定，不算誤判。
   const unsure = reviews.includes("criterion_uncertain") && !expected.reviewReasons?.includes("criterion_uncertain");

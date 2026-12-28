@@ -89,7 +89,7 @@ Persona 1 的全部任務 → Persona 2 …，任何時候最多一個任務在�
 - 每次操作後回傳 `ToolResult` 與新截圖；不透露剩餘次數、連續無進展次數或網址。
 - **對話只往後加**：不刪改先前的訊息、截圖、工具與系統提示，thinking 區塊原樣送回；否則官方文件說明預設會回 400。格式錯誤的回覆丟棄後重送，不寫入歷史。
 - 操作工具的 `reason` 存成 `modelReason`，標示為模型自述，不當作證據。
-- `finish_task` 的主張有 `completed`、`gave_up`、`blocked`。走不通次數 `deadEndCount` 未達 Persona 的 `giveUpAfter` 時，`gave_up` 會被退回（`give_up_not_accepted`），同一個任務最多退回 2 次；退回後沒有新操作又再次回報，或已退回 2 次，就接受並標示 `early_give_up`。這是任務結果 `persona_gave_up`，不是執行錯誤，也不計入連續錯誤。
+- `finish_task` 的主張有 `completed`、`gave_up`、`blocked`。試過幾處 `triedCount`（走不通次數 `deadEndCount` 與看過的不同頁數 − 1，取大的）未達 Persona 的 `giveUpAfter` 時，`gave_up` 會被退回（`give_up_not_accepted`），同一個任務最多退回 2 次；退回後沒有新操作又再次回報，或已退回 2 次，就接受並標示 `early_give_up`。這是任務結果 `persona_gave_up`，不是執行錯誤，也不計入連續錯誤。
 - `navigate` 只能返回、重新整理、回起始頁、回上一個分頁；不能輸入任意網址，避免猜路徑。
 - 新分頁自動成為目前分頁；瀏覽器對話框由 `respond_dialog` 處理。
 - 官方結構化輸出不支援數值範圍與大於 1 的 `minItems`，所以後端收到後必須再用實體 schema 驗證一次。

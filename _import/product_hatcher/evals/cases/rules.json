@@ -104,7 +104,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"scheduleStatus":"finished","stopReason":"browser_crashed","judgmentStatus":"judged","verdicts":["met","met"],"blockedReason":null,"judgmentError":null,"deadEndCount":0,"giveUpAfter":4},
+    "input": {"scheduleStatus":"finished","stopReason":"browser_crashed","judgmentStatus":"judged","verdicts":["met","met"],"blockedReason":null,"judgmentError":null,"triedCount":0,"giveUpAfter":4},
     "expected": {"outcome":"completed","outcomeReason":"success_criteria_met","reviewReasons":[]}
   },
   {
@@ -116,7 +116,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"scheduleStatus":"finished","stopReason":"browser_crashed","judgmentStatus":"judged","verdicts":["met","not_met"],"blockedReason":null,"judgmentError":null,"deadEndCount":0,"giveUpAfter":4},
+    "input": {"scheduleStatus":"finished","stopReason":"browser_crashed","judgmentStatus":"judged","verdicts":["met","not_met"],"blockedReason":null,"judgmentError":null,"triedCount":0,"giveUpAfter":4},
     "expected": {"outcome":"execution_error","outcomeReason":"browser_crashed","reviewReasons":[]}
   },
   {
@@ -128,7 +128,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"scheduleStatus":"interrupted","stopReason":null,"judgmentStatus":"not_judged","verdicts":null,"blockedReason":null,"judgmentError":null,"deadEndCount":0,"giveUpAfter":4},
+    "input": {"scheduleStatus":"interrupted","stopReason":null,"judgmentStatus":"not_judged","verdicts":null,"blockedReason":null,"judgmentError":null,"triedCount":0,"giveUpAfter":4},
     "expected": {"outcome":null,"outcomeReason":null,"reviewReasons":[]}
   },
   {
@@ -140,7 +140,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"scheduleStatus":"finished","stopReason":"action_limit_reached","judgmentStatus":"judged","verdicts":["met"],"blockedReason":null,"judgmentError":null,"deadEndCount":0,"giveUpAfter":4},
+    "input": {"scheduleStatus":"finished","stopReason":"action_limit_reached","judgmentStatus":"judged","verdicts":["met"],"blockedReason":null,"judgmentError":null,"triedCount":0,"giveUpAfter":4},
     "expected": {"outcome":"completed","outcomeReason":"success_criteria_met","reviewReasons":[]}
   },
   {
@@ -152,7 +152,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"scheduleStatus":"finished","stopReason":"idle_turn_limit_reached","judgmentStatus":"judged","verdicts":["not_met"],"blockedReason":null,"judgmentError":null,"deadEndCount":0,"giveUpAfter":4},
+    "input": {"scheduleStatus":"finished","stopReason":"idle_turn_limit_reached","judgmentStatus":"judged","verdicts":["not_met"],"blockedReason":null,"judgmentError":null,"triedCount":0,"giveUpAfter":4},
     "expected": {"outcome":"execution_error","outcomeReason":"idle_turn_limit_reached","reviewReasons":[]}
   },
   {
@@ -164,7 +164,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"scheduleStatus":"finished","stopReason":"model_turn_limit_reached","judgmentStatus":"judged","verdicts":["not_met"],"blockedReason":null,"judgmentError":null,"deadEndCount":0,"giveUpAfter":4},
+    "input": {"scheduleStatus":"finished","stopReason":"model_turn_limit_reached","judgmentStatus":"judged","verdicts":["not_met"],"blockedReason":null,"judgmentError":null,"triedCount":0,"giveUpAfter":4},
     "expected": {"outcome":"not_completed","outcomeReason":"model_turn_limit_reached","reviewReasons":["model_turn_limit"]}
   },
   {
@@ -176,7 +176,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"scheduleStatus":"finished","stopReason":"model_output_invalid","judgmentStatus":"judged","verdicts":["not_met"],"blockedReason":null,"judgmentError":null,"deadEndCount":0,"giveUpAfter":4},
+    "input": {"scheduleStatus":"finished","stopReason":"model_output_invalid","judgmentStatus":"judged","verdicts":["not_met"],"blockedReason":null,"judgmentError":null,"triedCount":0,"giveUpAfter":4},
     "expected": {"outcome":"execution_error","outcomeReason":"model_output_invalid","reviewReasons":[]}
   },
   {
@@ -188,7 +188,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"scheduleStatus":"finished","stopReason":"persona_claimed_completed","judgmentStatus":"failed","verdicts":null,"blockedReason":null,"judgmentError":"model_unavailable","deadEndCount":0,"giveUpAfter":4},
+    "input": {"scheduleStatus":"finished","stopReason":"persona_claimed_completed","judgmentStatus":"failed","verdicts":null,"blockedReason":null,"judgmentError":"model_unavailable","triedCount":0,"giveUpAfter":4},
     "expected": {"outcome":"execution_error","outcomeReason":"model_unavailable","reviewReasons":[]}
   },
   {
@@ -200,7 +200,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"scheduleStatus":"finished","stopReason":"persona_claimed_completed","judgmentStatus":"judged","verdicts":["not_met"],"blockedReason":null,"judgmentError":null,"deadEndCount":0,"giveUpAfter":4},
+    "input": {"scheduleStatus":"finished","stopReason":"persona_claimed_completed","judgmentStatus":"judged","verdicts":["not_met"],"blockedReason":null,"judgmentError":null,"triedCount":0,"giveUpAfter":4},
     "expected": {"outcome":"not_completed","outcomeReason":"success_not_met","reviewReasons":[]}
   },
   {
@@ -212,7 +212,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"scheduleStatus":"finished","stopReason":"persona_claimed_completed","judgmentStatus":"judged","verdicts":["met","uncertain"],"blockedReason":null,"judgmentError":null,"deadEndCount":0,"giveUpAfter":4},
+    "input": {"scheduleStatus":"finished","stopReason":"persona_claimed_completed","judgmentStatus":"judged","verdicts":["met","uncertain"],"blockedReason":null,"judgmentError":null,"triedCount":0,"giveUpAfter":4},
     "expected": {"outcome":"not_completed","outcomeReason":"success_unverified","reviewReasons":["criterion_uncertain"]}
   },
   {
@@ -224,7 +224,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"scheduleStatus":"finished","stopReason":"persona_reported_blocked","judgmentStatus":"judged","verdicts":["not_met"],"blockedReason":"login_required","judgmentError":null,"deadEndCount":0,"giveUpAfter":4},
+    "input": {"scheduleStatus":"finished","stopReason":"persona_reported_blocked","judgmentStatus":"judged","verdicts":["not_met"],"blockedReason":"login_required","judgmentError":null,"triedCount":0,"giveUpAfter":4},
     "expected": {"outcome":"blocked_precondition","outcomeReason":"login_required","reviewReasons":[]}
   },
   {
@@ -236,7 +236,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"scheduleStatus":"finished","stopReason":"persona_reported_blocked","judgmentStatus":"judged","verdicts":["not_met"],"blockedReason":null,"judgmentError":null,"deadEndCount":0,"giveUpAfter":4},
+    "input": {"scheduleStatus":"finished","stopReason":"persona_reported_blocked","judgmentStatus":"judged","verdicts":["not_met"],"blockedReason":null,"judgmentError":null,"triedCount":0,"giveUpAfter":4},
     "expected": {"outcome":"not_completed","outcomeReason":"blocked_claim_unverified","reviewReasons":["blocked_claim_unverified"]}
   },
   {
@@ -248,7 +248,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"scheduleStatus":"finished","stopReason":"start_state_not_reached","judgmentStatus":"not_judged","verdicts":null,"blockedReason":null,"judgmentError":null,"deadEndCount":0,"giveUpAfter":4},
+    "input": {"scheduleStatus":"finished","stopReason":"start_state_not_reached","judgmentStatus":"not_judged","verdicts":null,"blockedReason":null,"judgmentError":null,"triedCount":0,"giveUpAfter":4},
     "expected": {"outcome":"blocked_precondition","outcomeReason":"start_state_not_reached","reviewReasons":[]}
   },
   {
@@ -260,7 +260,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"scheduleStatus":"finished","stopReason":"persona_gave_up","judgmentStatus":"judged","verdicts":["not_met"],"blockedReason":null,"judgmentError":null,"deadEndCount":1,"giveUpAfter":4},
+    "input": {"scheduleStatus":"finished","stopReason":"persona_gave_up","judgmentStatus":"judged","verdicts":["not_met"],"blockedReason":null,"judgmentError":null,"triedCount":1,"giveUpAfter":4},
     "expected": {"outcome":"not_completed","outcomeReason":"persona_gave_up","reviewReasons":["early_give_up"]}
   },
   {
@@ -272,7 +272,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"deadEndCount":1,"giveUpAfter":4,"rejectedSinceLastAction":false,"rejections":0},
+    "input": {"triedCount":1,"giveUpAfter":4,"rejectedSinceLastAction":false,"rejections":0},
     "expected": {"accepted":false}
   },
   {
@@ -284,7 +284,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"deadEndCount":1,"giveUpAfter":4,"rejectedSinceLastAction":true,"rejections":1},
+    "input": {"triedCount":1,"giveUpAfter":4,"rejectedSinceLastAction":true,"rejections":1},
     "expected": {"accepted":true}
   },
   {
@@ -392,7 +392,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T22",
-    "input": {"scheduleStatus":"finished","stopReason":"no_progress_limit_reached","judgmentStatus":"judged","verdicts":["not_met"],"blockedReason":null,"judgmentError":null,"deadEndCount":1,"giveUpAfter":4,"previewLimits":["external_request"]},
+    "input": {"scheduleStatus":"finished","stopReason":"no_progress_limit_reached","judgmentStatus":"judged","verdicts":["not_met"],"blockedReason":null,"judgmentError":null,"triedCount":1,"giveUpAfter":4,"previewLimits":["external_request"]},
     "expected": {"outcome":"not_completed","outcomeReason":"no_progress_limit_reached","reviewReasons":["preview_limited"]}
   },
   {
@@ -404,7 +404,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T22",
-    "input": {"scheduleStatus":"finished","stopReason":"persona_claimed_completed","judgmentStatus":"judged","verdicts":["met"],"blockedReason":null,"judgmentError":null,"deadEndCount":0,"giveUpAfter":4,"previewLimits":["external_request"]},
+    "input": {"scheduleStatus":"finished","stopReason":"persona_claimed_completed","judgmentStatus":"judged","verdicts":["met"],"blockedReason":null,"judgmentError":null,"triedCount":0,"giveUpAfter":4,"previewLimits":["external_request"]},
     "expected": {"outcome":"completed","outcomeReason":"success_criteria_met","reviewReasons":[]}
   },
   {
@@ -416,7 +416,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"deadEndCount":0,"giveUpAfter":4,"rejectedSinceLastAction":false,"rejections":1},
+    "input": {"triedCount":0,"giveUpAfter":4,"rejectedSinceLastAction":false,"rejections":1},
     "expected": {"accepted":false}
   },
   {
@@ -428,7 +428,7 @@
     "checks": [],
     "tags": [],
     "verify_in": "T13",
-    "input": {"deadEndCount":0,"giveUpAfter":4,"rejectedSinceLastAction":false,"rejections":2},
+    "input": {"triedCount":0,"giveUpAfter":4,"rejectedSinceLastAction":false,"rejections":2},
     "expected": {"accepted":true}
   }
 ]
