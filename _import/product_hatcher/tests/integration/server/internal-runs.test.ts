@@ -17,18 +17,18 @@ import { fakeBrowser } from "../runner/fake-browser.ts";
 const isError = validator("internal.schema.json#/$defs/error");
 const CLICK = { name: "click", input: { elementId: "e1", x: null, y: null, clickCount: 1, reason: "找開放時間" } }, LOOK = { name: "wait_and_observe", input: { reason: "先看畫面" } };
 const FINISH = { name: "finish_task", input: { claim: "completed", explanation: "看到了星期六 09:00。" } };
-let dir: string, backend: FakeBackend, app: Awaited<ReturnType<typeof buildApp>>, opened: ReturnType<typeof fakeBrowser>[], logs: string;
+let dir: string, backend: FakeBackend, app: Awaited<ReturnType<typeof buildApp>>, opened: ReturnType<typeof fakeBrowser>[], logs: string, answer: () => string;
 
 async function start(script?: Script, env: Record<string, string> = {}, webRoot = join(dir, "none")) {
   if (script) backend = await fakeBackend(script);
   const config = loadConfig({ ...process.env, UXT_DATA_DIR: join(dir, "data"), UXT_SECRETS_DIR: join(dir, "keys"), UXT_BACKEND_URL: backend.url, ...env });
   app = await buildApp({ config, webRoot, logStream: { write: (line) => { logs += line; } }, openBrowser: async () => {
-    const fake = fakeBrowser({ first: { text: "圖書館", elements: [["button", "開放時間"]] }, act: () => ({ to: { text: "星期六 09:00", elements: [["button", "回首頁"]] } }) });
+    const fake = fakeBrowser({ first: { text: "圖書館", elements: [["button", "開放時間"]] }, act: () => ({ to: { text: answer(), elements: [["button", "回首頁"]] } }) });
     opened.push(fake);
     return fake.browser;
   } });
 }
-beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), "uxt-internal-")); opened = []; logs = ""; });
+beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), "uxt-internal-")); opened = []; logs = ""; answer = () => "星期六 09:00"; });
 afterEach(async () => { await app.close(); await backend.stop(); await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
 
 const call = (method: "GET" | "POST", path: string, payload?: object, headers: Record<string, string> = {}) =>
@@ -75,6 +75,37 @@ test("第一次問 AI 不附畫面，也不透露成功條件、次數上限與�
   const first = JSON.stringify(backend.seen[0]!.body);
   expect(backend.seen[0]!.body).not.toHaveProperty("screenshot");
   for (const secret of ["星期六 09:00", "crt_01-1", "maxActions", "127.0.0.1"]) expect(first).not.toContain(secret);
+});
+
+/** 每按一下就換一頁，每頁都想放棄；fails 裡的任務（從 1 算起）改為回覆一直不能用。 */
+function restless(fails: number[] = []): Script {
+  const order: string[] = [];
+  let page = 0;
+  answer = () => `第 ${++page} 頁，沒有開放時間`;
+  return {
+    decide: ({ attemptId, turn }) => {
+      if (!order.includes(attemptId)) order.push(attemptId);
+      if (fails.includes(order.indexOf(attemptId) + 1)) return { error: "model_output_invalid" };
+      return turn === 1 ? LOOK : turn % 2 ? CLICK : { name: "finish_task", input: { claim: "gave_up", explanation: "看過的頁面都沒有開放時間。" } };
+    },
+    // 這個任務的條件由程式核對，送去判定的清單是空的；backend 會補一筆佔位（契約要求至少一筆）。
+    judge: () => ({ criteria: [{ criterionId: "none", verdict: "uncertain", rationale: "沒有需要核對的條件。", quote: null, evidenceIds: [] }], blockedReason: null, blockedRationale: null, blockedEvidenceIds: [] }),
+  };
+}
+test("每位人設都太早放棄：都是未完成，不算執行錯誤，整輪照樣跑完", async () => {
+  await start(restless());
+  await call("POST", "/runs", request(5));
+  await expect.poll(async () => (await view()).endedAt, { timeout: 10_000 }).toBeTruthy();
+  const done = await view();
+  expect(done.attempts.map((a) => [a.outcome, a.outcomeReason])).toEqual(Array(5).fill(["not_completed", "persona_gave_up"]));
+  expect(backend.problems).toEqual([]);
+});
+test("連續錯誤的計算：中間有人設正常放棄就重新算起", async () => {
+  await start(restless([1, 2, 4, 5]));
+  await call("POST", "/runs", request(6));
+  await expect.poll(async () => (await view()).endedAt, { timeout: 10_000 }).toBeTruthy();
+  const done = await view();
+  expect(done.attempts.map((a) => a.outcome)).toEqual(["execution_error", "execution_error", "not_completed", "execution_error", "execution_error", "not_completed"]);
 });
 
 test("停止：立刻中斷等待中的 decide，不再送請求", async () => {
