@@ -205,3 +205,9 @@ def test_only_a_fault_of_the_tester_is_said_not_to_be_the_sites():
     for code in ("site_unreachable", "idle_turn_limit_reached", "browser_crashed", "model_context_exceeded"):
         x.reason_code = code
         assert "不是網站的問題" not in render(report) and "無法確定是網站還是測試工具造成" in render(report), code
+
+
+def test_the_result_table_becomes_one_block_per_row_on_a_narrow_screen_only():
+    out = render(stubs.report("prj_abc", "run_demo-completed"))
+    assert '<table class="results"><thead>' in out and "<th>人設</th>" in out          # 表頭還在，給報讀軟體
+    assert "@media screen and (max-width:600px){" in out                              # 列印維持表格

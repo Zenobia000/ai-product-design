@@ -45,6 +45,10 @@ h1,h3,figcaption{overflow-wrap:anywhere}h1{font-size:1.6rem}h2{font-size:1.25rem
 p,li,td,summary{overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:4px 8px;text-align:left;vertical-align:top}
 figure{margin:16px 0;break-inside:avoid}figure.phone{max-width:320px}.screen{position:relative}.screen img{display:block;width:100%;height:auto;border:1px solid #ccc}
 .mark{position:absolute;transform:translate(-50%,-50%);min-width:28px;height:28px;border-radius:14px;border:3px solid #c0392b;background:#fff;color:#c0392b;font-weight:700;text-align:center;line-height:22px;text-decoration:none}
+@media screen and (max-width:600px){
+.results,.results tbody,.results tr,.results td{display:block}.results thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.results tr{border:1px solid #ddd;border-radius:8px;padding:8px 12px;margin:12px 0}.results td{border:0;padding:0}
+.results td:nth-child(-n+2){display:inline}.results td:nth-child(2)::before{content:"・"}.results td:nth-child(3){font-weight:700}}
 .printflag{display:none}@media print{.printflag{display:block;position:fixed;top:0;right:0;z-index:1;background:#fff;padding:2px 6px;font-size:.75rem;color:#8a5a00}}
 """
 
@@ -207,7 +211,7 @@ def _document(project: str, report: Report, run: Run, number: Mapping[str, int],
             f"<li><b>{_e(o.title)}</b>：{_e(o.description)}（{_e(o.why_unverified.rstrip('。'))}；驗證方式：{_e(o.how_to_verify.rstrip('。'))}）</li>"
             for o in report.observations) + "</ul>")
 
-    add("<h2>每位人設的任務結果</h2><table><thead><tr><th>人設</th><th>任務</th><th>結果</th><th>說明</th></tr></thead>")
+    add('<h2>每位人設的任務結果</h2><table class="results"><thead><tr><th>人設</th><th>任務</th><th>結果</th><th>說明</th></tr></thead>')
     for r in report.results:
         outcome = r.outcome or ("interrupted" if r.status == "interrupted" else "not_run")
         title = _DOUBTED[r.persona_claim][0] if doubted(r.outcome, r.persona_claim) else _OUTCOME.get(outcome, "原因不明")

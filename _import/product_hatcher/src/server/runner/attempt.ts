@@ -159,7 +159,7 @@ export async function runTask({ plan, attemptId, log, browser: openBrowser, step
   // ---- 觀察 → 決定 → 執行 ----
   async function loop(session: TaskSession): Promise<StopReason> {
     const signal = AbortSignal.any([stop, late.signal]), turnLimit = maxModelTurns(task, limits);
-    let previous: Previous = null, seen = false, idle = 0, rejectedSinceLastAction = false;
+    let previous: Previous = null, seen = false, idle = 0, rejectedSinceLastAction = false, rejections = 0;
     for (;;) {
       checkpoint();
       const turnsLeft = turnLimit - draft.modelTurnCount;
@@ -207,11 +207,12 @@ export async function runTask({ plan, attemptId, log, browser: openBrowser, step
       } else {
         if (session.uploadAsked()) return "unsupported_interaction";
         const { claim, explanation } = decision;
-        if (claim !== "gave_up" || acceptGiveUp({ deadEndCount: counts().deadEndCount, giveUpAfter: persona.strategy.giveUpAfter, rejectedSinceLastAction })) {
+        if (claim !== "gave_up" || acceptGiveUp({ deadEndCount: counts().deadEndCount, giveUpAfter: persona.strategy.giveUpAfter, rejectedSinceLastAction, rejections })) {
           draft.personaReport = { claim, explanation: redact(explanation).slice(0, 4000) };
           return CLAIMS[claim];
         }
         rejectedSinceLastAction = true;
+        rejections++;
         idle++;
         result = { ok: false, actionStatus: null, errorCode: "give_up_not_accepted", message: NOT_YET, visibleChange: null, observation: null };
       }
