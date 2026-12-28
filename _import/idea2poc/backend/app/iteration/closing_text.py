@@ -10,6 +10,7 @@ import json
 from typing import Any, Iterable, NamedTuple, Optional
 
 from ..testing import ai
+from ..testing.report_html import _DOUBTED      # 用詞只寫一份：標題與統計
 from ..testing.schemas import doubted
 from .schemas import PrdRequirement, PrdSection
 
@@ -45,22 +46,19 @@ def _valid(run: dict) -> list[dict]:
     return [x for x in run.get("results") or [] if x.get("outcome") in OUTCOME]
 
 
-_CLAIM = {"gave_up": "說放棄", "blocked": "說卡住了"}      # 成功條件都符合，但人設說自己沒有做完
-
-
 def _unsure(x: dict) -> bool:
     return doubted(x["outcome"], x.get("persona_claim"))
 
 
 def outcome_text(x: dict) -> str:
-    return f"條件符合，但人設{_CLAIM[x['persona_claim']]}" if _unsure(x) else OUTCOME[x["outcome"]]
+    return _DOUBTED[x["persona_claim"]][0] if _unsure(x) else OUTCOME[x["outcome"]]
 
 
 def _done(rows: list[dict], everyone: list[dict]) -> str:
     """「完成 2 次」；有人設說自己沒有做完時是「條件符合 2 次（其中 1 位說放棄）」。一位人設有好幾個任務時，單位是「次」，和報告相同。"""
     n, unsure = sum(x["outcome"] == "completed" for x in rows), [x["persona_claim"] for x in rows if _unsure(x)]
     unit = "次" if len({x.get("persona_id") for x in everyone}) < len(everyone) else "位"
-    said = "、".join(f"{unsure.count(claim)} {unit}{word}" for claim, word in _CLAIM.items() if claim in unsure)
+    said = "、".join(f"{unsure.count(claim)} {unit}{word}" for claim, (_, word) in _DOUBTED.items() if claim in unsure)
     return f"條件符合 {n} 次（其中 {said}）" if said else f"完成 {n} 次"
 
 

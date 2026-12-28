@@ -492,7 +492,7 @@ backend 同時最多處理 3 個步驟請求，從開始收內容算到處理完
 **人設自己的說法**放在公開報告的 `results[].persona_claim`（`completed`／`gave_up`／`blocked`，沒有回報時是 null），來源是 `task-attempt` 的 `personaReport.claim`。它不改變 `outcome`，完成數照 `outcome` 算。`outcome` 是 `completed`、說法卻是 `gave_up` 或 `blocked` 時：
 
 - `needs_review` 一定是 true，`message` 說明條件符合但人設沒有做完。
-- 畫面寫「條件符合，但人設放棄」（`blocked` 寫「條件符合，但人設說卡住了」），統計寫「完成 3（其中 1 位說放棄）」。由前端從 `results` 算，不另給數字。結案 PRD 寫「條件符合 3 次（其中 1 位說放棄）」；沒有這種情況時照舊寫「完成 3 次」。
+- 畫面寫「條件符合，但人設說放棄」（`blocked` 寫「條件符合，但人設說卡住了」），統計寫「條件符合 3（其中 1 位說放棄）」，沒有這種情況時寫「完成 3」。由前端從 `results` 算，不另給數字。結案 PRD 用同樣的說法，單位是「次」。
 - 舊的一輪沒有存這個值時是 null，照原本的方式顯示。
 
 **被擋的連線**放在 `task-attempt` 的 `blockedConnections`（主機、埠、原因、次數、資源類型 `resourceType`、當時的操作 `actionIds`；後兩項可為 null，舊紀錄沒有），公開報告是 `results[].blocked_connections`。清單放不下時 `blockedConnectionsTruncated` 是 true（選填，沒有視為 false），公開報告是 `results[].blocked_connections_truncated`；backend 丟掉名稱不正常的主機時也是 true。下載的報告與問題整理的 AI 都會被告知清單不完整，但不提供沒列出的數量。
