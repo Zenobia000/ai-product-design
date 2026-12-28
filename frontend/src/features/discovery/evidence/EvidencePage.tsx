@@ -133,7 +133,7 @@ function Files({ pid, files }: { pid: string; files: EvidenceFile[] }) {
     <section className={s.files} aria-label="已上傳檔案">
       <h2>已上傳檔案</h2>
       <ul>
-        {files.map((f) => <li key={f.id}><span>{f.name}</span>{!closed && <Button variant="quiet" small aria-label={`刪除 ${f.name}`} onClick={() => setTarget(f)}>刪除</Button>}</li>)}
+        {files.map((f) => <li key={f.id}><span>{f.name}{f.extracted === false && <> <Tag tone="warn">還沒擷取</Tag></>}</span>{!closed && <Button variant="quiet" small aria-label={`刪除 ${f.name}`} onClick={() => setTarget(f)}>刪除</Button>}</li>)}
       </ul>
       {target && (
         <ConfirmDialog title={`刪除 ${target.name}？`} confirm="刪除" busy={remove.isPending} onClose={() => setTarget(null)}
@@ -160,18 +160,24 @@ export function EvidencePage() {
   // 存好了但沒開始擷取。讀得到資料就看檔案；讀不到時（例如剛斷線）記得剛才那一次，不讓人以為沒存到
   const waiting = report?.files.filter((f) => f.extracted === false).length ?? 0;
   const idle = report?.extract_status !== "running" && report?.extract_status !== "error";
-  const unread = !closed && idle && (waiting > 0 || (notStarted && !evidence.isSuccess));
+  const unread = !closed && idle && (evidence.isError ? notStarted : waiting > 0);
 
   const card = (gate: Checkpoint) => {
     const verified = report?.counts.verified ?? 0;
-    const none = !report || report.testimonies.length === 0;
+    const title = evidence.isError ? "現在讀不到訪談資料，要先往下嗎？"
+      : !report?.files.length ? "沒有訪談資料，要先往下嗎？"
+      : report.testimonies.length ? "要用這份研究結論往下做嗎？"
+      : report.extract_status === "running" ? "還在擷取證言，要先往下嗎？"
+      : waiting ? "訪談資料還沒擷取完，要先往下嗎？"
+      : "訪談資料裡沒有找到證言，要先往下嗎？";
     const choose = (option: string) => decide.mutate({ checkpointId: gate.id, optionIds: [option] }, { onSuccess: view.close });
     return (
-      <DecisionCard kind="decide" title={none ? "沒有訪談資料，要先往下嗎？" : "要用這份研究結論往下做嗎？"}
+      <DecisionCard kind="decide" title={title}
         primary={{ label: "採納結論", onClick: () => choose("adopt"), blockedReason: verified ? undefined : "還沒有已核可的證言，不能採納" }}
         secondary={{ label: "略過", onClick: () => choose("skip") }}
         busy={decide.isPending} error={decide.isError ? writeError(decide.error) : undefined}
       >
+        {verified > 0 && waiting > 0 && <p>還有 {waiting} 份資料沒擷取，現在採納不會包含它們。</p>}
         <p>略過的話，概念書會標明尚未用真人驗證。</p>
       </DecisionCard>
     );
@@ -190,21 +196,21 @@ export function EvidencePage() {
           <>
             <p>這裡放你已經做過的訪談資料，不是請真人來測原型。</p>
             {evidence.isPending && <Skeleton />}
-            {evidence.isError && <Notice tone="warn" title="讀不到真人資料" live="alert" actions={<Button small onClick={() => void evidence.refetch()}>再試一次</Button>} />}
+            {evidence.isError && !unread && <Notice tone="warn" title="讀不到真人資料" live="alert" actions={<Button small onClick={() => void evidence.refetch()}>再試一次</Button>} />}
             {report?.extract_status === "running" && <Notice tone="info" title="AI 正在擷取證言" live="status" />}
             {report?.extract_status === "error" && (
-              <Notice tone="bad" title="擷取失敗" live="alert" actions={!closed && <Button small busy={extract.isPending} onClick={start}>再試一次</Button>}>
-                <p>{report.extract_error}</p>
-                {extract.isError && <p>沒有開始擷取，請再試一次。</p>}
+              <Notice tone="bad" title={waiting ? `有 ${waiting} 份資料沒有擷取完` : "擷取失敗"} live="alert" actions={!closed && <Button small busy={extract.isPending} onClick={start}>再試一次</Button>}>
+                <p>{extract.isError ? "沒有開始擷取，請再試一次。" : report.extract_error}</p>
+                {report.testimonies.length > 0 && <p>其他資料的證言都還在。</p>}
               </Notice>
             )}
             {unread && (
-              <Notice tone="warn" title={waiting ? `有 ${waiting} 份資料已存好，還沒擷取證言` : "資料已存好，還沒擷取證言"} live="status" actions={<Button small busy={extract.isPending} onClick={start}>開始擷取</Button>}>
+              <Notice tone="warn" title={evidence.isError ? "資料已存好，還沒擷取證言，現在也讀不到最新內容" : `有 ${waiting} 份資料已存好，還沒擷取證言`} live="status" actions={<Button small busy={extract.isPending} onClick={start}>開始擷取</Button>}>
                 <p>不用再上傳或填寫一次。</p>
                 {extract.isError && <p>沒有開始擷取，請再試一次。</p>}
               </Notice>
             )}
-            {evidence.isSuccess && (!report || report.empty)
+            {evidence.isError ? null : evidence.isSuccess && (!report || report.empty)
               ? <EmptyState title="還沒有真人資料">你可以上傳逐字稿，或略過；概念書會標明尚未用真人驗證。</EmptyState>
               : report && <EntryCard title="需求驗證結果" summary={summary(report)} conclusion={conclusion(report)} onOpen={view.show} />}
             {!closed && (

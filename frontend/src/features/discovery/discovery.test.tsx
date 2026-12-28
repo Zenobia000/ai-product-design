@@ -184,8 +184,35 @@ describe("P08 真人證據", () => {
     store({ failStarts: 1, unreadable: true });
     renderApp(page);
     await interview();
-    expect(await screen.findByText("資料已存好，還沒擷取證言", {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(await screen.findByText("資料已存好，還沒擷取證言，現在也讀不到最新內容", {}, { timeout: 8000 })).toBeInTheDocument();
+    // 存檔前的舊數字和舊標題不能留著，會和「已存好」矛盾
+    expect(screen.queryByRole("button", { name: "開啟報告" })).not.toBeInTheDocument();
+    expect(screen.queryByText("讀不到真人資料")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "現在讀不到訪談資料，要先往下嗎？" })).toBeInTheDocument();
   }, 15000);
+
+  const file = (id: string, extracted: boolean) => ({ id, name: `${id}.txt`, kind: "transcript", size: 1, uploaded_at: "", consent: { scope: "專案內部", reviewer: null }, extracted });
+  const said = { id: "T1", quote: "很麻煩", file_id: "a", locator: { line_start: 1, line_end: 1 }, respondent_label: "A01", extracted_by: "ai", review_status: "verified", hypothesis_ids: [] };
+  const show = (over: object) => {
+    server.use(http.get("/api/projects/:pid/real-evidence", () => HttpResponse.json({ files: [], testimonies: [], findings: [], counts: { files: 1, respondents: 1, verified: 0, pending: 0 }, empty: false, extract_status: "idle", ...over })));
+    renderApp(page);
+  };
+  it.each([
+    ["沒有訪談資料，要先往下嗎？", { empty: true }],
+    ["訪談資料還沒擷取完，要先往下嗎？", { files: [file("a", false)] }],
+    ["還在擷取證言，要先往下嗎？", { files: [file("a", false)], extract_status: "running" }],
+    ["訪談資料裡沒有找到證言，要先往下嗎？", { files: [file("a", true)] }],
+  ])("決定卡的標題照資料的狀態：%s", async (title, over) => {
+    show(over);
+    expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
+  });
+  it("一份成功、一份失敗：不說成全部失敗，採納前提醒沒擷取的那份", async () => {
+    show({ files: [file("a", true), file("b", false)], testimonies: [said], counts: { files: 2, respondents: 1, verified: 1, pending: 0 }, extract_status: "error", extract_error: "「b.txt」沒有擷取完" });
+    expect(await screen.findByText("有 1 份資料沒有擷取完")).toBeInTheDocument();
+    expect(screen.getByText("其他資料的證言都還在。")).toBeInTheDocument();
+    expect(screen.getByText("還有 1 份資料沒擷取，現在採納不會包含它們。")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "已上傳檔案" })).getAllByText("還沒擷取")).toHaveLength(1);
+  });
 });
 
 describe("P09 概念書", () => {
