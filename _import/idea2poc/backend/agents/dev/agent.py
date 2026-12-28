@@ -327,15 +327,9 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
             kept = {}
             ok, res = _build_loop(info, store, spec, files, log, notes, state=state, clock=clock)
 
-    # the spec still says "placeholder"; the source of this version decides. One that works now can be tried and has to be accepted by
-    # operating it; one that was only removed or painted over is still not done.
+    # the box is gone from the source of this version, which does not yet mean the feature works: vocabulary_gaps and the sentence the
+    # user reads stay until acceptance has operated it (research/acceptance.py marks the entry "accepted").
     filled = fixer.filled_gaps(info.path, files, spec.get("pages") or [], gaps) if ok else []
-    for g in filled:
-        if g["live"]:
-            gaps = [x for x in gaps if not (x["page"] == g["page"] and x["name"] == g["name"])]
-            line = codegen.gap_text(g["page"], g["kind"], g["name"])
-            if not any(codegen.gap_text(x["page"], x["kind"], x["name"]) == line for x in gaps):
-                warnings = [w for w in warnings if w != line]
     failed_step = None
     if not ok:
         failed_step = ("依賴檢查未通過（不得新增 npm 套件，不會重試）" if res.fatal

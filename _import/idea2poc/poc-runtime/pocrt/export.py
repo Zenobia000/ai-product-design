@@ -138,13 +138,20 @@ def _pages(info: VersionInfo) -> list[dict]:
         f = gen / "pages" / f"{comp}.jsx"
         title = ""
         if f.is_file():
-            m = re.search(r'<Page\b[^>]*?\btitle="([^"]*)"', f.read_text(encoding="utf-8"))
-            title = m.group(1) if m else ""
+            m = re.search(r'<Page\b[^>]*?\btitle=\{?("(?:[^"\\]|\\.)*")', f.read_text(encoding="utf-8"))      # title={"…"} when it holds a quote
+            title = _text(m.group(1)) if m else ""
         route = re.sub(r":\w+", sample, path)
         out.append({"route": route, "name": title or ("首頁" if path == "/" else path.strip("/"))})
     if not out:
         out = [{"route": "/", "name": "首頁"}]
     return out
+
+
+def _text(literal: str) -> str:
+    try:
+        return json.loads(literal)
+    except ValueError:
+        return literal.strip('"')
 
 
 def _shoot(html_path: Path, pages: list[dict]) -> list[dict]:
@@ -170,8 +177,8 @@ def _make_svg(store: VersionStore, info: VersionInfo) -> bytes:
     width = GAP + len(ok) * (PAGE_WIDTH + GAP)
     height = HEAD_H + top + LABEL_H + GAP
     app = (info.path / "src" / "generated" / "App.jsx")
-    brand = re.search(r'export const BRAND = "([^"]*)"', app.read_text(encoding="utf-8")) if app.is_file() else None
-    title = html.escape(brand.group(1) if brand else info.project_id)
+    brand = re.search(r'export const BRAND = ("(?:[^"\\]|\\.)*")', app.read_text(encoding="utf-8")) if app.is_file() else None
+    title = html.escape(_text(brand.group(1)) if brand else info.project_id)
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
              f'<title>{title}</title>', f'<rect width="{width}" height="{height}" fill="#f4f4f5"/>',
              f'<text x="{GAP}" y="52" font-family="sans-serif" font-size="32" font-weight="700" fill="#18181b">{title}</text>',

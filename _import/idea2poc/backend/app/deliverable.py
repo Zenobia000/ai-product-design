@@ -187,7 +187,7 @@ def readme_md(p: dict, poc: dict, vdir: str, has_dist: bool, acc: Optional[dict]
             "- 例如 AI 對話首頁的確認句是依你輸入的內容組成的，沒辦法事先錄好，所以在這份離線包裡**不會出聲**（文字照常顯示）。\n\n"
             "想改程式碼：`cd poc && npm install && npx vite`（開發模式）；`npx vite build` 重新產生 dist。\n"
             ) if has_dist else ("## 怎麼打開 POC\n\n這份成果包沒有已建置的 dist，請在 `poc/` 裡執行：`npm install && npx vite`。\n")
-    limits = _bullets(plain_limits(poc.get("known_limitations", [])), "（無）")
+    limits = _bullets(plain_limits(trial_notes.known_limits(p["id"], poc)), "（無）")
     return (f"# {title}\n\n這是「Idea → POC」多 Agent 工具為你的點子產出的完整成果包。\n\n"
             f"- 專案：{p['id']}\n- POC 版本：v{poc.get('version', '?')}（目錄 `poc/`，來源 {vdir}）\n- 驗收：{verdict}\n"
             f"- 打包時間：{datetime.now().strftime('%Y-%m-%d %H:%M')}\n\n{notes_md(notes) + chr(10) if notes else ''}{dist}\n"

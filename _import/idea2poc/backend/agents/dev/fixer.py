@@ -7,6 +7,7 @@ package.json / configs; the dependency allowlist runs again at build time (new n
 """
 from __future__ import annotations
 import json, re, sys
+from collections import Counter
 from pathlib import Path
 
 _RT = Path(__file__).resolve().parents[3] / "poc-runtime"
@@ -29,7 +30,7 @@ SYSTEM = """你是 #3 開發 Agent，負責修正 React＋Vite＋Tailwind 的 PO
 4. 只修驗收問題指出的地方，最小改動；不要重寫無關檔案。每個元件請保留既有的 data-testid。
 5. 規格與驗收引用的文案（按鈕文字、標題、sample_text、驗收條件裡「」內的字串）不可刪除或改寫；要改的是行為，不是文案。違反會整個被拒絕。
    例外：<CustomPlaceholder …/> 是「此功能尚未實作」的占位，裡面的文字不受保護。驗收問題指到它時，把整個占位換成真的能操作的功能；
-   不可只刪掉占位、換成固定文字或寫死的數字（驗收會實際操作，數字要跟著資料變）。真的做不到就保留占位。
+   不可只刪掉占位、換成固定文字、寫死的數字或按了沒作用的按鈕（驗收會實際操作，數字要跟著資料變；通過之前仍會標成「還沒做」）。真的做不到就保留占位。
 6. 誠實：POC 只是前端加假資料。不可寫出或暗示它能聯網、爬取、即時更新、自動從任何機構取得資料；也不可寫死藥物交互作用、副作用、禁忌、劑量等醫療建議（違反整個檔案會被拒絕）。使用者要的功能若做不到，不要假裝：只做得到的部分，summary 以「沒做到：…，原因：…」開頭。
 7. 回覆只能是一個 JSON 物件，不要 markdown：
    {"summary": "一句話說明改了什麼", "files": [{"path": "src/...", "content": "<整個檔案的新內容>"}]}
@@ -205,11 +206,15 @@ def _src_texts(root: Path) -> dict[str, str]:
 
 
 # the honest 「此功能尚未實作」 box, as codegen writes it: its words describe what is missing, they are not copy of the product
-PLACEHOLDER = re.compile(r'<CustomPlaceholder\b(?:[^>"]|"[^"]*")*/>')
-_NAME = re.compile(r'\bname=("(?:[^"\\]|\\.)*")')
+PLACEHOLDER = re.compile(r'<CustomPlaceholder\b(?:[^>"]|"(?:[^"\\]|\\.)*")*/>')
+_NAME = re.compile(r'\bname=\{?("(?:[^"\\]|\\.)*")')
 # something on the page that works or follows the data
 _LIVE = re.compile(r"<(?:Timer|GroupSummary|FormView|ListView|CardGrid|Kpi|Chart|StatCards|ThresholdAlert|TagEditor|ActionButton|Detail|Cart|AiResult|VoiceInput|PhotoCapture|ExportDownload|Reminder)\b"
                    r"|\buse(?:Store|Filtered)\(|\bon(?:Click|Submit|Change)=")
+_FIGURES = re.compile(r"<(?:Kpi|Chart|StatCards)\b")
+_COMMENT = re.compile(r"/\*.*?\*/|^\s*//[^\n]*", re.S | re.M)
+_DOES_NOTHING = re.compile(r"=\{\s*(?:(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>\s*(?:\{\s*;?\s*\}|null|undefined|void 0|\(\s*\))|undefined|null|(?:async\s+)?function\s*\w*\([^)]*\)\s*\{\s*\})\s*\}")
+_WORDING = re.compile(r'\b(?:title|\w*[lL]abel|\w*Text|placeholder|className)=(?:"[^"]*"|\{"(?:[^"\\]|\\.)*"\})')
 
 
 def _placeholders(text: str) -> list[str]:
@@ -223,31 +228,84 @@ def _placeholders(text: str) -> list[str]:
     return out
 
 
+def _balanced(text: str, start: int, until: str) -> str:
+    """From start to the first `until` outside braces and quotes: one opening tag, or one attribute value."""
+    depth, quote, i = 0, "", start
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == "\\":
+                i += 1
+            elif ch == quote:
+                quote = ""
+        elif ch in "\"'`":
+            quote = ch
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        if not quote and depth <= 0 and ch == until:
+            return text[start:i + 1]
+        i += 1
+    return text[start:]
+
+
+def _working(text: str) -> Counter:
+    """What on the page works or follows the data. Figures typed into the source and handlers that do nothing are not counted;
+    a new title or colour on something that was there already does not make it something new."""
+    text, out = _COMMENT.sub("", text), Counter()
+    for m in _LIVE.finditer(text):
+        what = m.group(0)
+        if what.startswith("<"):
+            tag = _balanced(text, m.start(), ">")
+            if _FIGURES.match(tag) and re.search(r"\bitems=\{\s*\[", tag) and "collection" not in tag:
+                continue
+            what = re.sub(r"\s+", " ", _WORDING.sub("", tag))
+        elif what.startswith("on"):
+            does = _balanced(text, m.end(), "}")
+            if _DOES_NOTHING.fullmatch("=" + does):
+                continue
+            what += re.sub(r"\s+", " ", does)
+        out[what] += 1
+    return out
+
+
+def _with_parts(page: str, files: dict[str, str]) -> str:
+    """The source of a page and of the generated files it uses, however many files deep."""
+    text, todo = page, {p: c for p, c in files.items() if "/pages/" not in p and not p.endswith("/App.jsx")}
+    while True:
+        used = [p for p in todo if re.search(r"[/\"']" + re.escape(Path(p).stem) + r"(?:\.jsx?)?[\"']", text)]
+        if not used:
+            return text
+        text += "\n" + "\n".join(todo.pop(p) for p in sorted(used))
+
+
 def filled_gaps(root: Path, generated: dict[str, str], pages: list[dict], gaps: list[dict]) -> list[dict]:
     """The gaps whose placeholder is no longer in the source of this version: [{**gap, route, live}].
     live = something that works or follows the data came in its place. That only means it can be tried: whether it does what
-    was asked is for the acceptance run. live False = the box was taken away, or replaced by fixed text and numbers."""
+    was asked is for the acceptance run, and until that passed it is still reported as not done.
+    live False = the box was taken away, or replaced by fixed text and numbers."""
     out = []
+    code = {f.relative_to(root).as_posix(): f.read_text(encoding="utf-8", errors="ignore")
+            for f in sorted((root / "src/generated").rglob("*")) if f.is_file() and f.suffix in {".jsx", ".js"}}
+    before = {p: c for p, c in generated.items() if p.endswith((".jsx", ".js"))}
     for i, pg in enumerate(pages):
         rel = f"src/generated/pages/Page{i}.jsx"
-        was, f = generated.get(rel, ""), root / rel
+        was, now = generated.get(rel, ""), code.get(rel)
         mine = [g for g in gaps if g.get("page") == pg.get("name")]
-        if not mine or not f.is_file():
+        if not mine or now is None:
             continue
-        now = f.read_text(encoding="utf-8", errors="ignore")
         had, left = _placeholders(was), _placeholders(now)
         if set(left) - set(had) or "用占位頁取代" in now:           # the box is still there under another name, or the page fell back to a stub
             continue
-        extra = "".join(t.read_text(encoding="utf-8", errors="ignore") for t in sorted((root / "src/generated").rglob("*.jsx"))
-                        if t.relative_to(root).as_posix() not in generated and re.search(r"[/\"']" + re.escape(t.stem) + r"(?:\.jsx)?[\"']", now))
-        live = len(_LIVE.findall(now + extra)) > len(_LIVE.findall(was))
+        live = bool(_working(_with_parts(now, code)) - _working(_with_parts(was, before)))
         out += [{**g, "route": pg.get("route") or "/", "live": live} for g in mine if g.get("name") in had and g.get("name") not in left]
     return out
 
 
 def _has(s: str, text: str) -> bool:
     """s occurs as a WHOLE string literal / JSX text node (so "找書" -> "找書頁" counts as a rewrite, "找書" inside a longer sentence is not protected)."""
-    return (f'"{s}"' in text or f"'{s}'" in text or f"`{s}`" in text
+    return (f'"{s}"' in text or json.dumps(s, ensure_ascii=False) in text or f"'{s}'" in text or f"`{s}`" in text
             or re.search(r">\s*" + re.escape(s) + r"\s*<", text) is not None or re.search(r"(?m)^\s*" + re.escape(s) + r"\s*$", text) is not None)
 
 
